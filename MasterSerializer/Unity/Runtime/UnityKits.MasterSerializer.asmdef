@@ -1,0 +1,21 @@
+{
+  "name": "UnityKits.MasterSerializer",
+  "rootNamespace": "UnityKits.MasterSerializer",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "MasterMemory.dll",
+    "MasterMemory.Annotations.dll",
+    "MessagePack.dll",
+    "MessagePack.Annotations.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

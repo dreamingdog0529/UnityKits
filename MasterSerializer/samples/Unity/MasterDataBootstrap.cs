@@ -1,7 +1,8 @@
-using Cysharp.Threading.Tasks;
 using MasterMemory;
 using MessagePack.Resolvers;
 using UnityEngine;
+using UnityKits.MasterSerializer;
+using UnityKits.MasterSerializer.Addressables;
 using UnityKits.MasterSerializer.Unity;
 
 namespace YourGame.Master;
@@ -16,7 +17,10 @@ public sealed class MasterDataBootstrap : MonoBehaviour
     async void Start()
     {
         var resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
-        _provider = new MasterDataProvider<MemoryDatabase>(_runtimeSettings, bytes => new MemoryDatabase(bytes, internString: true, formatterResolver: resolver));
+        _provider = MasterDataProvider
+            .Create(bytes => new MemoryDatabase(bytes, internString: true, formatterResolver: resolver))
+            .WithAddressables(_runtimeSettings)
+            .Build();
 
         await _provider.LoadAsync(destroyCancellationToken);
 

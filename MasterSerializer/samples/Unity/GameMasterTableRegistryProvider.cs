@@ -11,11 +11,22 @@ namespace YourGame.Master.Editor;
 
 sealed class GameMasterTableRegistryProvider : IMasterTableRegistryProvider
 {
-    static readonly IFormatterResolver _resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
+    static readonly IFormatterResolver _resolver = CompositeResolver.Create(
+        MasterMemoryResolver.Instance,
+        StandardResolver.Instance
+    );
 
-    public IReadOnlyList<IMasterRegistry> GetRegistries() => new IMasterRegistry[] { MasterRegistry.CreateBuilder<DatabaseBuilder>("Game").Add(ItemMasterTable.Definition, static (b, rows) => b.Append(rows)).Build() };
+    public IReadOnlyList<IMasterRegistry> GetRegistries() =>
+        new IMasterRegistry[]
+        {
+            MasterRegistry
+                .CreateBuilder<DatabaseBuilder>("Game")
+                .Add(ItemMasterTable.Definition, static (b, rows) => b.Append(rows))
+                .Build(),
+        };
 
     public DatabaseBuilderBase CreateDatabaseBuilder() => new DatabaseBuilder(_resolver);
 
-    public void ValidateBinary(ReadOnlyMemory<byte> binary) => _ = new MemoryDatabase(binary.ToArray(), internString: true, formatterResolver: _resolver);
+    public void ValidateBinary(ReadOnlyMemory<byte> binary) =>
+        _ = new MemoryDatabase(binary.ToArray(), internString: true, formatterResolver: _resolver);
 }

@@ -26,7 +26,9 @@ public class GoogleSheetsTableStoreTests
         Assert.That(created.AddedColumnCount, Is.EqualTo(4));
         Assert.That(created.Location, Does.Contain("spreadsheets/d/ss1"));
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.CreateOnly));
+        Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.CreateOnly)
+        );
 
         var skipped = await store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.SkipIfExists);
         Assert.That(skipped.Action, Is.EqualTo(TemplateSyncAction.Skipped));
@@ -108,7 +110,11 @@ public class GoogleSheetsTableStoreTests
         var table = await store.ReadTableAsync(EventMasterTable.Schema);
 
         Assert.That(table.Rows.Count, Is.EqualTo(1));
-        var parsed = DateTime.Parse(table.Rows[0][1].RawText, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind);
+        var parsed = DateTime.Parse(
+            table.Rows[0][1].RawText,
+            CultureInfo.InvariantCulture,
+            DateTimeStyles.RoundtripKind
+        );
         Assert.That(parsed.Year, Is.EqualTo(2026));
         Assert.That(parsed.Month, Is.EqualTo(5));
         Assert.That(parsed.Day, Is.EqualTo(1));
@@ -123,7 +129,12 @@ public class GoogleSheetsTableStoreTests
         var ns1 = drive.SeedFolder(v1, "Game");
         drive.SeedFile(ns1, "Game");
 
-        var workspace = new GoogleSheetsWorkspace(new GoogleWorkspaceOptions("root", "2.0.0"), drive, sheets, ownsServices: true);
+        var workspace = new GoogleSheetsWorkspace(
+            new GoogleWorkspaceOptions("root", "2.0.0"),
+            drive,
+            sheets,
+            ownsServices: true
+        );
 
         var migrated = await workspace.MigrateVersionAsync("1.0.0", _gameNamespaces);
         Assert.That(migrated.Count, Is.EqualTo(1));

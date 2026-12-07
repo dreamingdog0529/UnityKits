@@ -15,7 +15,13 @@ public class DriveLayoutManagerTests
         var drive = new FakeDriveService();
         var manager = new DriveLayoutManager(drive);
 
-        var (fileId, wasNewlyCreated) = await manager.EnsureNamespaceSpreadsheetAsync(Root, "1.0.0", previousVersion: null, "Card", CancellationToken.None);
+        var (fileId, wasNewlyCreated) = await manager.EnsureNamespaceSpreadsheetAsync(
+            Root,
+            "1.0.0",
+            previousVersion: null,
+            "Card",
+            CancellationToken.None
+        );
 
         Assert.That(drive.CreateFolderCallCount, Is.EqualTo(2));
         Assert.That(drive.CreateSpreadsheetCallCount, Is.EqualTo(1));
@@ -35,7 +41,13 @@ public class DriveLayoutManagerTests
         drive.SeedFile(ns1, "Card");
         var manager = new DriveLayoutManager(drive);
 
-        var (fileId, wasNewlyCreated) = await manager.EnsureNamespaceSpreadsheetAsync(Root, "1.1.0", previousVersion: "1.0.0", "Card", CancellationToken.None);
+        var (fileId, wasNewlyCreated) = await manager.EnsureNamespaceSpreadsheetAsync(
+            Root,
+            "1.1.0",
+            previousVersion: "1.0.0",
+            "Card",
+            CancellationToken.None
+        );
 
         Assert.That(drive.CopyFileCallCount, Is.EqualTo(1));
         Assert.That(wasNewlyCreated, Is.False);
@@ -50,7 +62,13 @@ public class DriveLayoutManagerTests
         var trashedId = drive.SeedTrashedFile(oldFolder, "Card");
         var manager = new DriveLayoutManager(drive);
 
-        var (fileId, wasNewlyCreated, wasRecreated) = await manager.MigrateExistingSpreadsheetAsync(Root, "1.0.0", "Card", trashedId, CancellationToken.None);
+        var (fileId, wasNewlyCreated, wasRecreated) = await manager.MigrateExistingSpreadsheetAsync(
+            Root,
+            "1.0.0",
+            "Card",
+            trashedId,
+            CancellationToken.None
+        );
 
         Assert.That(fileId, Is.Not.EqualTo(trashedId));
         Assert.That(wasNewlyCreated, Is.True);
@@ -65,6 +83,8 @@ public class DriveLayoutManagerTests
         var existingId = drive.SeedFile(oldFolder, "Card");
         var manager = new DriveLayoutManager(drive);
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => manager.MigrateExistingSpreadsheetAsync(Root, "1.0.0", "Card", existingId, CancellationToken.None));
+        Assert.ThrowsAsync<InvalidOperationException>(() =>
+            manager.MigrateExistingSpreadsheetAsync(Root, "1.0.0", "Card", existingId, CancellationToken.None)
+        );
     }
 }

@@ -29,7 +29,10 @@ if (lines.Length <= 1)
 }
 
 var resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
-var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Sample").Add(ItemMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+var registry = MasterRegistry
+    .CreateBuilder<DatabaseBuilder>("Sample")
+    .Add(ItemMasterTable.Definition, static (b, rows) => b.Append(rows))
+    .Build();
 
 var pipeline = new MasterSyncPipeline(store);
 var buildResult = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(resolver));

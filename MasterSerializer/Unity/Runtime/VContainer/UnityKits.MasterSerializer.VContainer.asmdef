@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.MasterSerializer.VContainer",
+  "rootNamespace": "UnityKits.MasterSerializer",
+  "references": [
+    "UnityKits.MasterSerializer",
+    "UnityKits.MasterSerializer.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_MASTERSERIALIZER_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_MASTERSERIALIZER_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

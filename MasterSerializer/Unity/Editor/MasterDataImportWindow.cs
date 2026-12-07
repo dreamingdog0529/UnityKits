@@ -49,7 +49,9 @@ namespace UnityKits.MasterSerializer.Editor
             var savedGuid = EditorUserSettings.GetConfigValue(SettingsGuidConfigKey);
             if (!string.IsNullOrEmpty(savedGuid))
             {
-                var saved = AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(savedGuid));
+                var saved = AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(
+                    AssetDatabase.GUIDToAssetPath(savedGuid)
+                );
                 if (saved != null)
                 {
                     return saved;
@@ -57,7 +59,9 @@ namespace UnityKits.MasterSerializer.Editor
             }
 
             var guids = AssetDatabase.FindAssets($"t:{nameof(MasterDataImportSettings)}");
-            return guids.Length > 0 ? AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(guids[0])) : null;
+            return guids.Length > 0
+                ? AssetDatabase.LoadAssetAtPath<MasterDataImportSettings>(AssetDatabase.GUIDToAssetPath(guids[0]))
+                : null;
         }
 
         void OnGUI()
@@ -75,7 +79,8 @@ namespace UnityKits.MasterSerializer.Editor
 
         void DrawContents()
         {
-            var newSettings = (MasterDataImportSettings?)EditorGUILayout.ObjectField("Settings", _settings, typeof(MasterDataImportSettings), false);
+            var newSettings = (MasterDataImportSettings?)
+                EditorGUILayout.ObjectField("Settings", _settings, typeof(MasterDataImportSettings), false);
             if (newSettings != _settings)
             {
                 SetSettings(newSettings);
@@ -83,7 +88,10 @@ namespace UnityKits.MasterSerializer.Editor
 
             if (_settings == null)
             {
-                EditorGUILayout.HelpBox("Assign a MasterDataImportSettings asset, or create a new one below.", MessageType.Info);
+                EditorGUILayout.HelpBox(
+                    "Assign a MasterDataImportSettings asset, or create a new one below.",
+                    MessageType.Info
+                );
                 if (GUILayout.Button("Create Settings Asset..."))
                 {
                     CreateSettingsAsset();
@@ -102,22 +110,41 @@ namespace UnityKits.MasterSerializer.Editor
 
             using (new EditorGUI.DisabledScope(_cts != null))
             {
-                if (GUILayout.Button(new GUIContent("Sync Templates", "Creates or evolves table templates in the configured store.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent("Sync Templates", "Creates or evolves table templates in the configured store.")
+                    )
+                )
                 {
                     RunSyncTemplates();
                 }
 
-                if (GUILayout.Button(new GUIContent("Validate", "Reads every table and lists validation problems without building.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent("Validate", "Reads every table and lists validation problems without building.")
+                    )
+                )
                 {
                     RunValidate();
                 }
 
-                if (GUILayout.Button(new GUIContent("Build & Register", "Reads every table, builds the MasterMemory binary, and registers it as an Addressable.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent(
+                            "Build & Register",
+                            "Reads every table, builds the MasterMemory binary, and registers it as an Addressable."
+                        )
+                    )
+                )
                 {
                     RunBuild();
                 }
 
-                if (GUILayout.Button(new GUIContent("Export Schema Manifest", "Writes master-schema.json for headless CLI tooling.")))
+                if (
+                    GUILayout.Button(
+                        new GUIContent("Export Schema Manifest", "Writes master-schema.json for headless CLI tooling.")
+                    )
+                )
                 {
                     RunExportManifest();
                 }
@@ -135,7 +162,10 @@ namespace UnityKits.MasterSerializer.Editor
             }
 
             EditorGUILayout.Space();
-            EditorGUILayout.HelpBox($"{_runningOperation} is running...\n{_progressMessage ?? "Starting..."}", MessageType.Info);
+            EditorGUILayout.HelpBox(
+                $"{_runningOperation} is running...\n{_progressMessage ?? "Starting..."}",
+                MessageType.Info
+            );
             using (new EditorGUI.DisabledScope(_cts.IsCancellationRequested))
             {
                 if (GUILayout.Button(_cts.IsCancellationRequested ? "Canceling..." : "Cancel"))
@@ -161,7 +191,10 @@ namespace UnityKits.MasterSerializer.Editor
             }
 
             var isCsv = _settings != null && _settings.StoreKind == MasterStoreKind.Csv;
-            EditorGUILayout.LabelField($"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:", EditorStyles.boldLabel);
+            EditorGUILayout.LabelField(
+                $"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:",
+                EditorStyles.boldLabel
+            );
             foreach (var problem in _lastReport.Problems)
             {
                 if (GUILayout.Button(problem.ToString(), EditorStyles.linkLabel))
@@ -182,12 +215,20 @@ namespace UnityKits.MasterSerializer.Editor
             }
 
             var path = settings == null ? null : AssetDatabase.GetAssetPath(settings);
-            EditorUserSettings.SetConfigValue(SettingsGuidConfigKey, string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path));
+            EditorUserSettings.SetConfigValue(
+                SettingsGuidConfigKey,
+                string.IsNullOrEmpty(path) ? string.Empty : AssetDatabase.AssetPathToGUID(path)
+            );
         }
 
         void CreateSettingsAsset()
         {
-            var path = EditorUtility.SaveFilePanelInProject("Create Import Settings", "MasterDataImportSettings", "asset", "Choose where to save the new settings asset.");
+            var path = EditorUtility.SaveFilePanelInProject(
+                "Create Import Settings",
+                "MasterDataImportSettings",
+                "asset",
+                "Choose where to save the new settings asset."
+            );
             if (string.IsNullOrEmpty(path))
             {
                 return;
@@ -277,7 +318,11 @@ namespace UnityKits.MasterSerializer.Editor
             try
             {
                 var importer = MasterDataImporter.CreateDefault(settings);
-                var results = await importer.SyncTemplatesInternalAsync(TemplateSyncMode.AppendMissing, progress, _cts!.Token);
+                var results = await importer.SyncTemplatesInternalAsync(
+                    TemplateSyncMode.AppendMissing,
+                    progress,
+                    _cts!.Token
+                );
                 var sb = new StringBuilder();
                 foreach (var r in results)
                 {
@@ -338,7 +383,11 @@ namespace UnityKits.MasterSerializer.Editor
                 _lastReport = result.Report;
                 if (!result.IsSuccess)
                 {
-                    EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {result.Report.Problems.Count} problem(s). See the list below.", "OK");
+                    EditorUtility.DisplayDialog(
+                        DialogTitle,
+                        $"Build failed: {result.Report.Problems.Count} problem(s). See the list below.",
+                        "OK"
+                    );
                     return;
                 }
 
@@ -352,7 +401,11 @@ namespace UnityKits.MasterSerializer.Editor
             catch (MasterValidationException ex)
             {
                 _lastReport = ex.Report;
-                EditorUtility.DisplayDialog(DialogTitle, $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.", "OK");
+                EditorUtility.DisplayDialog(
+                    DialogTitle,
+                    $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.",
+                    "OK"
+                );
             }
             catch (Exception ex)
             {

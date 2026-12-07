@@ -3,11 +3,17 @@
     <AssemblyName>UnityKits.MasterSerializer.GoogleSheets</AssemblyName>
     <RootNamespace>UnityKits.MasterSerializer.GoogleSheets</RootNamespace>
     <TargetFramework>netstandard2.0</TargetFramework>
-    <LangVersion>latest</LangVersion>
+    <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
     <PackageId>UnityKits.MasterSerializer.GoogleSheets</PackageId>
     <Description>Google Sheets and Drive table store and workspace adapter for MasterSerializer.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="PolySharp" Version="1.16.0">
       <PrivateAssets>all</PrivateAssets>

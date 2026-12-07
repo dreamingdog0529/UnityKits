@@ -43,7 +43,14 @@ internal sealed class FakeDriveService : IDriveService
 
     public string? ParentIdOf(string fileId) => _nodes.FirstOrDefault(n => n.Id == fileId)?.ParentId;
 
-    public Task<string?> FindChildFolderAsync(string parentFolderId, string name, CancellationToken cancellationToken) => Task.FromResult(_nodes.FirstOrDefault(n => n.IsFolder && !n.IsTrashed && n.ParentId == parentFolderId && n.Name == name)?.Id);
+    public Task<string?> FindChildFolderAsync(
+        string parentFolderId,
+        string name,
+        CancellationToken cancellationToken
+    ) =>
+        Task.FromResult(
+            _nodes.FirstOrDefault(n => n.IsFolder && !n.IsTrashed && n.ParentId == parentFolderId && n.Name == name)?.Id
+        );
 
     public Task<string> CreateFolderAsync(string parentFolderId, string name, CancellationToken cancellationToken)
     {
@@ -53,7 +60,12 @@ internal sealed class FakeDriveService : IDriveService
         return Task.FromResult(id);
     }
 
-    public Task<string?> FindChildFileAsync(string parentFolderId, string name, CancellationToken cancellationToken) => Task.FromResult(_nodes.FirstOrDefault(n => !n.IsFolder && !n.IsTrashed && n.ParentId == parentFolderId && n.Name == name)?.Id);
+    public Task<string?> FindChildFileAsync(string parentFolderId, string name, CancellationToken cancellationToken) =>
+        Task.FromResult(
+            _nodes
+                .FirstOrDefault(n => !n.IsFolder && !n.IsTrashed && n.ParentId == parentFolderId && n.Name == name)
+                ?.Id
+        );
 
     public Task<string> CreateSpreadsheetAsync(string parentFolderId, string name, CancellationToken cancellationToken)
     {
@@ -63,9 +75,11 @@ internal sealed class FakeDriveService : IDriveService
         return Task.FromResult(id);
     }
 
-    public Task<bool> FileExistsAsync(string fileId, CancellationToken cancellationToken) => Task.FromResult(_nodes.Any(n => n.Id == fileId));
+    public Task<bool> FileExistsAsync(string fileId, CancellationToken cancellationToken) =>
+        Task.FromResult(_nodes.Any(n => n.Id == fileId));
 
-    public Task<bool> IsInFolderAsync(string fileId, string folderId, CancellationToken cancellationToken) => Task.FromResult(_nodes.Any(n => n.Id == fileId && !n.IsTrashed && n.ParentId == folderId));
+    public Task<bool> IsInFolderAsync(string fileId, string folderId, CancellationToken cancellationToken) =>
+        Task.FromResult(_nodes.Any(n => n.Id == fileId && !n.IsTrashed && n.ParentId == folderId));
 
     public Task<DriveFileInfo> GetFileInfoAsync(string fileId, CancellationToken cancellationToken)
     {
@@ -91,7 +105,12 @@ internal sealed class FakeDriveService : IDriveService
         return Task.CompletedTask;
     }
 
-    public Task<string> CopyFileAsync(string fileId, string destinationFolderId, string newName, CancellationToken cancellationToken)
+    public Task<string> CopyFileAsync(
+        string fileId,
+        string destinationFolderId,
+        string newName,
+        CancellationToken cancellationToken
+    )
     {
         CopyFileCallCount++;
         var id = NewId();

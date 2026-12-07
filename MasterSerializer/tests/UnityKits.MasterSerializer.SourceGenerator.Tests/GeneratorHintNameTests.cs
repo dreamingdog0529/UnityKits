@@ -43,11 +43,22 @@ public class GeneratorHintNameTests
         Assert.That(generatedTrees.Select(t => t.FilePath).Distinct().Count(), Is.EqualTo(4));
     }
 
-    static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string source)
+    static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(
+        string source
+    )
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
+        var references = Basic
+            .Reference.Assemblies.Net90.References.All.Append(
+                MetadataReference.CreateFromFile(typeof(MasterSchema).Assembly.Location)
+            )
+            .Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.MasterSerializer.SourceGenerator.Tests.HintCompilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(source) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "UnityKits.MasterSerializer.SourceGenerator.Tests.HintCompilation",
+            syntaxTrees: new[] { CSharpSyntaxTree.ParseText(source) },
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSerializerGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

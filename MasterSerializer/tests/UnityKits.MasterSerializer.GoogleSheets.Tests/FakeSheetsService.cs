@@ -48,7 +48,11 @@ internal sealed class FakeSheetsService : ISheetsService
         return Task.FromResult(new Spreadsheet { SpreadsheetId = spreadsheetId, Sheets = new List<Sheet>(sheets) });
     }
 
-    public Task<BatchUpdateSpreadsheetResponse> BatchUpdateAsync(string spreadsheetId, BatchUpdateSpreadsheetRequest request, CancellationToken cancellationToken)
+    public Task<BatchUpdateSpreadsheetResponse> BatchUpdateAsync(
+        string spreadsheetId,
+        BatchUpdateSpreadsheetRequest request,
+        CancellationToken cancellationToken
+    )
     {
         RecordedBatchUpdates.Add(request);
         if (!_sheetsBySpreadsheet.TryGetValue(spreadsheetId, out var sheets))
@@ -79,7 +83,9 @@ internal sealed class FakeSheetsService : ISheetsService
             }
             else if (req.UpdateSheetProperties != null)
             {
-                var target = sheets.FirstOrDefault(s => s.Properties.SheetId == req.UpdateSheetProperties.Properties.SheetId);
+                var target = sheets.FirstOrDefault(s =>
+                    s.Properties.SheetId == req.UpdateSheetProperties.Properties.SheetId
+                );
                 if (target != null && !string.IsNullOrEmpty(req.UpdateSheetProperties.Properties.Title))
                 {
                     target.Properties.Title = req.UpdateSheetProperties.Properties.Title;

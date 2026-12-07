@@ -42,7 +42,9 @@ public class CsvTableStoreTests
         Assert.That(File.Exists(path), Is.True);
         Assert.That(File.ReadAllText(path).Trim(), Is.EqualTo("Id,Name,Value"));
 
-        Assert.ThrowsAsync<InvalidOperationException>(() => store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.CreateOnly));
+        Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.CreateOnly)
+        );
     }
 
     [Test]
@@ -126,13 +128,20 @@ public class CsvTableStoreTests
         File.WriteAllText(store.GetTablePath(SampleMasterTable.TableName), "Id,Name,Value\n1,Alpha,10\n2,Bravo,20\n");
 
         var resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
-        var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("CsvTest").Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var registry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("CsvTest")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
         var pipeline = new MasterSyncPipeline(store);
 
         var result = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(resolver));
         Assert.That(result.IsSuccess, Is.True);
 
-        var db = new MemoryDatabase(result.GetBinaryOrThrow().ToArray(), internString: true, formatterResolver: resolver);
+        var db = new MemoryDatabase(
+            result.GetBinaryOrThrow().ToArray(),
+            internString: true,
+            formatterResolver: resolver
+        );
         Assert.That(db.SampleMasterTable.FindById(1).Name, Is.EqualTo("Alpha"));
         Assert.That(db.SampleMasterTable.FindById(2).Value, Is.EqualTo(20));
     }
