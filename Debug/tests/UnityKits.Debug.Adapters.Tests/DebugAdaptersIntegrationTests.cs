@@ -4,8 +4,11 @@ using System.Net;
 using System.Net.Http;
 using System.Text;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
+using UnityKits.AssetLoading;
+using UnityKits.AssetLoading.Debug;
 using UnityKits.Debug.Http;
 using UnityKits.Graphics;
 using UnityKits.Graphics.Debug;
@@ -226,6 +229,41 @@ namespace UnityKits.Debug.Adapters.Tests
                 Assert.That(data.GetProperty("vSyncCount").GetInt32(), Is.EqualTo(2));
                 Assert.That(data.GetProperty("qualityLevelName").GetString(), Is.EqualTo("High"));
             }
+        }
+
+        private sealed class FakeAssetBackend : IAssetBackend
+        {
+            public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
+                where T : class
+            {
+                return new ValueTask<LoadedAsset<T>>(new LoadedAsset<T>(Activator.CreateInstance<T>()));
+            }
+        }
+
+        [Test]
+        public async Task AssetLoadingAdapter_EndToEndOverHttp_InspectsLoadedEntriesAndStats()
+        {
+            var hub = new DebugHub();
+            using var loader = new AssetLoader(new FakeAssetBackend());
+            using var binding = loader.BindDebug(hub, "scene");
+
+            using var lease1 = await loader.LoadAsync<object>("ui/title");
+            using var lease2 = lease1.Retain();
+
+            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            var secResp = await client.GetAsync("/sections/assetLoading.scene");
+            Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync());
+            var data = doc.RootElement.GetProperty("data");
+            Assert.That(data.GetProperty("loaderName").GetString(), Is.EqualTo("scene"));
+            Assert.That(data.GetProperty("loadedCount").GetInt32(), Is.EqualTo(1));
+            Assert.That(data.GetProperty("totalLeaseCount").GetInt32(), Is.EqualTo(2));
+            Assert.That(data.GetProperty("totalLoads").GetInt64(), Is.EqualTo(1));
+            Assert.That(data.GetProperty("entries").GetArrayLength(), Is.EqualTo(1));
+            Assert.That(data.GetProperty("entries")[0].GetProperty("address").GetString(), Is.EqualTo("ui/title"));
+            Assert.That(data.GetProperty("entries")[0].GetProperty("leaseCount").GetInt32(), Is.EqualTo(2));
         }
     }
 }

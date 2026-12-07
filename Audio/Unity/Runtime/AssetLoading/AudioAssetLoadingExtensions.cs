@@ -6,7 +6,7 @@ namespace UnityKits.Audio.AssetLoading
 {
     public static class AudioAssetLoadingExtensions
     {
-        public static AssetLoadingAudioClipLoader AsAudioClipLoader(this AssetLoader assetLoader)
+        public static AssetLoadingAudioClipLoader AsAudioClipLoader(this IAssetLoader assetLoader)
         {
             if (assetLoader is null)
             {
@@ -16,7 +16,7 @@ namespace UnityKits.Audio.AssetLoading
             return new AssetLoadingAudioClipLoader(assetLoader);
         }
 
-        public static UnityAudioBuilder<TChannels> CreateAudio<TChannels>(this AssetLoader assetLoader)
+        public static UnityAudioBuilder<TChannels> CreateAudio<TChannels>(this IAssetLoader assetLoader)
             where TChannels : AudioChannel, IAudioChannelSet, new()
         {
             if (assetLoader is null)

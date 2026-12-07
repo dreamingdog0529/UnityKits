@@ -11,7 +11,7 @@ namespace UnityKits.Pooling.AssetLoading
 {
     public static class AssetPool
     {
-        public static AssetPoolBuilder<T> Create<T>(AssetLoader assetLoader, string address)
+        public static AssetPoolBuilder<T> Create<T>(IAssetLoader assetLoader, string address)
             where T : Component
         {
             if (assetLoader is null)
@@ -36,7 +36,7 @@ namespace UnityKits.Pooling.AssetLoading
     public sealed class AssetPoolBuilder<T>
         where T : Component
     {
-        private readonly AssetLoader _assetLoader;
+        private readonly IAssetLoader _assetLoader;
         private readonly string _address;
         private Transform? _activeParent;
         private Transform? _inactiveParent;
@@ -48,7 +48,7 @@ namespace UnityKits.Pooling.AssetLoading
         private int _prewarmCount;
         private ILogger? _logger;
 
-        internal AssetPoolBuilder(AssetLoader assetLoader, string address)
+        internal AssetPoolBuilder(IAssetLoader assetLoader, string address)
         {
             _assetLoader = assetLoader;
             _address = address;
@@ -218,7 +218,7 @@ namespace UnityKits.Pooling.AssetLoading
         }
 
         public static ValueTask<AssetPool<T>> CreateAsync(
-            AssetLoader assetLoader,
+            IAssetLoader assetLoader,
             string address,
             Transform? activeParent = null,
             Transform? inactiveParent = null,
@@ -239,7 +239,7 @@ namespace UnityKits.Pooling.AssetLoading
         }
 
         public static ValueTask<AssetPool<T>> CreateAsync(
-            AssetLoader assetLoader,
+            IAssetLoader assetLoader,
             string address,
             Func<T, IPooledObjectPolicy<T>> policyFactory,
             int maxCapacity = ObjectPool<T>.DefaultMaxCapacity,
@@ -324,7 +324,7 @@ namespace UnityKits.Pooling.AssetLoading
         }
 
         internal static async ValueTask<AssetPool<T>> CreateAsyncCore(
-            AssetLoader assetLoader,
+            IAssetLoader assetLoader,
             string address,
             Func<T, IPooledObjectPolicy<T>> policyFactory,
             int maxCapacity,

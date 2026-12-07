@@ -1,26 +1,35 @@
 {
-    "name": "UnityKits.AssetLoading.Tests.EditMode",
-    "rootNamespace": "UnityKits.AssetLoading.Tests",
-    "references": [
-        "UnityKits.AssetLoading",
-        "UnityKits.AssetLoading.Tests.Shared",
-        "UniTask",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.AssetLoading.Tests.EditMode",
+  "rootNamespace": "UnityKits.AssetLoading.Tests",
+  "references": [
+    "UnityKits.AssetLoading",
+    "UnityKits.AssetLoading.Addressables",
+    "UnityKits.AssetLoading.R3",
+    "UnityKits.AssetLoading.VContainer",
+    "UnityKits.AssetLoading.Debug",
+    "UnityKits.Debug",
+    "Unity.Addressables",
+    "Unity.ResourceManager",
+    "VContainer",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

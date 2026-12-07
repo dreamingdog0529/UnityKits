@@ -1,0 +1,31 @@
+{
+  "name": "UnityKits.AssetLoading.VContainer",
+  "rootNamespace": "UnityKits.AssetLoading.VContainer",
+  "references": [
+    "UnityKits.AssetLoading",
+    "UnityKits.AssetLoading.Addressables",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_ASSETLOADING_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_ASSETLOADING_VCONTAINER"
+    },
+    {
+      "name": "com.unity.addressables",
+      "expression": "",
+      "define": "UNITYKITS_ASSETLOADING_ADDRESSABLES"
+    }
+  ],
+  "noEngineReferences": false
+}

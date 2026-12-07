@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using UnityEngine;
 using UnityKits.AssetLoading;
 using VContainer;
@@ -60,8 +60,8 @@ namespace UnityKits.Pooling.Tests
             _failOnLoad.Add(address);
         }
 
-        public UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
-            where T : UnityEngine.Object
+        public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
+            where T : class
         {
             if (_failOnLoad.Contains(address))
                 throw new InvalidOperationException($"Load failed (injected): {address}");
@@ -70,7 +70,7 @@ namespace UnityKits.Pooling.Tests
 
             var asset = CreateAsset<T>(address);
             var released = false;
-            return UniTask.FromResult(new LoadedAsset<T>(asset, () =>
+            return new ValueTask<LoadedAsset<T>>(new LoadedAsset<T>(asset, () =>
                 {
                     if (released)
                         return;
@@ -78,13 +78,13 @@ namespace UnityKits.Pooling.Tests
                     released = true;
                     ReleaseCount++;
                     Events.Add("Release");
-                    if (asset != null)
-                        UnityEngine.Object.DestroyImmediate(asset);
+                    if (asset is UnityEngine.Object unityObject && unityObject != null)
+                        UnityEngine.Object.DestroyImmediate(unityObject);
                 }));
         }
 
         private T CreateAsset<T>(string address)
-            where T : UnityEngine.Object
+            where T : class
         {
             if (typeof(T) == typeof(GameObject))
             {

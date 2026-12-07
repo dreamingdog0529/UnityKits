@@ -36,11 +36,12 @@ public sealed partial class AudioChannels
 
 ```csharp
 using UnityKits.AssetLoading;
+using UnityKits.AssetLoading.Addressables;
 using UnityKits.Audio;
 using UnityKits.Audio.AssetLoading;
 using UnityKits.Audio.Unity;
 
-using var assetLoader = new AssetLoader();
+using var assetLoader = AddressablesAssetBackend.CreateLoader().Build();
 using var audio = assetLoader
     .CreateAudio<AudioChannels>()
     .WithPooledSourceCount(16)

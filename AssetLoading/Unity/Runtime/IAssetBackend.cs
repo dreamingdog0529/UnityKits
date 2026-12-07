@@ -1,11 +1,14 @@
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace UnityKits.AssetLoading
 {
+    /// <summary>
+    /// アセット読み込み実体の抽象バックエンド。
+    /// </summary>
     public interface IAssetBackend
     {
-        UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
-            where T : UnityEngine.Object;
+        ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
+            where T : class;
     }
 }
