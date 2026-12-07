@@ -1,7 +1,7 @@
 using Unity.Burst;
 using Unity.Mathematics;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     [BurstCompile]
     public static class MotorMathBurst

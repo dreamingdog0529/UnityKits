@@ -2,7 +2,7 @@ using System;
 using Unity.Entities;
 using Unity.Mathematics;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     public enum MotorShapeType : byte
     {

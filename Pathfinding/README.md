@@ -31,7 +31,7 @@ UPM で導入する。
 - `UnityKits.Pathfinding.VContainer` (`Unity/Runtime/VContainer/`) — `jp.hadashikick.vcontainer` 向け任意アダプタ
 - `UnityKits.Pathfinding.Debug` (`Unity/Runtime/Debug/`) — `com.dreamingdog0529.debug` 向け任意アダプタ
 - `UnityKits.Pathfinding.Movement` (`Unity/Runtime/Movement/`) — `com.dreamingdog0529.movement` 向け任意アダプタ
-- `UnityKits.Pathfinding.Movement.Entities` (`Unity/Runtime/MovementEntities/`) — DOTS 版 `UnityKits.Movement.Core` 向け任意アダプタ
+- `UnityKits.Pathfinding.Movement.Entities` (`Unity/Runtime/MovementEntities/`) — DOTS 版 `UnityKits.Movement` 向け任意アダプタ
 
 ## 使い方
 

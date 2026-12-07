@@ -1,7 +1,6 @@
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
-using UnityKits.Movement.Core;
 
 namespace UnityKits.Movement.Tests
 {

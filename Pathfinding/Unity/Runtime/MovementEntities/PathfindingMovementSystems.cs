@@ -6,7 +6,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using Unity.Physics.Systems;
 using Unity.Transforms;
-using UnityKits.Movement.Core;
+using UnityKits.Movement;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;

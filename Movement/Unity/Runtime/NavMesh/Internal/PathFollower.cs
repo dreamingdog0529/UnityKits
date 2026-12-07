@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace UnityKits.Movement.NavMesh
+namespace UnityKits.Movement
 {
     // 距離はすべて平面で測る。角はメッシュ表面の高さにありモーターの位置はカプセル中心で上にあるため、高さの差を距離に混ぜると到達判定がずれる
     internal sealed class PathFollower

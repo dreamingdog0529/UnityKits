@@ -1,6 +1,5 @@
 using Unity.Mathematics;
 using UnityEngine;
-using UnityKits.Movement.Core;
 
 namespace UnityKits.Movement
 {

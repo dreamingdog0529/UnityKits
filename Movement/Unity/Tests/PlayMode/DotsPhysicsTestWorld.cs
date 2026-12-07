@@ -8,7 +8,6 @@ using Unity.Physics.Extensions;
 using Unity.Physics.Systems;
 using Unity.Transforms;
 using UnityEngine;
-using UnityKits.Movement.Core;
 using DotsBoxCollider = Unity.Physics.BoxCollider;
 using DotsCapsuleCollider = Unity.Physics.CapsuleCollider;
 using DotsCollider = Unity.Physics.Collider;
@@ -294,6 +293,22 @@ namespace UnityKits.Movement.Tests
             return _world;
         }
 
+        public void SyncCollisionWorld()
+        {
+            var world = EnsureWorld();
+            if (world == null || !world.IsCreated)
+            {
+                return;
+            }
+
+            var buildHandle = world.GetExistingSystem<BuildPhysicsWorld>();
+            if (buildHandle != SystemHandle.Null)
+            {
+                buildHandle.Update(world.Unmanaged);
+                world.EntityManager.CompleteAllTrackedJobs();
+            }
+        }
+
         private static CollisionFilter CreateLayerFilter(int layer)
         {
             return new CollisionFilter
@@ -376,6 +391,7 @@ namespace UnityKits.Movement.Tests
             em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
             obj.AddComponent<DotsEntityLifecycleProxy>().Bind(world, entity);
             _entities.Add(entity);
+            SyncCollisionWorld();
 
             return obj;
         }
@@ -408,6 +424,7 @@ namespace UnityKits.Movement.Tests
             em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
             obj.AddComponent<DotsEntityLifecycleProxy>().Bind(world, entity);
             _entities.Add(entity);
+            SyncCollisionWorld();
 
             return obj;
         }
@@ -465,6 +482,7 @@ namespace UnityKits.Movement.Tests
             em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
             obj.AddComponent<DotsEntityLifecycleProxy>().Bind(world, entity);
             _entities.Add(entity);
+            SyncCollisionWorld();
 
             var proxy = obj.AddComponent<DotsDynamicBodyProxy>();
             proxy.Bind(world, entity);
@@ -513,6 +531,7 @@ namespace UnityKits.Movement.Tests
             em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
             obj.AddComponent<DotsEntityLifecycleProxy>().Bind(world, entity);
             _entities.Add(entity);
+            SyncCollisionWorld();
 
             var proxy = obj.AddComponent<DotsKinematicBodyProxy>();
             proxy.Bind(world, entity);
@@ -579,6 +598,7 @@ namespace UnityKits.Movement.Tests
             em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
             obj.AddComponent<DotsEntityLifecycleProxy>().Bind(world, entity);
             _entities.Add(entity);
+            SyncCollisionWorld();
 
             return obj;
         }

@@ -5,7 +5,6 @@ using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityKits.Movement.Editor;
-using UnityKits.Movement.Inspector;
 
 namespace UnityKits.Movement.Tests
 {
@@ -43,7 +42,6 @@ namespace UnityKits.Movement.Tests
     internal sealed class SerializeReferenceHost : ScriptableObject
     {
         [SerializeReference]
-        [SubclassSelector]
         public MovementAbility Ability;
     }
 
@@ -187,15 +185,18 @@ namespace UnityKits.Movement.Tests
         }
 
         [Test]
-        public void SubclassSelectorDrawer_CreatesVisualElementWithDisambiguatedLabel()
+        public void CreateSerializeReferenceElement_CreatesVisualElementWithDisambiguatedLabel()
         {
             _host.Ability = new VariantA.DuplicateAbility();
 
             using var serializedObject = new SerializedObject(_host);
             var prop = serializedObject.FindProperty(nameof(SerializeReferenceHost.Ability));
-            var drawer = new SubclassSelectorDrawer();
 
-            var visualElement = drawer.CreatePropertyGUI(prop);
+            var visualElement = MovementEditorUI.CreateSerializeReferenceElement(
+                prop,
+                "Ability",
+                typeof(MovementAbility)
+            );
             var button = visualElement.Q<Button>();
 
             Assert.That(button, Is.Not.Null);

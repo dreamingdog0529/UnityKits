@@ -1,6 +1,5 @@
 using System;
 using UnityEngine;
-using UnityKits.Movement.Inspector;
 
 namespace UnityKits.Movement
 {
@@ -111,23 +110,17 @@ namespace UnityKits.Movement
         [SerializeField]
         private int _maxJumps = DefaultMaxJumps;
 
-        [ShowIf(nameof(IsJumpEnabled))]
         [SerializeField]
         private float _impulse = DefaultImpulse;
 
-        [ShowIf(nameof(IsJumpEnabled))]
         [SerializeField]
         private float _releaseVelocityScale = DefaultReleaseVelocityScale;
 
-        [ShowIf(nameof(IsJumpEnabled))]
         [SerializeField]
         private float _coyoteTime = DefaultCoyoteTime;
 
-        [ShowIf(nameof(IsJumpEnabled))]
         [SerializeField]
         private float _bufferTime = DefaultBufferTime;
-
-        private bool IsJumpEnabled => _maxJumps > 0;
 
         public float Impulse
         {
@@ -199,11 +192,9 @@ namespace UnityKits.Movement
         [SerializeField]
         private bool _enabled = true;
 
-        [ShowIf(nameof(_enabled))]
         [SerializeField]
         private float _height = DefaultHeight;
 
-        [ShowIf(nameof(_enabled))]
         [SerializeField]
         private float _maxSpeed = DefaultMaxSpeed;
 
@@ -464,59 +455,45 @@ namespace UnityKits.Movement
         private const float DefaultMass = 1f;
         private const int DefaultCollisionLayerMask = 1;
 
-        [InspectorGroup("体格")]
         [SerializeField]
         private float _radius = DefaultRadius;
 
-        [InspectorGroup("体格")]
         [SerializeField]
         private float _height = DefaultHeight;
 
-        [InspectorGroup("物理")]
         [SerializeField]
         private float _gravity = DefaultGravity;
 
-        [InspectorGroup("物理")]
         [SerializeField]
         private float _maxFallSpeed = DefaultMaxFallSpeed;
 
-        [InspectorGroup("物理")]
         [SerializeField]
         private float _rotationRateDegrees = DefaultRotationRateDegrees;
 
-        [InspectorGroup("物理")]
         [SerializeField]
         private float _slopeLimitDegrees = DefaultSlopeLimitDegrees;
 
-        [InspectorGroup("物理")]
         [SerializeField]
         private float _mass = DefaultMass;
 
-        [InspectorGroup("衝突")]
         [SerializeField]
         private LayerMask _collisionLayers = new LayerMask { value = DefaultCollisionLayerMask };
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private LocomotionSettings _locomotion = new LocomotionSettings();
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private JumpSettings _jump = new JumpSettings();
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private CrouchSettings _crouch = new CrouchSettings();
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private GroundingSettings _grounding = new GroundingSettings();
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private StepSettings _step = new StepSettings();
 
-        [InspectorGroup("サブ設定")]
         [SerializeField]
         private PlatformSettings _platform = new PlatformSettings();
 

@@ -4,7 +4,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     public static class MotorColliderCache
     {

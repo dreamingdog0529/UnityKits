@@ -4,7 +4,7 @@ using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Transforms;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     public static class MotorEntityFactory
     {

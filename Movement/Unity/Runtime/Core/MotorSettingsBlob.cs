@@ -2,7 +2,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     public struct LocomotionBlob
     {
