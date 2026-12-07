@@ -1,0 +1,18 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Pathfinding</AssemblyName>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Pathfinding</PackageId>
+    <Version>0.3.0</Version>
+    <Description>地面・壁面・空中の共通3D経路探索を担う Pure C# コア基盤。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Internal\*.cs" Link="Internal\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

@@ -3,6 +3,7 @@
     "rootNamespace": "UnityKits.Pathfinding.Tests",
     "references": [
         "UnityKits.Pathfinding",
+        "UnityKits.Pathfinding.Unity",
         "UnityKits.Pathfinding.Movement",
         "UnityKits.Movement",
         "Unity.Mathematics",

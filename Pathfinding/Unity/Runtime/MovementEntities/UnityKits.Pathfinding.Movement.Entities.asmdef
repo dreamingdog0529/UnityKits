@@ -1,44 +1,45 @@
 {
-    "name": "UnityKits.Pathfinding.Movement.Entities",
-    "rootNamespace": "UnityKits.Pathfinding.Movement.Entities",
-    "references": [
-        "UnityKits.Pathfinding",
-        "UnityKits.Pathfinding.Entities",
-        "UnityKits.Movement.Core",
-        "Unity.Burst",
-        "Unity.Collections",
-        "Unity.Entities",
-        "Unity.Mathematics",
-        "Unity.Physics",
-        "Unity.Transforms"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": true,
-    "overrideReferences": false,
-    "precompiledReferences": [],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "UNITYKITS_PATHFINDING_MOVEMENT_DOTS",
-        "UNITYKITS_PATHFINDING_ENTITIES",
-        "UNITYKITS_PATHFINDING_PHYSICS"
-    ],
-    "versionDefines": [
-        {
-            "name": "com.dreamingdog0529.movement",
-            "expression": "0.8.0",
-            "define": "UNITYKITS_PATHFINDING_MOVEMENT_DOTS"
-        },
-        {
-            "name": "com.unity.entities",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_ENTITIES"
-        },
-        {
-            "name": "com.unity.physics",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_PHYSICS"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Pathfinding.Movement.Entities",
+  "rootNamespace": "UnityKits.Pathfinding.Movement.Entities",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Pathfinding.Unity",
+    "UnityKits.Pathfinding.Entities",
+    "UnityKits.Movement.Core",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.Physics",
+    "Unity.Transforms"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_MOVEMENT_DOTS",
+    "UNITYKITS_PATHFINDING_ENTITIES",
+    "UNITYKITS_PATHFINDING_PHYSICS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.movement",
+      "expression": "0.8.0",
+      "define": "UNITYKITS_PATHFINDING_MOVEMENT_DOTS"
+    },
+    {
+      "name": "com.unity.entities",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_ENTITIES"
+    },
+    {
+      "name": "com.unity.physics",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_PHYSICS"
+    }
+  ],
+  "noEngineReferences": false
 }

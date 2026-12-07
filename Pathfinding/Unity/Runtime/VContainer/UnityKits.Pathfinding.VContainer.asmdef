@@ -1,27 +1,28 @@
 {
-    "name": "UnityKits.Pathfinding.VContainer",
-    "rootNamespace": "UnityKits.Pathfinding.VContainer",
-    "references": [
-        "UnityKits.Pathfinding",
-        "VContainer"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "UNITYKITS_PATHFINDING_VCONTAINER"
-    ],
-    "versionDefines": [
-        {
-            "name": "jp.hadashikick.vcontainer",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_VCONTAINER"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Pathfinding.VContainer",
+  "rootNamespace": "UnityKits.Pathfinding.VContainer",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Pathfinding.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
 }

@@ -95,12 +95,17 @@ namespace UnityKits.Pathfinding.Movement
                 }
 
                 var pos = (float3)_motor.Position;
-                var total = math.length(new float2(_waypoints[_waypointIndex].Position.x - pos.x, _waypoints[_waypointIndex].Position.z - pos.z));
+                var total = math.length(
+                    new float2(
+                        _waypoints[_waypointIndex].Position.X - pos.x,
+                        _waypoints[_waypointIndex].Position.Z - pos.z
+                    )
+                );
                 for (var i = _waypointIndex; i < _waypoints.Count - 1; i++)
                 {
                     var a = _waypoints[i].Position;
                     var b = _waypoints[i + 1].Position;
-                    total += math.length(new float2(b.x - a.x, b.z - a.z));
+                    total += math.length(new float2(b.X - a.X, b.Z - a.Z));
                 }
 
                 return total;
@@ -183,7 +188,7 @@ namespace UnityKits.Pathfinding.Movement
             while (_waypointIndex < _waypoints.Count)
             {
                 var wp = _waypoints[_waypointIndex];
-                var target = (Vector3)wp.Position;
+                var target = wp.Position.ToVector3();
                 var delta = target - currentPos;
                 var planar = new Vector3(delta.x, 0f, delta.z);
                 var dist = planar.magnitude;
@@ -192,18 +197,22 @@ namespace UnityKits.Pathfinding.Movement
 
                 if (dist <= reach)
                 {
-                    _currentSurfaceNormal = wp.SurfaceNormal;
+                    _currentSurfaceNormal = wp.SurfaceNormal.ToFloat3();
                     _waypointIndex++;
                     continue;
                 }
 
-                if (_offPathDistance > 0f && _waypointIndex > 0 && ComputeOffPathDistance(currentPos) > _offPathDistance)
+                if (
+                    _offPathDistance > 0f
+                    && _waypointIndex > 0
+                    && ComputeOffPathDistance(currentPos) > _offPathDistance
+                )
                 {
                     RequestPathToDestination();
                     return;
                 }
 
-                _currentSurfaceNormal = wp.SurfaceNormal;
+                _currentSurfaceNormal = wp.SurfaceNormal.ToFloat3();
                 var speed = maxSpeed;
                 if (isLast && dist < reach * 2f)
                 {
@@ -216,7 +225,9 @@ namespace UnityKits.Pathfinding.Movement
                 {
                     EnsureAvoidanceRegistered();
                     SyncAvoidanceState(prefVel);
-                    safeVel = _host.World.Avoidance.TryGetSafeVelocity(_avoidanceHandle, out var avoided) ? avoided : prefVel;
+                    safeVel = _host.World.Avoidance.TryGetSafeVelocity(_avoidanceHandle, out var avoided)
+                        ? avoided
+                        : prefVel;
                 }
                 else
                 {
@@ -238,8 +249,8 @@ namespace UnityKits.Pathfinding.Movement
 
         private float ComputeOffPathDistance(Vector3 currentPos)
         {
-            var from = (Vector3)_waypoints[_waypointIndex - 1].Position;
-            var to = (Vector3)_waypoints[_waypointIndex].Position;
+            var from = _waypoints[_waypointIndex - 1].Position.ToVector3();
+            var to = _waypoints[_waypointIndex].Position.ToVector3();
             var seg = new Vector3(to.x - from.x, 0f, to.z - from.z);
             var segLenSq = seg.sqrMagnitude;
             if (segLenSq <= 1e-4f)
@@ -267,7 +278,22 @@ namespace UnityKits.Pathfinding.Movement
             var height = _motor != null ? Mathf.Max(0.2f, _motor.Settings.Height) : profile.Height;
             var maxSpeed = _motor != null ? Mathf.Max(0.1f, _motor.Settings.Locomotion.MaxSpeed) : 5f;
 
-            var desc = new AvoidanceAgentDescriptor(pos, vel, float3.zero, radius, height, maxSpeed, _avoidanceTimeHorizon, _avoidanceNeighborDistance, 12, _avoidancePriority, AvoidanceAgentDescriptor.AllLayersMask, profile.AreaMask, profile.Mode, _currentSurfaceNormal);
+            var desc = new AvoidanceAgentDescriptor(
+                pos.ToNavVec3(),
+                vel.ToNavVec3(),
+                NavVec3.Zero,
+                radius,
+                height,
+                maxSpeed,
+                _avoidanceTimeHorizon,
+                _avoidanceNeighborDistance,
+                12,
+                _avoidancePriority,
+                AvoidanceAgentDescriptor.AllLayersMask,
+                profile.AreaMask,
+                profile.Mode,
+                _currentSurfaceNormal.ToNavVec3()
+            );
             _avoidanceHandle = _host.World.Avoidance.AddAgent(in desc);
         }
 
@@ -280,7 +306,13 @@ namespace UnityKits.Pathfinding.Movement
 
             var pos = _motor != null ? (float3)_motor.Position : (float3)transform.position;
             var vel = _motor != null ? (float3)_motor.Velocity : float3.zero;
-            _host.World.Avoidance.SetAgentState(_avoidanceHandle, pos, vel, preferredVelocity, _currentSurfaceNormal);
+            _host.World.Avoidance.UpdateAgentState(
+                _avoidanceHandle,
+                pos,
+                vel,
+                preferredVelocity,
+                _currentSurfaceNormal
+            );
         }
 
         private void UnregisterAvoidance()
@@ -293,7 +325,10 @@ namespace UnityKits.Pathfinding.Movement
             _avoidanceHandle = AvoidanceAgentHandle.Invalid;
         }
 
-        private AgentProfile ResolveProfile() => _hasCustomProfile ? _activeProfile : (_profileAsset != null ? _profileAsset.ToProfile() : AgentProfile.CreateGround());
+        private AgentProfile ResolveProfile() =>
+            _hasCustomProfile
+                ? _activeProfile
+                : (_profileAsset != null ? _profileAsset.ToProfile() : AgentProfile.Ground());
 
         private void RequestPathToDestination()
         {
@@ -323,7 +358,11 @@ namespace UnityKits.Pathfinding.Movement
             _waypoints.Clear();
             _waypointIndex = 0;
 
-            if (args.Status == PathStatus.Complete && _host.World.TryGetResult(args.Handle, out var view) && view.Count > 0)
+            if (
+                args.Status == PathStatus.Complete
+                && _host.World.TryGetResult(args.Handle, out var view)
+                && view.Count > 0
+            )
             {
                 for (var i = 0; i < view.Count; i++)
                 {

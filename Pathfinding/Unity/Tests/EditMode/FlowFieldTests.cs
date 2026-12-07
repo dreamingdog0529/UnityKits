@@ -15,7 +15,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.RebuildAllDerivedFields();
 
             using var world = new PathfindingWorld(volume);
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var goal = new float3(6.25f, 0.75f, 2.25f);
 
             using var field = world.CreateFlowField(goal, in ground, maxRangeVoxels: 24);

@@ -4,8 +4,8 @@ namespace UnityKits.Pathfinding
 {
     public readonly ref struct PathResultView
     {
-        public readonly PathStatus Status;
-        public readonly ReadOnlySpan<PathWaypoint> Waypoints;
+        public PathStatus Status { get; }
+        public ReadOnlySpan<PathWaypoint> Waypoints { get; }
 
         public PathResultView(PathStatus status, ReadOnlySpan<PathWaypoint> waypoints)
         {
@@ -16,11 +16,30 @@ namespace UnityKits.Pathfinding
         public int Count => Waypoints.Length;
     }
 
+    public readonly struct PathQueryResult
+    {
+        public static readonly PathQueryResult EmptyCancelled = new(
+            PathStatus.Cancelled,
+            ReadOnlyMemory<PathWaypoint>.Empty
+        );
+
+        public PathStatus Status { get; }
+        public ReadOnlyMemory<PathWaypoint> Waypoints { get; }
+        public int Count => Waypoints.Length;
+        public bool IsSuccess => Status == PathStatus.Complete || Status == PathStatus.Partial;
+
+        public PathQueryResult(PathStatus status, ReadOnlyMemory<PathWaypoint> waypoints)
+        {
+            Status = status;
+            Waypoints = waypoints;
+        }
+    }
+
     public readonly struct PathCompletedEventArgs : IEquatable<PathCompletedEventArgs>
     {
-        public readonly PathRequestHandle Handle;
-        public readonly PathStatus Status;
-        public readonly int WaypointCount;
+        public PathRequestHandle Handle { get; }
+        public PathStatus Status { get; }
+        public int WaypointCount { get; }
 
         public PathCompletedEventArgs(PathRequestHandle handle, PathStatus status, int waypointCount)
         {
@@ -29,21 +48,23 @@ namespace UnityKits.Pathfinding
             WaypointCount = waypointCount;
         }
 
-        public bool Equals(PathCompletedEventArgs other) => Handle.Equals(other.Handle) && Status == other.Status && WaypointCount == other.WaypointCount;
+        public bool Equals(PathCompletedEventArgs other) =>
+            Handle.Equals(other.Handle) && Status == other.Status && WaypointCount == other.WaypointCount;
 
-        public override bool Equals(object obj) => obj is PathCompletedEventArgs other && Equals(other);
+        public override bool Equals(object? obj) => obj is PathCompletedEventArgs other && Equals(other);
 
         public override int GetHashCode() => HashCode.Combine(Handle, Status, WaypointCount);
 
         public static bool operator ==(PathCompletedEventArgs left, PathCompletedEventArgs right) => left.Equals(right);
 
-        public static bool operator !=(PathCompletedEventArgs left, PathCompletedEventArgs right) => !left.Equals(right);
+        public static bool operator !=(PathCompletedEventArgs left, PathCompletedEventArgs right) =>
+            !left.Equals(right);
     }
 
     public readonly struct PathInvalidatedEventArgs : IEquatable<PathInvalidatedEventArgs>
     {
-        public readonly PathRequestHandle Handle;
-        public readonly uint WorldVersion;
+        public PathRequestHandle Handle { get; }
+        public uint WorldVersion { get; }
 
         public PathInvalidatedEventArgs(PathRequestHandle handle, uint worldVersion)
         {
@@ -51,14 +72,17 @@ namespace UnityKits.Pathfinding
             WorldVersion = worldVersion;
         }
 
-        public bool Equals(PathInvalidatedEventArgs other) => Handle.Equals(other.Handle) && WorldVersion == other.WorldVersion;
+        public bool Equals(PathInvalidatedEventArgs other) =>
+            Handle.Equals(other.Handle) && WorldVersion == other.WorldVersion;
 
-        public override bool Equals(object obj) => obj is PathInvalidatedEventArgs other && Equals(other);
+        public override bool Equals(object? obj) => obj is PathInvalidatedEventArgs other && Equals(other);
 
         public override int GetHashCode() => HashCode.Combine(Handle, WorldVersion);
 
-        public static bool operator ==(PathInvalidatedEventArgs left, PathInvalidatedEventArgs right) => left.Equals(right);
+        public static bool operator ==(PathInvalidatedEventArgs left, PathInvalidatedEventArgs right) =>
+            left.Equals(right);
 
-        public static bool operator !=(PathInvalidatedEventArgs left, PathInvalidatedEventArgs right) => !left.Equals(right);
+        public static bool operator !=(PathInvalidatedEventArgs left, PathInvalidatedEventArgs right) =>
+            !left.Equals(right);
     }
 }

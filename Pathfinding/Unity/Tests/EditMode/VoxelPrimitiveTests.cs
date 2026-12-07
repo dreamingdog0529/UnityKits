@@ -9,7 +9,14 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void VoxelCell_PackAndUnpack_PreservesAllFields()
         {
-            var cell = VoxelCell.Pack(VoxelOccupancy.SolidDynamic, VoxelCell.SurfaceNegY | VoxelCell.SurfacePosX, 0xAB, 42, 199, 3);
+            var cell = VoxelCell.Pack(
+                VoxelOccupancy.SolidDynamic,
+                VoxelCell.SurfaceNegY | VoxelCell.SurfacePosX,
+                0xAB,
+                42,
+                199,
+                3
+            );
 
             Assert.That(cell.Occupancy, Is.EqualTo(VoxelOccupancy.SolidDynamic));
             Assert.That(cell.IsSolid, Is.True);
@@ -36,7 +43,7 @@ namespace UnityKits.Pathfinding.Tests
                         Assert.That(seen[code], Is.False);
                         seen[code] = true;
 
-                        var decoded = Morton3D.Decode(code);
+                        var decoded = VoxelMathUnity.DecodeMorton(code);
                         Assert.That(decoded, Is.EqualTo(new int3(x, y, z)));
                     }
                 }
@@ -46,12 +53,22 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void NormalEncoding_AxisAndDiagonalNormals_DecodeWithinTolerance()
         {
-            var samples = new[] { new float3(1f, 0f, 0f), new float3(-1f, 0f, 0f), new float3(0f, 1f, 0f), new float3(0f, -1f, 0f), new float3(0f, 0f, 1f), new float3(0f, 0f, -1f), math.normalize(new float3(1f, 1f, 0f)), math.normalize(new float3(-1f, 1f, -1f)) };
+            var samples = new[]
+            {
+                new float3(1f, 0f, 0f),
+                new float3(-1f, 0f, 0f),
+                new float3(0f, 1f, 0f),
+                new float3(0f, -1f, 0f),
+                new float3(0f, 0f, 1f),
+                new float3(0f, 0f, -1f),
+                math.normalize(new float3(1f, 1f, 0f)),
+                math.normalize(new float3(-1f, 1f, -1f)),
+            };
 
             foreach (var n in samples)
             {
-                var encoded = NormalEncoding.Encode(n);
-                var decoded = NormalEncoding.Decode(encoded);
+                var encoded = VoxelMathUnity.EncodeNormal(n);
+                var decoded = VoxelMathUnity.DecodeNormal(encoded);
                 var angleDeg = math.degrees(math.acos(math.clamp(math.dot(n, decoded), -1f, 1f)));
                 var maxTol = math.abs(n.x) + math.abs(n.y) + math.abs(n.z) <= 1.01f ? 1.0f : 18.0f;
                 Assert.That(angleDeg, Is.LessThan(maxTol), $"Normal {n} decoded to {decoded}");
@@ -65,7 +82,7 @@ namespace UnityKits.Pathfinding.Tests
 
             foreach (var c in coords)
             {
-                var unpacked = VoxelGridCoord.UnpackKey(VoxelGridCoord.PackKey(c));
+                var unpacked = VoxelMathUnity.UnpackKey(VoxelMathUnity.PackKey(c));
                 Assert.That(unpacked, Is.EqualTo(c));
             }
         }

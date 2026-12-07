@@ -40,7 +40,7 @@ namespace UnityKits.Pathfinding.Tests
             var completedHandles = new List<PathCompletedEventArgs>();
             world.PathCompleted += args => completedHandles.Add(args);
 
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var h1 = world.RequestPath(new float3(1.25f, 0.75f, 3.75f), new float3(6.25f, 0.75f, 3.75f), in ground);
             var h2 = world.RequestPath(new float3(1.25f, 0.75f, 1.25f), new float3(6.25f, 0.75f, 6.25f), in ground);
 
@@ -72,7 +72,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.RebuildAllDerivedFields();
 
             using var world = new PathfindingWorld(volume);
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var start = new float3(1.25f, 0.75f, 3.75f);
             var goal = new float3(6.25f, 0.75f, 3.75f);
 
@@ -100,7 +100,11 @@ namespace UnityKits.Pathfinding.Tests
             }
 
             var allocatedPerCycle = (double)(Profiler.GetMonoUsedSizeLong() - beforeBytes) / iterations;
-            Assert.That(allocatedPerCycle, Is.LessThan(1.0), $"Expected 0 bytes/cycle in steady state, got {allocatedPerCycle:F4}");
+            Assert.That(
+                allocatedPerCycle,
+                Is.LessThan(1.0),
+                $"Expected 0 bytes/cycle in steady state, got {allocatedPerCycle:F4}"
+            );
         }
 
         [Test, Performance]
@@ -111,7 +115,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.RebuildAllDerivedFields();
 
             using var world = new PathfindingWorld(volume);
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var start = new float3(1.25f, 0.75f, 3.75f);
             var goal = new float3(6.25f, 0.75f, 3.75f);
 
@@ -162,18 +166,33 @@ namespace UnityKits.Pathfinding.Tests
             var results = new List<PathWaypoint>();
 
             // Ground blocked by full-width wall
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f, maxStepHeight: 0.5f);
-            var groundStatus = world.FindPathImmediate(new float3(1.5f, 0.75f, 4f), new float3(6.5f, 0.75f, 4f), in ground, results);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.5f);
+            var groundStatus = world.FindPathImmediate(
+                new float3(1.5f, 0.75f, 4f),
+                new float3(6.5f, 0.75f, 4f),
+                in ground,
+                results
+            );
             Assert.That(groundStatus, Is.EqualTo(PathStatus.Unreachable));
 
             // Surface climbs over the wall
-            var surface = AgentProfile.CreateSurface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 95f);
-            var surfaceStatus = world.FindPathImmediate(new float3(1.5f, 0.75f, 4f), new float3(6.5f, 0.75f, 4f), in surface, results);
+            var surface = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 95f);
+            var surfaceStatus = world.FindPathImmediate(
+                new float3(1.5f, 0.75f, 4f),
+                new float3(6.5f, 0.75f, 4f),
+                in surface,
+                results
+            );
             Assert.That(surfaceStatus, Is.EqualTo(PathStatus.Complete));
 
             // Air flies over the wall
-            var air = AgentProfile.CreateAir(radius: 0.2f, preferredWallClearance: 0f);
-            var airStatus = world.FindPathImmediate(new float3(1.5f, 2.0f, 4f), new float3(6.5f, 2.0f, 4f), in air, results);
+            var air = AgentProfile.Air(radius: 0.2f, preferredWallClearance: 0f);
+            var airStatus = world.FindPathImmediate(
+                new float3(1.5f, 2.0f, 4f),
+                new float3(6.5f, 2.0f, 4f),
+                in air,
+                results
+            );
             Assert.That(airStatus, Is.EqualTo(PathStatus.Complete));
         }
     }

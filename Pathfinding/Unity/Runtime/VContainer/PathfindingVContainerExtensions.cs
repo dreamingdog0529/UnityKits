@@ -6,9 +6,25 @@ namespace UnityKits.Pathfinding.VContainer
 {
     public static class PathfindingVContainerExtensions
     {
+        public static PathfindingRegistrationBuilder RegisterPathfinding(
+            this IContainerBuilder builder,
+            NavigationVolumeAsset? asset = null,
+            Lifetime lifetime = Lifetime.Singleton
+        )
+        {
+            if (builder is null)
+            {
+                throw new ArgumentNullException(nameof(builder));
+            }
+
+            var options = new PathfindingRegistrationOptions(asset);
+            builder.Register(resolver => options.CreateWorld(resolver), lifetime).AsSelf().As<IPathfindingWorld>();
+            return new PathfindingRegistrationBuilder(options);
+        }
+
         public static RegistrationBuilder RegisterPathfindingHost(this IContainerBuilder builder, PathfindingHost host)
         {
-            if (builder == null)
+            if (builder is null)
             {
                 throw new ArgumentNullException(nameof(builder));
             }
@@ -25,7 +41,7 @@ namespace UnityKits.Pathfinding.VContainer
 
         public static void InjectPathfindingHost(this IObjectResolver resolver, PathfindingHost host)
         {
-            if (resolver == null)
+            if (resolver is null)
             {
                 throw new ArgumentNullException(nameof(resolver));
             }
@@ -38,27 +54,12 @@ namespace UnityKits.Pathfinding.VContainer
             host.Construct(ResolveLogger(resolver));
         }
 
-        public static RegistrationBuilder RegisterPathfindingWorld(this IContainerBuilder builder, NavigationVolumeAsset asset, PathfindingSettings settings = null)
+        internal static ILogger<PathfindingWorld>? ResolveLogger(IObjectResolver resolver)
         {
-            if (builder == null)
-            {
-                throw new ArgumentNullException(nameof(builder));
-            }
-
-            return builder.Register(
-                resolver =>
-                {
-                    var world = new PathfindingWorld(asset, settings);
-                    world.Construct(ResolveLogger(resolver));
-                    return world;
-                },
-                Lifetime.Singleton
-            );
-        }
-
-        private static ILogger<PathfindingWorld> ResolveLogger(IObjectResolver resolver)
-        {
-            if (resolver.TryResolve(typeof(ILogger<PathfindingWorld>), out var resolved) && resolved is ILogger<PathfindingWorld> typed)
+            if (
+                resolver.TryResolve(typeof(ILogger<PathfindingWorld>), out var resolved)
+                && resolved is ILogger<PathfindingWorld> typed
+            )
             {
                 return typed;
             }
@@ -70,5 +71,52 @@ namespace UnityKits.Pathfinding.VContainer
 
             return null;
         }
+    }
+
+    public sealed class PathfindingRegistrationBuilder
+    {
+        private readonly PathfindingRegistrationOptions _options;
+
+        internal PathfindingRegistrationBuilder(PathfindingRegistrationOptions options)
+        {
+            _options = options;
+        }
+
+        public PathfindingRegistrationBuilder WithSettings(PathfindingSettings settings)
+        {
+            _options.Settings = settings ?? throw new ArgumentNullException(nameof(settings));
+            return this;
+        }
+
+        public PathfindingRegistrationBuilder ConfigureSettings(Action<PathfindingSettings> configure)
+        {
+            if (configure is null)
+            {
+                throw new ArgumentNullException(nameof(configure));
+            }
+
+            _options.Settings ??= new PathfindingSettings();
+            configure(_options.Settings);
+            return this;
+        }
+    }
+
+    internal sealed class PathfindingRegistrationOptions
+    {
+        private readonly NavigationVolumeAsset? _asset;
+
+        public PathfindingRegistrationOptions(NavigationVolumeAsset? asset)
+        {
+            _asset = asset;
+        }
+
+        public PathfindingSettings? Settings { get; set; }
+
+        public PathfindingWorld CreateWorld(IObjectResolver resolver) =>
+            PathfindingWorld
+                .FromAsset(_asset)
+                .WithSettings(Settings)
+                .WithLogger(PathfindingVContainerExtensions.ResolveLogger(resolver))
+                .Build();
     }
 }

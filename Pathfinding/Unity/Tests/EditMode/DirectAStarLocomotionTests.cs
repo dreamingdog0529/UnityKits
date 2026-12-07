@@ -8,7 +8,14 @@ namespace UnityKits.Pathfinding.Tests
 {
     public sealed class DirectAStarLocomotionTests
     {
-        private static PathStatus RunBurstAStar(VoxelVolumeData volume, int3 startVoxel, int3 goalVoxel, in AgentProfile profile, out PathWaypoint[] waypoints, int maxExpansions = 16384)
+        private static PathStatus RunBurstAStar(
+            VoxelVolumeData volume,
+            int3 startVoxel,
+            int3 goalVoxel,
+            in AgentProfile profile,
+            out PathWaypoint[] waypoints,
+            int maxExpansions = 16384
+        )
         {
             var ro = volume.AsReadOnly();
             var openHeap = new NativeList<AStarHeapNode>(256, Allocator.TempJob);
@@ -68,7 +75,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(11, 1, 2), new int3(14, 2, 14), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var profile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f, maxStepHeight: 0.55f, maxDropHeight: 1.5f);
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.55f, maxDropHeight: 1.5f);
 
             var status = RunBurstAStar(volume, new int3(2, 1, 5), new int3(13, 3, 5), in profile, out var path);
 
@@ -78,14 +85,14 @@ namespace UnityKits.Pathfinding.Tests
             var wentAroundWall = false;
             foreach (var wp in path)
             {
-                if (wp.Position.z >= 5.25f)
+                if (wp.Position.Z >= 5.25f)
                 {
                     wentAroundWall = true;
                 }
             }
 
             Assert.That(wentAroundWall, Is.True, "Ground path should detour around wall");
-            Assert.That(path[^1].Position.y, Is.GreaterThan(1.25f), "Should reach upper platform");
+            Assert.That(path[^1].Position.ToFloat3().y, Is.GreaterThan(1.25f), "Should reach upper platform");
         }
 
         [Test]
@@ -98,7 +105,13 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(5, 0, 12), new int3(9, 0, 14), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var profile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f, maxStepHeight: 0.5f, maxDropHeight: 0.5f, smoothing: PathSmoothingMode.StringPull);
+            var profile = AgentProfile.Ground(
+                radius: 0.2f,
+                height: 1.0f,
+                maxStepHeight: 0.5f,
+                maxDropHeight: 0.5f,
+                smoothing: PathSmoothingMode.StringPull
+            );
 
             var status = RunBurstAStar(volume, new int3(2, 1, 4), new int3(12, 1, 4), in profile, out var path);
 
@@ -106,7 +119,7 @@ namespace UnityKits.Pathfinding.Tests
             var crossedBridge = false;
             foreach (var wp in path)
             {
-                if (wp.Position.z >= 6.0f)
+                if (wp.Position.Z >= 6.0f)
                 {
                     crossedBridge = true;
                 }
@@ -125,7 +138,11 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(10, 0, 0), new int3(10, 10, 10), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var spider = AgentProfile.CreateSurface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 95f, smoothing: PathSmoothingMode.StringPull);
+            var spider = AgentProfile.Surface(
+                radius: 0.2f,
+                maxSurfaceAngleDeltaDegrees: 95f,
+                smoothing: PathSmoothingMode.StringPull
+            );
 
             // Start on floor (3,1,5) -> climb right wall (x=9) -> walk on ceiling (3,9,5)
             var status = RunBurstAStar(volume, new int3(3, 1, 5), new int3(3, 9, 5), in spider, out var path);
@@ -138,17 +155,17 @@ namespace UnityKits.Pathfinding.Tests
             var sawCeilingNormal = false;
             foreach (var wp in path)
             {
-                if (wp.SurfaceNormal.y > 0.8f)
+                if (wp.SurfaceNormal.ToFloat3().y > 0.8f)
                 {
                     sawFloorNormal = true;
                 }
 
-                if (wp.SurfaceNormal.x < -0.5f)
+                if (wp.SurfaceNormal.ToFloat3().x < -0.5f)
                 {
                     sawWallNormal = true;
                 }
 
-                if (wp.SurfaceNormal.y < -0.8f)
+                if (wp.SurfaceNormal.ToFloat3().y < -0.8f)
                 {
                     sawCeilingNormal = true;
                 }
@@ -169,15 +186,33 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticVoxel(new int3(7, 7, 7), VoxelOccupancy.Empty);
             volume.RebuildAllDerivedFields();
 
-            var smallBird = AgentProfile.CreateAir(radius: 0.2f, preferredWallClearance: 0f, smoothing: PathSmoothingMode.StringPullAndCurve);
-            var largeDragon = AgentProfile.CreateAir(radius: 0.7f, preferredWallClearance: 0f, smoothing: PathSmoothingMode.StringPull);
+            var smallBird = AgentProfile.Air(
+                radius: 0.2f,
+                preferredWallClearance: 0f,
+                smoothing: PathSmoothingMode.StringPullAndCurve
+            );
+            var largeDragon = AgentProfile.Air(
+                radius: 0.7f,
+                preferredWallClearance: 0f,
+                smoothing: PathSmoothingMode.StringPull
+            );
 
-            var smallStatus = RunBurstAStar(volume, new int3(3, 7, 7), new int3(11, 7, 7), in smallBird, out var smallPath);
+            var smallStatus = RunBurstAStar(
+                volume,
+                new int3(3, 7, 7),
+                new int3(11, 7, 7),
+                in smallBird,
+                out var smallPath
+            );
             var largeStatus = RunBurstAStar(volume, new int3(3, 7, 7), new int3(11, 7, 7), in largeDragon, out _);
 
             Assert.That(smallStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(smallPath.Length, Is.GreaterThanOrEqualTo(2));
-            Assert.That(largeStatus, Is.EqualTo(PathStatus.Unreachable), "Large air agent must be blocked by 1-voxel narrow hole");
+            Assert.That(
+                largeStatus,
+                Is.EqualTo(PathStatus.Unreachable),
+                "Large air agent must be blocked by 1-voxel narrow hole"
+            );
         }
 
         [Test]
@@ -189,9 +224,9 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(7, 1, 0), new int3(7, 6, 15), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f, maxStepHeight: 0.5f);
-            var surface = AgentProfile.CreateSurface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 95f);
-            var air = AgentProfile.CreateAir(radius: 0.2f, preferredWallClearance: 0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.5f);
+            var surface = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 95f);
+            var air = AgentProfile.Air(radius: 0.2f, preferredWallClearance: 0f);
 
             var start = new int3(2, 1, 7);
             var goal = new int3(12, 1, 7);
@@ -199,10 +234,16 @@ namespace UnityKits.Pathfinding.Tests
             // Ground cannot cross full-width 6-voxel-tall wall
             Assert.That(RunBurstAStar(volume, start, goal, in ground, out _), Is.EqualTo(PathStatus.Unreachable));
             // Surface climbs up and over the wall!
-            Assert.That(RunBurstAStar(volume, start, goal, in surface, out var surfPath), Is.EqualTo(PathStatus.Complete));
+            Assert.That(
+                RunBurstAStar(volume, start, goal, in surface, out var surfPath),
+                Is.EqualTo(PathStatus.Complete)
+            );
             Assert.That(surfPath.Length, Is.GreaterThanOrEqualTo(3));
             // Air flies over the wall!
-            Assert.That(RunBurstAStar(volume, new int3(2, 3, 7), new int3(12, 3, 7), in air, out var airPath), Is.EqualTo(PathStatus.Complete));
+            Assert.That(
+                RunBurstAStar(volume, new int3(2, 3, 7), new int3(12, 3, 7), in air, out var airPath),
+                Is.EqualTo(PathStatus.Complete)
+            );
             Assert.That(airPath.Length, Is.GreaterThanOrEqualTo(2));
         }
 
@@ -213,8 +254,15 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(0, 0, 0), new int3(31, 0, 15), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
-            var status = RunBurstAStar(volume, new int3(1, 1, 7), new int3(30, 1, 7), in ground, out _, maxExpansions: 5);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var status = RunBurstAStar(
+                volume,
+                new int3(1, 1, 7),
+                new int3(30, 1, 7),
+                in ground,
+                out _,
+                maxExpansions: 5
+            );
 
             Assert.That(status, Is.EqualTo(PathStatus.BudgetExceeded));
         }

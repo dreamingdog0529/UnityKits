@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj" />
+    <Project Path="src/UnityKits.Pathfinding.R3/UnityKits.Pathfinding.R3.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Pathfinding.Tests/UnityKits.Pathfinding.Tests.csproj" />
+    <Project Path="tests/UnityKits.Pathfinding.R3.Tests/UnityKits.Pathfinding.R3.Tests.csproj" />
+  </Folder>
+</Solution>

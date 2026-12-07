@@ -1,8 +1,8 @@
 {
   "name": "com.dreamingdog0529.pathfinding",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "UnityKits Pathfinding",
-  "description": "地面・壁面・空中を共通ボリュームで探索する3D経路探索パッケージ",
+  "description": "地面・壁面・空中を共通ボリュームで探索するDOTSベースの3D経路探索パッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

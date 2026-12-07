@@ -18,7 +18,8 @@ namespace UnityKits.Pathfinding.Editor
         private void OnGUI()
         {
             EditorGUILayout.LabelField("Navigation Volume Baker", EditorStyles.boldLabel);
-            _targetAsset = (NavigationVolumeAsset)EditorGUILayout.ObjectField("Target Asset", _targetAsset, typeof(NavigationVolumeAsset), false);
+            _targetAsset = (NavigationVolumeAsset)
+                EditorGUILayout.ObjectField("Target Asset", _targetAsset, typeof(NavigationVolumeAsset), false);
             _bakeBounds = EditorGUILayout.BoundsField("Bake Bounds", _bakeBounds);
             _voxelSize = EditorGUILayout.Slider("Voxel Size", _voxelSize, 0.1f, 2.0f);
             _layerMask = EditorGUILayout.LayerField("Layer", _layerMask);
@@ -32,7 +33,12 @@ namespace UnityKits.Pathfinding.Editor
             }
         }
 
-        public static void BakeIntoAsset(NavigationVolumeAsset asset, Bounds worldBounds, float voxelSize, int layerMask = ~0)
+        public static void BakeIntoAsset(
+            NavigationVolumeAsset asset,
+            Bounds worldBounds,
+            float voxelSize,
+            int layerMask = ~0
+        )
         {
             using var volume = VolumeBaker.BakeFromPhysicsScene(worldBounds, voxelSize, layerMask);
             asset.SaveFrom(volume);
@@ -96,7 +102,7 @@ namespace UnityKits.Pathfinding.Editor
                             continue;
                         }
 
-                        var pos = (Vector3)VoxelGridCoord.VoxelCenterToWorld(v, vol.Origin, vol.VoxelSize);
+                        var pos = (Vector3)VoxelMathUnity.VoxelCenterToWorld(v, vol.Origin, vol.VoxelSize);
                         if (_showGroundGizmos && (cell.SurfaceMask & VoxelCell.SurfaceNegY) != 0)
                         {
                             Handles.color = new Color(0.2f, 0.9f, 0.3f, 0.5f);
