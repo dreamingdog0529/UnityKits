@@ -55,7 +55,11 @@ namespace UnityKits.Movement.Input
             set => _crouchToggle = value;
         }
 
-        public IDisposable BindAbility<TAbility>(InputActionReference action, Action<TAbility> started, Action<TAbility> canceled = null)
+        public IDisposable BindAbility<TAbility>(
+            InputActionReference action,
+            Action<TAbility> started,
+            Action<TAbility> canceled = null
+        )
             where TAbility : MovementAbility
         {
             if (action == null)
@@ -68,7 +72,12 @@ namespace UnityKits.Movement.Input
                 throw new ArgumentNullException(nameof(started));
             }
 
-            var binding = new AbilityBinding(this, action, _ => InvokeAbility(started), canceled != null ? _ => InvokeAbility(canceled) : null);
+            var binding = new AbilityBinding(
+                this,
+                action,
+                _ => InvokeAbility(started),
+                canceled != null ? _ => InvokeAbility(canceled) : null
+            );
             _abilityBindings.Add(binding);
             if (_isActive)
             {
@@ -233,7 +242,12 @@ namespace UnityKits.Movement.Input
             private InputAction _wiredAction;
             private bool _disposed;
 
-            public AbilityBinding(MotorInput owner, InputActionReference actionReference, Action<InputAction.CallbackContext> onStarted, Action<InputAction.CallbackContext> onCanceled)
+            public AbilityBinding(
+                MotorInput owner,
+                InputActionReference actionReference,
+                Action<InputAction.CallbackContext> onStarted,
+                Action<InputAction.CallbackContext> onCanceled
+            )
             {
                 _owner = owner;
                 _actionReference = actionReference;

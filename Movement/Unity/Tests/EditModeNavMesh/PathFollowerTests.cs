@@ -5,7 +5,12 @@ namespace UnityKits.Movement.NavMesh.Tests
 {
     public sealed class PathFollowerTests
     {
-        private static readonly Vector3[] _corners = { new Vector3(0f, 0f, 0f), new Vector3(5f, 0f, 0f), new Vector3(5f, 0f, 5f) };
+        private static readonly Vector3[] _corners =
+        {
+            new Vector3(0f, 0f, 0f),
+            new Vector3(5f, 0f, 0f),
+            new Vector3(5f, 0f, 5f),
+        };
 
         private static PathFollower CreateFollower()
         {

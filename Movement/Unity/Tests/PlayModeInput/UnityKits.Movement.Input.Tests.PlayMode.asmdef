@@ -1,5 +1,5 @@
 {
-    "allowUnsafeCode": false,
+    "allowUnsafeCode": true,
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS",
@@ -15,7 +15,13 @@
     ],
     "references": [
         "UnityKits.Movement",
+        "UnityKits.Movement.Core",
         "UnityKits.Movement.Input",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner",

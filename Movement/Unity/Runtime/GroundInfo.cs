@@ -5,10 +5,25 @@ namespace UnityKits.Movement
 {
     public readonly struct GroundInfo : IEquatable<GroundInfo>
     {
-        public GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable)
+        public GroundInfo(
+            bool found,
+            Vector3 point,
+            Vector3 normal,
+            GameObject gameObject,
+            float slopeDegrees,
+            bool isWalkable
+        )
             : this(found, point, normal, gameObject, slopeDegrees, isWalkable, null) { }
 
-        internal GroundInfo(bool found, Vector3 point, Vector3 normal, GameObject gameObject, float slopeDegrees, bool isWalkable, MovementSurface surface)
+        internal GroundInfo(
+            bool found,
+            Vector3 point,
+            Vector3 normal,
+            GameObject gameObject,
+            float slopeDegrees,
+            bool isWalkable,
+            MovementSurface surface
+        )
         {
             Found = found;
             Point = point;
@@ -37,7 +52,12 @@ namespace UnityKits.Movement
 
         public bool Equals(GroundInfo other)
         {
-            return Found == other.Found && Point.Equals(other.Point) && Normal.Equals(other.Normal) && GameObject == other.GameObject && SlopeDegrees.Equals(other.SlopeDegrees) && IsWalkable == other.IsWalkable;
+            return Found == other.Found
+                && Point.Equals(other.Point)
+                && Normal.Equals(other.Normal)
+                && GameObject == other.GameObject
+                && SlopeDegrees.Equals(other.SlopeDegrees)
+                && IsWalkable == other.IsWalkable;
         }
 
         public override bool Equals(object obj)

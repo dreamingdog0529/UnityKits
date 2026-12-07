@@ -6,10 +6,11 @@
         "UnityKits.Movement.Core",
         "UnityKits.Movement.Inspector",
         "UnityKits.Movement.Editor",
-        "UnityKits.Movement.PhysXBridge",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

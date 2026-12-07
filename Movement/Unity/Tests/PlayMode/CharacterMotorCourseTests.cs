@@ -92,6 +92,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < count; i++)
             {
                 yield return new WaitForFixedUpdate();
+                yield return null;
             }
         }
 
@@ -865,8 +866,8 @@ namespace UnityKits.Movement.Tests
             yield return WaitSteps(SettleSteps);
             Assert.That(motor.IsGrounded, Is.True, "押される前に接地できていない");
 
-            var boxBody = box.GetComponent<Rigidbody>();
-            boxBody.linearVelocity = new Vector3(4.0f, 0f, 0f);
+            var boxBody = box.GetComponent<DotsDynamicBodyProxy>();
+            boxBody.LinearVelocity = new Vector3(4.0f, 0f, 0f);
 
             var ungroundedSteps = 0;
             var maxPenetration = 0f;
@@ -882,7 +883,7 @@ namespace UnityKits.Movement.Tests
                     ungroundedSteps++;
                 }
 
-                var boxFrontX = box.transform.position.x + BoxHalfWidth;
+                var boxFrontX = boxBody.Position.x + BoxHalfWidth;
                 var penetration = boxFrontX + motor.Settings.Radius - motor.Position.x;
                 if (penetration > maxPenetration)
                 {
@@ -890,9 +891,9 @@ namespace UnityKits.Movement.Tests
                 }
             }
 
-            var finalBoxFrontX = box.transform.position.x + BoxHalfWidth;
+            var finalBoxFrontX = boxBody.Position.x + BoxHalfWidth;
             TestContext.Out.WriteLine(
-                $"[PushedByBox_DynamicStanding] motorPos=({motor.Position.x:F3}, {motor.Position.y:F3}, {motor.Position.z:F3}), boxFrontX={finalBoxFrontX:F3}, boxVelX={boxBody.linearVelocity.x:F3}, maxPenetration={maxPenetration:F3}m, ungroundedSteps={ungroundedSteps}"
+                $"[PushedByBox_DynamicStanding] motorPos=({motor.Position.x:F3}, {motor.Position.y:F3}, {motor.Position.z:F3}), boxFrontX={finalBoxFrontX:F3}, boxVelX={boxBody.LinearVelocity.x:F3}, maxPenetration={maxPenetration:F3}m, ungroundedSteps={ungroundedSteps}"
             );
 
             Assert.That(

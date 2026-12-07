@@ -9,35 +9,29 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorCrouchTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                UnityEngine.Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GameObject CreateBox(Vector3 position, Vector3 size)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size);
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -65,8 +59,8 @@ namespace UnityKits.Movement.Tests
             Action<bool> onCrouch = v => events.Add(v);
             motor.CrouchingChanged += onCrouch;
 
-            var capsule = motor.GetComponent<CapsuleCollider>();
-            var feetBefore = motor.transform.position.y - capsule.height / 2f;
+            var heightBefore = DotsPhysicsTestWorld.GetPresenceCapsuleHeight(motor);
+            var feetBefore = motor.transform.position.y - heightBefore / 2f;
 
             motor.SetCrouching(true);
             yield return new WaitForFixedUpdate();
@@ -74,8 +68,9 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(motor.IsCrouching, Is.True);
             Assert.That(events, Is.EqualTo(new[] { true }));
-            Assert.That(capsule.height, Is.EqualTo(1.25f).Within(0.01f));
-            var feetAfter = motor.transform.position.y - capsule.height / 2f;
+            var heightAfter = DotsPhysicsTestWorld.GetPresenceCapsuleHeight(motor);
+            Assert.That(heightAfter, Is.EqualTo(1.25f).Within(0.01f));
+            var feetAfter = motor.transform.position.y - heightAfter / 2f;
             Assert.That(feetAfter, Is.EqualTo(feetBefore).Within(0.05f));
             Assert.That(motor.IsGrounded, Is.True);
         }
@@ -142,7 +137,7 @@ namespace UnityKits.Movement.Tests
 
             yield return new WaitForFixedUpdate();
             Assert.That(motor.IsCrouching, Is.False);
-            Assert.That(motor.GetComponent<CapsuleCollider>().height, Is.EqualTo(2f).Within(0.01f));
+            Assert.That(DotsPhysicsTestWorld.GetPresenceCapsuleHeight(motor), Is.EqualTo(2f).Within(0.01f));
         }
 
         [UnityTest]
@@ -157,15 +152,16 @@ namespace UnityKits.Movement.Tests
             yield return new WaitForFixedUpdate();
             Assert.That(motor.IsCrouching, Is.True);
 
-            var capsule = motor.GetComponent<CapsuleCollider>();
-            var feetBefore = motor.transform.position.y - capsule.height / 2f;
+            var heightBefore = DotsPhysicsTestWorld.GetPresenceCapsuleHeight(motor);
+            var feetBefore = motor.transform.position.y - heightBefore / 2f;
 
             motor.Settings.Crouch.Enabled = false;
             yield return WaitSteps(2);
 
             Assert.That(motor.IsCrouching, Is.False);
-            Assert.That(capsule.height, Is.EqualTo(2f).Within(0.01f));
-            var feetAfter = motor.transform.position.y - capsule.height / 2f;
+            var heightAfter = DotsPhysicsTestWorld.GetPresenceCapsuleHeight(motor);
+            Assert.That(heightAfter, Is.EqualTo(2f).Within(0.01f));
+            var feetAfter = motor.transform.position.y - heightAfter / 2f;
             Assert.That(feetAfter, Is.EqualTo(feetBefore).Within(0.05f));
             Assert.That(motor.IsGrounded, Is.True);
         }

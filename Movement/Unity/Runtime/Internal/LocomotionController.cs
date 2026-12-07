@@ -6,7 +6,17 @@ namespace UnityKits.Movement
 {
     internal static class LocomotionController
     {
-        public static void ComputeVelocities(MotorRuntimeState state, bool isCrouching, bool groundConstraintEnabled, bool overrideActive, float deltaTime, MotorSettings settings, JumpController jump, out Vector3 desiredVelocity, out bool jumped)
+        public static void ComputeVelocities(
+            MotorRuntimeState state,
+            bool isCrouching,
+            bool groundConstraintEnabled,
+            bool overrideActive,
+            float deltaTime,
+            MotorSettings settings,
+            JumpController jump,
+            out Vector3 desiredVelocity,
+            out bool jumped
+        )
         {
             var locomotion = settings.Locomotion;
             var locomotionBlob = new LocomotionBlob
@@ -32,7 +42,24 @@ namespace UnityKits.Movement
             float3 kinematic = state.KinematicVelocity;
             float3 dynamic = state.DynamicVelocity;
 
-            MotorMathBurst.StepLocomotionVelocities(in desiredDir, ref kinematic, ref dynamic, state.IsGrounded, isCrouching, groundConstraintEnabled, state.JumpAscending, overrideActive, hasJumpImpulse, jumpImpulse, deltaTime, in locomotionBlob, settings.Crouch.MaxSpeed, settings.Gravity, settings.MaxFallSpeed, out var desiredOut);
+            MotorMathBurst.StepLocomotionVelocities(
+                in desiredDir,
+                ref kinematic,
+                ref dynamic,
+                state.IsGrounded,
+                isCrouching,
+                groundConstraintEnabled,
+                state.JumpAscending,
+                overrideActive,
+                hasJumpImpulse,
+                jumpImpulse,
+                deltaTime,
+                in locomotionBlob,
+                settings.Crouch.MaxSpeed,
+                settings.Gravity,
+                settings.MaxFallSpeed,
+                out var desiredOut
+            );
 
             state.KinematicVelocity = kinematic;
             state.DynamicVelocity = dynamic;

@@ -1,5 +1,4 @@
 using System.Collections;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -8,46 +7,34 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorPushTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private void CreateFloor()
         {
-            var obj = new GameObject("Floor");
-            _created.Add(obj);
-            obj.transform.position = new Vector3(0f, -0.5f, 0f);
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = new Vector3(30f, 1f, 10f);
+            _world.CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(30f, 1f, 10f), name: "Floor");
         }
 
-        private GameObject CreateDynamicBox(Vector3 position, float mass)
+        private DotsDynamicBodyProxy CreateDynamicBox(Vector3 position, float mass)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = Vector3.one;
-            var body = obj.AddComponent<Rigidbody>();
-            body.mass = mass;
-            return obj;
+            return _world.CreateDynamicBox(position, Vector3.one, mass, name: "Box");
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -69,7 +56,7 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.right);
             yield return WaitSteps(50);
 
-            Assert.That(box.transform.position.x, Is.GreaterThan(2.3f));
+            Assert.That(box.Position.x, Is.GreaterThan(2.3f));
         }
 
         [UnityTest]
@@ -83,8 +70,8 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.right);
             yield return WaitSteps(50);
 
-            Assert.That(box.transform.position.x, Is.GreaterThan(1.5f));
-            Assert.That(box.transform.position.x, Is.LessThan(2.1f));
+            Assert.That(box.Position.x, Is.GreaterThan(1.5f));
+            Assert.That(box.Position.x, Is.LessThan(2.1f));
         }
 
         [UnityTest]
@@ -104,14 +91,14 @@ namespace UnityKits.Movement.Tests
         [UnityTest]
         public IEnumerator Standing_OnDynamicSlab_PushesItDown()
         {
-            var slab = new GameObject("Slab");
-            _created.Add(slab);
-            var collider = slab.AddComponent<BoxCollider>();
-            collider.center = new Vector3(0f, -0.5f, 0f);
-            collider.size = new Vector3(4f, 1f, 4f);
-            var body = slab.AddComponent<Rigidbody>();
-            body.mass = 1f;
-            body.useGravity = false;
+            var slab = _world.CreateDynamicBox(
+                Vector3.zero,
+                new Vector3(4f, 1f, 4f),
+                1f,
+                useGravity: false,
+                center: new Vector3(0f, -0.5f, 0f),
+                name: "Slab"
+            );
 
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
@@ -119,7 +106,7 @@ namespace UnityKits.Movement.Tests
 
             yield return WaitSteps(25);
 
-            Assert.That(slab.transform.position.y, Is.LessThan(-0.6f));
+            Assert.That(slab.Position.y, Is.LessThan(-0.6f));
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -127,30 +114,21 @@ namespace UnityKits.Movement.Tests
         public IEnumerator StepUp_RejectedAttempt_DoesNotPushBoxOnRaisedPath()
         {
             CreateFloor();
-            var step = new GameObject("Step");
-            _created.Add(step);
-            step.transform.position = new Vector3(3.5f, 0.225f, 0f);
-            var stepCollider = step.AddComponent<BoxCollider>();
-            stepCollider.size = new Vector3(5f, 0.45f, 4f);
-            var shelf = new GameObject("Shelf");
-            _created.Add(shelf);
-            shelf.transform.position = new Vector3(1.3f, 1.32f, 0f);
-            var shelfCollider = shelf.AddComponent<BoxCollider>();
-            shelfCollider.size = new Vector3(0.7f, 0.06f, 0.7f);
-            var box = new GameObject("RaisedBox");
-            _created.Add(box);
-            box.transform.position = new Vector3(1.3f, 1.6f, 0f);
-            var boxCollider = box.AddComponent<BoxCollider>();
-            boxCollider.size = new Vector3(0.5f, 0.5f, 0.5f);
-            var boxBody = box.AddComponent<Rigidbody>();
-            boxBody.mass = 0.25f;
+            _world.CreateBox(new Vector3(3.5f, 0.225f, 0f), new Vector3(5f, 0.45f, 4f), name: "Step");
+            _world.CreateBox(new Vector3(1.3f, 1.32f, 0f), new Vector3(0.7f, 0.06f, 0.7f), name: "Shelf");
+            var box = _world.CreateDynamicBox(
+                new Vector3(1.3f, 1.6f, 0f),
+                new Vector3(0.5f, 0.5f, 0.5f),
+                0.25f,
+                name: "RaisedBox"
+            );
 
             var motor = CreateMotor(new Vector3(0f, 1f, 0f));
             yield return WaitSteps(3);
             motor.Move(Vector2.right);
             yield return WaitSteps(40);
 
-            Assert.That(box.transform.position.x, Is.EqualTo(1.3f).Within(0.1f));
+            Assert.That(box.Position.x, Is.EqualTo(1.3f).Within(0.1f));
         }
     }
 }

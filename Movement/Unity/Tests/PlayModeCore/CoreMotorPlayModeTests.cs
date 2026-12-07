@@ -102,7 +102,10 @@ namespace UnityKits.Movement.Core.Tests
             var length = endX - startX;
             var bottomY = math.min(BaseY, topY - MinSlabThickness);
             var height = topY - bottomY;
-            CreateStaticBox(new float3((startX + endX) * 0.5f, bottomY + height * 0.5f, 0f), new float3(length, height, CourseWidth));
+            CreateStaticBox(
+                new float3((startX + endX) * 0.5f, bottomY + height * 0.5f, 0f),
+                new float3(length, height, CourseWidth)
+            );
         }
 
         private void BeginCourse()
@@ -176,7 +179,13 @@ namespace UnityKits.Movement.Core.Tests
             }
         }
 
-        private void AddGrooveSequence(int count, float grooveWidth, float grooveDepth, float ridgeWidth, float landingLength)
+        private void AddGrooveSequence(
+            int count,
+            float grooveWidth,
+            float grooveDepth,
+            float ridgeWidth,
+            float landingLength
+        )
         {
             for (var i = 0; i < count; i++)
             {
@@ -190,7 +199,13 @@ namespace UnityKits.Movement.Core.Tests
             }
         }
 
-        private void AddConsecutiveSteps(int count, float stepHeight, float barLength, float gapLength, float landingLength)
+        private void AddConsecutiveSteps(
+            int count,
+            float stepHeight,
+            float barLength,
+            float gapLength,
+            float landingLength
+        )
         {
             for (var i = 0; i < count; i++)
             {
@@ -242,11 +257,26 @@ namespace UnityKits.Movement.Core.Tests
             _world.EntityManager.CompleteAllTrackedJobs();
         }
 
-        private (bool reached, bool snagged, bool fellOut, float elapsed, float maxX, float maxStall, float3 finalPos) RunCourse(MotorShapeType shapeType, float goalX)
+        private (
+            bool reached,
+            bool snagged,
+            bool fellOut,
+            float elapsed,
+            float maxX,
+            float maxStall,
+            float3 finalPos
+        ) RunCourse(MotorShapeType shapeType, float goalX)
         {
             var shape = CreateShape(shapeType);
             var startY = shape.StandingFeetOffsetY + 0.05f;
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(MotorStartX, startY, 0f), 90f, in shape, _defaultSettingsBlob, simulateDynamicBody: false);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(MotorStartX, startY, 0f),
+                90f,
+                in shape,
+                _defaultSettingsBlob,
+                simulateDynamicBody: false
+            );
             var em = _world.EntityManager;
 
             for (var i = 0; i < 10; i++)
@@ -254,7 +284,11 @@ namespace UnityKits.Movement.Core.Tests
                 StepOnce();
             }
 
-            Assert.That(em.GetComponentData<KinematicCharacterBody>(entity).IsGrounded, Is.True, $"[{shapeType}] Failed to ground before start.");
+            Assert.That(
+                em.GetComponentData<KinematicCharacterBody>(entity).IsGrounded,
+                Is.True,
+                $"[{shapeType}] Failed to ground before start."
+            );
 
             em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
 
@@ -327,7 +361,9 @@ namespace UnityKits.Movement.Core.Tests
 
             var goalX = _cursorX - GoalMargin;
             var r = RunCourse(shape, goalX);
-            TestContext.Out.WriteLine($"[Core MicroSteps {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}");
+            TestContext.Out.WriteLine(
+                $"[Core MicroSteps {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}"
+            );
             Assert.That(r.snagged, Is.False);
             Assert.That(r.fellOut, Is.False);
             Assert.That(r.reached, Is.True);
@@ -349,7 +385,9 @@ namespace UnityKits.Movement.Core.Tests
 
             var goalX = _cursorX - GoalMargin;
             var r = RunCourse(shape, goalX);
-            TestContext.Out.WriteLine($"[Core MediumHighSteps {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}");
+            TestContext.Out.WriteLine(
+                $"[Core MediumHighSteps {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}"
+            );
             Assert.That(r.snagged, Is.False);
             Assert.That(r.fellOut, Is.False);
             Assert.That(r.reached, Is.True);
@@ -367,7 +405,9 @@ namespace UnityKits.Movement.Core.Tests
 
             var goalX = _cursorX - GoalMargin;
             var r = RunCourse(shape, goalX);
-            TestContext.Out.WriteLine($"[Core UltraNarrowTread {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}");
+            TestContext.Out.WriteLine(
+                $"[Core UltraNarrowTread {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}"
+            );
             Assert.That(r.snagged, Is.False);
             Assert.That(r.fellOut, Is.False);
             Assert.That(r.reached, Is.True);
@@ -390,7 +430,9 @@ namespace UnityKits.Movement.Core.Tests
 
             var goalX = _cursorX - GoalMargin;
             var r = RunCourse(shape, goalX);
-            TestContext.Out.WriteLine($"[Core FullCourse {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}");
+            TestContext.Out.WriteLine(
+                $"[Core FullCourse {shape}] elapsed={r.elapsed:F2}s, maxStall={r.maxStall:F2}s, pos={r.finalPos}"
+            );
             Assert.That(r.snagged, Is.False);
             Assert.That(r.fellOut, Is.False);
             Assert.That(r.reached, Is.True);
@@ -424,7 +466,9 @@ namespace UnityKits.Movement.Core.Tests
             var flatSpeed = distance / flat.elapsed;
             var stepSpeed = distance / step.elapsed;
             var diffPct = math.abs(stepSpeed - flatSpeed) / flatSpeed * 100f;
-            TestContext.Out.WriteLine($"[Core SpeedParity {shape}] flat={flat.elapsed:F2}s ({flatSpeed:F3}m/s), steps={step.elapsed:F2}s ({stepSpeed:F3}m/s), diff={diffPct:F2}%");
+            TestContext.Out.WriteLine(
+                $"[Core SpeedParity {shape}] flat={flat.elapsed:F2}s ({flatSpeed:F3}m/s), steps={step.elapsed:F2}s ({stepSpeed:F3}m/s), diff={diffPct:F2}%"
+            );
 
             Assert.That(step.snagged, Is.False);
             Assert.That(step.reached, Is.True);
@@ -436,7 +480,13 @@ namespace UnityKits.Movement.Core.Tests
         {
             CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(0f, 1.05f, 0f), 0f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
             var em = _world.EntityManager;
 
             for (var i = 0; i < 10; i++)
@@ -497,7 +547,13 @@ namespace UnityKits.Movement.Core.Tests
             CreateStaticBox(new float3(0f, 2.1f, 0f), new float3(4f, 1f, 4f));
 
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(5f, 1.05f, 0f), 0f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(5f, 1.05f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
             var em = _world.EntityManager;
             var colliderSet = em.GetComponentData<MotorColliderSet>(entity);
 
@@ -513,7 +569,14 @@ namespace UnityKits.Movement.Core.Tests
             Assert.That(em.GetComponentData<PhysicsCollider>(entity).Value, Is.EqualTo(colliderSet.CrouchingCollider));
 
             // Move under ceiling via teleport
-            em.SetComponentData(entity, new MotorPendingMotion { QueuedPosition = new float3(0f, 0.7f, 0f), Flags = MotorPendingMotion.FlagHasPosition });
+            em.SetComponentData(
+                entity,
+                new MotorPendingMotion
+                {
+                    QueuedPosition = new float3(0f, 0.7f, 0f),
+                    Flags = MotorPendingMotion.FlagHasPosition,
+                }
+            );
             em.SetComponentEnabled<MotorPendingMotion>(entity, true);
             StepOnce();
 
@@ -526,10 +589,21 @@ namespace UnityKits.Movement.Core.Tests
                 StepOnce();
             }
 
-            Assert.That(em.GetComponentData<MotorGameplayState>(entity).IsCrouching, Is.True, "Should remain crouched under low ceiling.");
+            Assert.That(
+                em.GetComponentData<MotorGameplayState>(entity).IsCrouching,
+                Is.True,
+                "Should remain crouched under low ceiling."
+            );
 
             // Move back to open area -> stands up cleanly
-            em.SetComponentData(entity, new MotorPendingMotion { QueuedPosition = new float3(5f, 0.7f, 0f), Flags = MotorPendingMotion.FlagHasPosition });
+            em.SetComponentData(
+                entity,
+                new MotorPendingMotion
+                {
+                    QueuedPosition = new float3(5f, 0.7f, 0f),
+                    Flags = MotorPendingMotion.FlagHasPosition,
+                }
+            );
             em.SetComponentEnabled<MotorPendingMotion>(entity, true);
             StepOnce();
             StepOnce();
@@ -544,7 +618,13 @@ namespace UnityKits.Movement.Core.Tests
             var wall = CreateStaticBox(new float3(2f, 1f, 0f), new float3(0.5f, 2f, 6f));
 
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(0f, 1.05f, 0f), 90f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                90f,
+                in shape,
+                _defaultSettingsBlob
+            );
             var em = _world.EntityManager;
             em.GetBuffer<MotorIgnoredEntity>(entity).Add(new MotorIgnoredEntity { Target = wall });
             em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
@@ -566,7 +646,13 @@ namespace UnityKits.Movement.Core.Tests
             _world.EntityManager.AddComponentData(ramp, SlopeLimitOverrideData.FromDegrees(70f));
 
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(0f, 1.5f, 0f), 0f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.5f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
             var em = _world.EntityManager;
 
             for (var i = 0; i < 20; i++)
@@ -574,7 +660,11 @@ namespace UnityKits.Movement.Core.Tests
                 StepOnce();
             }
 
-            Assert.That(em.GetComponentData<KinematicCharacterBody>(entity).IsGrounded, Is.True, "Expected character to ground on 60deg ramp when SlopeLimitOverrideData is 70deg.");
+            Assert.That(
+                em.GetComponentData<KinematicCharacterBody>(entity).IsGrounded,
+                Is.True,
+                "Expected character to ground on 60deg ramp when SlopeLimitOverrideData is 70deg."
+            );
         }
 
         [Test]
@@ -584,10 +674,23 @@ namespace UnityKits.Movement.Core.Tests
             var em = _world.EntityManager;
             em.AddComponentData(platform, new PhysicsVelocity { Linear = new float3(2f, 0f, 0f) });
             em.AddComponentData(platform, PhysicsMass.CreateKinematic(MassProperties.UnitSphere));
-            em.AddComponentData(platform, new TrackedTransform { CurrentFixedRateTransform = RigidTransform.identity, PreviousFixedRateTransform = RigidTransform.identity });
+            em.AddComponentData(
+                platform,
+                new TrackedTransform
+                {
+                    CurrentFixedRateTransform = RigidTransform.identity,
+                    PreviousFixedRateTransform = RigidTransform.identity,
+                }
+            );
 
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(em, new float3(0f, 1.05f, 0f), 0f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                em,
+                new float3(0f, 1.05f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
 
             for (var i = 0; i < 10; i++)
             {
@@ -608,7 +711,11 @@ namespace UnityKits.Movement.Core.Tests
             }
 
             var endX = em.GetComponentData<LocalTransform>(entity).Position.x;
-            Assert.That(endX - startX, Is.GreaterThan(0.8f), $"Character should be carried by moving platform (moved {endX - startX:F3}m).");
+            Assert.That(
+                endX - startX,
+                Is.GreaterThan(0.8f),
+                $"Character should be carried by moving platform (moved {endX - startX:F3}m)."
+            );
         }
 
         [Test]
@@ -616,7 +723,13 @@ namespace UnityKits.Movement.Core.Tests
         {
             CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(1000f, 1f, 1000f));
             var shape = CreateShape(MotorShapeType.Capsule);
-            var entity = MotorEntityFactory.CreateCharacter(_world.EntityManager, new float3(0f, 1.05f, 0f), 90f, in shape, _defaultSettingsBlob);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                90f,
+                in shape,
+                _defaultSettingsBlob
+            );
             _world.EntityManager.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
 
             for (var i = 0; i < 20; i++)

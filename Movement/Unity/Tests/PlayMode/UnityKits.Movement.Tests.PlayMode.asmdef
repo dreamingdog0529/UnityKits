@@ -3,13 +3,18 @@
     "rootNamespace": "UnityKits.Movement.Tests",
     "references": [
         "UnityKits.Movement",
-        "UnityKits.Movement.PhysXBridge",
+        "UnityKits.Movement.Core",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "Unity.Transforms",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
-    "allowUnsafeCode": false,
+    "allowUnsafeCode": true,
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll"

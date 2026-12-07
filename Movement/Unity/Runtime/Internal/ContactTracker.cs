@@ -53,7 +53,9 @@ namespace UnityKits.Movement
                     var entry = _previous[i];
                     if (!Contains(_current, entry.GameObject))
                     {
-                        onContactChanged(new MotorContact(ContactPhase.Exit, entry.GameObject, entry.Point, entry.Normal));
+                        onContactChanged(
+                            new MotorContact(ContactPhase.Exit, entry.GameObject, entry.Point, entry.Normal)
+                        );
                     }
                 }
             }

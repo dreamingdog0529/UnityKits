@@ -8,27 +8,24 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorPocketTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
         private GameObject CreateTiltedBox(Vector3 position, Vector3 euler, Vector3 size)
         {
-            var obj = new GameObject("TiltedBox");
-            _created.Add(obj);
-            obj.transform.SetPositionAndRotation(position, Quaternion.Euler(euler));
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size, Quaternion.Euler(euler), name: "TiltedBox");
         }
 
         private void BuildPocket(bool tilted)
@@ -42,10 +39,7 @@ namespace UnityKits.Movement.Tests
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -75,7 +69,11 @@ namespace UnityKits.Movement.Tests
             motor.Move(new Vector2(0f, -1f));
             yield return WaitSteps(150);
 
-            Assert.That(motor.transform.position.z, Is.LessThan(-0.5f), "両脇の縁が段差以下なら、挟まっても横へ抜けられること");
+            Assert.That(
+                motor.transform.position.z,
+                Is.LessThan(-0.5f),
+                "両脇の縁が段差以下なら、挟まっても横へ抜けられること"
+            );
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -117,7 +115,11 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.up);
             yield return WaitSteps(150);
 
-            Assert.That(motor.transform.position.z, Is.GreaterThan(2.6f), "南へ抜けられるなら、北へも同じく抜けられること");
+            Assert.That(
+                motor.transform.position.z,
+                Is.GreaterThan(2.6f),
+                "南へ抜けられるなら、北へも同じく抜けられること"
+            );
             Assert.That(motor.IsGrounded, Is.True);
         }
 
@@ -131,7 +133,11 @@ namespace UnityKits.Movement.Tests
             motor.Move(Vector2.left);
             yield return WaitSteps(150);
 
-            Assert.That(motor.transform.position.x, Is.LessThan(9.6f), "東の縁を越えられるなら、西の縁も越えられること");
+            Assert.That(
+                motor.transform.position.x,
+                Is.LessThan(9.6f),
+                "東の縁を越えられるなら、西の縁も越えられること"
+            );
             Assert.That(motor.IsGrounded, Is.True);
         }
     }

@@ -2,16 +2,56 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Physics.Systems;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.AI;
 using UnityEngine.TestTools;
+using UnityKits.Movement.Core;
 using UnityKits.Movement.NavMesh;
+using DotsBoxCollider = Unity.Physics.BoxCollider;
+using DotsCollider = Unity.Physics.Collider;
+using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Movement.Tests
 {
     public sealed class NavMeshDriverTests
     {
+        private static readonly List<BlobAssetReference<DotsCollider>> s_PendingDisposeBlobs =
+            new List<BlobAssetReference<DotsCollider>>();
+        private static bool s_QuittingHookRegistered;
+
         private readonly List<GameObject> _created = new List<GameObject>();
+        private readonly List<Entity> _entities = new List<Entity>();
+        private readonly List<BlobAssetReference<DotsCollider>> _blobs = new List<BlobAssetReference<DotsCollider>>();
+        private readonly List<NavMeshBuildSource> _navSources = new List<NavMeshBuildSource>();
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void RegisterCleanup()
+        {
+            DisposeAllPendingBlobs();
+            if (!s_QuittingHookRegistered)
+            {
+                s_QuittingHookRegistered = true;
+                Application.quitting += DisposeAllPendingBlobs;
+            }
+        }
+
+        private static void DisposeAllPendingBlobs()
+        {
+            for (var i = 0; i < s_PendingDisposeBlobs.Count; i++)
+            {
+                if (s_PendingDisposeBlobs[i].IsCreated)
+                {
+                    s_PendingDisposeBlobs[i].Dispose();
+                }
+            }
+
+            s_PendingDisposeBlobs.Clear();
+        }
 
         [TearDown]
         public void TearDown()
@@ -19,10 +59,39 @@ namespace UnityKits.Movement.Tests
             UnityEngine.AI.NavMesh.RemoveAllNavMeshData();
             foreach (var obj in _created)
             {
-                UnityEngine.Object.Destroy(obj);
+                if (obj != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(obj);
+                }
             }
 
             _created.Clear();
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world != null && world.IsCreated)
+            {
+                var em = world.EntityManager;
+                em.CompleteAllTrackedJobs();
+                for (var i = 0; i < _entities.Count; i++)
+                {
+                    if (_entities[i] != Entity.Null && em.Exists(_entities[i]))
+                    {
+                        em.DestroyEntity(_entities[i]);
+                    }
+                }
+            }
+
+            _entities.Clear();
+            for (var i = 0; i < _blobs.Count; i++)
+            {
+                if (_blobs[i].IsCreated)
+                {
+                    s_PendingDisposeBlobs.Add(_blobs[i]);
+                }
+            }
+
+            _blobs.Clear();
+            _navSources.Clear();
         }
 
         private GameObject CreateBox(Vector3 position, Vector3 size)
@@ -30,18 +99,64 @@ namespace UnityKits.Movement.Tests
             var obj = new GameObject("Box");
             _created.Add(obj);
             obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            MovementFixedStepSync.SyncToUnityFixedDeltaTime(world, UnityEngine.Time.fixedDeltaTime);
+            var em = world.EntityManager;
+            var blob = DotsBoxCollider.Create(
+                new BoxGeometry
+                {
+                    Center = float3.zero,
+                    Orientation = quaternion.identity,
+                    Size = math.max(new float3(0.001f), (float3)size),
+                    BevelRadius = 0f,
+                },
+                new CollisionFilter
+                {
+                    BelongsTo = 1u,
+                    CollidesWith = ~0u,
+                    GroupIndex = 0,
+                },
+                DotsMaterial.Default
+            );
+            _blobs.Add(blob);
+
+            var pos = (float3)position;
+            var entity = em.CreateEntity();
+            em.AddComponentData(entity, LocalTransform.FromPositionRotation(pos, quaternion.identity));
+            em.AddComponentData(
+                entity,
+                new LocalToWorld { Value = float4x4.TRS(pos, quaternion.identity, new float3(1f)) }
+            );
+            em.AddComponentData(entity, new PhysicsCollider { Value = blob });
+            em.AddSharedComponent(entity, new PhysicsWorldIndex());
+            em.AddComponentData(entity, new MovementGameObjectRef { Value = obj });
+            _entities.Add(entity);
+
+            _navSources.Add(
+                new NavMeshBuildSource
+                {
+                    shape = NavMeshBuildSourceShape.Box,
+                    size = size,
+                    transform = Matrix4x4.TRS(position, Quaternion.identity, Vector3.one),
+                    area = 0,
+                }
+            );
+
             return obj;
         }
 
         private void BuildNavMesh()
         {
-            var sources = new List<NavMeshBuildSource>();
             var bounds = new Bounds(Vector3.zero, new Vector3(80f, 10f, 80f));
-            NavMeshBuilder.CollectSources(bounds, ~0, NavMeshCollectGeometry.PhysicsColliders, 0, new List<NavMeshBuildMarkup>(), sources);
             var settings = UnityEngine.AI.NavMesh.GetSettingsByID(0);
-            var data = NavMeshBuilder.BuildNavMeshData(settings, sources, bounds, Vector3.zero, Quaternion.identity);
+            var data = NavMeshBuilder.BuildNavMeshData(
+                settings,
+                _navSources,
+                bounds,
+                Vector3.zero,
+                Quaternion.identity
+            );
             UnityEngine.AI.NavMesh.AddNavMeshData(data);
         }
 
@@ -94,7 +209,10 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(driver.IsNavigating, Is.False);
             Assert.That(events, Is.EqualTo(new[] { true, false }));
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(5f, 0f)
+            );
             Assert.That(distance, Is.LessThan(0.5f));
         }
 
@@ -110,7 +228,10 @@ namespace UnityKits.Movement.Tests
             Assert.That(driver.IsNavigating, Is.False);
 
             yield return WaitSteps(20);
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), Vector2.zero);
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                Vector2.zero
+            );
             Assert.That(distance, Is.LessThan(0.1f));
         }
 
@@ -158,7 +279,10 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(driver.IsNavigating, Is.False);
             Assert.That(minY, Is.GreaterThan(0f));
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(7f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(7f, 0f)
+            );
             Assert.That(distance, Is.LessThan(0.5f));
         }
 
@@ -187,7 +311,10 @@ namespace UnityKits.Movement.Tests
             }
 
             Assert.That(driver.IsNavigating, Is.False);
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(5f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(5f, 0f)
+            );
             Assert.That(distance, Is.LessThan(0.5f));
 
             Assert.That(driver.SetDestination(new Vector3(-5f, 1f, 0f)), Is.True);
@@ -230,7 +357,10 @@ namespace UnityKits.Movement.Tests
 
             Assert.That(driver.IsNavigating, Is.False);
             Assert.That(motor.transform.position.x, Is.GreaterThan(8.5f));
-            var distance = Vector2.Distance(new Vector2(motor.transform.position.x, motor.transform.position.z), new Vector2(10f, 0f));
+            var distance = Vector2.Distance(
+                new Vector2(motor.transform.position.x, motor.transform.position.z),
+                new Vector2(10f, 0f)
+            );
             Assert.That(distance, Is.LessThan(1.2f));
 
             Assert.That(driver.SetDestination(new Vector3(27f, 1f, 0f)), Is.False);

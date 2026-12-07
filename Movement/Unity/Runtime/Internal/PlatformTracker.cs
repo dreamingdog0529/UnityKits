@@ -43,7 +43,17 @@ namespace UnityKits.Movement
                 return characterPosition;
             }
 
-            var carried = ComputeCarry(characterPosition, _position, _rotation, newPosition, newRotation, dt, settings, out yawDeltaDegrees, out var pointVelocity);
+            var carried = ComputeCarry(
+                characterPosition,
+                _position,
+                _rotation,
+                newPosition,
+                newRotation,
+                dt,
+                settings,
+                out yawDeltaDegrees,
+                out var pointVelocity
+            );
             PointVelocity = pointVelocity;
 
             _position = newPosition;
@@ -51,7 +61,17 @@ namespace UnityKits.Movement
             return carried;
         }
 
-        internal static Vector3 ComputeCarry(Vector3 characterPosition, Vector3 previousPlatformPosition, Quaternion previousPlatformRotation, Vector3 currentPlatformPosition, Quaternion currentPlatformRotation, float dt, PlatformSettings settings, out float yawDeltaDegrees, out Vector3 pointVelocity)
+        internal static Vector3 ComputeCarry(
+            Vector3 characterPosition,
+            Vector3 previousPlatformPosition,
+            Quaternion previousPlatformRotation,
+            Vector3 currentPlatformPosition,
+            Quaternion currentPlatformRotation,
+            float dt,
+            PlatformSettings settings,
+            out float yawDeltaDegrees,
+            out Vector3 pointVelocity
+        )
         {
             var followMovement = settings == null || settings.FollowMovement;
             var followRotation = settings == null || settings.FollowRotation;
@@ -62,7 +82,19 @@ namespace UnityKits.Movement
             float3 curPos = currentPlatformPosition;
             quaternion curRot = currentPlatformRotation;
 
-            MotorMathBurst.ComputePlatformCarry(in charPos, in prevPos, in prevRot, in curPos, in curRot, dt, followMovement, followRotation, out var carried, out yawDeltaDegrees, out var vel);
+            MotorMathBurst.ComputePlatformCarry(
+                in charPos,
+                in prevPos,
+                in prevRot,
+                in curPos,
+                in curRot,
+                dt,
+                followMovement,
+                followRotation,
+                out var carried,
+                out yawDeltaDegrees,
+                out var vel
+            );
             pointVelocity = vel;
             return carried;
         }

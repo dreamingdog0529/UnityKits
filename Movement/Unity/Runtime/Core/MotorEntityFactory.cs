@@ -8,7 +8,15 @@ namespace UnityKits.Movement.Core
 {
     public static class MotorEntityFactory
     {
-        public static Entity CreateCharacter(EntityManager entityManager, float3 position, float yawDegrees, in MotorShapeMeta shape, BlobAssetReference<MotorSettingsBlob> settingsBlob, bool simulateDynamicBody = true, CollisionFilter? filterOverride = null)
+        public static Entity CreateCharacter(
+            EntityManager entityManager,
+            float3 position,
+            float yawDegrees,
+            in MotorShapeMeta shape,
+            BlobAssetReference<MotorSettingsBlob> settingsBlob,
+            bool simulateDynamicBody = true,
+            CollisionFilter? filterOverride = null
+        )
         {
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
@@ -17,7 +25,10 @@ namespace UnityKits.Movement.Core
             var entity = entityManager.CreateEntity();
             var rotation = quaternion.RotateY(math.radians(yawDegrees));
             entityManager.AddComponentData(entity, LocalTransform.FromPositionRotation(position, rotation));
-            entityManager.AddComponentData(entity, new LocalToWorld { Value = float4x4.TRS(position, rotation, new float3(1f)) });
+            entityManager.AddComponentData(
+                entity,
+                new LocalToWorld { Value = float4x4.TRS(position, rotation, new float3(1f)) }
+            );
             entityManager.AddComponentData(entity, new PhysicsCollider { Value = colliderSet.StandingCollider });
             entityManager.AddSharedComponent(entity, new PhysicsWorldIndex());
             entityManager.AddComponent<Simulate>(entity);
@@ -48,7 +59,14 @@ namespace UnityKits.Movement.Core
             return entity;
         }
 
-        public static Entity CreateCrowdCharacter(EntityManager entityManager, float3 position, float yawDegrees, in MotorShapeMeta shape, BlobAssetReference<MotorSettingsBlob> settingsBlob, CollisionFilter? filterOverride = null)
+        public static Entity CreateCrowdCharacter(
+            EntityManager entityManager,
+            float3 position,
+            float yawDegrees,
+            in MotorShapeMeta shape,
+            BlobAssetReference<MotorSettingsBlob> settingsBlob,
+            CollisionFilter? filterOverride = null
+        )
         {
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
@@ -57,12 +75,20 @@ namespace UnityKits.Movement.Core
             var entity = entityManager.CreateEntity();
             var rotation = quaternion.RotateY(math.radians(yawDegrees));
             entityManager.AddComponentData(entity, LocalTransform.FromPositionRotation(position, rotation));
-            entityManager.AddComponentData(entity, new LocalToWorld { Value = float4x4.TRS(position, rotation, new float3(1f)) });
+            entityManager.AddComponentData(
+                entity,
+                new LocalToWorld { Value = float4x4.TRS(position, rotation, new float3(1f)) }
+            );
             entityManager.AddComponentData(entity, new PhysicsCollider { Value = colliderSet.StandingCollider });
             entityManager.AddSharedComponent(entity, new PhysicsWorldIndex());
             entityManager.AddComponent<Simulate>(entity);
 
-            var authoringProps = BuildAuthoringProperties(in settings, simulateDynamicBody: false, maxCollisionIterations: 3, maxDepenetrationIterations: 2);
+            var authoringProps = BuildAuthoringProperties(
+                in settings,
+                simulateDynamicBody: false,
+                maxCollisionIterations: 3,
+                maxDepenetrationIterations: 2
+            );
             KinematicCharacterUtilities.CreateCharacter(entityManager, entity, authoringProps);
 
             entityManager.AddComponentData(entity, new MotorConfig { Settings = settingsBlob });
@@ -84,7 +110,12 @@ namespace UnityKits.Movement.Core
             };
         }
 
-        private static AuthoringKinematicCharacterProperties BuildAuthoringProperties(in MotorSettingsBlob settings, bool simulateDynamicBody, byte maxCollisionIterations, byte maxDepenetrationIterations)
+        private static AuthoringKinematicCharacterProperties BuildAuthoringProperties(
+            in MotorSettingsBlob settings,
+            bool simulateDynamicBody,
+            byte maxCollisionIterations,
+            byte maxDepenetrationIterations
+        )
         {
             var props = AuthoringKinematicCharacterProperties.GetDefault();
             props.EvaluateGrounding = true;

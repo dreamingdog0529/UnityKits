@@ -33,7 +33,13 @@ namespace UnityKits.Movement
 
         public void AddExplosionForce(float force, Vector3 origin, float radius, Vector3 currentPosition, float mass)
         {
-            _velocityChangeAccumulator += MotorMath.ExplosionDeltaVelocity(currentPosition, origin, force, radius, mass);
+            _velocityChangeAccumulator += MotorMath.ExplosionDeltaVelocity(
+                currentPosition,
+                origin,
+                force,
+                radius,
+                mass
+            );
         }
 
         public void Clear()
@@ -46,7 +52,10 @@ namespace UnityKits.Movement
 
         public Vector3 ConsumeDelta(float deltaTime, float mass)
         {
-            var deltaVelocity = (_forceAccumulator / mass + _accelerationAccumulator) * deltaTime + _impulseAccumulator / mass + _velocityChangeAccumulator;
+            var deltaVelocity =
+                (_forceAccumulator / mass + _accelerationAccumulator) * deltaTime
+                + _impulseAccumulator / mass
+                + _velocityChangeAccumulator;
             Clear();
             return deltaVelocity;
         }

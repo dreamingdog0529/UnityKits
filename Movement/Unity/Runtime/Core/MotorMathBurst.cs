@@ -11,7 +11,14 @@ namespace UnityKits.Movement.Core
         private const float CosBoundaryEpsilon = 1e-7f;
 
         [BurstCompile]
-        public static void StepPlanarVelocity(in float3 current, in float3 desired, float acceleration, float friction, float deltaTime, out float3 result)
+        public static void StepPlanarVelocity(
+            in float3 current,
+            in float3 desired,
+            float acceleration,
+            float friction,
+            float deltaTime,
+            out float3 result
+        )
         {
             var cur = current;
             if (friction > 0f)
@@ -64,7 +71,14 @@ namespace UnityKits.Movement.Core
         }
 
         [BurstCompile]
-        public static void ExplosionDeltaVelocity(in float3 position, in float3 origin, float force, float radius, float mass, out float3 result)
+        public static void ExplosionDeltaVelocity(
+            in float3 position,
+            in float3 origin,
+            float force,
+            float radius,
+            float mass,
+            out float3 result
+        )
         {
             var offset = position - origin;
             var distance = math.length(offset);
@@ -79,14 +93,31 @@ namespace UnityKits.Movement.Core
         }
 
         [BurstCompile]
-        public static void DeltaVelocityForPush(in float3 pusherVelocity, float pusherMass, float targetMass, out float3 result)
+        public static void DeltaVelocityForPush(
+            in float3 pusherVelocity,
+            float pusherMass,
+            float targetMass,
+            out float3 result
+        )
         {
             var planar = new float3(pusherVelocity.x, 0f, pusherVelocity.z);
             result = planar * (pusherMass / (pusherMass + targetMass));
         }
 
         [BurstCompile]
-        public static void ComputePlatformCarry(in float3 characterPosition, in float3 previousPlatformPosition, in quaternion previousPlatformRotation, in float3 currentPlatformPosition, in quaternion currentPlatformRotation, float dt, bool followMovement, bool followRotation, out float3 carriedPosition, out float yawDeltaDegrees, out float3 pointVelocity)
+        public static void ComputePlatformCarry(
+            in float3 characterPosition,
+            in float3 previousPlatformPosition,
+            in quaternion previousPlatformRotation,
+            in float3 currentPlatformPosition,
+            in quaternion currentPlatformRotation,
+            float dt,
+            bool followMovement,
+            bool followRotation,
+            out float3 carriedPosition,
+            out float yawDeltaDegrees,
+            out float3 pointVelocity
+        )
         {
             var invPrev = math.inverse(previousPlatformRotation);
             var localAnchor = math.rotate(invPrev, characterPosition - previousPlatformPosition);
@@ -96,7 +127,10 @@ namespace UnityKits.Movement.Core
             var linearDelta = currentPlatformPosition - previousPlatformPosition;
             ToAngleAxisRadians(rotationDelta, out var angleRadians, out var axis);
             var angularVelocity = dt > 0f ? axis * (angleRadians / dt) : float3.zero;
-            pointVelocity = dt > 0f ? linearDelta / dt + math.cross(angularVelocity, targetPosition - currentPlatformPosition) : float3.zero;
+            pointVelocity =
+                dt > 0f
+                    ? linearDelta / dt + math.cross(angularVelocity, targetPosition - currentPlatformPosition)
+                    : float3.zero;
 
             if (followRotation)
             {
@@ -112,7 +146,24 @@ namespace UnityKits.Movement.Core
         }
 
         [BurstCompile]
-        public static void StepLocomotionVelocities(in float3 desiredDirection, ref float3 kinematicVelocity, ref float3 dynamicVelocity, bool isGrounded, bool isCrouching, bool groundConstraintEnabled, bool jumpAscending, bool overrideActive, bool hasJumpImpulse, float jumpImpulse, float deltaTime, in LocomotionBlob locomotion, float crouchMaxSpeed, float gravity, float maxFallSpeed, out float3 desiredVelocity)
+        public static void StepLocomotionVelocities(
+            in float3 desiredDirection,
+            ref float3 kinematicVelocity,
+            ref float3 dynamicVelocity,
+            bool isGrounded,
+            bool isCrouching,
+            bool groundConstraintEnabled,
+            bool jumpAscending,
+            bool overrideActive,
+            bool hasJumpImpulse,
+            float jumpImpulse,
+            float deltaTime,
+            in LocomotionBlob locomotion,
+            float crouchMaxSpeed,
+            float gravity,
+            float maxFallSpeed,
+            out float3 desiredVelocity
+        )
         {
             var maxSpeed = isCrouching ? crouchMaxSpeed : locomotion.MaxSpeed;
             desiredVelocity = desiredDirection * maxSpeed;
@@ -137,7 +188,14 @@ namespace UnityKits.Movement.Core
             }
 
             var currentKinematicPlanar = new float3(kinematicVelocity.x, 0f, kinematicVelocity.z);
-            StepPlanarVelocity(in currentKinematicPlanar, in desiredVelocity, acceleration, friction, deltaTime, out var nextKinematicPlanar);
+            StepPlanarVelocity(
+                in currentKinematicPlanar,
+                in desiredVelocity,
+                acceleration,
+                friction,
+                deltaTime,
+                out var nextKinematicPlanar
+            );
             kinematicVelocity = new float3(nextKinematicPlanar.x, 0f, nextKinematicPlanar.z);
 
             var dynamicPlanar = new float3(dynamicVelocity.x, 0f, dynamicVelocity.z);

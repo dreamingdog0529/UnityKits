@@ -6,7 +6,13 @@ namespace UnityKits.Movement
 {
     internal static class MotorMath
     {
-        public static Vector3 StepPlanarVelocity(Vector3 current, Vector3 desired, float acceleration, float friction, float deltaTime)
+        public static Vector3 StepPlanarVelocity(
+            Vector3 current,
+            Vector3 desired,
+            float acceleration,
+            float friction,
+            float deltaTime
+        )
         {
             float3 cur = current;
             float3 des = desired;
@@ -46,7 +52,13 @@ namespace UnityKits.Movement
             return MotorMathBurst.CutJumpRise(verticalVelocity, releaseScale);
         }
 
-        public static Vector3 ExplosionDeltaVelocity(Vector3 position, Vector3 origin, float force, float radius, float mass)
+        public static Vector3 ExplosionDeltaVelocity(
+            Vector3 position,
+            Vector3 origin,
+            float force,
+            float radius,
+            float mass
+        )
         {
             float3 pos = position;
             float3 orig = origin;

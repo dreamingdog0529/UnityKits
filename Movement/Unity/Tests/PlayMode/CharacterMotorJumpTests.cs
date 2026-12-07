@@ -9,41 +9,35 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorJumpTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                UnityEngine.Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
-        private GameObject CreateBox(Vector3 position, Vector3 size)
+        private GameObject CreateBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size, zRotationDegrees);
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private CharacterMotor CreateMotor(Vector3 position, System.Action<MotorSettings> configure)
         {
             var obj = new GameObject("Motor");
-            _created.Add(obj);
+            _world.Track(obj);
             obj.transform.position = position;
             obj.SetActive(false);
             var motor = obj.AddComponent<CharacterMotor>();
@@ -57,6 +51,7 @@ namespace UnityKits.Movement.Tests
             for (var i = 0; i < count; i++)
             {
                 yield return new WaitForFixedUpdate();
+                yield return null;
             }
         }
 
@@ -245,12 +240,12 @@ namespace UnityKits.Movement.Tests
 
             motor.Jump();
             motor.Jump();
-            yield return new WaitForFixedUpdate();
+            yield return WaitSteps(1);
             Assert.That(motor.Velocity.y, Is.GreaterThan(6f));
 
             yield return WaitSteps(10);
             motor.Jump();
-            yield return new WaitForFixedUpdate();
+            yield return WaitSteps(1);
             Assert.That(motor.Velocity.y, Is.GreaterThan(6.2f));
         }
 

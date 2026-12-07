@@ -1,11 +1,17 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
+using Unity.Entities;
+using Unity.Mathematics;
+using Unity.Physics;
 using UnityEngine;
-using UnityKits.Movement.PhysXBridge;
+using UnityKits.Movement.Core;
+using DotsCollider = Unity.Physics.Collider;
+using DotsRaycastHit = Unity.Physics.RaycastHit;
 
 namespace UnityKits.Movement
 {
-    internal sealed class MovementPhysics
+    internal sealed unsafe class MovementPhysics
     {
         private const int BufferSize = 16;
         private const int SurfacePruneThreshold = 64;
@@ -18,11 +24,10 @@ namespace UnityKits.Movement
         private const float MinHorizontalNormalSq = 0.0001f;
 
         private readonly CharacterMotor _motor;
-        private readonly Dictionary<Collider, MovementSurface> _surfaces = new Dictionary<Collider, MovementSurface>(32);
-        private readonly List<Collider> _staleKeys = new List<Collider>(16);
-        private readonly MirroredHit[] _rawHits = new MirroredHit[BufferSize];
-        private readonly MirroredHit[] _rawOverlaps = new MirroredHit[BufferSize];
-        private readonly MirroredHit[] _rawRays = new MirroredHit[8];
+        private readonly Dictionary<Entity, MovementSurface> _surfaces = new Dictionary<Entity, MovementSurface>(32);
+        private readonly List<Entity> _staleKeys = new List<Entity>(16);
+        private World _cachedWorld;
+        private EntityQuery _physicsWorldQuery;
 
         public MovementPhysics(CharacterMotor motor)
         {
@@ -34,41 +39,105 @@ namespace UnityKits.Movement
             _surfaces.Clear();
         }
 
-        public bool TryResolvePenetration(Vector3 position, float radius, float capsuleHeight, MovementQueryFilter filter, out Vector3 resolvedPosition)
+        private static CollisionFilter CreateFilter(int layerMask)
+        {
+            return new CollisionFilter
+            {
+                BelongsTo = ~0u,
+                CollidesWith = unchecked((uint)layerMask),
+                GroupIndex = 0,
+            };
+        }
+
+        private bool TryGetCollisionWorld(out CollisionWorld collisionWorld, out World world)
+        {
+            world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
+            {
+                collisionWorld = default;
+                return false;
+            }
+
+            if (_cachedWorld != world)
+            {
+                _cachedWorld = world;
+                _physicsWorldQuery = world.EntityManager.CreateEntityQuery(
+                    ComponentType.ReadOnly<PhysicsWorldSingleton>()
+                );
+            }
+
+            if (_physicsWorldQuery.IsEmptyIgnoreFilter)
+            {
+                collisionWorld = default;
+                return false;
+            }
+
+            collisionWorld = _physicsWorldQuery.GetSingleton<PhysicsWorldSingleton>().CollisionWorld;
+            return true;
+        }
+
+        public bool TryResolvePenetration(
+            Vector3 position,
+            float radius,
+            float capsuleHeight,
+            MovementQueryFilter filter,
+            out Vector3 resolvedPosition
+        )
         {
             resolvedPosition = position;
-            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
-            if (selfCapsule == null || !selfCapsule.enabled)
+            if (_motor == null || !_motor.HasPresence)
+            {
+                return false;
+            }
+
+            if (!TryGetCollisionWorld(out var collisionWorld, out var world))
             {
                 return false;
             }
 
             var current = position;
             var resolved = false;
-            var mask = filter.CollisionLayers.value;
+            var colFilter = CreateFilter(filter.CollisionLayers.value);
+            var blob = MotorColliderCache.GetOrCreateCollider(
+                MotorShapeType.Capsule,
+                new float3(radius, capsuleHeight * 0.5f, radius),
+                radius,
+                capsuleHeight,
+                0f,
+                colFilter
+            );
 
             for (var iteration = 0; iteration < MaxDepenetrationIterations; iteration++)
             {
-                var count = PhysXMirrorQuery.OverlapCapsuleDistance(current, radius, capsuleHeight, mask, _rawOverlaps);
-                if (count <= 0)
+                var input = new ColliderDistanceInput
+                {
+                    Collider = (DotsCollider*)blob.GetUnsafePtr(),
+                    Transform = new RigidTransform(quaternion.identity, (float3)current),
+                    MaxDistance = 0f,
+                };
+
+                var collector = new FixedDistanceCollector(0f);
+                collisionWorld.CalculateDistance(input, ref collector);
+                if (collector.NumHits <= 0)
                 {
                     break;
                 }
 
                 var deepestDirection = Vector3.zero;
                 var deepestDistance = 0f;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < collector.NumHits; i++)
                 {
-                    var hit = _rawOverlaps[i];
-                    if (IsIgnoredOrSelf(hit.Collider))
+                    var hit = collector.Hits[i];
+                    if (hit.Distance >= 0f || IsIgnoredOrSelf(hit.Entity, world))
                     {
                         continue;
                     }
 
-                    if (hit.Distance > deepestDistance)
+                    var penetration = -hit.Distance;
+                    if (penetration > deepestDistance)
                     {
-                        deepestDistance = hit.Distance;
-                        deepestDirection = hit.Normal;
+                        deepestDistance = penetration;
+                        deepestDirection = hit.SurfaceNormal;
                     }
                 }
 
@@ -86,15 +155,51 @@ namespace UnityKits.Movement
             return resolved;
         }
 
-        public int CastCapsule(Vector3 top, Vector3 bottom, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        public int CastCapsule(
+            Vector3 top,
+            Vector3 bottom,
+            float radius,
+            Vector3 direction,
+            float distance,
+            MovementQueryFilter filter,
+            Span<MovementHit> hits
+        )
         {
+            if (distance <= 0f || hits.Length == 0 || !TryGetCollisionWorld(out var collisionWorld, out var world))
+            {
+                return 0;
+            }
+
+            var center = (top + bottom) * 0.5f;
+            var height = Vector3.Distance(top, bottom) + radius * 2f;
             var mask = filter.CollisionLayers.value;
-            var count = PhysXMirrorQuery.CastCapsule(top, bottom, radius, direction, distance, mask, _rawHits);
+            var colFilter = CreateFilter(mask);
+            var blob = MotorColliderCache.GetOrCreateCollider(
+                MotorShapeType.Capsule,
+                new float3(radius, height * 0.5f, radius),
+                radius,
+                height,
+                0f,
+                colFilter
+            );
+
+            var start = (float3)center;
+            var input = new ColliderCastInput
+            {
+                Collider = (DotsCollider*)blob.GetUnsafePtr(),
+                Orientation = quaternion.identity,
+                Start = start,
+                End = start + (float3)direction * distance,
+            };
+
+            var collector = new FixedCastCollector(1f);
+            collisionWorld.CastCollider(input, ref collector);
 
             var hasInitialOverlap = false;
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < collector.NumHits; i++)
             {
-                if (_rawHits[i].Distance <= InitialOverlapDistance && !IsIgnoredOrSelf(_rawHits[i].Collider))
+                var raw = collector.Hits[i];
+                if (raw.Fraction * distance <= InitialOverlapDistance && !IsIgnoredOrSelf(raw.Entity, world))
                 {
                     hasInitialOverlap = true;
                     break;
@@ -102,82 +207,156 @@ namespace UnityKits.Movement
             }
 
             var written = 0;
-            if (hasInitialOverlap && hits.Length > 0 && TryComputePenetrationHit((top + bottom) * 0.5f, radius, Vector3.Distance(top, bottom) + radius * 2f, mask, out var penetrationHit))
+            if (
+                hasInitialOverlap
+                && TryComputePenetrationHit(collisionWorld, world, center, radius, height, mask, out var penetrationHit)
+            )
             {
                 hits[written++] = penetrationHit;
             }
 
             var skipInitial = written > 0;
-            for (var i = 0; i < count && written < hits.Length; i++)
+            for (var i = 0; i < collector.NumHits && written < hits.Length; i++)
             {
-                var raw = _rawHits[i];
-                if (IsIgnoredOrSelf(raw.Collider))
+                var raw = collector.Hits[i];
+                if (IsIgnoredOrSelf(raw.Entity, world))
                 {
                     continue;
                 }
 
-                if (skipInitial && raw.Distance <= InitialOverlapDistance)
+                var hitDistance = raw.Fraction * distance;
+                if (skipInitial && hitDistance <= InitialOverlapDistance)
                 {
                     continue;
                 }
 
-                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+                hits[written++] = new MovementHit(
+                    raw.Position,
+                    raw.SurfaceNormal,
+                    hitDistance,
+                    ResolveSurface(raw.Entity, world)
+                );
             }
 
             return written;
         }
 
-        private bool TryComputePenetrationHit(Vector3 center, float radius, float height, int mask, out MovementHit hit)
+        private bool TryComputePenetrationHit(
+            in CollisionWorld collisionWorld,
+            World world,
+            Vector3 center,
+            float radius,
+            float height,
+            int mask,
+            out MovementHit hit
+        )
         {
             hit = default;
             var fullRadius = _motor != null ? _motor.Settings.Radius : radius + MovementSolver.SkinWidth;
             var fullHeight = _motor != null ? _motor.State.CurrentHeight : height;
-            var count = PhysXMirrorQuery.OverlapCapsuleDistance(center, fullRadius, fullHeight, mask, _rawOverlaps);
+            var colFilter = CreateFilter(mask);
+            var blob = MotorColliderCache.GetOrCreateCollider(
+                MotorShapeType.Capsule,
+                new float3(fullRadius, fullHeight * 0.5f, fullRadius),
+                fullRadius,
+                fullHeight,
+                0f,
+                colFilter
+            );
 
-            Collider deepestCol = null;
+            var input = new ColliderDistanceInput
+            {
+                Collider = (DotsCollider*)blob.GetUnsafePtr(),
+                Transform = new RigidTransform(quaternion.identity, (float3)center),
+                MaxDistance = 0f,
+            };
+
+            var collector = new FixedDistanceCollector(0f);
+            collisionWorld.CalculateDistance(input, ref collector);
+
+            var deepestEntity = Entity.Null;
             var deepestDist = 0f;
             var deepestNormal = Vector3.zero;
             var deepestPoint = center;
 
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < collector.NumHits; i++)
             {
-                var d = _rawOverlaps[i];
-                if (IsIgnoredOrSelf(d.Collider))
+                var d = collector.Hits[i];
+                if (d.Distance >= 0f || IsIgnoredOrSelf(d.Entity, world))
                 {
                     continue;
                 }
 
-                if (d.Distance > deepestDist)
+                var penetration = -d.Distance;
+                if (penetration > deepestDist)
                 {
-                    deepestDist = d.Distance;
-                    deepestCol = d.Collider;
-                    deepestNormal = d.Normal;
-                    deepestPoint = d.Point;
+                    deepestDist = penetration;
+                    deepestEntity = d.Entity;
+                    deepestNormal = d.SurfaceNormal;
+                    deepestPoint = d.Position;
                 }
             }
 
-            if (deepestCol == null)
+            if (deepestEntity == Entity.Null)
             {
                 return false;
             }
 
-            hit = new MovementHit(deepestPoint, deepestNormal, 0f, ResolveSurface(deepestCol));
+            hit = new MovementHit(deepestPoint, deepestNormal, 0f, ResolveSurface(deepestEntity, world));
             return true;
         }
 
-        public int CastSphere(Vector3 center, float radius, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        public int CastSphere(
+            Vector3 center,
+            float radius,
+            Vector3 direction,
+            float distance,
+            MovementQueryFilter filter,
+            Span<MovementHit> hits
+        )
         {
-            var count = PhysXMirrorQuery.CastSphere(center, radius, direction, distance, filter.CollisionLayers.value, _rawHits);
-            var written = 0;
-            for (var i = 0; i < count && written < hits.Length; i++)
+            if (distance <= 0f || hits.Length == 0 || !TryGetCollisionWorld(out var collisionWorld, out var world))
             {
-                var raw = _rawHits[i];
-                if (IsIgnoredOrSelf(raw.Collider))
+                return 0;
+            }
+
+            var colFilter = CreateFilter(filter.CollisionLayers.value);
+            var blob = MotorColliderCache.GetOrCreateCollider(
+                MotorShapeType.Sphere,
+                new float3(radius),
+                radius,
+                radius * 2f,
+                0f,
+                colFilter
+            );
+
+            var start = (float3)center;
+            var input = new ColliderCastInput
+            {
+                Collider = (DotsCollider*)blob.GetUnsafePtr(),
+                Orientation = quaternion.identity,
+                Start = start,
+                End = start + (float3)direction * distance,
+            };
+
+            var collector = new FixedCastCollector(1f);
+            collisionWorld.CastCollider(input, ref collector);
+
+            var written = 0;
+            for (var i = 0; i < collector.NumHits && written < hits.Length; i++)
+            {
+                var raw = collector.Hits[i];
+                if (IsIgnoredOrSelf(raw.Entity, world))
                 {
                     continue;
                 }
 
-                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+                hits[written++] = new MovementHit(
+                    raw.Position,
+                    raw.SurfaceNormal,
+                    raw.Fraction * distance,
+                    ResolveSurface(raw.Entity, world)
+                );
             }
 
             return written;
@@ -191,32 +370,51 @@ namespace UnityKits.Movement
                 return hit.Normal;
             }
 
-            var inward = -horizontal.normalized;
-            var origin = new Vector3(hit.Point.x + inward.x * EdgeNormalInwardOffset, hit.Point.y + EdgeNormalRayLift, hit.Point.z + inward.z * EdgeNormalInwardOffset);
-            var count = PhysXMirrorQuery.CastRay(origin, Vector3.down, EdgeNormalRayDistance, filter.CollisionLayers.value, _rawRays);
+            if (!TryGetCollisionWorld(out var collisionWorld, out var world))
+            {
+                return hit.Normal;
+            }
 
-            var hitObject = hit.Surface != null ? hit.Surface.GameObject : null;
+            var inward = -horizontal.normalized;
+            var origin = new Vector3(
+                hit.Point.x + inward.x * EdgeNormalInwardOffset,
+                hit.Point.y + EdgeNormalRayLift,
+                hit.Point.z + inward.z * EdgeNormalInwardOffset
+            );
+            var start = (float3)origin;
+            var input = new RaycastInput
+            {
+                Start = start,
+                End = start + new float3(0f, -EdgeNormalRayDistance, 0f),
+                Filter = CreateFilter(filter.CollisionLayers.value),
+            };
+
+            var collector = new FixedRayCollector(1f);
+            collisionWorld.CastRay(input, ref collector);
+
+            var hitEntity = hit.Surface != null ? hit.Surface.Entity : Entity.Null;
             var bestDistance = float.MaxValue;
             var bestNormal = hit.Normal;
             var found = false;
 
-            for (var i = 0; i < count; i++)
+            for (var i = 0; i < collector.NumHits; i++)
             {
-                var candidate = _rawRays[i];
-                if (IsIgnoredOrSelf(candidate.Collider))
+                var candidate = collector.Hits[i];
+                if (IsIgnoredOrSelf(candidate.Entity, world))
                 {
                     continue;
                 }
 
-                if (hitObject != null && candidate.Collider.gameObject != hitObject)
+                if (hitEntity != Entity.Null && candidate.Entity != hitEntity)
                 {
                     continue;
                 }
 
-                if (candidate.Distance < bestDistance && candidate.Normal.y > bestNormal.y)
+                var candidateDistance = candidate.Fraction * EdgeNormalRayDistance;
+                if (candidateDistance < bestDistance && candidate.SurfaceNormal.y > bestNormal.y)
                 {
-                    bestDistance = candidate.Distance;
-                    bestNormal = candidate.Normal;
+                    bestDistance = candidateDistance;
+                    bestNormal = candidate.SurfaceNormal;
                     found = true;
                 }
             }
@@ -224,48 +422,103 @@ namespace UnityKits.Movement
             return found ? bestNormal : hit.Normal;
         }
 
-        public int CastRay(Vector3 origin, Vector3 direction, float distance, MovementQueryFilter filter, Span<MovementHit> hits)
+        public int CastRay(
+            Vector3 origin,
+            Vector3 direction,
+            float distance,
+            MovementQueryFilter filter,
+            Span<MovementHit> hits
+        )
         {
-            var count = PhysXMirrorQuery.CastRay(origin, direction, distance, filter.CollisionLayers.value, _rawHits);
-            var written = 0;
-            for (var i = 0; i < count && written < hits.Length; i++)
+            if (distance <= 0f || hits.Length == 0 || !TryGetCollisionWorld(out var collisionWorld, out var world))
             {
-                var raw = _rawHits[i];
-                if (IsIgnoredOrSelf(raw.Collider))
+                return 0;
+            }
+
+            var start = (float3)origin;
+            var input = new RaycastInput
+            {
+                Start = start,
+                End = start + (float3)direction * distance,
+                Filter = CreateFilter(filter.CollisionLayers.value),
+            };
+
+            var collector = new FixedRayCollector(1f);
+            collisionWorld.CastRay(input, ref collector);
+
+            var written = 0;
+            for (var i = 0; i < collector.NumHits && written < hits.Length; i++)
+            {
+                var raw = collector.Hits[i];
+                if (IsIgnoredOrSelf(raw.Entity, world))
                 {
                     continue;
                 }
 
-                hits[written++] = new MovementHit(raw.Point, raw.Normal, raw.Distance, ResolveSurface(raw.Collider));
+                hits[written++] = new MovementHit(
+                    raw.Position,
+                    raw.SurfaceNormal,
+                    raw.Fraction * distance,
+                    ResolveSurface(raw.Entity, world)
+                );
             }
 
             return written;
         }
 
-        public int OverlapCapsule(Vector3 top, Vector3 bottom, float radius, MovementQueryFilter filter, Span<MovementSurface> surfaces)
+        public int OverlapCapsule(
+            Vector3 top,
+            Vector3 bottom,
+            float radius,
+            MovementQueryFilter filter,
+            Span<MovementSurface> surfaces
+        )
         {
+            if (surfaces.Length == 0 || !TryGetCollisionWorld(out var collisionWorld, out var world))
+            {
+                return 0;
+            }
+
             var center = (top + bottom) * 0.5f;
             var height = Vector3.Distance(top, bottom) + radius * 2f;
-            var count = PhysXMirrorQuery.OverlapCapsuleDistance(center, radius, height, filter.CollisionLayers.value, _rawOverlaps);
-            var written = 0;
-            for (var i = 0; i < count && written < surfaces.Length; i++)
+            var colFilter = CreateFilter(filter.CollisionLayers.value);
+            var blob = MotorColliderCache.GetOrCreateCollider(
+                MotorShapeType.Capsule,
+                new float3(radius, height * 0.5f, radius),
+                radius,
+                height,
+                0f,
+                colFilter
+            );
+
+            var input = new ColliderDistanceInput
             {
-                var col = _rawOverlaps[i].Collider;
-                if (IsIgnoredOrSelf(col))
+                Collider = (DotsCollider*)blob.GetUnsafePtr(),
+                Transform = new RigidTransform(quaternion.identity, (float3)center),
+                MaxDistance = 0f,
+            };
+
+            var collector = new FixedDistanceCollector(0f);
+            collisionWorld.CalculateDistance(input, ref collector);
+
+            var written = 0;
+            for (var i = 0; i < collector.NumHits && written < surfaces.Length; i++)
+            {
+                var raw = collector.Hits[i];
+                if (raw.Distance >= 0f || IsIgnoredOrSelf(raw.Entity, world))
                 {
                     continue;
                 }
 
-                surfaces[written++] = ResolveSurface(col);
+                surfaces[written++] = ResolveSurface(raw.Entity, world);
             }
 
             return written;
         }
 
-        private bool IsIgnoredOrSelf(Collider collider)
+        private bool IsIgnoredOrSelf(Entity entity, World world)
         {
-            var selfCapsule = _motor != null ? _motor.PresenceCapsule : null;
-            if (collider == null || collider == selfCapsule)
+            if (entity == Entity.Null)
             {
                 return true;
             }
@@ -275,51 +528,60 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            var target = collider.gameObject;
-            if (target == _motor.gameObject)
+            if (entity == _motor.PresenceEntity)
             {
                 return true;
             }
 
-            if (_motor.IsIgnoringCollision(target))
+            var surface = ResolveSurface(entity, world);
+            if (surface.Motor == _motor)
             {
                 return true;
             }
 
-            var attachedBody = collider.attachedRigidbody;
-            if (attachedBody != null && _motor.IsIgnoringCollision(attachedBody.gameObject))
+            var target = surface.GameObject;
+            if (target != null)
             {
-                return true;
+                if (target == _motor.gameObject || _motor.IsIgnoringCollision(target))
+                {
+                    return true;
+                }
             }
 
-            var otherMotor = ResolveSurface(collider).Motor;
+            var otherMotor = surface.Motor;
             return otherMotor != null && otherMotor.IsIgnoringCollision(_motor.gameObject);
         }
 
-        private MovementSurface ResolveSurface(Collider collider)
+        private MovementSurface ResolveSurface(Entity entity, World world)
         {
-            if (!_surfaces.TryGetValue(collider, out var surface))
+            if (_surfaces.TryGetValue(entity, out var surface))
             {
-                if (_surfaces.Count >= SurfacePruneThreshold)
+                if (surface.IsAlive)
                 {
-                    PruneDestroyedSurfaces();
+                    return surface;
                 }
 
-                surface = new MovementSurface(collider);
-                _surfaces.Add(collider, surface);
+                _surfaces.Remove(entity);
             }
 
+            if (_surfaces.Count >= SurfacePruneThreshold)
+            {
+                PruneDestroyedSurfaces();
+            }
+
+            surface = new MovementSurface(world, entity);
+            _surfaces.Add(entity, surface);
             return surface;
         }
 
         private void PruneDestroyedSurfaces()
         {
             _staleKeys.Clear();
-            foreach (var key in _surfaces.Keys)
+            foreach (var kv in _surfaces)
             {
-                if (key == null)
+                if (!kv.Value.IsAlive)
                 {
-                    _staleKeys.Add(key);
+                    _staleKeys.Add(kv.Key);
                 }
             }
 
@@ -329,6 +591,87 @@ namespace UnityKits.Movement
             }
 
             _staleKeys.Clear();
+        }
+
+        private static bool IsNonSolid(in Unity.Physics.Material material)
+        {
+            return material.CollisionResponse == CollisionResponsePolicy.RaiseTriggerEvents
+                || material.CollisionResponse == CollisionResponsePolicy.None;
+        }
+
+        private struct FixedCastCollector : ICollector<ColliderCastHit>
+        {
+            public bool EarlyOutOnFirstHit => false;
+            public float MaxFraction { get; private set; }
+            public int NumHits => Hits.Length;
+            public FixedList4096Bytes<ColliderCastHit> Hits;
+
+            public FixedCastCollector(float maxFraction)
+            {
+                MaxFraction = maxFraction;
+                Hits = default;
+            }
+
+            public bool AddHit(ColliderCastHit hit)
+            {
+                if (Hits.Length >= BufferSize || IsNonSolid(hit.Material))
+                {
+                    return false;
+                }
+
+                Hits.Add(hit);
+                return true;
+            }
+        }
+
+        private struct FixedRayCollector : ICollector<DotsRaycastHit>
+        {
+            public bool EarlyOutOnFirstHit => false;
+            public float MaxFraction { get; private set; }
+            public int NumHits => Hits.Length;
+            public FixedList4096Bytes<DotsRaycastHit> Hits;
+
+            public FixedRayCollector(float maxFraction)
+            {
+                MaxFraction = maxFraction;
+                Hits = default;
+            }
+
+            public bool AddHit(DotsRaycastHit hit)
+            {
+                if (Hits.Length >= BufferSize || IsNonSolid(hit.Material))
+                {
+                    return false;
+                }
+
+                Hits.Add(hit);
+                return true;
+            }
+        }
+
+        private struct FixedDistanceCollector : ICollector<DistanceHit>
+        {
+            public bool EarlyOutOnFirstHit => false;
+            public float MaxFraction { get; private set; }
+            public int NumHits => Hits.Length;
+            public FixedList4096Bytes<DistanceHit> Hits;
+
+            public FixedDistanceCollector(float maxDistance)
+            {
+                MaxFraction = maxDistance;
+                Hits = default;
+            }
+
+            public bool AddHit(DistanceHit hit)
+            {
+                if (Hits.Length >= BufferSize || IsNonSolid(hit.Material))
+                {
+                    return false;
+                }
+
+                Hits.Add(hit);
+                return true;
+            }
         }
     }
 }

@@ -9,35 +9,29 @@ namespace UnityKits.Movement.Tests
 {
     public sealed class CharacterMotorLandingTests
     {
-        private readonly List<GameObject> _created = new List<GameObject>();
+        private DotsPhysicsTestWorld _world;
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new DotsPhysicsTestWorld();
+        }
 
         [TearDown]
         public void TearDown()
         {
-            foreach (var obj in _created)
-            {
-                UnityEngine.Object.Destroy(obj);
-            }
-
-            _created.Clear();
+            _world?.Dispose();
+            _world = null;
         }
 
-        private GameObject CreateBox(Vector3 position, Vector3 size)
+        private GameObject CreateBox(Vector3 position, Vector3 size, float zRotationDegrees = 0f)
         {
-            var obj = new GameObject("Box");
-            _created.Add(obj);
-            obj.transform.position = position;
-            var collider = obj.AddComponent<BoxCollider>();
-            collider.size = size;
-            return obj;
+            return _world.CreateBox(position, size, zRotationDegrees);
         }
 
         private CharacterMotor CreateMotor(Vector3 position)
         {
-            var obj = new GameObject("Motor");
-            _created.Add(obj);
-            obj.transform.position = position;
-            return obj.AddComponent<CharacterMotor>();
+            return _world.CreateMotor(position);
         }
 
         private static IEnumerator WaitSteps(int count)
@@ -117,6 +111,8 @@ namespace UnityKits.Movement.Tests
         public IEnumerator HeightAboveGround_MeasuresFeetToFloor()
         {
             CreateBox(new Vector3(0f, -0.5f, 0f), new Vector3(20f, 1f, 20f));
+            yield return new WaitForFixedUpdate();
+            yield return new WaitForFixedUpdate();
             var motor = CreateMotor(new Vector3(0f, 3f, 0f));
 
             Assert.That(motor.TryGetHeightAboveGround(10f, out var height), Is.True);

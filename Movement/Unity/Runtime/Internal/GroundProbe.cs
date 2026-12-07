@@ -16,13 +16,31 @@ namespace UnityKits.Movement
 
         private readonly MovementHit[] _hits = new MovementHit[HitBufferSize];
 
-        public GroundInfo Probe(MovementPhysics physics, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings)
+        public GroundInfo Probe(
+            MovementPhysics physics,
+            Vector3 capsuleCenter,
+            float radius,
+            float height,
+            float probeDistance,
+            MotorSettings settings
+        )
         {
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
             var feetY = capsuleCenter.y - height * 0.5f;
-            var sphereResult = ProbeSphere(physics, capsuleCenter, origin, radius - RadiusShrink, radius, feetY, probeDistance + Lift, settings, filter, out var hadInitialOverlap);
+            var sphereResult = ProbeSphere(
+                physics,
+                capsuleCenter,
+                origin,
+                radius - RadiusShrink,
+                radius,
+                feetY,
+                probeDistance + Lift,
+                settings,
+                filter,
+                out var hadInitialOverlap
+            );
 
             // 初期重なりや縁極近接で歩行可能面を拾えなかった場合、縮小半径で再掃引し、さらに不成立なら中心レイへフォールバックする
             if (!sphereResult.Found || (!sphereResult.IsWalkable && hadInitialOverlap))
@@ -30,7 +48,18 @@ namespace UnityKits.Movement
                 var shrunkRadius = Mathf.Max(0.01f, radius * ShrunkProbeRadiusScale - RadiusShrink);
                 if (shrunkRadius < radius - RadiusShrink)
                 {
-                    var shrunkResult = ProbeSphere(physics, capsuleCenter, origin, shrunkRadius, radius, feetY, probeDistance + Lift, settings, filter, out _);
+                    var shrunkResult = ProbeSphere(
+                        physics,
+                        capsuleCenter,
+                        origin,
+                        shrunkRadius,
+                        radius,
+                        feetY,
+                        probeDistance + Lift,
+                        settings,
+                        filter,
+                        out _
+                    );
                     if (shrunkResult.Found && (shrunkResult.IsWalkable || !sphereResult.Found))
                     {
                         sphereResult = shrunkResult;
@@ -41,11 +70,23 @@ namespace UnityKits.Movement
             if (!sphereResult.Found || !sphereResult.IsWalkable)
             {
                 var rayOrigin = new Vector3(capsuleCenter.x, feetY + Lift, capsuleCenter.z);
-                if (CastRayDown(physics, rayOrigin, probeDistance + Lift, filter, out var rayHit) && rayHit.Point.y <= feetY + AboveFeetBaseMargin && MotorMath.IsWithinSlopeLimit(rayHit.Surface, rayHit.Normal, settings))
+                if (
+                    CastRayDown(physics, rayOrigin, probeDistance + Lift, filter, out var rayHit)
+                    && rayHit.Point.y <= feetY + AboveFeetBaseMargin
+                    && MotorMath.IsWithinSlopeLimit(rayHit.Surface, rayHit.Normal, settings)
+                )
                 {
                     var slopeDegrees = Vector3.Angle(rayHit.Normal, Vector3.up);
                     var hitGameObject = rayHit.Surface != null ? rayHit.Surface.GameObject : null;
-                    sphereResult = new GroundInfo(true, rayHit.Point, rayHit.Normal, hitGameObject, slopeDegrees, true, rayHit.Surface);
+                    sphereResult = new GroundInfo(
+                        true,
+                        rayHit.Point,
+                        rayHit.Normal,
+                        hitGameObject,
+                        slopeDegrees,
+                        true,
+                        rayHit.Surface
+                    );
                 }
             }
 
@@ -61,7 +102,18 @@ namespace UnityKits.Movement
             return sphereResult;
         }
 
-        private GroundInfo ProbeSphere(MovementPhysics physics, Vector3 capsuleCenter, Vector3 origin, float castRadius, float fullRadius, float feetY, float distance, MotorSettings settings, MovementQueryFilter filter, out bool hadInitialOverlap)
+        private GroundInfo ProbeSphere(
+            MovementPhysics physics,
+            Vector3 capsuleCenter,
+            Vector3 origin,
+            float castRadius,
+            float fullRadius,
+            float feetY,
+            float distance,
+            MotorSettings settings,
+            MovementQueryFilter filter,
+            out bool hadInitialOverlap
+        )
         {
             hadInitialOverlap = false;
             var count = physics.CastSphere(origin, castRadius, Vector3.down, distance, filter, _hits);
@@ -119,7 +171,8 @@ namespace UnityKits.Movement
                 }
             }
 
-            var chosen = bestWalkable >= 0 ? bestWalkable : (bestResolvedWalkable >= 0 ? bestResolvedWalkable : bestAny);
+            var chosen =
+                bestWalkable >= 0 ? bestWalkable : (bestResolvedWalkable >= 0 ? bestResolvedWalkable : bestAny);
             if (chosen < 0)
             {
                 return GroundInfo.None;
@@ -146,10 +199,24 @@ namespace UnityKits.Movement
             }
 
             var hitGameObject = hit.Surface != null ? hit.Surface.GameObject : null;
-            return new GroundInfo(true, hit.Point, effectiveNormal, hitGameObject, slopeDegrees, isWalkable, hit.Surface);
+            return new GroundInfo(
+                true,
+                hit.Point,
+                effectiveNormal,
+                hitGameObject,
+                slopeDegrees,
+                isWalkable,
+                hit.Surface
+            );
         }
 
-        public GroundInfo ProbeAfterStep(MovementPhysics physics, Vector3 capsuleCenter, float radius, float height, MotorSettings settings)
+        public GroundInfo ProbeAfterStep(
+            MovementPhysics physics,
+            Vector3 capsuleCenter,
+            float radius,
+            float height,
+            MotorSettings settings
+        )
         {
             var extraDistance = settings.Step.ExtraStepCheckDistance;
             if (extraDistance <= 0f)
@@ -163,7 +230,10 @@ namespace UnityKits.Movement
             var origin = bottomCenter + Vector3.up * Lift;
             var totalDistance = ProbeDistance + extraDistance + Lift;
 
-            if (CastDown(physics, origin, scaledRadius, totalDistance, filter, out var hit) && MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings))
+            if (
+                CastDown(physics, origin, scaledRadius, totalDistance, filter, out var hit)
+                && MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings)
+            )
             {
                 var slopeDegrees = Vector3.Angle(hit.Normal, Vector3.up);
                 var hitGameObject = hit.Surface != null ? hit.Surface.GameObject : null;
@@ -171,17 +241,35 @@ namespace UnityKits.Movement
             }
 
             var rayOrigin = new Vector3(capsuleCenter.x, capsuleCenter.y - height * 0.5f + Lift, capsuleCenter.z);
-            if (CastRayDown(physics, rayOrigin, totalDistance, filter, out var rayHit) && MotorMath.IsWithinSlopeLimit(rayHit.Surface, rayHit.Normal, settings))
+            if (
+                CastRayDown(physics, rayOrigin, totalDistance, filter, out var rayHit)
+                && MotorMath.IsWithinSlopeLimit(rayHit.Surface, rayHit.Normal, settings)
+            )
             {
                 var slopeDegrees = Vector3.Angle(rayHit.Normal, Vector3.up);
                 var hitGameObject = rayHit.Surface != null ? rayHit.Surface.GameObject : null;
-                return new GroundInfo(true, rayHit.Point, rayHit.Normal, hitGameObject, slopeDegrees, true, rayHit.Surface);
+                return new GroundInfo(
+                    true,
+                    rayHit.Point,
+                    rayHit.Normal,
+                    hitGameObject,
+                    slopeDegrees,
+                    true,
+                    rayHit.Surface
+                );
             }
 
             return GroundInfo.None;
         }
 
-        public bool IsMovingOffLedge(MovementPhysics physics, Vector3 capsuleCenter, float height, GroundInfo ground, Vector3 planarVelocity, MotorSettings settings)
+        public bool IsMovingOffLedge(
+            MovementPhysics physics,
+            Vector3 capsuleCenter,
+            float height,
+            GroundInfo ground,
+            Vector3 planarVelocity,
+            MotorSettings settings
+        )
         {
             if (!settings.Grounding.CancelGroundingWhenMovingOffLedge || !ground.Found || !ground.IsWalkable)
             {
@@ -211,8 +299,20 @@ namespace UnityKits.Movement
 
             var filter = new MovementQueryFilter(settings.CollisionLayers);
             var feetY = capsuleCenter.y - height * 0.5f;
-            var aheadOrigin = new Vector3(capsuleCenter.x + moveDir.x * settings.Grounding.PerchOffset, feetY + Lift, capsuleCenter.z + moveDir.y * settings.Grounding.PerchOffset);
-            if (CastRayDown(physics, aheadOrigin, settings.Grounding.PerchAdditionalHeight + Lift, filter, out var aheadHit) && MotorMath.IsWithinSlopeLimit(aheadHit.Surface, aheadHit.Normal, settings))
+            var aheadOrigin = new Vector3(
+                capsuleCenter.x + moveDir.x * settings.Grounding.PerchOffset,
+                feetY + Lift,
+                capsuleCenter.z + moveDir.y * settings.Grounding.PerchOffset
+            );
+            if (
+                CastRayDown(
+                    physics,
+                    aheadOrigin,
+                    settings.Grounding.PerchAdditionalHeight + Lift,
+                    filter,
+                    out var aheadHit
+                ) && MotorMath.IsWithinSlopeLimit(aheadHit.Surface, aheadHit.Normal, settings)
+            )
             {
                 return false;
             }
@@ -220,7 +320,15 @@ namespace UnityKits.Movement
             return true;
         }
 
-        private GroundInfo ProbeFlatBase(MovementPhysics physics, Vector3 capsuleCenter, float radius, float height, float probeDistance, MotorSettings settings, MovementQueryFilter filter)
+        private GroundInfo ProbeFlatBase(
+            MovementPhysics physics,
+            Vector3 capsuleCenter,
+            float radius,
+            float height,
+            float probeDistance,
+            MotorSettings settings,
+            MovementQueryFilter filter
+        )
         {
             var feetY = capsuleCenter.y - height * 0.5f;
             var rayStartY = feetY + Lift;
@@ -231,11 +339,56 @@ namespace UnityKits.Movement
             var bestDistance = float.MaxValue;
             var bestHit = default(MovementHit);
 
-            TrySampleFlatRay(physics, new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z), rayDistance, settings, filter, ref bestFound, ref bestDistance, ref bestHit);
-            TrySampleFlatRay(physics, new Vector3(capsuleCenter.x + offset, rayStartY, capsuleCenter.z), rayDistance, settings, filter, ref bestFound, ref bestDistance, ref bestHit);
-            TrySampleFlatRay(physics, new Vector3(capsuleCenter.x - offset, rayStartY, capsuleCenter.z), rayDistance, settings, filter, ref bestFound, ref bestDistance, ref bestHit);
-            TrySampleFlatRay(physics, new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z + offset), rayDistance, settings, filter, ref bestFound, ref bestDistance, ref bestHit);
-            TrySampleFlatRay(physics, new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z - offset), rayDistance, settings, filter, ref bestFound, ref bestDistance, ref bestHit);
+            TrySampleFlatRay(
+                physics,
+                new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z),
+                rayDistance,
+                settings,
+                filter,
+                ref bestFound,
+                ref bestDistance,
+                ref bestHit
+            );
+            TrySampleFlatRay(
+                physics,
+                new Vector3(capsuleCenter.x + offset, rayStartY, capsuleCenter.z),
+                rayDistance,
+                settings,
+                filter,
+                ref bestFound,
+                ref bestDistance,
+                ref bestHit
+            );
+            TrySampleFlatRay(
+                physics,
+                new Vector3(capsuleCenter.x - offset, rayStartY, capsuleCenter.z),
+                rayDistance,
+                settings,
+                filter,
+                ref bestFound,
+                ref bestDistance,
+                ref bestHit
+            );
+            TrySampleFlatRay(
+                physics,
+                new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z + offset),
+                rayDistance,
+                settings,
+                filter,
+                ref bestFound,
+                ref bestDistance,
+                ref bestHit
+            );
+            TrySampleFlatRay(
+                physics,
+                new Vector3(capsuleCenter.x, rayStartY, capsuleCenter.z - offset),
+                rayDistance,
+                settings,
+                filter,
+                ref bestFound,
+                ref bestDistance,
+                ref bestHit
+            );
 
             if (!bestFound)
             {
@@ -244,10 +397,27 @@ namespace UnityKits.Movement
 
             var slopeDegrees = Vector3.Angle(bestHit.Normal, Vector3.up);
             var hitGameObject = bestHit.Surface != null ? bestHit.Surface.GameObject : null;
-            return new GroundInfo(true, bestHit.Point, bestHit.Normal, hitGameObject, slopeDegrees, true, bestHit.Surface);
+            return new GroundInfo(
+                true,
+                bestHit.Point,
+                bestHit.Normal,
+                hitGameObject,
+                slopeDegrees,
+                true,
+                bestHit.Surface
+            );
         }
 
-        private void TrySampleFlatRay(MovementPhysics physics, Vector3 origin, float distance, MotorSettings settings, MovementQueryFilter filter, ref bool bestFound, ref float bestDistance, ref MovementHit bestHit)
+        private void TrySampleFlatRay(
+            MovementPhysics physics,
+            Vector3 origin,
+            float distance,
+            MotorSettings settings,
+            MovementQueryFilter filter,
+            ref bool bestFound,
+            ref float bestDistance,
+            ref MovementHit bestHit
+        )
         {
             if (!CastRayDown(physics, origin, distance, filter, out var hit))
             {
@@ -267,9 +437,23 @@ namespace UnityKits.Movement
             }
         }
 
-        private bool HasSupportBelow(MovementPhysics physics, Vector3 origin, MotorSettings settings, MovementQueryFilter filter)
+        private bool HasSupportBelow(
+            MovementPhysics physics,
+            Vector3 origin,
+            MotorSettings settings,
+            MovementQueryFilter filter
+        )
         {
-            if (!CastDown(physics, origin, settings.Grounding.PerchOffset, settings.Grounding.PerchAdditionalHeight + Lift, filter, out var hit))
+            if (
+                !CastDown(
+                    physics,
+                    origin,
+                    settings.Grounding.PerchOffset,
+                    settings.Grounding.PerchAdditionalHeight + Lift,
+                    filter,
+                    out var hit
+                )
+            )
             {
                 return false;
             }
@@ -277,7 +461,14 @@ namespace UnityKits.Movement
             return MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
         }
 
-        private bool CastDown(MovementPhysics physics, Vector3 origin, float radius, float distance, MovementQueryFilter filter, out MovementHit closest)
+        private bool CastDown(
+            MovementPhysics physics,
+            Vector3 origin,
+            float radius,
+            float distance,
+            MovementQueryFilter filter,
+            out MovementHit closest
+        )
         {
             var count = physics.CastSphere(origin, radius, Vector3.down, distance, filter, _hits);
 
@@ -303,7 +494,13 @@ namespace UnityKits.Movement
             return found;
         }
 
-        private bool CastRayDown(MovementPhysics physics, Vector3 origin, float distance, MovementQueryFilter filter, out MovementHit closest)
+        private bool CastRayDown(
+            MovementPhysics physics,
+            Vector3 origin,
+            float distance,
+            MovementQueryFilter filter,
+            out MovementHit closest
+        )
         {
             var count = physics.CastRay(origin, Vector3.down, distance, filter, _hits);
 

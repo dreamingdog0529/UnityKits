@@ -56,7 +56,8 @@ namespace UnityKits.Movement.NavMesh
 
         public event Action<bool> NavigatingChanged;
 
-        public float RemainingDistance => _isNavigating && _motor != null ? _follower.RemainingDistance(_motor.Position) : 0f;
+        public float RemainingDistance =>
+            _isNavigating && _motor != null ? _follower.RemainingDistance(_motor.Position) : 0f;
 
         private void OnValidate()
         {
@@ -133,19 +134,38 @@ namespace UnityKits.Movement.NavMesh
         {
             _path ??= new NavMeshPath();
             var start = _motor.Position;
-            if (UnityEngine.AI.NavMesh.CalculatePath(start, target, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
+            if (
+                UnityEngine.AI.NavMesh.CalculatePath(start, target, UnityEngine.AI.NavMesh.AllAreas, _path)
+                && _path.status == NavMeshPathStatus.PathComplete
+            )
             {
                 _follower.SetPath(_path.corners);
                 return true;
             }
 
             var radius = _motor.Settings.Height;
-            if (!UnityEngine.AI.NavMesh.SamplePosition(start, out var startHit, radius, UnityEngine.AI.NavMesh.AllAreas) || !UnityEngine.AI.NavMesh.SamplePosition(target, out var targetHit, radius, UnityEngine.AI.NavMesh.AllAreas))
+            if (
+                !UnityEngine.AI.NavMesh.SamplePosition(start, out var startHit, radius, UnityEngine.AI.NavMesh.AllAreas)
+                || !UnityEngine.AI.NavMesh.SamplePosition(
+                    target,
+                    out var targetHit,
+                    radius,
+                    UnityEngine.AI.NavMesh.AllAreas
+                )
+            )
             {
                 return false;
             }
 
-            if (UnityEngine.AI.NavMesh.CalculatePath(startHit.position, targetHit.position, UnityEngine.AI.NavMesh.AllAreas, _path) && _path.status == NavMeshPathStatus.PathComplete)
+            if (
+                UnityEngine.AI.NavMesh.CalculatePath(
+                    startHit.position,
+                    targetHit.position,
+                    UnityEngine.AI.NavMesh.AllAreas,
+                    _path
+                )
+                && _path.status == NavMeshPathStatus.PathComplete
+            )
             {
                 _follower.SetPath(_path.corners);
                 return true;
