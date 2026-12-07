@@ -4,6 +4,8 @@ namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class NullCrashReporter : ICrashReporter
     {
+        private NullCrashReporter() { }
+
         public static NullCrashReporter Instance { get; } = new();
 
         public bool CollectionEnabled
@@ -18,26 +20,47 @@ namespace UnityKits.Firebase.Crashlytics
             set { }
         }
 
-        public void Log(string message)
+        public event Action<bool>? CollectionEnabledChanged
         {
-            if (message == null)
+            add { }
+            remove { }
+        }
+
+        public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged
+        {
+            add { }
+            remove { }
+        }
+
+        public ICrashReporter Log(string message)
+        {
+            if (message is null)
                 throw new ArgumentNullException(nameof(message));
+
+            return this;
         }
 
-        public void RecordException(Exception exception)
+        public ICrashReporter RecordException(Exception exception)
         {
-            if (exception == null)
+            if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
+
+            return this;
         }
 
-        public void SetCustomKey(string key, string value)
+        public ICrashReporter SetCustomKey(string key, string value)
         {
-            if (key == null)
+            if (key is null)
                 throw new ArgumentNullException(nameof(key));
-            if (value == null)
+            if (value is null)
                 throw new ArgumentNullException(nameof(value));
+
+            return this;
         }
 
-        public void SetUserId(string? userId) { }
+        public ICrashReporter SetUserId(string? userId)
+        {
+            return this;
+        }
     }
 }

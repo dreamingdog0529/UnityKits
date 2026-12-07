@@ -1,1 +1,21 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Firebase.Crashlytics.ZLogger","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["ZLogger.dll","Microsoft.Extensions.Logging.Abstractions.dll"],"references":["UnityKits.Firebase.Crashlytics"],"rootNamespace":"UnityKits.Firebase.Crashlytics.ZLogger","versionDefines":[]}
+{
+    "name": "UnityKits.Firebase.Crashlytics.ZLogger",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics.ZLogger",
+    "references": [
+        "UnityKits.Firebase.Crashlytics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "ZLogger.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER"
+    ],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

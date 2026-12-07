@@ -1,1 +1,47 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":["Editor"],"name":"UnityKits.Firebase.Crashlytics.Tests.EditMode","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["nunit.framework.dll"],"references":["UnityKits.Firebase.Crashlytics","UnityKits.Firebase.Crashlytics.Tests.Shared","UnityEngine.TestRunner","UnityEditor.TestRunner"],"rootNamespace":"UnityKits.Firebase.Crashlytics.Tests","versionDefines":[]}
+{
+    "name": "UnityKits.Firebase.Crashlytics.Tests.EditMode",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics.Tests",
+    "references": [
+        "UnityKits.Firebase.Crashlytics",
+        "UnityKits.Firebase.Crashlytics.Unity",
+        "UnityKits.Firebase.Crashlytics.VContainer",
+        "UnityKits.Firebase.Crashlytics.Debug",
+        "UnityKits.Firebase.Core",
+        "UnityKits.Firebase.Core.VContainer",
+        "UnityKits.Debug",
+        "VContainer",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_VCONTAINER"
+        },
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_DEBUG"
+        },
+        {
+            "name": "com.google.firebase.crashlytics",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_FIREBASE"
+        }
+    ],
+    "noEngineReferences": false
+}

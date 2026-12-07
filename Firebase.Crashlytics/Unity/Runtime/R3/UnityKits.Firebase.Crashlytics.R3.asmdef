@@ -1,0 +1,25 @@
+{
+    "name": "UnityKits.Firebase.Crashlytics.R3",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics.R3",
+    "references": [
+        "UnityKits.Firebase.Crashlytics",
+        "R3.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_FIREBASECRASHLYTICS_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_FIREBASECRASHLYTICS_R3"
+        }
+    ],
+    "noEngineReferences": false
+}

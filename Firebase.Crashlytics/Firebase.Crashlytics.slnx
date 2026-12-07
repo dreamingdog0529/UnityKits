@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Firebase.Crashlytics/UnityKits.Firebase.Crashlytics.csproj" />
+    <Project Path="src/UnityKits.Firebase.Crashlytics.R3/UnityKits.Firebase.Crashlytics.R3.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Firebase.Crashlytics.Tests/UnityKits.Firebase.Crashlytics.Tests.csproj" />
+    <Project Path="tests/UnityKits.Firebase.Crashlytics.R3.Tests/UnityKits.Firebase.Crashlytics.R3.Tests.csproj" />
+  </Folder>
+</Solution>
