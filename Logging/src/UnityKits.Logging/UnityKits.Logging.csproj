@@ -1,0 +1,35 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Logging</AssemblyName>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+  </PropertyGroup>
+  <PropertyGroup>
+    <PackageId>UnityKits.Logging</PackageId>
+    <Version>0.4.0</Version>
+    <Description>ZLogger と Microsoft.Extensions.Logging に基づくログ出力・動的レベルフィルタ・リングバッファ基盤。</Description>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Logging" Version="8.0.0" />
+    <PackageReference Include="ZLogger" Version="2.6.2" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\LogEntry.cs" Link="LogEntry.cs" />
+    <Compile Include="..\..\Unity\Runtime\LogBuffer.cs" Link="LogBuffer.cs" />
+    <Compile Include="..\..\Unity\Runtime\LogBufferProvider.cs" Link="LogBufferProvider.cs" />
+    <Compile Include="..\..\Unity\Runtime\LogLevelFilter.cs" Link="LogLevelFilter.cs" />
+    <Compile Include="..\..\Unity\Runtime\LogFileRetention.cs" Link="LogFileRetention.cs" />
+    <Compile Include="..\..\Unity\Runtime\RollingFileLoggerOptions.cs" Link="RollingFileLoggerOptions.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\UnityKitsLoggingBuilderExtensions.cs"
+      Link="UnityKitsLoggingBuilderExtensions.cs"
+    />
+  </ItemGroup>
+</Project>

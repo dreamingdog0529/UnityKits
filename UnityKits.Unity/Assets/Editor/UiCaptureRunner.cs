@@ -756,9 +756,7 @@ namespace UnityKits
                 }
                 _model?.Dispose();
                 _model = null;
-                _filter?.Dispose();
                 _filter = null;
-                _buffer?.Dispose();
                 _buffer = null;
                 base.Teardown();
             }

@@ -6,15 +6,15 @@ namespace UnityKits.Logging
     internal sealed class LogBufferProvider : ILoggerProvider
     {
         private readonly LogBuffer _buffer;
+        private readonly TimeProvider _timeProvider;
 
-        public LogBufferProvider(LogBuffer buffer)
+        public LogBufferProvider(LogBuffer buffer, TimeProvider? timeProvider = null)
         {
-            if (buffer is null)
-                throw new ArgumentNullException(nameof(buffer));
-            _buffer = buffer;
+            _buffer = buffer ?? throw new ArgumentNullException(nameof(buffer));
+            _timeProvider = timeProvider ?? TimeProvider.System;
         }
 
-        public ILogger CreateLogger(string categoryName) => new BufferLogger(_buffer, categoryName);
+        public ILogger CreateLogger(string categoryName) => new BufferLogger(_buffer, _timeProvider, categoryName);
 
         // LogBuffer の所有権は呼び出し元にあるためここでは破棄しない
         public void Dispose() { }
@@ -22,11 +22,13 @@ namespace UnityKits.Logging
         private sealed class BufferLogger : ILogger
         {
             private readonly LogBuffer _buffer;
+            private readonly TimeProvider _timeProvider;
             private readonly string _category;
 
-            public BufferLogger(LogBuffer buffer, string category)
+            public BufferLogger(LogBuffer buffer, TimeProvider timeProvider, string category)
             {
                 _buffer = buffer;
+                _timeProvider = timeProvider;
                 _category = category;
             }
 
@@ -36,16 +38,28 @@ namespace UnityKits.Logging
             // レベルとカテゴリの判定は MEL のフィルタパイプラインへ一元化するためここでは重複検査しない
             public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            )
             {
                 if (!IsEnabled(logLevel))
+                {
                     return;
+                }
 
-                var message = formatter != null ? formatter(state, exception) ?? string.Empty : string.Empty;
-                if (message.Length == 0 && exception == null)
+                var message = formatter is not null ? formatter(state, exception) ?? string.Empty : string.Empty;
+                if (message.Length == 0 && exception is null)
+                {
                     return;
+                }
 
-                _buffer.Add(new LogEntry(DateTimeOffset.Now, logLevel, _category, message, exception));
+                _buffer.Add(
+                    new LogEntry(_timeProvider.GetLocalNow(), logLevel, _category, message, exception, eventId)
+                );
             }
 
             private sealed class NullScope : IDisposable
