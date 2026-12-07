@@ -242,7 +242,7 @@ namespace UnityKits.Pooling.Tests
                 cancellationToken: source.Token
             );
 
-            Assert.Throws<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+            Assert.Catch<OperationCanceledException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
 

@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.AssetLoading.Debug",
+  "rootNamespace": "UnityKits.AssetLoading.Debug",
+  "references": [
+    "UnityKits.AssetLoading",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_ASSETLOADING_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_ASSETLOADING_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

@@ -87,6 +87,7 @@ for f in "${all_paths[@]}"; do
       mark Logging/Logging.slnx
       mark Input/Input.slnx
       mark Graphics/Graphics.slnx
+      mark AssetLoading/AssetLoading.slnx
       ;;
     SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
@@ -124,6 +125,9 @@ for f in "${all_paths[@]}"; do
     MasterSerializer/Unity/*)
       mark MasterSerializer/MasterSerializer.slnx
       ;;
+    AssetLoading/Unity/*)
+      mark AssetLoading/AssetLoading.slnx
+      ;;
     */Unity/* | */Unity.Editor/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     SaveData/*) mark SaveData/SaveData.slnx ;;
@@ -138,6 +142,7 @@ for f in "${all_paths[@]}"; do
     Logging/*) mark Logging/Logging.slnx ;;
     Input/*) mark Input/Input.slnx ;;
     Graphics/*) mark Graphics/Graphics.slnx ;;
+    AssetLoading/*) mark AssetLoading/AssetLoading.slnx ;;
   esac
 done
 
@@ -172,6 +177,7 @@ lib_of() {
     Logging/*) echo "Logging/Logging.slnx" ;;
     Input/*) echo "Input/Input.slnx" ;;
     Graphics/*) echo "Graphics/Graphics.slnx" ;;
+    AssetLoading/*) echo "AssetLoading/AssetLoading.slnx" ;;
   esac
 }
 coverage_fail=""

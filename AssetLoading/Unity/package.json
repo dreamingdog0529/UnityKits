@@ -1,11 +1,8 @@
 {
   "name": "com.dreamingdog0529.assetloading",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "UnityKits AssetLoading",
-  "description": "アセット読み込みの基盤を担うパッケージ",
+  "description": "外部依存ゼロの参照カウント付きアセット読み込み・共有キャッシュ基盤と Addressables / R3 / VContainer / Debug 任意アダプタ。",
   "unity": "6000.6",
-  "dependencies": {
-    "com.cysharp.unitask": "2.5.11",
-    "com.unity.addressables": "2.9.1"
-  }
+  "dependencies": {}
 }

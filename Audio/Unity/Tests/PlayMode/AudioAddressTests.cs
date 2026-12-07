@@ -1,6 +1,7 @@
 using System.Collections;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
@@ -102,13 +103,15 @@ namespace UnityKits.Audio.Tests
 
         private sealed class FakeAudioAssetBackend : IAssetBackend
         {
-            private readonly Dictionary<string, UniTaskCompletionSource<LoadedAsset<AudioClip>>> _pending = new();
+            private readonly Dictionary<string, TaskCompletionSource<LoadedAsset<AudioClip>>> _pending = new();
 
             public int BackendLoadCount { get; private set; }
             public int BackendReleaseCount { get; private set; }
 
             public void PendOn(string address) =>
-                _pending[address] = new UniTaskCompletionSource<LoadedAsset<AudioClip>>();
+                _pending[address] = new TaskCompletionSource<LoadedAsset<AudioClip>>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
 
             public void Complete(string address)
             {
@@ -117,8 +120,8 @@ namespace UnityKits.Audio.Tests
                 tcs.TrySetResult(CreateLoaded(address));
             }
 
-            public UniTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken)
-                where T : UnityEngine.Object
+            public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken)
+                where T : class
             {
                 BackendLoadCount++;
                 if (typeof(T) == typeof(AudioClip) && _pending.TryGetValue(address, out var tcs))
@@ -127,17 +130,17 @@ namespace UnityKits.Audio.Tests
                 }
 
                 var loaded = CreateLoaded(address);
-                return UniTask.FromResult(
-                    new LoadedAsset<T>((T)(UnityEngine.Object)loaded.Asset, () => ReleaseClip(loaded.Asset))
+                return new ValueTask<LoadedAsset<T>>(
+                    new LoadedAsset<T>((T)(object)loaded.Asset, () => ReleaseClip(loaded.Asset))
                 );
             }
 
-            private async UniTask<LoadedAsset<T>> ConvertAsync<T>(UniTask<LoadedAsset<AudioClip>> task)
-                where T : UnityEngine.Object
+            private async ValueTask<LoadedAsset<T>> ConvertAsync<T>(Task<LoadedAsset<AudioClip>> task)
+                where T : class
             {
-                var loaded = await task;
+                var loaded = await task.ConfigureAwait(true);
                 var clip = loaded.Asset;
-                return new LoadedAsset<T>((T)(UnityEngine.Object)clip, () => ReleaseClip(clip));
+                return new LoadedAsset<T>((T)(object)clip, () => ReleaseClip(clip));
             }
 
             private LoadedAsset<AudioClip> CreateLoaded(string address)

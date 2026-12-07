@@ -19,6 +19,7 @@
     <ProjectReference Include="..\..\..\Lifecycle\src\UnityKits.Lifecycle\UnityKits.Lifecycle.csproj" />
     <ProjectReference Include="..\..\..\Pooling\src\UnityKits.Pooling\UnityKits.Pooling.csproj" />
     <ProjectReference Include="..\..\..\Graphics\src\UnityKits.Graphics\UnityKits.Graphics.csproj" />
+    <ProjectReference Include="..\..\..\AssetLoading\src\UnityKits.AssetLoading\UnityKits.AssetLoading.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile
@@ -36,6 +37,10 @@
     <Compile
       Include="..\..\..\Graphics\Unity\Runtime\Debug\GraphicsDebugExtensions.cs"
       Link="Adapters\GraphicsDebugExtensions.cs"
+    />
+    <Compile
+      Include="..\..\..\AssetLoading\Unity\Runtime\Debug\AssetLoadingDebugExtensions.cs"
+      Link="Adapters\AssetLoadingDebugExtensions.cs"
     />
   </ItemGroup>
 </Project>

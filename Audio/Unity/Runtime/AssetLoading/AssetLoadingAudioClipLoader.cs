@@ -9,9 +9,9 @@ namespace UnityKits.Audio.AssetLoading
 {
     public sealed class AssetLoadingAudioClipLoader : IAudioClipLoader
     {
-        private readonly AssetLoader _assetLoader;
+        private readonly IAssetLoader _assetLoader;
 
-        public AssetLoadingAudioClipLoader(AssetLoader assetLoader)
+        public AssetLoadingAudioClipLoader(IAssetLoader assetLoader)
         {
             _assetLoader = assetLoader ?? throw new ArgumentNullException(nameof(assetLoader));
         }
