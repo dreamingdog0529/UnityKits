@@ -23,12 +23,11 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void ObserveIsPaused_ReplaysCurrentByDefault_AndNotifiesChanges()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var received = new List<bool>();
             using var subscription = lifecycle.ObserveIsPaused().Subscribe(received.Add);
 
-            lifecycle.SetPaused(true);
-            lifecycle.SetPaused(false);
+            lifecycle.SetPaused(true).SetPaused(false);
 
             Assert.That(received, Is.EqualTo(_expectedPauseReplay));
         }
@@ -36,7 +35,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void ObserveIsPaused_ReplayCurrentFalse_SkipsInitialValue()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var received = new List<bool>();
             using var subscription = lifecycle.ObserveIsPaused(replayCurrent: false).Subscribe(received.Add);
 
@@ -49,7 +48,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void ObserveIsFocused_ReplaysCurrentByDefault_AndNotifiesChanges()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var received = new List<bool>();
             using var subscription = lifecycle.ObserveIsFocused().Subscribe(received.Add);
 
@@ -59,9 +58,26 @@ namespace UnityKits.Lifecycle.R3.Tests
         }
 
         [Test]
+        public void ObserveLowMemory_NotifiesEachLowMemoryEvent()
+        {
+            using var lifecycle = new AppLifecycle();
+            var count = 0;
+            using var subscription = lifecycle.ObserveLowMemory().Subscribe(_ => count++);
+
+            Assert.That(count, Is.EqualTo(0));
+
+            lifecycle.NotifyLowMemory().NotifyLowMemory();
+            Assert.That(count, Is.EqualTo(2));
+
+            subscription.Dispose();
+            lifecycle.NotifyLowMemory();
+            Assert.That(count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void ObserveQuitting_NotifiesOnceAndCompletes()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var observer = new RecordingObserver<Unit>();
             using var subscription = lifecycle.ObserveQuitting().Subscribe(observer);
 
@@ -77,7 +93,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void ObserveQuitting_AlreadyQuitting_ReplaysAndCompletesImmediately()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             lifecycle.NotifyQuitting();
 
             var observer = new RecordingObserver<Unit>();
@@ -90,7 +106,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void ObserveQuitting_AlreadyQuitting_ReplayCurrentFalse_CompletesWithoutValue()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             lifecycle.NotifyQuitting();
 
             var observer = new RecordingObserver<Unit>();
@@ -103,7 +119,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void Dispose_StopsNotifications()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var received = new List<bool>();
             var subscription = lifecycle.ObserveIsPaused(replayCurrent: false).Subscribe(received.Add);
 
@@ -116,7 +132,7 @@ namespace UnityKits.Lifecycle.R3.Tests
         [Test]
         public void Dispose_IsIdempotent()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var subscription = lifecycle.ObserveIsPaused().Subscribe(static _ => { });
 
             subscription.Dispose();
@@ -131,6 +147,7 @@ namespace UnityKits.Lifecycle.R3.Tests
 
             Assert.That(() => lifecycle.ObserveIsPaused(), Throws.ArgumentNullException);
             Assert.That(() => lifecycle.ObserveIsFocused(), Throws.ArgumentNullException);
+            Assert.That(() => lifecycle.ObserveLowMemory(), Throws.ArgumentNullException);
             Assert.That(() => lifecycle.ObserveQuitting(), Throws.ArgumentNullException);
         }
 

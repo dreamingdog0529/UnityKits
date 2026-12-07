@@ -237,7 +237,7 @@ view.Initialize(model);
 | パッケージ | アセンブリ | 観測・制御できる内容 |
 | --- | --- | --- |
 | `UnityKits.Time` | `UnityKits.Time.Debug` | 全時間チャネルの階層・倍率・停止状態・経過時間、`PauseAll`/`ResumeAll`、チャネル別 Pause/Scale |
-| `UnityKits.Lifecycle` | `UnityKits.Lifecycle.Debug` | `IsPaused` / `IsFocused` / `IsQuitting`、`AppLifecycle` への Pause/Focus 擬似切替 |
+| `UnityKits.Lifecycle` | `UnityKits.Lifecycle.Debug` | `IsPaused` / `IsFocused` / `IsQuitting` / `IsActive`、`AppLifecycle` への Pause/Focus 切替・LowMemory/Quit 擬似発火 |
 | `UnityKits.Pooling` | `UnityKits.Pooling.Debug` | `ObjectPool<T>` の貸出中・待機中・合計・上限、`Clear` 実行 |
 | `UnityKits.Logging` | `UnityKits.Logging.Debug` | `LogLevelFilter` 動的最小レベル切替、`LogBuffer` 件数・Warning/Error 件数・直近ログ・クリア |
 | `UnityKits.Graphics` | `UnityKits.Graphics.Debug` | 解像度・フルスクリーン・画質・VSync・目標 FPS の観測と即時切替 |

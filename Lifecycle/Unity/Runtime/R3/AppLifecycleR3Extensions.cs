@@ -25,6 +25,16 @@ namespace UnityKits.Lifecycle.R3
             return new IsFocusedObservable(lifecycle, replayCurrent);
         }
 
+        public static Observable<Unit> ObserveLowMemory(this IAppLifecycle lifecycle)
+        {
+            if (lifecycle is null)
+            {
+                throw new ArgumentNullException(nameof(lifecycle));
+            }
+
+            return new LowMemoryObservable(lifecycle);
+        }
+
         public static Observable<Unit> ObserveQuitting(this IAppLifecycle lifecycle, bool replayCurrent = true)
         {
             if (lifecycle is null)

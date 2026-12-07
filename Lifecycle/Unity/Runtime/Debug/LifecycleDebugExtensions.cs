@@ -7,7 +7,12 @@ namespace UnityKits.Lifecycle.Debug
 {
     public static class LifecycleDebugExtensions
     {
-        public static IDisposable BindDebug(this IAppLifecycle lifecycle, DebugHub hub, string sectionName = "lifecycle", string controlPrefix = "lifecycle")
+        public static IDisposable BindDebug(
+            this IAppLifecycle lifecycle,
+            DebugHub hub,
+            string sectionName = "lifecycle",
+            string controlPrefix = "lifecycle"
+        )
         {
             if (lifecycle is null)
                 throw new ArgumentNullException(nameof(lifecycle));
@@ -21,8 +26,38 @@ namespace UnityKits.Lifecycle.Debug
             var controls = new List<DebugControl>();
             if (lifecycle is AppLifecycle mutable)
             {
-                controls.Add(new DebugToggle($"{controlPrefix}.paused", () => mutable.IsPaused, mutable.SetPaused, label: "Paused"));
-                controls.Add(new DebugToggle($"{controlPrefix}.focused", () => mutable.IsFocused, mutable.SetFocused, label: "Focused"));
+                controls.Add(
+                    new DebugToggle(
+                        $"{controlPrefix}.paused",
+                        () => mutable.IsPaused,
+                        v => mutable.SetPaused(v),
+                        label: "Paused"
+                    )
+                );
+                controls.Add(
+                    new DebugToggle(
+                        $"{controlPrefix}.focused",
+                        () => mutable.IsFocused,
+                        v => mutable.SetFocused(v),
+                        label: "Focused"
+                    )
+                );
+                controls.Add(
+                    new DebugButton(
+                        $"{controlPrefix}.lowMemory",
+                        () => mutable.NotifyLowMemory(),
+                        label: "Notify Low Memory",
+                        isInteractable: () => !mutable.IsQuitting
+                    )
+                );
+                controls.Add(
+                    new DebugButton(
+                        $"{controlPrefix}.quit",
+                        () => mutable.NotifyQuitting(),
+                        label: "Notify Quitting",
+                        isInteractable: () => !mutable.IsQuitting
+                    )
+                );
             }
 
             return hub.Register(new LifecycleDebugSection(lifecycle, sectionName), controls);
@@ -47,6 +82,7 @@ namespace UnityKits.Lifecycle.Debug
                         isPaused = _lifecycle.IsPaused,
                         isFocused = _lifecycle.IsFocused,
                         isQuitting = _lifecycle.IsQuitting,
+                        isActive = _lifecycle.IsActive,
                     }
                 );
         }
