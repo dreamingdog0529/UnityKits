@@ -24,7 +24,7 @@ namespace UnityKits.Pooling.Tests
             using var pool = new ObjectPool<Item>(new SimplePolicy());
 
             var handle = pool.Rent();
-            handle.Dispose();
+            handle.Return();
 
             Assert.That(handle.IsValid, Is.False);
             Assert.Throws<ObjectDisposedException>(() => _ = handle.Value);
@@ -55,11 +55,30 @@ namespace UnityKits.Pooling.Tests
             stale.Dispose();
 
             Assert.That(current.IsValid, Is.True);
+            Assert.That(stale != current, Is.True);
             Assert.That(pool.CountActive, Is.EqualTo(1));
             Assert.That(pool.CountInactive, Is.EqualTo(0));
 
             current.Dispose();
             Assert.That(pool.CountInactive, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Handle_Equality_ComparesSlotAndGeneration()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy());
+
+            var first = pool.Rent();
+            var copy = first;
+            var second = pool.Rent();
+
+            Assert.That(first == copy, Is.True);
+            Assert.That(first.Equals((object)copy), Is.True);
+            Assert.That(first.GetHashCode(), Is.EqualTo(copy.GetHashCode()));
+            Assert.That(first != second, Is.True);
+
+            first.Dispose();
+            second.Dispose();
         }
 
         [Test]

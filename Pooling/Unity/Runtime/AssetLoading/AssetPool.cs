@@ -1,14 +1,170 @@
 using System;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
-using ILogger = Microsoft.Extensions.Logging.ILogger;
 using UnityKits.AssetLoading;
 using UnityKits.Pooling.Unity;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace UnityKits.Pooling.AssetLoading
 {
+    public static class AssetPool
+    {
+        public static AssetPoolBuilder<T> Create<T>(AssetLoader assetLoader, string address)
+            where T : Component
+        {
+            if (assetLoader is null)
+            {
+                throw new ArgumentNullException(nameof(assetLoader));
+            }
+
+            if (address is null)
+            {
+                throw new ArgumentNullException(nameof(address));
+            }
+
+            if (string.IsNullOrWhiteSpace(address))
+            {
+                throw new ArgumentException("The address must not be empty or whitespace.", nameof(address));
+            }
+
+            return new AssetPoolBuilder<T>(assetLoader, address);
+        }
+    }
+
+    public sealed class AssetPoolBuilder<T>
+        where T : Component
+    {
+        private readonly AssetLoader _assetLoader;
+        private readonly string _address;
+        private Transform? _activeParent;
+        private Transform? _inactiveParent;
+        private bool _resetAnimators = true;
+        private string? _inactiveRootName;
+        private Func<T, IPooledObjectPolicy<T>>? _policyFactory;
+        private int _maxCapacity = ObjectPool<T>.DefaultMaxCapacity;
+        private int _maxActive = ObjectPool<T>.UnboundedMaxActive;
+        private int _prewarmCount;
+        private ILogger? _logger;
+
+        internal AssetPoolBuilder(AssetLoader assetLoader, string address)
+        {
+            _assetLoader = assetLoader;
+            _address = address;
+        }
+
+        public AssetPoolBuilder<T> WithActiveParent(Transform? activeParent)
+        {
+            _activeParent = activeParent;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithInactiveParent(Transform? inactiveParent)
+        {
+            _inactiveParent = inactiveParent;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithResetAnimators(bool resetAnimators = true)
+        {
+            _resetAnimators = resetAnimators;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithInactiveRootName(string inactiveRootName)
+        {
+            if (string.IsNullOrWhiteSpace(inactiveRootName))
+            {
+                throw new ArgumentException(
+                    "Inactive root name must not be empty or whitespace.",
+                    nameof(inactiveRootName)
+                );
+            }
+
+            _inactiveRootName = inactiveRootName;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithPolicyFactory(Func<T, IPooledObjectPolicy<T>> policyFactory)
+        {
+            _policyFactory = policyFactory ?? throw new ArgumentNullException(nameof(policyFactory));
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithMaxCapacity(int maxCapacity)
+        {
+            if (maxCapacity < 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxCapacity),
+                    maxCapacity,
+                    "Max capacity must be non-negative."
+                );
+            }
+
+            _maxCapacity = maxCapacity;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithMaxActive(int maxActive)
+        {
+            if (maxActive < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxActive),
+                    maxActive,
+                    "Max active count must be at least 1."
+                );
+            }
+
+            _maxActive = maxActive;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithPrewarm(int count)
+        {
+            if (count < 0)
+            {
+                throw new ArgumentOutOfRangeException(nameof(count), count, "Prewarm count must be non-negative.");
+            }
+
+            _prewarmCount = count;
+            return this;
+        }
+
+        public AssetPoolBuilder<T> WithLogger(ILogger? logger)
+        {
+            _logger = logger;
+            return this;
+        }
+
+        public ValueTask<AssetPool<T>> BuildAsync(CancellationToken cancellationToken = default)
+        {
+            var policyFactory = _policyFactory
+                ?? (
+                    prefab => new PrefabPoolPolicy<T>(
+                        prefab,
+                        _activeParent,
+                        _inactiveParent,
+                        _resetAnimators,
+                        _inactiveRootName
+                    )
+                );
+
+            return AssetPool<T>.CreateAsyncCore(
+                _assetLoader,
+                _address,
+                policyFactory,
+                _maxCapacity,
+                _maxActive,
+                _prewarmCount,
+                _logger,
+                cancellationToken
+            );
+        }
+    }
+
     public sealed class AssetPool<T> : IDisposable
         where T : Component
     {
@@ -24,33 +180,81 @@ namespace UnityKits.Pooling.AssetLoading
             _logger = logger;
         }
 
+        public ObjectPool<T> Pool => _pool;
+
         public int CountInactive => _pool.CountInactive;
 
         public int CountActive => _pool.CountActive;
 
+        public int CountAll => _pool.CountAll;
+
         public int MaxCapacity => _pool.MaxCapacity;
 
-        public static UniTask<AssetPool<T>> CreateAsync(AssetLoader assetLoader, string address, Transform? activeParent = null, Transform? inactiveParent = null, int maxCapacity = ObjectPool<T>.DefaultMaxCapacity, int prewarmCount = 0, ILogger? logger = null, CancellationToken cancellationToken = default)
+        public int MaxActive => _pool.MaxActive;
+
+        public bool IsDisposed => _disposed;
+
+        public event Action<PoolStats>? StatsChanged
         {
-            return CreateAsync(assetLoader, address, prefab => new PrefabPoolPolicy<T>(prefab, activeParent, inactiveParent), maxCapacity, prewarmCount, logger, cancellationToken);
+            add => _pool.StatsChanged += value;
+            remove => _pool.StatsChanged -= value;
         }
 
-        public static UniTask<AssetPool<T>> CreateAsync(AssetLoader assetLoader, string address, Func<T, IPooledObjectPolicy<T>> policyFactory, int maxCapacity = ObjectPool<T>.DefaultMaxCapacity, int prewarmCount = 0, ILogger? logger = null, CancellationToken cancellationToken = default)
+        public event Action<T>? Rented
         {
-            if (assetLoader == null)
-                throw new ArgumentNullException(nameof(assetLoader));
-            if (address == null)
-                throw new ArgumentNullException(nameof(address));
-            if (string.IsNullOrWhiteSpace(address))
-                throw new ArgumentException("The address must not be empty or whitespace.", nameof(address));
-            if (policyFactory == null)
-                throw new ArgumentNullException(nameof(policyFactory));
-            if (maxCapacity < 0)
-                throw new ArgumentOutOfRangeException(nameof(maxCapacity));
-            if (prewarmCount < 0)
-                throw new ArgumentOutOfRangeException(nameof(prewarmCount));
+            add => _pool.Rented += value;
+            remove => _pool.Rented -= value;
+        }
 
-            return CreateAsyncCore(assetLoader, address, policyFactory, maxCapacity, prewarmCount, logger, cancellationToken);
+        public event Action<T>? Returned
+        {
+            add => _pool.Returned += value;
+            remove => _pool.Returned -= value;
+        }
+
+        public PoolStats GetStats()
+        {
+            return _pool.GetStats();
+        }
+
+        public static ValueTask<AssetPool<T>> CreateAsync(
+            AssetLoader assetLoader,
+            string address,
+            Transform? activeParent = null,
+            Transform? inactiveParent = null,
+            int maxCapacity = ObjectPool<T>.DefaultMaxCapacity,
+            int prewarmCount = 0,
+            ILogger? logger = null,
+            CancellationToken cancellationToken = default
+        )
+        {
+            return AssetPool
+                .Create<T>(assetLoader, address)
+                .WithActiveParent(activeParent)
+                .WithInactiveParent(inactiveParent)
+                .WithMaxCapacity(maxCapacity)
+                .WithPrewarm(prewarmCount)
+                .WithLogger(logger)
+                .BuildAsync(cancellationToken);
+        }
+
+        public static ValueTask<AssetPool<T>> CreateAsync(
+            AssetLoader assetLoader,
+            string address,
+            Func<T, IPooledObjectPolicy<T>> policyFactory,
+            int maxCapacity = ObjectPool<T>.DefaultMaxCapacity,
+            int prewarmCount = 0,
+            ILogger? logger = null,
+            CancellationToken cancellationToken = default
+        )
+        {
+            return AssetPool
+                .Create<T>(assetLoader, address)
+                .WithPolicyFactory(policyFactory)
+                .WithMaxCapacity(maxCapacity)
+                .WithPrewarm(prewarmCount)
+                .WithLogger(logger)
+                .BuildAsync(cancellationToken);
         }
 
         public PooledHandle<T> Rent()
@@ -58,25 +262,56 @@ namespace UnityKits.Pooling.AssetLoading
             return _pool.Rent();
         }
 
-        public void Prewarm(int count)
+        public bool TryRent(out PooledHandle<T> handle)
         {
-            _pool.Prewarm(count);
+            return _pool.TryRent(out handle);
         }
 
-        public void Clear()
+        public void Rent(Action<T> action)
+        {
+            _pool.Rent(action);
+        }
+
+        public TResult Rent<TResult>(Func<T, TResult> func)
+        {
+            return _pool.Rent(func);
+        }
+
+        public AssetPool<T> Prewarm(int count)
+        {
+            _pool.Prewarm(count);
+            return this;
+        }
+
+        public AssetPool<T> Clear()
         {
             _pool.Clear();
+            return this;
+        }
+
+        public AssetPool<T> TrimExcess(int maxInactive)
+        {
+            _pool.TrimExcess(maxInactive);
+            return this;
         }
 
         public void Dispose()
         {
             if (_disposed)
+            {
                 return;
+            }
 
             _disposed = true;
 
             if (_pool.CountActive > 0)
-                _logger?.LogWarning("AssetPool<{TypeName}> was disposed with {CountActive} instance(s) still rented out. They are destroyed when returned.", typeof(T).Name, _pool.CountActive);
+            {
+                _logger?.LogWarning(
+                    "AssetPool<{TypeName}> was disposed with {CountActive} instance(s) still rented out. They are destroyed when returned.",
+                    typeof(T).Name,
+                    _pool.CountActive
+                );
+            }
 
             try
             {
@@ -88,7 +323,16 @@ namespace UnityKits.Pooling.AssetLoading
             }
         }
 
-        private static async UniTask<AssetPool<T>> CreateAsyncCore(AssetLoader assetLoader, string address, Func<T, IPooledObjectPolicy<T>> policyFactory, int maxCapacity, int prewarmCount, ILogger? logger, CancellationToken cancellationToken)
+        internal static async ValueTask<AssetPool<T>> CreateAsyncCore(
+            AssetLoader assetLoader,
+            string address,
+            Func<T, IPooledObjectPolicy<T>> policyFactory,
+            int maxCapacity,
+            int maxActive,
+            int prewarmCount,
+            ILogger? logger,
+            CancellationToken cancellationToken
+        )
         {
             var lease = await assetLoader.LoadAsync<GameObject>(address, cancellationToken);
 
@@ -97,24 +341,36 @@ namespace UnityKits.Pooling.AssetLoading
             try
             {
                 if (!lease.Asset.TryGetComponent<T>(out var prefab))
-                    throw new InvalidOperationException($"The asset at '{address}' does not have a {typeof(T).Name} component.");
+                {
+                    throw new InvalidOperationException(
+                        $"The asset at '{address}' does not have a {typeof(T).Name} component."
+                    );
+                }
 
                 policy = policyFactory(prefab);
-                if (policy == null)
+                if (policy is null)
+                {
                     throw new InvalidOperationException("The policy factory returned null.");
+                }
 
-                pool = new ObjectPool<T>(policy, maxCapacity);
+                pool = new ObjectPool<T>(policy, maxCapacity, maxActive);
                 if (prewarmCount > 0)
+                {
                     pool.Prewarm(prewarmCount);
+                }
 
                 return new AssetPool<T>(lease, pool, logger);
             }
             catch
             {
-                if (pool != null)
+                if (pool is not null)
+                {
                     pool.Dispose();
+                }
                 else if (policy is IDisposable disposablePolicy)
+                {
                     disposablePolicy.Dispose();
+                }
 
                 lease.Dispose();
                 throw;

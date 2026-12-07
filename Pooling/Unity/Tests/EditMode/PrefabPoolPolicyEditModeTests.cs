@@ -22,13 +22,16 @@ namespace UnityKits.Pooling.Tests
         public void TearDown()
         {
             if (_prefabObject != null)
+            {
                 UnityEngine.Object.DestroyImmediate(_prefabObject);
+            }
         }
 
         [Test]
         public void Constructor_NullPrefab_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>(() => _ = new PrefabPoolPolicy<PoolProbe>(null!));
+            Assert.Throws<ArgumentNullException>(() => _ = PrefabPoolPolicy.For<PoolProbe>(null!));
         }
 
         [Test]
@@ -37,7 +40,9 @@ namespace UnityKits.Pooling.Tests
             var activeParent = new GameObject("ActiveParent");
             try
             {
-                Assert.Throws<ArgumentException>(() => _ = new PrefabPoolPolicy<PoolProbe>(_prefab, inactiveParent: activeParent.transform));
+                Assert.Throws<ArgumentException>(() =>
+                    _ = new PrefabPoolPolicy<PoolProbe>(_prefab, inactiveParent: activeParent.transform)
+                );
             }
             finally
             {
@@ -46,9 +51,44 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
+        public void FluentBuilder_CreatesConfiguredPoolWithCustomInactiveRootName()
+        {
+            var activeRoot = new GameObject("ActiveRoot");
+            try
+            {
+                using var pool = PrefabPoolPolicy
+                    .For(_prefab)
+                    .WithActiveParent(activeRoot.transform)
+                    .WithInactiveRootName("CustomPoolRoot")
+                    .WithResetAnimators(false)
+                    .CreatePool()
+                    .WithMaxCapacity(8)
+                    .WithPrewarm(2)
+                    .Build();
+
+                Assert.That(pool.CountInactive, Is.EqualTo(2));
+                Assert.That(pool.MaxCapacity, Is.EqualTo(8));
+
+                var handle = pool.Rent();
+                var instance = handle.Value;
+                Assert.That(instance.transform.parent, Is.SameAs(activeRoot.transform));
+                Assert.That(instance.gameObject.activeSelf, Is.True);
+
+                handle.Return();
+                Assert.That(instance.transform.parent, Is.Not.Null);
+                Assert.That(instance.transform.parent.name, Is.EqualTo("CustomPoolRoot"));
+                Assert.That(instance.gameObject.activeSelf, Is.False);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(activeRoot);
+            }
+        }
+
+        [Test]
         public void Create_ReturnsInstanceUnderInactiveParent()
         {
-            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
+            using var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
 
             var instance = policy.Create();
             var root = instance.transform.parent;
@@ -59,14 +99,12 @@ namespace UnityKits.Pooling.Tests
             Assert.That(instance.gameObject.activeInHierarchy, Is.False);
 
             UnityEngine.Object.DestroyImmediate(instance.gameObject);
-            UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
 
         [Test]
         public void RentAndReturn_MoveInstanceBetweenParentsAndToggleActive()
         {
-            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
-            var pool = new ObjectPool<PoolProbe>(policy);
+            using var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -78,17 +116,12 @@ namespace UnityKits.Pooling.Tests
 
             Assert.That(instance.transform.parent, Is.Not.Null);
             Assert.That(instance.gameObject.activeSelf, Is.False);
-
-            var root = instance.transform.parent;
-            UnityEngine.Object.DestroyImmediate(instance.gameObject);
-            UnityEngine.Object.DestroyImmediate(root.gameObject);
         }
 
         [Test]
         public void Return_AfterPoolDisposed_DoesNotThrowAndDestroysInstance()
         {
-            var policy = new PrefabPoolPolicy<PoolProbe>(_prefab);
-            var pool = new ObjectPool<PoolProbe>(policy);
+            var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
 
             var handle = pool.Rent();
             var instance = handle.Value;

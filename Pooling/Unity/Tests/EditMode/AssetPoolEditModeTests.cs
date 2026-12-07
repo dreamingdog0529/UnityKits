@@ -29,10 +29,33 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void CreateAsync_NullArguments_ThrowSynchronously()
         {
-            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(null!, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
-            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, null!, prefab => new RecordingProbePolicy(prefab, _backend.Events)));
-            Assert.Throws<ArgumentNullException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", (Func<PoolProbe, IPooledObjectPolicy<PoolProbe>>)null!));
-            Assert.Throws<ArgumentOutOfRangeException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "address", prefab => new RecordingProbePolicy(prefab, _backend.Events), prewarmCount: -1));
+            Assert.Throws<ArgumentNullException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(null!, "address", prefab => new RecordingProbePolicy(
+                    prefab,
+                    _backend.Events
+                ))
+            );
+            Assert.Throws<ArgumentNullException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(_loader, null!, prefab => new RecordingProbePolicy(
+                    prefab,
+                    _backend.Events
+                ))
+            );
+            Assert.Throws<ArgumentNullException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(
+                    _loader,
+                    "address",
+                    (Func<PoolProbe, IPooledObjectPolicy<PoolProbe>>)null!
+                )
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(
+                    _loader,
+                    "address",
+                    prefab => new RecordingProbePolicy(prefab, _backend.Events),
+                    prewarmCount: -1
+                )
+            );
         }
 
         [Test]
@@ -40,11 +63,18 @@ namespace UnityKits.Pooling.Tests
         {
             var factoryCalls = 0;
 
-            Assert.Throws<ArgumentOutOfRangeException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab =>
-            {
-                factoryCalls++;
-                return new RecordingProbePolicy(prefab, _backend.Events);
-            }, maxCapacity: -1));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(
+                    _loader,
+                    "probe",
+                    prefab =>
+                    {
+                        factoryCalls++;
+                        return new RecordingProbePolicy(prefab, _backend.Events);
+                    },
+                    maxCapacity: -1
+                )
+            );
             Assert.That(factoryCalls, Is.EqualTo(0));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
@@ -52,15 +82,60 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void CreateAsync_EmptyOrWhitespaceAddress_ThrowsSynchronously()
         {
-            Assert.Throws<ArgumentException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, "", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
-            Assert.Throws<ArgumentException>(() => _ = AssetPool<PoolProbe>.CreateAsync(_loader, " ", prefab => new RecordingProbePolicy(prefab, _backend.Events)));
+            Assert.Throws<ArgumentException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(_loader, "", prefab => new RecordingProbePolicy(
+                    prefab,
+                    _backend.Events
+                ))
+            );
+            Assert.Throws<ArgumentException>(() =>
+                _ = AssetPool<PoolProbe>.CreateAsync(_loader, " ", prefab => new RecordingProbePolicy(
+                    prefab,
+                    _backend.Events
+                ))
+            );
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FluentBuilder_CreatesConfiguredAssetPoolAndSupportsTryRentAndTrimExcess()
+        {
+            var pool = AssetPool
+                .Create<PoolProbe>(_loader, "probe")
+                .WithMaxCapacity(4)
+                .WithMaxActive(1)
+                .WithPrewarm(3)
+                .BuildAsync()
+                .GetAwaiter()
+                .GetResult();
+
+            using (pool)
+            {
+                Assert.That(pool.CountInactive, Is.EqualTo(3));
+                Assert.That(pool.MaxCapacity, Is.EqualTo(4));
+                Assert.That(pool.MaxActive, Is.EqualTo(1));
+                Assert.That(pool.Pool, Is.Not.Null);
+
+                Assert.That(pool.TryRent(out var first), Is.True);
+                Assert.That(pool.TryRent(out var second), Is.False);
+                Assert.That(second.IsValid, Is.False);
+
+                first.Return();
+                pool.TrimExcess(1);
+                Assert.That(pool.CountInactive, Is.EqualTo(1));
+            }
+
+            Assert.That(pool.IsDisposed, Is.True);
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
 
         [Test]
         public void CreateAsync_RentReturnsInstanceCreatedFromLoadedPrefab()
         {
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events)).GetAwaiter().GetResult();
+            var pool = AssetPool<PoolProbe>
+                .CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                .GetAwaiter()
+                .GetResult();
             using (pool)
             {
                 using var handle = pool.Rent();
@@ -76,7 +151,15 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void CreateAsync_PrewarmCreatesInstances()
         {
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events), prewarmCount: 2).GetAwaiter().GetResult();
+            var pool = AssetPool<PoolProbe>
+                .CreateAsync(
+                    _loader,
+                    "probe",
+                    prefab => new RecordingProbePolicy(prefab, _backend.Events),
+                    prewarmCount: 2
+                )
+                .GetAwaiter()
+                .GetResult();
             using (pool)
             {
                 Assert.That(pool.CountInactive, Is.EqualTo(2));
@@ -109,7 +192,10 @@ namespace UnityKits.Pooling.Tests
         {
             _backend.ComponentToAttach = null;
 
-            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events));
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(
+                prefab,
+                _backend.Events
+            ));
 
             Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -119,7 +205,9 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void CreateAsync_PolicyFactoryThrows_ReleasesLeaseAndRethrows()
         {
-            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", _ => throw new InvalidOperationException("factory failed"));
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", _ =>
+                throw new InvalidOperationException("factory failed")
+            );
 
             Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -129,7 +217,12 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void CreateAsync_PrewarmThrows_ReleasesLeaseAndRethrows()
         {
-            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnCreate: true), prewarmCount: 1);
+            var task = AssetPool<PoolProbe>.CreateAsync(
+                _loader,
+                "probe",
+                prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnCreate: true),
+                prewarmCount: 1
+            );
 
             Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -142,7 +235,12 @@ namespace UnityKits.Pooling.Tests
             using var source = new CancellationTokenSource();
             source.Cancel();
 
-            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events), cancellationToken: source.Token);
+            var task = AssetPool<PoolProbe>.CreateAsync(
+                _loader,
+                "probe",
+                prefab => new RecordingProbePolicy(prefab, _backend.Events),
+                cancellationToken: source.Token
+            );
 
             Assert.Throws<OperationCanceledException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -151,7 +249,10 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void Dispose_DestroysPooledInstancesBeforeReleasingLease()
         {
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events)).GetAwaiter().GetResult();
+            var pool = AssetPool<PoolProbe>
+                .CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                .GetAwaiter()
+                .GetResult();
 
             var handle = pool.Rent();
             handle.Dispose();
@@ -164,7 +265,15 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void Dispose_OnDestroyThrows_StillReleasesLease()
         {
-            var pool = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnDestroy: true), prewarmCount: 1).GetAwaiter().GetResult();
+            var pool = AssetPool<PoolProbe>
+                .CreateAsync(
+                    _loader,
+                    "probe",
+                    prefab => new RecordingProbePolicy(prefab, _backend.Events, throwOnDestroy: true),
+                    prewarmCount: 1
+                )
+                .GetAwaiter()
+                .GetResult();
 
             Assert.Throws<InvalidOperationException>(() => pool.Dispose());
             Assert.That(_backend.Events, Is.EqualTo(new[] { "OnDestroy", "Release" }));
@@ -179,7 +288,12 @@ namespace UnityKits.Pooling.Tests
             private readonly bool _throwOnCreate;
             private readonly bool _throwOnDestroy;
 
-            public RecordingProbePolicy(PoolProbe prefab, List<string> events, bool throwOnCreate = false, bool throwOnDestroy = false)
+            public RecordingProbePolicy(
+                PoolProbe prefab,
+                List<string> events,
+                bool throwOnCreate = false,
+                bool throwOnDestroy = false
+            )
             {
                 _prefab = prefab;
                 _events = events;
@@ -190,7 +304,9 @@ namespace UnityKits.Pooling.Tests
             public PoolProbe Create()
             {
                 if (_throwOnCreate)
+                {
                     throw new InvalidOperationException("create failed (injected)");
+                }
 
                 return UnityEngine.Object.Instantiate(_prefab);
             }
@@ -203,9 +319,14 @@ namespace UnityKits.Pooling.Tests
             {
                 _events.Add("OnDestroy");
                 if (item != null)
+                {
                     UnityEngine.Object.DestroyImmediate(item.gameObject);
+                }
+
                 if (_throwOnDestroy)
+                {
                     throw new InvalidOperationException("destroy failed (injected)");
+                }
             }
 
             public void Dispose() { }
