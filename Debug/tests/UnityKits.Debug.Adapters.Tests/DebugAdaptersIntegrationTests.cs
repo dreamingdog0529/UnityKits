@@ -49,7 +49,7 @@ namespace UnityKits.Debug.Adapters.Tests
         {
             var hub = new DebugHub();
             var time = new Time<TestChannels>();
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             using var pool = new ObjectPool<object>(new DummyPolicy(), maxCapacity: 16);
             pool.Prewarm(3);
             var rented = pool.Rent();
@@ -95,13 +95,33 @@ namespace UnityKits.Debug.Adapters.Tests
             Assert.That(time.IsGloballyPaused, Is.False);
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1.0f).Within(0.001f));
 
-            // 4. Toggle Lifecycle paused via HTTP
+            // 4. Toggle Lifecycle paused and invoke lowMemory via HTTP
+            var lowMemoryCount = 0;
+            lifecycle.LowMemory += () => lowMemoryCount++;
+
             var setPaused = await client.PostAsync(
                 "/controls/lifecycle.paused/value",
                 new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
             );
             Assert.That(setPaused.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(lifecycle.IsPaused, Is.True);
+            Assert.That(lifecycle.IsActive, Is.False);
+
+            var lowMemoryResp = await client.PostAsync(
+                "/controls/lifecycle.lowMemory/invoke",
+                new StringContent(string.Empty)
+            );
+            Assert.That(lowMemoryResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(lowMemoryCount, Is.EqualTo(1));
+
+            var lifecycleSecResp = await client.GetAsync("/sections/lifecycle");
+            Assert.That(lifecycleSecResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using (var doc = JsonDocument.Parse(await lifecycleSecResp.Content.ReadAsStringAsync()))
+            {
+                var data = doc.RootElement.GetProperty("data");
+                Assert.That(data.GetProperty("isPaused").GetBoolean(), Is.True);
+                Assert.That(data.GetProperty("isActive").GetBoolean(), Is.False);
+            }
 
             // 5. Inspect Pooling counts and clear inactive via HTTP
             var poolSecResp = await client.GetAsync("/sections/pooling.bullets");

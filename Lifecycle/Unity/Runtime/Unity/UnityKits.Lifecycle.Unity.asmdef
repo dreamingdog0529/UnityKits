@@ -1,1 +1,16 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":[],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Lifecycle.Unity","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Lifecycle"],"rootNamespace":"UnityKits.Lifecycle.Unity","versionDefines":[]}
+{
+  "name": "UnityKits.Lifecycle.Unity",
+  "rootNamespace": "UnityKits.Lifecycle.Unity",
+  "references": [
+    "UnityKits.Lifecycle"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

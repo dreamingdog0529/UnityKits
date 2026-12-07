@@ -105,6 +105,49 @@ namespace UnityKits.Lifecycle.R3
         }
     }
 
+    internal sealed class LowMemoryObservable : Observable<Unit>
+    {
+        private readonly IAppLifecycle _lifecycle;
+
+        public LowMemoryObservable(IAppLifecycle lifecycle)
+        {
+            _lifecycle = lifecycle;
+        }
+
+        protected override IDisposable SubscribeCore(Observer<Unit> observer)
+        {
+            return new LowMemorySubscription(_lifecycle, observer);
+        }
+
+        private sealed class LowMemorySubscription : IDisposable
+        {
+            private IAppLifecycle? _lifecycle;
+            private Action? _handler;
+
+            public LowMemorySubscription(IAppLifecycle lifecycle, Observer<Unit> observer)
+            {
+                _lifecycle = lifecycle;
+                _handler = () => observer.OnNext(Unit.Default);
+                lifecycle.LowMemory += _handler;
+            }
+
+            public void Dispose()
+            {
+                var handler = Interlocked.Exchange(ref _handler, null);
+                if (handler is null)
+                {
+                    return;
+                }
+
+                var lifecycle = Interlocked.Exchange(ref _lifecycle, null);
+                if (lifecycle is not null)
+                {
+                    lifecycle.LowMemory -= handler;
+                }
+            }
+        }
+    }
+
     internal sealed class QuittingObservable : Observable<Unit>
     {
         private readonly IAppLifecycle _lifecycle;

@@ -1,1 +1,20 @@
-{"author":{"name":"dreamingdog0529","url":"https://github.com/dreamingdog0529"},"dependencies":{},"description":"アプリのポーズ・フォーカス・終了状態を扱うパッケージ","displayName":"UnityKits Lifecycle","keywords":["lifecycle","application","pause","focus"],"license":"MIT","name":"com.dreamingdog0529.lifecycle","unity":"6000.6","version":"0.1.0"}
+{
+  "name": "com.dreamingdog0529.lifecycle",
+  "version": "0.2.0",
+  "displayName": "UnityKits Lifecycle",
+  "description": "アプリのポーズ・フォーカス・低メモリ・終了状態を扱うパッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "lifecycle",
+    "application",
+    "pause",
+    "focus",
+    "lowmemory"
+  ],
+  "dependencies": {}
+}

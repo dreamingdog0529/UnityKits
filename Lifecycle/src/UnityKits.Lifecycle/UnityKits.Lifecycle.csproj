@@ -8,11 +8,15 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Lifecycle</PackageId>
-    <Version>0.1.0</Version>
-    <Description>アプリのポーズ・フォーカス・終了を Pure C# のイベントで扱うライフサイクル基盤。</Description>
+    <Version>0.2.0</Version>
+    <Description>アプリのポーズ・フォーカス・低メモリ・終了を Pure C# のイベントと Task で扱うライフサイクル基盤。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>

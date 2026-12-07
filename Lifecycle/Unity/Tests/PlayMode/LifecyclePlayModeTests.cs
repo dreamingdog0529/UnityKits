@@ -9,7 +9,7 @@ namespace UnityKits.Lifecycle.Tests
     [TestFixture]
     public sealed class LifecyclePlayModeTests
     {
-        private static AppLifecycleBehaviour FindBehaviour()
+        private static AppLifecycleBehaviour? FindBehaviour()
         {
             var behaviours = Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
             return behaviours.Length > 0 ? behaviours[0] : null;
@@ -18,7 +18,7 @@ namespace UnityKits.Lifecycle.Tests
         [UnityTest]
         public IEnumerator Bridge_SyncsFocusFromApplication()
         {
-            var lifecycle = new AppLifecycle(initialFocused: !Application.isFocused);
+            using var lifecycle = new AppLifecycle(initialFocused: !Application.isFocused);
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
 
             yield return null;
@@ -29,13 +29,14 @@ namespace UnityKits.Lifecycle.Tests
         [UnityTest]
         public IEnumerator Bridge_ForwardsApplicationPauseAcrossFrames()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
             var behaviour = FindBehaviour();
+            Assert.That(behaviour, Is.Not.Null);
 
             yield return null;
 
-            behaviour.gameObject.SendMessage("OnApplicationPause", true);
+            behaviour!.gameObject.SendMessage("OnApplicationPause", true);
             Assert.That(lifecycle.IsPaused, Is.True);
 
             behaviour.gameObject.SendMessage("OnApplicationPause", false);
@@ -45,7 +46,7 @@ namespace UnityKits.Lifecycle.Tests
         [UnityTest]
         public IEnumerator Bridge_Dispose_DestroysGameObject()
         {
-            var lifecycle = new AppLifecycle();
+            using var lifecycle = new AppLifecycle();
             var bridge = new UnityAppLifecycleBridge(lifecycle);
 
             yield return null;

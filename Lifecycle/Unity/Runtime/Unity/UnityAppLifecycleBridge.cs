@@ -18,6 +18,7 @@ namespace UnityKits.Lifecycle.Unity
 
             _lifecycle.SetFocused(Application.isFocused);
             Application.focusChanged += OnFocusChanged;
+            Application.lowMemory += OnLowMemory;
             Application.quitting += OnQuitting;
 
             // OnApplicationPause は MonoBehaviour でしか受けられないため、PlayerLoop への差し込みではなく隠し GameObject を使う。
@@ -43,6 +44,7 @@ namespace UnityKits.Lifecycle.Unity
             _activeBridges.Remove(this);
 
             Application.focusChanged -= OnFocusChanged;
+            Application.lowMemory -= OnLowMemory;
             Application.quitting -= OnQuitting;
 
             if (_gameObject != null)
@@ -75,6 +77,11 @@ namespace UnityKits.Lifecycle.Unity
         private void OnFocusChanged(bool hasFocus)
         {
             _lifecycle.SetFocused(hasFocus);
+        }
+
+        private void OnLowMemory()
+        {
+            _lifecycle.NotifyLowMemory();
         }
 
         private void OnQuitting()
