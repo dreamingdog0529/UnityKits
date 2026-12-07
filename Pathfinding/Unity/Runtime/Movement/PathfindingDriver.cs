@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityKits.Movement;
+using UnityKits.Pathfinding.AStar;
 
 namespace UnityKits.Pathfinding.Movement
 {

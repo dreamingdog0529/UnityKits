@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Pathfinding.Editor",
   "references": [
     "UnityKits.Pathfinding",
-    "UnityKits.Pathfinding.Unity",
     "Unity.Mathematics"
   ],
   "includePlatforms": [
