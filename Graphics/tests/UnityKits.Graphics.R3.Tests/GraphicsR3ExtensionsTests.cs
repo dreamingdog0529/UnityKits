@@ -41,23 +41,21 @@ namespace UnityKits.Graphics.R3.Tests
             _service.ObserveTargetFrameRate().Subscribe(frameRates.Add).AddTo(ref subs);
             _service.ObserveSettings().Subscribe(snapshots.Add).AddTo(ref subs);
 
-            _service
-                .SetResolution(1280, 960) // Only height changes
-                .SetResolution(1920, 960) // Only width changes
-                .SetFullScreen(true)
-                .SetQualityLevel(2)
-                .SetVSyncCount(2)
-                .SetTargetFrameRate(144);
+            _service.SetResolution(1280, 960); // Only height changes
+            _service.SetResolution(1920, 960); // Only width changes
+            _service.SetFullScreen(true);
+            _service.SetQualityLevel(2);
+            _service.SetVSyncCount(2);
+            _service.SetTargetFrameRate(144);
 
             subs.Dispose();
 
             // Changes after Dispose must not be received
-            _service
-                .SetResolution(2560, 1440)
-                .SetFullScreen(false)
-                .SetQualityLevel(0)
-                .SetVSyncEnabled(false)
-                .SetTargetFrameRate(30);
+            _service.SetResolution(2560, 1440);
+            _service.SetFullScreen(false);
+            _service.SetQualityLevel(0);
+            _service.SetVSyncEnabled(false);
+            _service.SetTargetFrameRate(30);
 
             Assert.That(resolutions.Count, Is.EqualTo(3));
             Assert.That(widths, Is.EqualTo(new List<int> { 1280, 1920 }));

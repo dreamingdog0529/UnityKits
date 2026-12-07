@@ -69,14 +69,14 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
-        public void SwitchMap_ReturnsServiceForFluentChaining()
+        public void SwitchMap_ReplacesActiveBaseMap()
         {
             var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).Build();
 
-            var returned = service.SwitchMap(master.Player).SwitchMap("UI");
+            service.SwitchMap(master.Player);
+            service.SwitchMap("UI");
 
-            Assert.That(returned, Is.SameAs(service));
             Assert.That(service.ActiveMaps, Has.Count.EqualTo(1));
             Assert.That(service.ActiveMaps[0].name, Is.EqualTo("UI"));
         }

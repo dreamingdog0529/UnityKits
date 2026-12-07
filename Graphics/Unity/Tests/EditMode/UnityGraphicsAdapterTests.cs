@@ -2,7 +2,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityKits.Graphics;
-using UnityKits.Graphics.Unity;
 #if UNITYKITS_GRAPHICS_R3
 using R3;
 #endif

@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.Navigation.Tests",
   "references": [
     "UnityKits.Navigation",
-    "UnityKits.Navigation.Unity",
-    "UnityKits.Navigation.Addressables",
     "UnityKits.Navigation.VContainer",
     "UnityKits.Navigation.R3",
     "UnityKits.Navigation.Debug",

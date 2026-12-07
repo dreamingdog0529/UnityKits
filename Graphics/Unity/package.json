@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.graphics",
   "version": "0.3.0",
   "displayName": "UnityKits Graphics",
-  "description": "外部依存ゼロの Pure C# コアと任意アダプタで解像度・表示モード・画質・VSync・フレームレートを管理するパッケージ",
+  "description": "解像度・表示モード・画質・VSync・フレームレートを管理する Unity グラフィックス設定パッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

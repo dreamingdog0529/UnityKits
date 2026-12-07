@@ -4,5 +4,7 @@
   "displayName": "UnityKits Navigation",
   "description": "シーン遷移とシーン内の画面遷移を単一スタックで担うパッケージ",
   "unity": "6000.6",
-  "dependencies": {}
+  "dependencies": {
+    "com.unity.addressables": "2.11.2"
+  }
 }

@@ -5,21 +5,9 @@ using VContainer.Unity;
 
 namespace UnityKits.Navigation.VContainer
 {
-    public sealed class NavigationRegistrationBuilder
-    {
-        private readonly IContainerBuilder _builder;
-
-        internal NavigationRegistrationBuilder(IContainerBuilder builder)
-        {
-            _builder = builder;
-        }
-
-        public IContainerBuilder ContainerBuilder => _builder;
-    }
-
     public static class NavigationVContainerExtensions
     {
-        public static NavigationRegistrationBuilder RegisterNavigation(
+        public static IContainerBuilder RegisterNavigation(
             this IContainerBuilder builder,
             LifetimeScope rootScope,
             SceneLoadOptions defaultOptions = default
@@ -46,10 +34,10 @@ namespace UnityKits.Navigation.VContainer
                 .As<ISceneNavigator>()
                 .AsSelf();
 
-            return new NavigationRegistrationBuilder(builder);
+            return builder;
         }
 
-        public static NavigationRegistrationBuilder RegisterNavigation(
+        public static IContainerBuilder RegisterNavigation(
             this IContainerBuilder builder,
             ISceneBackend backend,
             SceneLoadOptions defaultOptions = default
@@ -73,7 +61,7 @@ namespace UnityKits.Navigation.VContainer
                 .As<ISceneNavigator>()
                 .AsSelf();
 
-            return new NavigationRegistrationBuilder(builder);
+            return builder;
         }
     }
 }

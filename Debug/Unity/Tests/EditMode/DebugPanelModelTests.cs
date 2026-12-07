@@ -134,7 +134,8 @@ namespace UnityKits.Debug.UI.Tests
             var notifications = 0;
             model.SnapshotChanged += _ => notifications++;
 
-            model.SetSectionFilter("play").SetControlFilter("mute");
+            model.SetSectionFilter("play");
+            model.SetControlFilter("mute");
 
             Assert.That(notifications, Is.EqualTo(2));
             Assert.That(model.GetFilteredSections().Count, Is.EqualTo(1));
@@ -142,7 +143,8 @@ namespace UnityKits.Debug.UI.Tests
             Assert.That(model.GetFilteredControls().Count, Is.EqualTo(1));
             Assert.That(model.GetFilteredControls()[0].Id, Is.EqualTo("audio.mute"));
 
-            model.SetSectionFilter(null).SetControlFilter(string.Empty);
+            model.SetSectionFilter(null);
+            model.SetControlFilter(string.Empty);
             Assert.That(model.GetFilteredSections().Count, Is.EqualTo(2));
             Assert.That(model.GetFilteredControls().Count, Is.EqualTo(2));
         }

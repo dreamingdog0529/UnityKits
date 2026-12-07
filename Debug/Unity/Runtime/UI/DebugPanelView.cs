@@ -46,19 +46,19 @@ namespace UnityKits.Debug.UI
 
         internal bool OwnsPanelSettings => _ownsPanelSettings;
 
-        public DebugPanelView Initialize(DebugPanelModel model) => Initialize(model, (DebugPanelViewOptions?)null);
+        public void Initialize(DebugPanelModel model) => Initialize(model, (DebugPanelViewOptions?)null);
 
-        public DebugPanelView Initialize(DebugPanelModel model, Action<DebugPanelViewOptions> configure)
+        public void Initialize(DebugPanelModel model, Action<DebugPanelViewOptions> configure)
         {
             if (configure is null)
                 throw new ArgumentNullException(nameof(configure));
 
             var options = new DebugPanelViewOptions();
             configure(options);
-            return Initialize(model, options);
+            Initialize(model, options);
         }
 
-        public DebugPanelView Initialize(DebugPanelModel model, DebugPanelViewOptions? options)
+        public void Initialize(DebugPanelModel model, DebugPanelViewOptions? options)
         {
             if (model is null)
                 throw new ArgumentNullException(nameof(model));
@@ -93,13 +93,6 @@ namespace UnityKits.Debug.UI
 
             _visualTree = DebugPanelVisualTree.BuildInto(root, model, Hide, options?.FontDefinition);
             Hide();
-            return this;
-        }
-
-        public DebugPanelView SetSortingOrder(int sortingOrder)
-        {
-            SortingOrder = sortingOrder;
-            return this;
         }
 
         public void Show() => _visualTree?.SetVisible(true);

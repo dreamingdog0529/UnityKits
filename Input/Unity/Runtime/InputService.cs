@@ -180,7 +180,7 @@ namespace UnityKits.Input
             return false;
         }
 
-        public InputService SwitchMap(InputActionMap map)
+        public void SwitchMap(InputActionMap map)
         {
             ThrowIfDisposed();
             ValidateMap(map);
@@ -188,15 +188,14 @@ namespace UnityKits.Input
             _baseMaps.Clear();
             _baseMaps.Add(map);
             ApplyEffectiveMaps();
-            return this;
         }
 
-        public InputService SwitchMap(string mapName)
+        public void SwitchMap(string mapName)
         {
-            return SwitchMap(GetMap(mapName));
+            SwitchMap(GetMap(mapName));
         }
 
-        public InputService SwitchMaps(ReadOnlySpan<InputActionMap> maps)
+        public void SwitchMaps(ReadOnlySpan<InputActionMap> maps)
         {
             ThrowIfDisposed();
             for (var i = 0; i < maps.Length; i++)
@@ -213,7 +212,6 @@ namespace UnityKits.Input
             }
 
             ApplyEffectiveMaps();
-            return this;
         }
 
         public IDisposable PushMap(InputActionMap map)

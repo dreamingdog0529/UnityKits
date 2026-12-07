@@ -2,8 +2,8 @@
     "name": "UnityKits.Input.OnScreenControls.R3.Tests.PlayMode",
     "rootNamespace": "UnityKits.Input.OnScreenControls.R3.Tests",
     "references": [
-        "UnityKits.Input.OnScreenControls",
-        "UnityKits.Input.OnScreenControls.R3",
+        "UnityKits.Input",
+        "UnityKits.Input.R3",
         "R3.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

@@ -3,9 +3,6 @@
   "rootNamespace": "UnityKits.Debug.Tests",
   "references": [
     "UnityKits.Debug",
-    "UnityKits.Debug.Http",
-    "UnityKits.Debug.Http.Unity",
-    "UnityKits.Debug.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

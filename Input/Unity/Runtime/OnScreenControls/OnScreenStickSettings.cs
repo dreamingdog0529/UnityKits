@@ -90,61 +90,12 @@ namespace UnityKits.Input.OnScreenControls
             set => _clampOriginToBounds = value;
         }
 
-        public OnScreenStickSettings SetMode(OnScreenStickMode mode)
-        {
-            Mode = mode;
-            return this;
-        }
-
-        public OnScreenStickSettings SetAxis(OnScreenStickAxis axis)
-        {
-            Axis = axis;
-            return this;
-        }
-
-        public OnScreenStickSettings SetMovementRange(float movementRange)
-        {
-            MovementRange = movementRange;
-            return this;
-        }
-
-        public OnScreenStickSettings SetDeadZone(float deadZone)
-        {
-            DeadZone = deadZone;
-            return this;
-        }
-
-        public OnScreenStickSettings SetRemapDeadZone(bool remapDeadZone)
-        {
-            RemapDeadZone = remapDeadZone;
-            return this;
-        }
-
-        public OnScreenStickSettings SetSensitivity(float sensitivity)
-        {
-            Sensitivity = sensitivity;
-            return this;
-        }
-
-        public OnScreenStickSettings SetResponseExponent(float responseExponent)
-        {
-            ResponseExponent = responseExponent;
-            return this;
-        }
-
-        public OnScreenStickSettings SetClampOriginToBounds(bool clampOriginToBounds)
-        {
-            ClampOriginToBounds = clampOriginToBounds;
-            return this;
-        }
-
-        public OnScreenStickSettings Validate()
+        public void Validate()
         {
             MovementRange = _movementRange;
             DeadZone = _deadZone;
             Sensitivity = _sensitivity;
             ResponseExponent = _responseExponent;
-            return this;
         }
 
         internal static float SanitizeMovementRange(float value)

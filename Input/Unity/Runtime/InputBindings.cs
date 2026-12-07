@@ -70,26 +70,24 @@ namespace UnityKits.Input
 
         public event Action<bool>? IsRebindingChanged;
 
-        public InputBindings Load()
+        public void Load()
         {
             _service.ThrowIfDisposed();
 
             var json = _store.LoadOverridesJson();
             if (string.IsNullOrEmpty(json))
-                return this;
+                return;
 
             _asset.LoadBindingOverridesFromJson(json);
             _loadAppliedMessage(_logger, null);
             Changed?.Invoke();
-            return this;
         }
 
-        public InputBindings Save()
+        public void Save()
         {
             _service.ThrowIfDisposed();
 
             _store.SaveOverridesJson(_asset.SaveBindingOverridesAsJson());
-            return this;
         }
 
         public RebindBuilder Rebind(InputAction action, int bindingIndex)
@@ -156,7 +154,7 @@ namespace UnityKits.Input
             return InputBindingRules.FindConflict(_asset, action, bindingIndex);
         }
 
-        public InputBindings Reset(InputAction action, int bindingIndex)
+        public void Reset(InputAction action, int bindingIndex)
         {
             _service.ThrowIfDisposed();
             if (action is null)
@@ -168,17 +166,15 @@ namespace UnityKits.Input
             action.RemoveBindingOverride(bindingIndex);
             Save();
             Changed?.Invoke();
-            return this;
         }
 
-        public InputBindings ResetAll()
+        public void ResetAll()
         {
             _service.ThrowIfDisposed();
 
             _asset.RemoveAllBindingOverrides();
             _store.Clear();
             Changed?.Invoke();
-            return this;
         }
 
         internal void DisposeInternal()
