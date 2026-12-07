@@ -1,7 +1,6 @@
 using System;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Firebase.Crashlytics.Unity;
 
 namespace UnityKits.Firebase.Crashlytics.Tests
 {
@@ -26,12 +25,14 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         }
 
         [Test]
-        public void Options_FluentConfiguration_SetsFlags()
+        public void Options_Properties_SetFlags()
         {
-            var options = new UnityLogForwarderOptions()
-                .WithInfoLogs(false)
-                .WithWarnings(false)
-                .WithStackTraceOnErrors(false);
+            var options = new UnityLogForwarderOptions
+            {
+                IncludeInfoLogs = false,
+                IncludeWarnings = false,
+                IncludeStackTraceOnErrors = false,
+            };
 
             Assert.That(options.IncludeInfoLogs, Is.False);
             Assert.That(options.IncludeWarnings, Is.False);

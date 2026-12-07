@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.firebasecrashlytics",
   "version": "0.4.0",
   "displayName": "UnityKits Firebase Crashlytics",
-  "description": "Firebase Crashlytics の取り扱いを担う Pure C# コア＋任意アダプタ構成パッケージ",
+  "description": "Firebase Crashlytics 向けのクラッシュレポート抽象・バッファ・Unity 連携を提供するパッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

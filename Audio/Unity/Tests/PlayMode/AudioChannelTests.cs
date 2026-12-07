@@ -5,7 +5,6 @@ using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {
@@ -60,7 +59,8 @@ namespace UnityKits.Audio.Tests
                 var bgm = general.Bgm;
                 var lobby = bgm.Lobby;
 
-                general.SetVolume(0.5f).SetPitch(1.2f);
+                general.SetVolume(0.5f);
+                general.SetPitch(1.2f);
                 bgm.SetVolume(0.4f);
 
                 await _audio.PlayExclusive(lobby, "bgm-a").WithPitch(1.25f).Loop().StartAsync();
@@ -115,7 +115,8 @@ namespace UnityKits.Audio.Tests
                 Assert.That(assigned!.volume, Is.EqualTo(0.5f).Within(VolumeTolerance));
                 Assert.That(assigned.pitch, Is.EqualTo(1.5f).Within(PitchTolerance));
 
-                general.SetVolume(0.2f).SetPitch(0.5f);
+                general.SetVolume(0.2f);
+                general.SetPitch(0.5f);
                 Assert.That(assigned.volume, Is.EqualTo(0.2f).Within(VolumeTolerance));
                 Assert.That(assigned.pitch, Is.EqualTo(0.75f).Within(PitchTolerance));
 

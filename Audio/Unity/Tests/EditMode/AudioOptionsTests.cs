@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityKits.Audio.Debug;
-using UnityKits.Audio.Unity;
 using UnityKits.Debug;
 
 namespace UnityKits.Audio.Tests.EditMode
@@ -29,15 +28,17 @@ namespace UnityKits.Audio.Tests.EditMode
         }
 
         [Test]
-        public void Defaults_AndFluentOptions_MatchDesign()
+        public void Defaults_AndProperties_MatchDesign()
         {
             var options = new AudioOptions();
             Assert.That(options.PooledSourceCount, Is.EqualTo(8));
             Assert.That(options.DontDestroyOnLoad, Is.True);
 
-            options.WithPooledSourceCount(12).WithDontDestroyOnLoad(false);
+            options.PooledSourceCount = 12;
+            options.DontDestroyOnLoad = false;
             Assert.That(options.PooledSourceCount, Is.EqualTo(12));
             Assert.That(options.DontDestroyOnLoad, Is.False);
+            Assert.That(() => options.PooledSourceCount = 0, Throws.TypeOf<ArgumentOutOfRangeException>());
         }
 
         [Test]
@@ -83,7 +84,11 @@ namespace UnityKits.Audio.Tests.EditMode
                 .Create<EditModeAudioChannels>(new StubClipLoader())
                 .WithPooledSourceCount(4)
                 .WithDontDestroyOnLoad(false)
-                .Configure(a => a.Channels.General.Bgm.SetVolume(0.6f).SetPitch(1.25f))
+                .Configure(a =>
+                {
+                    a.Channels.General.Bgm.SetVolume(0.6f);
+                    a.Channels.General.Bgm.SetPitch(1.25f);
+                })
                 .Build();
 
             Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.6f).Within(0.0001f));

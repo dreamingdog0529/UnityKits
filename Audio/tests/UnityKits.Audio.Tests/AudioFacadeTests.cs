@@ -58,15 +58,18 @@ public sealed class AudioFacadeTests
         var backend = new FakeAudioPlaybackBackend();
         using var audio = new Audio<SampleAudioChannels>(backend);
 
-        audio.MuteAll().PauseAll();
+        audio.MuteAll();
+        audio.PauseAll();
         Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyMuted, Is.True);
         Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyPaused, Is.True);
 
-        audio.UnmuteAll().ResumeAll();
+        audio.UnmuteAll();
+        audio.ResumeAll();
         Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyMuted, Is.False);
         Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyPaused, Is.False);
 
-        audio.Channels.Bgm.SetVolume(0.3f).SetPitch(1.5f);
+        audio.Channels.Bgm.SetVolume(0.3f);
+        audio.Channels.Bgm.SetPitch(1.5f);
         audio.ResetAll();
         Assert.That(audio.Channels.Bgm.Volume, Is.EqualTo(1f));
         Assert.That(audio.Channels.Bgm.Pitch, Is.EqualTo(1f));

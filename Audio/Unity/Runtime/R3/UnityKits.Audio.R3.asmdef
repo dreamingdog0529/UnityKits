@@ -23,5 +23,5 @@
       "define": "UNITYKITS_AUDIO_R3"
     }
   ],
-  "noEngineReferences": true
+  "noEngineReferences": false
 }

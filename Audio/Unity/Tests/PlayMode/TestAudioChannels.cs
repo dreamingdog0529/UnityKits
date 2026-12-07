@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
-using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {

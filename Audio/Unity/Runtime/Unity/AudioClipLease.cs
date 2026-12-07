@@ -1,7 +1,7 @@
 using System;
 using UnityEngine;
 
-namespace UnityKits.Audio.Unity
+namespace UnityKits.Audio
 {
     public readonly struct AudioClipLease : IDisposable
     {

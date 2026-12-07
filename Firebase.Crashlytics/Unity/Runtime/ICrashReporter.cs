@@ -12,12 +12,12 @@ namespace UnityKits.Firebase.Crashlytics
 
         event Action<bool>? ReportUncaughtExceptionsAsFatalChanged;
 
-        ICrashReporter Log(string message);
+        void Log(string message);
 
-        ICrashReporter RecordException(Exception exception);
+        void RecordException(Exception exception);
 
-        ICrashReporter SetCustomKey(string key, string value);
+        void SetCustomKey(string key, string value);
 
-        ICrashReporter SetUserId(string? userId);
+        void SetUserId(string? userId);
     }
 }

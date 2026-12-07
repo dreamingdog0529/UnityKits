@@ -4,7 +4,6 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Firebase.Crashlytics.Unity;
 
 namespace UnityKits.Firebase.Crashlytics.Tests
 {
@@ -41,7 +40,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         public IEnumerator Options_SkipsInfoLogsWhenDisabled()
         {
             var reporter = new RecordingCrashReporter();
-            var options = new UnityLogForwarderOptions().WithInfoLogs(false);
+            var options = new UnityLogForwarderOptions { IncludeInfoLogs = false };
             using var forwarder = new UnityLogForwarder(reporter, options);
             var infoMarker = "crashlytics-info-skip-" + Guid.NewGuid().ToString("N");
             var warnMarker = "crashlytics-warn-keep-" + Guid.NewGuid().ToString("N");
@@ -133,18 +132,17 @@ namespace UnityKits.Firebase.Crashlytics.Tests
                     return _logs.ToArray();
             }
 
-            public ICrashReporter Log(string message)
+            public void Log(string message)
             {
                 lock (_gate)
                     _logs.Add(message);
-                return this;
             }
 
-            public ICrashReporter RecordException(Exception exception) => this;
+            public void RecordException(Exception exception) { }
 
-            public ICrashReporter SetCustomKey(string key, string value) => this;
+            public void SetCustomKey(string key, string value) { }
 
-            public ICrashReporter SetUserId(string? userId) => this;
+            public void SetUserId(string? userId) { }
         }
     }
 }

@@ -1,5 +1,4 @@
 using System;
-using UnityKits.Firebase.Crashlytics.Unity;
 using VContainer;
 #if UNITYKITS_FIREBASECRASHLYTICS_FIREBASE
 using UnityKits.Firebase.Core;

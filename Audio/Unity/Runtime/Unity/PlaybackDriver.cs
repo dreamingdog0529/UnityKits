@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.Audio.Unity
+namespace UnityKits.Audio
 {
     internal sealed class PlaybackDriver : MonoBehaviour
     {

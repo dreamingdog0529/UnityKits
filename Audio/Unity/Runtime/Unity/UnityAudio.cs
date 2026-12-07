@@ -4,7 +4,7 @@ using Microsoft.Extensions.Logging;
 using UnityEngine.Audio;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
-namespace UnityKits.Audio.Unity
+namespace UnityKits.Audio
 {
     public static class UnityAudio
     {
@@ -41,19 +41,20 @@ namespace UnityKits.Audio.Unity
                 throw new ArgumentNullException(nameof(options));
             }
 
-            _options.WithPooledSourceCount(options.PooledSourceCount).WithDontDestroyOnLoad(options.DontDestroyOnLoad);
+            _options.PooledSourceCount = options.PooledSourceCount;
+            _options.DontDestroyOnLoad = options.DontDestroyOnLoad;
             return this;
         }
 
         public UnityAudioBuilder<TChannels> WithPooledSourceCount(int pooledSourceCount)
         {
-            _options.WithPooledSourceCount(pooledSourceCount);
+            _options.PooledSourceCount = pooledSourceCount;
             return this;
         }
 
         public UnityAudioBuilder<TChannels> WithDontDestroyOnLoad(bool dontDestroyOnLoad = true)
         {
-            _options.WithDontDestroyOnLoad(dontDestroyOnLoad);
+            _options.DontDestroyOnLoad = dontDestroyOnLoad;
             return this;
         }
 

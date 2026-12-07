@@ -36,8 +36,11 @@ namespace UnityKits.Audio.Tests.EditMode
         {
             var root = new EditModeAudioChannels();
 
-            root.General.SetVolume(0.5f).SetPitch(1.2f).SetPaused(true);
-            root.General.Bgm.SetVolume(0.5f).SetPitch(1.5f);
+            root.General.SetVolume(0.5f);
+            root.General.SetPitch(1.2f);
+            root.General.SetPaused(true);
+            root.General.Bgm.SetVolume(0.5f);
+            root.General.Bgm.SetPitch(1.5f);
 
             var lobby = root.General.Bgm.Lobby;
             Assert.That(lobby.Volume, Is.EqualTo(1f));

@@ -27,29 +27,5 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
         }
 
         public bool ReportUncaughtExceptionsAsFatal { get; set; } = true;
-
-        public CrashlyticsOptions WithEnabled(bool enabled)
-        {
-            Enabled = enabled;
-            return this;
-        }
-
-        public CrashlyticsOptions WithConsoleFallback(bool enabled)
-        {
-            LogToConsoleWhenDisabled = enabled;
-            return this;
-        }
-
-        public CrashlyticsOptions WithBufferCapacity(int capacity)
-        {
-            BufferCapacity = capacity;
-            return this;
-        }
-
-        public CrashlyticsOptions WithReportUncaughtExceptionsAsFatal(bool enabled)
-        {
-            ReportUncaughtExceptionsAsFatal = enabled;
-            return this;
-        }
     }
 }

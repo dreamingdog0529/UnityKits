@@ -8,7 +8,6 @@ using UnityEngine;
 using UnityEngine.TestTools;
 using UnityKits.AssetLoading;
 using UnityKits.Audio.AssetLoading;
-using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {

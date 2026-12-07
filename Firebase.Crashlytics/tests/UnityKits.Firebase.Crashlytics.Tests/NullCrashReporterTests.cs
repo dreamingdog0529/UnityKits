@@ -22,17 +22,18 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         }
 
         [Test]
-        public void FluentCalls_ReturnSameInstanceAndValidateArguments()
+        public void Calls_ValidateArgumentsAndAreNoOp()
         {
             var reporter = NullCrashReporter.Instance;
 
-            var chained = reporter
-                .SetUserId("user-1")
-                .SetCustomKey("env", "test")
-                .Log("hello")
-                .RecordException(new InvalidOperationException("boom"));
+            Assert.DoesNotThrow(() =>
+            {
+                reporter.SetUserId("user-1");
+                reporter.SetCustomKey("env", "test");
+                reporter.Log("hello");
+                reporter.RecordException(new InvalidOperationException("boom"));
+            });
 
-            Assert.That(chained, Is.SameAs(reporter));
             Assert.Throws<ArgumentNullException>(() => reporter.Log(null!));
             Assert.Throws<ArgumentNullException>(() => reporter.RecordException(null!));
             Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey(null!, "v"));

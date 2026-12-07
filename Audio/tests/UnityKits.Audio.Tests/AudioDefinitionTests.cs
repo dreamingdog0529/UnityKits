@@ -68,12 +68,12 @@ public sealed class AudioDefinitionTests
     }
 
     [Test]
-    public void AudioOptions_FluentMethodsConfigureAndValidate()
+    public void AudioOptions_PropertiesConfigureAndValidate()
     {
-        var options = new AudioOptions().WithPooledSourceCount(16).WithDontDestroyOnLoad(false);
+        var options = new AudioOptions { PooledSourceCount = 16, DontDestroyOnLoad = false };
 
         Assert.That(options.PooledSourceCount, Is.EqualTo(16));
         Assert.That(options.DontDestroyOnLoad, Is.False);
-        Assert.Throws<ArgumentOutOfRangeException>(() => options.WithPooledSourceCount(0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => options.PooledSourceCount = 0);
     }
 }

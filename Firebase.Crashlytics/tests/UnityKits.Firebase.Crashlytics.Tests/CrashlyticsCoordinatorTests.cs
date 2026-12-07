@@ -31,7 +31,8 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             var states = new List<CrashlyticsInitializationState>();
             coordinator.StateChanged += states.Add;
 
-            coordinator.Reporter.Log("boot-1").SetUserId("u-42");
+            coordinator.Reporter.Log("boot-1");
+            coordinator.Reporter.SetUserId("u-42");
 
             var first = await coordinator.InitializeAsync();
             var second = await coordinator.InitializeAsync();

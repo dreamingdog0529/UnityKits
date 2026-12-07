@@ -1,7 +1,7 @@
 using System.Threading;
 using System.Threading.Tasks;
 
-namespace UnityKits.Audio.Unity
+namespace UnityKits.Audio
 {
     public interface IAudioClipLoader
     {

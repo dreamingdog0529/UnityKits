@@ -144,7 +144,7 @@ namespace UnityKits.Firebase.Crashlytics
 
         public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged;
 
-        public BufferedCrashReporter Activate(ICrashReporter reporter)
+        public void Activate(ICrashReporter reporter)
         {
             if (reporter is null)
                 throw new ArgumentNullException(nameof(reporter));
@@ -193,7 +193,7 @@ namespace UnityKits.Firebase.Crashlytics
                         {
                             _current = reporter;
                             _isActivating = false;
-                            return this;
+                            return;
                         }
 
                         if (settingsChanged)
@@ -226,7 +226,7 @@ namespace UnityKits.Firebase.Crashlytics
             }
         }
 
-        public BufferedCrashReporter DiscardToNoOp()
+        public void DiscardToNoOp()
         {
             lock (_gate)
             {
@@ -234,29 +234,25 @@ namespace UnityKits.Firebase.Crashlytics
                 _current = NullCrashReporter.Instance;
                 _isActivating = false;
             }
-
-            return this;
         }
 
-        public ICrashReporter Log(string message)
+        public void Log(string message)
         {
             if (message is null)
                 throw new ArgumentNullException(nameof(message));
 
             Dispatch(reporter => reporter.Log(message));
-            return this;
         }
 
-        public ICrashReporter RecordException(Exception exception)
+        public void RecordException(Exception exception)
         {
             if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
 
             Dispatch(reporter => reporter.RecordException(exception));
-            return this;
         }
 
-        public ICrashReporter SetCustomKey(string key, string value)
+        public void SetCustomKey(string key, string value)
         {
             if (key is null)
                 throw new ArgumentNullException(nameof(key));
@@ -264,13 +260,11 @@ namespace UnityKits.Firebase.Crashlytics
                 throw new ArgumentNullException(nameof(value));
 
             Dispatch(reporter => reporter.SetCustomKey(key, value));
-            return this;
         }
 
-        public ICrashReporter SetUserId(string? userId)
+        public void SetUserId(string? userId)
         {
             Dispatch(reporter => reporter.SetUserId(userId));
-            return this;
         }
 
         private void Dispatch(Action<ICrashReporter> call)
