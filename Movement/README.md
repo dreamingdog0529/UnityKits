@@ -7,7 +7,7 @@
 ECS ネイティブコア（`UnityKits.Movement.Core`）と既存の MonoBehaviour ファサード（`UnityKits.Movement`）の 2 層構成を提供する。
 
 - **純 ECS 利用（大量キャラクター・多形状向け）**: `com.unity.charactercontroller` 1.4.5 と Unity Physics 6.6.0 上の Burst 並列ジョブで、カプセル・球・箱の 3 形状を同一パイプラインで処理する。`MotorColliderCache` によるフライウェイト共有 Blob と軽量群衆 Archetype（`MotorEntityFactory.CreateCrowdCharacter`）により、1,000〜10,000 体規模でも GC 0 bytes/step で動作する。
-- **MonoBehaviour 互換ファサード（`CharacterMotor`）**: 公開 API 16 型と任意アダプタ（R3 / Input / NavMesh / VContainer / Debug）をそのまま維持しつつ、裏側の物理クエリは `UnityKits.Movement.PhysXBridge`（`PhysXWorldMirror`）経由で Unity Physics `CollisionWorld` を使用する。
+- **MonoBehaviour ファサード（`CharacterMotor`）**: 公開 API 16 型と任意アダプタ（R3 / Input / NavMesh / VContainer / Debug）を提供しつつ、PhysX 依存を持たず `World.DefaultGameObjectInjectionWorld` の Unity Physics `CollisionWorld` へ直接クエリを行う。キャラクター自身の物理存在（Presence）も DOTS Entity として管理する。
 
 ## 入れ方
 
@@ -21,9 +21,8 @@ UPM で導入する。
 
 ### アセンブリ構成
 
-- `UnityKits.Movement.Core` — ECS ネイティブコア（`MotorInput`, `MotorGameplayState`, `MotorShapeMeta`, `MotorColliderCache`, `MotorSettingsBlob`, `UnityKitsCharacterProcessor`, `MovementSystemGroup`, `MotorEntityFactory`, `MotorAuthoring`）。`autoReferenced: false`
-- `UnityKits.Movement.PhysXBridge` — 既存 PhysX ステージを Unity Physics ワールドへ自動ミラーリングする移行支援アダプタ（`PhysXWorldMirror`）。`autoReferenced: false`
-- `UnityKits.Movement` — `CharacterMotor` 互換ファサードを提供するランタイムアセンブリ（`autoReferenced: false`、公開 16 型）。名前空間は `UnityKits.Movement`
+- `UnityKits.Movement.Core` — ECS ネイティブコア（`MotorInput`, `MotorGameplayState`, `MotorShapeMeta`, `MotorColliderCache`, `MotorSettingsBlob`, `SlopeLimitOverrideData`, `MovementGameObjectRef`, `UnityKitsCharacterProcessor`, `MovementSystemGroup`, `MotorEntityFactory`, `MotorAuthoring`）。`autoReferenced: false`
+- `UnityKits.Movement` — `CharacterMotor` ファサードを提供するランタイムアセンブリ（`autoReferenced: false`、公開 16 型）。Unity Physics `CollisionWorld` へ直接クエリし、PhysX に依存しない。名前空間は `UnityKits.Movement`
 - `UnityKits.Movement.R3` — `com.cysharp.r3` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.R3`
 - `UnityKits.Movement.Input` — `com.unity.inputsystem` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.Input`
 - `UnityKits.Movement.NavMesh` — `com.unity.modules.ai` 有効時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.NavMesh`
@@ -49,11 +48,13 @@ var npc = MotorEntityFactory.CreateCrowdCharacter(entityManager, new float3(2f, 
 entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
 ```
 
-### 既存 PhysX ステージからの段階移行
+### シーン構成（Unity Physics 前提）
 
-1. `manifest.json` に `com.unity.entities` / `com.unity.physics` / `com.unity.charactercontroller` を導入する。
-2. 既存 PhysX シーンへ `PhysXWorldMirror` を 1 つ配置する（`CharacterMotor` のコードは無改修のまま動作する）。
-3. ステージを Unity Physics Authoring / SubScene へ移行できたシーンから `PhysXWorldMirror` を外し、大量 NPC は `MotorEntityFactory` による純 ECS スポーンへ移行する。
+`CharacterMotor` および `UnityKits.Movement.Core` はすべて DOTS の Unity Physics（`PhysicsWorldSingleton.CollisionWorld`）へ直接クエリする。PhysX コライダー（`BoxCollider` / `MeshCollider` / `TerrainCollider` / `Rigidbody`）は検知対象外。
+
+1. ステージの床・壁・坂道・移動床は Unity Physics の `PhysicsCollider`（SubScene ベイクまたはランタイム Entity 生成）で構成する。
+2. 移動床は `PhysicsVelocity` または `PhysicsMass` を持つ Entity の `LocalTransform` から姿勢を追従する。動的オブジェクトとの押し合いには `PhysicsMass`（`InverseMass > 0`）と `PhysicsVelocity` を持つ Entity を使用する。
+3. `SlopeLimitOverride` による坂角度上限の上書きは、Entity へ `SlopeLimitOverrideData` を付与するか、`MovementGameObjectRef`（`UnityObjectRef<GameObject>`）で対応する `GameObject` と紐付ける。`GroundInfo.GameObject` / `MotorContact.GameObject` / `IgnoreCollision(GameObject)` も `MovementGameObjectRef` 経由（または他 `CharacterMotor` の Presence Entity）で解決される。
 
 ## コア API
 
@@ -62,7 +63,7 @@ entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new floa
 ### 主な型
 
 - `CharacterMotor` — キャラクター移動の本体コンポーネント。同期プロパティ（`IsGrounded`, `WasGrounded`, `IsCrouching`, `RemainingJumps`, `Velocity`, `KinematicVelocity`, `DynamicVelocity`, `Position`, `Rotation`, `Ground`）と C# イベント（`GroundedChanged`, `CrouchingChanged`, `RemainingJumpsChanged`, `Landed`, `ContactChanged`）、ロガー注入口 `Construct(ILogger<CharacterMotor>)` を公開する
-- `MotorSettings` — 体格・重力・坂制限・質量・衝突レイヤー・描画補間（`Interpolation`）と、入れ子設定 `LocomotionSettings`、`JumpSettings`、`CrouchSettings`、`GroundingSettings`、`StepSettings`、`PlatformSettings` を保持するシリアライズ設定クラス。全プロパティでクランプ検証を行う
+- `MotorSettings` — 体格・重力・坂制限・質量・衝突レイヤーと、入れ子設定 `LocomotionSettings`、`JumpSettings`、`CrouchSettings`、`GroundingSettings`、`StepSettings`、`PlatformSettings` を保持するシリアライズ設定クラス。全プロパティでクランプ検証を行う
 - `MovementAbility` — ダッシュや水泳などのゲーム固有の速度オーバーライドを担う抽象基底。`VelocityPriority` で優先度を宣言し、`ComputeVelocity` で速度を返す
 - `AbilityContext` — アビリティの各フックへ渡される読み取り専用ステップ文脈（`Velocity`, `KinematicVelocity`, `DynamicVelocity` を含む）
 - `GroundInfo` — 接地判定の結果を保持する値型。接触対象は `GameObject` として公開する
@@ -156,7 +157,8 @@ Unity 6000.3 以降の UI Toolkit（`CreateInspectorGUI` / `CreatePropertyGUI`�
 - 崖端では `Settings.Grounding.SnapDistance`・`MaxDownwardSlopeChangeDegrees`・`CancelGroundingWhenMovingOffLedge`・`PerchOffset` で吸着と離地を制御し、`UseFlatBaseForGroundCheck = true` で平底相当の接地判定をオプトインできる
 - 速度は `KinematicVelocity`（入力・アビリティ）と `DynamicVelocity`（重力・ジャンプ・外力・床離脱勢い）へ分離され、接地時の下向き張り付き速度は混入しない
 - 移動床は床ローカル空間のアンカー点差分で追従し、`Settings.Platform` の `FollowMovement` / `FollowRotation` / `InheritVelocityOnLeave` で個別に制御できる
-- `Teleport` および `SetPosition` を消費した物理ステップは `Rigidbody.position` / `rotation` の即時設定経路のみを使い、`MovePosition` / `MoveRotation` を発行しない。これにより経路近傍の動的剛体への不要な運動量付与と `Interpolation` 有効時の 1 フレーム残像を防止する
+- `Teleport` および `SetPosition` を消費した物理ステップは `Transform` と DOTS Presence Entity の `LocalTransform` / `LocalToWorld` を即時更新し、経路近傍の動的ボディへ不要な運動量を与えない
+- 動的 DOTS ボディから押された際は `AfterPhysicsSystemGroup` 上の `ICollisionEventsJob` により 2 体衝突相当の速度伝達を行い、めり込みや意図しない離地を防ぐ
 - 定常の `FixedUpdate` ではヒープアロケーションを行わない（1 ステップあたり確保量 < 1 byte、実測 0 bytes）
 
 ## 0.6.0 から 0.7.0 への移行ノート
