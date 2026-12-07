@@ -155,7 +155,9 @@ namespace UnityKits.Debug.Tests
             var registry = new DebugControlRegistry();
 
             Assert.Throws<ArgumentNullException>(() => registry.Invoke(null!));
-            Assert.Throws<ArgumentNullException>(() => registry.SetValue(null!, JsonSerializer.SerializeToElement(true)));
+            Assert.Throws<ArgumentNullException>(() =>
+                registry.SetValue(null!, JsonSerializer.SerializeToElement(true))
+            );
         }
 
         [Test]
@@ -163,7 +165,9 @@ namespace UnityKits.Debug.Tests
         {
             var value = 5.0;
             var registry = new DebugControlRegistry();
-            using var sliderReg = registry.Register(new DebugSlider("volume", 0, 10, () => value, v => value = v, step: 0.5, label: "Volume"));
+            using var sliderReg = registry.Register(
+                new DebugSlider("volume", 0, 10, () => value, v => value = v, step: 0.5, label: "Volume")
+            );
             using var buttonReg = registry.Register(new DebugButton("attack", () => { }, label: "Attack"));
 
             var snapshots = registry.CaptureSnapshots();

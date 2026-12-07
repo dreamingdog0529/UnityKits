@@ -1,6 +1,6 @@
 {
   "name": "com.dreamingdog0529.debug",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "displayName": "UnityKits Debug",
   "description": "デバッグ情報の登録と取得を担うパッケージ",
   "unity": "6000.6",

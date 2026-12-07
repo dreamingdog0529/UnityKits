@@ -16,9 +16,33 @@ namespace UnityKits.Debug
             Controls = controls ?? throw new ArgumentNullException(nameof(controls));
         }
 
+        public event Action<DebugSnapshot>? SnapshotCaptured;
+
+        public event Action<DebugControlExecution>? ControlExecuted
+        {
+            add => Controls.ControlExecuted += value;
+            remove => Controls.ControlExecuted -= value;
+        }
+
+        public event Action? Changed
+        {
+            add
+            {
+                Sections.Changed += value;
+                Controls.Changed += value;
+            }
+            remove
+            {
+                Sections.Changed -= value;
+                Controls.Changed -= value;
+            }
+        }
+
         public DebugSectionRegistry Sections { get; }
 
         public DebugControlRegistry Controls { get; }
+
+        public DebugRegistrationBuilder Scope() => new(this);
 
         public IDisposable RegisterSection(IDebugSection section) => Sections.Register(section);
 
@@ -39,10 +63,39 @@ namespace UnityKits.Debug
             if (controls is null)
                 throw new ArgumentNullException(nameof(controls));
 
+            return RegisterMany(new[] { section }, controls);
+        }
+
+        public DebugSnapshot CaptureSnapshot()
+        {
+            var snapshot = DebugSnapshot.Capture(Sections.Sections, Controls);
+            SnapshotCaptured?.Invoke(snapshot);
+            return snapshot;
+        }
+
+        public string CaptureJson(bool indented = false) => CaptureSnapshot().ToJson(indented);
+
+        public DebugSectionSnapshot? CaptureSection(string name) => Sections.CaptureSection(name);
+
+        public DebugControlResult Invoke(string id) => Controls.Invoke(id);
+
+        public DebugControlResult SetValue(string id, JsonElement value) => Controls.SetValue(id, value);
+
+        public DebugControlResult SetValue<T>(string id, T value) => Controls.SetValue(id, value);
+
+        internal IDisposable RegisterMany(IEnumerable<IDebugSection> sections, IEnumerable<DebugControl> controls)
+        {
             var registrations = new List<IDisposable>();
             try
             {
-                registrations.Add(Sections.Register(section));
+                foreach (var section in sections)
+                {
+                    if (section is null)
+                        throw new ArgumentException("Sections must not contain null.", nameof(sections));
+
+                    registrations.Add(Sections.Register(section));
+                }
+
                 foreach (var control in controls)
                 {
                     if (control is null)
@@ -59,14 +112,6 @@ namespace UnityKits.Debug
                 throw;
             }
         }
-
-        public DebugSnapshot CaptureSnapshot() => DebugSnapshot.Capture(Sections.Sections, Controls);
-
-        public DebugSectionSnapshot? CaptureSection(string name) => Sections.CaptureSection(name);
-
-        public DebugControlResult Invoke(string id) => Controls.Invoke(id);
-
-        public DebugControlResult SetValue(string id, JsonElement value) => Controls.SetValue(id, value);
 
         private static void DisposeReverse(List<IDisposable> registrations)
         {

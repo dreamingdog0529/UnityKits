@@ -36,7 +36,12 @@ namespace UnityKits.Debug.Http.Tests
             var scale = 1.0;
             var invokedCount = 0;
 
-            using var reg = hub.Register(new DelegateSection("time", () => JsonSerializer.SerializeToElement(new { paused, scale })), new DebugButton("time.step", () => invokedCount++), new DebugToggle("time.paused", () => paused, v => paused = v), new DebugSlider("time.scale", 0, 4, () => scale, v => scale = v, step: 0.5));
+            using var reg = hub.Register(
+                new DelegateSection("time", () => JsonSerializer.SerializeToElement(new { paused, scale })),
+                new DebugButton("time.step", () => invokedCount++),
+                new DebugToggle("time.paused", () => paused, v => paused = v),
+                new DebugSlider("time.scale", 0, 4, () => scale, v => scale = v, step: 0.5)
+            );
 
             using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
             using var client = new HttpClient { BaseAddress = server.BaseUri };
@@ -66,11 +71,17 @@ namespace UnityKits.Debug.Http.Tests
             Assert.That(invokedCount, Is.EqualTo(1));
 
             // Set value (slider + toggle)
-            var setScaleResp = await client.PostAsync("/controls/time.scale/value", new StringContent("{\"value\":2.5}", Encoding.UTF8, "application/json"));
+            var setScaleResp = await client.PostAsync(
+                "/controls/time.scale/value",
+                new StringContent("{\"value\":2.5}", Encoding.UTF8, "application/json")
+            );
             Assert.That(setScaleResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(scale, Is.EqualTo(2.5));
 
-            var setPausedResp = await client.PostAsync("/controls/time.paused/value", new StringContent("{\"value\":true}", Encoding.UTF8, "application/json"));
+            var setPausedResp = await client.PostAsync(
+                "/controls/time.paused/value",
+                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
+            );
             Assert.That(setPausedResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(paused, Is.True);
 
@@ -84,14 +95,20 @@ namespace UnityKits.Debug.Http.Tests
             }
 
             // Invalid value -> 400
-            var invalidResp = await client.PostAsync("/controls/time.scale/value", new StringContent("{\"value\":999}", Encoding.UTF8, "application/json"));
+            var invalidResp = await client.PostAsync(
+                "/controls/time.scale/value",
+                new StringContent("{\"value\":999}", Encoding.UTF8, "application/json")
+            );
             Assert.That(invalidResp.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
 
             // Not found -> 404
             var missingSectionResp = await client.GetAsync("/sections/does-not-exist");
             Assert.That(missingSectionResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
 
-            var missingControlResp = await client.PostAsync("/controls/missing/invoke", new StringContent(string.Empty));
+            var missingControlResp = await client.PostAsync(
+                "/controls/missing/invoke",
+                new StringContent(string.Empty)
+            );
             Assert.That(missingControlResp.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
         }
 
@@ -130,7 +147,10 @@ namespace UnityKits.Debug.Http.Tests
         public async Task BearerToken_RejectsUnauthorizedAndAcceptsAuthorized()
         {
             var hub = new DebugHub();
-            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true, BearerToken = "secret-token-123" });
+            using var server = DebugHttpServer.Start(
+                hub,
+                new DebugHttpOptions { AutoDispatch = true, BearerToken = "secret-token-123" }
+            );
             using var client = new HttpClient { BaseAddress = server.BaseUri };
 
             var noAuth = await client.GetAsync("/health");
@@ -143,6 +163,32 @@ namespace UnityKits.Debug.Http.Tests
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "secret-token-123");
             var okAuth = await client.GetAsync("/health");
             Assert.That(okAuth.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
+        public async Task FluentStart_AndDisposeAsync_ServesRequestsAndStopsCleanly()
+        {
+            var hub = new DebugHub();
+            using var reg = hub.Scope().AddSection("status", () => new { ready = true }).Build();
+
+            await using var server = DebugHttpServer.Start(hub, options =>
+                options
+                    .WithHost(DebugHttpOptions.DefaultHost)
+                    .WithPort(0)
+                    .WithAutoDispatch()
+                    .WithMaxRequestBodyBytes(32 * 1024)
+                    .WithRequestTimeout(TimeSpan.FromSeconds(5))
+            );
+
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+            var response = await client.GetAsync("/sections/status");
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+
+            var body = await response.Content.ReadAsStringAsync();
+            Assert.That(body, Does.Contain("\"ready\":true"));
+
+            await server.StopAsync();
+            Assert.That(server.IsRunning, Is.False);
         }
     }
 }

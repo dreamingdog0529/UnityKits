@@ -7,7 +7,17 @@ namespace UnityKits.Debug
 {
     public sealed class DebugControlSnapshot
     {
-        public DebugControlSnapshot(string id, string label, DebugControlKind kind, bool isInteractable, bool canInvoke, bool canSetValue, JsonElement? value = null, DebugRange? range = null, IReadOnlyList<string>? options = null)
+        public DebugControlSnapshot(
+            string id,
+            string label,
+            DebugControlKind kind,
+            bool isInteractable,
+            bool canInvoke,
+            bool canSetValue,
+            JsonElement? value = null,
+            DebugRange? range = null,
+            IReadOnlyList<string>? options = null
+        )
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Text.Encodings.Web;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
@@ -35,12 +36,29 @@ namespace UnityKits.Debug
             return new DebugSectionSnapshot(name, normalized, null, null);
         }
 
-        internal static DebugSectionSnapshot Failure(string name, Exception exception) => new(name, null, exception.Message, exception);
+        internal static DebugSectionSnapshot Failure(string name, Exception exception) =>
+            new(name, null, exception.Message, exception);
     }
 
     public sealed class DebugSnapshot
     {
-        private DebugSnapshot(IReadOnlyList<DebugSectionSnapshot> sections, IReadOnlyList<DebugControlSnapshot> controls)
+        private static readonly JsonSerializerOptions _compactJsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = false,
+        };
+
+        private static readonly JsonSerializerOptions _indentedJsonOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = true,
+            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+        };
+
+        private DebugSnapshot(
+            IReadOnlyList<DebugSectionSnapshot> sections,
+            IReadOnlyList<DebugControlSnapshot> controls
+        )
         {
             Sections = sections;
             Controls = controls;
@@ -59,6 +77,9 @@ namespace UnityKits.Debug
             var capturedControls = controls is null ? Array.Empty<DebugControlSnapshot>() : controls.CaptureSnapshots();
             return new DebugSnapshot(capturedSections, capturedControls);
         }
+
+        public string ToJson(bool indented = false) =>
+            JsonSerializer.Serialize(this, indented ? _indentedJsonOptions : _compactJsonOptions);
 
         private static IReadOnlyList<DebugSectionSnapshot> CaptureSections(IEnumerable<IDebugSection> sections)
         {

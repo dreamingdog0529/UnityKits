@@ -35,7 +35,8 @@ namespace UnityKits.Debug
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? Step { get; }
 
-        public bool Equals(DebugRange other) => Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
+        public bool Equals(DebugRange other) =>
+            Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
 
         public override bool Equals(object? obj) => obj is DebugRange other && Equals(other);
 

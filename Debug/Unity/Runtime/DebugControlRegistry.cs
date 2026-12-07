@@ -11,6 +11,33 @@ namespace UnityKits.Debug
         private readonly Dictionary<string, DebugControl> _controlsById = new(StringComparer.Ordinal);
         private IReadOnlyList<DebugControl>? _sortedCache;
 
+        public event Action<DebugControl>? ControlRegistered;
+
+        public event Action<DebugControl>? ControlUnregistered;
+
+        public event Action<DebugControlExecution>? ControlExecuted;
+
+        public event Action? Changed;
+
+        public int Count => _controlsById.Count;
+
+        public IReadOnlyList<DebugControl> Controls
+        {
+            get
+            {
+                _sortedCache ??= BuildSortedCache();
+                return _sortedCache;
+            }
+        }
+
+        public bool Contains(string id)
+        {
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+
+            return _controlsById.ContainsKey(id);
+        }
+
         public IDisposable Register(DebugControl control)
         {
             if (control is null)
@@ -18,11 +45,16 @@ namespace UnityKits.Debug
 
             if (_controlsById.ContainsKey(control.Id))
             {
-                throw new ArgumentException($"A debug control with id '{control.Id}' is already registered.", nameof(control));
+                throw new ArgumentException(
+                    $"A debug control with id '{control.Id}' is already registered.",
+                    nameof(control)
+                );
             }
 
             _controlsById.Add(control.Id, control);
             _sortedCache = null;
+            ControlRegistered?.Invoke(control);
+            Changed?.Invoke();
             return new Registration(this, control);
         }
 
@@ -32,15 +64,6 @@ namespace UnityKits.Debug
                 throw new ArgumentNullException(nameof(id));
 
             return _controlsById.TryGetValue(id, out control);
-        }
-
-        public IReadOnlyList<DebugControl> Controls
-        {
-            get
-            {
-                _sortedCache ??= BuildSortedCache();
-                return _sortedCache;
-            }
         }
 
         public IReadOnlyList<DebugControlSnapshot> CaptureSnapshots()
@@ -63,17 +86,25 @@ namespace UnityKits.Debug
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
 
+            DebugControlKind? kind = null;
+            DebugControlResult result;
             if (!_controlsById.TryGetValue(id, out var control))
             {
-                return DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
+                result = DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
             }
-
-            if (control is not IDebugInvokable invokable)
+            else
             {
-                return DebugControlResult.Fail(DebugControlError.OperationNotSupported, $"Control '{id}' does not support invoke.");
+                kind = control.Kind;
+                result = control is IDebugInvokable invokable
+                    ? invokable.Invoke()
+                    : DebugControlResult.Fail(
+                        DebugControlError.OperationNotSupported,
+                        $"Control '{id}' does not support invoke."
+                    );
             }
 
-            return invokable.Invoke();
+            ControlExecuted?.Invoke(new DebugControlExecution(id, kind, DebugControlOperation.Invoke, result));
+            return result;
         }
 
         public DebugControlResult SetValue(string id, JsonElement value)
@@ -81,18 +112,29 @@ namespace UnityKits.Debug
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
 
+            DebugControlKind? kind = null;
+            DebugControlResult result;
             if (!_controlsById.TryGetValue(id, out var control))
             {
-                return DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
+                result = DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
             }
-
-            if (control is not IDebugValueControl valueControl)
+            else
             {
-                return DebugControlResult.Fail(DebugControlError.OperationNotSupported, $"Control '{id}' does not support setValue.");
+                kind = control.Kind;
+                result = control is IDebugValueControl valueControl
+                    ? valueControl.SetValue(value)
+                    : DebugControlResult.Fail(
+                        DebugControlError.OperationNotSupported,
+                        $"Control '{id}' does not support setValue."
+                    );
             }
 
-            return valueControl.SetValue(value);
+            ControlExecuted?.Invoke(new DebugControlExecution(id, kind, DebugControlOperation.SetValue, result, value));
+            return result;
         }
+
+        public DebugControlResult SetValue<T>(string id, T value) =>
+            SetValue(id, JsonSerializer.SerializeToElement(value));
 
         private IReadOnlyList<DebugControl> BuildSortedCache()
         {
@@ -112,6 +154,8 @@ namespace UnityKits.Debug
             {
                 _controlsById.Remove(control.Id);
                 _sortedCache = null;
+                ControlUnregistered?.Invoke(control);
+                Changed?.Invoke();
             }
         }
 
