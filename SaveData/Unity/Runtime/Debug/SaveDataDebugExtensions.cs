@@ -1,0 +1,115 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using System.Threading;
+using UnityKits.Debug;
+using UnityKits.SaveData.Sessions;
+
+namespace UnityKits.SaveData.Debug;
+
+public static class SaveDataDebugExtensions
+{
+    public static IDisposable BindDebug(
+        this ISaveSession session,
+        DebugHub hub,
+        string sectionName = "savedata",
+        string controlPrefix = "savedata"
+    )
+    {
+        if (session is null)
+            throw new ArgumentNullException(nameof(session));
+        if (hub is null)
+            throw new ArgumentNullException(nameof(hub));
+        if (string.IsNullOrWhiteSpace(sectionName))
+            throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+        if (string.IsNullOrWhiteSpace(controlPrefix))
+            throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+
+        var section = new SaveDataDebugSection(session, sectionName);
+        var controls = new List<DebugControl>
+        {
+            new DebugButton(
+                $"{controlPrefix}.commit",
+                () => _ = session.CommitAsync(),
+                label: "Commit",
+                isInteractable: () => session.IsDirty
+            ),
+            new DebugButton($"{controlPrefix}.reload", () => _ = session.LoadAsync(), label: "Reload"),
+            new DebugButton(
+                $"{controlPrefix}.resetToDefaults",
+                () => session.ResetToDefaults(),
+                label: "Reset To Defaults"
+            ),
+        };
+
+        var registration = hub.Register(section, controls);
+        return new CompositeSubscription(section, registration);
+    }
+
+    private sealed class SaveDataDebugSection : IDebugSection, IDisposable
+    {
+        private readonly ISaveSession _session;
+        private int _loadCount;
+        private int _commitCount;
+        private int _disposed;
+
+        public SaveDataDebugSection(ISaveSession session, string name)
+        {
+            _session = session;
+            Name = name;
+            _session.Loaded += OnLoaded;
+            _session.Committed += OnCommitted;
+        }
+
+        public string Name { get; }
+
+        public JsonElement CaptureSnapshot()
+        {
+            return JsonSerializer.SerializeToElement(
+                new
+                {
+                    isLoaded = _session.IsLoaded,
+                    isDirty = _session.IsDirty,
+                    lastLoadedFormatVersion = _session.LastLoadedFormatVersion,
+                    loadCount = Volatile.Read(ref _loadCount),
+                    commitCount = Volatile.Read(ref _commitCount),
+                    documentKeys = _session.DocumentKeys,
+                    dirtyDocumentKeys = _session.GetDirtyDocumentKeys(),
+                }
+            );
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+            _session.Loaded -= OnLoaded;
+            _session.Committed -= OnCommitted;
+        }
+
+        private void OnLoaded() => Interlocked.Increment(ref _loadCount);
+
+        private void OnCommitted() => Interlocked.Increment(ref _commitCount);
+    }
+
+    private sealed class CompositeSubscription : IDisposable
+    {
+        private readonly IDisposable _first;
+        private readonly IDisposable _second;
+        private int _disposed;
+
+        public CompositeSubscription(IDisposable first, IDisposable second)
+        {
+            _first = first;
+            _second = second;
+        }
+
+        public void Dispose()
+        {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+            _second.Dispose();
+            _first.Dispose();
+        }
+    }
+}

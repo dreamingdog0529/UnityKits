@@ -1,23 +1,24 @@
 {
-    "name": "UnityKits.SaveData.Editor",
-    "rootNamespace": "UnityKits.SaveData.Editor",
-    "references": [
-        "UnityKits.SaveData.Unity"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "UnityKits.SaveData.dll",
-        "MemoryPack.Core.dll",
-        "System.Collections.Immutable.dll",
-        "Newtonsoft.Json.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.SaveData.Editor",
+  "rootNamespace": "UnityKits.SaveData.Editor",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.SaveData.Unity"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "MemoryPack.Core.dll",
+    "System.Collections.Immutable.dll",
+    "Newtonsoft.Json.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

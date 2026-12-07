@@ -19,11 +19,35 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
     private const string KeyAttributeMetadataName = "UnityKits.SaveData.Schema.PlayerDataKeyAttribute";
     private const string MemoryPackableAttributeMetadataName = "MemoryPack.MemoryPackableAttribute";
 
-    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync", "AddDocument", "AddCollection", "CurrentFormatVersion" };
+    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal)
+    {
+        "IsDirty",
+        "IsLoaded",
+        "LastLoadedFormatVersion",
+        "DocumentKeys",
+        "GetDirtyDocumentKeys",
+        "ResetToDefaults",
+        "Loaded",
+        "Committed",
+        "DirtyChanged",
+        "LoadAsync",
+        "CommitAsync",
+        "SuppressNotifications",
+        "AddValidator",
+        "DisposeAsync",
+        "OpenAsync",
+        "AddDocument",
+        "AddCollection",
+        "CurrentFormatVersion",
+    };
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var sessionTargets = context.SyntaxProvider.ForAttributeWithMetadataName(SessionAttributeMetadataName, predicate: static (node, _) => node is ClassDeclarationSyntax, transform: static (ctx, _) => ctx);
+        var sessionTargets = context.SyntaxProvider.ForAttributeWithMetadataName(
+            SessionAttributeMetadataName,
+            predicate: static (node, _) => node is ClassDeclarationSyntax,
+            transform: static (ctx, _) => ctx
+        );
 
         context.RegisterSourceOutput(sessionTargets.Collect(), static (spc, sessions) => Emit(spc, sessions));
     }
@@ -34,15 +58,30 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         {
             var sessionType = (INamedTypeSymbol)sessionCtx.TargetSymbol;
 
-            if (sessionCtx.TargetNode is not ClassDeclarationSyntax classSyntax || !classSyntax.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
+            if (
+                sessionCtx.TargetNode is not ClassDeclarationSyntax classSyntax
+                || !classSyntax.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
+            )
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.SessionClassNotPartial, sessionType.Locations.FirstOrDefault(), sessionType.Name));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.SessionClassNotPartial,
+                        sessionType.Locations.FirstOrDefault(),
+                        sessionType.Name
+                    )
+                );
                 continue;
             }
 
             if (sessionType.ContainingType is not null || sessionType.TypeParameters.Length > 0)
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.SessionClassNestedOrGeneric, sessionType.Locations.FirstOrDefault(), sessionType.Name));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.SessionClassNestedOrGeneric,
+                        sessionType.Locations.FirstOrDefault(),
+                        sessionType.Name
+                    )
+                );
                 continue;
             }
 
@@ -61,38 +100,70 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
                 var location = GetAttributeLocation(attribute) ?? sessionType.Locations.FirstOrDefault();
 
-                if (attribute.ConstructorArguments.Length < 1 || attribute.ConstructorArguments[0].Value is not ITypeSymbol entityTypeRaw || !IsValidEntityType(entityTypeRaw))
+                if (
+                    attribute.ConstructorArguments.Length < 1
+                    || attribute.ConstructorArguments[0].Value is not ITypeSymbol entityTypeRaw
+                    || !IsValidEntityType(entityTypeRaw)
+                )
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidEntityType, location, attribute.ConstructorArguments.Length > 0 ? attribute.ConstructorArguments[0].Value?.ToString() ?? "?" : "?"));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.InvalidEntityType,
+                            location,
+                            attribute.ConstructorArguments.Length > 0
+                                ? attribute.ConstructorArguments[0].Value?.ToString() ?? "?"
+                                : "?"
+                        )
+                    );
                     continue;
                 }
 
                 var entityType = (INamedTypeSymbol)entityTypeRaw;
 
-                var rawPropertyName = attribute.ConstructorArguments.Length > 1 ? attribute.ConstructorArguments[1].Value as string : null;
+                var rawPropertyName =
+                    attribute.ConstructorArguments.Length > 1
+                        ? attribute.ConstructorArguments[1].Value as string
+                        : null;
                 var propertyName = string.IsNullOrEmpty(rawPropertyName) ? entityType.Name : rawPropertyName!;
 
                 if (!SyntaxFacts.IsValidIdentifier(propertyName))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPropertyNameIdentifier, location, sessionType.Name, propertyName));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.InvalidPropertyNameIdentifier,
+                            location,
+                            sessionType.Name,
+                            propertyName
+                        )
+                    );
                     continue;
                 }
 
                 if (!seenPropertyNames.Add(propertyName))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicatePropertyName, location, sessionType.Name, propertyName));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(Diagnostics.DuplicatePropertyName, location, sessionType.Name, propertyName)
+                    );
                     continue;
                 }
 
                 if (_reservedPropertyNames.Contains(propertyName) || !seenFieldNames.Add(ToFieldName(propertyName)))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.ReservedPropertyName, location, sessionType.Name, propertyName));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(Diagnostics.ReservedPropertyName, location, sessionType.Name, propertyName)
+                    );
                     continue;
                 }
 
                 if (!HasVersionTolerantMemoryPackable(entityType))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.MissingVersionTolerantMemoryPackable, entityType.Locations.FirstOrDefault() ?? location, entityType.Name));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.MissingVersionTolerantMemoryPackable,
+                            entityType.Locations.FirstOrDefault() ?? location,
+                            entityType.Name
+                        )
+                    );
                     continue;
                 }
 
@@ -103,13 +174,22 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                     if (!TryGetKeyMember(entityType, out var keyMember, out var keyType))
                     {
                         var count = CountKeyMembers(entityType);
-                        context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPlayerDataKeyCount, entityType.Locations.FirstOrDefault() ?? location, entityType.Name, count));
+                        context.ReportDiagnostic(
+                            Diagnostic.Create(
+                                Diagnostics.InvalidPlayerDataKeyCount,
+                                entityType.Locations.FirstOrDefault() ?? location,
+                                entityType.Name,
+                                count
+                            )
+                        );
                         continue;
                     }
 
                     if (!seenStorageKeys.Add(storageKey))
                     {
-                        context.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey));
+                        context.ReportDiagnostic(
+                            Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey)
+                        );
                         continue;
                     }
 
@@ -119,13 +199,22 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 {
                     if (!TryResolveDefaultFactory(entityType, attribute, out var defaultExpr))
                     {
-                        context.ReportDiagnostic(Diagnostic.Create(Diagnostics.MissingDefaultFactory, location, propertyName, entityType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                        context.ReportDiagnostic(
+                            Diagnostic.Create(
+                                Diagnostics.MissingDefaultFactory,
+                                location,
+                                propertyName,
+                                entityType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
+                            )
+                        );
                         continue;
                     }
 
                     if (!seenStorageKeys.Add(storageKey))
                     {
-                        context.ReportDiagnostic(Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey));
+                        context.ReportDiagnostic(
+                            Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey)
+                        );
                         continue;
                     }
 
@@ -140,11 +229,25 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
     private static string GenerateSession(INamedTypeSymbol session, List<DocumentInfo> documents, bool autoCommit)
     {
-        var sessionNs = session.ContainingNamespace.IsGlobalNamespace ? null : session.ContainingNamespace.ToDisplayString();
+        var sessionNs = session.ContainingNamespace.IsGlobalNamespace
+            ? null
+            : session.ContainingNamespace.ToDisplayString();
         var indent = sessionNs is null ? "" : "    ";
 
-        var shortNames = new HashSet<string>(StringComparer.Ordinal) { "IDoc", "IBag", "ISaveBackend", "ISaveMigration", "IEnumerable", "ValueTask", "CancellationToken", "SaveSession" };
-        var useShortNames = documents.All(d => !shortNames.Contains(d.EntityType.Name) && (d.KeyType is null || !shortNames.Contains(d.KeyType.Name)));
+        var shortNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "IDoc",
+            "IBag",
+            "ISaveBackend",
+            "ISaveMigration",
+            "IEnumerable",
+            "ValueTask",
+            "CancellationToken",
+            "SaveSession",
+        };
+        var useShortNames = documents.All(d =>
+            !shortNames.Contains(d.EntityType.Name) && (d.KeyType is null || !shortNames.Contains(d.KeyType.Name))
+        );
         var docName = useShortNames ? "IDoc" : "global::UnityKits.SaveData.Documents.IDoc";
         var bagName = useShortNames ? "IBag" : "global::UnityKits.SaveData.Documents.IBag";
         var backendName = useShortNames ? "ISaveBackend" : "global::UnityKits.SaveData.Persistence.ISaveBackend";
@@ -171,7 +274,9 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 var keyAccess = FormatKeyAccess(doc.KeyMember!);
                 fields.Add($"private readonly {bagName}<{keyRef}, {typeRef}> {fieldName};");
                 props.Add($"public {bagName}<{keyRef}, {typeRef}> {propName} => {fieldName};");
-                ctorBody.Add($"{fieldName} = AddCollection<{keyRef}, {typeRef}>({keyLiteral}, static e => e{keyAccess});");
+                ctorBody.Add(
+                    $"{fieldName} = AddCollection<{keyRef}, {typeRef}>({keyLiteral}, static e => e{keyAccess});"
+                );
             }
             else
             {
@@ -223,13 +328,17 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine($"{indent}    {p2}");
         if (props.Count > 0)
             sb.AppendLine();
-        sb.AppendLine($"{indent}    public {session.Name}({backendName} backend, {enumerableName}<{migrationName}>? migrations = null) : base(backend, migrations)");
+        sb.AppendLine(
+            $"{indent}    public {session.Name}({backendName} backend, {enumerableName}<{migrationName}>? migrations = null) : base(backend, migrations)"
+        );
         sb.AppendLine($"{indent}    {{");
         foreach (var line in ctorBody)
             sb.AppendLine($"{indent}        {line}");
         sb.AppendLine($"{indent}    }}");
         sb.AppendLine();
-        sb.AppendLine($"{indent}    public static async {valueTaskName}<{session.Name}> OpenAsync({backendName} backend, {cancellationName} cancellationToken = default, {enumerableName}<{migrationName}>? migrations = null)");
+        sb.AppendLine(
+            $"{indent}    public static async {valueTaskName}<{session.Name}> OpenAsync({backendName} backend, {cancellationName} cancellationToken = default, {enumerableName}<{migrationName}>? migrations = null)"
+        );
         sb.AppendLine($"{indent}    {{");
         sb.AppendLine($"{indent}        var session = new {session.Name}(backend, migrations);");
         sb.AppendLine($"{indent}        await session.LoadAsync(cancellationToken).ConfigureAwait(false);");
@@ -239,7 +348,9 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         {
             sb.AppendLine();
             sb.AppendLine($"{indent}    /// <summary>");
-            sb.AppendLine($"{indent}    /// 破棄時に未保存の変更があればコミットする。PlayerDataSession 属性の AutoCommitOnDispose で宣言された動作");
+            sb.AppendLine(
+                $"{indent}    /// 破棄時に未保存の変更があればコミットする。PlayerDataSession 属性の AutoCommitOnDispose で宣言された動作"
+            );
             sb.AppendLine($"{indent}    /// </summary>");
             sb.AppendLine($"{indent}    public override async {valueTaskName} DisposeAsync()");
             sb.AppendLine($"{indent}    {{");
@@ -256,13 +367,20 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
-    private static bool IsValidEntityType(ITypeSymbol type) => type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsUnboundGenericType: false };
+    private static bool IsValidEntityType(ITypeSymbol type) =>
+        type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsUnboundGenericType: false };
 
-    private static string ToFieldName(string propertyName) => "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+    private static string ToFieldName(string propertyName) =>
+        "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
 
-    private static Location? GetAttributeLocation(AttributeData attribute) => attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation();
+    private static Location? GetAttributeLocation(AttributeData attribute) =>
+        attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation();
 
-    private static bool TryResolveDefaultFactory(INamedTypeSymbol docType, AttributeData attribute, out string expression)
+    private static bool TryResolveDefaultFactory(
+        INamedTypeSymbol docType,
+        AttributeData attribute,
+        out string expression
+    )
     {
         expression = null!;
         var defaultName = GetNamedArgument(attribute, "Default");
@@ -270,14 +388,23 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
         if (!string.IsNullOrEmpty(defaultName))
         {
-            var method = docType.GetMembers(defaultName!).OfType<IMethodSymbol>().FirstOrDefault(m => m.IsStatic && m.Parameters.Length == 0 && SymbolEqualityComparer.Default.Equals(m.ReturnType, docType));
+            var method = docType
+                .GetMembers(defaultName!)
+                .OfType<IMethodSymbol>()
+                .FirstOrDefault(m =>
+                    m.IsStatic
+                    && m.Parameters.Length == 0
+                    && SymbolEqualityComparer.Default.Equals(m.ReturnType, docType)
+                );
             if (method is null)
                 return false;
             expression = $"static () => {typeRef}.{method.Name}()";
             return true;
         }
 
-        var ctor = docType.InstanceConstructors.FirstOrDefault(c => c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public);
+        var ctor = docType.InstanceConstructors.FirstOrDefault(c =>
+            c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public
+        );
         if (ctor is not null)
         {
             expression = $"static () => new {typeRef}()";
@@ -291,7 +418,11 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
     {
         keyMember = null!;
         keyType = null!;
-        var keyMembers = entityType.GetMembers().Where(m => m is IPropertySymbol or IFieldSymbol).Where(m => HasAttribute(m, KeyAttributeMetadataName)).ToList();
+        var keyMembers = entityType
+            .GetMembers()
+            .Where(m => m is IPropertySymbol or IFieldSymbol)
+            .Where(m => HasAttribute(m, KeyAttributeMetadataName))
+            .ToList();
 
         if (keyMembers.Count != 1)
             return false;
@@ -305,7 +436,11 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return true;
     }
 
-    private static int CountKeyMembers(INamedTypeSymbol entityType) => entityType.GetMembers().Where(m => m is IPropertySymbol or IFieldSymbol).Count(m => HasAttribute(m, KeyAttributeMetadataName));
+    private static int CountKeyMembers(INamedTypeSymbol entityType) =>
+        entityType
+            .GetMembers()
+            .Where(m => m is IPropertySymbol or IFieldSymbol)
+            .Count(m => HasAttribute(m, KeyAttributeMetadataName));
 
     private static string FormatKeyAccess(ISymbol keyMember) =>
         keyMember switch
@@ -315,11 +450,13 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             _ => throw new InvalidOperationException("unreachable"),
         };
 
-    private static bool HasAttribute(ISymbol symbol, string metadataName) => symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == metadataName);
+    private static bool HasAttribute(ISymbol symbol, string metadataName) =>
+        symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == metadataName);
 
     private static bool HasVersionTolerantMemoryPackable(INamedTypeSymbol type)
     {
-        var attribute = type.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == MemoryPackableAttributeMetadataName);
+        var attribute = type.GetAttributes()
+            .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == MemoryPackableAttributeMetadataName);
         if (attribute is null)
             return false;
         if (attribute.ConstructorArguments.Length != 1)
@@ -329,14 +466,19 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         if (arg.Type is not { } enumType)
             return false;
 
-        var versionTolerantMember = enumType.GetMembers().OfType<IFieldSymbol>().FirstOrDefault(f => f.Name == "VersionTolerant" && f.HasConstantValue);
+        var versionTolerantMember = enumType
+            .GetMembers()
+            .OfType<IFieldSymbol>()
+            .FirstOrDefault(f => f.Name == "VersionTolerant" && f.HasConstantValue);
 
         return versionTolerantMember is not null && Equals(versionTolerantMember.ConstantValue, arg.Value);
     }
 
     private static bool GetAutoCommitOnDispose(ImmutableArray<AttributeData> attributes)
     {
-        var attribute = attributes.FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == SessionAttributeMetadataName);
+        var attribute = attributes.FirstOrDefault(a =>
+            a.AttributeClass?.ToDisplayString() == SessionAttributeMetadataName
+        );
         var arg = attribute?.NamedArguments.FirstOrDefault(kv => kv.Key == "AutoCommitOnDispose");
         return arg?.Value.Value is true;
     }
@@ -347,11 +489,20 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return arg.Value.Value as string;
     }
 
-    private static string ToLiteral(string value) => Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(value).ToString();
+    private static string ToLiteral(string value) =>
+        Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(value).ToString();
 
     private sealed class DocumentInfo
     {
-        private DocumentInfo(string propertyName, INamedTypeSymbol entityType, string storageKey, bool isCollection, ITypeSymbol? keyType, ISymbol? keyMember, string? defaultFactoryExpression)
+        private DocumentInfo(
+            string propertyName,
+            INamedTypeSymbol entityType,
+            string storageKey,
+            bool isCollection,
+            ITypeSymbol? keyType,
+            ISymbol? keyMember,
+            string? defaultFactoryExpression
+        )
         {
             PropertyName = propertyName;
             EntityType = entityType;
@@ -370,8 +521,37 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         public ISymbol? KeyMember { get; }
         public string? DefaultFactoryExpression { get; }
 
-        public static DocumentInfo Single(string propertyName, INamedTypeSymbol entityType, string storageKey, string defaultFactoryExpression) => new(propertyName, entityType, storageKey, isCollection: false, keyType: null, keyMember: null, defaultFactoryExpression);
+        public static DocumentInfo Single(
+            string propertyName,
+            INamedTypeSymbol entityType,
+            string storageKey,
+            string defaultFactoryExpression
+        ) =>
+            new(
+                propertyName,
+                entityType,
+                storageKey,
+                isCollection: false,
+                keyType: null,
+                keyMember: null,
+                defaultFactoryExpression
+            );
 
-        public static DocumentInfo Collection(string propertyName, INamedTypeSymbol entityType, ITypeSymbol keyType, ISymbol keyMember, string storageKey) => new(propertyName, entityType, storageKey, isCollection: true, keyType, keyMember, defaultFactoryExpression: null);
+        public static DocumentInfo Collection(
+            string propertyName,
+            INamedTypeSymbol entityType,
+            ITypeSymbol keyType,
+            ISymbol keyMember,
+            string storageKey
+        ) =>
+            new(
+                propertyName,
+                entityType,
+                storageKey,
+                isCollection: true,
+                keyType,
+                keyMember,
+                defaultFactoryExpression: null
+            );
     }
 }

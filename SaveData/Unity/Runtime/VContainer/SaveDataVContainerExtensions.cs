@@ -1,0 +1,219 @@
+using System;
+using System.Collections.Generic;
+using System.IO.Compression;
+using Microsoft.Extensions.Logging;
+using UnityKits.SaveData.Migrations;
+using UnityKits.SaveData.Persistence;
+using UnityKits.SaveData.Sessions;
+using UnityKits.SaveData.Unity;
+using UnityKits.SaveData.Validation;
+using VContainer;
+
+namespace UnityKits.SaveData.VContainer;
+
+public sealed class SaveDataRegistrationBuilder<TSession>
+    where TSession : class, ISaveSession
+{
+    private readonly SaveDataRegistrationConfig _config;
+
+    internal SaveDataRegistrationBuilder(SaveDataRegistrationConfig config)
+    {
+        _config = config;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithRelativeFolder(string relativeFolder)
+    {
+        if (string.IsNullOrWhiteSpace(relativeFolder))
+            throw new ArgumentException("relativeFolder must be non-empty.", nameof(relativeFolder));
+        _config.RelativeFolder = relativeFolder;
+        _config.BackendFactory = null;
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithSlot(int slot)
+    {
+        if (slot < 0)
+            throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
+        _config.Slot = slot;
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithInMemoryBackend()
+    {
+        _config.BackendFactory = static _ => SaveBackend.InMemory();
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithBackend(ISaveBackend backend)
+    {
+        if (backend is null)
+            throw new ArgumentNullException(nameof(backend));
+        _config.BackendFactory = _ => backend;
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithBackend(Func<IObjectResolver, ISaveBackend> factory)
+    {
+        _config.BackendFactory = factory ?? throw new ArgumentNullException(nameof(factory));
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithCompression(
+        CompressionLevel compressionLevel = CompressionLevel.Fastest
+    )
+    {
+        _config.Wrappers.Add(inner => inner.WithCompression(compressionLevel));
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithEncryption(byte[] key)
+    {
+        if (key is null)
+            throw new ArgumentNullException(nameof(key));
+        if (key.Length == 0)
+            throw new ArgumentException("Key must not be empty.", nameof(key));
+        var copy = (byte[])key.Clone();
+        _config.Wrappers.Add(inner => inner.WithEncryption(copy));
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithEncryption(string passphrase)
+    {
+        if (passphrase is null)
+            throw new ArgumentNullException(nameof(passphrase));
+        if (passphrase.Length == 0)
+            throw new ArgumentException("Passphrase must not be empty.", nameof(passphrase));
+        _config.Wrappers.Add(inner => inner.WithEncryption(passphrase));
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WrapBackend(Func<ISaveBackend, ISaveBackend> wrapper)
+    {
+        if (wrapper is null)
+            throw new ArgumentNullException(nameof(wrapper));
+        _config.Wrappers.Add(wrapper);
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithMigration(ISaveMigration migration)
+    {
+        if (migration is null)
+            throw new ArgumentNullException(nameof(migration));
+        _config.Migrations.Add(migration);
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithMigrations(IEnumerable<ISaveMigration> migrations)
+    {
+        if (migrations is null)
+            throw new ArgumentNullException(nameof(migrations));
+        foreach (var m in migrations)
+        {
+            if (m is null)
+                throw new ArgumentNullException(nameof(migrations), "Migrations sequence must not contain null.");
+            _config.Migrations.Add(m);
+        }
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithValidator(ISaveValidator validator)
+    {
+        if (validator is null)
+            throw new ArgumentNullException(nameof(validator));
+        _config.Validators.Add(validator);
+        return this;
+    }
+
+    public SaveDataRegistrationBuilder<TSession> WithValidator(Action<ISaveSession> validate)
+    {
+        if (validate is null)
+            throw new ArgumentNullException(nameof(validate));
+        _config.ValidatorDelegates.Add(validate);
+        return this;
+    }
+}
+
+internal sealed class SaveDataRegistrationConfig
+{
+    public string RelativeFolder = "PlayerData";
+    public int? Slot;
+    public Func<IObjectResolver, ISaveBackend>? BackendFactory;
+    public readonly List<Func<ISaveBackend, ISaveBackend>> Wrappers = new();
+    public readonly List<ISaveMigration> Migrations = new();
+    public readonly List<ISaveValidator> Validators = new();
+    public readonly List<Action<ISaveSession>> ValidatorDelegates = new();
+}
+
+public static class SaveDataVContainerExtensions
+{
+    public static SaveDataRegistrationBuilder<TSession> RegisterSaveData<TSession>(
+        this IContainerBuilder builder,
+        Lifetime lifetime = Lifetime.Singleton
+    )
+        where TSession : class, ISaveSession
+    {
+        if (builder is null)
+            throw new ArgumentNullException(nameof(builder));
+
+        var config = new SaveDataRegistrationConfig();
+
+        builder.Register<ISaveBackend>(
+            resolver =>
+            {
+                ISaveBackend backend;
+                if (config.BackendFactory is not null)
+                {
+                    backend = config.BackendFactory(resolver);
+                }
+                else
+                {
+                    ILogger<DirectorySaveBackend>? logger = null;
+                    if (
+                        resolver.TryResolve(typeof(ILogger<DirectorySaveBackend>), out var directLogger)
+                        && directLogger is ILogger<DirectorySaveBackend> typedLogger
+                    )
+                    {
+                        logger = typedLogger;
+                    }
+                    else if (
+                        resolver.TryResolve(typeof(ILoggerFactory), out var resolvedFactory)
+                        && resolvedFactory is ILoggerFactory loggerFactory
+                    )
+                    {
+                        logger = loggerFactory.CreateLogger<DirectorySaveBackend>();
+                    }
+
+                    backend = new UnitySaveBackend(config.RelativeFolder, config.Slot, logger);
+                }
+
+                for (var i = 0; i < config.Wrappers.Count; i++)
+                    backend = config.Wrappers[i](backend);
+
+                return backend;
+            },
+            lifetime
+        );
+
+        builder
+            .Register(
+                resolver =>
+                {
+                    var backend = resolver.Resolve<ISaveBackend>();
+                    IEnumerable<ISaveMigration>? migrations = config.Migrations.Count > 0 ? config.Migrations : null;
+                    var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
+
+                    for (var i = 0; i < config.Validators.Count; i++)
+                        session.AddValidator(config.Validators[i]);
+                    for (var i = 0; i < config.ValidatorDelegates.Count; i++)
+                        session.AddValidator(config.ValidatorDelegates[i]);
+
+                    return session;
+                },
+                lifetime
+            )
+            .AsSelf()
+            .AsImplementedInterfaces();
+
+        return new SaveDataRegistrationBuilder<TSession>(config);
+    }
+}

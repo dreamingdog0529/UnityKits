@@ -1,10 +1,8 @@
 {
   "name": "com.dreamingdog0529.savedata",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "displayName": "UnityKits SaveData",
-  "description": "SaveDataのUnity連携パッケージ",
+  "description": "セッション中心のスレッドセーフなプレイヤーセーブデータ基盤（Pure C# コア＋任意アダプタ）",
   "unity": "6000.6",
-  "dependencies": {
-    "com.unity.nuget.newtonsoft-json": "3.2.1"
-  }
+  "dependencies": {}
 }

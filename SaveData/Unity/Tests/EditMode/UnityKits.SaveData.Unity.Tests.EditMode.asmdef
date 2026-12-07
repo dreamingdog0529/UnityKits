@@ -1,0 +1,35 @@
+{
+  "name": "UnityKits.SaveData.Unity.Tests.EditMode",
+  "rootNamespace": "UnityKits.SaveData.Unity.Tests.EditMode",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.SaveData.Unity",
+    "UnityKits.SaveData.R3",
+    "UnityKits.SaveData.VContainer",
+    "UnityKits.SaveData.Debug",
+    "UnityKits.Debug",
+    "VContainer",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "MemoryPack.Core.dll",
+    "R3.dll",
+    "System.Text.Json.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
