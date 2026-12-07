@@ -33,45 +33,33 @@ namespace UnityKits.Logging.UI
         public string CategoryFilter
         {
             get => _categoryFilter;
-            set => SetCategoryFilter(value);
+            set
+            {
+                var normalized = value ?? string.Empty;
+                if (string.Equals(_categoryFilter, normalized, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                _categoryFilter = normalized;
+                NotifyChanged();
+            }
         }
 
         public string Keyword
         {
             get => _keyword;
-            set => SetKeyword(value);
-        }
-
-        public LogViewerModel SetMinimumLevel(LogLevel level)
-        {
-            _levelFilter.SetMinimumLevel(level);
-            return this;
-        }
-
-        public LogViewerModel SetCategoryFilter(string? categoryPrefix)
-        {
-            var normalized = categoryPrefix ?? string.Empty;
-            if (string.Equals(_categoryFilter, normalized, StringComparison.Ordinal))
+            set
             {
-                return this;
+                var normalized = value ?? string.Empty;
+                if (string.Equals(_keyword, normalized, StringComparison.Ordinal))
+                {
+                    return;
+                }
+
+                _keyword = normalized;
+                NotifyChanged();
             }
-
-            _categoryFilter = normalized;
-            NotifyChanged();
-            return this;
-        }
-
-        public LogViewerModel SetKeyword(string? keyword)
-        {
-            var normalized = keyword ?? string.Empty;
-            if (string.Equals(_keyword, normalized, StringComparison.Ordinal))
-            {
-                return this;
-            }
-
-            _keyword = normalized;
-            NotifyChanged();
-            return this;
         }
 
         public IReadOnlyList<LogEntry> GetVisibleEntries()

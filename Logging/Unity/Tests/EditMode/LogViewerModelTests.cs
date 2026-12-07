@@ -32,7 +32,8 @@ namespace UnityKits.Logging.Tests
         public void GetVisibleEntries_RespectsCategoryLevelOverride()
         {
             var buffer = new LogBuffer();
-            var filter = new LogLevelFilter(LogLevel.Trace).SetCategoryLevel("Example.Audio", LogLevel.Error);
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
             using var model = new LogViewerModel(buffer, filter);
 
             buffer.Add(Entry(LogLevel.Warning, "Example.Audio.AudioService", "オーディオ警告"));
@@ -47,20 +48,21 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void GetVisibleEntries_CategoryFilterAndKeyword_FluentAndCombined()
+        public void GetVisibleEntries_CategoryFilterAndKeyword_Combined()
         {
             var buffer = new LogBuffer();
             var filter = new LogLevelFilter(LogLevel.Trace);
             using var model = new LogViewerModel(buffer, filter);
 
-            buffer
-                .Add(Entry(LogLevel.Information, "Example.Audio.AudioService", "再生を開始"))
-                .Add(Entry(LogLevel.Warning, "Example.Audio.AudioService", "再生を開始"))
-                .Add(Entry(LogLevel.Warning, "Example.Input.InputService", "再生を開始"))
-                .Add(Entry(LogLevel.Error, "Example.Audio.AudioService", "再生エラー"))
-                .Add(Entry(LogLevel.Error, "Example.Audio.AudioService", "停止した"));
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio.AudioService", "再生を開始"));
+            buffer.Add(Entry(LogLevel.Warning, "Example.Audio.AudioService", "再生を開始"));
+            buffer.Add(Entry(LogLevel.Warning, "Example.Input.InputService", "再生を開始"));
+            buffer.Add(Entry(LogLevel.Error, "Example.Audio.AudioService", "再生エラー"));
+            buffer.Add(Entry(LogLevel.Error, "Example.Audio.AudioService", "停止した"));
 
-            model.SetMinimumLevel(LogLevel.Warning).SetCategoryFilter("Example.Audio").SetKeyword("再生");
+            model.MinimumLevel = LogLevel.Warning;
+            model.CategoryFilter = "Example.Audio";
+            model.Keyword = "再生";
 
             var visible = model.GetVisibleEntries();
 
@@ -76,8 +78,10 @@ namespace UnityKits.Logging.Tests
             var filter = new LogLevelFilter();
             using var model = new LogViewerModel(buffer, filter);
 
-            model.SetCategoryFilter("Example").SetKeyword("abc");
-            model.SetCategoryFilter(null).SetKeyword(null);
+            model.CategoryFilter = "Example";
+            model.Keyword = "abc";
+            model.CategoryFilter = null!;
+            model.Keyword = null!;
 
             Assert.That(model.CategoryFilter, Is.EqualTo(string.Empty));
             Assert.That(model.Keyword, Is.EqualTo(string.Empty));
@@ -129,10 +133,9 @@ namespace UnityKits.Logging.Tests
             var filter = new LogLevelFilter();
             using var model = new LogViewerModel(buffer, filter);
 
-            buffer
-                .Add(Entry(LogLevel.Information, "Example.Audio", "a"))
-                .Add(Entry(LogLevel.Information, "Example.Input", "b"))
-                .Add(Entry(LogLevel.Information, "Example.Audio", "c"));
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "a"));
+            buffer.Add(Entry(LogLevel.Information, "Example.Input", "b"));
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "c"));
 
             var categories = model.GetCategories();
 

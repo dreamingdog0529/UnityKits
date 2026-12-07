@@ -154,7 +154,7 @@ namespace UnityKits.Logging.Tests
                 var view = gameObject.GetComponent<LogViewerView>();
                 view.Initialize(
                     model,
-                    new LogViewerViewOptions().WithPanelSettings(externalSettings).WithSortingOrder(2222)
+                    new LogViewerViewOptions { PanelSettings = externalSettings, SortingOrder = 2222 }
                 );
                 Assert.That(view.OwnsPanelSettings, Is.False);
                 Assert.That(view.ActivePanelSettings, Is.SameAs(externalSettings));

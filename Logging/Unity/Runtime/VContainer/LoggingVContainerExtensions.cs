@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
-using UnityKits.Logging.Unity;
 using VContainer;
 
 namespace UnityKits.Logging
@@ -92,7 +91,7 @@ namespace UnityKits.Logging
                         logging.AddLogBuffer(resolver.Resolve<LogBuffer>(), bufferTimeProvider);
                         if (enableRollingFile)
                         {
-                            logging.AddUnityRollingFile(rolling =>
+                            logging.AddRollingFile(rolling =>
                             {
                                 rolling.LogDirectory = logDirectory;
                                 rolling.MaxTotalBytes = maxTotalBytes;

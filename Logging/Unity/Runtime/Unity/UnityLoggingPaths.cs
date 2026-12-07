@@ -1,7 +1,7 @@
 using System.IO;
 using UnityEngine;
 
-namespace UnityKits.Logging.Unity
+namespace UnityKits.Logging
 {
     public static class UnityLoggingPaths
     {

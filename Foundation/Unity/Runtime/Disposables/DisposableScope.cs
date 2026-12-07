@@ -116,7 +116,7 @@ namespace UnityKits.Foundation.Disposables
             return Add(Create(state, onDispose));
         }
 
-        public DisposableScope Clear()
+        public void Clear()
         {
             IDisposable[]? snapshot = null;
             lock (_lock)
@@ -132,8 +132,6 @@ namespace UnityKits.Foundation.Disposables
             {
                 DisposeAllLifo(snapshot);
             }
-
-            return this;
         }
 
         public void Dispose()

@@ -81,25 +81,17 @@ namespace UnityKits.Time
             return _channelsByPath.TryGetValue(path, out channel);
         }
 
-        public Time<TChannels> PauseAll()
+        public void PauseAll()
         {
             IsGloballyPaused = true;
-            return this;
         }
 
-        public Time<TChannels> ResumeAll()
+        public void ResumeAll()
         {
             IsGloballyPaused = false;
-            return this;
         }
 
-        public Time<TChannels> SetGloballyPaused(bool paused)
-        {
-            IsGloballyPaused = paused;
-            return this;
-        }
-
-        public Time<TChannels> ResetAll()
+        public void ResetAll()
         {
             IsGloballyPaused = false;
 
@@ -108,8 +100,6 @@ namespace UnityKits.Time
             {
                 channels[i].Reset();
             }
-
-            return this;
         }
 
         public IDisposable PauseAllScope()

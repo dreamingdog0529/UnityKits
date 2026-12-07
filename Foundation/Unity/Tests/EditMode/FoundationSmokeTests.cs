@@ -20,7 +20,8 @@ namespace UnityKits.Foundation.Unity.SmokeTests
         public void CompositeProgress_IsAccessibleAndReportsInUnity()
         {
             var last = 0f;
-            var composite = new CompositeProgress().AddChild(out var child);
+            var composite = new CompositeProgress();
+            var child = composite.CreateChild();
             composite.ProgressChanged += v => last = v;
 
             child.Report(0.5f);
@@ -59,7 +60,8 @@ namespace UnityKits.Foundation.Unity.SmokeTests
         [Test]
         public void R3Adapter_ObservesProgressAndGenerationInUnity()
         {
-            var progress = new CompositeProgress().AddChild(out var child);
+            var progress = new CompositeProgress();
+            var child = progress.CreateChild();
             var lastProgress = -1f;
             using var progressSub = progress.ObserveProgress().Subscribe(v => lastProgress = v);
             child.Report(0.75f);

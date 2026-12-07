@@ -4,9 +4,9 @@
 
 ## 概要
 
-特定ドメインに属さない小さな部品だけを置き、コアは外部パッケージや `UnityEngine` に一切依存しない（`noEngineReferences: true`）。ソースの正本は UPM パッケージの `Unity/Runtime` に置き、.NET プロジェクトからリンク参照して Unity と .NET の双方で同一コードを共有する。
+特定ドメインに属さない小さな汎用プリミティブを提供する。ソースの正本は UPM パッケージの `Unity/Runtime` に置き、.NET プロジェクトからリンク参照して単体テストを高速に回せる構成にしている。
 
-コア表面は素の C# `event Action<...>` と Fluent API に統一し、R3 連携は `versionDefines`（`UNITYKITS_FOUNDATION_R3`）で自動有効化される任意アダプタ `UnityKits.Foundation.R3` として提供する。バージョンは UPM・NuGet とも `0.4.0`。
+コア表面は素の C# `event Action<...>` を基本とし、Fluent API は連続登録の価値がある `DisposableScope.Add` にのみ適用している。R3 連携は `versionDefines`（`UNITYKITS_FOUNDATION_R3`）で自動有効化される任意アダプタ `UnityKits.Foundation.R3` として提供する。バージョンは UPM・NuGet とも `0.4.0`。
 
 ## 入れ方
 
@@ -37,10 +37,10 @@ dotnet add package UnityKits.Foundation.R3
 
 コア（`UnityKits.Foundation`）は 4 型のみを公開する。
 
-- `UnityKits.Foundation.Disposables.DisposableScope` — スレッドセーフ・LIFO 破棄の `IDisposable` スコープ（Fluent `Add` / `Clear`、および静的ファクトリ `Empty` / `Create` / `Combine`）
+- `UnityKits.Foundation.Disposables.DisposableScope` — スレッドセーフ・LIFO 破棄の `IDisposable` スコープ（Fluent `Add`、`Clear`、および静的ファクトリ `Empty` / `Create` / `Combine`）
 - `UnityKits.Foundation.Disposables.DisposableScopeExtensions` — `AddTo(DisposableScope)` 拡張メソッド
-- `UnityKits.Foundation.Progress.CompositeProgress` — 複数の子進捗を重み付き平均で合成する進捗アグリゲータ（任意 `IProgress<float>`・`ProgressChanged` イベント・Fluent `AddChild` / `Reset`・`CreateChildComposite`）
-- `UnityKits.Foundation.Threading.ReusableCancellationTokenSource` — キャンセル後に世代を差し替えて再利用できる `CancellationTokenSource` ラッパー（`Generation`・`GenerationChanged` イベント・Fluent `Cancel` / `CancelAfter` / `Reset`・`CancelAndReset`・`CreateLinkedSource`）
+- `UnityKits.Foundation.Progress.CompositeProgress` — 複数の子進捗を重み付き平均で合成する進捗アグリゲータ（任意 `IProgress<float>`・`ProgressChanged` イベント・`CreateChild` / `CreateChildComposite` / `Reset`）
+- `UnityKits.Foundation.Threading.ReusableCancellationTokenSource` — キャンセル後に世代を差し替えて再利用できる `CancellationTokenSource` ラッパー（`Generation`・`GenerationChanged` イベント・`Cancel` / `CancelAfter` / `Reset` / `CancelAndReset` / `CreateLinkedSource`）
 
 任意 R3 アダプタ（`UnityKits.Foundation.R3`）は 2 つの拡張メソッドを公開する。
 
@@ -71,9 +71,9 @@ subscription.AddTo(scope);
 ```csharp
 using UnityKits.Foundation.Progress;
 
-var composite = new CompositeProgress(target)
-    .AddChild(out var assets, weight: 3f)
-    .AddChild(out var scene, weight: 1f);
+var composite = new CompositeProgress(target);
+var assets = composite.CreateChild(weight: 3f);
+var scene = composite.CreateChild(weight: 1f);
 
 composite.ProgressChanged += value => UpdateBar(value);
 
@@ -83,7 +83,7 @@ scene.Report(1f);
 
 ### ReusableCancellationTokenSource
 
-`Cancel` / `CancelAfter` / `Reset` は自身を返すためチェーンできる。`CancelAndReset` は旧世代のキャンセルと新世代への差し替えを原子的に行い、新しい `CancellationToken` を返す。
+`CancelAndReset` は旧世代のキャンセルと新世代への差し替えを原子的に行い、新しい `CancellationToken` を返す。
 
 ```csharp
 using UnityKits.Foundation.Threading;

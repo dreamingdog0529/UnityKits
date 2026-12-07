@@ -77,7 +77,7 @@ namespace UnityKits.Logging.Tests
             builder.RegisterLogging(options => options.WithoutRollingFile());
             using var container = builder.Build();
 
-            container.Resolve<LogLevelFilter>().SetMinimumLevel(LogLevel.Error);
+            container.Resolve<LogLevelFilter>().MinimumLevel = LogLevel.Error;
             var logger = container.Resolve<ILogger<LoggingVContainerExtensionsTests>>();
             logger.LogWarning("入らない");
             logger.LogError("入る");

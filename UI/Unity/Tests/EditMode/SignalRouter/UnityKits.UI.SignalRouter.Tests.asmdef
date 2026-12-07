@@ -20,7 +20,6 @@
         "UnityKits.UI",
         "UnityKits.UI.SignalRouter",
         "UnityKits.SignalRouter",
-        "UnityKits.SignalRouter.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

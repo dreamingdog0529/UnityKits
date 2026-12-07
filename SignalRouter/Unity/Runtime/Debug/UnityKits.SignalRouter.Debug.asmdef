@@ -23,5 +23,5 @@
       "define": "UNITYKITS_SIGNALROUTER_DEBUG"
     }
   ],
-  "noEngineReferences": true
+  "noEngineReferences": false
 }

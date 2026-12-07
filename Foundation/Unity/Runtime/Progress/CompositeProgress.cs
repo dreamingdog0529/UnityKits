@@ -52,18 +52,12 @@ namespace UnityKits.Foundation.Progress
             return new ChildProgress(this, index);
         }
 
-        public CompositeProgress AddChild(out IProgress<float> child, float weight = DefaultWeight)
-        {
-            child = CreateChild(weight);
-            return this;
-        }
-
         public CompositeProgress CreateChildComposite(float weight = DefaultWeight)
         {
             return new CompositeProgress(CreateChild(weight));
         }
 
-        public CompositeProgress Reset()
+        public void Reset()
         {
             long version;
             bool shouldNotify;
@@ -85,8 +79,6 @@ namespace UnityKits.Foundation.Progress
             {
                 NotifySerialized(MinProgress, version);
             }
-
-            return this;
         }
 
         private void ReportChild(int index, float value)

@@ -1,17 +1,17 @@
 # UnityKits.SignalRouter
 
-UI 操作のコマンドルーティング・状態スナップショット・記録と再生を担うパッケージ（Unity `6000.6` / v2＋Fluent 標準形）。
+UI 操作のコマンドルーティング・状態スナップショット・記録と再生を担うパッケージ（Unity `6000.6`）。
 
 ## 概要
 
-UI 操作を構造化コマンド (`SignalCommand`) として扱うライブラリ。主な入り口は CLI (`signalrouter`) で、MCP は対象外。コアは Pure C# (`netstandard2.1`) として `Unity/Runtime/` 直下に配置し、.NET `.csproj` からリンクする。通知表面は素の C# `event Action<...>` に統一し、R3 / VContainer / Debug は `versionDefines` による任意アダプタとして分離している（MessagePipe は導入しない）。
+UI 操作を構造化コマンド (`SignalCommand`) として扱うライブラリ。主な入り口は CLI (`signalrouter`) で、MCP は対象外。Unity 側ではコア・HTTP ゲートウェイ・Unity ホストを単一アセンブリ `UnityKits.SignalRouter` に統合し、.NET 側（CLI・高速テスト）では必要なソースを `.csproj` からリンク参照する。通知表面は素の C# `event Action<...>` に統一し、R3 / VContainer / Debug のみ `versionDefines` による任意アダプタとして分離している。
 
 ## 構成
 
 ```mermaid
 flowchart LR
     CLI["CLI (signalrouter)"] -->|HTTP + Bearer| HttpServer["SignalHttpServer"]
-    HttpServer --> Host["SignalHost (Pure C#)"]
+    HttpServer --> Host["SignalHost"]
     UnityHost["UnitySignalHost"] --> Host
     R3["UnityKits.SignalRouter.R3"] -.-> Host
     VContainer["UnityKits.SignalRouter.VContainer"] -.-> UnityHost
@@ -22,9 +22,7 @@ flowchart LR
 
 ## パッケージ構成（`0.6.0`）
 
-- `Unity/Runtime/` (`UnityKits.SignalRouter`, `noEngineReferences: true`) — `SignalHost` / `SignalHostBuilder`、値型 (`SignalValue`)、ノードモデル (`ISignalNode`, `SignalNodeBase`, `SignalNodeScope`)、制約 (`SignalRange`, `SignalOptions`)、決定的スナップショット (`SignalStateSnapshot`)、記録 (`SignalRecording`, `ISignalRecordingStore`)、比較 (`SignalStateComparer`)、再生 (`SignalReplayer`)
-- `Unity/Runtime/Http/` (`UnityKits.SignalRouter.Http`, `noEngineReferences: true`) — `SignalHttpServer` / `SignalHttpServerBuilder`、`SignalHttpClient`、`SignalConnectionFile`、ワイヤー DTO
-- `Unity/Runtime/Unity/` (`UnityKits.SignalRouter.Unity`) — `UnitySignalHost` / `UnitySignalHostBuilder`、`SignalHostBehaviour`
+- `Unity/Runtime/` (`UnityKits.SignalRouter`) — コア（`SignalHost` / `SignalHostBuilder`、`SignalValue`、`ISignalNode` / `SignalNodeScope`、`SignalStateSnapshot`、`SignalRecording`、`SignalStateComparer`、`SignalReplayer`）、HTTP ゲートウェイ（`Http/`: `SignalHttpServer` / `SignalHttpClient` / `SignalConnectionFile`）、Unity ホスト（`Unity/`: `UnitySignalHost` / `SignalHostBehaviour`）を単一アセンブリに統合
 - `Unity/Runtime/R3/` (`UnityKits.SignalRouter.R3`, define: `UNITYKITS_SIGNALROUTER_R3`) — ゼロ常駐コスト `Observe*` 拡張群
 - `Unity/Runtime/VContainer/` (`UnityKits.SignalRouter.VContainer`, define: `UNITYKITS_SIGNALROUTER_VCONTAINER`) — `builder.RegisterSignalRouter(...)`
 - `Unity/Runtime/Debug/` (`UnityKits.SignalRouter.Debug`, define: `UNITYKITS_SIGNALROUTER_DEBUG`) — `host.BindDebug(hub, ...)`

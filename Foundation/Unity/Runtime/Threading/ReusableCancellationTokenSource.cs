@@ -50,7 +50,7 @@ namespace UnityKits.Foundation.Threading
 
         public event Action<CancellationToken>? GenerationChanged;
 
-        public ReusableCancellationTokenSource Cancel()
+        public void Cancel()
         {
             var source = CaptureCurrent();
             // コールバックはロック外で走らせる。コールバック内からこのインスタンスを操作してもデッドロックしない。
@@ -65,11 +65,9 @@ namespace UnityKits.Foundation.Threading
                     ThrowIfDisposed();
                 }
             }
-
-            return this;
         }
 
-        public ReusableCancellationTokenSource CancelAfter(TimeSpan delay)
+        public void CancelAfter(TimeSpan delay)
         {
             var source = CaptureCurrent();
             try
@@ -83,11 +81,9 @@ namespace UnityKits.Foundation.Threading
                     ThrowIfDisposed();
                 }
             }
-
-            return this;
         }
 
-        public ReusableCancellationTokenSource CancelAfter(int millisecondsDelay)
+        public void CancelAfter(int millisecondsDelay)
         {
             var source = CaptureCurrent();
             try
@@ -101,11 +97,9 @@ namespace UnityKits.Foundation.Threading
                     ThrowIfDisposed();
                 }
             }
-
-            return this;
         }
 
-        public ReusableCancellationTokenSource Reset()
+        public void Reset()
         {
             CancellationTokenSource? previous;
             CancellationToken nextToken;
@@ -115,7 +109,7 @@ namespace UnityKits.Foundation.Threading
 
                 if (!_source.IsCancellationRequested)
                 {
-                    return this;
+                    return;
                 }
 
                 previous = _source;
@@ -126,7 +120,6 @@ namespace UnityKits.Foundation.Threading
 
             previous.Dispose();
             GenerationChanged?.Invoke(nextToken);
-            return this;
         }
 
         public CancellationToken CancelAndReset()

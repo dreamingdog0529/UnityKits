@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.SignalRouter.Unity.Tests",
   "references": [
     "UnityKits.SignalRouter",
-    "UnityKits.SignalRouter.Http",
-    "UnityKits.SignalRouter.Unity",
     "UnityKits.SignalRouter.R3",
     "UnityKits.SignalRouter.Debug",
     "UnityKits.Debug",

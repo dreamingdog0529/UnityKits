@@ -3,7 +3,6 @@ using System.IO;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Logging.Unity;
 
 namespace UnityKits.Logging.Tests
 {
@@ -17,7 +16,7 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void AddUnityRollingFile_WithCustomDirectory_PrunesOldFiles()
+        public void AddRollingFile_WithCustomDirectory_PrunesOldFiles()
         {
             var directory = Path.Combine(
                 Application.temporaryCachePath,
@@ -36,7 +35,7 @@ namespace UnityKits.Logging.Tests
                 File.SetLastWriteTimeUtc(newest, new DateTime(2026, 1, 2, 0, 0, 0, DateTimeKind.Utc));
 
                 using var factory = LoggerFactory.Create(builder =>
-                    builder.AddUnityRollingFile(options => options.WithLogDirectory(directory).WithMaxTotalBytes(250))
+                    builder.AddRollingFile(options => options.WithLogDirectory(directory).WithMaxTotalBytes(250))
                 );
 
                 Assert.That(File.Exists(oldest), Is.False);

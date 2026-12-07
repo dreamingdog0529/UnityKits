@@ -48,7 +48,7 @@ namespace UnityKits.Logging
             }
         }
 
-        public LogBuffer Add(LogEntry entry)
+        public void Add(LogEntry entry)
         {
             lock (_gate)
             {
@@ -64,7 +64,6 @@ namespace UnityKits.Logging
 
             // 購読者の再入でデッドロックしないようロックの外で通知する
             Added?.Invoke(entry);
-            return this;
         }
 
         public bool TryGetLatest(out LogEntry entry)
@@ -163,7 +162,7 @@ namespace UnityKits.Logging
             }
         }
 
-        public LogBuffer Clear()
+        public void Clear()
         {
             lock (_gate)
             {
@@ -173,7 +172,6 @@ namespace UnityKits.Logging
             }
 
             Cleared?.Invoke();
-            return this;
         }
     }
 }

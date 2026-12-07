@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Logging",
   "references": [
     "UnityKits.Logging",
-    "UnityKits.Logging.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

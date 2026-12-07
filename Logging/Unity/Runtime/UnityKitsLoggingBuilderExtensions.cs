@@ -33,7 +33,7 @@ namespace UnityKits.Logging
 
         public static ILoggingBuilder AddRollingFile(
             this ILoggingBuilder builder,
-            Action<RollingFileLoggerOptions> configure
+            Action<RollingFileLoggerOptions>? configure = null
         )
         {
             if (builder is null)
@@ -41,13 +41,15 @@ namespace UnityKits.Logging
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            if (configure is null)
-            {
-                throw new ArgumentNullException(nameof(configure));
-            }
-
             var options = new RollingFileLoggerOptions();
-            configure(options);
+            configure?.Invoke(options);
+
+#if UNITY_5_3_OR_NEWER
+            if (string.IsNullOrWhiteSpace(options.LogDirectory))
+            {
+                options.LogDirectory = UnityLoggingPaths.DefaultLogDirectory;
+            }
+#endif
 
             if (string.IsNullOrWhiteSpace(options.LogDirectory))
             {
