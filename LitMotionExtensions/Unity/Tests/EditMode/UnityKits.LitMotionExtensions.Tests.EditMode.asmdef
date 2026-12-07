@@ -3,8 +3,15 @@
     "rootNamespace": "UnityKits.LitMotionExtensions.Tests",
     "references": [
         "UnityKits.LitMotionExtensions",
+        "UnityKits.LitMotionExtensions.Unity",
+        "UnityKits.LitMotionExtensions.R3",
+        "UnityKits.LitMotionExtensions.VContainer",
+        "UnityKits.LitMotionExtensions.Debug",
+        "UnityKits.Debug",
         "LitMotion",
         "LitMotion.Extensions",
+        "R3.Unity",
+        "VContainer",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],
@@ -15,12 +22,30 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "nunit.framework.dll"
+        "nunit.framework.dll",
+        "R3.dll",
+        "System.Text.Json.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS"
     ],
-    "versionDefines": [],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_LITMOTIONEXTENSIONS_R3"
+        },
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_LITMOTIONEXTENSIONS_VCONTAINER"
+        },
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_LITMOTIONEXTENSIONS_DEBUG"
+        }
+    ],
     "noEngineReferences": false
 }

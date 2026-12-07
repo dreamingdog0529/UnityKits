@@ -1,9 +1,20 @@
 {
   "name": "com.dreamingdog0529.litmotionextensions",
-  "version": "0.3.0",
-  "unity": "6000.6",
+  "version": "0.4.0",
   "displayName": "UnityKits LitMotionExtensions",
-  "description": "LitMotion 向け拡張を担うパッケージ",
+  "description": "LitMotion v2 向けのスロット置換・対象単位制御・R3/VContainer/Debug 連携を担うパッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "litmotion",
+    "tween",
+    "animation",
+    "motion"
+  ],
   "dependencies": {
     "com.annulusgames.lit-motion": "2.0.2"
   }

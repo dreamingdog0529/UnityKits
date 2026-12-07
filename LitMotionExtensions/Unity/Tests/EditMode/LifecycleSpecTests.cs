@@ -29,7 +29,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         {
             var values = new List<float>();
             int completed = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.25);
             Update(0.25);
@@ -46,7 +50,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         public void DelaySuppressesUpdatesThenPlays()
         {
             var values = new List<float>();
-            LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithDelay(0.5f).Bind(values, (v, s) => s.Add(v));
+            LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithDelay(0.5f)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.25);
             Update(0.25);
@@ -61,7 +69,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         {
             var values = new List<float>();
             int completed = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 0f).WithScheduler(MotionScheduler.Manual).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 0f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.25);
 
@@ -76,7 +88,12 @@ namespace UnityKits.LitMotionExtensions.Tests
             var values = new List<float>();
             int cancelled = 0;
             int completed = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithOnCancel(() => cancelled++).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithOnCancel(() => cancelled++)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.25);
             handle.Cancel();
@@ -93,11 +110,17 @@ namespace UnityKits.LitMotionExtensions.Tests
         public void StaleHandleDoesNotAffectNewMotion()
         {
             var firstValues = new List<float>();
-            MotionHandle stale = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).Bind(firstValues, (v, s) => s.Add(v));
+            MotionHandle stale = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .Bind(firstValues, (v, s) => s.Add(v));
             stale.Cancel();
 
             var secondValues = new List<float>();
-            MotionHandle live = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).Bind(secondValues, (v, s) => s.Add(v));
+            MotionHandle live = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .Bind(secondValues, (v, s) => s.Add(v));
 
             Assert.That(stale.IsActive(), Is.False);
             Assert.That(stale.TryCancel(), Is.False);
@@ -113,7 +136,12 @@ namespace UnityKits.LitMotionExtensions.Tests
         {
             var values = new List<float>();
             int completed = 0;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithDelay(0.5f).WithOnComplete(() => completed++).Bind(values, (v, s) => s.Add(v));
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithDelay(0.5f)
+                .WithOnComplete(() => completed++)
+                .Bind(values, (v, s) => s.Add(v));
 
             handle.Complete();
 
@@ -126,7 +154,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         public void EaseShapesValues()
         {
             var values = new List<float>();
-            LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithEase(Ease.OutQuad).Bind(values, (v, s) => s.Add(v));
+            LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithEase(Ease.OutQuad)
+                .Bind(values, (v, s) => s.Add(v));
 
             Update(0.5);
             Assert.That(values, Is.EqualTo(new[] { 0f, 7.5f }));
@@ -136,7 +168,11 @@ namespace UnityKits.LitMotionExtensions.Tests
         public void UpdateAfterWarmupAllocatesNothing()
         {
             float sink = 0f;
-            MotionHandle handle = LMotion.Create(0f, 10f, 1f).WithScheduler(MotionScheduler.Manual).WithLoops(-1).Bind(x => sink = x);
+            MotionHandle handle = LMotion
+                .Create(0f, 10f, 1f)
+                .WithScheduler(MotionScheduler.Manual)
+                .WithLoops(-1)
+                .Bind(x => sink = x);
             Update(0.1);
 
             long before = GC.GetAllocatedBytesForCurrentThread();

@@ -83,6 +83,7 @@ for f in "${all_paths[@]}"; do
       mark Lifecycle/Lifecycle.slnx
       mark Pooling/Pooling.slnx
       mark Debug/Debug.slnx
+      mark LitMotionExtensions/LitMotionExtensions.slnx
       mark Logging/Logging.slnx
       ;;
     SignalRouter/Unity/*)
@@ -107,6 +108,9 @@ for f in "${all_paths[@]}"; do
     Debug/Unity/*)
       mark Debug/Debug.slnx
       ;;
+    LitMotionExtensions/Unity/*)
+      mark LitMotionExtensions/LitMotionExtensions.slnx
+      ;;
     Logging/Unity/*)
       mark Logging/Logging.slnx
       ;;
@@ -126,6 +130,7 @@ for f in "${all_paths[@]}"; do
     Lifecycle/*) mark Lifecycle/Lifecycle.slnx ;;
     Pooling/*) mark Pooling/Pooling.slnx ;;
     Debug/*) mark Debug/Debug.slnx ;;
+    LitMotionExtensions/*) mark LitMotionExtensions/LitMotionExtensions.slnx ;;
     Logging/*) mark Logging/Logging.slnx ;;
   esac
 done
@@ -157,6 +162,7 @@ lib_of() {
     Lifecycle/*) echo "Lifecycle/Lifecycle.slnx" ;;
     Pooling/*) echo "Pooling/Pooling.slnx" ;;
     Debug/*) echo "Debug/Debug.slnx" ;;
+    LitMotionExtensions/*) echo "LitMotionExtensions/LitMotionExtensions.slnx" ;;
     Logging/*) echo "Logging/Logging.slnx" ;;
   esac
 }
