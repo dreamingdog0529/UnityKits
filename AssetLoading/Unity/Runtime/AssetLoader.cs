@@ -24,15 +24,15 @@ namespace UnityKits.AssetLoading
         private long _totalFailures;
         private long _totalCancellations;
 
+#if UNITY_5_3_OR_NEWER
+        public AssetLoader()
+            : this(AddressablesAssetBackend.Default) { }
+#endif
+
         public AssetLoader(IAssetBackend backend, Func<object, bool>? isNullAsset = null)
         {
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _isNullAsset = isNullAsset;
-        }
-
-        public static AssetLoaderBuilder Create(IAssetBackend backend)
-        {
-            return new AssetLoaderBuilder(backend);
         }
 
         public int LoadedCount => _entries.Count;
@@ -391,7 +391,17 @@ namespace UnityKits.AssetLoading
         private bool IsNullAsset<T>(T asset)
             where T : class
         {
-            return asset is null || (_isNullAsset is not null && _isNullAsset(asset));
+            if (asset is null)
+            {
+                return true;
+            }
+#if UNITY_5_3_OR_NEWER
+            if (asset is UnityEngine.Object unityObject && unityObject == null)
+            {
+                return true;
+            }
+#endif
+            return _isNullAsset is not null && _isNullAsset(asset);
         }
 
         private void RemovePending(AssetKey key, PendingLoad pending)

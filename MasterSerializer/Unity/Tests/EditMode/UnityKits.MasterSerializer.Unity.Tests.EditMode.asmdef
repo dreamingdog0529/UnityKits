@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer.Unity.Tests.EditMode",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.Unity",
-    "UnityKits.MasterSerializer.Addressables",
     "UnityKits.MasterSerializer.R3",
     "UnityKits.MasterSerializer.VContainer",
     "UnityKits.MasterSerializer.Debug",

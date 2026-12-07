@@ -2,7 +2,6 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Pooling.Unity;
 using UnityKits.Pooling.VContainer;
 using VContainer;
 
@@ -33,7 +32,7 @@ namespace UnityKits.Pooling.Tests
         [UnityTest]
         public IEnumerator Rent_FirstTime_FiresAwakeThenOnEnable()
         {
-            using var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
+            using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab));
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -64,7 +63,7 @@ namespace UnityKits.Pooling.Tests
             builder.Register<PoolProbeService>(Lifetime.Singleton);
             using var container = builder.Build();
 
-            using var pool = VContainerPrefabPoolPolicy.For(container, _prefab).CreatePool().Build();
+            using var pool = new ObjectPool<PoolProbe>(new VContainerPrefabPoolPolicy<PoolProbe>(container, _prefab));
 
             var handle = pool.Rent();
             var instance = handle.Value;
@@ -101,7 +100,7 @@ namespace UnityKits.Pooling.Tests
         [UnityTest]
         public IEnumerator PoolDispose_DestroysInactiveInstances()
         {
-            var pool = PrefabPoolPolicy.For(_prefab).CreatePool().Build();
+            var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab));
 
             var handle = pool.Rent();
             var instance = handle.Value;

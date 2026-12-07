@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

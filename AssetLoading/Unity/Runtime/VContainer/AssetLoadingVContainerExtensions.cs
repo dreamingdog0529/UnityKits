@@ -61,23 +61,13 @@ namespace UnityKits.AssetLoading.VContainer
             return this;
         }
 
-#if UNITYKITS_ASSETLOADING_ADDRESSABLES
         public AssetLoaderRegistrationBuilder WithAddressables()
         {
-            _options.BackendFactory = static _ => Addressables.AddressablesAssetBackend.Default;
-            _options.NullAssetPredicate ??= static asset =>
-                asset is UnityEngine.Object unityObject && unityObject == null;
-            return this;
-        }
-#endif
-
-        public AssetLoaderRegistrationBuilder WithNullAssetPredicate(Func<object, bool>? predicate)
-        {
-            _options.NullAssetPredicate = predicate;
+            _options.BackendFactory = static _ => AddressablesAssetBackend.Default;
             return this;
         }
 
-        public AssetLoaderRegistrationBuilder Configure(Action<AssetLoaderBuilder> configure)
+        public AssetLoaderRegistrationBuilder Configure(Action<AssetLoader> configure)
         {
             if (configure is null)
             {
@@ -91,31 +81,33 @@ namespace UnityKits.AssetLoading.VContainer
 
     internal sealed class AssetLoaderRegistrationOptions
     {
-        private List<Action<AssetLoaderBuilder>>? _configures;
+        private List<Action<AssetLoader>>? _configures;
 
         public Func<IObjectResolver, IAssetBackend>? BackendFactory { get; set; }
 
-        public Func<object, bool>? NullAssetPredicate { get; set; }
-
-        public void AddConfigure(Action<AssetLoaderBuilder> configure)
+        public void AddConfigure(Action<AssetLoader> configure)
         {
-            (_configures ??= new List<Action<AssetLoaderBuilder>>()).Add(configure);
+            (_configures ??= new List<Action<AssetLoader>>()).Add(configure);
         }
 
         public AssetLoader CreateLoader(IObjectResolver resolver)
         {
-            var backend = BackendFactory is not null ? BackendFactory(resolver) : resolver.Resolve<IAssetBackend>();
-            var builder = AssetLoader.Create(backend).WithNullAssetPredicate(NullAssetPredicate);
+            var backend =
+                BackendFactory is not null ? BackendFactory(resolver)
+                : resolver.TryResolve(typeof(IAssetBackend), out var resolved) && resolved is IAssetBackend typed
+                    ? typed
+                : AddressablesAssetBackend.Default;
+            var loader = new AssetLoader(backend);
 
             if (_configures is not null)
             {
                 for (var i = 0; i < _configures.Count; i++)
                 {
-                    _configures[i](builder);
+                    _configures[i](loader);
                 }
             }
 
-            return builder.Build();
+            return loader;
         }
     }
 }

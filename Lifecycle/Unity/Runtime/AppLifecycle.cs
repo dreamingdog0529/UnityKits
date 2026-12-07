@@ -54,46 +54,43 @@ namespace UnityKits.Lifecycle
 
         public event Action? Quitting;
 
-        public AppLifecycle SetPaused(bool isPaused)
+        public void SetPaused(bool isPaused)
         {
             if (_isPaused == isPaused)
             {
-                return this;
+                return;
             }
 
             _isPaused = isPaused;
             IsPausedChanged?.Invoke(isPaused);
-            return this;
         }
 
-        public AppLifecycle SetFocused(bool isFocused)
+        public void SetFocused(bool isFocused)
         {
             if (_isFocused == isFocused)
             {
-                return this;
+                return;
             }
 
             _isFocused = isFocused;
             IsFocusedChanged?.Invoke(isFocused);
-            return this;
         }
 
-        public AppLifecycle NotifyLowMemory()
+        public void NotifyLowMemory()
         {
             if (_isQuitting)
             {
-                return this;
+                return;
             }
 
             LowMemory?.Invoke();
-            return this;
         }
 
-        public AppLifecycle NotifyQuitting()
+        public void NotifyQuitting()
         {
             if (_isQuitting)
             {
-                return this;
+                return;
             }
 
             _isQuitting = true;
@@ -105,7 +102,6 @@ namespace UnityKits.Lifecycle
 
             _quitTcs?.TrySetResult(null);
             Quitting?.Invoke();
-            return this;
         }
 
         public Task WaitForQuitAsync(CancellationToken cancellationToken = default)

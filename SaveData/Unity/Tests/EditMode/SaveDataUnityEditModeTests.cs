@@ -104,21 +104,22 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
         }
 
         [Test]
-        public void PlayerDataAutoSave_FluentConfiguration_SetsProperties()
+        public void PlayerDataAutoSave_Configuration_SetsProperties()
         {
             var go = new GameObject("AutoSaveTest");
             try
             {
                 var session = new UnityTestSession(SaveBackend.InMemory());
-                var autoSave = go.AddComponent<PlayerDataAutoSave>()
-                    .Bind(session)
-                    .WithInterval(15f)
-                    .WithCommitOnPause(false)
-                    .WithCommitOnQuit(true);
+                var autoSave = go.AddComponent<PlayerDataAutoSave>();
+                autoSave.Bind(session);
+                autoSave.IntervalSeconds = 15f;
+                autoSave.CommitOnPause = false;
+                autoSave.CommitOnQuit = true;
 
                 Assert.That(autoSave.IntervalSeconds, Is.EqualTo(15f));
                 Assert.That(autoSave.CommitOnPause, Is.False);
                 Assert.That(autoSave.CommitOnQuit, Is.True);
+                Assert.Throws<ArgumentOutOfRangeException>(() => autoSave.IntervalSeconds = -1f);
             }
             finally
             {

@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.AssetLoading.Tests",
   "references": [
     "UnityKits.AssetLoading",
-    "UnityKits.AssetLoading.Addressables",
     "UnityKits.AssetLoading.R3",
     "UnityKits.AssetLoading.VContainer",
     "UnityKits.AssetLoading.Debug",

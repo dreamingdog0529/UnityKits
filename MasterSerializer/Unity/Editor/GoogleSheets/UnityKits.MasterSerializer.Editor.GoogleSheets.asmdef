@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer.Editor.GoogleSheets",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.Unity",
     "UnityKits.MasterSerializer.Editor"
   ],
   "includePlatforms": [

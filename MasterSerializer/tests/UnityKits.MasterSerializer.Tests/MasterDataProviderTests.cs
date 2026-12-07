@@ -227,7 +227,7 @@ public sealed class MasterDataProviderTests
     }
 
     [Test]
-    public async Task MasterSyncPipelineBuilder_WiresFluentEvents()
+    public async Task MasterSyncPipeline_RaisesEvents()
     {
         var synced = new List<TemplateSyncResult>();
         var validated = new List<ValidationReport>();
@@ -238,12 +238,9 @@ public sealed class MasterDataProviderTests
             new[] { new MasterColumn("Id", MasterValueType.Int32, isPrimaryKey: true) }
         );
 
-        var pipeline = MasterSyncPipeline
-            .Create()
-            .WithDefaultStore(store)
-            .OnTemplateSynced(r => synced.Add(r))
-            .OnValidationCompleted(r => validated.Add(r))
-            .Build();
+        var pipeline = new MasterSyncPipeline(store);
+        pipeline.TemplateSynced += r => synced.Add(r);
+        pipeline.ValidationCompleted += r => validated.Add(r);
 
         await pipeline.SyncTemplatesAsync(new[] { schema });
         await pipeline.ValidateAsync(new[] { schema });

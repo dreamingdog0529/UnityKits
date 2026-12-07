@@ -17,13 +17,17 @@ namespace UnityKits.Lifecycle.Tests
 
             for (var i = 0; i < 100; i++)
             {
-                lifecycle.SetPaused(i % 2 == 0).SetFocused(i % 2 == 0).NotifyLowMemory();
+                lifecycle.SetPaused(i % 2 == 0);
+                lifecycle.SetFocused(i % 2 == 0);
+                lifecycle.NotifyLowMemory();
             }
 
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < 1000; i++)
             {
-                lifecycle.SetPaused(i % 2 == 0).SetFocused(i % 2 == 0).NotifyLowMemory();
+                lifecycle.SetPaused(i % 2 == 0);
+                lifecycle.SetFocused(i % 2 == 0);
+                lifecycle.NotifyLowMemory();
             }
 
             lifecycle.NotifyQuitting();

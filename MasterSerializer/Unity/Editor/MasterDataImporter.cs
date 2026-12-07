@@ -38,16 +38,6 @@ namespace UnityKits.MasterSerializer.Editor
             _logger = logger ?? NullLogger<MasterDataImporter>.Instance;
         }
 
-        public static MasterDataImporterBuilder Create(MasterDataImportSettings settings)
-        {
-            if (settings == null)
-            {
-                throw new ArgumentNullException(nameof(settings));
-            }
-
-            return new MasterDataImporterBuilder(settings);
-        }
-
         public static MasterDataImporter CreateDefault(
             MasterDataImportSettings settings,
             ILogger<MasterDataImporter>? logger = null
@@ -227,36 +217,6 @@ namespace UnityKits.MasterSerializer.Editor
             public static EmptyDisposable Instance { get; } = new();
 
             public void Dispose() { }
-        }
-    }
-
-    public sealed class MasterDataImporterBuilder
-    {
-        readonly MasterDataImportSettings _settings;
-        IMasterTableRegistryProvider? _registryProvider;
-        ILogger<MasterDataImporter>? _logger;
-
-        internal MasterDataImporterBuilder(MasterDataImportSettings settings)
-        {
-            _settings = settings;
-        }
-
-        public MasterDataImporterBuilder WithRegistryProvider(IMasterTableRegistryProvider registryProvider)
-        {
-            _registryProvider = registryProvider ?? throw new ArgumentNullException(nameof(registryProvider));
-            return this;
-        }
-
-        public MasterDataImporterBuilder WithLogger(ILogger<MasterDataImporter>? logger)
-        {
-            _logger = logger;
-            return this;
-        }
-
-        public MasterDataImporter Build()
-        {
-            var provider = _registryProvider ?? EditorProviderResolver.Resolve();
-            return new MasterDataImporter(_settings, provider, _logger);
         }
     }
 }

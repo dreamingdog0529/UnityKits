@@ -4,7 +4,6 @@ using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
 using UnityKits.AssetLoading;
-using UnityKits.Pooling.Unity;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace UnityKits.Pooling.AssetLoading
@@ -277,22 +276,19 @@ namespace UnityKits.Pooling.AssetLoading
             return _pool.Rent(func);
         }
 
-        public AssetPool<T> Prewarm(int count)
+        public void Prewarm(int count)
         {
             _pool.Prewarm(count);
-            return this;
         }
 
-        public AssetPool<T> Clear()
+        public void Clear()
         {
             _pool.Clear();
-            return this;
         }
 
-        public AssetPool<T> TrimExcess(int maxInactive)
+        public void TrimExcess(int maxInactive)
         {
             _pool.TrimExcess(maxInactive);
-            return this;
         }
 
         public void Dispose()

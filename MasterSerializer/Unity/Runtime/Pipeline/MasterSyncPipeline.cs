@@ -84,8 +84,6 @@ public sealed class MasterSyncPipeline
         _logger = logger ?? NullLogger<MasterSyncPipeline>.Instance;
     }
 
-    public static MasterSyncPipelineBuilder Create() => new();
-
     public event Action<TemplateSyncResult>? TemplateSynced;
 
     public event Action<ValidationReport>? ValidationCompleted;
@@ -350,83 +348,5 @@ public sealed class MasterSyncPipeline
     {
         _logTemplateSynced(_logger, result.TableName, result.Action, result.Location, null);
         TemplateSynced?.Invoke(result);
-    }
-}
-
-public sealed class MasterSyncPipelineBuilder
-{
-    IMasterTableStore? _defaultStore;
-    ILogger<MasterSyncPipeline>? _logger;
-    Action<TemplateSyncResult>? _onTemplateSynced;
-    Action<ValidationReport>? _onValidationCompleted;
-    Action<MasterBuildResult>? _onBuildCompleted;
-
-    internal MasterSyncPipelineBuilder() { }
-
-    public MasterSyncPipelineBuilder WithDefaultStore(IMasterTableStore store)
-    {
-        _defaultStore = store ?? throw new ArgumentNullException(nameof(store));
-        return this;
-    }
-
-    public MasterSyncPipelineBuilder WithLogger(ILogger<MasterSyncPipeline>? logger)
-    {
-        _logger = logger;
-        return this;
-    }
-
-    public MasterSyncPipelineBuilder OnTemplateSynced(Action<TemplateSyncResult> handler)
-    {
-        if (handler == null)
-        {
-            throw new ArgumentNullException(nameof(handler));
-        }
-
-        _onTemplateSynced += handler;
-        return this;
-    }
-
-    public MasterSyncPipelineBuilder OnValidationCompleted(Action<ValidationReport> handler)
-    {
-        if (handler == null)
-        {
-            throw new ArgumentNullException(nameof(handler));
-        }
-
-        _onValidationCompleted += handler;
-        return this;
-    }
-
-    public MasterSyncPipelineBuilder OnBuildCompleted(Action<MasterBuildResult> handler)
-    {
-        if (handler == null)
-        {
-            throw new ArgumentNullException(nameof(handler));
-        }
-
-        _onBuildCompleted += handler;
-        return this;
-    }
-
-    public MasterSyncPipeline Build()
-    {
-        var pipeline =
-            _defaultStore != null ? new MasterSyncPipeline(_defaultStore, _logger) : new MasterSyncPipeline(_logger);
-        if (_onTemplateSynced != null)
-        {
-            pipeline.TemplateSynced += _onTemplateSynced;
-        }
-
-        if (_onValidationCompleted != null)
-        {
-            pipeline.ValidationCompleted += _onValidationCompleted;
-        }
-
-        if (_onBuildCompleted != null)
-        {
-            pipeline.BuildCompleted += _onBuildCompleted;
-        }
-
-        return pipeline;
     }
 }

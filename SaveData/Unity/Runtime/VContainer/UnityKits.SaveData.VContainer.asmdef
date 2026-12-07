@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.SaveData.VContainer",
   "references": [
     "UnityKits.SaveData",
-    "UnityKits.SaveData.Unity",
     "VContainer"
   ],
   "includePlatforms": [],
