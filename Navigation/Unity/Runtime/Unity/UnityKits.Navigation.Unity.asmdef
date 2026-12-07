@@ -1,0 +1,16 @@
+{
+  "name": "UnityKits.Navigation.Unity",
+  "rootNamespace": "UnityKits.Navigation.Unity",
+  "references": [
+    "UnityKits.Navigation"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

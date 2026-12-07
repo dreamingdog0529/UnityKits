@@ -1,7 +1,5 @@
 using System;
 using System.Threading;
-using System.Threading.Tasks;
-using Cysharp.Threading.Tasks;
 using UnityKits.Navigation;
 
 namespace UnityKits.Input.Navigation
@@ -86,7 +84,7 @@ namespace UnityKits.Input.Navigation
             if (screenNavigator is null)
                 throw new ArgumentNullException(nameof(screenNavigator));
 
-            return router.RegisterScreen(ct => ToValueTask(screenNavigator.TryGoBackAsync(ct)));
+            return router.RegisterScreen(ct => screenNavigator.TryGoBackAsync(ct));
         }
 
         public static IDisposable RegisterSceneNavigator(this BackInputRouter router, ISceneNavigator sceneNavigator)
@@ -96,12 +94,7 @@ namespace UnityKits.Input.Navigation
             if (sceneNavigator is null)
                 throw new ArgumentNullException(nameof(sceneNavigator));
 
-            return router.RegisterScene(ct => ToValueTask(sceneNavigator.TryGoBackAsync(ct)));
-        }
-
-        private static async ValueTask<bool> ToValueTask(UniTask<bool> task)
-        {
-            return await task;
+            return router.RegisterScene(ct => sceneNavigator.TryGoBackAsync(ct));
         }
 
         private sealed class CompositeDisposable : IDisposable

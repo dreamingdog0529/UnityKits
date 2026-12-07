@@ -1,0 +1,28 @@
+{
+  "name": "UnityKits.Navigation.VContainer",
+  "rootNamespace": "UnityKits.Navigation.VContainer",
+  "references": [
+    "UnityKits.Navigation",
+    "UnityKits.Navigation.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_NAVIGATION_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_NAVIGATION_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

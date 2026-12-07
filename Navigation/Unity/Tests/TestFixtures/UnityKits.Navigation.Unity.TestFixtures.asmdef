@@ -1,18 +1,19 @@
 {
-    "name": "UnityKits.Navigation.Unity.TestFixtures",
-    "rootNamespace": "UnityKits.Navigation.TestFixtures",
-    "references": [
-        "UnityKits.Navigation",
-        "VContainer",
-        "UniTask"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": false,
-    "precompiledReferences": [],
-    "autoReferenced": true,
-    "defineConstraints": [],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Navigation.Unity.TestFixtures",
+  "rootNamespace": "UnityKits.Navigation.TestFixtures",
+  "references": [
+    "UnityKits.Navigation",
+    "UnityKits.Navigation.Unity",
+    "UnityKits.Navigation.VContainer",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

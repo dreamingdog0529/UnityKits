@@ -12,8 +12,7 @@
     "precompiledReferences": [],
     "references": [
         "UnityKits.UI",
-        "UnityKits.Navigation",
-        "UniTask"
+        "UnityKits.Navigation"
     ],
     "rootNamespace": "UnityKits.UI.Navigation",
     "versionDefines": [

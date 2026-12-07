@@ -1,7 +1,7 @@
+using System;
 using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
-using R3;
+using System.Threading.Tasks;
 
 namespace UnityKits.Navigation
 {
@@ -15,24 +15,41 @@ namespace UnityKits.Navigation
 
         IReadOnlyList<ScreenRoute> Stack { get; }
 
-        ReadOnlyReactiveProperty<bool> IsTransitioning { get; }
+        bool IsTransitioning { get; }
 
-        UniTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+        event Action<bool>? IsTransitioningChanged;
 
-        UniTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+        event Action<IReadOnlyList<ScreenRoute>>? StackChanged;
 
-        UniTask ResetAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+        event Action<ScreenTransitionEvent>? TransitionCompleted;
 
-        UniTask PopAsync(CancellationToken cancellationToken = default);
+        ValueTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
-        UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default);
+        ValueTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
-        UniTask TrimHistoryAsync(CancellationToken cancellationToken = default);
+        ValueTask ResetAsync(ScreenRoute route, CancellationToken cancellationToken = default);
 
-        UniTask CallAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+        ValueTask PopAsync(CancellationToken cancellationToken = default);
 
-        UniTask<ScreenResult<TResult>> CallAsync<TResult>(ScreenRoute<TResult> route, CancellationToken cancellationToken = default);
+        ValueTask<bool> TryPopAsync(CancellationToken cancellationToken = default);
 
-        UniTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default);
+        ValueTask PopToAsync<TRoute>(CancellationToken cancellationToken = default)
+            where TRoute : ScreenRoute;
+
+        ValueTask<bool> TryPopToAsync<TRoute>(CancellationToken cancellationToken = default)
+            where TRoute : ScreenRoute;
+
+        ValueTask ClearAsync(CancellationToken cancellationToken = default);
+
+        ValueTask TrimHistoryAsync(CancellationToken cancellationToken = default);
+
+        ValueTask CallAsync(ScreenRoute route, CancellationToken cancellationToken = default);
+
+        ValueTask<ScreenResult<TResult>> CallAsync<TResult>(
+            ScreenRoute<TResult> route,
+            CancellationToken cancellationToken = default
+        );
+
+        ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default);
     }
 }

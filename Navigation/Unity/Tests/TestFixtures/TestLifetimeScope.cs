@@ -1,4 +1,5 @@
 using UnityKits.Navigation.TestFixtures;
+using UnityKits.Navigation.VContainer;
 using VContainer;
 using VContainer.Unity;
 

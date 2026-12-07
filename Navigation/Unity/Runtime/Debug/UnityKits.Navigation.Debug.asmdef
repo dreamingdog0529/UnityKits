@@ -3,15 +3,13 @@
   "rootNamespace": "UnityKits.Navigation.Debug",
   "references": [
     "UnityKits.Navigation",
-    "UnityKits.Debug",
-    "UniTask"
+    "UnityKits.Debug"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "R3.dll",
     "System.Text.Json.dll"
   ],
   "autoReferenced": true,
@@ -25,5 +23,5 @@
       "define": "UNITYKITS_NAVIGATION_DEBUG"
     }
   ],
-  "noEngineReferences": false
+  "noEngineReferences": true
 }

@@ -29,9 +29,11 @@ namespace UnityKits.Navigation.TestFixtures
 
         public static IReadOnlyList<TestLifecycleEvent> Events => _events;
 
-        public static void RecordStart(string sceneName, TestParam? param) => _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Started, param?.Value));
+        public static void RecordStart(string sceneName, TestParam? param) =>
+            _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Started, param?.Value));
 
-        public static void RecordDispose(string sceneName) => _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Disposed, null));
+        public static void RecordDispose(string sceneName) =>
+            _events.Add(new TestLifecycleEvent(sceneName, TestLifecycleEventKind.Disposed, null));
 
         public static void Clear() => _events.Clear();
     }

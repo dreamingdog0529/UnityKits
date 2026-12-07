@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Navigation/UnityKits.Navigation.csproj" />
+    <Project Path="src/UnityKits.Navigation.R3/UnityKits.Navigation.R3.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Navigation.Tests/UnityKits.Navigation.Tests.csproj" />
+    <Project Path="tests/UnityKits.Navigation.R3.Tests/UnityKits.Navigation.R3.Tests.csproj" />
+  </Folder>
+</Solution>

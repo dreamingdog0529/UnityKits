@@ -1,7 +1,7 @@
 #if UNITYKITS_UI_NAVIGATION
 using System;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using UnityEngine.UIElements;
 using UnityKits.Navigation;
 
@@ -50,18 +50,18 @@ namespace UnityKits.UI.Navigation
         public VisualElement Root =>
             _blocker?.Root ?? throw new InvalidOperationException("Panel visual tree has not loaded yet.");
 
-        public UniTask ShowAsync(CancellationToken cancellationToken)
+        public ValueTask ShowAsync(CancellationToken cancellationToken = default)
         {
             _isHidden = false;
             ApplyCurrentState();
-            return UniTask.CompletedTask;
+            return default;
         }
 
-        public UniTask HideAsync(CancellationToken cancellationToken)
+        public ValueTask HideAsync(CancellationToken cancellationToken = default)
         {
             _isHidden = true;
             ApplyCurrentState();
-            return UniTask.CompletedTask;
+            return default;
         }
 
         public void SetInputBlocked(bool isBlocked)

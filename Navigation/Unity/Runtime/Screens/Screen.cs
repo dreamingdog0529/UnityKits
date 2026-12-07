@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace UnityKits.Navigation
 {
@@ -10,15 +10,17 @@ namespace UnityKits.Navigation
 
         public virtual LowerScreenPolicy LowerScreenPolicy => LowerScreenPolicy.KeepVisible;
 
-        protected IScreenNavigator Navigator => _navigator ?? throw new InvalidOperationException("The screen is not bound to a navigator.");
+        protected IScreenNavigator Navigator =>
+            _navigator ?? throw new InvalidOperationException("The screen is not bound to a navigator.");
 
-        public virtual UniTask OnActivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual ValueTask OnActivateAsync(CancellationToken cancellationToken) => default;
 
-        public virtual UniTask OnDeactivateAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual ValueTask OnDeactivateAsync(CancellationToken cancellationToken) => default;
 
-        public virtual UniTask OnExitAsync(CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual ValueTask OnExitAsync(CancellationToken cancellationToken) => default;
 
-        public virtual UniTask<BackHandling> OnBackAsync(CancellationToken cancellationToken) => UniTask.FromResult(BackHandling.Propagate);
+        public virtual ValueTask<BackHandling> OnBackAsync(CancellationToken cancellationToken) =>
+            new(BackHandling.Propagate);
 
         protected internal virtual object? CaptureState() => null;
 
@@ -27,7 +29,11 @@ namespace UnityKits.Navigation
             _navigator = navigator ?? throw new ArgumentNullException(nameof(navigator));
         }
 
-        internal virtual UniTask EnterInternalAsync(ScreenRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+        internal virtual ValueTask EnterInternalAsync(
+            ScreenRoute route,
+            ScreenEnterContext context,
+            CancellationToken cancellationToken
+        ) => default;
     }
 
     public abstract class Screen<TRoute> : Screen
@@ -37,7 +43,11 @@ namespace UnityKits.Navigation
 
         protected TRoute Route => _route ?? throw new InvalidOperationException("The screen is not bound to a route.");
 
-        public virtual UniTask OnEnterAsync(TRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => UniTask.CompletedTask;
+        public virtual ValueTask OnEnterAsync(
+            TRoute route,
+            ScreenEnterContext context,
+            CancellationToken cancellationToken
+        ) => default;
 
         internal override void Bind(IScreenNavigator navigator, ScreenRoute route, ICallControl? callControl)
         {
@@ -45,7 +55,11 @@ namespace UnityKits.Navigation
             _route = (TRoute)route;
         }
 
-        internal sealed override UniTask EnterInternalAsync(ScreenRoute route, ScreenEnterContext context, CancellationToken cancellationToken) => OnEnterAsync((TRoute)route, context, cancellationToken);
+        internal sealed override ValueTask EnterInternalAsync(
+            ScreenRoute route,
+            ScreenEnterContext context,
+            CancellationToken cancellationToken
+        ) => OnEnterAsync((TRoute)route, context, cancellationToken);
     }
 
     public abstract class Screen<TRoute, TResult> : Screen<TRoute>
