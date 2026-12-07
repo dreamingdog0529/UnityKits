@@ -8,10 +8,12 @@ namespace UnityKits.Firebase.Crashlytics.ZLogger
     public sealed class CrashlyticsLogProcessor : IAsyncLogProcessor
     {
         private readonly ICrashReporter _reporter;
+        private readonly LogLevel _minimumLogLevel;
 
-        public CrashlyticsLogProcessor(ICrashReporter reporter)
+        public CrashlyticsLogProcessor(ICrashReporter reporter, LogLevel minimumLogLevel = LogLevel.Warning)
         {
             _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
+            _minimumLogLevel = minimumLogLevel;
         }
 
         public void Post(IZLoggerEntry log)
@@ -19,9 +21,9 @@ namespace UnityKits.Firebase.Crashlytics.ZLogger
             try
             {
                 var logInfo = log.LogInfo;
-                if (logInfo.Exception != null)
+                if (logInfo.Exception is not null)
                     _reporter.RecordException(logInfo.Exception);
-                if (logInfo.LogLevel >= LogLevel.Warning)
+                if (logInfo.LogLevel >= _minimumLogLevel)
                     _reporter.Log(log.ToString());
             }
             finally
