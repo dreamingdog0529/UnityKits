@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.Pathfinding.Movement.Entities",
   "references": [
     "UnityKits.Pathfinding",
-    "UnityKits.Pathfinding.Unity",
-    "UnityKits.Pathfinding.Entities",
     "UnityKits.Movement.Core",
     "Unity.Burst",
     "Unity.Collections",

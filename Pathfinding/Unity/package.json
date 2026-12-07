@@ -1,8 +1,8 @@
 {
   "name": "com.dreamingdog0529.pathfinding",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "UnityKits Pathfinding",
-  "description": "地面・壁面・空中を共通ボリュームで探索するDOTSベースの3D経路探索パッケージ",
+  "description": "地面・サーフェス・飛行の3移動種別に対応するA*およびFlow Field経路探索パッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",
@@ -15,12 +15,15 @@
     "voxel",
     "astar",
     "hpastar",
+    "flowfield",
     "burst",
-    "dots"
+    "dots",
+    "entities"
   ],
   "dependencies": {
     "com.unity.burst": "2.0.0",
     "com.unity.collections": "6.6.0",
+    "com.unity.entities": "6.6.0",
     "com.unity.mathematics": "1.4.0"
   }
 }

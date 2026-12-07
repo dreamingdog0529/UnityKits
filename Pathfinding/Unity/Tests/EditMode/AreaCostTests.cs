@@ -3,6 +3,8 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityKits.Pathfinding.AStar;
+using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Tests

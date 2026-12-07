@@ -1,5 +1,6 @@
 using System;
 using Microsoft.Extensions.Logging;
+using UnityKits.Pathfinding.AStar;
 using VContainer;
 
 namespace UnityKits.Pathfinding.VContainer

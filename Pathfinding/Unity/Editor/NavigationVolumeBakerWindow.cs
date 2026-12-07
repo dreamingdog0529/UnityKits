@@ -1,6 +1,7 @@
 using Unity.Mathematics;
 using UnityEditor;
 using UnityEngine;
+using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Editor

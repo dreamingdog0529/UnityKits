@@ -6,6 +6,7 @@ using R3;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityKits.Debug;
+using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.Debug;
 using UnityKits.Pathfinding.R3;
 using UnityKits.Pathfinding.VContainer;

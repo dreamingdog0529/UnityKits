@@ -7,6 +7,8 @@ using Unity.PerformanceTesting;
 using UnityEngine;
 using UnityEngine.Profiling;
 using UnityEngine.TestTools;
+using UnityKits.Pathfinding.AStar;
+using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Tests

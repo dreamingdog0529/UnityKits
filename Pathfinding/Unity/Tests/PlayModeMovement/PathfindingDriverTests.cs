@@ -5,6 +5,8 @@ using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityKits.Movement;
+using UnityKits.Pathfinding.AStar;
+using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
 using UnityKits.Pathfinding.Movement;
 

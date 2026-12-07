@@ -1,4 +1,5 @@
 using NUnit.Framework;
+using UnityKits.Pathfinding.AStar;
 
 namespace UnityKits.Pathfinding.Tests
 {
