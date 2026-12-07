@@ -86,6 +86,7 @@ for f in "${all_paths[@]}"; do
       mark LitMotionExtensions/LitMotionExtensions.slnx
       mark Logging/Logging.slnx
       mark Input/Input.slnx
+      mark Graphics/Graphics.slnx
       ;;
     SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
@@ -115,6 +116,7 @@ for f in "${all_paths[@]}"; do
     Logging/Unity/*)
       mark Logging/Logging.slnx
       mark Input/Input.slnx
+      mark Graphics/Graphics.slnx
       ;;
     SaveData/Unity/* | SaveData/Unity.Editor/*)
       mark SaveData/SaveData.slnx
@@ -135,6 +137,7 @@ for f in "${all_paths[@]}"; do
     LitMotionExtensions/*) mark LitMotionExtensions/LitMotionExtensions.slnx ;;
     Logging/*) mark Logging/Logging.slnx ;;
     Input/*) mark Input/Input.slnx ;;
+    Graphics/*) mark Graphics/Graphics.slnx ;;
   esac
 done
 
@@ -168,6 +171,7 @@ lib_of() {
     LitMotionExtensions/*) echo "LitMotionExtensions/LitMotionExtensions.slnx" ;;
     Logging/*) echo "Logging/Logging.slnx" ;;
     Input/*) echo "Input/Input.slnx" ;;
+    Graphics/*) echo "Graphics/Graphics.slnx" ;;
   esac
 }
 coverage_fail=""

@@ -18,10 +18,24 @@
     <ProjectReference Include="..\..\..\Time\src\UnityKits.Time\UnityKits.Time.csproj" />
     <ProjectReference Include="..\..\..\Lifecycle\src\UnityKits.Lifecycle\UnityKits.Lifecycle.csproj" />
     <ProjectReference Include="..\..\..\Pooling\src\UnityKits.Pooling\UnityKits.Pooling.csproj" />
+    <ProjectReference Include="..\..\..\Graphics\src\UnityKits.Graphics\UnityKits.Graphics.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\..\Time\Unity\Runtime\Debug\TimeDebugExtensions.cs" Link="Adapters\TimeDebugExtensions.cs" />
-    <Compile Include="..\..\..\Lifecycle\Unity\Runtime\Debug\LifecycleDebugExtensions.cs" Link="Adapters\LifecycleDebugExtensions.cs" />
-    <Compile Include="..\..\..\Pooling\Unity\Runtime\Debug\PoolingDebugExtensions.cs" Link="Adapters\PoolingDebugExtensions.cs" />
+    <Compile
+      Include="..\..\..\Time\Unity\Runtime\Debug\TimeDebugExtensions.cs"
+      Link="Adapters\TimeDebugExtensions.cs"
+    />
+    <Compile
+      Include="..\..\..\Lifecycle\Unity\Runtime\Debug\LifecycleDebugExtensions.cs"
+      Link="Adapters\LifecycleDebugExtensions.cs"
+    />
+    <Compile
+      Include="..\..\..\Pooling\Unity\Runtime\Debug\PoolingDebugExtensions.cs"
+      Link="Adapters\PoolingDebugExtensions.cs"
+    />
+    <Compile
+      Include="..\..\..\Graphics\Unity\Runtime\Debug\GraphicsDebugExtensions.cs"
+      Link="Adapters\GraphicsDebugExtensions.cs"
+    />
   </ItemGroup>
 </Project>

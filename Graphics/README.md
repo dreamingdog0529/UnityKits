@@ -1,64 +1,70 @@
 # UnityKits.Graphics
 
-解像度、フルスクリーン、画質レベル、VSync、目標フレームレートを保持し、Unity の表示 API へ適用するパッケージ。
+外部依存ゼロの Pure C# コアと任意アダプタ（Unity / R3 / VContainer / Debug）で、解像度・リフレッシュレート・フルスクリーンモード・画質レベル・VSync カウント・目標フレームレートを管理するパッケージ。
 
 ## 概要
 
-表示設定の状態を R3 の `ReadOnlyReactiveProperty` で公開し、変更メソッドから Unity の表示設定へ即時適用する。設定値の保存と復元は呼び出し側が担う。
+- **Pure C# コア（`UnityKits.Graphics`）**: `UnityEngine` / `R3` / `VContainer` / `UniTask` への必須依存なし。状態は同期プロパティと標準 C# `event Action<T>` で公開し、設定系メソッドは Fluent API でチェーンできる。
+- **任意アダプタ**: `Unity`（`Screen` / `QualitySettings` / `Application` 適用・読み取り）、`R3`（`Observe*` 拡張）、`VContainer`（`RegisterGraphics()`）、`Debug`（`BindDebug(...)`）を `versionDefines` で自動有効化する。
+- **バッチ適用 & スナップショット**: `BeginBatch()` により複数の設定変更を 1 回の表示モード切替に集約でき、`CaptureSnapshot()` / `ApplySnapshot(...)` で保存・復元やプリセット切替を簡潔に扱える。
 
 ## 入れ方
 
-UPM で導入する。バージョンは `0.2.0`。
+UPM で導入する。バージョンは `0.3.0`（Unity `6000.6` 対応、必須依存なし）。
 
 ```json
 "com.dreamingdog0529.graphics": "https://github.com/dreamingdog0529/UnityKits.git?path=/Graphics/Unity"
 ```
 
-依存は R3 のみ。
+## アセンブリ構成
 
-## 公開型
-
-名前空間は `UnityKits.Graphics`。公開型は以下の 2 型のみ。
-
-- `IGraphicsService` — 現在の表示設定と候補一覧の参照、および設定変更の契約
-- `GraphicsService` — Unity の表示設定を読み取って適用する実装。使い終わったら `Dispose` で破棄する
-
-## 型の関係
-
-```mermaid
-classDiagram
-    class IGraphicsService {
-        +SetResolution(width, height)
-        +SetFullScreen(enabled)
-        +SetQualityLevel(index)
-        +SetVSyncEnabled(enabled)
-        +SetTargetFrameRate(frameRate)
-    }
-    class GraphicsService
-    class UnityDisplayApi["Unity 表示 API"]
-    IGraphicsService <|.. GraphicsService
-    GraphicsService ..> UnityDisplayApi : 即時適用
-```
-
-契約は `IGraphicsService` のみで、実装の `GraphicsService` が設定を Unity の表示 API へ即時適用する。
+| アセンブリ | 配置 | 用途 | 有効化条件 |
+|---|---|---|---|
+| `UnityKits.Graphics` | `Unity/Runtime/` | Pure C# コア（値型・継ぎ目・`GraphicsService`・ビルダー） | 常時 |
+| `UnityKits.Graphics.Unity` | `Unity/Runtime/Unity/` | Unity 6000.6 表示 API 実装・変換ヘルパー・`UnityGraphics` | 常時 |
+| `UnityKits.Graphics.R3` | `Unity/Runtime/R3/` | `Observe*` 拡張メソッド群 | `com.cysharp.r3` 導入時 |
+| `UnityKits.Graphics.VContainer` | `Unity/Runtime/VContainer/` | `builder.RegisterGraphics()` Fluent 登録 | `jp.hadashikick.vcontainer` 導入時 |
+| `UnityKits.Graphics.Debug` | `Unity/Runtime/Debug/` | `graphics.BindDebug(hub)` ライブ観測・操作 | `com.dreamingdog0529.debug` 導入時 |
 
 ## 使い方
 
 ```csharp
 using UnityKits.Graphics;
+using UnityKits.Graphics.Unity;
 
-// 設定値の保存と復元はパッケージの担当外で、呼び出し側が担う
-using var graphics = new GraphicsService();
+// 1. 生成（Unity ランタイム）
+var graphics = UnityGraphics.CreateService();
 
-// 変更はメソッドを呼んだ時点で Unity の表示設定へ即時適用される
-graphics.SetResolution(1920, 1080);
-graphics.SetFullScreen(true);
-graphics.SetQualityLevel(2);
-graphics.SetVSyncEnabled(true);
-graphics.SetTargetFrameRate(60);
+// 2. Fluent API で即時適用
+graphics
+    .SetResolution(1920, 1080)
+    .SetFullScreenMode(DisplayFullScreenMode.FullScreenWindow)
+    .SetQualityLevel(2)
+    .SetVSyncCount(1)
+    .SetTargetFrameRate(120);
+
+// 3. バッチ適用（解像度と表示モード変更を 1 回の Screen.SetResolution に集約）
+using (graphics.BeginBatch())
+{
+    graphics
+        .SetResolution(2560, 1440)
+        .SetFullScreen(true)
+        .SetVSyncEnabled(false)
+        .SetTargetFrameRate(144);
+}
+
+// 4. スナップショット保存・復元
+var saved = graphics.CaptureSnapshot();
+graphics.ApplySnapshot(saved.WithTargetFrameRate(60));
+
+// 5. C# イベント購読（コア・R3 非依存）
+graphics.ResolutionChanged += res => { /* ... */ };
+
+// 6. R3 任意アダプタ（com.cysharp.r3 導入時）
+// graphics.ObserveResolution().Subscribe(res => { ... }).AddTo(disposables);
+
+// 7. VContainer 任意アダプタ（jp.hadashikick.vcontainer 導入時）
+// builder.RegisterGraphics()
+//     .WithPreferredFullScreenMode(DisplayFullScreenMode.FullScreenWindow)
+//     .Configure(g => g.SetVSyncEnabled(true));
 ```
-
-- `SetResolution` は幅・高さが 0 以下のとき `ArgumentOutOfRangeException` を送出する
-- `SetQualityLevel` は有効な画質インデックス範囲へクランプする
-- `SetTargetFrameRate` は `-1` 未満を無制限の `-1` へ正規化する
-- `AvailableResolutions` と `QualityLevelNames` は書き換え不能な読み取り専用リストとして返す

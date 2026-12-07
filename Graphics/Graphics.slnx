@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Graphics/UnityKits.Graphics.csproj" />
+    <Project Path="src/UnityKits.Graphics.R3/UnityKits.Graphics.R3.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Graphics.Tests/UnityKits.Graphics.Tests.csproj" />
+    <Project Path="tests/UnityKits.Graphics.R3.Tests/UnityKits.Graphics.R3.Tests.csproj" />
+  </Folder>
+</Solution>
