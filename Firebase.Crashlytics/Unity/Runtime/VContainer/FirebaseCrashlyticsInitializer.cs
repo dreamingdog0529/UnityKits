@@ -10,12 +10,12 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
 {
     internal sealed class FirebaseCrashlyticsInitializer : IAsyncStartable
     {
-        private readonly IFirebaseCoreInitializer _coreInitializer;
+        private readonly IFirebaseCore _firebaseCore;
         private readonly SwitchableCrashReporter _reporter;
 
-        public FirebaseCrashlyticsInitializer(IFirebaseCoreInitializer coreInitializer, SwitchableCrashReporter reporter)
+        public FirebaseCrashlyticsInitializer(IFirebaseCore firebaseCore, SwitchableCrashReporter reporter)
         {
-            _coreInitializer = coreInitializer;
+            _firebaseCore = firebaseCore;
             _reporter = reporter;
         }
 
@@ -29,7 +29,7 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
         {
             try
             {
-                await FirebaseCrashlytics.InitializeAsync(_coreInitializer, _reporter, cancellationToken);
+                await FirebaseCrashlytics.InitializeAsync(_firebaseCore, _reporter, cancellationToken);
             }
             catch (OperationCanceledException) { }
         }

@@ -10,6 +10,8 @@ using NUnit.Framework;
 using UnityKits.AssetLoading;
 using UnityKits.AssetLoading.Debug;
 using UnityKits.Debug.Http;
+using UnityKits.Firebase.Core;
+using UnityKits.Firebase.Core.Debug;
 using UnityKits.Graphics;
 using UnityKits.Graphics.Debug;
 using UnityKits.Lifecycle;
@@ -264,6 +266,38 @@ namespace UnityKits.Debug.Adapters.Tests
             Assert.That(data.GetProperty("entries").GetArrayLength(), Is.EqualTo(1));
             Assert.That(data.GetProperty("entries")[0].GetProperty("address").GetString(), Is.EqualTo("ui/title"));
             Assert.That(data.GetProperty("entries")[0].GetProperty("leaseCount").GetInt32(), Is.EqualTo(2));
+        }
+
+        private sealed class FakeFirebaseBackend : IFirebaseBackend
+        {
+            public ValueTask<FirebaseDependencyStatus> CheckAndFixDependenciesAsync(
+                CancellationToken cancellationToken = default
+            ) => new(FirebaseDependencyStatus.Available);
+
+            public ValueTask<bool> EnsureAppCreatedAsync(CancellationToken cancellationToken = default) => new(true);
+        }
+
+        [Test]
+        public async Task FirebaseCoreAdapter_EndToEndOverHttp_InspectsInitStateAndStats()
+        {
+            var hub = new DebugHub();
+            using var core = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
+            using var binding = core.BindDebug(hub, "primary");
+
+            await core.EnsureInitializedAsync();
+
+            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            var secResp = await client.GetAsync("/sections/firebaseCore.primary");
+            Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync());
+            var data = doc.RootElement.GetProperty("data");
+            Assert.That(data.GetProperty("instanceName").GetString(), Is.EqualTo("primary"));
+            Assert.That(data.GetProperty("state").GetString(), Is.EqualTo("Ready"));
+            Assert.That(data.GetProperty("isReady").GetBoolean(), Is.True);
+            Assert.That(data.GetProperty("totalRuns").GetInt32(), Is.EqualTo(1));
+            Assert.That(data.GetProperty("lastResult").GetProperty("isSuccess").GetBoolean(), Is.True);
         }
     }
 }

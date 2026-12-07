@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Firebase.Core.R3",
+  "rootNamespace": "UnityKits.Firebase.Core",
+  "references": [
+    "UnityKits.Firebase.Core",
+    "R3.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_FIREBASECORE_R3"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_R3"
+    }
+  ],
+  "noEngineReferences": true
+}

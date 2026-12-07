@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Firebase.Core.Debug",
+  "rootNamespace": "UnityKits.Firebase.Core.Debug",
+  "references": [
+    "UnityKits.Firebase.Core",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_FIREBASECORE_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

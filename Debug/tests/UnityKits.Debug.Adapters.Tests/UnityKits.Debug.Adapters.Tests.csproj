@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\..\Pooling\src\UnityKits.Pooling\UnityKits.Pooling.csproj" />
     <ProjectReference Include="..\..\..\Graphics\src\UnityKits.Graphics\UnityKits.Graphics.csproj" />
     <ProjectReference Include="..\..\..\AssetLoading\src\UnityKits.AssetLoading\UnityKits.AssetLoading.csproj" />
+    <ProjectReference Include="..\..\..\Firebase.Core\src\UnityKits.Firebase.Core\UnityKits.Firebase.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile
@@ -41,6 +42,10 @@
     <Compile
       Include="..\..\..\AssetLoading\Unity\Runtime\Debug\AssetLoadingDebugExtensions.cs"
       Link="Adapters\AssetLoadingDebugExtensions.cs"
+    />
+    <Compile
+      Include="..\..\..\Firebase.Core\Unity\Runtime\Debug\FirebaseCoreDebugExtensions.cs"
+      Link="Adapters\FirebaseCoreDebugExtensions.cs"
     />
   </ItemGroup>
 </Project>

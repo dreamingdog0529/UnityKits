@@ -1,40 +1,39 @@
 {
-    "name": "UnityKits.Firebase.Core.VContainer.Tests.EditMode",
-    "rootNamespace": "UnityKits.Firebase.Core.Tests",
-    "references": [
-        "UnityKits.Firebase.Core",
-        "UnityKits.Firebase.Core.App",
-        "UnityKits.Firebase.Core.VContainer",
-        "VContainer",
-        "UniTask",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS",
-        "UNITYKITS_FIREBASECORE_VCONTAINER"
-    ],
-    "versionDefines": [
-        {
-            "name": "jp.hadashikick.vcontainer",
-            "expression": "",
-            "define": "UNITYKITS_FIREBASECORE_VCONTAINER"
-        },
-        {
-            "name": "com.google.firebase.app",
-            "expression": "",
-            "define": "UNITYKITS_FIREBASECORE_APP"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Firebase.Core.VContainer.Tests.EditMode",
+  "rootNamespace": "UnityKits.Firebase.Core.Tests",
+  "references": [
+    "UnityKits.Firebase.Core",
+    "UnityKits.Firebase.Core.App",
+    "UnityKits.Firebase.Core.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_FIREBASECORE_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_VCONTAINER"
+    },
+    {
+      "name": "com.google.firebase.app",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_APP"
+    }
+  ],
+  "noEngineReferences": false
 }

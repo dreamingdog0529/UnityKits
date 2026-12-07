@@ -61,16 +61,16 @@ classDiagram
     class FirebaseCrashlytics {
         +InitializeAsync(coreInitializer, reporter) UniTask~bool~
     }
-    class IFirebaseCoreInitializer {
+    class IFirebaseCore {
         <<interface>>
-        +EnsureInitializedAsync() UniTask~bool~
+        +WaitUntilReadyAsync() ValueTask~bool~
     }
     ICrashReporter <|.. NullCrashReporter
     ICrashReporter <|.. DebugCrashReporter
     ICrashReporter <|.. SwitchableCrashReporter
     ICrashReporter <|.. FirebaseCrashlyticsReporter
     SwitchableCrashReporter o--> ICrashReporter
-    FirebaseCrashlytics ..> IFirebaseCoreInitializer
+    FirebaseCrashlytics ..> IFirebaseCore
     FirebaseCrashlytics ..> SwitchableCrashReporter
     FirebaseCrashlytics ..> FirebaseCrashlyticsReporter
 ```
@@ -158,18 +158,18 @@ public static class CrashReporting
         UnityLogForwarder forwarder = new UnityLogForwarder(crashReporter);
 
         // 初期化は裏で走らせる。失敗しても例外は出ず、アプリの起動は止まらない
-        FirebaseCrashlytics.InitializeAsync(new FirebaseCoreInitializer(), reporter, CancellationToken.None).Forget();
+        FirebaseCrashlytics.InitializeAsync(FirebaseAppBackend.CreateCore().Build(), reporter, CancellationToken.None).Forget();
     }
 }
 ```
 
 初期化の完了を待ちたい場合は `InitializeAsync` を await する。結果は bool で返り、例外は投げない。キャンセルだけは `OperationCanceledException` として伝播し、その場合はレポーターは切り替わらずバッファを保持し続ける。
 
-初期化を差し止めたい場合は、土台に `NullFirebaseCoreInitializer` を渡す。初期化は常に失敗として扱われ、Crashlytics は無動作になる。
+初期化を差し止めたい場合は、土台に `FirebaseCore.Disabled` を渡す。初期化は常に失敗として扱われ、Crashlytics は無動作になる。
 
 ```csharp
 // Editor などで Firebase を使わないときの組み立て
-FirebaseCrashlytics.InitializeAsync(NullFirebaseCoreInitializer.Instance, reporter).Forget();
+FirebaseCrashlytics.InitializeAsync(FirebaseCore.Disabled, reporter).Forget();
 ```
 
 ## 振る舞い

@@ -1,1 +1,41 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":["Editor"],"name":"UnityKits.Firebase.Core.Tests.EditMode","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["nunit.framework.dll"],"references":["UnityKits.Firebase.Core","UniTask","UnityEngine.TestRunner","UnityEditor.TestRunner"],"rootNamespace":"UnityKits.Firebase.Core.Tests","versionDefines":[]}
+{
+  "name": "UnityKits.Firebase.Core.Tests.EditMode",
+  "rootNamespace": "UnityKits.Firebase.Core.Tests",
+  "references": [
+    "UnityKits.Firebase.Core",
+    "UnityKits.Firebase.Core.R3",
+    "UnityKits.Firebase.Core.Debug",
+    "UnityKits.Debug",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_R3"
+    },
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,1 +1,35 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_FIREBASECORE_VCONTAINER"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Firebase.Core.VContainer","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["Microsoft.Extensions.Logging.Abstractions.dll","Firebase.App.dll"],"references":["UnityKits.Firebase.Core","UnityKits.Firebase.Core.App","Firebase.App","VContainer"],"rootNamespace":"UnityKits.Firebase.Core.VContainer","versionDefines":[{"define":"UNITYKITS_FIREBASECORE_VCONTAINER","expression":"","name":"jp.hadashikick.vcontainer"},{"define":"UNITYKITS_FIREBASECORE_APP","expression":"","name":"com.google.firebase.app"}]}
+{
+  "name": "UnityKits.Firebase.Core.VContainer",
+  "rootNamespace": "UnityKits.Firebase.Core.VContainer",
+  "references": [
+    "UnityKits.Firebase.Core",
+    "UnityKits.Firebase.Core.App",
+    "Firebase.App",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "Firebase.App.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_FIREBASECORE_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_VCONTAINER"
+    },
+    {
+      "name": "com.google.firebase.app",
+      "expression": "",
+      "define": "UNITYKITS_FIREBASECORE_APP"
+    }
+  ],
+  "noEngineReferences": false
+}

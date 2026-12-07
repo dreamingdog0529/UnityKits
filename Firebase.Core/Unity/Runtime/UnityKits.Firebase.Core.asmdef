@@ -1,1 +1,14 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":[],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Firebase.Core","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UniTask"],"rootNamespace":"UnityKits.Firebase.Core","versionDefines":[]}
+{
+  "name": "UnityKits.Firebase.Core",
+  "rootNamespace": "UnityKits.Firebase.Core",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
+}

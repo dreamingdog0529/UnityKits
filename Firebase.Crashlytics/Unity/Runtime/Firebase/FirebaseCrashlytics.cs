@@ -7,19 +7,32 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public static class FirebaseCrashlytics
     {
-        public static UniTask<bool> InitializeAsync(IFirebaseCoreInitializer coreInitializer, SwitchableCrashReporter reporter, CancellationToken cancellationToken = default)
+        public static UniTask<bool> InitializeAsync(
+            IFirebaseCore firebaseCore,
+            SwitchableCrashReporter reporter,
+            CancellationToken cancellationToken = default
+        )
         {
-            if (coreInitializer == null)
-                throw new ArgumentNullException(nameof(coreInitializer));
-            if (reporter == null)
-                throw new ArgumentNullException(nameof(reporter));
+            if (firebaseCore is null)
+            {
+                throw new ArgumentNullException(nameof(firebaseCore));
+            }
 
-            return InitializeAsyncCore(coreInitializer, reporter, cancellationToken);
+            if (reporter is null)
+            {
+                throw new ArgumentNullException(nameof(reporter));
+            }
+
+            return InitializeAsyncCore(firebaseCore, reporter, cancellationToken);
         }
 
-        private static async UniTask<bool> InitializeAsyncCore(IFirebaseCoreInitializer coreInitializer, SwitchableCrashReporter reporter, CancellationToken cancellationToken)
+        private static async UniTask<bool> InitializeAsyncCore(
+            IFirebaseCore firebaseCore,
+            SwitchableCrashReporter reporter,
+            CancellationToken cancellationToken
+        )
         {
-            var initialized = await coreInitializer.EnsureInitializedAsync(cancellationToken);
+            var initialized = await firebaseCore.WaitUntilReadyAsync(cancellationToken);
             if (!initialized)
             {
                 reporter.SwitchTo(NullCrashReporter.Instance);
