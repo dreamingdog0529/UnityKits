@@ -187,9 +187,16 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             var myRadius = math.max(0.05f, Radii[index]);
             var sepRadius = math.max(DefaultSeparationRadius, myRadius * 2f);
 
-            // 1. Sample Flow Field in O(1) (with Bilinear/Trilinear interpolation).
+            // 1. Sample Flow Field in O(1) (with Bilinear/Trilinear interpolation), or recover if pushed into a wall.
             var hasFlow = Field.TrySampleDirection(myPos, out var flowDir, UseInterpolation != 0);
             var hasCost = Field.TrySampleCost(myPos, out var integrationCost);
+            var isRecovering = false;
+            if (!hasFlow && Field.TrySampleEscapeDirection(myPos, out var escapeDir))
+            {
+                hasFlow = true;
+                flowDir = escapeDir;
+                isRecovering = true;
+            }
 
             var surfaceNormal = SurfaceNormals[index];
             if (mode == LocomotionMode.Surface && Field.TrySampleSurfaceNormal(myPos, out var sampledNormal))
@@ -348,7 +355,54 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             DesiredDirections[index] = effectiveFlow;
             SeparationForces[index] = sepForce;
             Velocities[index] = vel;
-            NextPositions[index] = IntegratePositions != 0 ? myPos + vel * DeltaTime : myPos;
+
+            if (IntegratePositions == 0)
+            {
+                NextPositions[index] = myPos;
+                return;
+            }
+
+            var candidate = myPos + vel * DeltaTime;
+            if (isRecovering || Field.IsPassable(candidate))
+            {
+                NextPositions[index] = candidate;
+                return;
+            }
+
+            // Wall-sliding: project step onto passable axes so agents glide around corners without penetrating walls.
+            var slideX = new float3(myPos.x + vel.x * DeltaTime, myPos.y, myPos.z);
+            var slideZ = new float3(myPos.x, myPos.y, myPos.z + vel.z * DeltaTime);
+            var okX = Field.IsPassable(slideX);
+            var okZ = Field.IsPassable(slideZ);
+
+            if (okX && !okZ)
+            {
+                NextPositions[index] = slideX;
+                Velocities[index] = new float3(vel.x, 0f, 0f);
+                return;
+            }
+
+            if (okZ && !okX)
+            {
+                NextPositions[index] = slideZ;
+                Velocities[index] = new float3(0f, 0f, vel.z);
+                return;
+            }
+
+            if (!isGround2D)
+            {
+                var slideY = new float3(myPos.x, myPos.y + vel.y * DeltaTime, myPos.z);
+                if (Field.IsPassable(slideY))
+                {
+                    NextPositions[index] = slideY;
+                    Velocities[index] = new float3(0f, vel.y, 0f);
+                    return;
+                }
+            }
+
+            // Fallback: follow pure flow direction without separation push into the wall.
+            var flowOnly = myPos + effectiveFlow * (maxSpeed * DeltaTime);
+            NextPositions[index] = Field.IsPassable(flowOnly) ? flowOnly : myPos;
         }
     }
 }

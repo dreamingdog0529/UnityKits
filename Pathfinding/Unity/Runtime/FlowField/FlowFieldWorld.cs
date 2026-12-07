@@ -32,6 +32,99 @@ namespace UnityKits.Pathfinding.FlowField
         public readonly bool IsCreated => CostField.IsCreated && IntegrationField.IsCreated && FlowVectors.IsCreated;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool IsPassable(float3 worldPosition)
+        {
+            if (!IsCreated)
+            {
+                return false;
+            }
+
+            var cell = Bounds.WorldToCell(worldPosition);
+            if (!Bounds.IsInBounds(cell))
+            {
+                return false;
+            }
+
+            var idx = Bounds.CellToIndex(cell);
+            return CostField[idx] != FlowFieldConstants.ImpassableCost
+                && IntegrationField[idx] != FlowFieldConstants.UnreachableCost;
+        }
+
+        /// <summary>
+        /// エージェントが通行不可セルや領域外へ押し出された場合、最寄りの通行可能セルへ向かう脱出方向を返す。
+        /// </summary>
+        public readonly bool TrySampleEscapeDirection(
+            float3 worldPosition,
+            out float3 direction,
+            int maxSearchRadius = 3
+        )
+        {
+            direction = float3.zero;
+            if (!IsCreated)
+            {
+                return false;
+            }
+
+            var rawCell = Bounds.WorldToCell(worldPosition);
+            var clamped = math.clamp(rawCell, int3.zero, Bounds.Dimensions - new int3(1));
+            var bestScore = float.MaxValue;
+            var found = false;
+            var bestCenter = float3.zero;
+
+            var maxDy = Bounds.Dimensions.y == 1 ? 0 : maxSearchRadius;
+            for (var r = 1; r <= maxSearchRadius && !found; r++)
+            {
+                var rY = math.min(r, maxDy);
+                for (var dz = -r; dz <= r; dz++)
+                {
+                    for (var dy = -rY; dy <= rY; dy++)
+                    {
+                        for (var dx = -r; dx <= r; dx++)
+                        {
+                            if (math.abs(dx) != r && math.abs(dy) != r && math.abs(dz) != r)
+                            {
+                                continue;
+                            }
+
+                            var c = clamped + new int3(dx, dy, dz);
+                            if (!Bounds.IsInBounds(c))
+                            {
+                                continue;
+                            }
+
+                            var idx = Bounds.CellToIndex(c);
+                            var integ = IntegrationField[idx];
+                            if (
+                                CostField[idx] == FlowFieldConstants.ImpassableCost
+                                || integ == FlowFieldConstants.UnreachableCost
+                            )
+                            {
+                                continue;
+                            }
+
+                            var center = Bounds.CellToWorldCenter(c);
+                            var score = math.distancesq(worldPosition, center) + integ * 0.0001f;
+                            if (score < bestScore)
+                            {
+                                bestScore = score;
+                                bestCenter = center;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (!found)
+            {
+                return false;
+            }
+
+            direction = math.normalizesafe(bestCenter - worldPosition, float3.zero);
+            return math.lengthsq(direction) > 1e-6f;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public readonly bool TrySampleDirection(float3 worldPosition, out float3 direction, bool interpolate = true)
         {
             if (!IsCreated)

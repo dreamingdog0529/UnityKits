@@ -273,6 +273,57 @@ namespace UnityKits.Pathfinding.Tests
         }
 
         [Test]
+        public void CrowdSimulation_DynamicObstacleOnAgentsAndWallCorners_ZeroStuckAgents()
+        {
+            var profile = AgentProfile.Ground(radius: 0.4f, height: 1.8f);
+            var settings = FlowFieldSettings
+                .Default.WithSeparation(cellSize: 2.0f, radius: 1.0f, weight: 2.0f)
+                .WithInitialAgentCapacity(128);
+
+            using var field = new FlowFieldWorld(float3.zero, new int3(30, 1, 30), 1.0f, in profile, settings);
+            field.SetCostBox(new int3(14, 0, 8), new int3(15, 0, 22), FlowFieldConstants.ImpassableCost);
+            var goal = new float3(25.5f, 0f, 15.5f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            for (var i = 0; i < 60; i++)
+            {
+                var pos = new float3(6.5f + (i % 6) * 1.1f, 0f, 10.5f + (i / 6) * 1.1f);
+                crowd.AddAgent(pos, maxSpeed: 7f, radius: 0.4f, stoppingDistance: 2.5f, flankWeight: 0.5f);
+            }
+
+            // Advance agents partway, then drop an obstacle directly onto the swarm's path
+            for (var f = 0; f < 15; f++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            field.AddObstacle(ObstacleDescriptor.Box(new NavVec3(14.5f, 0.5f, 25.5f), new NavVec3(1.5f, 1.0f, 4.5f)));
+
+            for (var f = 0; f < 140; f++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            var positions = crowd.Positions;
+            var stuckCount = 0;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                if (math.distance(positions[i], goal) > 9.0f)
+                {
+                    stuckCount++;
+                }
+            }
+
+            Assert.That(
+                stuckCount,
+                Is.EqualTo(0),
+                "All agents should escape obstacles/corners and reach goal vicinity"
+            );
+        }
+
+        [Test]
         public void AirCrowdSimulation_SeparatesIn3DAndConvergesToAerialGoal()
         {
             var profile = AgentProfile.Air(radius: 0.3f, verticalCostMultiplier: 1.0f);
