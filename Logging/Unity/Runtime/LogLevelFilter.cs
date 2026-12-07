@@ -29,28 +29,25 @@ namespace UnityKits.Logging
                     return _minimumLevel;
                 }
             }
-            set => SetMinimumLevel(value);
-        }
-
-        public LogLevelFilter SetMinimumLevel(LogLevel level)
-        {
-            lock (_gate)
+            set
             {
-                if (_minimumLevel == level)
+                lock (_gate)
                 {
-                    return this;
+                    if (_minimumLevel == value)
+                    {
+                        return;
+                    }
+
+                    _minimumLevel = value;
                 }
 
-                _minimumLevel = level;
+                // 購読者の再入でデッドロックしないようロックの外で通知する
+                MinimumLevelChanged?.Invoke(value);
+                Changed?.Invoke();
             }
-
-            // 購読者の再入でデッドロックしないようロックの外で通知する
-            MinimumLevelChanged?.Invoke(level);
-            Changed?.Invoke();
-            return this;
         }
 
-        public LogLevelFilter SetCategoryLevel(string categoryPrefix, LogLevel level)
+        public void SetCategoryLevel(string categoryPrefix, LogLevel level)
         {
             ValidateCategoryPrefix(categoryPrefix);
 
@@ -58,14 +55,13 @@ namespace UnityKits.Logging
             {
                 if (_categoryMinimumLevels.TryGetValue(categoryPrefix, out var existing) && existing == level)
                 {
-                    return this;
+                    return;
                 }
 
                 _categoryMinimumLevels[categoryPrefix] = level;
             }
 
             Changed?.Invoke();
-            return this;
         }
 
         public bool RemoveCategoryLevel(string categoryPrefix)
@@ -86,20 +82,19 @@ namespace UnityKits.Logging
             return removed;
         }
 
-        public LogLevelFilter ClearCategoryLevels()
+        public void ClearCategoryLevels()
         {
             lock (_gate)
             {
                 if (_categoryMinimumLevels.Count == 0)
                 {
-                    return this;
+                    return;
                 }
 
                 _categoryMinimumLevels.Clear();
             }
 
             Changed?.Invoke();
-            return this;
         }
 
         public IReadOnlyDictionary<string, LogLevel> GetCategoryLevels()
@@ -223,7 +218,10 @@ namespace UnityKits.Logging
             public void Dispose()
             {
                 var filter = Interlocked.Exchange(ref _filter, null);
-                filter?.SetMinimumLevel(_previous);
+                if (filter is not null)
+                {
+                    filter.MinimumLevel = _previous;
+                }
             }
         }
 

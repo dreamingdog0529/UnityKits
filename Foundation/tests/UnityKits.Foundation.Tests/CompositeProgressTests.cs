@@ -56,10 +56,12 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void FluentAddChildRegistersWeightedChildren()
+        public void CreateChildRegistersWeightedChildren()
         {
             var collector = new Collector();
-            var composite = new CompositeProgress(collector).AddChild(out var light, 1f).AddChild(out var heavy, 3f);
+            var composite = new CompositeProgress(collector);
+            var light = composite.CreateChild(1f);
+            var heavy = composite.CreateChild(3f);
 
             Assert.That(composite.ChildCount, Is.EqualTo(2));
 
@@ -150,8 +152,7 @@ namespace UnityKits.Foundation.Tests
             composite.ProgressChanged += v => received.Add(v);
             var child = composite.CreateChild();
 
-            var returned = composite.Reset();
-            Assert.That(returned, Is.SameAs(composite));
+            composite.Reset();
             Assert.That(received.Count, Is.EqualTo(0));
 
             child.Report(0.8f);

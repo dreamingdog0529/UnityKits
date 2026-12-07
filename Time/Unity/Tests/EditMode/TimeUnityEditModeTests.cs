@@ -109,7 +109,7 @@ namespace UnityKits.Time.Unity.Tests.EditMode
             builder
                 .RegisterTime<EditModeTimeChannels>()
                 .WithMaxDeltaTime(0.05f)
-                .Configure(t => t.Channels.Gameplay.SetScale(0.5f));
+                .Configure(t => t.Channels.Gameplay.Scale = 0.5f);
 
             using var resolver = builder.Build();
             var time = resolver.Resolve<Time<EditModeTimeChannels>>();

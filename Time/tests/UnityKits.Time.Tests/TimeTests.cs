@@ -478,16 +478,18 @@ namespace UnityKits.Time.Tests
         }
 
         [Test]
-        public void FluentMutators_ChainAndMutateChannelAndTimeFacade()
+        public void Mutators_UpdateChannelAndTimeFacadeState()
         {
             var time = new Time<GeneratedChannels>();
 
-            var channelResult = time.Channels.Gameplay.SetScale(0.5f).Pause();
-            Assert.That(channelResult, Is.SameAs(time.Channels.Gameplay));
+            time.Channels.Gameplay.Scale = 0.5f;
+            time.Channels.Gameplay.Pause();
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(Delta));
             Assert.That(time.Channels.Gameplay.IsPaused, Is.True);
 
-            time.Channels.Gameplay.Resume().SetPaused(true).SetPaused(false);
+            time.Channels.Gameplay.Resume();
+            time.Channels.Gameplay.IsPaused = true;
+            time.Channels.Gameplay.IsPaused = false;
             Assert.That(time.Channels.Gameplay.IsPaused, Is.False);
 
             time.Tick(2f);
@@ -498,11 +500,13 @@ namespace UnityKits.Time.Tests
             Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0f).Within(Delta));
             Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0d).Within(Delta));
 
-            var timeResult = time.PauseAll().SetGloballyPaused(false).PauseAll();
-            Assert.That(timeResult, Is.SameAs(time));
+            time.PauseAll();
+            time.IsGloballyPaused = false;
+            time.PauseAll();
             Assert.That(time.IsGloballyPaused, Is.True);
 
-            time.Channels.Cutscene.SetScale(2f).Pause();
+            time.Channels.Cutscene.Scale = 2f;
+            time.Channels.Cutscene.Pause();
             time.ResetAll();
 
             Assert.That(time.IsGloballyPaused, Is.False);
@@ -579,7 +583,7 @@ namespace UnityKits.Time.Tests
         public void ScaleScope_StacksMultiplicatively_AndRestoresCleanlyFromZero()
         {
             var time = new Time<GeneratedChannels>();
-            time.Channels.Gameplay.SetScale(0.5f);
+            time.Channels.Gameplay.Scale = 0.5f;
 
             var slowMo = time.Channels.Gameplay.ScaleScope(0.5f);
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(Delta));
@@ -615,7 +619,7 @@ namespace UnityKits.Time.Tests
         public async Task DelayAsync_RespectsScalePauseAndStepFrame()
         {
             var time = new Time<GeneratedChannels>();
-            time.Channels.Gameplay.SetScale(0.5f);
+            time.Channels.Gameplay.Scale = 0.5f;
 
             var delayTask = time.Channels.Gameplay.DelayAsync(1.0f);
             Assert.That(delayTask.IsCompleted, Is.False);

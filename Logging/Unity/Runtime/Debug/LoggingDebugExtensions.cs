@@ -105,7 +105,7 @@ namespace UnityKits.Logging.Debug
                         {
                             if (Enum.TryParse<LogLevel>(v, ignoreCase: false, out var parsed))
                             {
-                                filter.SetMinimumLevel(parsed);
+                                filter.MinimumLevel = parsed;
                             }
                         },
                         label: "Minimum Log Level"

@@ -3,11 +3,9 @@
   "rootNamespace": "UnityKits.Logging.Tests",
   "references": [
     "UnityKits.Logging",
-    "UnityKits.Logging.Unity",
     "UnityKits.Logging.R3",
     "UnityKits.Logging.VContainer",
     "UnityKits.Logging.Debug",
-    "UnityKits.Logging.UI",
     "UnityKits.Debug",
     "UnityKits.UI.Testing",
     "VContainer",

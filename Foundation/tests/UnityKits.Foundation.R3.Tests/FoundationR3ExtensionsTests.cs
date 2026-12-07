@@ -65,7 +65,8 @@ namespace UnityKits.Foundation.R3.Tests
             using var sub = source.ObserveGeneration().Subscribe(t => received.Add(t));
 
             var second = source.CancelAndReset();
-            source.Cancel().Reset();
+            source.Cancel();
+            source.Reset();
             var third = source.Token;
 
             sub.Dispose();

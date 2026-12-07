@@ -1,12 +1,12 @@
 # Logging
 
-ログの出力側を担うパッケージ（Unity 6000.6+ / Pure C# v2 + Fluent 標準形）。
+ログの出力側を担うパッケージ（Unity 6000.6+）。
 
 ## 概要
 
-ログの実装側。ZLogger によるローリングファイル出力、カテゴリ別の動的レベル切り替え、直近ログのリングバッファを担う。各ライブラリは Logging に依存せず、Microsoft.Extensions.Logging の `ILogger<T>` をコンストラクタ注入で受け取って直接ログを出す。ホストが `ILoggerFactory` を差し込んだときだけ出力され、何も差し込まなければ Unity 側も .NET 側も無出力になる。
+ログの実装側。ZLogger によるローリングファイル出力、カテゴリ別の動的レベル切り替え、直近ログのリングバッファ、UI Toolkit ベースのログビューアを担う。各ライブラリは Logging に依存せず、Microsoft.Extensions.Logging の `ILogger<T>` をコンストラクタ注入で受け取って直接ログを出す。ホストが `ILoggerFactory` を差し込んだときだけ出力され、何も差し込まなければ無出力になる。
 
-コア (`UnityKits.Logging`) は UnityEngine や R3 に依存しない Pure C#（C# `event` + Fluent API）で構成され、Unity 既定パス解決・R3・VContainer・Debug・UI はすべて `Unity/Runtime/` 配下の任意アダプタ／分離アセンブリとして提供する。
+本体 (`UnityKits.Logging`) にログ出力・Unity 既定パス解決・UI Toolkit ログビューアを集約し、R3・VContainer・Debug 連携のみ `versionDefines` で自動有効化される任意アダプタとして提供する。
 
 ## 入れ方
 
@@ -22,27 +22,22 @@ UPM で入れる。
 
 | アセンブリ | 配置 | 役割 | `defineConstraints` |
 | --- | --- | --- | --- |
-| `UnityKits.Logging` | `Unity/Runtime/` | Pure C# コア（ZLogger + MEL、C# `event`、Fluent API） | なし |
-| `UnityKits.Logging.Unity` | `Unity/Runtime/Unity/` | Unity 層（`Application.persistentDataPath` 既定パス解決） | なし |
+| `UnityKits.Logging` | `Unity/Runtime/` | 本体（ZLogger + MEL、Unity 既定パス解決、UI Toolkit ログビューア） | なし |
 | `UnityKits.Logging.R3` | `Unity/Runtime/R3/` | R3 購読アダプタ（`ObserveAdded` / `ObserveCleared` / `ObserveMinimumLevel` / `ObserveChanged`） | `UNITYKITS_LOGGING_R3` |
 | `UnityKits.Logging.VContainer` | `Unity/Runtime/VContainer/` | VContainer 登録アダプタ（`RegisterLogging`、`LoggingOptions`） | `UNITYKITS_LOGGING_VCONTAINER` |
 | `UnityKits.Logging.Debug` | `Unity/Runtime/Debug/` | Debug ライブ観測・制御アダプタ（`BindDebug`） | `UNITYKITS_LOGGING_DEBUG` |
-| `UnityKits.Logging.UI` | `Unity/Runtime/UI/` | UI Toolkit ログビューア（R3 非依存） | なし |
 
 ## 主な型
 
-### コア (`UnityKits.Logging`)
+### 本体 (`UnityKits.Logging`)
 
-- `UnityKitsLoggingBuilderExtensions` — MEL の `ILoggingBuilder` に対する拡張メソッド群（`AddRollingFile`、`AddLogBuffer`、`AddLogLevelFilter`）。
+- `UnityKitsLoggingBuilderExtensions` — MEL の `ILoggingBuilder` に対する拡張メソッド群（`AddRollingFile`、`AddLogBuffer`、`AddLogLevelFilter`）。Unity 環境では `AddRollingFile` で `LogDirectory` を省略すると `UnityLoggingPaths.DefaultLogDirectory`（`Application.persistentDataPath/Logs`）が自動補完される。
+- `UnityLoggingPaths` — `DefaultLogDirectory`（`Application.persistentDataPath/Logs`）。
 - `RollingFileLoggerOptions` — ローリングファイル出力の設定。`WithLogDirectory`、`WithMaxTotalBytes`（既定 32 MiB）、`WithRollingSizeKB`（既定 1024 KB）、`WithRollingInterval`（既定 `Day`）、`WithFileNamePrefix`（既定 `"app"`）、`WithTimeProvider`、`WithZLogger` を Fluent に構成できる。
-- `LogLevelFilter` — 実行時のレベルフィルタ。`MinimumLevel` とカテゴリ接頭辞ごとの上書きを管理し、`Changed` / `MinimumLevelChanged` C# イベントを発火する。`SetMinimumLevel` / `SetCategoryLevel` / `ClearCategoryLevels` の Fluent API、`GetCategoryLevels()`、`PushMinimumLevel` / `PushCategoryLevel` 一時スコープを提供。
+- `LogLevelFilter` — 実行時のレベルフィルタ。`MinimumLevel` プロパティとカテゴリ接頭辞ごとの上書き（`SetCategoryLevel` / `RemoveCategoryLevel` / `ClearCategoryLevels` / `GetCategoryLevels`）を管理し、`Changed` / `MinimumLevelChanged` C# イベントを発火する。一時的な変更には `PushMinimumLevel` / `PushCategoryLevel` スコープを提供。
 - `LogBuffer` — 直近ログのリングバッファ（既定容量 512）。`Added` / `Cleared` C# イベント、`GetSnapshot()` / `GetSnapshot(LogLevel)`、`CountByLevel(LogLevel)`、`TryGetLatest`、`FormatSnapshot` / `WriteTo` を提供。
 - `LogEntry` — バッファに残る 1 件のログ。`Timestamp`、`Level`、`Category`、`Message`、`Exception`、`EventId` を保持する。
-
-### Unity 層 (`UnityKits.Logging.Unity`)
-
-- `UnityLoggingPaths` — `DefaultLogDirectory`（`Application.persistentDataPath/Logs`）。
-- `UnityLoggingBuilderExtensions` — `LogDirectory` 未指定時に `UnityLoggingPaths.DefaultLogDirectory` を補完する `AddUnityRollingFile`。
+- `UnityKits.Logging.UI.LogViewerModel` / `LogViewerView` / `LogViewerViewOptions` — UI Toolkit ベースのログビューア。
 
 ### R3 アダプタ (`UnityKits.Logging.R3`)
 
@@ -60,23 +55,17 @@ UPM で入れる。
 
 - `filter.BindDebug(hub, buffer)` / `buffer.BindDebug(hub)` / `LoggingDebugExtensions.BindDebug(hub, filter, buffer)` — 最小レベル・カテゴリ上書き・バッファ統計・直近ログを `DebugHub` へ公開する。
 
-### ログビューア (`UnityKits.Logging.UI`)
-
-- `LogViewerModel` — `LogBuffer` と `LogLevelFilter` を購読する R3 非依存モデル（C# `event Changed`、Fluent セッター `SetMinimumLevel` / `SetCategoryFilter` / `SetKeyword`）。
-- `LogViewerView` / `LogViewerViewOptions` — UI Toolkit オーバーレイビューと Fluent オプション。
-
 ## 使い方
 
 ```csharp
-// Pure C# / Unity 共通のビルダー構成
-var filter = new LogLevelFilter(LogLevel.Information)
-    .SetCategoryLevel("UnityKits.Audio", LogLevel.Warning);
+var filter = new LogLevelFilter(LogLevel.Information);
+filter.SetCategoryLevel("UnityKits.Audio", LogLevel.Warning);
 var buffer = new LogBuffer(capacity: 512);
 
 using var factory = LoggerFactory.Create(builder => builder
     .AddLogLevelFilter(filter)
     .AddLogBuffer(buffer)
-    .AddUnityRollingFile(o => o.WithMaxTotalBytes(64L * 1024 * 1024)));
+    .AddRollingFile(o => o.WithMaxTotalBytes(64L * 1024 * 1024)));
 
 // VContainer での登録
 builder.RegisterLogging(options => options

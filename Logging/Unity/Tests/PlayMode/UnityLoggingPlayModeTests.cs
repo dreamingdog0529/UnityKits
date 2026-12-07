@@ -5,14 +5,13 @@ using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Logging.Unity;
 
 namespace UnityKits.Logging.Tests
 {
     public sealed class UnityLoggingPlayModeTests
     {
         [UnityTest]
-        public IEnumerator AddUnityRollingFile_WritesMessageToFile()
+        public IEnumerator AddRollingFile_WritesMessageToFile()
         {
             var directory = Path.Combine(
                 Application.temporaryCachePath,
@@ -27,7 +26,7 @@ namespace UnityKits.Logging.Tests
                     var factory = LoggerFactory.Create(builder =>
                         builder
                             .SetMinimumLevel(LogLevel.Trace)
-                            .AddUnityRollingFile(options => options.WithLogDirectory(directory))
+                            .AddRollingFile(options => options.WithLogDirectory(directory))
                     )
                 )
                 {

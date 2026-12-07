@@ -14,7 +14,8 @@ namespace UnityKits.Logging.Tests
         public void BindDebug_ExposesSnapshotAndControls()
         {
             var hub = new DebugHub();
-            var filter = new LogLevelFilter(LogLevel.Information).SetCategoryLevel("Example.Audio", LogLevel.Error);
+            var filter = new LogLevelFilter(LogLevel.Information);
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Warning, "Example.Audio", "warn"));
             buffer.Add(new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Error, "Example.Input", "err"));

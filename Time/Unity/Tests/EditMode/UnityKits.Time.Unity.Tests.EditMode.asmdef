@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Time.Unity.Tests.EditMode",
   "references": [
     "UnityKits.Time",
-    "UnityKits.Time.Unity",
     "UnityKits.Time.R3",
     "UnityKits.Time.VContainer",
     "R3.Unity",

@@ -20,14 +20,13 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void CancelReturnsSelfAndCancelsCurrentToken()
+        public void CancelCancelsCurrentToken()
         {
             using var source = new ReusableCancellationTokenSource();
             var token = source.Token;
 
-            var returned = source.Cancel();
+            source.Cancel();
 
-            Assert.That(returned, Is.SameAs(source));
             Assert.That(source.IsCancellationRequested, Is.True);
             Assert.That(token.IsCancellationRequested, Is.True);
         }
@@ -40,10 +39,10 @@ namespace UnityKits.Foundation.Tests
             var observed = new List<CancellationToken>();
             source.GenerationChanged += t => observed.Add(t);
 
-            var returned = source.Cancel().Reset();
+            source.Cancel();
+            source.Reset();
             var newToken = source.Token;
 
-            Assert.That(returned, Is.SameAs(source));
             Assert.That(source.Generation, Is.EqualTo(1));
             Assert.That(source.IsCancellationRequested, Is.False);
             Assert.That(newToken.IsCancellationRequested, Is.False);
@@ -95,25 +94,23 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void CancelAfterTimeSpanReturnsSelfAndCancels()
+        public void CancelAfterTimeSpanCancels()
         {
             using var source = new ReusableCancellationTokenSource();
 
-            var returned = source.CancelAfter(TimeSpan.FromMilliseconds(20));
+            source.CancelAfter(TimeSpan.FromMilliseconds(20));
 
-            Assert.That(returned, Is.SameAs(source));
             var canceled = SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5));
             Assert.That(canceled, Is.True);
         }
 
         [Test]
-        public void CancelAfterMillisecondsReturnsSelfAndCancels()
+        public void CancelAfterMillisecondsCancels()
         {
             using var source = new ReusableCancellationTokenSource();
 
-            var returned = source.CancelAfter(20);
+            source.CancelAfter(20);
 
-            Assert.That(returned, Is.SameAs(source));
             var canceled = SpinWait.SpinUntil(() => source.IsCancellationRequested, TimeSpan.FromSeconds(5));
             Assert.That(canceled, Is.True);
         }

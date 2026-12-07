@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.signalrouter",
   "version": "0.6.0",
   "displayName": "UnityKits SignalRouter",
-  "description": "Pure C# コア・HTTP ゲートウェイ・CLI 駆動による UI 操作コマンドルーティング、状態スナップショット、記録・再生パッケージ",
+  "description": "HTTP ゲートウェイ・CLI 駆動による UI 操作コマンドルーティング、状態スナップショット、記録・再生パッケージ",
   "unity": "6000.6",
   "dependencies": {}
 }

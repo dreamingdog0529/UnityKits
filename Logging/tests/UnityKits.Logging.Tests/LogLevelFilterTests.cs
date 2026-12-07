@@ -37,7 +37,8 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void IsEnabled_NullOrEmptyCategory_FallsBackToGlobalMinimumLevel()
         {
-            var filter = new LogLevelFilter(LogLevel.Warning).SetCategoryLevel("Example", LogLevel.Trace);
+            var filter = new LogLevelFilter(LogLevel.Warning);
+            filter.SetCategoryLevel("Example", LogLevel.Trace);
 
             Assert.That(filter.GetEffectiveMinimumLevel(null), Is.EqualTo(LogLevel.Warning));
             Assert.That(filter.GetEffectiveMinimumLevel(string.Empty), Is.EqualTo(LogLevel.Warning));
@@ -46,12 +47,11 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void FluentMethods_ChainAndMutateState()
+        public void MinimumLevelAndCategoryOverrides_MutateState()
         {
-            var filter = new LogLevelFilter()
-                .SetMinimumLevel(LogLevel.Warning)
-                .SetCategoryLevel("Example.Audio", LogLevel.Debug)
-                .SetCategoryLevel("Example.Input", LogLevel.Error);
+            var filter = new LogLevelFilter { MinimumLevel = LogLevel.Warning };
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Debug);
+            filter.SetCategoryLevel("Example.Input", LogLevel.Error);
 
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Warning));
             Assert.That(filter.GetEffectiveMinimumLevel("Example.Audio.Service"), Is.EqualTo(LogLevel.Debug));
@@ -66,9 +66,9 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void SetCategoryLevel_LongestPrefixWins()
         {
-            var filter = new LogLevelFilter(LogLevel.Trace)
-                .SetCategoryLevel("Example", LogLevel.Error)
-                .SetCategoryLevel("Example.Audio", LogLevel.Debug);
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            filter.SetCategoryLevel("Example", LogLevel.Error);
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Debug);
 
             Assert.That(filter.GetEffectiveMinimumLevel("Example.Audio.AudioService"), Is.EqualTo(LogLevel.Debug));
             Assert.That(filter.GetEffectiveMinimumLevel("Example.Input.InputService"), Is.EqualTo(LogLevel.Error));
@@ -95,9 +95,9 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void RemoveAndClearCategoryLevels_RestoreGlobalLevel()
         {
-            var filter = new LogLevelFilter(LogLevel.Trace)
-                .SetCategoryLevel("Example.Audio", LogLevel.Error)
-                .SetCategoryLevel("Example.Input", LogLevel.Warning);
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
+            filter.SetCategoryLevel("Example.Input", LogLevel.Warning);
 
             Assert.That(filter.RemoveCategoryLevel("Example.Audio"), Is.True);
             Assert.That(filter.RemoveCategoryLevel("Example.Audio"), Is.False);
@@ -121,8 +121,8 @@ namespace UnityKits.Logging.Tests
                 observedLevels.Add(level);
             };
 
-            filter.SetMinimumLevel(LogLevel.Trace);
-            filter.SetMinimumLevel(LogLevel.Warning);
+            filter.MinimumLevel = LogLevel.Trace;
+            filter.MinimumLevel = LogLevel.Warning;
             filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
             filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
             filter.RemoveCategoryLevel("Example.Missing");
@@ -146,7 +146,7 @@ namespace UnityKits.Logging.Tests
             scope.Dispose();
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            filter.SetMinimumLevel(LogLevel.Error);
+            filter.MinimumLevel = LogLevel.Error;
             scope.Dispose();
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Error));
         }

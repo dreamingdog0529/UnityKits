@@ -108,38 +108,23 @@ namespace UnityKits.Time
 
         internal TimeChannel[] ChildArray => _children;
 
-        public TimeChannel SetScale(float scale)
-        {
-            Scale = scale;
-            return this;
-        }
-
-        public TimeChannel Pause()
+        public void Pause()
         {
             IsPaused = true;
-            return this;
         }
 
-        public TimeChannel Resume()
+        public void Resume()
         {
             IsPaused = false;
-            return this;
         }
 
-        public TimeChannel SetPaused(bool paused)
-        {
-            IsPaused = paused;
-            return this;
-        }
-
-        public TimeChannel Reset()
+        public void Reset()
         {
             Scale = DefaultScale;
             IsPaused = false;
-            return this;
         }
 
-        public TimeChannel ResetElapsed()
+        public void ResetElapsed()
         {
             var previousElapsed = _elapsedTime;
             _deltaTime = 0f;
@@ -156,8 +141,6 @@ namespace UnityKits.Time
                     }
                 }
             }
-
-            return this;
         }
 
         public IDisposable PauseScope()

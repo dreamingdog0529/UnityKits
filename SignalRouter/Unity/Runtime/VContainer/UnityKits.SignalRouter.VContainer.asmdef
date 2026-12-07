@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.SignalRouter",
   "references": [
     "UnityKits.SignalRouter",
-    "UnityKits.SignalRouter.Http",
-    "UnityKits.SignalRouter.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

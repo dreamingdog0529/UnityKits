@@ -165,9 +165,8 @@ namespace UnityKits.Foundation.Tests
             using var scope = new DisposableScope();
 
             scope.Add(() => order.Add(1)).Add(() => order.Add(2));
-            var returned = scope.Clear();
+            scope.Clear();
 
-            Assert.That(returned, Is.SameAs(scope));
             Assert.That(scope.IsDisposed, Is.False);
             Assert.That(scope.Count, Is.EqualTo(0));
             Assert.That(order, Is.EqualTo(_expectedLifo2));

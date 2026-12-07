@@ -14,8 +14,7 @@
     ],
     "references": [
         "UnityKits.UI",
-        "UnityKits.SignalRouter",
-        "UnityKits.SignalRouter.Unity"
+        "UnityKits.SignalRouter"
     ],
     "rootNamespace": "UnityKits.UI.SignalRouter",
     "versionDefines": [

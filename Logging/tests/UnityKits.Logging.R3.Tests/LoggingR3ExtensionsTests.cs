@@ -58,10 +58,10 @@ namespace UnityKits.Logging.R3.Tests
             using (filter.ObserveMinimumLevel(replayCurrent: true).Subscribe(replayed.Add))
             using (filter.ObserveMinimumLevel(replayCurrent: false).Subscribe(liveOnly.Add))
             {
-                filter.SetMinimumLevel(LogLevel.Error);
+                filter.MinimumLevel = LogLevel.Error;
             }
 
-            filter.SetMinimumLevel(LogLevel.Debug);
+            filter.MinimumLevel = LogLevel.Debug;
 
             Assert.That(replayed, Is.EqualTo(_expectedReplayedLevels));
             Assert.That(liveOnly, Is.EqualTo(_expectedLiveLevels));
@@ -75,12 +75,12 @@ namespace UnityKits.Logging.R3.Tests
 
             using (filter.ObserveChanged().Subscribe(_ => count++))
             {
-                filter.SetMinimumLevel(LogLevel.Information);
+                filter.MinimumLevel = LogLevel.Information;
                 filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
                 filter.RemoveCategoryLevel("Example.Audio");
             }
 
-            filter.SetMinimumLevel(LogLevel.Warning);
+            filter.MinimumLevel = LogLevel.Warning;
 
             Assert.That(count, Is.EqualTo(3));
         }

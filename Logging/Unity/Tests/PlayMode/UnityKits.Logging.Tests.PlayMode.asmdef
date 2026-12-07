@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.Logging.Tests",
   "references": [
     "UnityKits.Logging",
-    "UnityKits.Logging.Unity",
-    "UnityKits.Logging.UI",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],

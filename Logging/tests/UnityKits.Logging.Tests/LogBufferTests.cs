@@ -27,7 +27,8 @@ namespace UnityKits.Logging.Tests
         public void GetSnapshot_ReturnsEntriesInOrderAdded()
         {
             var buffer = new LogBuffer();
-            buffer.Add(Entry("1")).Add(Entry("2"));
+            buffer.Add(Entry("1"));
+            buffer.Add(Entry("2"));
 
             var snapshot = buffer.GetSnapshot();
 
@@ -74,9 +75,8 @@ namespace UnityKits.Logging.Tests
             buffer.Cleared += () => clearedCount++;
             buffer.Add(Entry("a"));
 
-            var returned = buffer.Clear();
+            buffer.Clear();
 
-            Assert.That(returned, Is.SameAs(buffer));
             Assert.That(buffer.Count, Is.EqualTo(0));
             Assert.That(buffer.GetSnapshot(), Is.Empty);
             Assert.That(buffer.TryGetLatest(out _), Is.False);
@@ -89,7 +89,8 @@ namespace UnityKits.Logging.Tests
             var buffer = new LogBuffer();
             Assert.That(buffer.TryGetLatest(out _), Is.False);
 
-            buffer.Add(Entry("first")).Add(Entry("second"));
+            buffer.Add(Entry("first"));
+            buffer.Add(Entry("second"));
 
             Assert.That(buffer.TryGetLatest(out var latest), Is.True);
             Assert.That(latest.Message, Is.EqualTo("second"));
@@ -99,12 +100,11 @@ namespace UnityKits.Logging.Tests
         public void CountByLevel_AndFilteredSnapshot_ReturnExpectedEntries()
         {
             var buffer = new LogBuffer();
-            buffer
-                .Add(Entry("trace", LogLevel.Trace))
-                .Add(Entry("info", LogLevel.Information))
-                .Add(Entry("warn1", LogLevel.Warning))
-                .Add(Entry("warn2", LogLevel.Warning))
-                .Add(Entry("error", LogLevel.Error));
+            buffer.Add(Entry("trace", LogLevel.Trace));
+            buffer.Add(Entry("info", LogLevel.Information));
+            buffer.Add(Entry("warn1", LogLevel.Warning));
+            buffer.Add(Entry("warn2", LogLevel.Warning));
+            buffer.Add(Entry("error", LogLevel.Error));
 
             Assert.That(buffer.CountByLevel(LogLevel.Warning), Is.EqualTo(2));
             Assert.That(buffer.CountByLevel(LogLevel.Error), Is.EqualTo(1));
@@ -122,9 +122,8 @@ namespace UnityKits.Logging.Tests
         public void FormatSnapshot_AndWriteTo_IncludeMessageAndException()
         {
             var buffer = new LogBuffer();
-            buffer
-                .Add(Entry("ok", LogLevel.Information))
-                .Add(Entry("boom", LogLevel.Error, new InvalidOperationException("details")));
+            buffer.Add(Entry("ok", LogLevel.Information));
+            buffer.Add(Entry("boom", LogLevel.Error, new InvalidOperationException("details")));
 
             var formatted = buffer.FormatSnapshot(LogLevel.Error);
 

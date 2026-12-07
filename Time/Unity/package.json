@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.time",
   "version": "0.2.0",
   "displayName": "UnityKits Time",
-  "description": "外部依存ゼロの階層時間管理とソースジェネレータを提供するパッケージ",
+  "description": "階層時間管理とソースジェネレータを提供するパッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",
