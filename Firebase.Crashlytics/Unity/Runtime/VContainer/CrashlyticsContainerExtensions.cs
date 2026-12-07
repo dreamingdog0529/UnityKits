@@ -34,10 +34,7 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
                     .As<ICrashReporter>();
                 builder
                     .Register(
-                        resolver => new FirebaseCrashlyticsBackend(
-                            resolver.Resolve<IFirebaseCoreInitializer>(),
-                            reportUncaught
-                        ),
+                        resolver => new FirebaseCrashlyticsBackend(resolver.Resolve<IFirebaseCore>(), reportUncaught),
                         Lifetime.Singleton
                     )
                     .As<ICrashlyticsBackend>();

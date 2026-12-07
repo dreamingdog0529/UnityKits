@@ -6,24 +6,26 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
     public static class FirebaseCrashlytics
     {
         public static CrashlyticsBuilder CreateBuilder(
-            IFirebaseCoreInitializer coreInitializer,
+            IFirebaseCore firebaseCore,
             bool reportUncaughtExceptionsAsFatal = true
         )
         {
-            if (coreInitializer is null)
-                throw new ArgumentNullException(nameof(coreInitializer));
+            if (firebaseCore is null)
+            {
+                throw new ArgumentNullException(nameof(firebaseCore));
+            }
 
-            var backend = new FirebaseCrashlyticsBackend(coreInitializer, reportUncaughtExceptionsAsFatal);
+            var backend = new FirebaseCrashlyticsBackend(firebaseCore, reportUncaughtExceptionsAsFatal);
             return CrashlyticsBuilder.Create(backend);
         }
 
         public static CrashlyticsCoordinator CreateCoordinator(
-            IFirebaseCoreInitializer coreInitializer,
+            IFirebaseCore firebaseCore,
             int bufferCapacity = BufferedCrashReporter.DefaultBufferCapacity,
             bool reportUncaughtExceptionsAsFatal = true
         )
         {
-            return CreateBuilder(coreInitializer, reportUncaughtExceptionsAsFatal)
+            return CreateBuilder(firebaseCore, reportUncaughtExceptionsAsFatal)
                 .WithBufferCapacity(bufferCapacity)
                 .Build();
         }

@@ -15,6 +15,6 @@
     "crash-report"
   ],
   "dependencies": {
-    "com.dreamingdog0529.firebasecore": "0.1.0"
+    "com.dreamingdog0529.firebasecore": "0.2.0"
   }
 }

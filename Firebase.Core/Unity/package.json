@@ -1,8 +1,8 @@
 {
   "name": "com.dreamingdog0529.firebasecore",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "displayName": "UnityKits Firebase Core",
-  "description": "Firebase の初期化を担う共通基盤パッケージ",
+  "description": "Firebase 製品共通の非ブロッキング初期化・依存関係チェック・フェイルセーフ基盤パッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",
@@ -10,9 +10,8 @@
   },
   "license": "MIT",
   "keywords": [
-    "firebase"
+    "firebase",
+    "firebase-core"
   ],
-  "dependencies": {
-    "com.cysharp.unitask": "2.5.11"
-  }
+  "dependencies": {}
 }

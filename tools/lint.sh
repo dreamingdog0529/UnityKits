@@ -90,6 +90,7 @@ for f in "${all_paths[@]}"; do
       mark AssetLoading/AssetLoading.slnx
       mark Navigation/Navigation.slnx
       mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
+      mark Firebase.Core/Firebase.Core.slnx
       ;;
     SignalRouter/Unity/*)
       # Unity adapter changes still trigger a SignalRouter solution build
@@ -134,6 +135,10 @@ for f in "${all_paths[@]}"; do
     Firebase.Crashlytics/Unity/*)
       mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
       ;;
+    Firebase.Core/Unity/*)
+      mark Firebase.Core/Firebase.Core.slnx
+      mark Debug/Debug.slnx
+      ;;
     */Unity/* | */Unity.Editor/*) ;;
     SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
     SaveData/*) mark SaveData/SaveData.slnx ;;
@@ -151,6 +156,7 @@ for f in "${all_paths[@]}"; do
     AssetLoading/*) mark AssetLoading/AssetLoading.slnx ;;
     Navigation/*) mark Navigation/Navigation.slnx ;;
     Firebase.Crashlytics/*) mark Firebase.Crashlytics/Firebase.Crashlytics.slnx ;;
+    Firebase.Core/*) mark Firebase.Core/Firebase.Core.slnx ;;
   esac
 done
 
@@ -188,6 +194,7 @@ lib_of() {
     AssetLoading/*) echo "AssetLoading/AssetLoading.slnx" ;;
     Navigation/*) echo "Navigation/Navigation.slnx" ;;
     Firebase.Crashlytics/*) echo "Firebase.Crashlytics/Firebase.Crashlytics.slnx" ;;
+    Firebase.Core/*) echo "Firebase.Core/Firebase.Core.slnx" ;;
   esac
 }
 coverage_fail=""

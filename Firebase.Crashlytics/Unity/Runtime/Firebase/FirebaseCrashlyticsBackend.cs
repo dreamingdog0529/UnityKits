@@ -7,23 +7,22 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public sealed class FirebaseCrashlyticsBackend : ICrashlyticsBackend
     {
-        private readonly IFirebaseCoreInitializer _coreInitializer;
+        private readonly IFirebaseCore _firebaseCore;
         private readonly bool _reportUncaughtExceptionsAsFatal;
 
-        public FirebaseCrashlyticsBackend(
-            IFirebaseCoreInitializer coreInitializer,
-            bool reportUncaughtExceptionsAsFatal = true
-        )
+        public FirebaseCrashlyticsBackend(IFirebaseCore firebaseCore, bool reportUncaughtExceptionsAsFatal = true)
         {
-            _coreInitializer = coreInitializer ?? throw new ArgumentNullException(nameof(coreInitializer));
+            _firebaseCore = firebaseCore ?? throw new ArgumentNullException(nameof(firebaseCore));
             _reportUncaughtExceptionsAsFatal = reportUncaughtExceptionsAsFatal;
         }
 
         public async ValueTask<ICrashReporter?> InitializeAsync(CancellationToken cancellationToken = default)
         {
-            var initialized = await _coreInitializer.EnsureInitializedAsync(cancellationToken);
+            var initialized = await _firebaseCore.WaitUntilReadyAsync(cancellationToken);
             if (!initialized)
+            {
                 return null;
+            }
 
             var reporter = new FirebaseCrashlyticsReporter
             {

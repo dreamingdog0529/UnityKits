@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Firebase.Core/UnityKits.Firebase.Core.csproj" />
+    <Project Path="src/UnityKits.Firebase.Core.R3/UnityKits.Firebase.Core.R3.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Firebase.Core.Tests/UnityKits.Firebase.Core.Tests.csproj" />
+    <Project Path="tests/UnityKits.Firebase.Core.R3.Tests/UnityKits.Firebase.Core.R3.Tests.csproj" />
+  </Folder>
+</Solution>

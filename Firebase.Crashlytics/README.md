@@ -59,11 +59,11 @@ reporter
 ### 手動構築（DI なし）
 
 ```csharp
-using UnityKits.Firebase.Core;
+using UnityKits.Firebase.Core.App;
 using UnityKits.Firebase.Crashlytics.Firebase;
 
 var coordinator = FirebaseCrashlytics
-    .CreateBuilder(new FirebaseCoreInitializer())
+    .CreateBuilder(FirebaseAppBackend.CreateCore().Build())
     .WithBufferCapacity(1024)
     .Build();
 
