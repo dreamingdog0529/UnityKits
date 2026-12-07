@@ -162,8 +162,15 @@ namespace UnityKits.Pathfinding.FlowField
 
             if (Mode == LocomotionMode.Surface)
             {
-                var blended = SampleTrilinear(worldPosition, baseDir);
                 var normal = SurfaceNormals[idx];
+                // 外角回り込みや内角遷移（床→壁・壁→屋上・壁→天井）時は法線成分を保持するため baseDir を直接返す。
+                if (math.abs(math.dot(baseDir, normal)) > 0.1f)
+                {
+                    direction = baseDir;
+                    return true;
+                }
+
+                var blended = SampleTrilinear(worldPosition, baseDir);
                 var tangent = blended - normal * math.dot(blended, normal);
                 direction = math.normalizesafe(tangent, baseDir);
                 return true;

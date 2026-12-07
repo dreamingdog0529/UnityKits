@@ -330,7 +330,11 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var combined = effectiveFlow * FlowWeight + sepForce * SeparationWeight;
-            if (mode == LocomotionMode.Surface && math.lengthsq(surfaceNormal) > 1e-4f)
+            var isSurfaceCornerWrap =
+                mode == LocomotionMode.Surface
+                && math.lengthsq(surfaceNormal) > 1e-4f
+                && math.abs(math.dot(effectiveFlow, surfaceNormal)) > 0.1f;
+            if (mode == LocomotionMode.Surface && !isSurfaceCornerWrap && math.lengthsq(surfaceNormal) > 1e-4f)
             {
                 combined -= surfaceNormal * math.dot(combined, surfaceNormal);
             }
@@ -367,6 +371,48 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             {
                 NextPositions[index] = candidate;
                 return;
+            }
+
+            // Surface 外角回り込み（例: 垂直壁の上端から屋上へ斜め45°遷移）で境界の空中/固体セルをかすめた場合、
+            // 遷移先の通行可能セル中心へ向かって確実に角を跨ぐ。
+            if (mode == LocomotionMode.Surface && hasFlow)
+            {
+                var gridCell = Field.Bounds.WorldToCell(myPos);
+                var stepCell = gridCell + (int3)math.round(flowDir);
+                if (Field.Bounds.IsInBounds(stepCell))
+                {
+                    var stepCenter = Field.Bounds.CellToWorldCenter(stepCell);
+                    if (Field.IsPassable(stepCenter))
+                    {
+                        var toCenter = stepCenter - myPos;
+                        var distToCenter = math.length(toCenter);
+                        if (distToCenter > 1e-4f)
+                        {
+                            var dirToCenter = toCenter / distToCenter;
+                            var moveDist = maxSpeed * DeltaTime;
+                            var cornerCandidate =
+                                moveDist >= distToCenter ? stepCenter : myPos + dirToCenter * moveDist;
+                            if (Field.IsPassable(cornerCandidate))
+                            {
+                                NextPositions[index] = cornerCandidate;
+                                Velocities[index] = dirToCenter * maxSpeed;
+                                return;
+                            }
+
+                            var bridgeDist = math.min(
+                                distToCenter,
+                                math.max(moveDist * 2f, Field.Bounds.CellSize * 0.65f)
+                            );
+                            var bridgePos = myPos + dirToCenter * bridgeDist;
+                            if (Field.IsPassable(bridgePos))
+                            {
+                                NextPositions[index] = bridgePos;
+                                Velocities[index] = dirToCenter * maxSpeed;
+                                return;
+                            }
+                        }
+                    }
+                }
             }
 
             // Wall-sliding: project step onto passable axes so agents glide around corners without penetrating walls.
