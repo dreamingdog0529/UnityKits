@@ -1,0 +1,22 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <AssemblyName>UnityKits.SignalRouter.R3</AssemblyName>
+    <PackageId>UnityKits.SignalRouter.R3</PackageId>
+    <RootNamespace>UnityKits.SignalRouter</RootNamespace>
+    <Description>Optional R3 reactive observation adapters for UnityKits.SignalRouter.</Description>
+    <LangVersion>11.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="R3" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\R3\*.cs" Link="%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

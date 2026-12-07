@@ -8,6 +8,7 @@
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="NUnit" />
     <PackageReference Include="NUnit3TestAdapter" />
+    <ProjectReference Include="../../src/UnityKits.SignalRouter.R3/UnityKits.SignalRouter.R3.csproj" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />

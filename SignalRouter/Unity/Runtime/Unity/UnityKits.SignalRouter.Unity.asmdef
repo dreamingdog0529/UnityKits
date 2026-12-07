@@ -1,0 +1,20 @@
+{
+  "name": "UnityKits.SignalRouter.Unity",
+  "rootNamespace": "UnityKits.SignalRouter.Unity",
+  "references": [
+    "UnityKits.SignalRouter",
+    "UnityKits.SignalRouter.Http"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Bcl.TimeProvider.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

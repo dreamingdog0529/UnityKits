@@ -16,7 +16,12 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
         public void SignalRouterCore_MatchesBaseline() => AssertAssemblyMatchesBaseline(typeof(SignalHost).Assembly);
 
         [Test]
-        public void SignalRouterHttp_MatchesBaseline() => AssertAssemblyMatchesBaseline(typeof(SignalHttpServer).Assembly);
+        public void SignalRouterHttp_MatchesBaseline() =>
+            AssertAssemblyMatchesBaseline(typeof(SignalHttpServer).Assembly);
+
+        [Test]
+        public void SignalRouterR3_MatchesBaseline() =>
+            AssertAssemblyMatchesBaseline(typeof(SignalRouterR3Extensions).Assembly);
 
         private static void AssertAssemblyMatchesBaseline(Assembly assembly)
         {
@@ -24,15 +29,26 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
             var actual = Render(assembly);
             var baselinePath = Path.Combine(FindBaselinesDirectory(), name + ".txt");
 
-            if (string.Equals(Environment.GetEnvironmentVariable("SIGNALROUTER_UPDATE_API_BASELINES"), "1", StringComparison.Ordinal))
+            if (
+                string.Equals(
+                    Environment.GetEnvironmentVariable("SIGNALROUTER_UPDATE_API_BASELINES"),
+                    "1",
+                    StringComparison.Ordinal
+                )
+            )
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(baselinePath)!);
                 File.WriteAllText(baselinePath, actual, Encoding.UTF8);
             }
 
             Assert.That(File.Exists(baselinePath), Is.True, "Missing baseline file: " + baselinePath);
-            var expected = File.ReadAllText(baselinePath, Encoding.UTF8).Replace("\r\n", "\n", StringComparison.Ordinal);
-            Assert.That(actual.Replace("\r\n", "\n", StringComparison.Ordinal), Is.EqualTo(expected), "Public API surface of " + name + " changed.");
+            var expected = File.ReadAllText(baselinePath, Encoding.UTF8)
+                .Replace("\r\n", "\n", StringComparison.Ordinal);
+            Assert.That(
+                actual.Replace("\r\n", "\n", StringComparison.Ordinal),
+                Is.EqualTo(expected),
+                "Public API surface of " + name + " changed."
+            );
         }
 
         private static string Render(Assembly assembly)
@@ -57,24 +73,60 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
                     continue;
                 }
 
-                foreach (var prop in type.GetProperties(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).OrderBy(p => p.Name, StringComparer.Ordinal))
+                foreach (
+                    var prop in type.GetProperties(
+                            BindingFlags.Public
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .OrderBy(p => p.Name, StringComparer.Ordinal)
+                )
                 {
                     sb.Append("  property ").Append(prop.Name).Append(" : ").AppendLine(FormatType(prop.PropertyType));
                 }
 
-                foreach (var evt in type.GetEvents(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).OrderBy(e => e.Name, StringComparer.Ordinal))
+                foreach (
+                    var evt in type.GetEvents(
+                            BindingFlags.Public
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .OrderBy(e => e.Name, StringComparer.Ordinal)
+                )
                 {
                     sb.Append("  event ").Append(evt.Name).Append(" : ").AppendLine(FormatType(evt.EventHandlerType!));
                 }
 
-                foreach (var ctor in type.GetConstructors(BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly).OrderBy(c => FormatParameters(c.GetParameters()), StringComparer.Ordinal))
+                foreach (
+                    var ctor in type.GetConstructors(
+                            BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly
+                        )
+                        .OrderBy(c => FormatParameters(c.GetParameters()), StringComparer.Ordinal)
+                )
                 {
                     sb.Append("  ctor(").Append(FormatParameters(ctor.GetParameters())).AppendLine(")");
                 }
 
-                foreach (var method in type.GetMethods(BindingFlags.Public | BindingFlags.Instance | BindingFlags.Static | BindingFlags.DeclaredOnly).Where(m => !m.IsSpecialName).OrderBy(m => m.Name, StringComparer.Ordinal).ThenBy(m => FormatParameters(m.GetParameters()), StringComparer.Ordinal))
+                foreach (
+                    var method in type.GetMethods(
+                            BindingFlags.Public
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .Where(m => !m.IsSpecialName)
+                        .OrderBy(m => m.Name, StringComparer.Ordinal)
+                        .ThenBy(m => FormatParameters(m.GetParameters()), StringComparer.Ordinal)
+                )
                 {
-                    sb.Append("  method ").Append(method.Name).Append('(').Append(FormatParameters(method.GetParameters())).Append(") : ").AppendLine(FormatType(method.ReturnType));
+                    sb.Append("  method ")
+                        .Append(method.Name)
+                        .Append('(')
+                        .Append(FormatParameters(method.GetParameters()))
+                        .Append(") : ")
+                        .AppendLine(FormatType(method.ReturnType));
                 }
             }
 
@@ -111,7 +163,8 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
             return type.IsSealed ? "sealed class" : "class";
         }
 
-        private static string FormatParameters(ParameterInfo[] parameters) => string.Join(", ", parameters.Select(p => FormatType(p.ParameterType) + " " + p.Name));
+        private static string FormatParameters(ParameterInfo[] parameters) =>
+            string.Join(", ", parameters.Select(p => FormatType(p.ParameterType) + " " + p.Name));
 
         private static string FormatType(Type type)
         {
@@ -140,7 +193,13 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
             var current = new DirectoryInfo(AppContext.BaseDirectory);
             while (current is not null)
             {
-                var candidate = Path.Combine(current.FullName, "SignalRouter", "tests", "UnityKits.SignalRouter.ApiSurface.Tests", "Baselines");
+                var candidate = Path.Combine(
+                    current.FullName,
+                    "SignalRouter",
+                    "tests",
+                    "UnityKits.SignalRouter.ApiSurface.Tests",
+                    "Baselines"
+                );
                 if (Directory.Exists(candidate))
                 {
                     return candidate;

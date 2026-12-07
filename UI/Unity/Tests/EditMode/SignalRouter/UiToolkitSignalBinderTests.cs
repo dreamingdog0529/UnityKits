@@ -56,7 +56,7 @@ namespace UnityKits.UI.Tests
             button.clicked += () => clicked++;
 
             using var blocker = new UiInputBlocker(container);
-            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
             var logger = new RecordingLogger<UiToolkitSignalBinder>();
             using var binder = new UiToolkitSignalBinder(router, logger);
             using var reg = binder.BindButton("ui.ok", button, "OK");
@@ -87,7 +87,7 @@ namespace UnityKits.UI.Tests
             _root!.Add(container);
 
             using var blocker = new UiInputBlocker(container);
-            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
             using var binder = new UiToolkitSignalBinder(router);
             using var reg = binder.BindToggle("ui.toggle.a", toggle);
 
@@ -113,7 +113,7 @@ namespace UnityKits.UI.Tests
             _root!.Add(slider);
             _root.Add(sliderInt);
 
-            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
             using var binder = new UiToolkitSignalBinder(router);
             using var sliderReg = binder.BindSlider("ui.volume", slider);
             using var intReg = binder.BindSliderInt("ui.level", sliderInt);
@@ -156,7 +156,7 @@ namespace UnityKits.UI.Tests
             _root.Add(dropdown);
             _root.Add(toggleButtonGroup);
 
-            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
             using var binder = new UiToolkitSignalBinder(router);
             using var r1 = binder.BindRadioButtonGroup("ui.mode", radio, new[] { "easy", "hard" });
             using var r2 = binder.BindDropdown("ui.lang", dropdown);
@@ -193,7 +193,7 @@ namespace UnityKits.UI.Tests
             var button = new Button();
             _root!.Add(button);
 
-            using var router = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
             var binder = new UiToolkitSignalBinder(router);
             binder.BindButton("ui.close", button);
             Assert.That(router.TryGetNode("ui.close", out _), Is.True);
@@ -201,6 +201,31 @@ namespace UnityKits.UI.Tests
             binder.Dispose();
             Assert.That(router.TryGetNode("ui.close", out _), Is.False);
             Assert.Throws<ObjectDisposedException>(() => binder.BindButton("ui.again", button));
+        }
+
+        [Test]
+        public void BindTextField_SetsValueAndRefusesWrongTypeOrBlocked()
+        {
+            var container = new VisualElement();
+            var field = new TextField("Name") { value = "init" };
+            container.Add(field);
+            _root!.Add(container);
+
+            using var blocker = new UiInputBlocker(container);
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
+            using var binder = new UiToolkitSignalBinder(router);
+            using var reg = binder.BindTextField("ui.name", field);
+
+            var wrongType = router.SetValueAsync("ui.name", SignalValue.From(123)).GetAwaiter().GetResult();
+            Assert.That(wrongType.Status, Is.EqualTo(SignalStatus.Rejected));
+
+            var ok = router.SetValueAsync("ui.name", SignalValue.From("Alice")).GetAwaiter().GetResult();
+            Assert.That(ok.IsSuccess, Is.True);
+            Assert.That(field.value, Is.EqualTo("Alice"));
+
+            blocker.IsBlocked = true;
+            var refused = router.SetValueAsync("ui.name", SignalValue.From("Bob")).GetAwaiter().GetResult();
+            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
         }
 
         private sealed class RecordingLogger<T> : ILogger<T>

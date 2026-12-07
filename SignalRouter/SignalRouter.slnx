@@ -2,10 +2,12 @@
   <Folder Name="/src/">
     <Project Path="src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
     <Project Path="src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />
+    <Project Path="src/UnityKits.SignalRouter.R3/UnityKits.SignalRouter.R3.csproj" />
     <Project Path="src/UnityKits.SignalRouter.Cli/UnityKits.SignalRouter.Cli.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UnityKits.SignalRouter.Tests/UnityKits.SignalRouter.Tests.csproj" />
+    <Project Path="tests/UnityKits.SignalRouter.R3.Tests/UnityKits.SignalRouter.R3.Tests.csproj" />
     <Project Path="tests/UnityKits.SignalRouter.Http.Tests/UnityKits.SignalRouter.Http.Tests.csproj" />
     <Project Path="tests/UnityKits.SignalRouter.ApiSurface.Tests/UnityKits.SignalRouter.ApiSurface.Tests.csproj" />
   </Folder>

@@ -26,13 +26,17 @@ namespace UnityKits.SignalRouter.Http.Tests
                 _onPing = onPing;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, _actions);
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, _actions);
 
             protected override SignalResult OnCustomAction(SignalCommand command)
             {
                 if (string.Equals(command.Action, "ping", StringComparison.Ordinal))
                 {
-                    var message = command.TryGetArgument("message", out var val) && val.TryGetString(out var text) ? text : "pong";
+                    var message =
+                        command.TryGetArgument("message", out var val) && val.TryGetString(out var text)
+                            ? text
+                            : "pong";
                     _onPing(message);
                     return SignalResult.Succeeded();
                 }
@@ -47,20 +51,23 @@ namespace UnityKits.SignalRouter.Http.Tests
             private readonly Task _pumpTask;
             private readonly object _gate = new object();
 
-            internal SandboxWorld(bool withRecordingAndReplay = false, int maxBodyBytes = SignalHttpServerOptions.DefaultMaxRequestBodyBytes, string? connectionFilePath = null)
+            internal SandboxWorld(
+                bool withRecordingAndReplay = false,
+                int maxBodyBytes = SignalHttpServerBuilder.DefaultMaxRequestBodyBytes,
+                string? connectionFilePath = null
+            )
             {
                 Store = new InMemorySignalRecordingStore();
                 Host = CreateHost(withRecordingAndReplay ? Store : null, out var state);
                 State = state;
 
-                var serverOptions = new SignalHttpServerOptions
-                {
-                    ConnectionFilePath = connectionFilePath,
-                    MaxRequestBodyBytes = maxBodyBytes,
-                    ReplayHostFactory = withRecordingAndReplay ? () => CreateHost(null, out _) : null,
-                };
-                Server = new SignalHttpServer(Host, serverOptions);
-                Server.Start();
+                Server = SignalHttpServer
+                    .Create(Host)
+                    .WithConnectionFile(connectionFilePath)
+                    .WithMaxRequestBodyBytes(maxBodyBytes)
+                    .WithReplayHostFactory(withRecordingAndReplay ? () => CreateHost(null, out _) : null)
+                    .Build()
+                    .Start();
 
                 _pumpTask = Task.Run(() => PumpLoop(_cts.Token));
             }
@@ -100,9 +107,16 @@ namespace UnityKits.SignalRouter.Http.Tests
                 var localState = new WorldState();
                 state = localState;
 
-                var host = new SignalHost(new SignalHostOptions { RecordingStore = store });
-                host.RegisterButton("menu.start", () => localState.InvokeCount++, "Start", onClose: () => localState.CloseCount++);
-                host.RegisterNode(new StringInputNode("settings.name", () => localState.Name, v => localState.Name = v));
+                var host = SignalHost.Create().WithRecordingStore(store).Build();
+                host.RegisterButton(
+                    "menu.start",
+                    () => localState.InvokeCount++,
+                    "Start",
+                    onClose: () => localState.CloseCount++
+                );
+                host.RegisterNode(
+                    new StringInputNode("settings.name", () => localState.Name, v => localState.Name = v)
+                );
                 host.RegisterNode(new CustomActionNode("debug.ping", msg => localState.LastPing = msg));
                 host.RegisterStateProvider("world", () =>
                     new Dictionary<string, SignalValue>
@@ -129,7 +143,8 @@ namespace UnityKits.SignalRouter.Http.Tests
                     _setter = setter;
                 }
 
-                public override SignalNodeSnapshot CaptureSnapshot() => new SignalNodeSnapshot(Id, SignalNodeKind.Input, true, _actions, SignalValue.From(_getter()));
+                public override SignalNodeSnapshot CaptureSnapshot() =>
+                    new SignalNodeSnapshot(Id, SignalNodeKind.Input, true, _actions, SignalValue.From(_getter()));
 
                 protected override SignalResult OnSetValue(SignalValue value)
                 {
@@ -209,7 +224,7 @@ namespace UnityKits.SignalRouter.Http.Tests
 
                 var version = await RunCliAsync("--version");
                 Assert.That(version.ExitCode, Is.EqualTo(0));
-                Assert.That(version.Stdout, Is.EqualTo("0.5.0"));
+                Assert.That(version.Stdout, Is.EqualTo("0.6.0"));
 
                 using (var world = new SandboxWorld(withRecordingAndReplay: true, connectionFilePath: connectionFile))
                 {
@@ -232,25 +247,54 @@ namespace UnityKits.SignalRouter.Http.Tests
                     Assert.That(snapshot.ExitCode, Is.EqualTo(0), snapshot.Stderr);
                     Assert.That(snapshot.Stdout, Does.Contain("sha256:"));
 
-                    var recStart = await RunCliAsync("--connection-file", connectionFile, "record", "start", "--id", "e2e-session");
+                    var recStart = await RunCliAsync(
+                        "--connection-file",
+                        connectionFile,
+                        "record",
+                        "start",
+                        "--id",
+                        "e2e-session"
+                    );
                     Assert.That(recStart.ExitCode, Is.EqualTo(0), recStart.Stderr);
                     Assert.That(recStart.Stdout, Does.Contain("\"isRecording\":true"));
 
                     var invoke = await RunCliAsync("--connection-file", connectionFile, "invoke", "menu.start");
                     Assert.That(invoke.ExitCode, Is.EqualTo(0), invoke.Stderr);
-                    var invokeDto = JsonSerializer.Deserialize<SignalCommandResponseDto>(invoke.Stdout, SignalHttpJson.Options)!;
+                    var invokeDto = JsonSerializer.Deserialize<SignalCommandResponseDto>(
+                        invoke.Stdout,
+                        SignalHttpJson.Options
+                    )!;
                     Assert.That(invokeDto.Status, Is.EqualTo("Succeeded"));
                     Assert.That(world.State.InvokeCount, Is.EqualTo(1));
 
-                    var cmdQuery = await RunCliAsync("--connection-file", connectionFile, "command", invokeDto.CommandId);
+                    var cmdQuery = await RunCliAsync(
+                        "--connection-file",
+                        connectionFile,
+                        "command",
+                        invokeDto.CommandId
+                    );
                     Assert.That(cmdQuery.ExitCode, Is.EqualTo(0), cmdQuery.Stderr);
                     Assert.That(cmdQuery.Stdout, Does.Contain("Succeeded"));
 
-                    var set = await RunCliAsync("--connection-file", connectionFile, "set", "settings.name", "player-one");
+                    var set = await RunCliAsync(
+                        "--connection-file",
+                        connectionFile,
+                        "set",
+                        "settings.name",
+                        "player-one"
+                    );
                     Assert.That(set.ExitCode, Is.EqualTo(0), set.Stderr);
                     Assert.That(world.State.Name, Is.EqualTo("player-one"));
 
-                    var custom = await RunCliAsync("--connection-file", connectionFile, "send", "debug.ping", "ping", "--arg", "message=hello");
+                    var custom = await RunCliAsync(
+                        "--connection-file",
+                        connectionFile,
+                        "send",
+                        "debug.ping",
+                        "ping",
+                        "--arg",
+                        "message=hello"
+                    );
                     Assert.That(custom.ExitCode, Is.EqualTo(0), custom.Stderr);
                     Assert.That(world.State.LastPing, Is.EqualTo("hello"));
 
@@ -289,7 +333,11 @@ namespace UnityKits.SignalRouter.Http.Tests
             var usage = await RunCliAsync("not-a-command");
             Assert.That(usage.ExitCode, Is.EqualTo(2));
 
-            var missing = await RunCliAsync("--connection-file", "/tmp/nonexistent-signalrouter-" + Guid.NewGuid().ToString("N") + ".json", "nodes");
+            var missing = await RunCliAsync(
+                "--connection-file",
+                "/tmp/nonexistent-signalrouter-" + Guid.NewGuid().ToString("N") + ".json",
+                "nodes"
+            );
             Assert.That(missing.ExitCode, Is.EqualTo(1));
 
             var stalePath = Path.Combine(Path.GetTempPath(), "sr-stale-" + Guid.NewGuid().ToString("N") + ".json");
@@ -313,6 +361,83 @@ namespace UnityKits.SignalRouter.Http.Tests
             finally
             {
                 SignalConnectionFile.Delete(stalePath);
+            }
+        }
+
+        [Test]
+        public async Task Cli_NodesFilter_Wait_Cancel_AndPrettyOutput_Work()
+        {
+            using var world = new SandboxWorld();
+
+            var (filterCode, filterOut, _) = await RunCliAsync(
+                "--url",
+                world.Server.Endpoint.ToString(),
+                "--token",
+                world.Server.Token,
+                "--pretty",
+                "nodes",
+                "--kind",
+                "Button",
+                "--prefix",
+                "menu.",
+                "--enabled-only"
+            );
+            Assert.That(filterCode, Is.EqualTo(0));
+            Assert.That(filterOut, Does.Contain("\n"));
+            using (var doc = JsonDocument.Parse(filterOut))
+            {
+                var nodes = doc.RootElement.GetProperty("nodes");
+                Assert.That(nodes.GetArrayLength(), Is.EqualTo(1));
+                Assert.That(nodes[0].GetProperty("id").GetString(), Is.EqualTo("menu.start"));
+            }
+
+            var (waitOkCode, waitOkOut, _) = await RunCliAsync(
+                "--url",
+                world.Server.Endpoint.ToString(),
+                "--token",
+                world.Server.Token,
+                "wait",
+                "settings.name",
+                "--value",
+                "init",
+                "--enabled",
+                "true",
+                "--timeout",
+                "1000"
+            );
+            Assert.That(waitOkCode, Is.EqualTo(0));
+            using (var doc = JsonDocument.Parse(waitOkOut))
+            {
+                Assert.That(doc.RootElement.GetProperty("matched").GetBoolean(), Is.True);
+            }
+
+            var (waitTimeoutCode, _, waitTimeoutErr) = await RunCliAsync(
+                "--url",
+                world.Server.Endpoint.ToString(),
+                "--token",
+                world.Server.Token,
+                "wait",
+                "settings.name",
+                "--value",
+                "never-set",
+                "--timeout",
+                "30"
+            );
+            Assert.That(waitTimeoutCode, Is.EqualTo(1));
+            Assert.That(waitTimeoutErr, Does.Contain("\"matched\":false"));
+
+            var (cancelCode, cancelOut, _) = await RunCliAsync(
+                "--url",
+                world.Server.Endpoint.ToString(),
+                "--token",
+                world.Server.Token,
+                "cancel",
+                "cmd-nonexistent"
+            );
+            Assert.That(cancelCode, Is.EqualTo(0));
+            using (var doc = JsonDocument.Parse(cancelOut))
+            {
+                Assert.That(doc.RootElement.GetProperty("cancelled").GetBoolean(), Is.False);
             }
         }
     }

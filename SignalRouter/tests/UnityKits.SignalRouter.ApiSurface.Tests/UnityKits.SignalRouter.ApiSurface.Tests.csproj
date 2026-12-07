@@ -11,6 +11,7 @@
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
+    <ProjectReference Include="../../src/UnityKits.SignalRouter.R3/UnityKits.SignalRouter.R3.csproj" />
     <ProjectReference Include="../../src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />
   </ItemGroup>
 </Project>
