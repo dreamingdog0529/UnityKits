@@ -1,29 +1,38 @@
 {
-    "name": "UnityKits.Navigation.Tests.EditMode",
-    "rootNamespace": "UnityKits.Navigation.Tests.EditMode",
-    "references": [
-        "UnityKits.Navigation",
-        "UniTask",
-        "VContainer",
-        "R3.Unity",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Navigation.Tests.EditMode",
+  "rootNamespace": "UnityKits.Navigation.Tests",
+  "references": [
+    "UnityKits.Navigation",
+    "UnityKits.Navigation.Unity",
+    "UnityKits.Navigation.Addressables",
+    "UnityKits.Navigation.VContainer",
+    "UnityKits.Navigation.R3",
+    "UnityKits.Navigation.Debug",
+    "UnityKits.Debug",
+    "UnityKits.Navigation.Unity.TestFixtures",
+    "VContainer",
+    "R3.Unity",
+    "Unity.Addressables",
+    "Unity.ResourceManager",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "System.Text.Json.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

@@ -1,21 +1,16 @@
 {
-    "name": "UnityKits.Navigation",
-    "rootNamespace": "UnityKits.Navigation",
-    "references": [
-        "VContainer",
-        "UniTask",
-        "R3.Unity"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": true,
-    "defineConstraints": [],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Navigation",
+  "rootNamespace": "UnityKits.Navigation",
+  "references": [],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": true
 }

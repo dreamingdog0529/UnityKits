@@ -1,15 +1,16 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
-using VContainer.Unity;
+using System.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Navigation
 {
     public sealed class ScreenRegistration
     {
-        private readonly Func<CancellationToken, UniTask<CreatedScreenInstance>> _factory;
+        private readonly Func<CancellationToken, ValueTask<CreatedScreenInstance>> _factory;
 
-        private ScreenRegistration(Type routeType, Func<CancellationToken, UniTask<CreatedScreenInstance>> factory)
+        internal ScreenRegistration(Type routeType, Func<CancellationToken, ValueTask<CreatedScreenInstance>> factory)
         {
             RouteType = routeType;
             _factory = factory;
@@ -17,34 +18,46 @@ namespace UnityKits.Navigation
 
         public Type RouteType { get; }
 
-        public static ScreenRegistration FromScope(ScreenLifetimeScope template, LifetimeScope? parentScope = null)
+        public static ScreenRegistration Create(
+            Type routeType,
+            Func<
+                CancellationToken,
+                ValueTask<(Screen Screen, IScreenPresentation? Presentation, Action? Teardown)>
+            > factory
+        )
         {
-            if (template == null)
-                throw new ArgumentNullException(nameof(template));
-
-            var routeType = template.RouteType;
-            if (routeType is null || !typeof(ScreenRoute).IsAssignableFrom(routeType))
+            if (routeType is null)
+                throw new ArgumentNullException(nameof(routeType));
+            if (!typeof(ScreenRoute).IsAssignableFrom(routeType))
             {
-                throw new ArgumentException($"The route type '{routeType?.FullName ?? "null"}' must derive from {nameof(ScreenRoute)}.", nameof(template));
+                throw new ArgumentException(
+                    $"The route type '{routeType.FullName}' must derive from {nameof(ScreenRoute)}.",
+                    nameof(routeType)
+                );
             }
 
-            return new ScreenRegistration(routeType, _ =>
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+
+            return new ScreenRegistration(routeType, async cancellationToken =>
             {
-                var clone = template.CreateClone(parentScope);
-                try
+                var (screen, presentation, teardown) = await factory(cancellationToken);
+                if (screen is null)
                 {
-                    var (screen, presentation) = clone.ResolveScreenAndPresentation();
-                    return UniTask.FromResult(new CreatedScreenInstance(screen, presentation, clone.DestroySelf));
+                    throw new InvalidOperationException(
+                        $"The screen factory for route '{routeType.Name}' returned null."
+                    );
                 }
-                catch
-                {
-                    clone.DestroySelf();
-                    throw;
-                }
+
+                return new CreatedScreenInstance(screen, presentation, teardown);
             });
         }
 
-        public static ScreenRegistration FromFactory<TRoute>(Func<CancellationToken, UniTask<Screen<TRoute>>> factory, Func<Screen<TRoute>, IScreenPresentation?>? presentationFactory = null, Action<Screen<TRoute>>? teardown = null)
+        public static ScreenRegistration FromFactory<TRoute>(
+            Func<CancellationToken, ValueTask<Screen<TRoute>>> factory,
+            Func<Screen<TRoute>, IScreenPresentation?>? presentationFactory = null,
+            Action<Screen<TRoute>>? teardown = null
+        )
             where TRoute : ScreenRoute
         {
             if (factory is null)
@@ -55,7 +68,9 @@ namespace UnityKits.Navigation
                 var screen = await factory(cancellationToken);
                 if (screen is null)
                 {
-                    throw new InvalidOperationException($"The screen factory for route '{typeof(TRoute).Name}' returned null.");
+                    throw new InvalidOperationException(
+                        $"The screen factory for route '{typeof(TRoute).Name}' returned null."
+                    );
                 }
 
                 IScreenPresentation? presentation;
@@ -74,7 +89,21 @@ namespace UnityKits.Navigation
             });
         }
 
-        internal UniTask<CreatedScreenInstance> CreateAsync(CancellationToken cancellationToken) => _factory(cancellationToken);
+        public static ScreenRegistration FromFactory<TRoute>(
+            Func<Screen<TRoute>> factory,
+            Func<Screen<TRoute>, IScreenPresentation?>? presentationFactory = null,
+            Action<Screen<TRoute>>? teardown = null
+        )
+            where TRoute : ScreenRoute
+        {
+            if (factory is null)
+                throw new ArgumentNullException(nameof(factory));
+
+            return FromFactory<TRoute>(_ => new ValueTask<Screen<TRoute>>(factory()), presentationFactory, teardown);
+        }
+
+        internal ValueTask<CreatedScreenInstance> CreateAsync(CancellationToken cancellationToken) =>
+            _factory(cancellationToken);
     }
 
     internal sealed class CreatedScreenInstance
@@ -101,5 +130,57 @@ namespace UnityKits.Navigation
             _tornDown = true;
             _teardown?.Invoke();
         }
+    }
+
+    public sealed class ScreenNavigatorBuilder
+    {
+        private readonly List<ScreenRegistration> _registrations = new();
+        private ILogger<ScreenNavigator>? _logger;
+
+        internal ScreenNavigatorBuilder() { }
+
+        public ScreenNavigatorBuilder Add(ScreenRegistration registration)
+        {
+            if (registration is null)
+                throw new ArgumentNullException(nameof(registration));
+
+            _registrations.Add(registration);
+            return this;
+        }
+
+        public ScreenNavigatorBuilder AddRange(IEnumerable<ScreenRegistration> registrations)
+        {
+            if (registrations is null)
+                throw new ArgumentNullException(nameof(registrations));
+
+            foreach (var registration in registrations)
+            {
+                Add(registration);
+            }
+
+            return this;
+        }
+
+        public ScreenNavigatorBuilder Add<TRoute>(
+            Func<Screen<TRoute>> factory,
+            Func<Screen<TRoute>, IScreenPresentation?>? presentationFactory = null,
+            Action<Screen<TRoute>>? teardown = null
+        )
+            where TRoute : ScreenRoute => Add(ScreenRegistration.FromFactory(factory, presentationFactory, teardown));
+
+        public ScreenNavigatorBuilder Add<TRoute>(
+            Func<CancellationToken, ValueTask<Screen<TRoute>>> factory,
+            Func<Screen<TRoute>, IScreenPresentation?>? presentationFactory = null,
+            Action<Screen<TRoute>>? teardown = null
+        )
+            where TRoute : ScreenRoute => Add(ScreenRegistration.FromFactory(factory, presentationFactory, teardown));
+
+        public ScreenNavigatorBuilder WithLogger(ILogger<ScreenNavigator>? logger)
+        {
+            _logger = logger;
+            return this;
+        }
+
+        public ScreenNavigator Build() => new(_registrations, _logger);
     }
 }

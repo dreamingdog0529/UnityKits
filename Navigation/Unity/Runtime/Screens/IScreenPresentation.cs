@@ -1,13 +1,13 @@
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace UnityKits.Navigation
 {
     public interface IScreenPresentation
     {
-        UniTask ShowAsync(CancellationToken cancellationToken);
+        ValueTask ShowAsync(CancellationToken cancellationToken = default);
 
-        UniTask HideAsync(CancellationToken cancellationToken);
+        ValueTask HideAsync(CancellationToken cancellationToken = default);
 
         void SetInputBlocked(bool isBlocked);
     }

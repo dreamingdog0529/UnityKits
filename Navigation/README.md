@@ -1,38 +1,53 @@
 # UnityKits.Navigation
 
-シーン遷移とシーン内の画面遷移を単一スタックで扱う Unity パッケージ。
+**Scene** と **Screen** の 2 概念のみを単一スタックで扱う、Pure C# コア＋任意アダプタ構成（v2＋Fluent 標準形）のナビゲーションパッケージ（Unity `6000.6` 対応）。
 
-## 概要
+## 設計方針
 
-- 概念は **Scene** と **Screen** の 2 つだけ。シーン側は単一スタックのみでレイヤーを持たない。
-- 戻る入力 (`TryGoBackAsync`) は **Screen → SceneHandler → Scene Pop** の順に処理される。
-- シーン読み込み基盤 (`SceneSource` / `ISceneLoader` / `SceneLoader` / `SceneHandle`) をナビゲーション層から分離しており、将来のシーン分割読み込み（加算サブシーン・チャンク）を同じロード窓口と VContainer スコープ注入ゲートの上で安全に共存させられる。
-- 状態変化の公開は R3 の `ReadOnlyReactiveProperty`、ログ出力は `Microsoft.Extensions.Logging` の `ILogger` で任意注入する。
+- 概念は **Scene** と **Screen** の 2 つだけ（タブビューやシーンレイヤーは持たない）。
+- コア (`UnityKits.Navigation`) は外部依存ゼロの Pure C#（`Task` / `ValueTask` + `IAsyncDisposable` + 素の C# `event`）。`R3` / `VContainer` / `Addressables` / `Debug` はすべて `versionDefines` による任意アダプタ。`UniTask`・`MessagePipe` は不使用。
+- 戻る入力 (`TryGoBackAsync`) は **Screen → SceneHandler → Scene Pop** の順に消費され、`UnityKits.Input` の `BackInputRouter` / `InputNavigationExtensions` とそのまま整合する。
 
 ## アセンブリ構成
 
-- `UnityKits.Navigation` — シーン読み込み基盤・シーンナビゲーション・スクリーンナビゲーションの全コア機能（名前空間: `UnityKits.Navigation`）
-- `UnityKits.Navigation.Addressables` — `com.unity.addressables` 導入時のみ有効になる任意アダプタ（`AddressableSceneSource`、名前空間: `UnityKits.Navigation.Addressables`）
-- `UnityKits.Navigation.Debug` — `UnityKits.Debug` 連携アダプタ（`NavigationDebugExtensions.BindDebug`）
+| アセンブリ | 配置 | 役割 | `defineConstraints` |
+|---|---|---|---|
+| `UnityKits.Navigation` | `Unity/Runtime/` | Pure C# コア（`SceneNavigator` / `ScreenNavigator` / `NavigationBackCoordinator` / Fluent API） | なし (`noEngineReferences: true`) |
+| `UnityKits.Navigation.Unity` | `Unity/Runtime/Unity/` | Unity 層（`BuiltinSceneSource` / `UnitySceneHandle` / `UnitySceneLoader` / `GameObjectScreenPresentation`） | なし |
+| `UnityKits.Navigation.Addressables` | `Unity/Runtime/Addressables/` | Addressables シーン読み込み（`AddressableSceneSource`） | `UNITYKITS_NAVIGATION_ADDRESSABLES` |
+| `UnityKits.Navigation.VContainer` | `Unity/Runtime/VContainer/` | VContainer 連携（`SceneLifetimeScope` / `ScreenLifetimeScope` / `VContainerSceneBackend` / `RegisterNavigation`） | `UNITYKITS_NAVIGATION_VCONTAINER` |
+| `UnityKits.Navigation.R3` | `Unity/Runtime/R3/` | R3 購読アダプタ（`ObserveIsTransitioning` / `ObserveTransitionProgress` / `ObserveStack` / `ObserveCurrent` / `ObserveTransitionCompleted`） | `UNITYKITS_NAVIGATION_R3` |
+| `UnityKits.Navigation.Debug` | `Unity/Runtime/Debug/` | `UnityKits.Debug` 連携（`ISceneNavigator.BindDebug` / `IScreenNavigator.BindDebug`） | `UNITYKITS_NAVIGATION_DEBUG` |
 
-## シーン読み込み基盤（分割読み込み対応の土台）
+## 基本的な使い方（Fluent API）
 
-- `SceneSource` — シーンの読み込み元を表す抽象基底。組み込みシーンは `SceneSource.FromPath(path)` (`BuiltinSceneSource`)、Addressables は `AddressableSceneSource` を使う。
-- `SceneLoadOptions` — `LocalPhysicsMode`、`Priority`、`ParentScope`、`Installer` をまとめるオプション構造体。
-- `ISceneLoader` / `SceneLoader` — 安全な加算ロード窓口（既定共有インスタンス: `SceneLoader.Shared`）。`ParentScope` または `Installer` 指定時のみ内部の `SceneScopeGate` で VContainer 静的キューを直列化し、未指定時はロックなしで並列ロードできる。キャンセル時は裏で完了したシーンを自動アンロードしてリークを防ぐ。
-- `SceneHandle` — `IUniTaskAsyncDisposable` を実装するロード済みシーンハンドル。`UnloadAsync()` / `DisposeAsync()` は冪等で、解放失敗時は再試行可能。
+```csharp
+// シーン遷移（Fluent Builder + 値型リクエストビルダー）
+using var sceneNav = SceneNavigator
+    .Create(new VContainerSceneBackend(rootScope))
+    .WithDefaultPhysicsMode(ScenePhysicsMode.None)
+    .WithLogger(logger)
+    .Build();
 
-## シーン層
+var title = UnitySceneSource.FromPath("Assets/Scenes/Title.unity");
+var game = AddressableSceneSource.FromAddress("scenes/game");
 
-- `ISceneNavigator` / `SceneNavigator` — 単一スタックのシーン遷移コントローラ。`Count` / `CanGoBack` / `Current` / `Stack` / `IsTransitioning` / `TransitionProgress` と、`PushAsync` / `ReplaceAsync` / `ResetAsync` / `PopAsync` / `TryPopAsync` / `TrimHistoryAsync` / `TryGoBackAsync` を提供する。
-- `SceneHandler` / `SceneHandler<TState>` — シーンのライフサイクル (`OnEnterAsync`, `OnExitAsync`, `OnBackAsync`, `CaptureState`) を担う基底。
-- `SceneLifetimeScope` / `SceneLifetimeScope<THandler>` — シーンの VContainer スコープ基底。`RegisterScreens`（自スコープを親として明示紐づけ）、`RegisterScreenNavigator`、および退場時に自動 `await` される `RegisterAsyncCleanup` を備える。
-- `NavigationMode` (`Push`, `Replace`, `Reset`, `Back`) / `BackHandling` (`Propagate`, `Handled`) / `SceneEnterContext` / `SceneExitContext` / `SceneLoadException`
+await sceneNav.PushAsync(title);
+await sceneNav.To(game).WithArgument(new GameArgs(stageId: 1)).PushAsync(ct);
+await sceneNav.PopToAsync(title, ct);
 
-## スクリーン層
+// スクリーン遷移（Fluent Builder + 結果付き呼び出し）
+await using var screenNav = ScreenNavigator
+    .Create()
+    .Add<HomeRoute>(() => new HomeScreen())
+    .Add<ConfirmRoute>(() => new ConfirmScreen())
+    .Build();
 
-- `IScreenNavigator` / `ScreenNavigator` — シーン内の画面スタックコントローラ（`IUniTaskAsyncDisposable`）。`ISceneNavigator` と対称な `Count` / `CanGoBack` / `Current` / `Stack` / `PushAsync` / `ReplaceAsync` / `ResetAsync` / `PopAsync` / `TryPopAsync` / `TrimHistoryAsync` / `TryGoBackAsync` に加え、結果付き呼び出し `CallAsync` を提供する。
-- `ScreenRoute` / `ScreenRoute<TResult>` — 画面識別と起動引数・結果型の契約。
-- `Screen` / `Screen<TRoute>` / `Screen<TRoute, TResult>` — `OnEnterAsync`, `OnActivateAsync`, `OnDeactivateAsync`, `OnExitAsync`, `OnBackAsync`, `CaptureState` と `LowerScreenPolicy` (`KeepVisible`, `Hide`, `Release`) を担う基底。
-- `ScreenResult<TResult>` — 値等価な結果構造体 (`HasValue`, `Value`, `TryGetValue`, `GetValueOrDefault`)。
-- `ScreenRegistration` / `ScreenLifetimeScope` / `ScreenLifetimeScope<TRoute, TScreen>` / `IScreenPresentation` / `GameObjectScreenPresentation`
+await screenNav.PushAsync(new HomeRoute(), ct);
+var result = await screenNav.CallAsync(new ConfirmRoute("Quit?"), ct);
+```
+
+## 戻る入力の連携
+
+- `SceneNavigator.TryGoBackAsync(ct)` は現在シーンに紐づく `IScreenNavigator.TryGoBackAsync(ct)` を最優先で呼び、未消費の場合のみ `SceneHandler.OnBackAsync(ct)` → シーン `Pop` へフォールバックする。
+- `NavigationBackCoordinator.TryGoBackAsync(screenNav, sceneNav, ct)` および `UnityKits.Input.Navigation` の `BindBackNavigation(screenNav, sceneNav)` でも同じ優先順位（画面優先 → シーン側）で動作する。

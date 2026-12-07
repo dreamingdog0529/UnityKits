@@ -16,7 +16,8 @@ namespace UnityKits.Navigation
 
         public bool HasValue { get; }
 
-        public TResult Value => HasValue ? _value : throw new InvalidOperationException("The screen closed without a result.");
+        public TResult Value =>
+            HasValue ? _value : throw new InvalidOperationException("The screen closed without a result.");
 
         public bool TryGetValue([MaybeNullWhen(false)] out TResult value)
         {
@@ -32,7 +33,8 @@ namespace UnityKits.Navigation
 
         public TResult GetValueOrDefault(TResult defaultValue = default!) => HasValue ? _value : defaultValue;
 
-        public bool Equals(ScreenResult<TResult> other) => HasValue == other.HasValue && (!HasValue || EqualityComparer<TResult>.Default.Equals(_value, other._value));
+        public bool Equals(ScreenResult<TResult> other) =>
+            HasValue == other.HasValue && (!HasValue || EqualityComparer<TResult>.Default.Equals(_value, other._value));
 
         public override bool Equals(object? obj) => obj is ScreenResult<TResult> other && Equals(other);
 
@@ -45,5 +47,12 @@ namespace UnityKits.Navigation
         internal static ScreenResult<TResult> FromValue(TResult value) => new(true, value);
 
         internal static ScreenResult<TResult> None => default;
+    }
+
+    public static class ScreenResult
+    {
+        public static ScreenResult<TResult> FromValue<TResult>(TResult value) => ScreenResult<TResult>.FromValue(value);
+
+        public static ScreenResult<TResult> None<TResult>() => ScreenResult<TResult>.None;
     }
 }

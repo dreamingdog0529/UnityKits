@@ -1,9 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using NUnit.Framework;
-using R3;
 using UnityEngine.InputSystem;
 using UnityKits.Input.Tests;
 using UnityKits.Navigation;
@@ -23,12 +22,12 @@ namespace UnityKits.Input.Navigation.Tests
             var screenNav = new FakeScreenNavigator(ct =>
             {
                 callOrder.Add("screen");
-                return UniTask.FromResult(true);
+                return new ValueTask<bool>(true);
             });
             var sceneNav = new FakeSceneNavigator(ct =>
             {
                 callOrder.Add("scene");
-                return UniTask.FromResult(true);
+                return new ValueTask<bool>(true);
             });
 
             using var binding = service.BindBackNavigation("UI", "Cancel", screenNav, sceneNav);
@@ -50,12 +49,12 @@ namespace UnityKits.Input.Navigation.Tests
             var screenNav = new FakeScreenNavigator(ct =>
             {
                 callOrder.Add("screen");
-                return UniTask.FromResult(false);
+                return new ValueTask<bool>(false);
             });
             var sceneNav = new FakeSceneNavigator(ct =>
             {
                 callOrder.Add("scene");
-                return UniTask.FromResult(true);
+                return new ValueTask<bool>(true);
             });
 
             using var binding = service.BindBackNavigation("UI", "Cancel", screenNav, sceneNav);
@@ -73,19 +72,19 @@ namespace UnityKits.Input.Navigation.Tests
             var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
-            var pending = new UniTaskCompletionSource<bool>();
+            var pending = new TaskCompletionSource<bool>();
             var screenCalls = 0;
             var sceneCalls = 0;
 
             var screenNav = new FakeScreenNavigator(_ =>
             {
                 screenCalls++;
-                return pending.Task;
+                return new ValueTask<bool>(pending.Task);
             });
             var sceneNav = new FakeSceneNavigator(_ =>
             {
                 sceneCalls++;
-                return UniTask.FromResult(true);
+                return new ValueTask<bool>(true);
             });
 
             using var binding = service.BindBackNavigation("UI", "Cancel", screenNav, sceneNav);
@@ -104,10 +103,9 @@ namespace UnityKits.Input.Navigation.Tests
 
         private sealed class FakeScreenNavigator : IScreenNavigator
         {
-            private readonly Func<CancellationToken, UniTask<bool>> _onBack;
-            private readonly ReactiveProperty<bool> _isTransitioning = new(false);
+            private readonly Func<CancellationToken, ValueTask<bool>> _onBack;
 
-            public FakeScreenNavigator(Func<CancellationToken, UniTask<bool>> onBack)
+            public FakeScreenNavigator(Func<CancellationToken, ValueTask<bool>> onBack)
             {
                 _onBack = onBack;
             }
@@ -116,43 +114,60 @@ namespace UnityKits.Input.Navigation.Tests
             public bool CanGoBack => false;
             public ScreenRoute? Current => null;
             public IReadOnlyList<ScreenRoute> Stack => Array.Empty<ScreenRoute>();
-            public ReadOnlyReactiveProperty<bool> IsTransitioning => _isTransitioning;
+            public bool IsTransitioning => false;
 
-            public UniTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public event Action<bool>? IsTransitioningChanged
+            {
+                add { }
+                remove { }
+            }
+            public event Action<IReadOnlyList<ScreenRoute>>? StackChanged
+            {
+                add { }
+                remove { }
+            }
+            public event Action<ScreenTransitionEvent>? TransitionCompleted
+            {
+                add { }
+                remove { }
+            }
 
-            public UniTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public ValueTask PushAsync(ScreenRoute route, CancellationToken cancellationToken = default) => default;
 
-            public UniTask ResetAsync(ScreenRoute route, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public ValueTask ReplaceAsync(ScreenRoute route, CancellationToken cancellationToken = default) => default;
 
-            public UniTask PopAsync(CancellationToken cancellationToken = default) => UniTask.CompletedTask;
+            public ValueTask ResetAsync(ScreenRoute route, CancellationToken cancellationToken = default) => default;
 
-            public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) =>
-                UniTask.FromResult(false);
+            public ValueTask PopAsync(CancellationToken cancellationToken = default) => default;
 
-            public UniTask TrimHistoryAsync(CancellationToken cancellationToken = default) => UniTask.CompletedTask;
+            public ValueTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => new(false);
 
-            public UniTask CallAsync(ScreenRoute route, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public ValueTask PopToAsync<TRoute>(CancellationToken cancellationToken = default)
+                where TRoute : ScreenRoute => default;
 
-            public UniTask<ScreenResult<TResult>> CallAsync<TResult>(
+            public ValueTask<bool> TryPopToAsync<TRoute>(CancellationToken cancellationToken = default)
+                where TRoute : ScreenRoute => new(false);
+
+            public ValueTask ClearAsync(CancellationToken cancellationToken = default) => default;
+
+            public ValueTask TrimHistoryAsync(CancellationToken cancellationToken = default) => default;
+
+            public ValueTask CallAsync(ScreenRoute route, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<ScreenResult<TResult>> CallAsync<TResult>(
                 ScreenRoute<TResult> route,
                 CancellationToken cancellationToken = default
-            ) => UniTask.FromResult(default(ScreenResult<TResult>));
+            ) => new(default(ScreenResult<TResult>));
 
-            public UniTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) =>
+            public ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) =>
                 _onBack(cancellationToken);
         }
 
         private sealed class FakeSceneNavigator : ISceneNavigator
         {
-            private readonly Func<CancellationToken, UniTask<bool>> _onBack;
-            private readonly ReactiveProperty<bool> _isTransitioning = new(false);
-            private readonly ReactiveProperty<float> _progress = new(0f);
+            private readonly Func<CancellationToken, ValueTask<bool>> _onBack;
 
-            public FakeSceneNavigator(Func<CancellationToken, UniTask<bool>> onBack)
+            public FakeSceneNavigator(Func<CancellationToken, ValueTask<bool>> onBack)
             {
                 _onBack = onBack;
             }
@@ -161,47 +176,87 @@ namespace UnityKits.Input.Navigation.Tests
             public bool CanGoBack => false;
             public SceneSource? Current => null;
             public IReadOnlyList<SceneSource> Stack => Array.Empty<SceneSource>();
-            public ReadOnlyReactiveProperty<bool> IsTransitioning => _isTransitioning;
-            public ReadOnlyReactiveProperty<float> TransitionProgress => _progress;
+            public bool IsTransitioning => false;
+            public float TransitionProgress => 0f;
 
-            public UniTask PushAsync(SceneSource scene, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public event Action<bool>? IsTransitioningChanged
+            {
+                add { }
+                remove { }
+            }
+            public event Action<float>? TransitionProgressChanged
+            {
+                add { }
+                remove { }
+            }
+            public event Action<IReadOnlyList<SceneSource>>? StackChanged
+            {
+                add { }
+                remove { }
+            }
+            public event Action<SceneTransitionEvent>? TransitionCompleted
+            {
+                add { }
+                remove { }
+            }
 
-            public UniTask PushAsync<TArg>(
+            public ValueTask PushAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask PushAsync<TArg>(
                 SceneSource scene,
                 TArg argument,
                 CancellationToken cancellationToken = default
             )
-                where TArg : notnull => UniTask.CompletedTask;
+                where TArg : notnull => default;
 
-            public UniTask ReplaceAsync(SceneSource scene, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public ValueTask PushAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
 
-            public UniTask ReplaceAsync<TArg>(
+            public ValueTask ReplaceAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask ReplaceAsync<TArg>(
                 SceneSource scene,
                 TArg argument,
                 CancellationToken cancellationToken = default
             )
-                where TArg : notnull => UniTask.CompletedTask;
+                where TArg : notnull => default;
 
-            public UniTask ResetAsync(SceneSource scene, CancellationToken cancellationToken = default) =>
-                UniTask.CompletedTask;
+            public ValueTask ReplaceAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
 
-            public UniTask ResetAsync<TArg>(
+            public ValueTask ResetAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask ResetAsync<TArg>(
                 SceneSource scene,
                 TArg argument,
                 CancellationToken cancellationToken = default
             )
-                where TArg : notnull => UniTask.CompletedTask;
+                where TArg : notnull => default;
 
-            public UniTask PopAsync(CancellationToken cancellationToken = default) => UniTask.CompletedTask;
+            public ValueTask ResetAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
 
-            public UniTask<bool> TryPopAsync(CancellationToken cancellationToken = default) =>
-                UniTask.FromResult(false);
+            public ValueTask PopAsync(CancellationToken cancellationToken = default) => default;
 
-            public UniTask TrimHistoryAsync(CancellationToken cancellationToken = default) => UniTask.CompletedTask;
+            public ValueTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => new(false);
 
-            public UniTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) =>
+            public ValueTask PopToAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<bool> TryPopToAsync(SceneSource scene, CancellationToken cancellationToken = default) =>
+                new(false);
+
+            public ValueTask TrimHistoryAsync(CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) =>
                 _onBack(cancellationToken);
         }
     }

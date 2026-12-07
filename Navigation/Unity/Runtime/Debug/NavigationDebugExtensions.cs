@@ -1,13 +1,18 @@
 using System;
 using System.Text.Json;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using UnityKits.Debug;
 
 namespace UnityKits.Navigation.Debug
 {
     public static class NavigationDebugExtensions
     {
-        public static IDisposable BindDebug(this ISceneNavigator navigator, DebugHub hub, string sectionName = "navigation", string controlPrefix = "navigation")
+        public static IDisposable BindDebug(
+            this ISceneNavigator navigator,
+            DebugHub hub,
+            string sectionName = "navigation",
+            string controlPrefix = "navigation"
+        )
         {
             if (navigator is null)
                 throw new ArgumentNullException(nameof(navigator));
@@ -18,41 +23,115 @@ namespace UnityKits.Navigation.Debug
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
-            return hub.Register(new NavigationDebugSection(navigator, sectionName), new DebugButton($"{controlPrefix}.back", () => navigator.TryGoBackAsync().Forget(), label: "Go Back", isInteractable: () => !navigator.IsTransitioning.CurrentValue), new DebugButton($"{controlPrefix}.pop", () => navigator.TryPopAsync().Forget(), label: "Pop Scene", isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning.CurrentValue));
+            return hub.Scope()
+                .AddSection(sectionName, () =>
+                {
+                    var stack = navigator.Stack;
+                    var stackNames = new string[stack.Count];
+                    for (var i = 0; i < stack.Count; i++)
+                    {
+                        stackNames[i] = stack[i].Name;
+                    }
+
+                    return JsonSerializer.SerializeToElement(
+                        new
+                        {
+                            count = navigator.Count,
+                            canGoBack = navigator.CanGoBack,
+                            currentScene = navigator.Current?.Name,
+                            stack = stackNames,
+                            isTransitioning = navigator.IsTransitioning,
+                            transitionProgress = navigator.TransitionProgress,
+                        }
+                    );
+                })
+                .AddButton(
+                    $"{controlPrefix}.back",
+                    () => FireAndForget(navigator.TryGoBackAsync()),
+                    label: "Go Back",
+                    isInteractable: () => !navigator.IsTransitioning
+                )
+                .AddButton(
+                    $"{controlPrefix}.pop",
+                    () => FireAndForget(navigator.TryPopAsync()),
+                    label: "Pop Scene",
+                    isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
+                )
+                .Build();
         }
 
-        private sealed class NavigationDebugSection : IDebugSection
+        public static IDisposable BindDebug(
+            this IScreenNavigator navigator,
+            DebugHub hub,
+            string sectionName = "navigation.screens",
+            string controlPrefix = "navigation.screens"
+        )
         {
-            private readonly ISceneNavigator _navigator;
+            if (navigator is null)
+                throw new ArgumentNullException(nameof(navigator));
+            if (hub is null)
+                throw new ArgumentNullException(nameof(hub));
+            if (string.IsNullOrWhiteSpace(sectionName))
+                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+            if (string.IsNullOrWhiteSpace(controlPrefix))
+                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
-            public NavigationDebugSection(ISceneNavigator navigator, string name)
+            return hub.Scope()
+                .AddSection(sectionName, () =>
+                {
+                    var stack = navigator.Stack;
+                    var stackNames = new string[stack.Count];
+                    for (var i = 0; i < stack.Count; i++)
+                    {
+                        stackNames[i] = stack[i].GetType().Name;
+                    }
+
+                    return JsonSerializer.SerializeToElement(
+                        new
+                        {
+                            count = navigator.Count,
+                            canGoBack = navigator.CanGoBack,
+                            currentScreen = navigator.Current?.GetType().Name,
+                            stack = stackNames,
+                            isTransitioning = navigator.IsTransitioning,
+                        }
+                    );
+                })
+                .AddButton(
+                    $"{controlPrefix}.back",
+                    () => FireAndForget(navigator.TryGoBackAsync()),
+                    label: "Screen Back",
+                    isInteractable: () => !navigator.IsTransitioning
+                )
+                .AddButton(
+                    $"{controlPrefix}.pop",
+                    () => FireAndForget(navigator.TryPopAsync()),
+                    label: "Pop Screen",
+                    isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
+                )
+                .Build();
+        }
+
+        private static void FireAndForget(ValueTask<bool> task)
+        {
+            if (task.IsCompleted)
             {
-                _navigator = navigator;
-                Name = name;
+                _ = task.Result;
+                return;
             }
 
-            public string Name { get; }
+            _ = ObserveAsync(task);
+        }
 
-            public JsonElement CaptureSnapshot()
+        private static async Task ObserveAsync(ValueTask<bool> task)
+        {
+            try
             {
-                var stack = _navigator.Stack;
-                var stackNames = new string[stack.Count];
-                for (var i = 0; i < stack.Count; i++)
-                {
-                    stackNames[i] = stack[i].Name;
-                }
-
-                return JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        count = _navigator.Count,
-                        canGoBack = _navigator.CanGoBack,
-                        currentScene = _navigator.Current?.Name,
-                        stack = stackNames,
-                        isTransitioning = _navigator.IsTransitioning.CurrentValue,
-                        transitionProgress = _navigator.TransitionProgress.CurrentValue,
-                    }
-                );
+                await task;
+            }
+            catch
+            {
+                // デバッグ操作の非同期例外を未観測タスクとして落とさない
             }
         }
     }
