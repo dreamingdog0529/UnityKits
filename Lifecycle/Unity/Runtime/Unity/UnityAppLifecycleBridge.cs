@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace UnityKits.Lifecycle.Unity
+namespace UnityKits.Lifecycle
 {
     public sealed class UnityAppLifecycleBridge : IDisposable
     {

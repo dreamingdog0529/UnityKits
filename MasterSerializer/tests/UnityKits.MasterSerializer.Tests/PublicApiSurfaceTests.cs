@@ -39,7 +39,6 @@ public class PublicApiSurfaceTests
             "UnityKits.MasterSerializer.MasterRegistryBuilder`1",
             "UnityKits.MasterSerializer.MasterRequiredAttribute",
             "UnityKits.MasterSerializer.MasterSyncPipeline",
-            "UnityKits.MasterSerializer.MasterSyncPipelineBuilder",
             "UnityKits.MasterSerializer.MasterTableDefinition`1",
             "UnityKits.MasterSerializer.MasterValidationException",
             "UnityKits.MasterSerializer.Schema.HeaderDiffKind",

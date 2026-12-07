@@ -2,79 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 
-namespace UnityKits.Pooling.Unity
+namespace UnityKits.Pooling
 {
-    public static class PrefabPoolPolicy
-    {
-        public static PrefabPoolPolicyBuilder<T> For<T>(T prefab)
-            where T : Component
-        {
-            if (prefab == null)
-            {
-                throw new ArgumentNullException(nameof(prefab));
-            }
-
-            return new PrefabPoolPolicyBuilder<T>(prefab);
-        }
-    }
-
-    public sealed class PrefabPoolPolicyBuilder<T>
-        where T : Component
-    {
-        private readonly T _prefab;
-        private Transform? _activeParent;
-        private Transform? _inactiveParent;
-        private bool _resetAnimators = true;
-        private string? _inactiveRootName;
-
-        internal PrefabPoolPolicyBuilder(T prefab)
-        {
-            _prefab = prefab;
-        }
-
-        public PrefabPoolPolicyBuilder<T> WithActiveParent(Transform? activeParent)
-        {
-            _activeParent = activeParent;
-            return this;
-        }
-
-        public PrefabPoolPolicyBuilder<T> WithInactiveParent(Transform? inactiveParent)
-        {
-            _inactiveParent = inactiveParent;
-            return this;
-        }
-
-        public PrefabPoolPolicyBuilder<T> WithResetAnimators(bool resetAnimators = true)
-        {
-            _resetAnimators = resetAnimators;
-            return this;
-        }
-
-        public PrefabPoolPolicyBuilder<T> WithInactiveRootName(string inactiveRootName)
-        {
-            if (string.IsNullOrWhiteSpace(inactiveRootName))
-            {
-                throw new ArgumentException(
-                    "Inactive root name must not be empty or whitespace.",
-                    nameof(inactiveRootName)
-                );
-            }
-
-            _inactiveRootName = inactiveRootName;
-            return this;
-        }
-
-        public PrefabPoolPolicy<T> Build()
-        {
-            return new PrefabPoolPolicy<T>(_prefab, _activeParent, _inactiveParent, _resetAnimators, _inactiveRootName);
-        }
-
-        public ObjectPoolBuilder<T> CreatePool()
-        {
-            return ObjectPool.Create<T>(Build());
-        }
-    }
-
     public class PrefabPoolPolicy<T> : IPooledObjectPolicy<T>, IDisposable
         where T : Component
     {

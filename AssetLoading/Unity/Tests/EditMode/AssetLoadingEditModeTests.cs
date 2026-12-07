@@ -5,7 +5,6 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
-using UnityKits.AssetLoading.Addressables;
 using UnityKits.AssetLoading.Debug;
 using UnityKits.AssetLoading.VContainer;
 using UnityKits.Debug;
@@ -61,12 +60,12 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public void AddressablesAssetBackend_DefaultAndCreateLoader_Succeed()
+        public void AddressablesAssetBackend_DefaultAndParameterlessLoader_Succeed()
         {
             Assert.That(AddressablesAssetBackend.Default, Is.Not.Null);
             Assert.That(AddressablesAssetBackend.Default, Is.SameAs(AddressablesAssetBackend.Default));
 
-            using var loader = AddressablesAssetBackend.CreateLoader().Build();
+            using var loader = new AssetLoader();
             Assert.That(loader.LoadedCount, Is.EqualTo(0));
         }
 
@@ -85,13 +84,10 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public void UnityNullPredicate_RejectsDestroyedScriptableObjectAndReleases()
+        public void UnityDestroyedObject_IsRejectedByDefaultAndReleased()
         {
             var backend = new FakeUnityBackend { ReturnDestroyed = true };
-            using var loader = AssetLoader
-                .Create(backend)
-                .WithNullAssetPredicate(AddressablesAssetBackend.IsUnityNull)
-                .Build();
+            using var loader = new AssetLoader(backend);
 
             Assert.ThrowsAsync<InvalidOperationException>(async () =>
                 await loader.LoadAsync<DummyUnityAsset>("destroyed")

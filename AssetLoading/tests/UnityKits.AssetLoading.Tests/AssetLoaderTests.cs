@@ -6,7 +6,7 @@ using NUnit.Framework;
 
 namespace UnityKits.AssetLoading.Tests
 {
-    public sealed class AssetLoaderTests
+    public sealed class AssetLoaderTests : IDisposable
     {
         private FakeAssetBackend _backend = null!;
         private AssetLoader _loader = null!;
@@ -15,10 +15,7 @@ namespace UnityKits.AssetLoading.Tests
         public void SetUp()
         {
             _backend = new FakeAssetBackend();
-            _loader = AssetLoader
-                .Create(_backend)
-                .WithNullAssetPredicate(static obj => obj is TestAsset { IsDestroyed: true })
-                .Build();
+            _loader = new AssetLoader(_backend, static obj => obj is TestAsset { IsDestroyed: true });
         }
 
         [TearDown]
@@ -27,11 +24,15 @@ namespace UnityKits.AssetLoading.Tests
             _loader.Dispose();
         }
 
+        public void Dispose()
+        {
+            _loader?.Dispose();
+        }
+
         [Test]
         public void Constructor_NullBackend_ThrowsArgumentNullException()
         {
             Assert.Throws<ArgumentNullException>(() => _ = new AssetLoader(null!));
-            Assert.Throws<ArgumentNullException>(() => _ = AssetLoader.Create(null!));
         }
 
         [Test]
@@ -504,18 +505,16 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public async Task BuilderEventsAndEntriesSnapshot_WorkEndToEnd()
+        public async Task EventsAndEntriesSnapshot_WorkEndToEnd()
         {
             var loaded = new List<AssetLoadEvent>();
             var released = new List<AssetReleaseEvent>();
             var statsHistory = new List<AssetLoaderStats>();
 
-            using var loader = AssetLoader
-                .Create(_backend)
-                .OnAssetLoaded(loaded.Add)
-                .OnAssetReleased(released.Add)
-                .OnStatsChanged(statsHistory.Add)
-                .Build();
+            using var loader = new AssetLoader(_backend);
+            loader.AssetLoaded += loaded.Add;
+            loader.AssetReleased += released.Add;
+            loader.StatsChanged += statsHistory.Add;
 
             using (var lease1 = await loader.LoadAsync<TestAsset>("hero"))
             using (var lease2 = await loader.LoadAsync<TestAsset>("hero"))

@@ -16,5 +16,7 @@
     "csv",
     "google-sheets"
   ],
-  "dependencies": {}
+  "dependencies": {
+    "com.unity.addressables": "2.11.2"
+  }
 }

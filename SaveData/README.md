@@ -1,12 +1,11 @@
 # UnityKits.SaveData
 
-セッション中心のスレッドセーフなプレイヤーセーブデータ基盤（Unity 6000.6 / Pure C# コア + Fluent API + 任意アダプタ構成）。
+セッション中心のスレッドセーフなプレイヤーセーブデータ基盤（Unity 6000.6）。
 
-## パッケージ構成（v0.10.0 / v2 + Fluent 標準形）
+## パッケージ構成（v0.10.0）
 
-- **`UnityKits.SaveData`**（`Unity/Runtime/`、`noEngineReferences: true`）: Pure C# コア。`IDoc<T>` / `IBag<TKey, T>` / `SaveSession` / `ISaveBackend` / `DirectorySaveBackend` / `SlotSaveBackend` / `InMemorySaveBackend` / `CompressedSaveBackend` / `EncryptedSaveBackend` / `SaveBackend` Fluent パイプライン / `SaveMigration` / `Validation`。
+- **`UnityKits.SaveData`**（`Unity/Runtime/`）: コアおよび Unity 機能統合アセンブリ。`IDoc<T>` / `IBag<TKey, T>` / `SaveSession` / `ISaveBackend` / `DirectorySaveBackend` / `SlotSaveBackend` / `InMemorySaveBackend` / `CompressedSaveBackend` / `EncryptedSaveBackend` / `SaveBackend` Fluent パイプライン / `SaveMigration` / `Validation` / `UnitySaveBackend` / `PlayerDataAutoSave` / `LiveSessionRegistry`。
 - **`UnityKits.SaveData.SourceGenerator`**（`Unity/Analyzers/`、`RoslynAnalyzer`）: `[PlayerDataSession]` / `[PlayerDataSingle]` / `[PlayerDataCollection]` / `[PlayerDataKey]` から型安全なセッションクラスを自動生成。
-- **`UnityKits.SaveData.Unity`**（`Unity/Runtime/Unity/`）: `UnitySaveBackend` / `PlayerDataAutoSave` / `LiveSessionRegistry`。
 - **`UnityKits.SaveData.R3`**（`Unity/Runtime/R3/`、`UNITYKITS_SAVEDATA_R3`）: 未購読コスト 0 の `ObserveValue` / `ObserveChanged` / `ObserveCount` / `ObserveIsDirty` / `ObserveLoaded` / `ObserveCommitted`。
 - **`UnityKits.SaveData.VContainer`**（`Unity/Runtime/VContainer/`、`UNITYKITS_SAVEDATA_VCONTAINER`）: `UniTask` 非依存の Fluent 登録 `builder.RegisterSaveData<TSession>()`。
 - **`UnityKits.SaveData.Debug`**（`Unity/Runtime/Debug/`、`UNITYKITS_SAVEDATA_DEBUG`）: `session.BindDebug(hub)` によるライブスナップショットと `commit` / `reload` / `resetToDefaults` コントロール。

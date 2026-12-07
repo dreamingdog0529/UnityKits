@@ -3,7 +3,6 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityKits.Lifecycle.R3;
-using UnityKits.Lifecycle.Unity;
 using UnityKits.Lifecycle.VContainer;
 using VContainer;
 
@@ -89,7 +88,8 @@ namespace UnityKits.Lifecycle.Tests
             using var pauseSub = lifecycle.ObserveIsPaused().Subscribe(received.Add);
             using var lowMemSub = lifecycle.ObserveLowMemory().Subscribe(_ => lowMemoryCount++);
 
-            lifecycle.SetPaused(true).NotifyLowMemory();
+            lifecycle.SetPaused(true);
+            lifecycle.NotifyLowMemory();
 
             Assert.That(received, Is.EqualTo(_expectedPauseReplay));
             Assert.That(lowMemoryCount, Is.EqualTo(1));
@@ -100,7 +100,7 @@ namespace UnityKits.Lifecycle.Tests
         {
             var configured = false;
             var builder = new ContainerBuilder();
-            builder.RegisterLifecycle().Configure(_ => configured = true);
+            builder.RegisterLifecycle(_ => configured = true);
             var resolver = builder.Build();
 
             try
@@ -122,12 +122,11 @@ namespace UnityKits.Lifecycle.Tests
         }
 
         [Test]
-        public void RegisterLifecycle_ConfigureNull_ThrowsArgumentNullException()
+        public void RegisterLifecycle_NullBuilder_ThrowsArgumentNullException()
         {
-            var builder = new ContainerBuilder();
-            var registration = builder.RegisterLifecycle();
+            IContainerBuilder builder = null!;
 
-            Assert.That(() => registration.Configure(null!), Throws.ArgumentNullException);
+            Assert.That(() => builder.RegisterLifecycle(), Throws.ArgumentNullException);
         }
     }
 }

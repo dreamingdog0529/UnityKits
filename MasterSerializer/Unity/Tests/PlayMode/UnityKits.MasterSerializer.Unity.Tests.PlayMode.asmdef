@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer.Unity.Tests.PlayMode",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.Unity",
     "UnityKits.MasterSerializer.R3",
     "R3.Unity",
     "UnityEngine.TestRunner"

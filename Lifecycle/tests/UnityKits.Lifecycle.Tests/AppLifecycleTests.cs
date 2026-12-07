@@ -41,9 +41,10 @@ namespace UnityKits.Lifecycle.Tests
             var received = new List<bool>();
             lifecycle.IsPausedChanged += received.Add;
 
-            var returned = lifecycle.SetPaused(true).SetPaused(false).SetPaused(true);
+            lifecycle.SetPaused(true);
+            lifecycle.SetPaused(false);
+            lifecycle.SetPaused(true);
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(lifecycle.IsPaused, Is.True);
             Assert.That(lifecycle.IsActive, Is.False);
             Assert.That(received, Is.EqualTo(_expectedPauseCycle));
@@ -56,9 +57,8 @@ namespace UnityKits.Lifecycle.Tests
             var count = 0;
             lifecycle.IsPausedChanged += _ => count++;
 
-            var returned = lifecycle.SetPaused(true);
+            lifecycle.SetPaused(true);
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(count, Is.EqualTo(0));
         }
 
@@ -69,9 +69,9 @@ namespace UnityKits.Lifecycle.Tests
             var received = new List<bool>();
             lifecycle.IsFocusedChanged += received.Add;
 
-            var returned = lifecycle.SetFocused(false).SetFocused(true);
+            lifecycle.SetFocused(false);
+            lifecycle.SetFocused(true);
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(lifecycle.IsFocused, Is.True);
             Assert.That(lifecycle.IsActive, Is.True);
             Assert.That(received, Is.EqualTo(_expectedFocusCycle));
@@ -84,9 +84,8 @@ namespace UnityKits.Lifecycle.Tests
             var count = 0;
             lifecycle.IsFocusedChanged += _ => count++;
 
-            var returned = lifecycle.SetFocused(true);
+            lifecycle.SetFocused(true);
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(count, Is.EqualTo(0));
         }
 
@@ -119,9 +118,9 @@ namespace UnityKits.Lifecycle.Tests
             var count = 0;
             lifecycle.LowMemory += () => count++;
 
-            var returned = lifecycle.NotifyLowMemory().NotifyLowMemory();
+            lifecycle.NotifyLowMemory();
+            lifecycle.NotifyLowMemory();
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(count, Is.EqualTo(2));
 
             lifecycle.NotifyQuitting();
@@ -137,9 +136,9 @@ namespace UnityKits.Lifecycle.Tests
             var count = 0;
             lifecycle.Quitting += () => count++;
 
-            var returned = lifecycle.NotifyQuitting().NotifyQuitting();
+            lifecycle.NotifyQuitting();
+            lifecycle.NotifyQuitting();
 
-            Assert.That(returned, Is.SameAs(lifecycle));
             Assert.That(lifecycle.IsQuitting, Is.True);
             Assert.That(lifecycle.IsActive, Is.False);
             Assert.That(count, Is.EqualTo(1));

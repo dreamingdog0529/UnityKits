@@ -2,8 +2,7 @@
   "name": "UnityKits.SaveData.Editor",
   "rootNamespace": "UnityKits.SaveData.Editor",
   "references": [
-    "UnityKits.SaveData",
-    "UnityKits.SaveData.Unity"
+    "UnityKits.SaveData"
   ],
   "includePlatforms": [
     "Editor"

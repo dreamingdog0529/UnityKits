@@ -3,7 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine.ResourceManagement.AsyncOperations;
 
-namespace UnityKits.AssetLoading.Addressables
+namespace UnityKits.AssetLoading
 {
     /// <summary>
     /// Unity Addressables を用いてアセットを読み込む標準バックエンド。
@@ -13,14 +13,6 @@ namespace UnityKits.AssetLoading.Addressables
         public static AddressablesAssetBackend Default { get; } = new();
 
         public AddressablesAssetBackend() { }
-
-        /// <summary>
-        /// <see cref="Default"/> と Unity 破棄オブジェクト判定を備えた <see cref="AssetLoaderBuilder"/> を生成する。
-        /// </summary>
-        public static AssetLoaderBuilder CreateLoader()
-        {
-            return AssetLoader.Create(Default).WithNullAssetPredicate(IsUnityNull);
-        }
 
         public async ValueTask<LoadedAsset<T>> LoadAsync<T>(
             string address,

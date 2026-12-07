@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.AssetLoading.VContainer",
   "references": [
     "UnityKits.AssetLoading",
-    "UnityKits.AssetLoading.Addressables",
     "VContainer"
   ],
   "includePlatforms": [],
@@ -20,11 +19,6 @@
       "name": "jp.hadashikick.vcontainer",
       "expression": "",
       "define": "UNITYKITS_ASSETLOADING_VCONTAINER"
-    },
-    {
-      "name": "com.unity.addressables",
-      "expression": "",
-      "define": "UNITYKITS_ASSETLOADING_ADDRESSABLES"
     }
   ],
   "noEngineReferences": false

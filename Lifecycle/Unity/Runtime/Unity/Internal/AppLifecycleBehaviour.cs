@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.Lifecycle.Unity
+namespace UnityKits.Lifecycle
 {
     internal sealed class AppLifecycleBehaviour : MonoBehaviour
     {

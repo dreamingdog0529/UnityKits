@@ -261,14 +261,13 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
-        public void Prewarm_ReturnsPoolAndCreatesUpToMaxCapacityWithoutRentOrReturn()
+        public void Prewarm_CreatesUpToMaxCapacityWithoutRentOrReturn()
         {
             var policy = new RecordingPolicy();
             using var pool = new ObjectPool<Item>(policy, maxCapacity: 2);
 
-            var returned = pool.Prewarm(5);
+            pool.Prewarm(5);
 
-            Assert.That(returned, Is.SameAs(pool));
             Assert.That(pool.CountInactive, Is.EqualTo(2));
             Assert.That(policy.Calls, Is.EqualTo(_prewarmCalls));
         }
@@ -283,14 +282,14 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
-        public void TrimExcess_DestroysOnlyExcessInactiveItemsAndReturnsPool()
+        public void TrimExcess_DestroysOnlyExcessInactiveItems()
         {
             var policy = new RecordingPolicy();
-            using var pool = new ObjectPool<Item>(policy, maxCapacity: 8).Prewarm(5);
+            using var pool = new ObjectPool<Item>(policy, maxCapacity: 8);
+            pool.Prewarm(5);
 
-            var returned = pool.TrimExcess(2);
+            pool.TrimExcess(2);
 
-            Assert.That(returned, Is.SameAs(pool));
             Assert.That(pool.CountInactive, Is.EqualTo(2));
             Assert.That(pool.TotalDestroyed, Is.EqualTo(3));
 
@@ -337,9 +336,8 @@ namespace UnityKits.Pooling.Tests
 
             var handle = pool.Rent();
             handle.Dispose();
-            var returned = pool.Clear();
+            pool.Clear();
 
-            Assert.That(returned, Is.SameAs(pool));
             Assert.That(pool.CountInactive, Is.EqualTo(0));
             Assert.That(policy.Calls, Is.EqualTo(_destroyedCalls));
 
@@ -405,7 +403,8 @@ namespace UnityKits.Pooling.Tests
         public void Rent_WhenOnRentThrowsForPrewarmedItem_CallsOnDestroyAndRethrows()
         {
             var policy = new RecordingPolicy();
-            using var pool = new ObjectPool<Item>(policy).Prewarm(1);
+            using var pool = new ObjectPool<Item>(policy);
+            pool.Prewarm(1);
             policy.ThrowOnRent = true;
 
             Assert.Throws<InvalidOperationException>(() => pool.Rent());

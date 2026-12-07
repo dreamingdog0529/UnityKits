@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.SaveData.Editor.Tests",
   "references": [
     "UnityKits.SaveData",
-    "UnityKits.SaveData.Unity",
     "UnityKits.SaveData.Editor",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"

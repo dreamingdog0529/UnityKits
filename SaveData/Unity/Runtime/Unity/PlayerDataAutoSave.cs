@@ -30,7 +30,16 @@ public sealed class PlayerDataAutoSave : MonoBehaviour
     public float IntervalSeconds
     {
         get => _intervalSeconds;
-        set => _intervalSeconds = value;
+        set
+        {
+            if (value < 0f || float.IsNaN(value) || float.IsInfinity(value))
+                throw new ArgumentOutOfRangeException(
+                    nameof(value),
+                    value,
+                    "Interval seconds must be a finite non-negative number."
+                );
+            _intervalSeconds = value;
+        }
     }
 
     public bool CommitOnPause
@@ -45,35 +54,10 @@ public sealed class PlayerDataAutoSave : MonoBehaviour
         set => _commitOnQuit = value;
     }
 
-    public PlayerDataAutoSave Bind(ISaveSession session, ILogger<PlayerDataAutoSave>? logger = null)
+    public void Bind(ISaveSession session, ILogger<PlayerDataAutoSave>? logger = null)
     {
         _session = session ?? throw new ArgumentNullException(nameof(session));
         _logger = logger ?? NullLogger<PlayerDataAutoSave>.Instance;
-        return this;
-    }
-
-    public PlayerDataAutoSave WithInterval(float seconds)
-    {
-        if (seconds < 0f || float.IsNaN(seconds) || float.IsInfinity(seconds))
-            throw new ArgumentOutOfRangeException(
-                nameof(seconds),
-                seconds,
-                "Interval seconds must be a finite non-negative number."
-            );
-        _intervalSeconds = seconds;
-        return this;
-    }
-
-    public PlayerDataAutoSave WithCommitOnPause(bool enabled)
-    {
-        _commitOnPause = enabled;
-        return this;
-    }
-
-    public PlayerDataAutoSave WithCommitOnQuit(bool enabled)
-    {
-        _commitOnQuit = enabled;
-        return this;
     }
 
     private void Update()

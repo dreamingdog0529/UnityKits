@@ -21,7 +21,8 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void RentAndReturn_InSteadyState_AllocatesZeroBytes()
         {
-            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16).Prewarm(16);
+            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16);
+            pool.Prewarm(16);
 
             for (var i = 0; i < 100; i++)
             {
@@ -44,7 +45,8 @@ namespace UnityKits.Pooling.Tests
         [Test]
         public void TryRentAndReturn_WithStatsSubscriber_AllocatesZeroBytes()
         {
-            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16).Prewarm(16);
+            using var pool = new ObjectPool<Item>(new CountingPolicy(), maxCapacity: 16);
+            pool.Prewarm(16);
             var lastActive = 0;
             pool.StatsChanged += stats => lastActive = stats.CountActive;
 

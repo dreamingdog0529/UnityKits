@@ -135,7 +135,7 @@ namespace UnityKits.Pooling
             return func(handle.Value);
         }
 
-        public ObjectPool<T> Prewarm(int count)
+        public void Prewarm(int count)
         {
             if (count < 0)
             {
@@ -156,11 +156,9 @@ namespace UnityKits.Pooling
             {
                 NotifyStatsChanged();
             }
-
-            return this;
         }
 
-        public ObjectPool<T> Clear()
+        public void Clear()
         {
             ThrowIfDisposed();
 
@@ -168,11 +166,9 @@ namespace UnityKits.Pooling
             {
                 NotifyStatsChanged();
             }
-
-            return this;
         }
 
-        public ObjectPool<T> TrimExcess(int maxInactive)
+        public void TrimExcess(int maxInactive)
         {
             if (maxInactive < 0)
             {
@@ -202,8 +198,6 @@ namespace UnityKits.Pooling
                     NotifyStatsChanged();
                 }
             }
-
-            return this;
         }
 
         public void Dispose()

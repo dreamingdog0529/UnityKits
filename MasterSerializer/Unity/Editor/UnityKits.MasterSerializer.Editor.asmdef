@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer.Editor",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.Unity",
     "Unity.Addressables",
     "Unity.Addressables.Editor",
     "Unity.ResourceManager"

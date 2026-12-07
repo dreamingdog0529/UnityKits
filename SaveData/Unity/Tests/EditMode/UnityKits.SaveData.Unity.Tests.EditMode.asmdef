@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.SaveData.Unity.Tests.EditMode",
   "references": [
     "UnityKits.SaveData",
-    "UnityKits.SaveData.Unity",
     "UnityKits.SaveData.R3",
     "UnityKits.SaveData.VContainer",
     "UnityKits.SaveData.Debug",

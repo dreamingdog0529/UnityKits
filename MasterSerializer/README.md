@@ -7,18 +7,16 @@
 - **Pure C# コア (`UnityKits.MasterSerializer`, `Unity/Runtime/`)**:
   - 属性 (`[MasterRequired]`, `[MasterRange]`, `[MasterChoices]`, `[MasterPattern]`, `[MasterReference]`, `[MasterDescription]`)
   - スキーマ・マニフェスト (`MasterSchema`, `MasterSchemaManifest`, `SchemaHeaderDiff`)
-  - 検証・インポート・同期パイプライン (`MasterSyncPipeline`, `MasterSyncPipeline.Create()` Fluent Builder、C# イベント `TemplateSynced` / `ValidationCompleted` / `BuildCompleted`)
-  - Pure C# ランタイムプロバイダ (`IMasterDataBinaryLoader`, `IMasterDataProvider`, `IMasterDataProvider<TDatabase>`, `MasterDataProvider.Create<TDatabase>(...)`, `InMemoryMasterDataBinaryLoader`, `FileMasterDataBinaryLoader`, `DelegateMasterDataBinaryLoader`)
+  - 検証・インポート・同期パイプライン (`MasterSyncPipeline`、C# イベント `TemplateSynced` / `ValidationCompleted` / `BuildCompleted`)
+  - ランタイムプロバイダ (`IMasterDataBinaryLoader`, `IMasterDataProvider`, `IMasterDataProvider<TDatabase>`, `MasterDataProvider.Create<TDatabase>(...)`, `InMemoryMasterDataBinaryLoader`, `FileMasterDataBinaryLoader`, `DelegateMasterDataBinaryLoader`)
+  - Unity 機能 (`MasterDataRuntimeSettings`, `TextAssetMasterDataBinaryLoader`, `ResourcesMasterDataBinaryLoader`, `WithRuntimeSettings` / `WithTextAsset` / `WithResources`) および Addressables 連携 (`AddressablesMasterDataBinaryLoader`, `WithAddressables`) をコアアセンブリ `UnityKits.MasterSerializer` に統合
   - Roslyn Source Generator (`Unity/Analyzers/UnityKits.MasterSerializer.SourceGenerator.dll`)
-- **Unity 層 (`UnityKits.MasterSerializer.Unity`, `Unity/Runtime/Unity/`)**:
-  - `MasterDataRuntimeSettings`、`TextAssetMasterDataBinaryLoader`、`ResourcesMasterDataBinaryLoader`、`WithRuntimeSettings` / `WithTextAsset` / `WithResources`
 - **任意アダプタ (`versionDefines` で自動有効化)**:
-  - `UnityKits.MasterSerializer.Addressables` (`UNITYKITS_MASTERSERIALIZER_ADDRESSABLES`): `AddressablesMasterDataBinaryLoader` / `WithAddressables(...)`（`UniTask` 非依存・Pure `ValueTask<byte[]>`）
   - `UnityKits.MasterSerializer.R3` (`UNITYKITS_MASTERSERIALIZER_R3`): `ObserveIsLoaded` / `ObserveDatabase` / `ObserveLoaded` / `ObserveLoadFailed` / `ObserveUnloaded`
   - `UnityKits.MasterSerializer.VContainer` (`UNITYKITS_MASTERSERIALIZER_VCONTAINER`): `builder.RegisterMasterData<TDatabase>(...)` Fluent 登録ビルダー
   - `UnityKits.MasterSerializer.Debug` (`UNITYKITS_MASTERSERIALIZER_DEBUG`): `provider.BindDebug(hub)`（状態スナップショット＋`reload` / `unload` 操作）
 - **Editor / CLI / 外部ストア**:
-  - `UnityKits.MasterSerializer.Editor`: CSV ストア (`Unity/Editor/Csv/`)、Importers (`MasterDataImporter.Create(settings)`), Import Window、Addressables 自動登録（任意）
+  - `UnityKits.MasterSerializer.Editor`: CSV ストア (`Unity/Editor/Csv/`)、`MasterDataImporter`、Import Window、Addressables 自動登録
   - `UnityKits.MasterSerializer.Editor.GoogleSheets` (`UNITYKITS_MASTERSERIALIZER_GOOGLE_SHEETS`): Google Sheets / Drive 連携
   - `UnityKits.MasterSerializer.Cli`: ヘッドレス CLI (`masterserializer`)
 

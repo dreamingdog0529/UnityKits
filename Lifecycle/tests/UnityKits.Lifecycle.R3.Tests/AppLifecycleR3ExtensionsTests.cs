@@ -27,7 +27,8 @@ namespace UnityKits.Lifecycle.R3.Tests
             var received = new List<bool>();
             using var subscription = lifecycle.ObserveIsPaused().Subscribe(received.Add);
 
-            lifecycle.SetPaused(true).SetPaused(false);
+            lifecycle.SetPaused(true);
+            lifecycle.SetPaused(false);
 
             Assert.That(received, Is.EqualTo(_expectedPauseReplay));
         }
@@ -66,7 +67,8 @@ namespace UnityKits.Lifecycle.R3.Tests
 
             Assert.That(count, Is.EqualTo(0));
 
-            lifecycle.NotifyLowMemory().NotifyLowMemory();
+            lifecycle.NotifyLowMemory();
+            lifecycle.NotifyLowMemory();
             Assert.That(count, Is.EqualTo(2));
 
             subscription.Dispose();
