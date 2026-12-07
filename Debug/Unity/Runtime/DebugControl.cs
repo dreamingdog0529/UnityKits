@@ -32,7 +32,12 @@ namespace UnityKits.Debug
     {
         private readonly Func<bool>? _isInteractable;
 
-        protected DebugControl(string id, DebugControlKind kind, string? label = null, Func<bool>? isInteractable = null)
+        protected DebugControl(
+            string id,
+            DebugControlKind kind,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
         {
             if (id is null)
                 throw new ArgumentNullException(nameof(id));
@@ -61,6 +66,7 @@ namespace UnityKits.Debug
             return new DebugControlSnapshot(Id, Label, Kind, IsInteractable, canInvoke, canSetValue, value);
         }
 
-        internal DebugControlResult CreateNotInteractableResult() => DebugControlResult.Fail(DebugControlError.NotInteractable, $"Control '{Id}' is not interactable.");
+        internal DebugControlResult CreateNotInteractableResult() =>
+            DebugControlResult.Fail(DebugControlError.NotInteractable, $"Control '{Id}' is not interactable.");
     }
 }

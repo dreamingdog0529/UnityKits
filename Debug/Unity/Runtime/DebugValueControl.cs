@@ -8,17 +8,35 @@ namespace UnityKits.Debug
         private readonly Func<T>? _getter;
         private readonly Action<T>? _setter;
 
-        protected DebugValueControl(string id, DebugControlKind kind, Func<T> getter, Action<T> setter, string? label = null, Func<bool>? isInteractable = null)
+        protected DebugValueControl(
+            string id,
+            DebugControlKind kind,
+            Func<T> getter,
+            Action<T> setter,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : base(id, kind, label, isInteractable)
         {
             _getter = getter ?? throw new ArgumentNullException(nameof(getter));
             _setter = setter ?? throw new ArgumentNullException(nameof(setter));
         }
 
-        protected DebugValueControl(string id, Func<T> getter, Action<T> setter, string? label = null, Func<bool>? isInteractable = null)
+        protected DebugValueControl(
+            string id,
+            Func<T> getter,
+            Action<T> setter,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : this(id, DebugControlKind.Custom, getter, setter, label, isInteractable) { }
 
-        protected DebugValueControl(string id, DebugControlKind kind = DebugControlKind.Custom, string? label = null, Func<bool>? isInteractable = null)
+        protected DebugValueControl(
+            string id,
+            DebugControlKind kind = DebugControlKind.Custom,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : base(id, kind, label, isInteractable) { }
 
         public T Value => GetValue();

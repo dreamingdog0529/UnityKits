@@ -10,6 +10,31 @@ namespace UnityKits.Debug
         private readonly Dictionary<string, IDebugSection> _sectionsByName = new(StringComparer.Ordinal);
         private IReadOnlyList<IDebugSection>? _sortedCache;
 
+        public event Action<IDebugSection>? SectionRegistered;
+
+        public event Action<IDebugSection>? SectionUnregistered;
+
+        public event Action? Changed;
+
+        public int Count => _sectionsByName.Count;
+
+        public IReadOnlyList<IDebugSection> Sections
+        {
+            get
+            {
+                _sortedCache ??= BuildSortedCache();
+                return _sortedCache;
+            }
+        }
+
+        public bool Contains(string name)
+        {
+            if (name is null)
+                throw new ArgumentNullException(nameof(name));
+
+            return _sectionsByName.ContainsKey(name);
+        }
+
         public IDisposable Register(IDebugSection section)
         {
             if (section is null)
@@ -23,11 +48,16 @@ namespace UnityKits.Debug
 
             if (_sectionsByName.ContainsKey(name))
             {
-                throw new ArgumentException($"A debug section with name '{name}' is already registered.", nameof(section));
+                throw new ArgumentException(
+                    $"A debug section with name '{name}' is already registered.",
+                    nameof(section)
+                );
             }
 
             _sectionsByName.Add(name, section);
             _sortedCache = null;
+            SectionRegistered?.Invoke(section);
+            Changed?.Invoke();
             return new Registration(this, name, section);
         }
 
@@ -37,15 +67,6 @@ namespace UnityKits.Debug
                 throw new ArgumentNullException(nameof(name));
 
             return _sectionsByName.TryGetValue(name, out section);
-        }
-
-        public IReadOnlyList<IDebugSection> Sections
-        {
-            get
-            {
-                _sortedCache ??= BuildSortedCache();
-                return _sortedCache;
-            }
         }
 
         public IReadOnlyList<DebugSectionSnapshot> CaptureSnapshots()
@@ -101,6 +122,8 @@ namespace UnityKits.Debug
             {
                 _sectionsByName.Remove(name);
                 _sortedCache = null;
+                SectionUnregistered?.Invoke(section);
+                Changed?.Invoke();
             }
         }
 

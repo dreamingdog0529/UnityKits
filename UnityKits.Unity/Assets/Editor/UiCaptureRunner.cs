@@ -832,7 +832,6 @@ namespace UnityKits
                     UnityEngine.Object.Destroy(_host);
                     _host = null;
                 }
-                _model?.Dispose();
                 _model = null;
                 foreach (IDisposable registration in _registrations)
                     registration.Dispose();

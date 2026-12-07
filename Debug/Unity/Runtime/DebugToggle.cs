@@ -5,7 +5,13 @@ namespace UnityKits.Debug
 {
     public sealed class DebugToggle : DebugValueControl<bool>
     {
-        public DebugToggle(string id, Func<bool> getter, Action<bool> setter, string? label = null, Func<bool>? isInteractable = null)
+        public DebugToggle(
+            string id,
+            Func<bool> getter,
+            Action<bool> setter,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : base(id, DebugControlKind.Toggle, getter, setter, label, isInteractable) { }
 
         protected override bool TryReadValue(JsonElement element, out bool value, out string? error)

@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Debug.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Debug.Tests",
+  "references": [
+    "UnityKits.Debug",
+    "UnityKits.Debug.Http",
+    "UnityKits.Debug.Http.Unity",
+    "UnityKits.Debug.UI",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "System.Text.Json.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

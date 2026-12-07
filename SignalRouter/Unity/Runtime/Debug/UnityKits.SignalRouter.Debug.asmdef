@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.SignalRouter.Debug",
+  "rootNamespace": "UnityKits.SignalRouter.Debug",
+  "references": [
+    "UnityKits.SignalRouter",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_SIGNALROUTER_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_SIGNALROUTER_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

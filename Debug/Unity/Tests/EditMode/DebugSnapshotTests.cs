@@ -6,14 +6,21 @@ namespace UnityKits.Debug.Tests
 {
     public sealed class DebugSnapshotTests
     {
-        private static readonly JsonSerializerOptions _camelCaseOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        private static readonly JsonSerializerOptions _camelCaseOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
 
         [Test]
         public void Capture_SortsSectionsByNameOrdinal_AndIncludesControls()
         {
             var registry = new DebugControlRegistry();
             using var reg = registry.Register(new DebugButton("ping", () => { }));
-            var sections = new IDebugSection[] { new StubSection("player", new { hp = 10 }), new StubSection("audio", new { volume = 0.8 }) };
+            var sections = new IDebugSection[]
+            {
+                new StubSection("player", new { hp = 10 }),
+                new StubSection("audio", new { volume = 0.8 }),
+            };
 
             var snapshot = DebugSnapshot.Capture(sections, registry);
 
@@ -41,7 +48,11 @@ namespace UnityKits.Debug.Tests
         public void Capture_ThrowingSection_IsIsolatedAsErrorSection()
         {
             var expected = new InvalidOperationException("capture failed");
-            var sections = new IDebugSection[] { new ThrowingSection("broken", expected), new StubSection("ok", new { ready = true }) };
+            var sections = new IDebugSection[]
+            {
+                new ThrowingSection("broken", expected),
+                new StubSection("ok", new { ready = true }),
+            };
 
             var snapshot = DebugSnapshot.Capture(sections);
 
@@ -72,7 +83,9 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void Capture_SerializesErrorSectionWithoutException()
         {
-            var snapshot = DebugSnapshot.Capture(new IDebugSection[] { new ThrowingSection("broken", new InvalidOperationException("secret-stack")) });
+            var snapshot = DebugSnapshot.Capture(
+                new IDebugSection[] { new ThrowingSection("broken", new InvalidOperationException("secret-stack")) }
+            );
 
             var json = JsonSerializer.Serialize(snapshot, _camelCaseOptions);
 

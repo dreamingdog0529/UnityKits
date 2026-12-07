@@ -5,7 +5,13 @@ namespace UnityKits.Debug
 {
     public sealed class DebugInput : DebugValueControl<string>
     {
-        public DebugInput(string id, Func<string> getter, Action<string> setter, string? label = null, Func<bool>? isInteractable = null)
+        public DebugInput(
+            string id,
+            Func<string> getter,
+            Action<string> setter,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : base(id, DebugControlKind.Input, getter, setter, label, isInteractable) { }
 
         protected override bool TryReadValue(JsonElement element, out string value, out string? error)

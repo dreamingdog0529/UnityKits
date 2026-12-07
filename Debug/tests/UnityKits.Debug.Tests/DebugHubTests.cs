@@ -54,8 +54,12 @@ namespace UnityKits.Debug.Tests
         public void SectionRegistry_CaptureSection_IsolatesExceptionsAndReturnsNullForUnknown()
         {
             var registry = new DebugSectionRegistry();
-            using var okReg = registry.Register(new DelegateSection("ok", () => JsonSerializer.SerializeToElement(new { alive = true })));
-            using var badReg = registry.Register(new DelegateSection("broken", () => throw new InvalidOperationException("boom")));
+            using var okReg = registry.Register(
+                new DelegateSection("ok", () => JsonSerializer.SerializeToElement(new { alive = true }))
+            );
+            using var badReg = registry.Register(
+                new DelegateSection("broken", () => throw new InvalidOperationException("boom"))
+            );
 
             var ok = registry.CaptureSection("ok");
             Assert.That(ok, Is.Not.Null);
@@ -76,9 +80,13 @@ namespace UnityKits.Debug.Tests
             var hub = new DebugHub();
             var value = 1.0;
 
-            using var existing = hub.RegisterControl(new DebugSlider("dup.control", 0, 10, () => value, v => value = v));
+            using var existing = hub.RegisterControl(
+                new DebugSlider("dup.control", 0, 10, () => value, v => value = v)
+            );
 
-            var failingSection = new DelegateSection("temp", () => JsonSerializer.SerializeToElement(new { ok = true }));
+            var failingSection = new DelegateSection("temp", () =>
+                JsonSerializer.SerializeToElement(new { ok = true })
+            );
             var firstControl = new DebugButton("temp.btn", () => { });
             var dupControl = new DebugButton("dup.control", () => { });
 
@@ -90,7 +98,11 @@ namespace UnityKits.Debug.Tests
 
             // Successful composite registration and disposal
             var invoked = false;
-            var bundle = hub.Register(new DelegateSection("gameplay", () => JsonSerializer.SerializeToElement(new { score = 42 })), new DebugButton("gameplay.reset", () => invoked = true), new DebugSlider("gameplay.speed", 0, 10, () => value, v => value = v, step: 0.5));
+            var bundle = hub.Register(
+                new DelegateSection("gameplay", () => JsonSerializer.SerializeToElement(new { score = 42 })),
+                new DebugButton("gameplay.reset", () => invoked = true),
+                new DebugSlider("gameplay.speed", 0, 10, () => value, v => value = v, step: 0.5)
+            );
 
             var snap = hub.CaptureSnapshot();
             Assert.That(snap.Sections.Count, Is.EqualTo(1));

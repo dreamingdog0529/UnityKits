@@ -6,7 +6,14 @@ namespace UnityKits.Debug
 {
     public sealed class DebugSelect : DebugValueControl<string>
     {
-        public DebugSelect(string id, IReadOnlyList<string> options, Func<string> getter, Action<string> setter, string? label = null, Func<bool>? isInteractable = null)
+        public DebugSelect(
+            string id,
+            IReadOnlyList<string> options,
+            Func<string> getter,
+            Action<string> setter,
+            string? label = null,
+            Func<bool>? isInteractable = null
+        )
             : base(id, DebugControlKind.Select, getter, setter, label, isInteractable)
         {
             if (options is null)
@@ -26,7 +33,17 @@ namespace UnityKits.Debug
 
         public IReadOnlyList<string> Options { get; }
 
-        public override DebugControlSnapshot CaptureSnapshot() => new(Id, Label, Kind, IsInteractable, canInvoke: false, canSetValue: true, value: CaptureValue(), options: Options);
+        public override DebugControlSnapshot CaptureSnapshot() =>
+            new(
+                Id,
+                Label,
+                Kind,
+                IsInteractable,
+                canInvoke: false,
+                canSetValue: true,
+                value: CaptureValue(),
+                options: Options
+            );
 
         protected override bool TryReadValue(JsonElement element, out string value, out string? error)
         {
@@ -46,7 +63,10 @@ namespace UnityKits.Debug
         {
             if (value is null || !Contains(Options, value))
             {
-                return DebugControlResult.Fail(DebugControlError.InvalidValue, $"Value must be one of the options: {value}");
+                return DebugControlResult.Fail(
+                    DebugControlError.InvalidValue,
+                    $"Value must be one of the options: {value}"
+                );
             }
 
             return DebugControlResult.Ok;

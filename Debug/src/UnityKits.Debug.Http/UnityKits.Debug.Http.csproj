@@ -8,7 +8,7 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Debug.Http</PackageId>
-    <Version>0.4.0</Version>
+    <Version>0.5.0</Version>
     <Description>DebugHub のスナップショット取得と操作ディスパッチを HTTP JSON API で公開するサーバ。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
@@ -17,6 +17,6 @@
     <ProjectReference Include="..\UnityKits.Debug\UnityKits.Debug.csproj" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="..\..\Unity\Http\Runtime\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Http\*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

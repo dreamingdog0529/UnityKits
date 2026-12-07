@@ -7,7 +7,10 @@ namespace UnityKits.Debug.Tests
 {
     public sealed class DebugControlsTests
     {
-        private static readonly JsonSerializerOptions _camelCaseOptions = new() { PropertyNamingPolicy = JsonNamingPolicy.CamelCase };
+        private static readonly JsonSerializerOptions _camelCaseOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
 
         [Test]
         public void Control_NullOrEmptyId_Throws()
@@ -51,7 +54,12 @@ namespace UnityKits.Debug.Tests
         {
             var count = 0;
             var interactable = false;
-            var button = new DebugButton("dialog.close", () => count++, label: "Close Dialog", isInteractable: () => interactable);
+            var button = new DebugButton(
+                "dialog.close",
+                () => count++,
+                label: "Close Dialog",
+                isInteractable: () => interactable
+            );
 
             var result = button.Invoke();
 
@@ -149,7 +157,9 @@ namespace UnityKits.Debug.Tests
         {
             Assert.Throws<ArgumentNullException>(() => new DebugSelect("s", null!, () => "a", _ => { }));
             Assert.Throws<ArgumentException>(() => new DebugSelect("s", Array.Empty<string>(), () => "a", _ => { }));
-            Assert.Throws<ArgumentException>(() => new DebugSelect("s", new string[] { "a", null! }, () => "a", _ => { }));
+            Assert.Throws<ArgumentException>(() =>
+                new DebugSelect("s", new string[] { "a", null! }, () => "a", _ => { })
+            );
 
             var options = new List<string> { "a", "b" };
             var current = "a";
@@ -251,7 +261,11 @@ namespace UnityKits.Debug.Tests
 
             Assert.Throws<ArgumentOutOfRangeException>(() => DebugControlResult.Fail(DebugControlError.None, "bad"));
 
-            var failed = DebugControlResult.Fail(DebugControlError.OperationFailed, "failed", new InvalidOperationException("inner"));
+            var failed = DebugControlResult.Fail(
+                DebugControlError.OperationFailed,
+                "failed",
+                new InvalidOperationException("inner")
+            );
             var json = JsonSerializer.Serialize(failed, _camelCaseOptions);
 
             StringAssert.Contains("\"error\":\"operationFailed\"", json);

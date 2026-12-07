@@ -35,7 +35,11 @@ namespace UnityKits.Debug
 
         public static DebugControlResult Ok => default;
 
-        public static DebugControlResult Fail(DebugControlError error, string? message = null, Exception? exception = null)
+        public static DebugControlResult Fail(
+            DebugControlError error,
+            string? message = null,
+            Exception? exception = null
+        )
         {
             if (error == DebugControlError.None || !Enum.IsDefined(typeof(DebugControlError), error))
             {
