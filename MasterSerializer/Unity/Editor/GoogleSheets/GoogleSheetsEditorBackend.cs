@@ -10,7 +10,13 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
 {
     internal sealed class GoogleSheetsEditorBackend : IGoogleSheetsEditorBackend
     {
-        public async Task<IReadOnlyList<TemplateSyncResult>> SyncTemplatesAsync(MasterDataImportSettings settings, IReadOnlyList<IMasterRegistry> registries, TemplateSyncMode mode, IProgress<string>? progress, CancellationToken cancellationToken)
+        public async Task<IReadOnlyList<TemplateSyncResult>> SyncTemplatesAsync(
+            MasterDataImportSettings settings,
+            IReadOnlyList<IMasterRegistry> registries,
+            TemplateSyncMode mode,
+            IProgress<string>? progress,
+            CancellationToken cancellationToken
+        )
         {
             ValidateDriveSettings(settings);
             var registriesByNamespace = MapByNamespace(registries);
@@ -22,7 +28,9 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
             var results = new List<TemplateSyncResult>();
             var settingsChanged = false;
 
-            using var workspace = await GoogleSheetsWorkspace.CreateAsync(auth, workspaceOptions, cancellationToken: cancellationToken).ConfigureAwait(true);
+            using var workspace = await GoogleSheetsWorkspace
+                .CreateAsync(auth, workspaceOptions, cancellationToken: cancellationToken)
+                .ConfigureAwait(true);
             var pipeline = new MasterSyncPipeline();
 
             for (var i = 0; i < settings.Namespaces.Count; i++)
@@ -30,12 +38,16 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
                 var entry = settings.Namespaces[i];
                 if (!registriesByNamespace.TryGetValue(entry.NamespaceName, out var registry))
                 {
-                    throw new InvalidOperationException($"No IMasterRegistry is registered for namespace '{entry.NamespaceName}'.");
+                    throw new InvalidOperationException(
+                        $"No IMasterRegistry is registered for namespace '{entry.NamespaceName}'."
+                    );
                 }
 
                 progress?.Report($"Syncing namespace '{entry.NamespaceName}' ({i + 1}/{settings.Namespaces.Count})...");
                 var existingId = string.IsNullOrWhiteSpace(entry.SpreadsheetId) ? null : entry.SpreadsheetId;
-                var info = await workspace.EnsureNamespaceAsync(entry.NamespaceName, existingId, cancellationToken).ConfigureAwait(true);
+                var info = await workspace
+                    .EnsureNamespaceAsync(entry.NamespaceName, existingId, cancellationToken)
+                    .ConfigureAwait(true);
 
                 if (!string.Equals(info.SpreadsheetId, entry.SpreadsheetId, StringComparison.Ordinal))
                 {
@@ -44,7 +56,9 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
                 }
 
                 using var store = workspace.OpenStore(info.SpreadsheetId);
-                var synced = await pipeline.SyncTemplatesAsync(new[] { new MasterNamespaceSource(store, registry) }, mode, cancellationToken).ConfigureAwait(true);
+                var synced = await pipeline
+                    .SyncTemplatesAsync(new[] { new MasterNamespaceSource(store, registry) }, mode, cancellationToken)
+                    .ConfigureAwait(true);
                 results.AddRange(synced);
             }
 
@@ -57,7 +71,11 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
             return results;
         }
 
-        public async Task<(IReadOnlyList<MasterNamespaceSource> Sources, IDisposable Lease)> CreateSourcesAsync(MasterDataImportSettings settings, IReadOnlyList<IMasterRegistry> registries, CancellationToken cancellationToken)
+        public async Task<(IReadOnlyList<MasterNamespaceSource> Sources, IDisposable Lease)> CreateSourcesAsync(
+            MasterDataImportSettings settings,
+            IReadOnlyList<IMasterRegistry> registries,
+            CancellationToken cancellationToken
+        )
         {
             ValidateOAuthClientSecretPath(settings);
             if (settings.Namespaces.Count == 0)
@@ -76,15 +94,21 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
                 {
                     if (string.IsNullOrWhiteSpace(entry.SpreadsheetId))
                     {
-                        throw new InvalidOperationException($"Namespace '{entry.NamespaceName}' has no Spreadsheet Id configured.");
+                        throw new InvalidOperationException(
+                            $"Namespace '{entry.NamespaceName}' has no Spreadsheet Id configured."
+                        );
                     }
 
                     if (!registriesByNamespace.TryGetValue(entry.NamespaceName, out var registry))
                     {
-                        throw new InvalidOperationException($"No IMasterRegistry is registered for namespace '{entry.NamespaceName}'.");
+                        throw new InvalidOperationException(
+                            $"No IMasterRegistry is registered for namespace '{entry.NamespaceName}'."
+                        );
                     }
 
-                    var store = await GoogleSheetsTableStore.CreateAsync(auth, entry.SpreadsheetId, cancellationToken: cancellationToken).ConfigureAwait(true);
+                    var store = await GoogleSheetsTableStore
+                        .CreateAsync(auth, entry.SpreadsheetId, cancellationToken: cancellationToken)
+                        .ConfigureAwait(true);
                     disposables.Add(store);
                     sources.Add(new MasterNamespaceSource(store, registry));
                 }
@@ -109,7 +133,8 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
             return map;
         }
 
-        static GoogleAuthOptions CreateAuthOptions(MasterDataImportSettings settings) => GoogleAuthOptions.FromOAuthUser(settings.OAuthClientSecretPath, settings.OAuthTokenStoreDirectory);
+        static GoogleAuthOptions CreateAuthOptions(MasterDataImportSettings settings) =>
+            GoogleAuthOptions.FromOAuthUser(settings.OAuthClientSecretPath, settings.OAuthTokenStoreDirectory);
 
         static void ValidateOAuthClientSecretPath(MasterDataImportSettings settings)
         {
@@ -120,7 +145,10 @@ namespace UnityKits.MasterSerializer.Editor.GoogleSheets
 
             if (!File.Exists(settings.OAuthClientSecretPath))
             {
-                throw new FileNotFoundException("OAuth Client Secret file was not found.", settings.OAuthClientSecretPath);
+                throw new FileNotFoundException(
+                    "OAuth Client Secret file was not found.",
+                    settings.OAuthClientSecretPath
+                );
             }
         }
 

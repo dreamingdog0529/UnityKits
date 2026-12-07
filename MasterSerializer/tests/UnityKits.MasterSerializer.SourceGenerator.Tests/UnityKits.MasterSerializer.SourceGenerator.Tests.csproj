@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.MasterSerializer.SourceGenerator.Tests</AssemblyName>
     <RootNamespace>UnityKits.MasterSerializer.SourceGenerator.Tests</RootNamespace>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>

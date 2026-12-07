@@ -67,7 +67,13 @@ public class MasterReferenceValidatorTests
         MasterReferenceValidator.Validate(schemas, tables, problems);
 
         Assert.That(problems.Count, Is.EqualTo(2));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ParentId" && p.Code == "Reference"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ParentCode" && p.Code == "Reference"));
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ParentId" && p.Code == "Reference")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ParentCode" && p.Code == "Reference")
+        );
     }
 }

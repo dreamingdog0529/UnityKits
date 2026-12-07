@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.MasterSerializer.SourceGenerator.IntegrationTests</AssemblyName>
     <RootNamespace>UnityKits.MasterSerializer.SourceGenerator.IntegrationTests</RootNamespace>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
@@ -15,6 +15,6 @@
     <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
     <PackageReference Include="MessagePack" Version="3.1.10" />
     <!-- Consumes packed UnityKits.MasterSerializer 0.3.0 from .local-feed so analyzers/dotnet/cs embedding is verified E2E. -->
-    <PackageReference Include="UnityKits.MasterSerializer" Version="0.3.0" />
+    <PackageReference Include="UnityKits.MasterSerializer" Version="0.4.0" />
   </ItemGroup>
 </Project>

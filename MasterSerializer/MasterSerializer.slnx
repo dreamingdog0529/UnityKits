@@ -1,6 +1,7 @@
 <Solution>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj" />
+    <Project Path="src/UnityKits.MasterSerializer.R3/UnityKits.MasterSerializer.R3.csproj" />
     <Project Path="src/UnityKits.MasterSerializer.Csv/UnityKits.MasterSerializer.Csv.csproj" />
     <Project Path="src/UnityKits.MasterSerializer.GoogleSheets/UnityKits.MasterSerializer.GoogleSheets.csproj" />
     <Project Path="src/UnityKits.MasterSerializer.Cli/UnityKits.MasterSerializer.Cli.csproj" />
@@ -8,6 +9,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UnityKits.MasterSerializer.Tests/UnityKits.MasterSerializer.Tests.csproj" />
+    <Project Path="tests/UnityKits.MasterSerializer.R3.Tests/UnityKits.MasterSerializer.R3.Tests.csproj" />
     <Project Path="tests/UnityKits.MasterSerializer.Csv.Tests/UnityKits.MasterSerializer.Csv.Tests.csproj" />
     <Project Path="tests/UnityKits.MasterSerializer.GoogleSheets.Tests/UnityKits.MasterSerializer.GoogleSheets.Tests.csproj" />
     <Project Path="tests/UnityKits.MasterSerializer.SourceGenerator.Tests/UnityKits.MasterSerializer.SourceGenerator.Tests.csproj" />

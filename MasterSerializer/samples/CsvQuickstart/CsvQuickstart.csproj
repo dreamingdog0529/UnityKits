@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.MasterSerializer.Samples.CsvQuickstart</AssemblyName>
     <OutputType>Exe</OutputType>
-    <TargetFramework>net9.0</TargetFramework>
+    <TargetFramework>net10.0</TargetFramework>
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
@@ -18,6 +18,11 @@
     <ProjectReference Include="..\..\src\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
     <ProjectReference Include="..\..\src\UnityKits.MasterSerializer.Csv\UnityKits.MasterSerializer.Csv.csproj" />
     <!-- ProjectReference does not transitively flow OutputItemType=Analyzer; wire generator explicitly. -->
-    <ProjectReference Include="..\..\src\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" />
+    <ProjectReference
+      Include="..\..\src\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+    />
   </ItemGroup>
 </Project>

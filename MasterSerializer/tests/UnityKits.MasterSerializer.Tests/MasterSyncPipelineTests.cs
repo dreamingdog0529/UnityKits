@@ -12,7 +12,10 @@ namespace UnityKits.MasterSerializer.Tests;
 
 public class MasterSyncPipelineTests
 {
-    static readonly IFormatterResolver _resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
+    static readonly IFormatterResolver _resolver = CompositeResolver.Create(
+        MasterMemoryResolver.Instance,
+        StandardResolver.Instance
+    );
 
     [Test]
     public async Task BuildAsync_ValidSingleStore_ProducesLoadableBinaryAndRowCounts()
@@ -28,7 +31,10 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Game").Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var registry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Game")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
         var pipeline = new MasterSyncPipeline(store);
 
         var result = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(_resolver));
@@ -39,7 +45,11 @@ public class MasterSyncPipelineTests
         Assert.That(result.TryGetBinary(out var binary), Is.True);
         Assert.That(binary.Length, Is.GreaterThan(0));
 
-        var db = new MemoryDatabase(result.GetBinaryOrThrow().ToArray(), internString: true, formatterResolver: _resolver);
+        var db = new MemoryDatabase(
+            result.GetBinaryOrThrow().ToArray(),
+            internString: true,
+            formatterResolver: _resolver
+        );
         Assert.That(db.SampleMasterTable.FindById(2).Name, Is.EqualTo("Bravo"));
     }
 
@@ -56,7 +66,10 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Game").Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var registry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Game")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
         var pipeline = new MasterSyncPipeline(store);
 
         var result = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(_resolver));
@@ -91,16 +104,30 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var parentRegistry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Core").Add(RefParentMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
-        var childRegistry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Feature").Add(RefChildMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var parentRegistry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Core")
+            .Add(RefParentMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
+        var childRegistry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Feature")
+            .Add(RefChildMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
 
-        var sources = new[] { new MasterNamespaceSource(parentStore, parentRegistry), new MasterNamespaceSource(childStore, childRegistry) };
+        var sources = new[]
+        {
+            new MasterNamespaceSource(parentStore, parentRegistry),
+            new MasterNamespaceSource(childStore, childRegistry),
+        };
 
         var pipeline = new MasterSyncPipeline();
         var result = await pipeline.BuildAsync(sources, () => new DatabaseBuilder(_resolver));
 
         Assert.That(result.IsSuccess, Is.True);
-        var db = new MemoryDatabase(result.GetBinaryOrThrow().ToArray(), internString: true, formatterResolver: _resolver);
+        var db = new MemoryDatabase(
+            result.GetBinaryOrThrow().ToArray(),
+            internString: true,
+            formatterResolver: _resolver
+        );
         Assert.That(db.RefParentMasterTable.FindById(100).Code, Is.EqualTo("P-100"));
         Assert.That(db.RefChildMasterTable.FindById(1).ParentId, Is.EqualTo(100));
     }
@@ -128,21 +155,41 @@ public class MasterSyncPipelineTests
             }
         );
 
-        var parentRegistry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Core").Add(RefParentMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
-        var childRegistry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Feature").Add(RefChildMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var parentRegistry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Core")
+            .Add(RefParentMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
+        var childRegistry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Feature")
+            .Add(RefChildMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
 
         var pipeline = new MasterSyncPipeline();
-        var report = await pipeline.ValidateAsync(new[] { new MasterNamespaceSource(parentStore, parentRegistry), new MasterNamespaceSource(childStore, childRegistry) });
+        var report = await pipeline.ValidateAsync(
+            new[]
+            {
+                new MasterNamespaceSource(parentStore, parentRegistry),
+                new MasterNamespaceSource(childStore, childRegistry),
+            }
+        );
 
         Assert.That(report.IsValid, Is.False);
-        Assert.That(report.Problems, Has.Some.Matches<ValidationProblem>(p => p.TableName == RefChildMasterTable.TableName && p.ColumnName == "ParentId" && p.Code == "Reference"));
+        Assert.That(
+            report.Problems,
+            Has.Some.Matches<ValidationProblem>(p =>
+                p.TableName == RefChildMasterTable.TableName && p.ColumnName == "ParentId" && p.Code == "Reference"
+            )
+        );
     }
 
     [Test]
     public async Task SyncTemplatesAsync_DelegatesToStoreAndReturnsResults()
     {
         var store = new InMemoryTableStore();
-        var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("Game").Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var registry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Game")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
         var pipeline = new MasterSyncPipeline(store);
 
         var results = await pipeline.SyncTemplatesAsync(registry, TemplateSyncMode.AppendMissing);
@@ -156,10 +203,24 @@ public class MasterSyncPipelineTests
     {
         readonly Dictionary<string, TableData> _tables = new(StringComparer.Ordinal);
 
-        public void Seed(string tableName, IList<IList<object>> rawRows) => _tables[tableName] = TableData.FromRawRows(tableName, rawRows);
+        public void Seed(string tableName, IList<IList<object>> rawRows) =>
+            _tables[tableName] = TableData.FromRawRows(tableName, rawRows);
 
-        public Task<TemplateSyncResult> SyncTemplateAsync(MasterSchema schema, TemplateSyncMode mode = TemplateSyncMode.SkipIfExists, CancellationToken cancellationToken = default) => Task.FromResult(new TemplateSyncResult(schema.TableName, TemplateSyncAction.Created, "memory://" + schema.TableName, schema.Columns.Count));
+        public Task<TemplateSyncResult> SyncTemplateAsync(
+            MasterSchema schema,
+            TemplateSyncMode mode = TemplateSyncMode.SkipIfExists,
+            CancellationToken cancellationToken = default
+        ) =>
+            Task.FromResult(
+                new TemplateSyncResult(
+                    schema.TableName,
+                    TemplateSyncAction.Created,
+                    "memory://" + schema.TableName,
+                    schema.Columns.Count
+                )
+            );
 
-        public Task<TableData> ReadTableAsync(MasterSchema schema, CancellationToken cancellationToken = default) => Task.FromResult(_tables[schema.TableName]);
+        public Task<TableData> ReadTableAsync(MasterSchema schema, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_tables[schema.TableName]);
     }
 }

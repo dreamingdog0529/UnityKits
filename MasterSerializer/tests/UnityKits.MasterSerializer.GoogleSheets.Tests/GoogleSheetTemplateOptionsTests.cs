@@ -34,14 +34,32 @@ public class GoogleSheetTemplateOptionsTests
         var fake = new FakeSheetsService();
         fake.SeedSpreadsheet("ss1");
 
-        var opts = new GoogleSheetTemplateOptions(DataRowCount: 50, FreezeHeaderRow: false, ApplyDataValidation: false, ApplyConditionalFormatting: false, ApplyHeaderNotes: false);
+        var opts = new GoogleSheetTemplateOptions(
+            DataRowCount: 50,
+            FreezeHeaderRow: false,
+            ApplyDataValidation: false,
+            ApplyConditionalFormatting: false,
+            ApplyHeaderNotes: false
+        );
 
-        await SheetTemplateService.CreateSheetAsync(fake, "ss1", SampleMasterTable.Schema, opts, CancellationToken.None);
+        await SheetTemplateService.CreateSheetAsync(
+            fake,
+            "ss1",
+            SampleMasterTable.Schema,
+            opts,
+            CancellationToken.None
+        );
 
         var addSheet = fake.RecordedBatchUpdates.SelectMany(b => b.Requests).Single(r => r.AddSheet != null).AddSheet;
         Assert.That(addSheet.Properties.GridProperties, Is.Null);
-        Assert.That(fake.RecordedBatchUpdates.SelectMany(b => b.Requests).Any(r => r.SetDataValidation != null), Is.False);
-        Assert.That(fake.RecordedBatchUpdates.SelectMany(b => b.Requests).Any(r => r.AddConditionalFormatRule != null), Is.False);
+        Assert.That(
+            fake.RecordedBatchUpdates.SelectMany(b => b.Requests).Any(r => r.SetDataValidation != null),
+            Is.False
+        );
+        Assert.That(
+            fake.RecordedBatchUpdates.SelectMany(b => b.Requests).Any(r => r.AddConditionalFormatRule != null),
+            Is.False
+        );
     }
 
     [Test]

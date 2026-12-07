@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.MasterSerializer.Debug",
+  "rootNamespace": "UnityKits.MasterSerializer.Debug",
+  "references": [
+    "UnityKits.MasterSerializer",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_MASTERSERIALIZER_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_MASTERSERIALIZER_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
+}

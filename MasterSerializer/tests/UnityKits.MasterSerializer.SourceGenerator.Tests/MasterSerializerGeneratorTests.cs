@@ -31,21 +31,30 @@ public class MasterSerializerGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSerializer.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("ItemMaster.MasterSerializer.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample.Tables"));
         Assert.That(text, Does.Contain("public sealed partial class ItemMasterTable"));
         Assert.That(text, Does.Contain("public const string TableName = \"item_master\""));
         Assert.That(text, Does.Contain("global::UnityKits.MasterSerializer.Schema.MasterSchema Schema"));
-        Assert.That(text, Does.Contain("global::UnityKits.MasterSerializer.MasterTableDefinition<global::Sample.ItemMaster> Definition"));
+        Assert.That(
+            text,
+            Does.Contain(
+                "global::UnityKits.MasterSerializer.MasterTableDefinition<global::Sample.ItemMaster> Definition"
+            )
+        );
         Assert.That(text, Does.Contain("TryParseRow"));
         Assert.That(text, Does.Not.Contain("CreateBinding"));
         Assert.That(text, Does.Not.Contain("CreateSchema"));
         Assert.That(text, Does.Not.Contain("ColumnNames"));
         Assert.That(text, Does.Not.Contain("ParseAll"));
 
-        var messagePack = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("ItemMaster.MasterSerializer.MessagePack.g.cs", StringComparison.Ordinal));
+        var messagePack = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("ItemMaster.MasterSerializer.MessagePack.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(messagePack, Is.Not.Null);
         Assert.That(messagePack!.GetText().ToString(), Does.Contain("MessagePackObject(keyAsPropertyName: true)"));
     }
@@ -67,7 +76,9 @@ public class MasterSerializerGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.Single(t => t.FilePath.EndsWith("StageMaster.MasterSerializer.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.Single(t =>
+            t.FilePath.EndsWith("StageMaster.MasterSerializer.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(generated.GetText().ToString(), Does.Contain("namespace CustomMaster.Tables"));
     }
 
@@ -91,7 +102,10 @@ public class MasterSerializerGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("MessagePack.g.cs", StringComparison.Ordinal)), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("MessagePack.g.cs", StringComparison.Ordinal)),
+            Is.False
+        );
     }
 
     [Test]
@@ -233,7 +247,9 @@ public class MasterSerializerGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.Single(t => t.FilePath.EndsWith("ChildMaster.MasterSerializer.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.Single(t =>
+            t.FilePath.EndsWith("ChildMaster.MasterSerializer.g.cs", StringComparison.Ordinal)
+        );
         var text = generated.GetText().ToString();
         Assert.That(text, Does.Contain("ReferenceTable: \"parent_master\""));
         Assert.That(text, Does.Contain("ReferenceColumn: \"Code\""));
@@ -273,7 +289,10 @@ public class MasterSerializerGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Count(d => d.Id == "MSER0005"), Is.EqualTo(3));
-        Assert.That(generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSerializer.g.cs", StringComparison.Ordinal)), Is.False);
+        Assert.That(
+            generatedTrees.Any(t => t.FilePath.EndsWith("ChildMaster.MasterSerializer.g.cs", StringComparison.Ordinal)),
+            Is.False
+        );
     }
 
     [Test]
@@ -308,11 +327,23 @@ public class MasterSerializerGeneratorTests
         Assert.That(generatedTrees, Is.Empty);
     }
 
-    static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string source)
+    static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(
+        string source
+    )
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(MasterSchema).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MessagePack.MessagePackObjectAttribute).Assembly.Location));
+        var references = Basic
+            .Reference.Assemblies.Net90.References.All.Append(
+                MetadataReference.CreateFromFile(typeof(MasterSchema).Assembly.Location)
+            )
+            .Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location))
+            .Append(MetadataReference.CreateFromFile(typeof(MessagePack.MessagePackObjectAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.MasterSerializer.SourceGenerator.Tests.Compilation", syntaxTrees: new[] { CSharpSyntaxTree.ParseText(source) }, references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "UnityKits.MasterSerializer.SourceGenerator.Tests.Compilation",
+            syntaxTrees: new[] { CSharpSyntaxTree.ParseText(source) },
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSerializerGenerator());
         driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);

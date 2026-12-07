@@ -36,7 +36,16 @@ public class CliApplicationTests
         var csvDir = Path.Combine(_tempDir, "csv");
         File.WriteAllText(manifestPath, MasterSchemaManifest.Serialize(new[] { SampleMasterTable.Schema }));
 
-        var (syncCode, _, _) = await RunAsync("csv", "sync", "--schema", manifestPath, "--dir", csvDir, "--mode", "create-only");
+        var (syncCode, _, _) = await RunAsync(
+            "csv",
+            "sync",
+            "--schema",
+            manifestPath,
+            "--dir",
+            csvDir,
+            "--mode",
+            "create-only"
+        );
         Assert.That(syncCode, Is.EqualTo(CliApplication.ExitSuccess));
 
         var (diffOkCode, _, _) = await RunAsync("csv", "diff", "--schema", manifestPath, "--dir", csvDir);
@@ -49,7 +58,14 @@ public class CliApplicationTests
         Assert.That(validateOkCode, Is.EqualTo(CliApplication.ExitSuccess));
 
         File.WriteAllText(csvPath, "Id,Name,Value\n1,,9999\n");
-        var (validateFailCode, _, stderr) = await RunAsync("csv", "validate", "--schema", manifestPath, "--dir", csvDir);
+        var (validateFailCode, _, stderr) = await RunAsync(
+            "csv",
+            "validate",
+            "--schema",
+            manifestPath,
+            "--dir",
+            csvDir
+        );
         Assert.That(validateFailCode, Is.EqualTo(CliApplication.ExitValidationOrDiffError));
         Assert.That(stderr, Does.Contain("Required"));
 
@@ -66,18 +82,38 @@ public class CliApplicationTests
         var csvDir = Path.Combine(_tempDir, "build-csv");
         var bytesPath = Path.Combine(_tempDir, "MasterData.bytes");
 
-        var (exportCode, _, exportErr) = await RunAsync("schema", "export", "--assembly", assemblyPath, "--out", manifestPath);
+        var (exportCode, _, exportErr) = await RunAsync(
+            "schema",
+            "export",
+            "--assembly",
+            assemblyPath,
+            "--out",
+            manifestPath
+        );
         Assert.That(exportCode, Is.EqualTo(CliApplication.ExitSuccess), exportErr);
         var exportedSchemas = MasterSchemaManifest.Deserialize(File.ReadAllText(manifestPath));
         Assert.That(exportedSchemas.Count, Is.EqualTo(4));
 
         Directory.CreateDirectory(csvDir);
         File.WriteAllText(Path.Combine(csvDir, "sample_master.csv"), "Id,Name,Value\n1,Potion,50\n");
-        File.WriteAllText(Path.Combine(csvDir, "rich_master.csv"), "Id,Code,Category,Rarity,IsEnabled,Price,ReleasedAt,OptionalBonus,Tags,Levels\n1,AA-001,Alpha,Common,true,10.5,2026-01-01T00:00:00Z,,a,1\n");
+        File.WriteAllText(
+            Path.Combine(csvDir, "rich_master.csv"),
+            "Id,Code,Category,Rarity,IsEnabled,Price,ReleasedAt,OptionalBonus,Tags,Levels\n1,AA-001,Alpha,Common,true,10.5,2026-01-01T00:00:00Z,,a,1\n"
+        );
         File.WriteAllText(Path.Combine(csvDir, "ref_parent_master.csv"), "Id,Code\n10,P-10\n");
         File.WriteAllText(Path.Combine(csvDir, "ref_child_master.csv"), "Id,ParentId,ParentCode\n1,10,P-10\n");
 
-        var (buildCode, _, buildErr) = await RunAsync("build", "--assembly", assemblyPath, "--source", "csv", "--dir", csvDir, "--out", bytesPath);
+        var (buildCode, _, buildErr) = await RunAsync(
+            "build",
+            "--assembly",
+            assemblyPath,
+            "--source",
+            "csv",
+            "--dir",
+            csvDir,
+            "--out",
+            bytesPath
+        );
         Assert.That(buildCode, Is.EqualTo(CliApplication.ExitSuccess), buildErr);
         Assert.That(File.Exists(bytesPath), Is.True);
 
@@ -96,7 +132,14 @@ public class CliApplicationTests
         var (missingOptCode, _, _) = await RunAsync("csv", "sync");
         Assert.That(missingOptCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
 
-        var (missingSchemaCode, _, _) = await RunAsync("csv", "validate", "--schema", Path.Combine(_tempDir, "missing.json"), "--dir", _tempDir);
+        var (missingSchemaCode, _, _) = await RunAsync(
+            "csv",
+            "validate",
+            "--schema",
+            Path.Combine(_tempDir, "missing.json"),
+            "--dir",
+            _tempDir
+        );
         Assert.That(missingSchemaCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
     }
 

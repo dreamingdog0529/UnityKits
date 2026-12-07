@@ -1,8 +1,10 @@
 using System;
 using System.IO;
 using UnityEditor;
+#if UNITYKITS_MASTERSERIALIZER_ADDRESSABLES
 using UnityEditor.AddressableAssets;
 using UnityEditor.AddressableAssets.Settings.GroupSchemas;
+#endif
 
 namespace UnityKits.MasterSerializer.Editor
 {
@@ -10,9 +12,15 @@ namespace UnityKits.MasterSerializer.Editor
     {
         public const string DefaultAssetPath = "Assets/MasterData/MasterData.bytes";
         public const string DefaultAddress = "MasterData";
+#if UNITYKITS_MASTERSERIALIZER_ADDRESSABLES
         const string GroupName = "MasterData";
+#endif
 
-        public static void WriteAndRegister(ReadOnlyMemory<byte> binary, string assetPath = DefaultAssetPath, string address = DefaultAddress)
+        public static void WriteAndRegister(
+            ReadOnlyMemory<byte> binary,
+            string assetPath = DefaultAssetPath,
+            string address = DefaultAddress
+        )
         {
             var folder = Path.GetDirectoryName(assetPath)?.Replace('\\', '/');
             if (folder is null || folder.Length == 0)
@@ -25,10 +33,13 @@ namespace UnityKits.MasterSerializer.Editor
             File.WriteAllBytes(assetPath, binary.ToArray());
             AssetDatabase.ImportAsset(assetPath);
 
+#if UNITYKITS_MASTERSERIALIZER_ADDRESSABLES
             var settings = AddressableAssetSettingsDefaultObject.GetSettings(true);
             if (settings == null)
             {
-                throw new InvalidOperationException("Addressable Asset Settings not found. Initialize Addressables before running this setup.");
+                throw new InvalidOperationException(
+                    "Addressable Asset Settings not found. Initialize Addressables before running this setup."
+                );
             }
 
             var group = settings.FindGroup(GroupName);
@@ -53,6 +64,9 @@ namespace UnityKits.MasterSerializer.Editor
 
             EditorUtility.SetDirty(settings);
             AssetDatabase.SaveAssets();
+#else
+            _ = address;
+#endif
         }
 
         static void EnsureFolder(string path)

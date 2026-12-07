@@ -17,7 +17,12 @@ namespace UnityKits.MasterSerializer.Editor
         [SerializeField, Tooltip("Namespace key as returned by IMasterTableRegistryProvider.GetRegistries().")]
         string _namespaceName = string.Empty;
 
-        [SerializeField, Tooltip("Google Sheets spreadsheet ID for this namespace. Leave empty to have Sync Templates create one and fill this in.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Google Sheets spreadsheet ID for this namespace. Leave empty to have Sync Templates create one and fill this in."
+            )
+        ]
         string _spreadsheetId = string.Empty;
 
         public string NamespaceName => _namespaceName;
@@ -39,7 +44,12 @@ namespace UnityKits.MasterSerializer.Editor
         [SerializeField, Tooltip("Output path for the exported master-schema.json manifest used by CLI tooling.")]
         string _schemaManifestPath = "MasterData/master-schema.json";
 
-        [SerializeField, Tooltip("Master data version. Spreadsheets are placed under a 'v<version>' folder below the Drive root folder.")]
+        [
+            SerializeField,
+            Tooltip(
+                "Master data version. Spreadsheets are placed under a 'v<version>' folder below the Drive root folder."
+            )
+        ]
         string _masterDataVersion = "1.0.0";
 
         [SerializeField, Tooltip("ID of the Google Drive folder that owns the versioned master data layout.")]
@@ -78,7 +88,10 @@ namespace UnityKits.MasterSerializer.Editor
 
         public string TargetAssetPath => _targetAssetPath;
 
-        public string Address => _runtimeSettings != null ? _runtimeSettings.Address : throw new InvalidOperationException("Runtime Settings is not assigned.");
+        public string Address =>
+            _runtimeSettings != null
+                ? _runtimeSettings.Address
+                : throw new InvalidOperationException("Runtime Settings is not assigned.");
 
         internal void SetNamespaceSpreadsheetId(string namespaceName, string spreadsheetId)
         {

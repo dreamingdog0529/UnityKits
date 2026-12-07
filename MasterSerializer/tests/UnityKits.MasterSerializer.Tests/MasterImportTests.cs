@@ -14,7 +14,22 @@ public class MasterImportTests
     [Test]
     public void TryParseRow_ValidPositionalRecordWithAllTypes_ParsesCleanly()
     {
-        var row = new TableRow(2, new[] { new CellValue("42"), new CellValue("AB-123"), new CellValue("Beta"), new CellValue("Epic"), new CellValue("1"), new CellValue("19.95"), new CellValue("2026-01-15T12:30:00Z"), new CellValue(""), new CellValue("sword, fire, rare"), new CellValue("1, 5, 10") });
+        var row = new TableRow(
+            2,
+            new[]
+            {
+                new CellValue("42"),
+                new CellValue("AB-123"),
+                new CellValue("Beta"),
+                new CellValue("Epic"),
+                new CellValue("1"),
+                new CellValue("19.95"),
+                new CellValue("2026-01-15T12:30:00Z"),
+                new CellValue(""),
+                new CellValue("sword, fire, rare"),
+                new CellValue("1, 5, 10"),
+            }
+        );
 
         var problems = new List<ValidationProblem>();
         var ok = RichMasterTable.TryParseRow(in row, out var parsed, problems);
@@ -27,7 +42,12 @@ public class MasterImportTests
         Assert.That(parsed.Rarity, Is.EqualTo(ItemRarity.Epic));
         Assert.That(parsed.IsEnabled, Is.True);
         Assert.That(parsed.Price, Is.EqualTo(19.95m));
-        Assert.That(parsed.ReleasedAt.ToUniversalTime(), Is.EqualTo(DateTime.Parse("2026-01-15T12:30:00Z", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal)));
+        Assert.That(
+            parsed.ReleasedAt.ToUniversalTime(),
+            Is.EqualTo(
+                DateTime.Parse("2026-01-15T12:30:00Z", CultureInfo.InvariantCulture, DateTimeStyles.AdjustToUniversal)
+            )
+        );
         Assert.That(parsed.OptionalBonus, Is.Null);
         Assert.That(parsed.Tags, Is.EqualTo(_expectedTags));
         Assert.That(parsed.Levels, Is.EqualTo(_expectedLevels));
@@ -36,20 +56,56 @@ public class MasterImportTests
     [Test]
     public void TryParseRow_ConstraintViolations_CollectsAllProblems()
     {
-        var row = new TableRow(3, new[] { new CellValue("not-an-int"), new CellValue("bad-code"), new CellValue("Unknown"), new CellValue("Legendary"), new CellValue("maybe"), new CellValue("10"), new CellValue("not-a-date"), new CellValue("abc"), new CellValue(""), new CellValue("1,x") });
+        var row = new TableRow(
+            3,
+            new[]
+            {
+                new CellValue("not-an-int"),
+                new CellValue("bad-code"),
+                new CellValue("Unknown"),
+                new CellValue("Legendary"),
+                new CellValue("maybe"),
+                new CellValue("10"),
+                new CellValue("not-a-date"),
+                new CellValue("abc"),
+                new CellValue(""),
+                new CellValue("1,x"),
+            }
+        );
 
         var problems = new List<ValidationProblem>();
         var ok = RichMasterTable.TryParseRow(in row, out _, problems);
 
         Assert.That(ok, Is.False);
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Id" && p.Code == "TypeMismatch"));
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Id" && p.Code == "TypeMismatch")
+        );
         Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Code" && p.Code == "Pattern"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Category" && p.Code == "Choices"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Rarity" && p.Code == "TypeMismatch"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "IsEnabled" && p.Code == "TypeMismatch"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ReleasedAt" && p.Code == "TypeMismatch"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "OptionalBonus" && p.Code == "TypeMismatch"));
-        Assert.That(problems, Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Levels" && p.Code == "TypeMismatch"));
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Category" && p.Code == "Choices")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Rarity" && p.Code == "TypeMismatch")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "IsEnabled" && p.Code == "TypeMismatch")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "ReleasedAt" && p.Code == "TypeMismatch")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "OptionalBonus" && p.Code == "TypeMismatch")
+        );
+        Assert.That(
+            problems,
+            Has.Some.Matches<ValidationProblem>(p => p.ColumnName == "Levels" && p.Code == "TypeMismatch")
+        );
     }
 
     [Test]

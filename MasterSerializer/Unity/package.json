@@ -1,11 +1,20 @@
 {
   "name": "com.dreamingdog0529.masterserializer",
+  "version": "0.4.0",
   "displayName": "UnityKits MasterSerializer",
-  "version": "0.3.0",
+  "description": "スキーマファーストなマスタデータ管理・検証・バイナリ構築および Pure C# ランタイムプロバイダを提供するパッケージ",
   "unity": "6000.6",
-  "description": "MasterSerializerのUnity連携パッケージ",
-  "dependencies": {
-    "com.cysharp.unitask": "2.5.11",
-    "com.unity.addressables": "2.9.1"
-  }
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "masterserializer",
+    "mastermemory",
+    "master-data",
+    "csv",
+    "google-sheets"
+  ],
+  "dependencies": {}
 }

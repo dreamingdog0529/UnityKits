@@ -45,12 +45,19 @@ public class GeneratedTableFromPackageTests
             )
         );
         var resolver = CompositeResolver.Create(MasterMemoryResolver.Instance, StandardResolver.Instance);
-        var registry = MasterRegistry.CreateBuilder<DatabaseBuilder>("PackTest").Add(PackSampleMasterTable.Definition, static (b, rows) => b.Append(rows)).Build();
+        var registry = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("PackTest")
+            .Add(PackSampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
         var pipeline = new MasterSyncPipeline(store);
         var result = await pipeline.BuildAsync(registry, () => new DatabaseBuilder(resolver));
 
         Assert.That(result.IsSuccess, Is.True);
-        var db = new MemoryDatabase(result.GetBinaryOrThrow().ToArray(), internString: true, formatterResolver: resolver);
+        var db = new MemoryDatabase(
+            result.GetBinaryOrThrow().ToArray(),
+            internString: true,
+            formatterResolver: resolver
+        );
         Assert.That(db.PackSampleMasterTable.FindById(3).Name, Is.EqualTo("FromPackage"));
     }
 
@@ -60,8 +67,13 @@ public class GeneratedTableFromPackageTests
 
         public SingleTableStore(TableData table) => _table = table;
 
-        public Task<TemplateSyncResult> SyncTemplateAsync(MasterSchema schema, TemplateSyncMode mode = TemplateSyncMode.SkipIfExists, CancellationToken cancellationToken = default) => Task.FromResult(new TemplateSyncResult(schema.TableName, TemplateSyncAction.Skipped, "memory"));
+        public Task<TemplateSyncResult> SyncTemplateAsync(
+            MasterSchema schema,
+            TemplateSyncMode mode = TemplateSyncMode.SkipIfExists,
+            CancellationToken cancellationToken = default
+        ) => Task.FromResult(new TemplateSyncResult(schema.TableName, TemplateSyncAction.Skipped, "memory"));
 
-        public Task<TableData> ReadTableAsync(MasterSchema schema, CancellationToken cancellationToken = default) => Task.FromResult(_table);
+        public Task<TableData> ReadTableAsync(MasterSchema schema, CancellationToken cancellationToken = default) =>
+            Task.FromResult(_table);
     }
 }
