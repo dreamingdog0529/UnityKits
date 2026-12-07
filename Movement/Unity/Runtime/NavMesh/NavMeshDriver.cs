@@ -2,7 +2,7 @@ using System;
 using UnityEngine;
 using UnityEngine.AI;
 
-namespace UnityKits.Movement.NavMesh
+namespace UnityKits.Movement
 {
     public sealed class NavMeshDriver : MonoBehaviour
     {

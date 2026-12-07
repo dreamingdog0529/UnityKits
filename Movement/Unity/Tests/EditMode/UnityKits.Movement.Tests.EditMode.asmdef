@@ -3,8 +3,6 @@
     "rootNamespace": "UnityKits.Movement.Tests",
     "references": [
         "UnityKits.Movement",
-        "UnityKits.Movement.Core",
-        "UnityKits.Movement.Inspector",
         "UnityKits.Movement.Editor",
         "Unity.Collections",
         "Unity.Entities",

@@ -5,7 +5,7 @@
     "UnityKits.Pathfinding",
     "UnityKits.Pathfinding.Unity",
     "UnityKits.Pathfinding.Entities",
-    "UnityKits.Movement.Core",
+    "UnityKits.Movement",
     "Unity.Burst",
     "Unity.Collections",
     "Unity.Entities",

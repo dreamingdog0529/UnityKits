@@ -1,7 +1,7 @@
 using Unity.Burst;
 using Unity.Entities;
 
-namespace UnityKits.Movement.Core
+namespace UnityKits.Movement
 {
     public struct MotorJumpState : IComponentData
     {

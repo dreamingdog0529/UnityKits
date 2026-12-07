@@ -4,7 +4,6 @@ using Unity.Physics;
 using Unity.Physics.Extensions;
 using Unity.Transforms;
 using UnityEngine;
-using UnityKits.Movement.Core;
 
 namespace UnityKits.Movement
 {

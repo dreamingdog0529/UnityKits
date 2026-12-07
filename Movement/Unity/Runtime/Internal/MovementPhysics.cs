@@ -5,7 +5,6 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 using UnityEngine;
-using UnityKits.Movement.Core;
 using DotsCollider = Unity.Physics.Collider;
 using DotsRaycastHit = Unity.Physics.RaycastHit;
 

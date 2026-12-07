@@ -6,8 +6,6 @@ using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Transforms;
 using UnityEngine;
-using UnityKits.Movement.Core;
-using UnityKits.Movement.Inspector;
 using DotsCapsuleCollider = Unity.Physics.CapsuleCollider;
 using DotsCollider = Unity.Physics.Collider;
 using DotsMaterial = Unity.Physics.Material;
@@ -23,13 +21,10 @@ namespace UnityKits.Movement
         private const float MinDynamicPushImpulse = 0.0001f;
         private const float MinPlanarNormalSq = 0.0001f;
 
-        [InspectorGroup("設定")]
         [SerializeField]
         private MotorSettings _settings = new MotorSettings();
 
-        [InspectorGroup("アビリティ", DefaultExpanded = false)]
         [SerializeReference]
-        [SubclassSelector]
         private List<MovementAbility> _initialAbilities = new List<MovementAbility>();
 
         private readonly MotorRuntimeState _state = new MotorRuntimeState();
@@ -41,7 +36,7 @@ namespace UnityKits.Movement
         private readonly PlatformTracker _platform = new PlatformTracker();
         private readonly MotorGrounding _grounding = new MotorGrounding();
         private readonly MotorForces _forces = new MotorForces();
-        private readonly MotorPendingMotion _pendingMotion = new MotorPendingMotion();
+        private readonly PendingMotionQueue _pendingMotion = new PendingMotionQueue();
         private readonly JumpController _jump = new JumpController();
         private readonly CrouchController _crouch = new CrouchController();
         private readonly HashSet<GameObject> _ignoredObjects = new HashSet<GameObject>();
@@ -245,7 +240,7 @@ namespace UnityKits.Movement
 
         internal MotorForces Forces => _forces;
 
-        internal MotorPendingMotion PendingMotion => _pendingMotion;
+        internal PendingMotionQueue PendingMotion => _pendingMotion;
 
         internal JumpController JumpController => _jump;
 
@@ -508,22 +503,6 @@ namespace UnityKits.Movement
             }
 
             AttachPresence();
-        }
-
-        [InspectorGroup("操作", Foldable = false)]
-        [InspectorButton("設定を検証")]
-        private void ValidateSettingsInInspector()
-        {
-            _settings ??= new MotorSettings();
-            _settings.Validate();
-        }
-
-        [InspectorGroup("操作", Foldable = false)]
-        [InspectorButton("設定を既定値に戻す", Mode = InspectorButtonMode.EditModeOnly)]
-        private void ResetSettingsToDefault()
-        {
-            _settings = new MotorSettings();
-            _settings.Validate();
         }
 
         private void OnEnable()

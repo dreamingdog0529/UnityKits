@@ -29,7 +29,7 @@ UPM で導入する。
 - `UnityKits.Pathfinding.Debug` (`Unity/Runtime/Debug/`) — `com.dreamingdog0529.debug` 導入時に有効になる任意アダプタ（`UNITYKITS_PATHFINDING_DEBUG`）
 - `UnityKits.Pathfinding.Entities` (`Unity/Runtime/Entities/`) — `com.unity.entities` 導入時に有効になる任意アダプタ（`UNITYKITS_PATHFINDING_ENTITIES`）
 - `UnityKits.Pathfinding.Movement` (`Unity/Runtime/Movement/`) — `com.dreamingdog0529.movement` 導入時に有効になる任意アダプタ（`UNITYKITS_PATHFINDING_MOVEMENT`）
-- `UnityKits.Pathfinding.Movement.Entities` (`Unity/Runtime/MovementEntities/`) — DOTS 版 `UnityKits.Movement.Core` (`0.8.0+`) 向け任意アダプタ
+- `UnityKits.Pathfinding.Movement.Entities` (`Unity/Runtime/MovementEntities/`) — DOTS 版 `UnityKits.Movement` (`0.8.0+`) 向け任意アダプタ
 
 ## 使い方（Fluent API）
 

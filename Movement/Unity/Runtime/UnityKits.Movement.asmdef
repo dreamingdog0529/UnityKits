@@ -2,10 +2,12 @@
     "name": "UnityKits.Movement",
     "rootNamespace": "UnityKits.Movement",
     "references": [
-        "UnityKits.Movement.Inspector",
-        "UnityKits.Movement.Core",
+        "Unity.Burst",
+        "Unity.CharacterController",
         "Unity.Collections",
         "Unity.Entities",
+        "Unity.Entities.Hybrid",
+        "Unity.InputSystem",
         "Unity.Mathematics",
         "Unity.Physics",
         "Unity.Transforms"
