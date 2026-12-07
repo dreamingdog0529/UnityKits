@@ -1,27 +1,27 @@
 {
-    "name": "UnityKits.Pathfinding.Debug",
-    "rootNamespace": "UnityKits.Pathfinding.Debug",
-    "references": [
-        "UnityKits.Pathfinding",
-        "UnityKits.Debug"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "System.Text.Json.dll"
-    ],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "UNITYKITS_PATHFINDING_DEBUG"
-    ],
-    "versionDefines": [
-        {
-            "name": "com.dreamingdog0529.debug",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_DEBUG"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Pathfinding.Debug",
+  "rootNamespace": "UnityKits.Pathfinding.Debug",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_DEBUG"
+    }
+  ],
+  "noEngineReferences": true
 }

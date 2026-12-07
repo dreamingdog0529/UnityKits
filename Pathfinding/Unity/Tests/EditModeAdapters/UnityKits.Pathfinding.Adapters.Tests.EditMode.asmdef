@@ -3,6 +3,7 @@
     "rootNamespace": "UnityKits.Pathfinding.Tests",
     "references": [
         "UnityKits.Pathfinding",
+        "UnityKits.Pathfinding.Unity",
         "UnityKits.Pathfinding.R3",
         "UnityKits.Pathfinding.VContainer",
         "UnityKits.Pathfinding.Debug",

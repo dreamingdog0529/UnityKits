@@ -17,8 +17,26 @@ namespace UnityKits.Pathfinding.Tests
             const float radius = 0.45f;
             const float maxSpeed = 3.0f;
 
-            var handleA = sim.AddAgent(new AvoidanceAgentDescriptor(posA, float3.zero, new float3(maxSpeed, 0f, 0f), radius, 1.8f, maxSpeed));
-            var handleB = sim.AddAgent(new AvoidanceAgentDescriptor(posB, float3.zero, new float3(-maxSpeed, 0f, 0f), radius, 1.8f, maxSpeed));
+            var handleA = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    posA.ToNavVec3(),
+                    NavVec3.Zero,
+                    new NavVec3(maxSpeed, 0f, 0f),
+                    radius,
+                    1.8f,
+                    maxSpeed
+                )
+            );
+            var handleB = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    posB.ToNavVec3(),
+                    NavVec3.Zero,
+                    new NavVec3(-maxSpeed, 0f, 0f),
+                    radius,
+                    1.8f,
+                    maxSpeed
+                )
+            );
 
             var velA = float3.zero;
             var velB = float3.zero;
@@ -29,8 +47,8 @@ namespace UnityKits.Pathfinding.Tests
             {
                 var prefA = math.normalizesafe(goalA - posA) * math.min(maxSpeed, math.distance(goalA, posA) / dt);
                 var prefB = math.normalizesafe(goalB - posB) * math.min(maxSpeed, math.distance(goalB, posB) / dt);
-                sim.SetAgentState(handleA, posA, velA, prefA);
-                sim.SetAgentState(handleB, posB, velB, prefB);
+                sim.UpdateAgentState(handleA, posA, velA, prefA);
+                sim.UpdateAgentState(handleB, posB, velB, prefB);
                 sim.Step(dt);
 
                 sim.TryGetSafeVelocity(handleA, out velA);
@@ -69,10 +87,26 @@ namespace UnityKits.Pathfinding.Tests
             {
                 var angle = (i / (float)count) * math.PI * 2f;
                 var rOffset = (i & 1) == 0 ? 0f : 0.6f;
-                positions[i] = new float3(math.cos(angle) * (circleRadius + rOffset), 0f, math.sin(angle) * (circleRadius + rOffset));
+                positions[i] = new float3(
+                    math.cos(angle) * (circleRadius + rOffset),
+                    0f,
+                    math.sin(angle) * (circleRadius + rOffset)
+                );
                 goals[i] = -positions[i];
                 speeds[i] = (i & 1) == 0 ? 3.8f : 3.2f;
-                handles[i] = sim.AddAgent(new AvoidanceAgentDescriptor(positions[i], float3.zero, float3.zero, agentRadius, 1.8f, speeds[i], timeHorizon: 2.0f, neighborDistance: 5.0f, maxNeighbors: 20));
+                handles[i] = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (positions[i]).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        agentRadius,
+                        1.8f,
+                        speeds[i],
+                        timeHorizon: 2.0f,
+                        neighborDistance: 5.0f,
+                        maxNeighbors: 20
+                    )
+                );
             }
 
             var severePenetrations = 0;
@@ -83,7 +117,7 @@ namespace UnityKits.Pathfinding.Tests
                     var toGoal = goals[i] - positions[i];
                     var dist = math.length(toGoal);
                     var pref = dist > 0.05f ? (toGoal / dist) * math.min(speeds[i], dist / dt) : float3.zero;
-                    sim.SetAgentState(handles[i], positions[i], velocities[i], pref);
+                    sim.UpdateAgentState(handles[i], positions[i], velocities[i], pref);
                 }
 
                 sim.Step(dt);
@@ -109,7 +143,11 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(severePenetrations, Is.EqualTo(0), "No severe overlaps during 32-agent antipodal crossing");
             for (var i = 0; i < count; i++)
             {
-                Assert.That(math.distance(positions[i], goals[i]), Is.LessThan(0.8f), $"Agent {i} did not reach antipodal goal");
+                Assert.That(
+                    math.distance(positions[i], goals[i]),
+                    Is.LessThan(0.8f),
+                    $"Agent {i} did not reach antipodal goal"
+                );
             }
         }
 
@@ -123,8 +161,28 @@ namespace UnityKits.Pathfinding.Tests
             const float dt = 0.05f;
 
             // Priority 0 (highest) vs Priority 90 (low)
-            var highHandle = sim.AddAgent(new AvoidanceAgentDescriptor(posHigh, new float3(maxSpeed, 0f, 0f), new float3(maxSpeed, 0f, 0f), 0.5f, 1.8f, maxSpeed, priority: 0));
-            var lowHandle = sim.AddAgent(new AvoidanceAgentDescriptor(posLow, new float3(-maxSpeed, 0f, 0f), new float3(-maxSpeed, 0f, 0f), 0.5f, 1.8f, maxSpeed, priority: 90));
+            var highHandle = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    posHigh.ToNavVec3(),
+                    new NavVec3(maxSpeed, 0f, 0f),
+                    new NavVec3(maxSpeed, 0f, 0f),
+                    0.5f,
+                    1.8f,
+                    maxSpeed,
+                    priority: 0
+                )
+            );
+            var lowHandle = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    posLow.ToNavVec3(),
+                    new NavVec3(-maxSpeed, 0f, 0f),
+                    new NavVec3(-maxSpeed, 0f, 0f),
+                    0.5f,
+                    1.8f,
+                    maxSpeed,
+                    priority: 90
+                )
+            );
 
             var velHigh = new float3(maxSpeed, 0f, 0f);
             var velLow = new float3(-maxSpeed, 0f, 0f);
@@ -133,8 +191,8 @@ namespace UnityKits.Pathfinding.Tests
 
             for (var step = 0; step < 50; step++)
             {
-                sim.SetAgentState(highHandle, posHigh, velHigh, new float3(maxSpeed, 0f, 0f));
-                sim.SetAgentState(lowHandle, posLow, velLow, new float3(-maxSpeed, 0f, 0f));
+                sim.UpdateAgentState(highHandle, posHigh, velHigh, new float3(maxSpeed, 0f, 0f));
+                sim.UpdateAgentState(lowHandle, posLow, velLow, new float3(-maxSpeed, 0f, 0f));
                 sim.Step(dt);
 
                 sim.TryGetSafeVelocity(highHandle, out velHigh);
@@ -146,7 +204,11 @@ namespace UnityKits.Pathfinding.Tests
                 maxLatLow = math.max(maxLatLow, math.abs(posLow.z));
             }
 
-            Assert.That(maxLatLow, Is.GreaterThan(maxLatHigh + 0.3f), "Lower-priority agent should yield significantly more than higher-priority agent");
+            Assert.That(
+                maxLatLow,
+                Is.GreaterThan(maxLatHigh + 0.3f),
+                "Lower-priority agent should yield significantly more than higher-priority agent"
+            );
         }
 
         [Test]
@@ -163,16 +225,38 @@ namespace UnityKits.Pathfinding.Tests
                 const float maxSpeed = 2.5f;
                 const float dt = 0.05f;
 
-                var hA = sim.AddAgent(new AvoidanceAgentDescriptor(posA, float3.zero, float3.zero, 0.4f, 0.5f, maxSpeed, mode: LocomotionMode.Surface, surfaceNormal: wallNormal));
-                var hB = sim.AddAgent(new AvoidanceAgentDescriptor(posB, float3.zero, float3.zero, 0.4f, 0.5f, maxSpeed, mode: LocomotionMode.Surface, surfaceNormal: wallNormal));
+                var hA = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (posA).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        0.4f,
+                        0.5f,
+                        maxSpeed,
+                        mode: LocomotionMode.Surface,
+                        surfaceNormal: wallNormal.ToNavVec3()
+                    )
+                );
+                var hB = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (posB).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        0.4f,
+                        0.5f,
+                        maxSpeed,
+                        mode: LocomotionMode.Surface,
+                        surfaceNormal: wallNormal.ToNavVec3()
+                    )
+                );
                 var vA = float3.zero;
                 var vB = float3.zero;
                 var minDist = float.MaxValue;
 
                 for (var step = 0; step < 100; step++)
                 {
-                    sim.SetAgentState(hA, posA, vA, math.normalizesafe(goalA - posA) * maxSpeed, wallNormal);
-                    sim.SetAgentState(hB, posB, vB, math.normalizesafe(goalB - posB) * maxSpeed, wallNormal);
+                    sim.UpdateAgentState(hA, posA, vA, math.normalizesafe(goalA - posA) * maxSpeed, wallNormal);
+                    sim.UpdateAgentState(hB, posB, vB, math.normalizesafe(goalB - posB) * maxSpeed, wallNormal);
                     sim.Step(dt);
                     sim.TryGetSafeVelocity(hA, out vA);
                     sim.TryGetSafeVelocity(hB, out vB);
@@ -197,16 +281,36 @@ namespace UnityKits.Pathfinding.Tests
                 const float maxSpeed = 3.0f;
                 const float dt = 0.05f;
 
-                var hA = sim.AddAgent(new AvoidanceAgentDescriptor(posA, float3.zero, float3.zero, 0.45f, 0.5f, maxSpeed, mode: LocomotionMode.Air));
-                var hB = sim.AddAgent(new AvoidanceAgentDescriptor(posB, float3.zero, float3.zero, 0.45f, 0.5f, maxSpeed, mode: LocomotionMode.Air));
+                var hA = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (posA).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        0.45f,
+                        0.5f,
+                        maxSpeed,
+                        mode: LocomotionMode.Air
+                    )
+                );
+                var hB = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (posB).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        (float3.zero).ToNavVec3(),
+                        0.45f,
+                        0.5f,
+                        maxSpeed,
+                        mode: LocomotionMode.Air
+                    )
+                );
                 var vA = float3.zero;
                 var vB = float3.zero;
                 var minDist = float.MaxValue;
 
                 for (var step = 0; step < 100; step++)
                 {
-                    sim.SetAgentState(hA, posA, vA, math.normalizesafe(goalA - posA) * maxSpeed);
-                    sim.SetAgentState(hB, posB, vB, math.normalizesafe(goalB - posB) * maxSpeed);
+                    sim.UpdateAgentState(hA, posA, vA, math.normalizesafe(goalA - posA) * maxSpeed);
+                    sim.UpdateAgentState(hB, posB, vB, math.normalizesafe(goalB - posB) * maxSpeed);
                     sim.Step(dt);
                     sim.TryGetSafeVelocity(hA, out vA);
                     sim.TryGetSafeVelocity(hB, out vB);
@@ -247,7 +351,16 @@ namespace UnityKits.Pathfinding.Tests
             var ro = volume.AsReadOnly();
             // Place agent right next to the wall at z=6 (wall face is at z = 6 * 0.5 = 3.0m), trying to push into -Z
             var pos = ro.VoxelCenterToWorld(new int3(7, 1, 6));
-            var h = world.Avoidance.AddAgent(new AvoidanceAgentDescriptor(pos, new float3(0f, 0f, -2f), new float3(0f, 0f, -3f), radius: 0.25f, height: 1.5f, maxSpeed: 3f));
+            var h = world.Avoidance.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    pos.ToNavVec3(),
+                    new NavVec3(0f, 0f, -2f),
+                    new NavVec3(0f, 0f, -3f),
+                    radius: 0.25f,
+                    height: 1.5f,
+                    maxSpeed: 3f
+                )
+            );
 
             world.StepAvoidance(0.05f);
             Assert.That(world.Avoidance.TryGetSafeVelocity(h, out var safeVel), Is.True);
@@ -268,8 +381,26 @@ namespace UnityKits.Pathfinding.Tests
             sim.FocusPosition = float3.zero;
 
             // Far agents (at x=50, beyond LodSeparationDistance -> SeparationOnly tier) overlapping slightly
-            var hA = sim.AddAgent(new AvoidanceAgentDescriptor(new float3(50f, 0f, 0f), float3.zero, float3.zero, radius: 0.5f, height: 1.8f, maxSpeed: 3f));
-            var hB = sim.AddAgent(new AvoidanceAgentDescriptor(new float3(50.5f, 0f, 0f), float3.zero, float3.zero, radius: 0.5f, height: 1.8f, maxSpeed: 3f));
+            var hA = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(50f, 0f, 0f),
+                    NavVec3.Zero,
+                    NavVec3.Zero,
+                    radius: 0.5f,
+                    height: 1.8f,
+                    maxSpeed: 3f
+                )
+            );
+            var hB = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(50.5f, 0f, 0f),
+                    NavVec3.Zero,
+                    NavVec3.Zero,
+                    radius: 0.5f,
+                    height: 1.8f,
+                    maxSpeed: 3f
+                )
+            );
 
             sim.Step(0.05f);
             Assert.That(sim.TryGetSafeVelocity(hA, out var vA), Is.True);
@@ -289,7 +420,16 @@ namespace UnityKits.Pathfinding.Tests
                 var a = (i / (float)n) * math.PI * 2f;
                 var p = new float3(math.cos(a) * 5f, 0f, math.sin(a) * 5f);
                 var pref = math.normalizesafe(-p) * 3f;
-                handles[i] = sim.AddAgent(new AvoidanceAgentDescriptor(p, pref, pref, 0.4f, 1.8f, 3f));
+                handles[i] = sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        (p).ToNavVec3(),
+                        (pref).ToNavVec3(),
+                        (pref).ToNavVec3(),
+                        0.4f,
+                        1.8f,
+                        3f
+                    )
+                );
             }
 
             sim.Step(0.05f);

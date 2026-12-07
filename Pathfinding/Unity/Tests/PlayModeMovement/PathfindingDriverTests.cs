@@ -38,7 +38,9 @@ namespace UnityKits.Pathfinding.Tests
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
-            using (var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0)))
+            using (
+                var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0))
+            )
             {
                 baked.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
                 baked.RebuildAllDerivedFields();
@@ -67,7 +69,11 @@ namespace UnityKits.Pathfinding.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motor.Position.x, Is.GreaterThan(startX + 0.5f), "CharacterMotor should move toward destination driven by PathfindingDriver");
+            Assert.That(
+                motor.Position.x,
+                Is.GreaterThan(startX + 0.5f),
+                "CharacterMotor should move toward destination driven by PathfindingDriver"
+            );
 
             driver.Stop();
             Assert.That(driver.IsNavigating, Is.False);
@@ -83,7 +89,9 @@ namespace UnityKits.Pathfinding.Tests
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
-            using (var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0)))
+            using (
+                var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0))
+            )
             {
                 baked.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
                 baked.RebuildAllDerivedFields();
@@ -123,8 +131,16 @@ namespace UnityKits.Pathfinding.Tests
                 yield return new WaitForFixedUpdate();
             }
 
-            Assert.That(motorA.Position.x, Is.GreaterThan(3.0f), "Agent A should advance past start while avoiding Agent B");
-            Assert.That(motorB.Position.x, Is.LessThan(5.0f), "Agent B should advance past start while avoiding Agent A");
+            Assert.That(
+                motorA.Position.x,
+                Is.GreaterThan(3.0f),
+                "Agent A should advance past start while avoiding Agent B"
+            );
+            Assert.That(
+                motorB.Position.x,
+                Is.LessThan(5.0f),
+                "Agent B should advance past start while avoiding Agent A"
+            );
 
             driverA.Stop();
             driverB.Stop();
@@ -141,7 +157,9 @@ namespace UnityKits.Pathfinding.Tests
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
-            using (var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0)))
+            using (
+                var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0))
+            )
             {
                 baked.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
                 baked.RebuildAllDerivedFields();
@@ -153,7 +171,14 @@ namespace UnityKits.Pathfinding.Tests
             var host = hostObj.AddComponent<PathfindingHost>();
             host.InitializeFromAsset(asset);
 
-            host.World.AddAreaVolume(AreaVolumeDescriptor.CreateBox(new float3(4.0f, 0.5f, 4.0f), new float3(1.2f, 1.0f, 1.2f), hazardArea, priority: 10));
+            host.World.AddAreaVolume(
+                AreaVolumeDescriptor.Box(
+                    new NavVec3(4.0f, 0.5f, 4.0f),
+                    new NavVec3(1.2f, 1.0f, 1.2f),
+                    hazardArea,
+                    priority: 10
+                )
+            );
             host.World.Tick();
 
             var agentObj = new GameObject("HazardAvoidingAgent");
@@ -163,7 +188,7 @@ namespace UnityKits.Pathfinding.Tests
             var driver = agentObj.AddComponent<PathfindingDriver>();
             driver.Host = host;
             driver.Motor = motor;
-            driver.SetProfile(AgentProfile.CreateGround().WithAreaCost(hazardArea, 35f));
+            driver.SetProfile(AgentProfile.Ground().WithAreaCost(hazardArea, 35f));
 
             driver.SetDestination(new Vector3(6.5f, 0.25f, 4.0f));
 
@@ -174,7 +199,11 @@ namespace UnityKits.Pathfinding.Tests
                 maxLateralOffset = Mathf.Max(maxLateralOffset, Mathf.Abs(motor.Position.z - 4.0f));
             }
 
-            Assert.That(maxLateralOffset, Is.GreaterThan(0.4f), "CharacterMotor driven by PathfindingDriver should detour laterally around high-cost area volume");
+            Assert.That(
+                maxLateralOffset,
+                Is.GreaterThan(0.4f),
+                "CharacterMotor driven by PathfindingDriver should detour laterally around high-cost area volume"
+            );
             driver.Stop();
         }
     }

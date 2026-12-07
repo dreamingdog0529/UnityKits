@@ -1,0 +1,21 @@
+{
+  "name": "UnityKits.Pathfinding.Unity",
+  "rootNamespace": "UnityKits.Pathfinding",
+  "references": [
+    "UnityKits.Pathfinding",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Mathematics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

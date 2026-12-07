@@ -40,15 +40,24 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             baked.Dispose();
 
             using var world = new PathfindingWorld(asset);
-            var profile = AgentProfile.CreateGround(radius: 0.25f, height: 1.0f).WithAreaCost(swampArea, 30f);
+            var profile = AgentProfile.Ground(radius: 0.25f, height: 1.0f).WithAreaCost(swampArea, 30f);
             var path = new List<PathWaypoint>();
-            var status = world.FindPathImmediate(new float3(1.5f, 0.3f, 4f), new float3(10.5f, 0.3f, 4f), in profile, path);
+            var status = world.FindPathImmediate(
+                new float3(1.5f, 0.3f, 4f),
+                new float3(10.5f, 0.3f, 4f),
+                in profile,
+                path
+            );
 
             Assert.That(status, Is.EqualTo(PathStatus.Complete));
             Assert.That(path.Count, Is.GreaterThan(1));
             for (var i = 0; i < path.Count; i++)
             {
-                Assert.That(path[i].AreaId, Is.Not.EqualTo(swampArea), "Baked static area must be preserved after asset round-trip and detoured around");
+                Assert.That(
+                    path[i].AreaId,
+                    Is.Not.EqualTo(swampArea),
+                    "Baked static area must be preserved after asset round-trip and detoured around"
+                );
             }
 
             Object.Destroy(asset);
@@ -78,7 +87,19 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var gz = i / gridDim;
                 var pos = new float3((gx - gridDim * 0.5f) * spacing, 0f, (gz - gridDim * 0.5f) * spacing);
                 var pref = (i & 1) == 0 ? new float3(3f, 0f, 0f) : new float3(-3f, 0f, 0f);
-                sim.AddAgent(new AvoidanceAgentDescriptor(pos, pref, pref, radius: 0.4f, height: 1.8f, maxSpeed: 3f, timeHorizon: 1.2f, neighborDistance: 3.5f, maxNeighbors: 10));
+                sim.AddAgent(
+                    new AvoidanceAgentDescriptor(
+                        pos.ToNavVec3(),
+                        pref.ToNavVec3(),
+                        pref.ToNavVec3(),
+                        radius: 0.4f,
+                        height: 1.8f,
+                        maxSpeed: 3f,
+                        timeHorizon: 1.2f,
+                        neighborDistance: 3.5f,
+                        maxNeighbors: 10
+                    )
+                );
             }
 
             // Warmup Burst JIT + caches
@@ -92,7 +113,13 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var gcBefore = Profiler.GetTotalAllocatedMemoryLong();
             var gcCountBefore = System.GC.CollectionCount(0);
 
-            Measure.Method(() => sim.Step(0.02f)).MeasurementCount(iterations).IterationsPerMeasurement(1).WarmupCount(2).GC().Run();
+            Measure
+                .Method(() => sim.Step(0.02f))
+                .MeasurementCount(iterations)
+                .IterationsPerMeasurement(1)
+                .WarmupCount(2)
+                .GC()
+                .Run();
 
             sw.Stop();
             var gcAfter = Profiler.GetTotalAllocatedMemoryLong();
@@ -108,7 +135,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var managedAfter = System.GC.GetTotalMemory(false);
             var deltaPerStep = (managedAfter - managedBefore) / 10.0;
 
-            UnityEngine.Debug.Log($"[AvoidanceBenchmark] N={agentCount}, avg={(sw.Elapsed.TotalMilliseconds / (iterations + 2)):F2}ms/step, managedDelta={deltaPerStep:F4}B/step, gcDelta={gcCountAfter - gcCountBefore}, totalAllocDelta={gcAfter - gcBefore}");
+            UnityEngine.Debug.Log(
+                $"[AvoidanceBenchmark] N={agentCount}, avg={(sw.Elapsed.TotalMilliseconds / (iterations + 2)):F2}ms/step, managedDelta={deltaPerStep:F4}B/step, gcDelta={gcCountAfter - gcCountBefore}, totalAllocDelta={gcAfter - gcBefore}"
+            );
 
             Assert.That(deltaPerStep, Is.LessThan(1.0), $"Expected 0 managed allocation per step for N={agentCount}");
         }

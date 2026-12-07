@@ -1,26 +1,27 @@
 {
-    "name": "UnityKits.Pathfinding.Movement",
-    "rootNamespace": "UnityKits.Pathfinding.Movement",
-    "references": [
-        "UnityKits.Pathfinding",
-        "UnityKits.Movement",
-        "Unity.Mathematics"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": false,
-    "precompiledReferences": [],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "UNITYKITS_PATHFINDING_MOVEMENT"
-    ],
-    "versionDefines": [
-        {
-            "name": "com.dreamingdog0529.movement",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_MOVEMENT"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Pathfinding.Movement",
+  "rootNamespace": "UnityKits.Pathfinding.Movement",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Pathfinding.Unity",
+    "UnityKits.Movement",
+    "Unity.Mathematics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_MOVEMENT"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.movement",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_MOVEMENT"
+    }
+  ],
+  "noEngineReferences": false
 }

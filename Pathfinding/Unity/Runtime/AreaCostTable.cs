@@ -1,6 +1,5 @@
 using System;
 using System.Runtime.CompilerServices;
-using Unity.Mathematics;
 
 namespace UnityKits.Pathfinding
 {
@@ -11,7 +10,6 @@ namespace UnityKits.Pathfinding
         public const float MinMultiplier = 0.05f;
         public const float MaxMultiplier = 655.35f;
 
-        // 32 x ushort packed into 8 x ulong (64 bytes, no unsafe fixed buffer nested type)
         private ulong _b0;
         private ulong _b1;
         private ulong _b2;
@@ -22,7 +20,7 @@ namespace UnityKits.Pathfinding
         private ulong _b7;
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public float GetMultiplier(byte areaId)
+        public readonly float GetMultiplier(byte areaId)
         {
             if (areaId >= AreaCount)
             {
@@ -40,19 +38,22 @@ namespace UnityKits.Pathfinding
                 return;
             }
 
-            var sanitized = math.isfinite(multiplier) && multiplier > 0f ? math.clamp(multiplier, MinMultiplier, MaxMultiplier) : 1.0f;
-            var encoded = (ushort)math.clamp((int)math.round(sanitized * 100f), 5, ushort.MaxValue);
+            var sanitized =
+                float.IsFinite(multiplier) && multiplier > 0f
+                    ? Math.Clamp(multiplier, MinMultiplier, MaxMultiplier)
+                    : 1.0f;
+            var encoded = (ushort)Math.Clamp((int)MathF.Round(sanitized * 100f), 5, ushort.MaxValue);
             SetRaw(areaId, encoded == DefaultMultiplierHundredths ? (ushort)0 : encoded);
         }
 
-        public AreaCostTable WithMultiplier(byte areaId, float multiplier)
+        public readonly AreaCostTable WithMultiplier(byte areaId, float multiplier)
         {
             var copy = this;
             copy.SetMultiplier(areaId, multiplier);
             return copy;
         }
 
-        public float ComputeMinAllowedMultiplier(uint areaMask)
+        public readonly float ComputeMinAllowedMultiplier(uint areaMask)
         {
             var minVal = 1.0f;
             for (byte i = 0; i < AreaCount; i++)
@@ -69,10 +70,10 @@ namespace UnityKits.Pathfinding
                 }
             }
 
-            return math.max(MinMultiplier, minVal);
+            return MathF.Max(MinMultiplier, minVal);
         }
 
-        public float GetMaxMultiplierInMask(uint areaMask)
+        public readonly float GetMaxMultiplierInMask(uint areaMask)
         {
             var maxVal = 1.0f;
             for (byte i = 0; i < AreaCount; i++)
@@ -93,7 +94,7 @@ namespace UnityKits.Pathfinding
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private ushort GetRaw(byte areaId)
+        private readonly ushort GetRaw(byte areaId)
         {
             var lane = areaId >> 2;
             var shift = (areaId & 3) << 4;
@@ -148,11 +149,19 @@ namespace UnityKits.Pathfinding
             }
         }
 
-        public bool Equals(AreaCostTable other) => _b0 == other._b0 && _b1 == other._b1 && _b2 == other._b2 && _b3 == other._b3 && _b4 == other._b4 && _b5 == other._b5 && _b6 == other._b6 && _b7 == other._b7;
+        public readonly bool Equals(AreaCostTable other) =>
+            _b0 == other._b0
+            && _b1 == other._b1
+            && _b2 == other._b2
+            && _b3 == other._b3
+            && _b4 == other._b4
+            && _b5 == other._b5
+            && _b6 == other._b6
+            && _b7 == other._b7;
 
-        public override bool Equals(object obj) => obj is AreaCostTable other && Equals(other);
+        public override readonly bool Equals(object? obj) => obj is AreaCostTable other && Equals(other);
 
-        public override int GetHashCode() => HashCode.Combine(_b0, _b1, _b2, _b3, _b4, _b5, _b6, _b7);
+        public override readonly int GetHashCode() => HashCode.Combine(_b0, _b1, _b2, _b3, _b4, _b5, _b6, _b7);
 
         public static bool operator ==(AreaCostTable left, AreaCostTable right) => left.Equals(right);
 

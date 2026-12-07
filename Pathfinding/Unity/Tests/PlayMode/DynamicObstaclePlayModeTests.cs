@@ -56,7 +56,7 @@ namespace UnityKits.Pathfinding.Tests
             yield return null;
             yield return null;
 
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var start = new float3(1.25f, 0.75f, 3.75f);
             var goal = new float3(6.75f, 0.75f, 3.75f);
             var path = new List<PathWaypoint>();
@@ -65,7 +65,7 @@ namespace UnityKits.Pathfinding.Tests
             var maxDetour = 0f;
             foreach (var wp in path)
             {
-                maxDetour = math.max(maxDetour, math.abs(wp.Position.z - 3.75f));
+                maxDetour = math.max(maxDetour, math.abs(wp.Position.Z - 3.75f));
             }
 
             Assert.That(maxDetour, Is.GreaterThan(1.4f), "Path should detour around door");
@@ -79,7 +79,7 @@ namespace UnityKits.Pathfinding.Tests
             var maxAfterOpen = 0f;
             foreach (var wp in path)
             {
-                maxAfterOpen = math.max(maxAfterOpen, math.abs(wp.Position.z - 3.75f));
+                maxAfterOpen = math.max(maxAfterOpen, math.abs(wp.Position.Z - 3.75f));
             }
 
             Assert.That(maxAfterOpen, Is.LessThan(0.6f), "Path should straighten after door moves");

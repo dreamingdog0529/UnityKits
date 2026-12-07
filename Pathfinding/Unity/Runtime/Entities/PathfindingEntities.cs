@@ -75,7 +75,10 @@ namespace UnityKits.Pathfinding.Entities
             var blobRef = builder.CreateBlobAssetReference<NavigationVolumeBlob>(Allocator.Persistent);
             AddBlobAsset(ref blobRef, out _);
 
-            AddComponent(entity, new NavigationVolumeSingleton { VolumeBlob = blobRef, SourceAsset = authoring.VolumeAsset });
+            AddComponent(
+                entity,
+                new NavigationVolumeSingleton { VolumeBlob = blobRef, SourceAsset = authoring.VolumeAsset }
+            );
         }
     }
 

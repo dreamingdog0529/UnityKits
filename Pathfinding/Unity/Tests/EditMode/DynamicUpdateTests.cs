@@ -16,7 +16,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.RebuildAllDerivedFields();
 
             using var world = new PathfindingWorld(volume);
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var start = new float3(1.25f, 0.75f, 3.75f);
             var goal = new float3(6.75f, 0.75f, 3.75f);
             var path = new List<PathWaypoint>();
@@ -27,7 +27,7 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(initialMaxZ, Is.LessThan(0.6f), "Initial path should be straight");
 
             // 2. Place blocking obstacle right across z = 2.0..5.5 at x = 4.0
-            var wall = ObstacleDescriptor.CreateBox(new float3(4.0f, 1.5f, 3.75f), new float3(0.5f, 1.25f, 1.75f));
+            var wall = ObstacleDescriptor.Box(new NavVec3(4.0f, 1.5f, 3.75f), new NavVec3(0.5f, 1.25f, 1.75f));
             var handle = world.AddObstacle(in wall);
             world.Tick();
 
@@ -41,7 +41,11 @@ namespace UnityKits.Pathfinding.Tests
 
             Assert.That(world.FindPathImmediate(start, goal, in ground, path), Is.EqualTo(PathStatus.Complete));
             var restoredMaxZ = MaxAbsOffsetZ(path, 3.75f);
-            Assert.That(restoredMaxZ, Is.LessThan(0.6f), "Original straight path should be restored after obstacle removal");
+            Assert.That(
+                restoredMaxZ,
+                Is.LessThan(0.6f),
+                "Original straight path should be restored after obstacle removal"
+            );
         }
 
         [Test]
@@ -55,11 +59,15 @@ namespace UnityKits.Pathfinding.Tests
             var invalidatedHandles = new List<PathRequestHandle>();
             world.PathInvalidated += args => invalidatedHandles.Add(args.Handle);
 
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             // Path A stays in chunk (0,0,0) (x in 0..8m)
             var pathA = world.RequestPath(new float3(1.25f, 0.75f, 3.75f), new float3(6.25f, 0.75f, 3.75f), in ground);
             // Path B stays in chunk (3,0,0) (x in 24..32m)
-            var pathB = world.RequestPath(new float3(25.25f, 0.75f, 3.75f), new float3(30.25f, 0.75f, 3.75f), in ground);
+            var pathB = world.RequestPath(
+                new float3(25.25f, 0.75f, 3.75f),
+                new float3(30.25f, 0.75f, 3.75f),
+                in ground
+            );
 
             // Dispatch & collect both paths
             world.Tick();
@@ -73,7 +81,7 @@ namespace UnityKits.Pathfinding.Tests
             var chunk3VersionBefore = volume.GetChunkVersion(new int3(3, 0, 0));
 
             // Add dynamic obstacle ONLY in chunk (0,0,0)
-            var obstacle = ObstacleDescriptor.CreateBox(new float3(4.0f, 1.0f, 3.75f), new float3(0.5f, 0.5f, 0.5f));
+            var obstacle = ObstacleDescriptor.Box(new NavVec3(4.0f, 1.0f, 3.75f), new NavVec3(0.5f, 0.5f, 0.5f));
             world.AddObstacle(in obstacle);
             world.Tick();
 
@@ -116,7 +124,7 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(volume.AllocatedDynamicChunkCount, Is.EqualTo(0));
 
             using var world = new PathfindingWorld(volume);
-            var obs = ObstacleDescriptor.CreateBox(new float3(4.0f, 4.0f, 4.0f), new float3(0.5f, 0.5f, 0.5f));
+            var obs = ObstacleDescriptor.Box(new NavVec3(4.0f, 4.0f, 4.0f), new NavVec3(0.5f, 0.5f, 0.5f));
             var h = world.AddObstacle(in obs);
             world.Tick();
             Assert.That(world.AllocatedDynamicChunkCount, Is.GreaterThan(0));
@@ -131,7 +139,7 @@ namespace UnityKits.Pathfinding.Tests
             var max = 0f;
             for (var i = 0; i < path.Count; i++)
             {
-                var d = math.abs(path[i].Position.z - referenceZ);
+                var d = math.abs(path[i].Position.ToFloat3().z - referenceZ);
                 if (d > max)
                 {
                     max = d;

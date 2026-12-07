@@ -30,7 +30,7 @@ namespace UnityKits.Pathfinding.Tests
             var ro = volume.AsReadOnly();
             var start = ro.VoxelCenterToWorld(new int3(4, 1, 8));
             var goal = ro.VoxelCenterToWorld(new int3(90, 1, 8));
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
 
             // Direct A*
             var openHeap = new NativeList<AStarHeapNode>(256, Allocator.Temp);
@@ -41,7 +41,18 @@ namespace UnityKits.Pathfinding.Tests
             int directExpanded;
             try
             {
-                directStatus = DirectAStarSolver.Solve(in ro, start, goal, in ground, 65536, ref openHeap, ref records, ref rawPath, ref directWaypoints, out directExpanded);
+                directStatus = DirectAStarSolver.Solve(
+                    in ro,
+                    start,
+                    goal,
+                    in ground,
+                    65536,
+                    ref openHeap,
+                    ref records,
+                    ref rawPath,
+                    ref directWaypoints,
+                    out directExpanded
+                );
             }
             finally
             {
@@ -53,12 +64,25 @@ namespace UnityKits.Pathfinding.Tests
 
             // HPA*
             var hpaWaypoints = new List<PathWaypoint>();
-            var hpaStatus = HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out var hpaExpanded);
+            var hpaStatus = HpaAStarSolver.SolveWithChannel(
+                in ro,
+                portalGraph,
+                start,
+                goal,
+                in ground,
+                65536,
+                hpaWaypoints,
+                out var hpaExpanded
+            );
 
             Assert.That(directStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(hpaStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(hpaWaypoints.Count, Is.GreaterThanOrEqualTo(3));
-            Assert.That(hpaExpanded, Is.LessThan(directExpanded), $"HPA* ({hpaExpanded}) should expand fewer nodes than Direct A* ({directExpanded})");
+            Assert.That(
+                hpaExpanded,
+                Is.LessThan(directExpanded),
+                $"HPA* ({hpaExpanded}) should expand fewer nodes than Direct A* ({directExpanded})"
+            );
             portalGraph.Dispose();
         }
 
@@ -71,15 +95,25 @@ namespace UnityKits.Pathfinding.Tests
 
             var settings = new PathfindingSettings { UseHpaStar = true, HpaChunkDistanceThreshold = 2 };
             using var world = new PathfindingWorld(volume, settings);
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var waypoints = new List<PathWaypoint>();
 
             // Short path (same chunk)
-            var shortStatus = world.FindPathImmediate(new float3(1f, 0.75f, 4f), new float3(5f, 0.75f, 4f), in ground, waypoints);
+            var shortStatus = world.FindPathImmediate(
+                new float3(1f, 0.75f, 4f),
+                new float3(5f, 0.75f, 4f),
+                in ground,
+                waypoints
+            );
             Assert.That(shortStatus, Is.EqualTo(PathStatus.Complete));
 
             // Long path (chunk 0 -> chunk 4, distance 4 > threshold 2)
-            var longStatus = world.FindPathImmediate(new float3(1f, 0.75f, 4f), new float3(38f, 0.75f, 4f), in ground, waypoints);
+            var longStatus = world.FindPathImmediate(
+                new float3(1f, 0.75f, 4f),
+                new float3(38f, 0.75f, 4f),
+                in ground,
+                waypoints
+            );
             Assert.That(longStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(waypoints.Count, Is.GreaterThanOrEqualTo(2));
         }
@@ -98,7 +132,7 @@ namespace UnityKits.Pathfinding.Tests
             var ro = volume.AsReadOnly();
             var start = ro.VoxelCenterToWorld(new int3(4, 1, 8));
             var goal = ro.VoxelCenterToWorld(new int3(90, 1, 8));
-            var ground = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f);
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var hpaWaypoints = new List<PathWaypoint>(64);
 
             // Warmup
@@ -113,7 +147,16 @@ namespace UnityKits.Pathfinding.Tests
             var sw = Stopwatch.StartNew();
             for (var i = 0; i < iterations; i++)
             {
-                var st = HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
+                var st = HpaAStarSolver.SolveWithChannel(
+                    in ro,
+                    portalGraph,
+                    start,
+                    goal,
+                    in ground,
+                    65536,
+                    hpaWaypoints,
+                    out _
+                );
                 Assert.That(st, Is.EqualTo(PathStatus.Complete));
             }
             sw.Stop();
@@ -136,7 +179,11 @@ namespace UnityKits.Pathfinding.Tests
             chSw.Stop();
             var chAfter = Profiler.GetMonoUsedSizeLong();
             var chAllocPerCall = (chAfter - chBefore) / (double)chIters;
-            Assert.That(chAllocPerCall, Is.LessThan(1.0), $"TryFindChannel should not allocate: {chAllocPerCall:F2} B/call");
+            Assert.That(
+                chAllocPerCall,
+                Is.LessThan(1.0),
+                $"TryFindChannel should not allocate: {chAllocPerCall:F2} B/call"
+            );
         }
     }
 }

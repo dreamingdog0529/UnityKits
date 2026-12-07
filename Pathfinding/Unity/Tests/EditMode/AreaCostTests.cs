@@ -12,7 +12,12 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void AreaIds0To31_All32AreasSupportedInMaskAndCostTable()
         {
-            var profile = AgentProfile.CreateGround().WithAreaCost(30, 12.5f).WithAreaCost(31, 150.25f).WithAreaAllowed(30, true).WithAreaAllowed(31, false);
+            var profile = AgentProfile
+                .Ground()
+                .WithAreaCost(30, 12.5f)
+                .WithAreaCost(31, 150.25f)
+                .WithAreaAllowed(30, true)
+                .WithAreaAllowed(31, false);
 
             Assert.That(profile.AllowsArea(30), Is.True);
             Assert.That(profile.AllowsArea(31), Is.False);
@@ -36,17 +41,23 @@ namespace UnityKits.Pathfinding.Tests
             var goalGround = ro.VoxelCenterToWorld(new int3(20, 1, 7));
 
             // 1. Ground
-            var groundProfile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f, smoothing: PathSmoothingMode.StringPull).WithAreaCost(hazardArea, 25f);
+            var groundProfile = AgentProfile
+                .Ground(radius: 0.2f, height: 1.0f, smoothing: PathSmoothingMode.StringPull)
+                .WithAreaCost(hazardArea, 25f);
             AssertDetoursWithoutTouchingHazard(in ro, startGround, goalGround, in groundProfile, hazardArea);
 
             // 2. Surface (same floor plane)
-            var surfaceProfile = AgentProfile.CreateSurface(radius: 0.2f, smoothing: PathSmoothingMode.StringPull).WithAreaCost(hazardArea, 25f);
+            var surfaceProfile = AgentProfile
+                .Surface(radius: 0.2f, smoothing: PathSmoothingMode.StringPull)
+                .WithAreaCost(hazardArea, 25f);
             AssertDetoursWithoutTouchingHazard(in ro, startGround, goalGround, in surfaceProfile, hazardArea);
 
             // 3. Air (at y=4)
             var startAir = ro.VoxelCenterToWorld(new int3(3, 4, 7));
             var goalAir = ro.VoxelCenterToWorld(new int3(20, 4, 7));
-            var airProfile = AgentProfile.CreateAir(radius: 0.2f, preferredWallClearance: 0f, smoothing: PathSmoothingMode.StringPullAndCurve).WithAreaCost(hazardArea, 25f);
+            var airProfile = AgentProfile
+                .Air(radius: 0.2f, preferredWallClearance: 0f, smoothing: PathSmoothingMode.StringPullAndCurve)
+                .WithAreaCost(hazardArea, 25f);
             AssertDetoursWithoutTouchingHazard(in ro, startAir, goalAir, in airProfile, hazardArea);
         }
 
@@ -64,8 +75,8 @@ namespace UnityKits.Pathfinding.Tests
             var start = ro.VoxelCenterToWorld(new int3(2, 1, 7));
             var goal = ro.VoxelCenterToWorld(new int3(13, 1, 7));
 
-            var softProfile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaCost(lavaArea, 50f);
-            var hardProfile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaAllowed(lavaArea, false);
+            var softProfile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(lavaArea, 50f);
+            var hardProfile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaAllowed(lavaArea, false);
 
             using var world = new PathfindingWorld(volume);
             var path = new List<PathWaypoint>();
@@ -92,7 +103,7 @@ namespace UnityKits.Pathfinding.Tests
             var start = ro.VoxelCenterToWorld(new int3(2, 1, 6));
             var goal = ro.VoxelCenterToWorld(new int3(23, 1, 6));
 
-            var roadProfile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaCost(roadArea, 0.25f);
+            var roadProfile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(roadArea, 0.25f);
             Assert.That(roadProfile.MinAreaCostMultiplier, Is.EqualTo(0.25f).Within(1e-3f));
 
             using var world = new PathfindingWorld(volume);
@@ -124,7 +135,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var ro = volume.AsReadOnly();
             var goal = ro.VoxelCenterToWorld(new int3(17, 1, 7));
-            var profile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaCost(mudArea, 30f);
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(mudArea, 30f);
 
             using var world = new PathfindingWorld(volume);
             using var flow = world.CreateFlowField(goal, in profile, maxRangeVoxels: 20);
@@ -158,7 +169,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var start = ro.VoxelCenterToWorld(new int3(4, 1, 24));
             var goal = ro.VoxelCenterToWorld(new int3(59, 1, 24));
-            var profile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaCost(dangerArea, 40f);
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(dangerArea, 40f);
 
             var path = new List<PathWaypoint>();
             var status = world.FindPathImmediate(start, goal, in profile, path);
@@ -166,7 +177,11 @@ namespace UnityKits.Pathfinding.Tests
 
             for (var i = 0; i < path.Count; i++)
             {
-                Assert.That(path[i].AreaId, Is.Not.EqualTo(dangerArea), "HPA* channel and smoothed path must avoid high-cost chunk");
+                Assert.That(
+                    path[i].AreaId,
+                    Is.Not.EqualTo(dangerArea),
+                    "HPA* channel and smoothed path must avoid high-cost chunk"
+                );
             }
         }
 
@@ -184,7 +199,10 @@ namespace UnityKits.Pathfinding.Tests
             var ro = volume.AsReadOnly();
             var start = ro.VoxelCenterToWorld(new int3(3, 1, 7));
             var goal = ro.VoxelCenterToWorld(new int3(20, 1, 7));
-            var profile = AgentProfile.CreateGround(radius: 0.2f, height: 1.0f).WithAreaCost(lowPrioArea, 1f).WithAreaCost(highPrioArea, 35f);
+            var profile = AgentProfile
+                .Ground(radius: 0.2f, height: 1.0f)
+                .WithAreaCost(lowPrioArea, 1f)
+                .WithAreaCost(highPrioArea, 35f);
 
             var invalidatedCount = 0;
             world.PathInvalidated += _ => invalidatedCount++;
@@ -201,8 +219,12 @@ namespace UnityKits.Pathfinding.Tests
 
             // Add overlapping area volumes: low priority (area 1) and high priority (area 2)
             var center = ro.VoxelCenterToWorld(new int3(11, 1, 7));
-            var lowHandle = world.AddAreaVolume(AreaVolumeDescriptor.CreateBox(center, new float3(2f, 1f, 2f), lowPrioArea, priority: 5));
-            var highHandle = world.AddAreaVolume(AreaVolumeDescriptor.CreateBox(center, new float3(1.5f, 1f, 1.5f), highPrioArea, priority: 20));
+            var lowHandle = world.AddAreaVolume(
+                AreaVolumeDescriptor.Box(center.ToNavVec3(), new NavVec3(2f, 1f, 2f), lowPrioArea, priority: 5)
+            );
+            var highHandle = world.AddAreaVolume(
+                AreaVolumeDescriptor.Box(center.ToNavVec3(), new NavVec3(1.5f, 1f, 1.5f), highPrioArea, priority: 20)
+            );
             world.Tick();
 
             // Verify AreaOnly fast path skipped Pass B derived rebuild
@@ -229,7 +251,13 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(volume.GetDynamicCell(new int3(11, 1, 7)).AreaId, Is.EqualTo(0));
         }
 
-        private static void AssertDetoursWithoutTouchingHazard(in VoxelVolumeReadOnly ro, float3 start, float3 goal, in AgentProfile profile, byte hazardArea)
+        private static void AssertDetoursWithoutTouchingHazard(
+            in VoxelVolumeReadOnly ro,
+            float3 start,
+            float3 goal,
+            in AgentProfile profile,
+            byte hazardArea
+        )
         {
             var openHeap = new NativeList<AStarHeapNode>(256, Allocator.Temp);
             var records = new NativeHashMap<long, AStarNodeRecord>(1024, Allocator.Temp);
@@ -237,26 +265,45 @@ namespace UnityKits.Pathfinding.Tests
             var waypoints = new NativeList<PathWaypoint>(256, Allocator.Temp);
             try
             {
-                var status = DirectAStarSolver.Solve(in ro, start, goal, in profile, 16384, ref openHeap, ref records, ref rawPath, ref waypoints, out _);
+                var status = DirectAStarSolver.Solve(
+                    in ro,
+                    start,
+                    goal,
+                    in profile,
+                    16384,
+                    ref openHeap,
+                    ref records,
+                    ref rawPath,
+                    ref waypoints,
+                    out _
+                );
                 Assert.That(status, Is.EqualTo(PathStatus.Complete));
                 Assert.That(waypoints.Length, Is.GreaterThan(1));
 
                 for (var i = 0; i < waypoints.Length; i++)
                 {
-                    Assert.That(waypoints[i].AreaId, Is.Not.EqualTo(hazardArea), $"Mode {profile.Mode} waypoint {i} entered hazard area");
+                    Assert.That(
+                        waypoints[i].AreaId,
+                        Is.Not.EqualTo(hazardArea),
+                        $"Mode {profile.Mode} waypoint {i} entered hazard area"
+                    );
                 }
 
                 // Also verify interpolated segment samples do not cut across hazard area
                 for (var i = 0; i < waypoints.Length - 1; i++)
                 {
-                    var a = waypoints[i].Position;
-                    var b = waypoints[i + 1].Position;
+                    var a = waypoints[i].Position.ToFloat3();
+                    var b = waypoints[i + 1].Position.ToFloat3();
                     var steps = math.max(2, (int)math.ceil(math.distance(a, b) / ro.VoxelSize) * 2);
                     for (var s = 1; s < steps; s++)
                     {
                         var pt = math.lerp(a, b, s / (float)steps);
                         var cell = ro.GetCell(ro.WorldToVoxel(pt));
-                        Assert.That(cell.AreaId, Is.Not.EqualTo(hazardArea), $"Mode {profile.Mode} smoothed segment {i} cut through hazard area");
+                        Assert.That(
+                            cell.AreaId,
+                            Is.Not.EqualTo(hazardArea),
+                            $"Mode {profile.Mode} smoothed segment {i} cut through hazard area"
+                        );
                     }
                 }
             }

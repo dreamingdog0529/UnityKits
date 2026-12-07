@@ -1,35 +1,36 @@
 {
-    "name": "UnityKits.Pathfinding.Entities",
-    "rootNamespace": "UnityKits.Pathfinding.Entities",
-    "references": [
-        "UnityKits.Pathfinding",
-        "Unity.Burst",
-        "Unity.Collections",
-        "Unity.Entities",
-        "Unity.Entities.Hybrid",
-        "Unity.Mathematics",
-        "Unity.Physics"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": true,
-    "overrideReferences": false,
-    "precompiledReferences": [],
-    "autoReferenced": true,
-    "defineConstraints": [
-        "UNITYKITS_PATHFINDING_ENTITIES"
-    ],
-    "versionDefines": [
-        {
-            "name": "com.unity.entities",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_ENTITIES"
-        },
-        {
-            "name": "com.unity.physics",
-            "expression": "",
-            "define": "UNITYKITS_PATHFINDING_PHYSICS"
-        }
-    ],
-    "noEngineReferences": false
+  "name": "UnityKits.Pathfinding.Entities",
+  "rootNamespace": "UnityKits.Pathfinding.Entities",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Pathfinding.Unity",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Entities.Hybrid",
+    "Unity.Mathematics",
+    "Unity.Physics"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": true,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_ENTITIES"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.entities",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_ENTITIES"
+    },
+    {
+      "name": "com.unity.physics",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_PHYSICS"
+    }
+  ],
+  "noEngineReferences": false
 }

@@ -6,9 +6,13 @@ namespace UnityKits.Pathfinding.Debug
 {
     public static class PathfindingDebugExtensions
     {
-        public static IDisposable BindDebug(this PathfindingWorld world, DebugHub hub, string sectionName = "pathfinding")
+        public static IDisposable BindDebug(
+            this IPathfindingWorld world,
+            DebugHub hub,
+            string sectionName = "pathfinding"
+        )
         {
-            if (world == null)
+            if (world is null)
             {
                 throw new ArgumentNullException(nameof(world));
             }
@@ -28,9 +32,9 @@ namespace UnityKits.Pathfinding.Debug
 
         private sealed class PathfindingDebugSection : IDebugSection
         {
-            private readonly PathfindingWorld _world;
+            private readonly IPathfindingWorld _world;
 
-            public PathfindingDebugSection(PathfindingWorld world, string name)
+            public PathfindingDebugSection(IPathfindingWorld world, string name)
             {
                 _world = world;
                 Name = name;

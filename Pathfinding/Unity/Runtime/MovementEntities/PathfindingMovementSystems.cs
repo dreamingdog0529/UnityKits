@@ -89,7 +89,13 @@ namespace UnityKits.Pathfinding.Movement.Entities
         [WithAll(typeof(Simulate))]
         private partial struct ComputePreferredVelocityJob : IJobEntity
         {
-            public void Execute(in LocalTransform transform, in MotorConfig config, ref PathFollowerAgent follower, ref PathAvoidanceOutput output, in DynamicBuffer<PathWaypointElement> waypoints)
+            public void Execute(
+                in LocalTransform transform,
+                in MotorConfig config,
+                ref PathFollowerAgent follower,
+                ref PathAvoidanceOutput output,
+                in DynamicBuffer<PathWaypointElement> waypoints
+            )
             {
                 if (!follower.IsNavigating || waypoints.Length == 0 || !config.Settings.IsCreated)
                 {
@@ -104,7 +110,7 @@ namespace UnityKits.Pathfinding.Movement.Entities
                 while (follower.WaypointIndex < waypoints.Length)
                 {
                     var wp = waypoints[follower.WaypointIndex].Value;
-                    var delta = wp.Position - pos;
+                    var delta = wp.Position.ToFloat3() - pos;
                     var planar = new float3(delta.x, 0f, delta.z);
                     var dist = math.length(planar);
                     var isLast = follower.WaypointIndex == waypoints.Length - 1;
@@ -112,20 +118,22 @@ namespace UnityKits.Pathfinding.Movement.Entities
 
                     if (dist <= reach)
                     {
-                        output.SurfaceNormal = wp.SurfaceNormal;
+                        output.SurfaceNormal = wp.SurfaceNormal.ToFloat3();
                         follower.WaypointIndex++;
                         continue;
                     }
 
                     if (follower.OffPathDistance > 0f && follower.WaypointIndex > 0)
                     {
-                        var segStart = waypoints[follower.WaypointIndex - 1].Value.Position;
-                        var seg = wp.Position - segStart;
+                        var segStart = waypoints[follower.WaypointIndex - 1].Value.Position.ToFloat3();
+                        var seg = wp.Position.ToFloat3() - segStart;
                         seg.y = 0f;
                         var segLenSq = math.lengthsq(seg);
                         if (segLenSq > 1e-4f)
                         {
-                            var t = math.saturate(math.dot(new float3(pos.x - segStart.x, 0f, pos.z - segStart.z), seg) / segLenSq);
+                            var t = math.saturate(
+                                math.dot(new float3(pos.x - segStart.x, 0f, pos.z - segStart.z), seg) / segLenSq
+                            );
                             var closest = segStart + seg * t;
                             var offDist = math.length(new float3(pos.x - closest.x, 0f, pos.z - closest.z));
                             if (offDist > follower.OffPathDistance)
@@ -141,7 +149,7 @@ namespace UnityKits.Pathfinding.Movement.Entities
                         speed = maxSpeed * math.saturate(dist / math.max(0.05f, reach * 2f));
                     }
 
-                    output.SurfaceNormal = wp.SurfaceNormal;
+                    output.SurfaceNormal = wp.SurfaceNormal.ToFloat3();
                     output.PreferredVelocity = (planar / dist) * speed;
                     output.RemainingDistance = ComputeRemainingDistance(pos, follower.WaypointIndex, in waypoints);
                     return;
@@ -152,19 +160,28 @@ namespace UnityKits.Pathfinding.Movement.Entities
                 follower.IsNavigating = false;
             }
 
-            private static float ComputeRemainingDistance(float3 pos, int startIndex, in DynamicBuffer<PathWaypointElement> waypoints)
+            private static float ComputeRemainingDistance(
+                float3 pos,
+                int startIndex,
+                in DynamicBuffer<PathWaypointElement> waypoints
+            )
             {
                 if (startIndex >= waypoints.Length)
                 {
                     return 0f;
                 }
 
-                var total = math.length(new float2(waypoints[startIndex].Value.Position.x - pos.x, waypoints[startIndex].Value.Position.z - pos.z));
+                var total = math.length(
+                    new float2(
+                        waypoints[startIndex].Value.Position.X - pos.x,
+                        waypoints[startIndex].Value.Position.Z - pos.z
+                    )
+                );
                 for (var i = startIndex; i < waypoints.Length - 1; i++)
                 {
                     var a = waypoints[i].Value.Position;
                     var b = waypoints[i + 1].Value.Position;
-                    total += math.length(new float2(b.x - a.x, b.z - a.z));
+                    total += math.length(new float2(b.X - a.X, b.Z - a.Z));
                 }
 
                 return total;
@@ -191,7 +208,17 @@ namespace UnityKits.Pathfinding.Movement.Entities
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
-            _agentQuery = SystemAPI.QueryBuilder().WithAll<Simulate, LocalTransform, MotorGameplayState, MotorConfig, PathFollowerAgent, PathAvoidanceOutput>().Build();
+            _agentQuery = SystemAPI
+                .QueryBuilder()
+                .WithAll<
+                    Simulate,
+                    LocalTransform,
+                    MotorGameplayState,
+                    MotorConfig,
+                    PathFollowerAgent,
+                    PathAvoidanceOutput
+                >()
+                .Build();
 
             const int initialCap = 256;
             _states = new NativeList<AvoidanceAgentState>(initialCap, Allocator.Persistent);
@@ -262,7 +289,17 @@ namespace UnityKits.Pathfinding.Movement.Entities
             _safeVelocities.ResizeUninitialized(count);
 
             var idx = 0;
-            foreach (var (transform, motorState, config, follower, output) in SystemAPI.Query<RefRO<LocalTransform>, RefRO<MotorGameplayState>, RefRO<MotorConfig>, RefRO<PathFollowerAgent>, RefRO<PathAvoidanceOutput>>().WithAll<Simulate>())
+            foreach (
+                var (transform, motorState, config, follower, output) in SystemAPI
+                    .Query<
+                        RefRO<LocalTransform>,
+                        RefRO<MotorGameplayState>,
+                        RefRO<MotorConfig>,
+                        RefRO<PathFollowerAgent>,
+                        RefRO<PathAvoidanceOutput>
+                    >()
+                    .WithAll<Simulate>()
+            )
             {
                 ref var settings = ref config.ValueRO.Settings.Value;
                 _states[idx] = new AvoidanceAgentState
@@ -270,7 +307,10 @@ namespace UnityKits.Pathfinding.Movement.Entities
                     Position = transform.ValueRO.Position,
                     CurrentVelocity = motorState.ValueRO.Velocity,
                     PreferredVelocity = output.ValueRO.PreferredVelocity,
-                    SurfaceNormal = math.lengthsq(output.ValueRO.SurfaceNormal) > 1e-4f ? output.ValueRO.SurfaceNormal : new float3(0f, 1f, 0f),
+                    SurfaceNormal =
+                        math.lengthsq(output.ValueRO.SurfaceNormal) > 1e-4f
+                            ? output.ValueRO.SurfaceNormal
+                            : new float3(0f, 1f, 0f),
                     Radius = math.max(0.05f, settings.Radius),
                     Height = math.max(0.1f, settings.Height),
                     MaxSpeed = math.max(0f, settings.Locomotion.MaxSpeed),
@@ -355,7 +395,12 @@ namespace UnityKits.Pathfinding.Movement.Entities
             hashHandle.Complete();
 
             var writeIdx = 0;
-            foreach (var output in SystemAPI.Query<RefRW<PathAvoidanceOutput>>().WithAll<Simulate, LocalTransform, MotorGameplayState>().WithAll<MotorConfig, PathFollowerAgent>())
+            foreach (
+                var output in SystemAPI
+                    .Query<RefRW<PathAvoidanceOutput>>()
+                    .WithAll<Simulate, LocalTransform, MotorGameplayState>()
+                    .WithAll<MotorConfig, PathFollowerAgent>()
+            )
             {
                 output.ValueRW.SafeVelocity = _safeVelocities[writeIdx++];
             }
@@ -399,7 +444,12 @@ namespace UnityKits.Pathfinding.Movement.Entities
         [WithAll(typeof(Simulate))]
         private partial struct WriteMotorInputJob : IJobEntity
         {
-            public void Execute(in MotorConfig config, in PathFollowerAgent follower, in PathAvoidanceOutput output, ref MotorInput motorInput)
+            public void Execute(
+                in MotorConfig config,
+                in PathFollowerAgent follower,
+                in PathAvoidanceOutput output,
+                ref MotorInput motorInput
+            )
             {
                 if (!follower.IsNavigating || !config.Settings.IsCreated)
                 {
