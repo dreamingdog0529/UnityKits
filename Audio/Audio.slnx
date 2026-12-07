@@ -1,9 +1,12 @@
 <Solution>
   <Folder Name="/src/">
+    <Project Path="src/UnityKits.Audio/UnityKits.Audio.csproj" />
+    <Project Path="src/UnityKits.Audio.R3/UnityKits.Audio.R3.csproj" />
     <Project Path="src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/UnityKits.Audio.Tests/UnityKits.Audio.Tests.csproj" />
+    <Project Path="tests/UnityKits.Audio.R3.Tests/UnityKits.Audio.R3.Tests.csproj" />
     <Project Path="tests/UnityKits.Audio.SourceGenerator.Tests/UnityKits.Audio.SourceGenerator.Tests.csproj" />
   </Folder>
 </Solution>

@@ -1,72 +1,187 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 
 namespace UnityKits.Audio.Tests;
 
+[AudioChannels]
+public sealed partial class SampleAudioChannels
+{
+    public sealed partial class BgmChannel
+    {
+        public sealed partial class BattleChannel { }
+    }
+
+    public sealed partial class SeChannel { }
+}
+
 public sealed class AudioChannelTests
 {
     private const float Delta = 0.0001f;
+    private static readonly float[] _expectedEffectiveVolumes = [0.5f, 0f, 1f];
+    private static readonly bool[] _expectedBoolToggle = [true, false];
+    private static readonly float[] _expectedEffectivePitches = [1.25f, 1f];
 
-    private sealed class TestChannel : AudioChannel
+    [Test]
+    public void Defaults_AreInitializedCorrectly()
     {
-        public TestChannel(string name, AudioChannel? parent)
-            : base(name, parent) { }
+        var root = new SampleAudioChannels();
+
+        Assert.That(root.Name, Is.EqualTo(string.Empty));
+        Assert.That(root.Path, Is.EqualTo(string.Empty));
+        Assert.That(root.Bgm.Path, Is.EqualTo("Bgm"));
+        Assert.That(root.Bgm.Battle.Path, Is.EqualTo("Bgm.Battle"));
+        Assert.That(root.Bgm.Volume, Is.EqualTo(1f));
+        Assert.That(root.Bgm.EffectiveVolume, Is.EqualTo(1f));
+        Assert.That(root.Bgm.IsMuted, Is.False);
+        Assert.That(root.Bgm.IsEffectivelyMuted, Is.False);
+        Assert.That(root.Bgm.IsPaused, Is.False);
+        Assert.That(root.Bgm.IsEffectivelyPaused, Is.False);
+        Assert.That(root.Bgm.Pitch, Is.EqualTo(1f));
+        Assert.That(root.Bgm.EffectivePitch, Is.EqualTo(1f));
+        Assert.That(root.Bgm.IsPlaying, Is.False);
+        Assert.That(root.Bgm.CurrentAddress, Is.Null);
     }
 
     [Test]
-    public void EffectiveVolume_IsProductOfAncestors()
+    public void FluentChaining_UpdatesVolumeMutedPausedPitchAndPropagates()
     {
-        var root = new TestChannel(string.Empty, null);
-        var general = new TestChannel("General", root);
-        var bgm = new TestChannel("Bgm", general);
-        var lobby = new TestChannel("Lobby", bgm);
-        var se = new TestChannel("Se", general);
+        var root = new SampleAudioChannels();
 
-        general.SetVolume(0.5f);
-        bgm.SetVolume(0.5f);
+        var returned = root.Bgm.SetVolume(0.5f).SetPitch(1.5f).SetPaused(true);
+        Assert.That(returned, Is.SameAs(root.Bgm));
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.5f).Within(Delta));
+        Assert.That(root.Bgm.Battle.EffectivePitch, Is.EqualTo(1.5f).Within(Delta));
+        Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.True);
 
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
-        Assert.That(se.EffectiveVolume.CurrentValue, Is.EqualTo(0.5f).Within(Delta));
+        root.Bgm.Battle.SetVolume(0.5f).SetPitch(2f);
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
+        Assert.That(root.Bgm.Battle.EffectivePitch, Is.EqualTo(3f).Within(Delta));
 
-        root.SetVolume(0.5f);
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.125f).Within(Delta));
-        Assert.That(se.EffectiveVolume.CurrentValue, Is.EqualTo(0.25f).Within(Delta));
+        root.Bgm.Mute();
+        Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.True);
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0f));
+
+        root.Bgm.Unmute().Resume();
+        Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.False);
+        Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.False);
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
     }
 
     [Test]
-    public void EffectiveMuted_IsLogicalOrOfAncestors()
+    public void Volume_ClampsOutOfRangeAndRejectsNonFinite()
     {
-        var root = new TestChannel(string.Empty, null);
-        var general = new TestChannel("General", root);
-        var bgm = new TestChannel("Bgm", general);
-        var lobby = new TestChannel("Lobby", bgm);
+        var root = new SampleAudioChannels();
 
-        lobby.SetVolume(0.8f);
-        general.SetMuted(true);
+        root.Bgm.SetVolume(-0.5f);
+        Assert.That(root.Bgm.Volume, Is.EqualTo(0f));
 
-        Assert.That(lobby.IsMuted.CurrentValue, Is.False);
-        Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.True);
-        Assert.That(lobby.Volume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0f).Within(Delta));
+        root.Bgm.SetVolume(2.5f);
+        Assert.That(root.Bgm.Volume, Is.EqualTo(1f));
 
-        general.SetMuted(false);
-        Assert.That(lobby.IsEffectivelyMuted.CurrentValue, Is.False);
-        Assert.That(lobby.EffectiveVolume.CurrentValue, Is.EqualTo(0.8f).Within(Delta));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetVolume(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetVolume(float.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetVolume(float.NegativeInfinity));
     }
 
     [Test]
-    public void SetVolume_ClampsAndRejectsNonFinite()
+    public void Pitch_RejectsZeroNegativeAndNonFinite()
     {
-        var channel = new TestChannel("Bgm", null);
+        var root = new SampleAudioChannels();
 
-        channel.SetVolume(1.5f);
-        Assert.That(channel.Volume.CurrentValue, Is.EqualTo(1f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetPitch(0f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetPitch(-1f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetPitch(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.SetPitch(float.PositiveInfinity));
+    }
 
-        channel.SetVolume(-0.5f);
-        Assert.That(channel.Volume.CurrentValue, Is.EqualTo(0f));
+    [Test]
+    public void MuteScope_CoexistsWithExplicitMuteAndIsIdempotent()
+    {
+        var root = new SampleAudioChannels();
+        var s1 = root.Bgm.MuteScope();
+        var s2 = root.Bgm.MuteScope();
 
-        Assert.That(() => channel.SetVolume(float.NaN), Throws.TypeOf<ArgumentOutOfRangeException>());
-        Assert.That(() => channel.SetVolume(float.NegativeInfinity), Throws.TypeOf<ArgumentOutOfRangeException>());
-        Assert.That(() => channel.SetVolume(float.PositiveInfinity), Throws.TypeOf<ArgumentOutOfRangeException>());
+        Assert.That(root.Bgm.IsMuted, Is.True);
+        Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.True);
+
+        root.Bgm.Unmute();
+        Assert.That(root.Bgm.IsMuted, Is.True);
+
+        s1.Dispose();
+        s1.Dispose();
+        Assert.That(root.Bgm.IsMuted, Is.True);
+
+        s2.Dispose();
+        Assert.That(root.Bgm.IsMuted, Is.False);
+        Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.False);
+    }
+
+    [Test]
+    public void PauseScope_CoexistsWithExplicitPauseAndPropagates()
+    {
+        var root = new SampleAudioChannels();
+        root.Bgm.Pause();
+        using (root.Bgm.PauseScope())
+        {
+            root.Bgm.Resume();
+            Assert.That(root.Bgm.IsPaused, Is.True);
+            Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.True);
+        }
+
+        Assert.That(root.Bgm.IsPaused, Is.False);
+        Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.False);
+    }
+
+    [Test]
+    public void VolumeScope_StacksAndRestoresWithoutFloatDrift()
+    {
+        var root = new SampleAudioChannels();
+        root.Bgm.SetVolume(0.8f);
+
+        var duck = root.Bgm.VolumeScope(0.25f);
+        var zero = root.Bgm.VolumeScope(0f);
+
+        Assert.That(root.Bgm.EffectiveVolume, Is.EqualTo(0f));
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0f));
+
+        zero.Dispose();
+        Assert.That(root.Bgm.EffectiveVolume, Is.EqualTo(0.2f).Within(Delta));
+
+        duck.Dispose();
+        duck.Dispose();
+        Assert.That(root.Bgm.EffectiveVolume, Is.EqualTo(0.8f).Within(Delta));
+        Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.8f).Within(Delta));
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.VolumeScope(-0.1f));
+        Assert.Throws<ArgumentOutOfRangeException>(() => root.Bgm.VolumeScope(float.NaN));
+    }
+
+    [Test]
+    public void Events_FireOnlyOnActualChange()
+    {
+        var root = new SampleAudioChannels();
+        var effectiveVolumes = new List<float>();
+        var effectiveMuted = new List<bool>();
+        var effectivePaused = new List<bool>();
+        var effectivePitches = new List<float>();
+
+        root.Bgm.Battle.EffectiveVolumeChanged += v => effectiveVolumes.Add(v);
+        root.Bgm.Battle.IsEffectivelyMutedChanged += v => effectiveMuted.Add(v);
+        root.Bgm.Battle.IsEffectivelyPausedChanged += v => effectivePaused.Add(v);
+        root.Bgm.Battle.EffectivePitchChanged += v => effectivePitches.Add(v);
+
+        root.Bgm.SetVolume(0.5f);
+        root.Bgm.SetVolume(0.5f);
+        root.Bgm.Mute();
+        root.Bgm.Mute();
+        root.Bgm.Pause();
+        root.Bgm.SetPitch(1.25f);
+        root.Bgm.Reset();
+
+        Assert.That(effectiveVolumes, Is.EqualTo(_expectedEffectiveVolumes));
+        Assert.That(effectiveMuted, Is.EqualTo(_expectedBoolToggle));
+        Assert.That(effectivePaused, Is.EqualTo(_expectedBoolToggle));
+        Assert.That(effectivePitches, Is.EqualTo(_expectedEffectivePitches));
     }
 }

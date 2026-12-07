@@ -15,11 +15,16 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
 {
     private const string AudioChannelsAttributeMetadataName = "UnityKits.Audio.AudioChannelsAttribute";
     private const string AudioChannelMetadataName = "UnityKits.Audio.AudioChannel";
+    private const string AudioChannelSetMetadataName = "UnityKits.Audio.IAudioChannelSet";
     private const string ChannelTypeSuffix = "Channel";
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var targets = context.SyntaxProvider.ForAttributeWithMetadataName(AudioChannelsAttributeMetadataName, predicate: static (node, _) => node is ClassDeclarationSyntax, transform: static (ctx, _) => ctx);
+        var targets = context.SyntaxProvider.ForAttributeWithMetadataName(
+            AudioChannelsAttributeMetadataName,
+            predicate: static (node, _) => node is ClassDeclarationSyntax,
+            transform: static (ctx, _) => ctx
+        );
 
         context.RegisterSourceOutput(targets.Collect(), static (spc, targets) => Emit(spc, targets));
     }
@@ -32,7 +37,9 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
 
             if (!IsPartial(rootType))
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.RootNotPartial, rootType.Locations.FirstOrDefault(), rootType.Name));
+                context.ReportDiagnostic(
+                    Diagnostic.Create(Diagnostics.RootNotPartial, rootType.Locations.FirstOrDefault(), rootType.Name)
+                );
                 continue;
             }
 
@@ -41,21 +48,53 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
             {
                 if (!IsPartial(nested))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedNotPartial, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.NestedNotPartial,
+                            nested.Locations.FirstOrDefault(),
+                            nested.Name,
+                            rootType.Name
+                        )
+                    );
                     valid = false;
                     continue;
                 }
 
-                if (!nested.Name.EndsWith(ChannelTypeSuffix, StringComparison.Ordinal) || nested.Name.Length <= ChannelTypeSuffix.Length)
+                if (
+                    !nested.Name.EndsWith(ChannelTypeSuffix, StringComparison.Ordinal)
+                    || nested.Name.Length <= ChannelTypeSuffix.Length
+                )
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedNameMissingChannelSuffix, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.NestedNameMissingChannelSuffix,
+                            nested.Locations.FirstOrDefault(),
+                            nested.Name,
+                            rootType.Name
+                        )
+                    );
                     valid = false;
                     continue;
                 }
 
-                if (nested.IsStatic || nested.IsAbstract || (nested.BaseType is not null && nested.BaseType.SpecialType != SpecialType.System_Object && !DerivesFromChannel(nested)))
+                if (
+                    nested.IsStatic
+                    || nested.IsAbstract
+                    || (
+                        nested.BaseType is not null
+                        && nested.BaseType.SpecialType != SpecialType.System_Object
+                        && !DerivesFromChannel(nested)
+                    )
+                )
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.NestedInvalidShape, nested.Locations.FirstOrDefault(), nested.Name, rootType.Name));
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.NestedInvalidShape,
+                            nested.Locations.FirstOrDefault(),
+                            nested.Name,
+                            rootType.Name
+                        )
+                    );
                     valid = false;
                 }
             }
@@ -66,7 +105,10 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
             }
 
             var source = BuildSource(rootType);
-            context.AddSource($"{rootType.ToDisplayString()}.AudioChannels.g.cs", SourceText.From(source, Encoding.UTF8));
+            context.AddSource(
+                $"{rootType.ToDisplayString()}.AudioChannels.g.cs",
+                SourceText.From(source, Encoding.UTF8)
+            );
         }
     }
 
@@ -86,7 +128,10 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
     {
         foreach (var syntax in type.DeclaringSyntaxReferences)
         {
-            if (syntax.GetSyntax() is TypeDeclarationSyntax declaration && declaration.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword)))
+            if (
+                syntax.GetSyntax() is TypeDeclarationSyntax declaration
+                && declaration.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
+            )
             {
                 return true;
             }
@@ -100,6 +145,19 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         for (var current = type.BaseType; current is not null; current = current.BaseType)
         {
             if (current.ToDisplayString() == AudioChannelMetadataName)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool ImplementsChannelSet(INamedTypeSymbol type)
+    {
+        foreach (var iface in type.AllInterfaces)
+        {
+            if (iface.ToDisplayString() == AudioChannelSetMetadataName)
             {
                 return true;
             }
@@ -151,7 +209,18 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
 
     private static void EmitType(StringBuilder builder, INamedTypeSymbol type, int indent, bool isRoot)
     {
-        var baseClause = DerivesFromChannel(type) ? string.Empty : $" : global::{AudioChannelMetadataName}";
+        var baseTypes = new List<string>(2);
+        if (!DerivesFromChannel(type))
+        {
+            baseTypes.Add($"global::{AudioChannelMetadataName}");
+        }
+
+        if (isRoot && !ImplementsChannelSet(type))
+        {
+            baseTypes.Add($"global::{AudioChannelSetMetadataName}");
+        }
+
+        var baseClause = baseTypes.Count > 0 ? " : " + string.Join(", ", baseTypes) : string.Empty;
 
         AppendLine(builder, indent, $"{Accessibility(type)} partial class {type.Name}{baseClause}");
         AppendLine(builder, indent, "{");
@@ -174,7 +243,11 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         }
         else
         {
-            AppendLine(builder, indent + 1, $"internal {type.Name}(string name, global::{AudioChannelMetadataName} parent) : base(name, parent)");
+            AppendLine(
+                builder,
+                indent + 1,
+                $"internal {type.Name}(string name, global::{AudioChannelMetadataName} parent) : base(name, parent)"
+            );
         }
 
         AppendLine(builder, indent + 1, "{");
@@ -230,5 +303,6 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
             _ => "public",
         };
 
-    private static void AppendLine(StringBuilder builder, int indent, string text) => builder.AppendLine(new string(' ', indent * 4) + text);
+    private static void AppendLine(StringBuilder builder, int indent, string text) =>
+        builder.AppendLine(new string(' ', indent * 4) + text);
 }

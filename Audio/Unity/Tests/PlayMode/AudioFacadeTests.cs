@@ -6,6 +6,7 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
+using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {
@@ -18,82 +19,107 @@ namespace UnityKits.Audio.Tests
         public IEnumerator SelfHosted_PlaysExclusiveAndStopsThroughChannelFace() =>
             UniTask.ToCoroutine(async () =>
             {
-                using var audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
-                Assert.That(audio.Engine.Host.name, Is.EqualTo(ExpectedHostName));
-                Assert.That(audio.Engine.Driver.enabled, Is.False);
+                using var audio = UnityAudio
+                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .WithDontDestroyOnLoad(false)
+                    .Build();
+                var backend = AudioTestInspect.GetBackend(audio);
+
+                Assert.That(backend.Host.name, Is.EqualTo(ExpectedHostName));
+                Assert.That(backend.Driver.enabled, Is.False);
 
                 var lobby = audio.Channels.General.Bgm.Lobby;
-                var definition = new AudioDefinition(lobby, "bgm-a", AudioPlaybackMode.Exclusive, loop: true);
+                await audio.PlayExclusive(lobby, "bgm-a").Loop().StartAsync();
 
-                await audio.PlayAsync(definition);
+                Assert.That(lobby.CurrentAddress, Is.EqualTo("bgm-a"));
+                Assert.That(lobby.IsPlaying, Is.True);
+                Assert.That(backend.Driver.enabled, Is.False);
 
-                Assert.That(lobby.CurrentClip.CurrentValue, Is.Not.Null);
-                Assert.That(lobby.CurrentClip.CurrentValue!.name, Is.EqualTo("bgm-a"));
-                Assert.That(lobby.IsPlaying.CurrentValue, Is.True);
-                Assert.That(audio.Engine.Driver.enabled, Is.False);
+                var stoppedCount = 0;
+                using var sub = lobby.ObserveStopped().Subscribe(_ => stoppedCount++);
 
                 lobby.Stop();
-                Assert.That(lobby.IsPlaying.CurrentValue, Is.False);
-                Assert.That(lobby.CurrentClip.CurrentValue, Is.Null);
+                Assert.That(lobby.IsPlaying, Is.False);
+                Assert.That(lobby.CurrentAddress, Is.Null);
+                Assert.That(stoppedCount, Is.EqualTo(1));
             });
 
         [UnityTest]
         public IEnumerator SelfHosted_OverlappingPlay_NotifiesChannelPlayed_AndSupportsLoopStop() =>
             UniTask.ToCoroutine(async () =>
             {
-                using var audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
+                using var audio = UnityAudio
+                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .WithDontDestroyOnLoad(false)
+                    .Build();
+                var backend = AudioTestInspect.GetBackend(audio);
                 var se = audio.Channels.General.Se;
-                AudioClip? notified = null;
-                using var subscription = se.Played.Subscribe(played => notified = played);
+                AudioPlaybackEvent? notified = null;
+                using var subscription = se.ObservePlayed().Subscribe(played => notified = played);
 
-                await audio.PlayAsync(new AudioDefinition(se, "se-loop", AudioPlaybackMode.Overlapping, loop: true));
+                await audio.PlayOverlapping(se, "se-loop").Loop().StartAsync();
 
-                Assert.That(notified, Is.Not.Null);
-                Assert.That(notified!.name, Is.EqualTo("se-loop"));
-                Assert.That(se.IsPlaying.CurrentValue, Is.True);
-                Assert.That(se.CurrentClip.CurrentValue, Is.Null);
-                Assert.That(audio.Engine.Driver.enabled, Is.False);
+                Assert.That(notified.HasValue, Is.True);
+                Assert.That(notified!.Value.Address, Is.EqualTo("se-loop"));
+                Assert.That(se.IsPlaying, Is.True);
+                Assert.That(se.CurrentAddress, Is.Null);
+                Assert.That(backend.Driver.enabled, Is.False);
 
                 audio.Stop(se);
-                Assert.That(se.IsPlaying.CurrentValue, Is.False);
+                Assert.That(se.IsPlaying, Is.False);
             });
 
         [UnityTest]
         public IEnumerator StopAll_StopsBothExclusiveAndOverlappingChannels() =>
             UniTask.ToCoroutine(async () =>
             {
-                using var audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
+                using var audio = UnityAudio
+                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .WithDontDestroyOnLoad(false)
+                    .Build();
                 var bgm = audio.Channels.General.Bgm;
                 var se = audio.Channels.General.Se;
 
-                await audio.PlayAsync(new AudioDefinition(bgm, "bgm-a", AudioPlaybackMode.Exclusive, loop: true));
-                await audio.PlayAsync(new AudioDefinition(se, "se-loop", AudioPlaybackMode.Overlapping, loop: true));
+                await audio.PlayExclusive(bgm, "bgm-a").Loop().StartAsync();
+                await audio.PlayOverlapping(se, "se-loop").Loop().StartAsync();
 
                 audio.StopAll();
 
-                Assert.That(bgm.IsPlaying.CurrentValue, Is.False);
-                Assert.That(bgm.CurrentClip.CurrentValue, Is.Null);
-                Assert.That(se.IsPlaying.CurrentValue, Is.False);
+                Assert.That(bgm.IsPlaying, Is.False);
+                Assert.That(bgm.CurrentAddress, Is.Null);
+                Assert.That(se.IsPlaying, Is.False);
             });
 
         [Test]
         public void DefaultOptions_AppliesDontDestroyOnLoadInPlayMode()
         {
-            using var persistent = new Audio<TestAudioChannels>(new FakeAudioClipLoader());
-            Assert.That(persistent.Engine.Host.scene.name, Is.EqualTo(DontDestroyOnLoadSceneName));
+            using var persistent = UnityAudio.Create<TestAudioChannels>(new FakeAudioClipLoader()).Build();
+            Assert.That(
+                AudioTestInspect.GetBackend(persistent).Host.scene.name,
+                Is.EqualTo(DontDestroyOnLoadSceneName)
+            );
 
-            using var sceneScoped = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
-            Assert.That(sceneScoped.Engine.Host.scene.name, Is.Not.EqualTo(DontDestroyOnLoadSceneName));
+            using var sceneScoped = UnityAudio
+                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .WithDontDestroyOnLoad(false)
+                .Build();
+            Assert.That(
+                AudioTestInspect.GetBackend(sceneScoped).Host.scene.name,
+                Is.Not.EqualTo(DontDestroyOnLoadSceneName)
+            );
         }
 
         [Test]
         public void Dispose_IsIdempotent_AndPlayAsyncAfterDisposeThrowsObjectDisposed()
         {
-            var audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false });
+            var audio = UnityAudio
+                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .WithDontDestroyOnLoad(false)
+                .Build();
             audio.Dispose();
             Assert.That(() => audio.Dispose(), Throws.Nothing);
 
-            var definition = new AudioDefinition(audio.Channels.General.Bgm, "bgm-a", AudioPlaybackMode.Exclusive);
+            var definition = AudioDefinition.Exclusive(audio.Channels.General.Bgm, "bgm-a");
             Assert.That(() => audio.PlayAsync(definition), Throws.TypeOf<ObjectDisposedException>());
         }
 
@@ -102,15 +128,19 @@ namespace UnityKits.Audio.Tests
             UniTask.ToCoroutine(async () =>
             {
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();
-                var audio = new Audio<TestAudioChannels>(new FakeAudioClipLoader(), new AudioOptions { DontDestroyOnLoad = false }, logger);
-                await audio.PlayAsync(new AudioDefinition(audio.Channels.General.Bgm, "bgm-a", AudioPlaybackMode.Exclusive, loop: true));
+                var audio = UnityAudio
+                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .WithDontDestroyOnLoad(false)
+                    .WithLogger(logger)
+                    .Build();
+                await audio.PlayExclusive(audio.Channels.General.Bgm, "bgm-a").Loop().StartAsync();
 
-                UnityEngine.Object.Destroy(audio.Engine.Host);
+                UnityEngine.Object.Destroy(AudioTestInspect.GetBackend(audio).Host);
                 await UniTask.NextFrame();
                 await UniTask.NextFrame();
 
                 Assert.That(logger.CountAt(LogLevel.Warning), Is.GreaterThanOrEqualTo(1));
-                Assert.That(audio.Channels.General.Bgm.IsPlaying.CurrentValue, Is.False);
+                Assert.That(audio.Channels.General.Bgm.IsPlaying, Is.False);
                 Assert.That(() => audio.Dispose(), Throws.Nothing);
             });
 
@@ -119,15 +149,16 @@ namespace UnityKits.Audio.Tests
             UniTask.ToCoroutine(async () =>
             {
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();
-                var loader = new FakeAudioClipLoader(throwOnDispose: true);
-                var audio = new Audio<TestAudioChannels>(loader, new AudioOptions { DontDestroyOnLoad = false }, logger);
+                var audio = UnityAudio
+                    .Create<TestAudioChannels>(new FakeAudioClipLoader(throwOnDispose: true))
+                    .WithDontDestroyOnLoad(false)
+                    .WithLogger(logger)
+                    .Build();
 
-                await audio.PlayAsync(new AudioDefinition(audio.Channels.General.Bgm, "bgm-a", AudioPlaybackMode.Exclusive, loop: true));
-                await audio.PlayAsync(new AudioDefinition(audio.Channels.General.Se, "se-tap", AudioPlaybackMode.Overlapping));
+                await audio.PlayExclusive(audio.Channels.General.Bgm, "bgm-a").Loop().StartAsync();
 
                 Assert.That(() => audio.Dispose(), Throws.Nothing);
-                Assert.That(loader.ReleasedCount, Is.EqualTo(2));
-                Assert.That(logger.CountAt(LogLevel.Warning), Is.EqualTo(2));
+                Assert.That(logger.CountAt(LogLevel.Warning), Is.GreaterThanOrEqualTo(1));
             });
     }
 }

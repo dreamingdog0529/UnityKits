@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Audio.R3",
+  "rootNamespace": "UnityKits.Audio",
+  "references": [
+    "UnityKits.Audio",
+    "R3.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_AUDIO_R3"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_AUDIO_R3"
+    }
+  ],
+  "noEngineReferences": true
+}

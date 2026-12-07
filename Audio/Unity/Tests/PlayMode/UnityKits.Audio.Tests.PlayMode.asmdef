@@ -1,26 +1,33 @@
 {
-    "name": "UnityKits.Audio.Tests.PlayMode",
-    "rootNamespace": "UnityKits.Audio.Tests",
-    "references": [
-        "UnityKits.Audio",
-        "UniTask",
-        "R3.Unity",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "includePlatforms": [],
-    "excludePlatforms": [],
-    "allowUnsafeCode": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll"
-    ],
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "versionDefines": [],
-    "noEngineReferences": false
+  "name": "UnityKits.Audio.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Audio.Tests",
+  "references": [
+    "UnityKits.Audio",
+    "UnityKits.Audio.Unity",
+    "UnityKits.Audio.AssetLoading",
+    "UnityKits.Audio.R3",
+    "UnityKits.Audio.Debug",
+    "UnityKits.AssetLoading",
+    "UnityKits.Debug",
+    "UniTask",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

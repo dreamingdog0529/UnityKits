@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
+using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {
@@ -21,16 +22,18 @@ namespace UnityKits.Audio.Tests
 
     internal static class AudioTestInspect
     {
-        public static AudioSource? FindSourceWithClip(GameObject host, AudioClip? clip)
+        public static UnityAudioBackend GetBackend(Audio<TestAudioChannels> audio) => (UnityAudioBackend)audio.Backend;
+
+        public static AudioSource? FindSourceWithClipName(GameObject host, string? clipName)
         {
-            if (host == null)
+            if (host == null || string.IsNullOrEmpty(clipName))
             {
                 return null;
             }
 
             foreach (var source in host.GetComponents<AudioSource>())
             {
-                if (source.clip == clip)
+                if (source.clip != null && string.Equals(source.clip.name, clipName, StringComparison.Ordinal))
                 {
                     return source;
                 }
@@ -72,7 +75,13 @@ namespace UnityKits.Audio.Tests
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        )
         {
             Records.Add(new LogRecord(logLevel, formatter(state, exception), exception));
         }

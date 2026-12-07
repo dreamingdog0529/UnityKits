@@ -1,0 +1,114 @@
+using System;
+using System.Collections.Generic;
+using Microsoft.Extensions.Logging;
+using UnityEngine.Audio;
+using ILogger = Microsoft.Extensions.Logging.ILogger;
+
+namespace UnityKits.Audio.Unity
+{
+    public static class UnityAudio
+    {
+        public static UnityAudioBuilder<TChannels> Create<TChannels>(IAudioClipLoader clipLoader)
+            where TChannels : AudioChannel, IAudioChannelSet, new()
+        {
+            if (clipLoader is null)
+            {
+                throw new ArgumentNullException(nameof(clipLoader));
+            }
+
+            return new UnityAudioBuilder<TChannels>(clipLoader);
+        }
+    }
+
+    public sealed class UnityAudioBuilder<TChannels>
+        where TChannels : AudioChannel, IAudioChannelSet, new()
+    {
+        private readonly IAudioClipLoader _clipLoader;
+        private readonly AudioOptions _options = new();
+        private readonly List<(Func<TChannels, AudioChannel> Selector, AudioMixerGroup? Group)> _mixerBindings = new();
+        private readonly List<Action<Audio<TChannels>>> _configurers = new();
+        private ILogger? _logger;
+
+        internal UnityAudioBuilder(IAudioClipLoader clipLoader)
+        {
+            _clipLoader = clipLoader;
+        }
+
+        public UnityAudioBuilder<TChannels> WithOptions(AudioOptions options)
+        {
+            if (options is null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
+            _options.WithPooledSourceCount(options.PooledSourceCount).WithDontDestroyOnLoad(options.DontDestroyOnLoad);
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> WithPooledSourceCount(int pooledSourceCount)
+        {
+            _options.WithPooledSourceCount(pooledSourceCount);
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> WithDontDestroyOnLoad(bool dontDestroyOnLoad = true)
+        {
+            _options.WithDontDestroyOnLoad(dontDestroyOnLoad);
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> WithMixerGroup(
+            Func<TChannels, AudioChannel> channelSelector,
+            AudioMixerGroup? mixerGroup
+        )
+        {
+            if (channelSelector is null)
+            {
+                throw new ArgumentNullException(nameof(channelSelector));
+            }
+
+            _mixerBindings.Add((channelSelector, mixerGroup));
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> WithLogger(ILogger? logger)
+        {
+            _logger = logger;
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> Configure(Action<Audio<TChannels>> configure)
+        {
+            if (configure is null)
+            {
+                throw new ArgumentNullException(nameof(configure));
+            }
+
+            _configurers.Add(configure);
+            return this;
+        }
+
+        public Audio<TChannels> Build()
+        {
+            var backend = new UnityAudioBackend(_clipLoader, _options, logger: _logger);
+            var audio = new Audio<TChannels>(backend);
+
+            for (var i = 0; i < _mixerBindings.Count; i++)
+            {
+                var (selector, group) = _mixerBindings[i];
+                var channel = selector(audio.Channels);
+                if (channel is not null)
+                {
+                    backend.SetMixerGroup(channel, group);
+                }
+            }
+
+            for (var i = 0; i < _configurers.Count; i++)
+            {
+                _configurers[i](audio);
+            }
+
+            return audio;
+        }
+    }
+}

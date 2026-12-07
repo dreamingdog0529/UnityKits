@@ -1,11 +1,20 @@
 {
   "name": "com.dreamingdog0529.audio",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "displayName": "UnityKits Audio",
-  "description": "BGMとSEの再生とチャンネルの音量を担うパッケージ",
+  "description": "外部依存ゼロの階層オーディオチャネルと再生制御、ソースジェネレータを提供するパッケージ",
   "unity": "6000.6",
-  "dependencies": {
-    "com.cysharp.r3": "1.3.1",
-    "com.cysharp.unitask": "2.5.11"
-  }
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "audio",
+    "bgm",
+    "se",
+    "channel",
+    "hierarchy"
+  ],
+  "dependencies": {}
 }

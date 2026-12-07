@@ -1,8 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using UnityEngine;
+using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {
@@ -11,7 +12,7 @@ namespace UnityKits.Audio.Tests
         private const float ToneFrequency = 440f;
         private const float ToneDurationSeconds = 0.5f;
 
-        private readonly Dictionary<string, UniTaskCompletionSource<AudioClipLease>> _pending = new();
+        private readonly Dictionary<string, TaskCompletionSource<AudioClipLease>> _pending = new();
         private readonly HashSet<string> _failing = new();
         private readonly List<ControllableHandle> _handles = new();
 
@@ -36,7 +37,7 @@ namespace UnityKits.Audio.Tests
 
         public void FailOn(string address) => _failing.Add(address);
 
-        public void PendOn(string address) => _pending[address] = new UniTaskCompletionSource<AudioClipLease>();
+        public void PendOn(string address) => _pending[address] = new TaskCompletionSource<AudioClipLease>();
 
         public void Complete(string address)
         {
@@ -45,20 +46,22 @@ namespace UnityKits.Audio.Tests
             completion.TrySetResult(MakeLease(address));
         }
 
-        public UniTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default)
+        public ValueTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default)
         {
             LoadCount++;
             if (_failing.Contains(address))
             {
-                return UniTask.FromException<AudioClipLease>(new InvalidOperationException($"Failed to load: {address}"));
+                return new ValueTask<AudioClipLease>(
+                    Task.FromException<AudioClipLease>(new InvalidOperationException($"Failed to load: {address}"))
+                );
             }
 
             if (_pending.TryGetValue(address, out var completion))
             {
-                return completion.Task;
+                return new ValueTask<AudioClipLease>(completion.Task);
             }
 
-            return UniTask.FromResult(MakeLease(address));
+            return new ValueTask<AudioClipLease>(MakeLease(address));
         }
 
         private AudioClipLease MakeLease(string address)

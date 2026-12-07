@@ -1,6 +1,7 @@
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 
 namespace UnityKits.Audio
 {
@@ -11,9 +12,15 @@ namespace UnityKits.Audio
 
         IReadOnlyList<AudioChannel> AllChannels { get; }
 
-        bool TryFindChannel(string path, out AudioChannel? channel);
+        bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel);
 
-        UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default);
+        ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default);
+
+        AudioPlayRequest Play(AudioChannel channel, string address);
+
+        AudioPlayRequest PlayExclusive(AudioChannel channel, string address);
+
+        AudioPlayRequest PlayOverlapping(AudioChannel channel, string address);
 
         void Stop(AudioChannel channel);
 

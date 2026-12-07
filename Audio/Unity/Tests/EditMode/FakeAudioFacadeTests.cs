@@ -1,7 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using NUnit.Framework;
 
 namespace UnityKits.Audio.Tests.EditMode
@@ -28,7 +29,7 @@ namespace UnityKits.Audio.Tests.EditMode
 
             public int StopAllCount { get; private set; }
 
-            public bool TryFindChannel(string path, out AudioChannel? channel)
+            public bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel)
             {
                 foreach (var candidate in _allChannels)
                 {
@@ -43,11 +44,20 @@ namespace UnityKits.Audio.Tests.EditMode
                 return false;
             }
 
-            public UniTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+            public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
             {
                 PlayedDefinitions.Add(definition);
-                return UniTask.CompletedTask;
+                return default;
             }
+
+            public AudioPlayRequest Play(AudioChannel channel, string address) =>
+                new(PlayAsync, channel, address, AudioPlaybackMode.Overlapping);
+
+            public AudioPlayRequest PlayExclusive(AudioChannel channel, string address) =>
+                new(PlayAsync, channel, address, AudioPlaybackMode.Exclusive);
+
+            public AudioPlayRequest PlayOverlapping(AudioChannel channel, string address) =>
+                new(PlayAsync, channel, address, AudioPlaybackMode.Overlapping);
 
             public void Stop(AudioChannel channel) => StoppedChannels.Add(channel);
 
@@ -69,7 +79,7 @@ namespace UnityKits.Audio.Tests.EditMode
             var fake = new FakeAudio();
             IAudio<AudioChannel> covariant = fake;
 
-            var definition = new AudioDefinition(fake.Channels.General.Bgm.Lobby, "bgm-lobby", AudioPlaybackMode.Exclusive, loop: true);
+            var definition = AudioDefinition.Exclusive(fake.Channels.General.Bgm.Lobby, "bgm-lobby").WithLoop();
             covariant.PlayAsync(definition).GetAwaiter().GetResult();
             covariant.Stop(fake.Channels.General.Bgm.Lobby);
             covariant.StopAll();
