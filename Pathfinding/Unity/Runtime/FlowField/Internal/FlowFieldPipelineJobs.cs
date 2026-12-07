@@ -89,7 +89,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 if (prefVoxels > 0f && cell.Clearance < prefVoxels)
                 {
                     var deficit = (prefVoxels - cell.Clearance) / math.max(1f, prefVoxels);
-                    costF *= 1f + deficit * 0.5f;
+                    costF += deficit * 4f;
                 }
             }
 

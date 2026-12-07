@@ -370,6 +370,33 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             // Wall-sliding: project step onto passable axes so agents glide around corners without penetrating walls.
+            if (!isGround2D)
+            {
+                var slideYZ = new float3(myPos.x, myPos.y + vel.y * DeltaTime, myPos.z + vel.z * DeltaTime);
+                if (Field.IsPassable(slideYZ))
+                {
+                    NextPositions[index] = slideYZ;
+                    Velocities[index] = new float3(0f, vel.y, vel.z);
+                    return;
+                }
+
+                var slideXY = new float3(myPos.x + vel.x * DeltaTime, myPos.y + vel.y * DeltaTime, myPos.z);
+                if (Field.IsPassable(slideXY))
+                {
+                    NextPositions[index] = slideXY;
+                    Velocities[index] = new float3(vel.x, vel.y, 0f);
+                    return;
+                }
+
+                var slideXZ = new float3(myPos.x + vel.x * DeltaTime, myPos.y, myPos.z + vel.z * DeltaTime);
+                if (Field.IsPassable(slideXZ))
+                {
+                    NextPositions[index] = slideXZ;
+                    Velocities[index] = new float3(vel.x, 0f, vel.z);
+                    return;
+                }
+            }
+
             var slideX = new float3(myPos.x + vel.x * DeltaTime, myPos.y, myPos.z);
             var slideZ = new float3(myPos.x, myPos.y, myPos.z + vel.z * DeltaTime);
             var okX = Field.IsPassable(slideX);
