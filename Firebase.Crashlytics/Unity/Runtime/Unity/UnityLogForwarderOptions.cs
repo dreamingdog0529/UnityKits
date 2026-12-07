@@ -1,6 +1,6 @@
 using UnityEngine;
 
-namespace UnityKits.Firebase.Crashlytics.Unity
+namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class UnityLogForwarderOptions
     {
@@ -9,24 +9,6 @@ namespace UnityKits.Firebase.Crashlytics.Unity
         public bool IncludeWarnings { get; set; } = true;
 
         public bool IncludeStackTraceOnErrors { get; set; } = true;
-
-        public UnityLogForwarderOptions WithInfoLogs(bool include)
-        {
-            IncludeInfoLogs = include;
-            return this;
-        }
-
-        public UnityLogForwarderOptions WithWarnings(bool include)
-        {
-            IncludeWarnings = include;
-            return this;
-        }
-
-        public UnityLogForwarderOptions WithStackTraceOnErrors(bool include)
-        {
-            IncludeStackTraceOnErrors = include;
-            return this;
-        }
 
         public bool ShouldForward(LogType type)
         {

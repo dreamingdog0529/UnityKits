@@ -1,10 +1,10 @@
 # UnityKits.Audio
 
-外部依存ゼロの Pure C# コアによる階層オーディオチャネル（音量・ミュート・ポーズ・ピッチ伝播とスコープ制御）と、Unity 再生層・`AssetLoading` 連携・ソースジェネレータを提供するパッケージです。
+階層オーディオチャネル（音量・ミュート・ポーズ・ピッチ伝播とスコープ制御）と Unity 再生層、`AssetLoading` 連携、ソースジェネレータを提供するパッケージです。
 
 - バージョン: `0.3.0`
 - Unity 前提: `6000.6`
-- 構成: v2 + Fluent 標準形（コアは C# イベント + `ValueTask`、R3 / VContainer / AssetLoading / Debug は `versionDefines` 任意アダプタ）
+- 構成: 単一コアアセンブリ `UnityKits.Audio`（チャネル階層＋Unity 再生層を統合、C# イベント + `ValueTask`）、R3 / VContainer / AssetLoading / Debug は `versionDefines` 任意アダプタ
 
 ## 使い方
 
@@ -30,18 +30,16 @@ public sealed partial class AudioChannels
 }
 ```
 
-### 2. 構築と再生（`AssetLoading` 連携 + Fluent API）
+### 2. 構築と再生（`AssetLoading` 連携 + 再生リクエスト Fluent API）
 
 音声クリップの読み込み・キャッシュ・重複排除は `UnityKits.AssetLoading` へ委譲します。
 
 ```csharp
 using UnityKits.AssetLoading;
-using UnityKits.AssetLoading.Addressables;
 using UnityKits.Audio;
 using UnityKits.Audio.AssetLoading;
-using UnityKits.Audio.Unity;
 
-using var assetLoader = AddressablesAssetBackend.CreateLoader().Build();
+using var assetLoader = new AssetLoader();
 using var audio = assetLoader
     .CreateAudio<AudioChannels>()
     .WithPooledSourceCount(16)
@@ -62,8 +60,9 @@ await audio
     .WithPitch(1.1f)
     .StartAsync(destroyCancellationToken);
 
-// チャネル操作（Fluent + スコープ制御）
-audio.Channels.General.Bgm.SetVolume(0.7f).SetPitch(1.0f);
+// チャネル操作とスコープ制御
+audio.Channels.General.Bgm.SetVolume(0.7f);
+audio.Channels.General.Bgm.SetPitch(1.0f);
 using var duck = audio.Channels.General.Bgm.VolumeScope(0.3f); // ダッキング
 using var pause = audio.PauseAllScope();
 ```

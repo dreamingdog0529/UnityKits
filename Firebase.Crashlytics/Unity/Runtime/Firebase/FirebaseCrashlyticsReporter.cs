@@ -33,25 +33,23 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
 
         public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged;
 
-        public ICrashReporter Log(string message)
+        public void Log(string message)
         {
             if (message is null)
                 throw new ArgumentNullException(nameof(message));
 
             CrashlyticsSdk.Log(message);
-            return this;
         }
 
-        public ICrashReporter RecordException(Exception exception)
+        public void RecordException(Exception exception)
         {
             if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
 
             CrashlyticsSdk.LogException(exception);
-            return this;
         }
 
-        public ICrashReporter SetCustomKey(string key, string value)
+        public void SetCustomKey(string key, string value)
         {
             if (key is null)
                 throw new ArgumentNullException(nameof(key));
@@ -59,13 +57,11 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
                 throw new ArgumentNullException(nameof(value));
 
             CrashlyticsSdk.SetCustomKey(key, value);
-            return this;
         }
 
-        public ICrashReporter SetUserId(string? userId)
+        public void SetUserId(string? userId)
         {
             CrashlyticsSdk.SetUserId(userId ?? string.Empty);
-            return this;
         }
     }
 }

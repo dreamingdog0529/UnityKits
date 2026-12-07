@@ -8,7 +8,7 @@ using UnityEngine;
 using UnityEngine.Audio;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
-namespace UnityKits.Audio.Unity
+namespace UnityKits.Audio
 {
     public sealed class UnityAudioBackend : IAudioPlaybackBackend
     {

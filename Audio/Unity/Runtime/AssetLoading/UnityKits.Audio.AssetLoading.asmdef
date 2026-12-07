@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Audio.AssetLoading",
   "references": [
     "UnityKits.Audio",
-    "UnityKits.Audio.Unity",
     "UnityKits.AssetLoading",
     "UniTask"
   ],

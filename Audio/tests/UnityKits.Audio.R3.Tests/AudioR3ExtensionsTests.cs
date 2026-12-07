@@ -53,7 +53,10 @@ public sealed class AudioR3ExtensionsTests
 
         Assert.That(volumes, Is.Empty);
 
-        channels.SetVolume(0.5f).Mute().Pause().SetPitch(1.5f);
+        channels.SetVolume(0.5f);
+        channels.Mute();
+        channels.Pause();
+        channels.SetPitch(1.5f);
 
         Assert.That(volumes, Is.EqualTo(_expectedEffectiveVolumeEvents));
         Assert.That(muted, Is.EqualTo(_expectedSingleTrue));

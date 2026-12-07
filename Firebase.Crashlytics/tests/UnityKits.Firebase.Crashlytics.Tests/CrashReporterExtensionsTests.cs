@@ -7,29 +7,25 @@ namespace UnityKits.Firebase.Crashlytics.Tests
     public sealed class CrashReporterExtensionsTests
     {
         [Test]
-        public void FluentExtensions_FormatTypedKeysAndSettings()
+        public void Extensions_FormatTypedKeysAndClearUserId()
         {
             var fake = new FakeCrashReporter();
 
-            fake.SetCollectionEnabled(false)
-                .SetReportUncaughtExceptionsAsFatal(true)
-                .SetCustomKey("flag", true)
-                .SetCustomKey("count", 42)
-                .SetCustomKey("ticks", 1234567890123L)
-                .SetCustomKey("ratio", 1.5f)
-                .SetCustomKey("precision", 3.25d)
-                .SetCustomKeys(
-                    new[]
-                    {
-                        new KeyValuePair<string, string>("stage", "boss"),
-                        new KeyValuePair<string, string>("region", "jp"),
-                    }
-                )
-                .SetUserId("u-1")
-                .ClearUserId();
+            fake.SetCustomKey("flag", true);
+            fake.SetCustomKey("count", 42);
+            fake.SetCustomKey("ticks", 1234567890123L);
+            fake.SetCustomKey("ratio", 1.5f);
+            fake.SetCustomKey("precision", 3.25d);
+            fake.SetCustomKeys(
+                new[]
+                {
+                    new KeyValuePair<string, string>("stage", "boss"),
+                    new KeyValuePair<string, string>("region", "jp"),
+                }
+            );
+            fake.SetUserId("u-1");
+            fake.ClearUserId();
 
-            Assert.That(fake.CollectionEnabled, Is.False);
-            Assert.That(fake.ReportUncaughtExceptionsAsFatal, Is.True);
             Assert.That(fake.CustomKeys["flag"], Is.EqualTo("true"));
             Assert.That(fake.CustomKeys["count"], Is.EqualTo("42"));
             Assert.That(fake.CustomKeys["ticks"], Is.EqualTo("1234567890123"));
@@ -45,8 +41,6 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         {
             ICrashReporter reporter = null!;
 
-            Assert.Throws<ArgumentNullException>(() => reporter.SetCollectionEnabled(true));
-            Assert.Throws<ArgumentNullException>(() => reporter.SetReportUncaughtExceptionsAsFatal(true));
             Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey("k", true));
             Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey("k", 1));
             Assert.Throws<ArgumentNullException>(() => reporter.SetCustomKey("k", 1L));

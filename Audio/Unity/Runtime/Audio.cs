@@ -103,38 +103,32 @@ namespace UnityKits.Audio
             _backend.StopAll();
         }
 
-        public Audio<TChannels> MuteAll()
+        public void MuteAll()
         {
             Channels.Mute();
-            return this;
         }
 
-        public Audio<TChannels> UnmuteAll()
+        public void UnmuteAll()
         {
             Channels.Unmute();
-            return this;
         }
 
-        public Audio<TChannels> PauseAll()
+        public void PauseAll()
         {
             Channels.Pause();
-            return this;
         }
 
-        public Audio<TChannels> ResumeAll()
+        public void ResumeAll()
         {
             Channels.Resume();
-            return this;
         }
 
-        public Audio<TChannels> ResetAll()
+        public void ResetAll()
         {
             for (var i = 0; i < _ownedChannels.Count; i++)
             {
                 _ownedChannels[i].Reset();
             }
-
-            return this;
         }
 
         public IDisposable MuteAllScope() => Channels.MuteScope();

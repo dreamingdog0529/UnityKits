@@ -117,7 +117,7 @@ namespace UnityKits.Audio
 
         internal IReadOnlyList<AudioChannel> RawChildren => _children;
 
-        public AudioChannel SetVolume(float volume)
+        public void SetVolume(float volume)
         {
             if (float.IsNaN(volume) || float.IsInfinity(volume))
             {
@@ -126,54 +126,51 @@ namespace UnityKits.Audio
 
             if (_disposed)
             {
-                return this;
+                return;
             }
 
             var clamped = ClampVolume(volume);
             if (_volume == clamped)
             {
-                return this;
+                return;
             }
 
             _volume = clamped;
             VolumeChanged?.Invoke(clamped);
             PropagateEffectiveState();
-            return this;
         }
 
-        public AudioChannel SetMuted(bool muted)
+        public void SetMuted(bool muted)
         {
             if (_disposed)
             {
-                return this;
+                return;
             }
 
             _explicitMuted = muted;
             UpdateMutedState();
-            return this;
         }
 
-        public AudioChannel Mute() => SetMuted(true);
+        public void Mute() => SetMuted(true);
 
-        public AudioChannel Unmute() => SetMuted(false);
+        public void Unmute() => SetMuted(false);
 
-        public AudioChannel SetPaused(bool paused)
+        public void SetPaused(bool paused)
         {
             if (_disposed)
             {
-                return this;
+                return;
             }
 
             _explicitPaused = paused;
             UpdatePausedState();
-            return this;
         }
 
-        public AudioChannel Pause() => SetPaused(true);
+        public void Pause() => SetPaused(true);
 
-        public AudioChannel Resume() => SetPaused(false);
+        public void Resume() => SetPaused(false);
 
-        public AudioChannel SetPitch(float pitch)
+        public void SetPitch(float pitch)
         {
             if (float.IsNaN(pitch) || float.IsInfinity(pitch) || pitch <= 0f)
             {
@@ -182,25 +179,24 @@ namespace UnityKits.Audio
 
             if (_disposed)
             {
-                return this;
+                return;
             }
 
             if (_pitch == pitch)
             {
-                return this;
+                return;
             }
 
             _pitch = pitch;
             PitchChanged?.Invoke(pitch);
             PropagateEffectiveState();
-            return this;
         }
 
-        public AudioChannel Reset()
+        public void Reset()
         {
             if (_disposed)
             {
-                return this;
+                return;
             }
 
             var volumeChanged = _volume != DefaultVolume;
@@ -239,7 +235,6 @@ namespace UnityKits.Audio
             }
 
             PropagateEffectiveState();
-            return this;
         }
 
         public IDisposable MuteScope()

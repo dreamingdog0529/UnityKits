@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
 using UnityEngine.Audio;
-using UnityKits.Audio.Unity;
 using VContainer;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
@@ -60,13 +59,13 @@ namespace UnityKits.Audio
 
         public AudioRegistrationBuilder<TChannels> WithPooledSourceCount(int pooledSourceCount)
         {
-            _options.AudioOptions.WithPooledSourceCount(pooledSourceCount);
+            _options.AudioOptions.PooledSourceCount = pooledSourceCount;
             return this;
         }
 
         public AudioRegistrationBuilder<TChannels> WithDontDestroyOnLoad(bool dontDestroyOnLoad = true)
         {
-            _options.AudioOptions.WithDontDestroyOnLoad(dontDestroyOnLoad);
+            _options.AudioOptions.DontDestroyOnLoad = dontDestroyOnLoad;
             return this;
         }
 

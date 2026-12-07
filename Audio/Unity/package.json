@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.audio",
   "version": "0.3.0",
   "displayName": "UnityKits Audio",
-  "description": "外部依存ゼロの階層オーディオチャネルと再生制御、ソースジェネレータを提供するパッケージ",
+  "description": "階層オーディオチャネルと Unity 再生制御、ソースジェネレータを提供するパッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

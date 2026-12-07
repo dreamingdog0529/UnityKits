@@ -3,14 +3,13 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Firebase.Crashlytics.Unity;
 
 namespace UnityKits.Firebase.Crashlytics.Tests
 {
     public sealed class DebugCrashReporterTests
     {
         [Test]
-        public void Calls_OutputToUnityConsoleAndReturnSelf()
+        public void Calls_OutputToUnityConsoleAndRaiseEvents()
         {
             var reporter = new DebugCrashReporter();
             var collectionEvents = new List<bool>();
@@ -24,16 +23,14 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             LogAssert.Expect(LogType.Log, "Crashlytics user id: user-1");
             LogAssert.Expect(LogType.Log, "Crashlytics user id: ");
 
-            var chained = reporter
-                .SetCollectionEnabled(false)
-                .SetReportUncaughtExceptionsAsFatal(true)
-                .Log("hello")
-                .RecordException(new InvalidOperationException("boom"))
-                .SetCustomKey("key", "value")
-                .SetUserId("user-1")
-                .SetUserId(null);
+            reporter.CollectionEnabled = false;
+            reporter.ReportUncaughtExceptionsAsFatal = true;
+            reporter.Log("hello");
+            reporter.RecordException(new InvalidOperationException("boom"));
+            reporter.SetCustomKey("key", "value");
+            reporter.SetUserId("user-1");
+            reporter.SetUserId(null);
 
-            Assert.That(chained, Is.SameAs(reporter));
             Assert.That(reporter.CollectionEnabled, Is.False);
             Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);
             Assert.That(collectionEvents, Is.EqualTo(new[] { false }));

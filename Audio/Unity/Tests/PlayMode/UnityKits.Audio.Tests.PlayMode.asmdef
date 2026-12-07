@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Audio.Tests",
   "references": [
     "UnityKits.Audio",
-    "UnityKits.Audio.Unity",
     "UnityKits.Audio.AssetLoading",
     "UnityKits.Audio.R3",
     "UnityKits.Audio.Debug",

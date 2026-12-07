@@ -44,17 +44,19 @@ public sealed class AudioChannelTests
     }
 
     [Test]
-    public void FluentChaining_UpdatesVolumeMutedPausedPitchAndPropagates()
+    public void ChannelControls_UpdateVolumeMutedPausedPitchAndPropagate()
     {
         var root = new SampleAudioChannels();
 
-        var returned = root.Bgm.SetVolume(0.5f).SetPitch(1.5f).SetPaused(true);
-        Assert.That(returned, Is.SameAs(root.Bgm));
+        root.Bgm.SetVolume(0.5f);
+        root.Bgm.SetPitch(1.5f);
+        root.Bgm.SetPaused(true);
         Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.5f).Within(Delta));
         Assert.That(root.Bgm.Battle.EffectivePitch, Is.EqualTo(1.5f).Within(Delta));
         Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.True);
 
-        root.Bgm.Battle.SetVolume(0.5f).SetPitch(2f);
+        root.Bgm.Battle.SetVolume(0.5f);
+        root.Bgm.Battle.SetPitch(2f);
         Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
         Assert.That(root.Bgm.Battle.EffectivePitch, Is.EqualTo(3f).Within(Delta));
 
@@ -62,7 +64,8 @@ public sealed class AudioChannelTests
         Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.True);
         Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0f));
 
-        root.Bgm.Unmute().Resume();
+        root.Bgm.Unmute();
+        root.Bgm.Resume();
         Assert.That(root.Bgm.Battle.IsEffectivelyMuted, Is.False);
         Assert.That(root.Bgm.Battle.IsEffectivelyPaused, Is.False);
         Assert.That(root.Bgm.Battle.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));

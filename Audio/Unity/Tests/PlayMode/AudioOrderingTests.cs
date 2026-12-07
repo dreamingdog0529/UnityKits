@@ -4,7 +4,6 @@ using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine.TestTools;
-using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {

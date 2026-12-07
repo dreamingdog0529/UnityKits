@@ -1,10 +1,10 @@
 # UnityKits.Firebase.Core
 
-Firebase 製品共通の非ブロッキング初期化・依存関係チェック・フェイルセーフを担う Pure C# 基盤パッケージ（Unity 6000.6 対応 / v2 + Fluent 標準形）。
+Firebase 製品共通の非ブロッキング初期化・依存関係チェック・フェイルセーフを担う基盤パッケージ（Unity 6000.6 対応）。
 
 ## 特徴
 
-- **外部依存ゼロの Pure C# コア（`UnityKits.Firebase.Core`）**: `noEngineReferences: true`、`autoReferenced: true`、`ValueTask` / `Task` と素の C# `event` のみで構成。`UniTask` / `R3` / `MessagePipe` への必須依存なし。
+- **シンプルなコア（`UnityKits.Firebase.Core`）**: `ValueTask` / `Task` と素の C# `event` で構成し、`UniTask` / `R3` / `MessagePipe` への必須依存なし。
 - **非ブロッキング・バックグラウンド初期化**: `StartBackgroundInitialization()` や `AutoStart()` によりアプリ起動をブロックせずバックグラウンドで初期化を進行。
 - **同時呼び出し重複排除 & 成功キャッシュ**: 複数製品（Crashlytics / Analytics 等）が同時に `EnsureInitializedAsync` / `WaitUntilReadyAsync` を呼んでも初期化は 1 回だけ実行。成功後は同期完了 `ValueTask` でゼロアロケーション返却。
 - **フェイルセーフ & リトライ・タイムアウト**: 例外でアプリを落とさず `FirebaseInitResult`（失敗理由・`FirebaseDependencyStatus`・試行回数・所要時間・例外）で返却。`InvalidOperationException` の設定可能リトライ、タイムアウト、呼び出し元キャンセルの分離、失敗後の再試行に対応。

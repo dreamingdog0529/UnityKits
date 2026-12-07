@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Audio",
   "references": [
     "UnityKits.Audio",
-    "UnityKits.Audio.Unity",
     "VContainer"
   ],
   "includePlatforms": [],

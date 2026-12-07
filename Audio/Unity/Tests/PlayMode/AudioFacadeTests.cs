@@ -6,7 +6,6 @@ using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Audio.Unity;
 
 namespace UnityKits.Audio.Tests
 {

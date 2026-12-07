@@ -105,7 +105,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
 
         public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged;
 
-        public ICrashReporter Log(string message)
+        public void Log(string message)
         {
             ArgumentNullException.ThrowIfNull(message);
 
@@ -114,11 +114,9 @@ namespace UnityKits.Firebase.Crashlytics.Tests
                 _logs.Add(message);
                 _callOrder.Add($"Log:{message}");
             }
-
-            return this;
         }
 
-        public ICrashReporter RecordException(Exception exception)
+        public void RecordException(Exception exception)
         {
             ArgumentNullException.ThrowIfNull(exception);
 
@@ -127,11 +125,9 @@ namespace UnityKits.Firebase.Crashlytics.Tests
                 _exceptions.Add(exception);
                 _callOrder.Add($"RecordException:{exception.GetType().Name}");
             }
-
-            return this;
         }
 
-        public ICrashReporter SetCustomKey(string key, string value)
+        public void SetCustomKey(string key, string value)
         {
             ArgumentNullException.ThrowIfNull(key);
             ArgumentNullException.ThrowIfNull(value);
@@ -141,19 +137,15 @@ namespace UnityKits.Firebase.Crashlytics.Tests
                 _customKeys[key] = value;
                 _callOrder.Add($"SetCustomKey:{key}={value}");
             }
-
-            return this;
         }
 
-        public ICrashReporter SetUserId(string? userId)
+        public void SetUserId(string? userId)
         {
             lock (_gate)
             {
                 _userId = userId;
                 _callOrder.Add($"SetUserId:{userId}");
             }
-
-            return this;
         }
     }
 }

@@ -3,7 +3,6 @@
     "rootNamespace": "UnityKits.Firebase.Crashlytics.VContainer",
     "references": [
         "UnityKits.Firebase.Crashlytics",
-        "UnityKits.Firebase.Crashlytics.Unity",
         "UnityKits.Firebase.Crashlytics.Firebase",
         "UnityKits.Firebase.Core",
         "VContainer"

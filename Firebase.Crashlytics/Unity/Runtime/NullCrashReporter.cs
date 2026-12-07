@@ -32,35 +32,26 @@ namespace UnityKits.Firebase.Crashlytics
             remove { }
         }
 
-        public ICrashReporter Log(string message)
+        public void Log(string message)
         {
             if (message is null)
                 throw new ArgumentNullException(nameof(message));
-
-            return this;
         }
 
-        public ICrashReporter RecordException(Exception exception)
+        public void RecordException(Exception exception)
         {
             if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
-
-            return this;
         }
 
-        public ICrashReporter SetCustomKey(string key, string value)
+        public void SetCustomKey(string key, string value)
         {
             if (key is null)
                 throw new ArgumentNullException(nameof(key));
             if (value is null)
                 throw new ArgumentNullException(nameof(value));
-
-            return this;
         }
 
-        public ICrashReporter SetUserId(string? userId)
-        {
-            return this;
-        }
+        public void SetUserId(string? userId) { }
     }
 }

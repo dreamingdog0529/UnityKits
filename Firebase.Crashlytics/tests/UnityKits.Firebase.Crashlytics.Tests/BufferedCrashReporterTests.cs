@@ -39,8 +39,8 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(reporter.CollectionEnabled, Is.True);
             Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.False);
 
-            var chained = reporter.Log("message").SetUserId("user-1");
-            Assert.That(chained, Is.SameAs(reporter));
+            reporter.Log("message");
+            reporter.SetUserId("user-1");
             Assert.That(reporter.BufferedCount, Is.EqualTo(2));
 
             Assert.Throws<ArgumentNullException>(() => reporter.Log(null!));
@@ -53,17 +53,15 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         public void BufferedCalls_FlushInOrderOnActivate()
         {
             var reporter = new BufferedCrashReporter();
-            reporter
-                .Log("first")
-                .SetUserId("user-1")
-                .SetCustomKey("key", "value")
-                .RecordException(new InvalidOperationException("test"))
-                .Log("last");
+            reporter.Log("first");
+            reporter.SetUserId("user-1");
+            reporter.SetCustomKey("key", "value");
+            reporter.RecordException(new InvalidOperationException("test"));
+            reporter.Log("last");
             var fake = new FakeCrashReporter();
 
-            var returned = reporter.Activate(fake);
+            reporter.Activate(fake);
 
-            Assert.That(returned, Is.SameAs(reporter));
             Assert.That(reporter.IsBuffering, Is.False);
             Assert.That(reporter.IsActive, Is.True);
             Assert.That(reporter.BufferedCount, Is.EqualTo(0));
@@ -223,7 +221,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
                 remove { }
             }
 
-            public ICrashReporter Log(string message)
+            public void Log(string message)
             {
                 if (Interlocked.Increment(ref _logCount) == 1)
                 {
@@ -233,15 +231,13 @@ namespace UnityKits.Firebase.Crashlytics.Tests
 
                 lock (_received)
                     _received.Add(message);
-
-                return this;
             }
 
-            public ICrashReporter RecordException(Exception exception) => this;
+            public void RecordException(Exception exception) { }
 
-            public ICrashReporter SetCustomKey(string key, string value) => this;
+            public void SetCustomKey(string key, string value) { }
 
-            public ICrashReporter SetUserId(string? userId) => this;
+            public void SetUserId(string? userId) { }
         }
     }
 }
