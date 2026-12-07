@@ -1,35 +1,78 @@
+using System;
 using System.Collections.Generic;
-using R3;
-using UnityEngine;
 
 namespace UnityKits.Graphics
 {
     public interface IGraphicsService
     {
-        IReadOnlyList<Resolution> AvailableResolutions { get; }
+        IReadOnlyList<DisplayResolution> AvailableResolutions { get; }
 
         IReadOnlyList<string> QualityLevelNames { get; }
 
-        ReadOnlyReactiveProperty<int> ResolutionWidth { get; }
+        DisplayResolution Resolution { get; }
 
-        ReadOnlyReactiveProperty<int> ResolutionHeight { get; }
+        int ResolutionWidth { get; }
 
-        ReadOnlyReactiveProperty<bool> IsFullScreen { get; }
+        int ResolutionHeight { get; }
 
-        ReadOnlyReactiveProperty<int> QualityLevel { get; }
+        DisplayFullScreenMode FullScreenMode { get; }
 
-        ReadOnlyReactiveProperty<bool> VSyncEnabled { get; }
+        bool IsFullScreen { get; }
 
-        ReadOnlyReactiveProperty<int> TargetFrameRate { get; }
+        int QualityLevel { get; }
 
-        void SetResolution(int width, int height);
+        string? QualityLevelName { get; }
 
-        void SetFullScreen(bool isFullScreen);
+        int VSyncCount { get; }
 
-        void SetQualityLevel(int qualityLevel);
+        bool VSyncEnabled { get; }
 
-        void SetVSyncEnabled(bool enabled);
+        int TargetFrameRate { get; }
 
-        void SetTargetFrameRate(int targetFrameRate);
+        event Action<DisplayResolution>? ResolutionChanged;
+
+        event Action<DisplayFullScreenMode>? FullScreenModeChanged;
+
+        event Action<bool>? IsFullScreenChanged;
+
+        event Action<int>? QualityLevelChanged;
+
+        event Action<int>? VSyncCountChanged;
+
+        event Action<bool>? VSyncEnabledChanged;
+
+        event Action<int>? TargetFrameRateChanged;
+
+        event Action<GraphicsSettingsSnapshot>? SettingsChanged;
+
+        IGraphicsService SetResolution(int width, int height);
+
+        IGraphicsService SetResolution(DisplayResolution resolution);
+
+        IGraphicsService SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode);
+
+        IGraphicsService SetFullScreenMode(DisplayFullScreenMode fullScreenMode);
+
+        IGraphicsService SetFullScreen(bool isFullScreen);
+
+        IGraphicsService SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true);
+
+        IGraphicsService SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
+
+        bool TrySetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
+
+        IGraphicsService SetVSyncCount(int vSyncCount);
+
+        IGraphicsService SetVSyncEnabled(bool enabled);
+
+        IGraphicsService SetTargetFrameRate(int targetFrameRate);
+
+        GraphicsSettingsSnapshot CaptureSnapshot();
+
+        IGraphicsService ApplySnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges = true);
+
+        IGraphicsService Refresh();
+
+        IDisposable BeginBatch();
     }
 }

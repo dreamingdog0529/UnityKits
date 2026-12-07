@@ -1,0 +1,26 @@
+{
+  "name": "UnityKits.Graphics.VContainer",
+  "rootNamespace": "UnityKits.Graphics.VContainer",
+  "references": [
+    "UnityKits.Graphics",
+    "UnityKits.Graphics.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_GRAPHICS_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_GRAPHICS_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

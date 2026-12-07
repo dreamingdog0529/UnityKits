@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Net;
 using System.Net.Http;
 using System.Text;
@@ -6,6 +7,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Http;
+using UnityKits.Graphics;
+using UnityKits.Graphics.Debug;
 using UnityKits.Lifecycle;
 using UnityKits.Lifecycle.Debug;
 using UnityKits.Pooling;
@@ -122,6 +125,87 @@ namespace UnityKits.Debug.Adapters.Tests
             Assert.That(pool.CountActive, Is.EqualTo(1));
 
             rented.Dispose();
+        }
+
+        private sealed class FakeGraphicsApplier : IGraphicsApplier
+        {
+            public void ApplyResolution(DisplayResolution resolution, DisplayFullScreenMode fullScreenMode) { }
+
+            public void ApplyQualityLevel(int qualityLevel, bool applyExpensiveChanges = true) { }
+
+            public void ApplyVSyncCount(int vSyncCount) { }
+
+            public void ApplyTargetFrameRate(int targetFrameRate) { }
+        }
+
+        private sealed class FakeGraphicsDisplaySource : IGraphicsDisplaySource
+        {
+            public DisplayResolution CurrentResolution { get; set; } =
+                new DisplayResolution(1280, 720, DisplayRefreshRate.FromHz(60));
+            public DisplayFullScreenMode CurrentFullScreenMode { get; set; } = DisplayFullScreenMode.Windowed;
+            public IReadOnlyList<DisplayResolution> AvailableResolutions { get; set; } =
+                new[]
+                {
+                    new DisplayResolution(1280, 720, DisplayRefreshRate.FromHz(60)),
+                    new DisplayResolution(1920, 1080, DisplayRefreshRate.FromHz(144)),
+                };
+            public IReadOnlyList<string> QualityLevelNames { get; set; } = new[] { "Low", "High" };
+            public int CurrentQualityLevel { get; set; }
+            public int CurrentVSyncCount { get; set; }
+            public int CurrentTargetFrameRate { get; set; } = 60;
+        }
+
+        [Test]
+        public async Task GraphicsAdapter_EndToEndOverHttp_InspectAndMutateLiveState()
+        {
+            var hub = new DebugHub();
+            var display = new FakeGraphicsDisplaySource();
+            var graphics = new GraphicsService(new FakeGraphicsApplier(), display);
+            using var binding = graphics.BindDebug(hub);
+
+            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            var setFullScreen = await client.PostAsync(
+                "/controls/graphics.fullScreen/value",
+                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(setFullScreen.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(graphics.IsFullScreen, Is.True);
+
+            var setResolution = await client.PostAsync(
+                "/controls/graphics.resolution/value",
+                new StringContent("{\"value\":\"1920x1080\"}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(setResolution.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(graphics.ResolutionWidth, Is.EqualTo(1920));
+            Assert.That(graphics.ResolutionHeight, Is.EqualTo(1080));
+
+            var setVSync = await client.PostAsync(
+                "/controls/graphics.vSyncCount/value",
+                new StringContent("{\"value\":2}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(setVSync.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(graphics.VSyncCount, Is.EqualTo(2));
+
+            var setQuality = await client.PostAsync(
+                "/controls/graphics.qualityLevel/value",
+                new StringContent("{\"value\":\"High\"}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(setQuality.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(graphics.QualityLevel, Is.EqualTo(1));
+
+            var secResp = await client.GetAsync("/sections/graphics");
+            Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            using (var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync()))
+            {
+                var data = doc.RootElement.GetProperty("data");
+                Assert.That(data.GetProperty("width").GetInt32(), Is.EqualTo(1920));
+                Assert.That(data.GetProperty("height").GetInt32(), Is.EqualTo(1080));
+                Assert.That(data.GetProperty("isFullScreen").GetBoolean(), Is.True);
+                Assert.That(data.GetProperty("vSyncCount").GetInt32(), Is.EqualTo(2));
+                Assert.That(data.GetProperty("qualityLevelName").GetString(), Is.EqualTo("High"));
+            }
         }
     }
 }

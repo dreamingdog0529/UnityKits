@@ -10,7 +10,6 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "R3.dll",
     "System.Text.Json.dll"
   ],
   "autoReferenced": true,
@@ -24,5 +23,5 @@
       "define": "UNITYKITS_GRAPHICS_DEBUG"
     }
   ],
-  "noEngineReferences": false
+  "noEngineReferences": true
 }

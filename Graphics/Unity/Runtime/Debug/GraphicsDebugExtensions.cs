@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Text.Json;
 using UnityKits.Debug;
 
@@ -7,20 +8,98 @@ namespace UnityKits.Graphics.Debug
 {
     public static class GraphicsDebugExtensions
     {
-        public static IDisposable BindDebug(this IGraphicsService graphics, DebugHub hub, string sectionName = "graphics", string controlPrefix = "graphics", int maxTargetFrameRate = 240)
+        private static readonly string[] _fullScreenModeNames =
+        {
+            nameof(DisplayFullScreenMode.ExclusiveFullScreen),
+            nameof(DisplayFullScreenMode.FullScreenWindow),
+            nameof(DisplayFullScreenMode.MaximizedWindow),
+            nameof(DisplayFullScreenMode.Windowed),
+        };
+
+        public static IDisposable BindDebug(
+            this IGraphicsService graphics,
+            DebugHub hub,
+            string sectionName = "graphics",
+            string controlPrefix = "graphics",
+            int maxTargetFrameRate = 240
+        )
         {
             if (graphics is null)
+            {
                 throw new ArgumentNullException(nameof(graphics));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
-            if (string.IsNullOrWhiteSpace(sectionName))
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
-            if (string.IsNullOrWhiteSpace(controlPrefix))
-                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
-            if (maxTargetFrameRate < 1)
-                throw new ArgumentOutOfRangeException(nameof(maxTargetFrameRate), maxTargetFrameRate, "maxTargetFrameRate must be at least 1.");
+            }
 
-            var controls = new List<DebugControl> { new DebugToggle($"{controlPrefix}.fullScreen", () => graphics.IsFullScreen.CurrentValue, graphics.SetFullScreen, label: "Full Screen"), new DebugToggle($"{controlPrefix}.vSync", () => graphics.VSyncEnabled.CurrentValue, graphics.SetVSyncEnabled, label: "VSync"), new DebugSlider($"{controlPrefix}.targetFrameRate", -1, maxTargetFrameRate, () => graphics.TargetFrameRate.CurrentValue, v => graphics.SetTargetFrameRate((int)Math.Round(v, MidpointRounding.AwayFromZero)), step: 1, label: "Target Frame Rate") };
+            if (hub is null)
+            {
+                throw new ArgumentNullException(nameof(hub));
+            }
+
+            if (string.IsNullOrWhiteSpace(sectionName))
+            {
+                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+            }
+
+            if (string.IsNullOrWhiteSpace(controlPrefix))
+            {
+                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+            }
+
+            if (maxTargetFrameRate < 1)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(maxTargetFrameRate),
+                    maxTargetFrameRate,
+                    "maxTargetFrameRate must be at least 1."
+                );
+            }
+
+            var controls = new List<DebugControl>
+            {
+                new DebugToggle(
+                    $"{controlPrefix}.fullScreen",
+                    () => graphics.IsFullScreen,
+                    v => graphics.SetFullScreen(v),
+                    label: "Full Screen"
+                ),
+                new DebugSelect(
+                    $"{controlPrefix}.fullScreenMode",
+                    _fullScreenModeNames,
+                    () => graphics.FullScreenMode.ToString(),
+                    selected =>
+                    {
+                        if (Enum.TryParse<DisplayFullScreenMode>(selected, ignoreCase: false, out var mode))
+                        {
+                            graphics.SetFullScreenMode(mode);
+                        }
+                    },
+                    label: "Full Screen Mode"
+                ),
+                new DebugToggle(
+                    $"{controlPrefix}.vSync",
+                    () => graphics.VSyncEnabled,
+                    v => graphics.SetVSyncEnabled(v),
+                    label: "VSync"
+                ),
+                new DebugSlider(
+                    $"{controlPrefix}.vSyncCount",
+                    GraphicsService.MinVSyncCount,
+                    GraphicsService.MaxVSyncCount,
+                    () => graphics.VSyncCount,
+                    v => graphics.SetVSyncCount((int)Math.Round(v, MidpointRounding.AwayFromZero)),
+                    step: 1,
+                    label: "VSync Count"
+                ),
+                new DebugSlider(
+                    $"{controlPrefix}.targetFrameRate",
+                    GraphicsService.UnlimitedFrameRate,
+                    maxTargetFrameRate,
+                    () => graphics.TargetFrameRate,
+                    v => graphics.SetTargetFrameRate((int)Math.Round(v, MidpointRounding.AwayFromZero)),
+                    step: 1,
+                    label: "Target Frame Rate"
+                ),
+                new DebugButton($"{controlPrefix}.refresh", () => graphics.Refresh(), label: "Refresh From Display"),
+            };
 
             var qualityNames = graphics.QualityLevelNames;
             if (qualityNames.Count > 0)
@@ -29,29 +108,51 @@ namespace UnityKits.Graphics.Debug
                     new DebugSelect(
                         $"{controlPrefix}.qualityLevel",
                         qualityNames,
-                        () =>
-                        {
-                            var idx = graphics.QualityLevel.CurrentValue;
-                            return idx >= 0 && idx < qualityNames.Count ? qualityNames[idx] : qualityNames[0];
-                        },
+                        () => graphics.QualityLevelName ?? qualityNames[0],
+                        selected => graphics.TrySetQualityLevel(selected),
+                        label: "Quality Level"
+                    )
+                );
+            }
+
+            var resolutions = graphics.AvailableResolutions;
+            if (resolutions.Count > 0)
+            {
+                var resolutionLabels = new string[resolutions.Count];
+                for (var i = 0; i < resolutions.Count; i++)
+                {
+                    resolutionLabels[i] = FormatResolutionKey(resolutions[i]);
+                }
+
+                controls.Add(
+                    new DebugSelect(
+                        $"{controlPrefix}.resolution",
+                        resolutionLabels,
+                        () => FormatResolutionKey(graphics.Resolution),
                         selected =>
                         {
-                            for (var i = 0; i < qualityNames.Count; i++)
+                            var available = graphics.AvailableResolutions;
+                            for (var i = 0; i < available.Count; i++)
                             {
-                                if (string.Equals(qualityNames[i], selected, StringComparison.Ordinal))
+                                if (
+                                    string.Equals(FormatResolutionKey(available[i]), selected, StringComparison.Ordinal)
+                                )
                                 {
-                                    graphics.SetQualityLevel(i);
+                                    graphics.SetResolution(available[i]);
                                     return;
                                 }
                             }
                         },
-                        label: "Quality Level"
+                        label: "Resolution"
                     )
                 );
             }
 
             return hub.Register(new GraphicsDebugSection(graphics, sectionName), controls);
         }
+
+        private static string FormatResolutionKey(DisplayResolution resolution) =>
+            string.Format(CultureInfo.InvariantCulture, "{0}x{1}", resolution.Width, resolution.Height);
 
         private sealed class GraphicsDebugSection : IDebugSection
         {
@@ -72,24 +173,30 @@ namespace UnityKits.Graphics.Debug
                 for (var i = 0; i < resolutions.Count; i++)
                 {
                     var r = resolutions[i];
-                    resDtos[i] = new { width = r.width, height = r.height };
+                    resDtos[i] = new
+                    {
+                        width = r.Width,
+                        height = r.Height,
+                        refreshRateHz = r.RefreshRate.IsSpecified ? r.RefreshRate.Value : (double?)null,
+                    };
                 }
-
-                var qualityIndex = _graphics.QualityLevel.CurrentValue;
-                var qualityNames = _graphics.QualityLevelNames;
-                var qualityName = qualityIndex >= 0 && qualityIndex < qualityNames.Count ? qualityNames[qualityIndex] : null;
 
                 return JsonSerializer.SerializeToElement(
                     new
                     {
-                        width = _graphics.ResolutionWidth.CurrentValue,
-                        height = _graphics.ResolutionHeight.CurrentValue,
-                        isFullScreen = _graphics.IsFullScreen.CurrentValue,
-                        qualityLevel = qualityIndex,
-                        qualityLevelName = qualityName,
-                        vSyncEnabled = _graphics.VSyncEnabled.CurrentValue,
-                        targetFrameRate = _graphics.TargetFrameRate.CurrentValue,
-                        availableQualityLevels = qualityNames,
+                        width = _graphics.ResolutionWidth,
+                        height = _graphics.ResolutionHeight,
+                        refreshRateHz = _graphics.Resolution.RefreshRate.IsSpecified
+                            ? _graphics.Resolution.RefreshRate.Value
+                            : (double?)null,
+                        fullScreenMode = _graphics.FullScreenMode.ToString(),
+                        isFullScreen = _graphics.IsFullScreen,
+                        qualityLevel = _graphics.QualityLevel,
+                        qualityLevelName = _graphics.QualityLevelName,
+                        vSyncCount = _graphics.VSyncCount,
+                        vSyncEnabled = _graphics.VSyncEnabled,
+                        targetFrameRate = _graphics.TargetFrameRate,
+                        availableQualityLevels = _graphics.QualityLevelNames,
                         availableResolutions = resDtos,
                     }
                 );

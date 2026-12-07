@@ -1,16 +1,21 @@
 using System.Collections.Generic;
-using UnityEngine;
 
 namespace UnityKits.Graphics
 {
-    internal interface IGraphicsDisplaySource
+    public interface IGraphicsDisplaySource
     {
-        int CurrentWidth { get; }
+        DisplayResolution CurrentResolution { get; }
 
-        int CurrentHeight { get; }
+        DisplayFullScreenMode CurrentFullScreenMode { get; }
 
-        bool IsFullScreen { get; }
+        IReadOnlyList<DisplayResolution> AvailableResolutions { get; }
 
-        IReadOnlyList<Resolution> AvailableResolutions { get; }
+        IReadOnlyList<string> QualityLevelNames { get; }
+
+        int CurrentQualityLevel { get; }
+
+        int CurrentVSyncCount { get; }
+
+        int CurrentTargetFrameRate { get; }
     }
 }

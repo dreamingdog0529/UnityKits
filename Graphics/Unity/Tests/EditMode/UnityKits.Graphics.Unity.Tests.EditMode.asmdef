@@ -1,0 +1,49 @@
+{
+  "name": "UnityKits.Graphics.Unity.Tests.EditMode",
+  "rootNamespace": "UnityKits.Graphics.Unity.Tests.EditMode",
+  "references": [
+    "UnityKits.Graphics",
+    "UnityKits.Graphics.Unity",
+    "UnityKits.Graphics.R3",
+    "UnityKits.Graphics.VContainer",
+    "UnityKits.Graphics.Debug",
+    "UnityKits.Debug",
+    "R3.Unity",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_GRAPHICS_R3"
+    },
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_GRAPHICS_VCONTAINER"
+    },
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_GRAPHICS_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

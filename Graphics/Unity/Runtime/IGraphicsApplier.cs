@@ -1,12 +1,12 @@
 namespace UnityKits.Graphics
 {
-    internal interface IGraphicsApplier
+    public interface IGraphicsApplier
     {
-        void ApplyResolution(int width, int height, bool isFullScreen);
+        void ApplyResolution(DisplayResolution resolution, DisplayFullScreenMode fullScreenMode);
 
-        void ApplyQualityLevel(int qualityLevel);
+        void ApplyQualityLevel(int qualityLevel, bool applyExpensiveChanges = true);
 
-        void ApplyVSync(bool enabled);
+        void ApplyVSyncCount(int vSyncCount);
 
         void ApplyTargetFrameRate(int targetFrameRate);
     }
