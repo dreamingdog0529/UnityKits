@@ -7,23 +7,30 @@
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
     <Optimize>true</Optimize>
-    <NoWarn>$(NoWarn);CA1707</NoWarn>
+    <NoWarn>$(NoWarn);CA1707;CA1510;CA1513;CA1051;CA1001;IDE1006</NoWarn>
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="Runtime\BackInputRouter.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingConflict.cs" Link="Runtime\InputBindingConflict.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputBindingPathRules.cs" Link="Runtime\InputBindingPathRules.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingRules.cs" Link="Runtime\InputBindingRules.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindings.cs" Link="Runtime\InputBindings.cs" />
     <Compile Include="..\..\Unity\Runtime\InputButton.cs" Link="Runtime\InputButton.cs" />
     <Compile Include="..\..\Unity\Runtime\InputService.cs" Link="Runtime\InputService.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputServiceBuilder.cs" Link="Runtime\InputServiceBuilder.cs" />
     <Compile Include="..\..\Unity\Runtime\InputValue.cs" Link="Runtime\InputValue.cs" />
     <Compile Include="..\..\Unity\Runtime\MapState.cs" Link="Runtime\MapState.cs" />
     <Compile Include="..\..\Unity\Runtime\NoOpDisposable.cs" Link="Runtime\NoOpDisposable.cs" />
-    <Compile Include="..\..\Unity\Runtime\PlayerPrefsInputBindingStore.cs" Link="Runtime\PlayerPrefsInputBindingStore.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\PlayerPrefsInputBindingStore.cs"
+      Link="Runtime\PlayerPrefsInputBindingStore.cs"
+    />
+    <Compile Include="..\..\Unity\Runtime\RebindBuilder.cs" Link="Runtime\RebindBuilder.cs" />
     <Compile Include="..\..\Unity\Runtime\RebindOptions.cs" Link="Runtime\RebindOptions.cs" />
     <Compile Include="..\..\Unity\Runtime\RebindResult.cs" Link="Runtime\RebindResult.cs" />
   </ItemGroup>

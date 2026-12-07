@@ -38,7 +38,12 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(_action!, InputService.SubscriptionPhase.Started, ctx => handler(ctx.ReadValue<T>()), cancellationToken);
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Started,
+                ctx => handler(ctx.ReadValue<T>()),
+                cancellationToken
+            );
         }
 
         public IDisposable OnPerformed(Action<T> handler, CancellationToken cancellationToken = default)
@@ -47,7 +52,12 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(_action!, InputService.SubscriptionPhase.Performed, ctx => handler(ctx.ReadValue<T>()), cancellationToken);
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Performed,
+                ctx => handler(ctx.ReadValue<T>()),
+                cancellationToken
+            );
         }
 
         public IDisposable OnCanceled(Action handler, CancellationToken cancellationToken = default)
@@ -56,25 +66,46 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(_action!, InputService.SubscriptionPhase.Canceled, _ => handler(), cancellationToken);
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Canceled,
+                _ => handler(),
+                cancellationToken
+            );
         }
 
-        public IDisposable OnPerformed(Action<InputAction.CallbackContext> handler, CancellationToken cancellationToken = default)
+        public IDisposable OnPerformed(
+            Action<InputAction.CallbackContext> handler,
+            CancellationToken cancellationToken = default
+        )
         {
             if (handler is null)
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(_action!, InputService.SubscriptionPhase.Performed, handler, cancellationToken);
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Performed,
+                handler,
+                cancellationToken
+            );
         }
 
-        public IDisposable OnCanceled(Action<InputAction.CallbackContext> handler, CancellationToken cancellationToken = default)
+        public IDisposable OnCanceled(
+            Action<InputAction.CallbackContext> handler,
+            CancellationToken cancellationToken = default
+        )
         {
             if (handler is null)
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(_action!, InputService.SubscriptionPhase.Canceled, handler, cancellationToken);
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Canceled,
+                handler,
+                cancellationToken
+            );
         }
 
         private void EnsureValid()

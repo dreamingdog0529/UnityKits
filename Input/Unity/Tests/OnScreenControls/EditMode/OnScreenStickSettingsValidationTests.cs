@@ -73,7 +73,9 @@ namespace UnityKits.Input.OnScreenControls.Tests
             typeof(OnScreenStickSettings).GetField("_movementRange", flags)!.SetValue(settings, -5f);
             typeof(OnScreenStickSettings).GetField("_deadZone", flags)!.SetValue(settings, 1.5f);
             typeof(OnScreenStickSettings).GetField("_sensitivity", flags)!.SetValue(settings, float.NaN);
-            typeof(OnScreenStickSettings).GetField("_responseExponent", flags)!.SetValue(settings, float.PositiveInfinity);
+            typeof(OnScreenStickSettings)
+                .GetField("_responseExponent", flags)!
+                .SetValue(settings, float.PositiveInfinity);
 
             settings.Validate();
 

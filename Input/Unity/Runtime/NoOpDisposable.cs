@@ -4,7 +4,7 @@ namespace UnityKits.Input
 {
     internal sealed class NoOpDisposable : IDisposable
     {
-        internal static readonly NoOpDisposable Instance = new();
+        internal static NoOpDisposable Instance { get; } = new();
 
         private NoOpDisposable() { }
 

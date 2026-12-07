@@ -1,0 +1,28 @@
+{
+    "name": "UnityKits.Input.Debug",
+    "rootNamespace": "UnityKits.Input.Debug",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Debug",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_INPUT_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}

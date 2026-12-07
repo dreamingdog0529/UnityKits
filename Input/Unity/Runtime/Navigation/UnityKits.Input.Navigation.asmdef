@@ -1,0 +1,26 @@
+{
+    "name": "UnityKits.Input.Navigation",
+    "rootNamespace": "UnityKits.Input.Navigation",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Navigation",
+        "UniTask"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_INPUT_NAVIGATION"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.navigation",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_NAVIGATION"
+        }
+    ],
+    "noEngineReferences": false
+}

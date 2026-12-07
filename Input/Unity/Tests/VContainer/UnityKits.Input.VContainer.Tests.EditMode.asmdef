@@ -1,0 +1,35 @@
+{
+    "name": "UnityKits.Input.VContainer.Tests.EditMode",
+    "rootNamespace": "UnityKits.Input.VContainer.Tests",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Input.VContainer",
+        "UnityKits.Input.Tests.Shared",
+        "Unity.InputSystem",
+        "VContainer",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_INPUT_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}

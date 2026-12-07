@@ -1,0 +1,37 @@
+{
+    "name": "UnityKits.Input.Navigation.Tests.PlayMode",
+    "rootNamespace": "UnityKits.Input.Navigation.Tests",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Input.Navigation",
+        "UnityKits.Navigation",
+        "UnityKits.Input.Tests.Shared",
+        "UniTask",
+        "R3.Unity",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "R3.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_INPUT_NAVIGATION"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.navigation",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_NAVIGATION"
+        }
+    ],
+    "noEngineReferences": false
+}

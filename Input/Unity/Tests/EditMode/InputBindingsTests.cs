@@ -348,7 +348,7 @@ namespace UnityKits.Input.Tests
 
             var task = service.Bindings.RebindAsync(jump, index, cts.Token);
 
-            var ex = Assert.Throws<OperationCanceledException>(() => task.GetAwaiter().GetResult());
+            var ex = Assert.Throws<System.Threading.Tasks.TaskCanceledException>(() => task.GetAwaiter().GetResult());
             Assert.That(ex!.CancellationToken, Is.EqualTo(cts.Token));
         }
 
@@ -359,7 +359,10 @@ namespace UnityKits.Input.Tests
 
             Assert.That(options.CancelControlPath, Is.EqualTo("<Keyboard>/escape"));
             Assert.That(options.ExcludedControls, Is.SameAs(RebindOptions.DefaultExcludedControls));
-            Assert.That(options.ExcludedControls, Is.EqualTo(new[] { "<Pointer>/position", "<Pointer>/delta", "<Mouse>/scroll" }));
+            Assert.That(
+                options.ExcludedControls,
+                Is.EqualTo(new[] { "<Pointer>/position", "<Pointer>/delta", "<Mouse>/scroll" })
+            );
             Assert.That(options.SuppressInput, Is.True);
             Assert.That(options.ConfigureOperation, Is.Null);
         }
@@ -375,10 +378,19 @@ namespace UnityKits.Input.Tests
             RebindResult conflicted = new RebindResult.Conflicted(conflict);
             RebindResult mismatch = new RebindResult.DeviceMismatch(JumpGamepadPath);
 
-            Assert.That(completed is RebindResult.Completed(var completedPath) ? completedPath : null, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(
+                completed is RebindResult.Completed(var completedPath) ? completedPath : null,
+                Is.EqualTo(UnusedKeyboardPath)
+            );
             Assert.That(canceled is RebindResult.Canceled, Is.True);
-            Assert.That(conflicted is RebindResult.Conflicted(var extractedConflict) ? extractedConflict : default, Is.EqualTo(conflict));
-            Assert.That(mismatch is RebindResult.DeviceMismatch(var controlPath) ? controlPath : null, Is.EqualTo(JumpGamepadPath));
+            Assert.That(
+                conflicted is RebindResult.Conflicted(var extractedConflict) ? extractedConflict : default,
+                Is.EqualTo(conflict)
+            );
+            Assert.That(
+                mismatch is RebindResult.DeviceMismatch(var controlPath) ? controlPath : null,
+                Is.EqualTo(JumpGamepadPath)
+            );
             Assert.That(new RebindResult.Canceled(), Is.EqualTo(canceled));
         }
 
@@ -408,13 +420,13 @@ namespace UnityKits.Input.Tests
         [Test]
         public void TryGetDeviceName_ParsesValidAndInvalidPaths()
         {
-            Assert.That(InputBindingRules.TryGetDeviceName("<Keyboard>/space".AsSpan(), out var keyboard), Is.True);
+            Assert.That(InputBindingPathRules.TryGetDeviceName("<Keyboard>/space".AsSpan(), out var keyboard), Is.True);
             Assert.That(keyboard.ToString(), Is.EqualTo("Keyboard"));
 
-            Assert.That(InputBindingRules.TryGetDeviceName("".AsSpan(), out _), Is.False);
-            Assert.That(InputBindingRules.TryGetDeviceName("Keyboard/space".AsSpan(), out _), Is.False);
-            Assert.That(InputBindingRules.TryGetDeviceName("<>/space".AsSpan(), out _), Is.False);
-            Assert.That(InputBindingRules.TryGetDeviceName("<Keyboard".AsSpan(), out _), Is.False);
+            Assert.That(InputBindingPathRules.TryGetDeviceName("".AsSpan(), out _), Is.False);
+            Assert.That(InputBindingPathRules.TryGetDeviceName("Keyboard/space".AsSpan(), out _), Is.False);
+            Assert.That(InputBindingPathRules.TryGetDeviceName("<>/space".AsSpan(), out _), Is.False);
+            Assert.That(InputBindingPathRules.TryGetDeviceName("<Keyboard".AsSpan(), out _), Is.False);
         }
 
         [Test]
@@ -472,7 +484,13 @@ namespace UnityKits.Input.Tests
 
             public bool IsEnabled(LogLevel logLevel) => true;
 
-            public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+            public void Log<TState>(
+                LogLevel logLevel,
+                EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            )
             {
                 Messages.Add(formatter(state, exception));
             }

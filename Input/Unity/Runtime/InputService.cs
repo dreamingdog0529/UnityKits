@@ -34,7 +34,12 @@ namespace UnityKits.Input
         private int _applyDepth;
         private bool _disposed;
 
-        public InputService(InputActionAsset asset, IInputBindingStore? bindingStore = null, bool ownsAsset = false, ILogger<InputService>? logger = null)
+        public InputService(
+            InputActionAsset asset,
+            IInputBindingStore? bindingStore = null,
+            bool ownsAsset = false,
+            ILogger<InputService>? logger = null
+        )
         {
             if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
@@ -54,16 +59,28 @@ namespace UnityKits.Input
             }
 
             InputSystem.onBeforeUpdate += _onBeforeUpdate;
-            Bindings = new InputBindings(this, _asset, bindingStore ?? NullInputBindingStore.Instance, logger ?? NullLogger<InputService>.Instance);
+            Bindings = new InputBindings(
+                this,
+                _asset,
+                bindingStore ?? NullInputBindingStore.Instance,
+                logger ?? NullLogger<InputService>.Instance
+            );
         }
 
-        public static InputService CreateFromTemplate(InputActionAsset template, IInputBindingStore? bindingStore = null, ILogger<InputService>? logger = null)
+        public static InputServiceBuilder FromAsset(InputActionAsset asset)
+        {
+            if (asset == null)
+                throw new ArgumentNullException(nameof(asset));
+
+            return new InputServiceBuilder(asset, cloneTemplate: false);
+        }
+
+        public static InputServiceBuilder FromTemplate(InputActionAsset template)
         {
             if (template == null)
                 throw new ArgumentNullException(nameof(template));
 
-            var clone = UnityEngine.Object.Instantiate(template);
-            return new InputService(clone, bindingStore, ownsAsset: true, logger);
+            return new InputServiceBuilder(template, cloneTemplate: true);
         }
 
         public InputActionAsset Asset => _asset;
@@ -75,6 +92,8 @@ namespace UnityKits.Input
         public bool IsSuppressed => _suppressCount > 0;
 
         public event Action? ActiveMapsChanged;
+
+        public event Action<bool>? IsSuppressedChanged;
 
         internal event Action? Disposing;
 
@@ -96,7 +115,10 @@ namespace UnityKits.Input
 
             var map = _asset.FindActionMap(mapName, throwIfNotFound: false);
             if (map is null)
-                throw new ArgumentException($"アクションマップ '{mapName}' がアセットに見つかりません。", nameof(mapName));
+                throw new ArgumentException(
+                    $"アクションマップ '{mapName}' がアセットに見つかりません。",
+                    nameof(mapName)
+                );
 
             return map;
         }
@@ -158,7 +180,7 @@ namespace UnityKits.Input
             return false;
         }
 
-        public void SwitchMap(InputActionMap map)
+        public InputService SwitchMap(InputActionMap map)
         {
             ThrowIfDisposed();
             ValidateMap(map);
@@ -166,14 +188,15 @@ namespace UnityKits.Input
             _baseMaps.Clear();
             _baseMaps.Add(map);
             ApplyEffectiveMaps();
+            return this;
         }
 
-        public void SwitchMap(string mapName)
+        public InputService SwitchMap(string mapName)
         {
-            SwitchMap(GetMap(mapName));
+            return SwitchMap(GetMap(mapName));
         }
 
-        public void SwitchMaps(ReadOnlySpan<InputActionMap> maps)
+        public InputService SwitchMaps(ReadOnlySpan<InputActionMap> maps)
         {
             ThrowIfDisposed();
             for (var i = 0; i < maps.Length; i++)
@@ -190,6 +213,7 @@ namespace UnityKits.Input
             }
 
             ApplyEffectiveMaps();
+            return this;
         }
 
         public IDisposable PushMap(InputActionMap map)
@@ -263,7 +287,11 @@ namespace UnityKits.Input
             var scope = new SuppressScope(this);
             _suppressCount++;
             if (_suppressCount == 1)
+            {
                 ApplyEffectiveMaps();
+                if (!_disposed)
+                    IsSuppressedChanged?.Invoke(true);
+            }
 
             return scope;
         }
@@ -300,6 +328,7 @@ namespace UnityKits.Input
             _desiredMaps.Clear();
             _suppressCount = 0;
             ActiveMapsChanged = null;
+            IsSuppressedChanged = null;
 
             if (_asset != null)
             {
@@ -325,7 +354,12 @@ namespace UnityKits.Input
                 throw new ObjectDisposedException(nameof(InputService));
         }
 
-        internal IDisposable Subscribe(InputAction action, SubscriptionPhase phase, Action<InputAction.CallbackContext> callback, CancellationToken cancellationToken)
+        internal IDisposable Subscribe(
+            InputAction action,
+            SubscriptionPhase phase,
+            Action<InputAction.CallbackContext> callback,
+            CancellationToken cancellationToken
+        )
         {
             ThrowIfDisposed();
 
@@ -394,7 +428,11 @@ namespace UnityKits.Input
 
             _suppressCount--;
             if (_suppressCount == 0)
+            {
                 ApplyEffectiveMaps();
+                if (!_disposed)
+                    IsSuppressedChanged?.Invoke(false);
+            }
         }
 
         private void ApplyEffectiveMaps()
@@ -545,7 +583,10 @@ namespace UnityKits.Input
 
             var map = action.actionMap;
             if (map is null || !ReferenceEquals(map.asset, _asset))
-                throw new ArgumentException("指定されたアクションはこのサービスのアセットに属していません。", nameof(action));
+                throw new ArgumentException(
+                    "指定されたアクションはこのサービスのアセットに属していません。",
+                    nameof(action)
+                );
 
             return map;
         }
@@ -555,7 +596,10 @@ namespace UnityKits.Input
             if (map is null)
                 throw new ArgumentNullException(nameof(map));
             if (!ReferenceEquals(map.asset, _asset))
-                throw new ArgumentException("指定されたアクションマップはこのサービスのアセットに属していません。", nameof(map));
+                throw new ArgumentException(
+                    "指定されたアクションマップはこのサービスのアセットに属していません。",
+                    nameof(map)
+                );
         }
 
         private InputAction ResolveAction(string mapName, string actionName)
@@ -568,7 +612,10 @@ namespace UnityKits.Input
 
             var action = map.FindAction(actionName, throwIfNotFound: false);
             if (action is null)
-                throw new ArgumentException($"アクション '{actionName}' がマップ '{mapName}' に見つかりません。", nameof(actionName));
+                throw new ArgumentException(
+                    $"アクション '{actionName}' がマップ '{mapName}' に見つかりません。",
+                    nameof(actionName)
+                );
 
             return action;
         }
@@ -623,7 +670,7 @@ namespace UnityKits.Input
 
         private sealed class NullInputBindingStore : IInputBindingStore
         {
-            internal static readonly NullInputBindingStore Instance = new();
+            internal static NullInputBindingStore Instance { get; } = new();
 
             private NullInputBindingStore() { }
 
@@ -697,7 +744,12 @@ namespace UnityKits.Input
             private CancellationTokenRegistration _tokenRegistration;
             private int _disposed;
 
-            internal ActionSubscription(InputService service, InputAction action, SubscriptionPhase phase, Action<InputAction.CallbackContext> callback)
+            internal ActionSubscription(
+                InputService service,
+                InputAction action,
+                SubscriptionPhase phase,
+                Action<InputAction.CallbackContext> callback
+            )
             {
                 _service = service;
                 _action = action;
@@ -726,7 +778,10 @@ namespace UnityKits.Input
 
             internal void RegisterCancellation(CancellationToken cancellationToken)
             {
-                _tokenRegistration = cancellationToken.Register(static state => ((ActionSubscription)state!).Dispose(), this);
+                _tokenRegistration = cancellationToken.Register(
+                    static state => ((ActionSubscription)state!).Dispose(),
+                    this
+                );
             }
 
             public void Dispose()

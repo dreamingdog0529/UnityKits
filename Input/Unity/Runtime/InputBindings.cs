@@ -1,6 +1,6 @@
 using System;
 using System.Threading;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.Utilities;
@@ -9,11 +9,37 @@ namespace UnityKits.Input
 {
     public sealed class InputBindings
     {
-        private static readonly Action<ILogger, Exception?> _loadAppliedMessage = LoggerMessage.Define(LogLevel.Debug, new EventId(1, "LoadApplied"), "保存済みのバインディング上書きを適用しました");
-        private static readonly Action<ILogger, string, int, string, Exception?> _rebindCompletedMessage = LoggerMessage.Define<string, int, string>(LogLevel.Information, new EventId(2, "RebindCompleted"), "バインディングを変更しました: {Action} [{BindingIndex}] -> {NewPath}");
-        private static readonly Action<ILogger, string, int, Exception?> _rebindCanceledMessage = LoggerMessage.Define<string, int>(LogLevel.Debug, new EventId(3, "RebindCanceled"), "リバインドがキャンセルされました: {Action} [{BindingIndex}]");
-        private static readonly Action<ILogger, string, int, string, Exception?> _rebindConflictMessage = LoggerMessage.Define<string, int, string>(LogLevel.Warning, new EventId(4, "RebindConflict"), "バインディングの競合のため付け替えを取り消しました: {Action} [{BindingIndex}] は {Path} と競合します");
-        private static readonly Action<ILogger, string, int, string, Exception?> _rebindDeviceMismatchMessage = LoggerMessage.Define<string, int, string>(LogLevel.Warning, new EventId(5, "RebindDeviceMismatch"), "デバイスがコントロールスキームに合わないため付け替えを取り消しました: {Action} [{BindingIndex}] への {Path}");
+        private static readonly Action<ILogger, Exception?> _loadAppliedMessage = LoggerMessage.Define(
+            LogLevel.Debug,
+            new EventId(1, "LoadApplied"),
+            "保存済みのバインディング上書きを適用しました"
+        );
+        private static readonly Action<ILogger, string, int, string, Exception?> _rebindCompletedMessage =
+            LoggerMessage.Define<string, int, string>(
+                LogLevel.Information,
+                new EventId(2, "RebindCompleted"),
+                "バインディングを変更しました: {Action} [{BindingIndex}] -> {NewPath}"
+            );
+        private static readonly Action<ILogger, string, int, Exception?> _rebindCanceledMessage = LoggerMessage.Define<
+            string,
+            int
+        >(
+            LogLevel.Debug,
+            new EventId(3, "RebindCanceled"),
+            "リバインドがキャンセルされました: {Action} [{BindingIndex}]"
+        );
+        private static readonly Action<ILogger, string, int, string, Exception?> _rebindConflictMessage =
+            LoggerMessage.Define<string, int, string>(
+                LogLevel.Warning,
+                new EventId(4, "RebindConflict"),
+                "バインディングの競合のため付け替えを取り消しました: {Action} [{BindingIndex}] は {Path} と競合します"
+            );
+        private static readonly Action<ILogger, string, int, string, Exception?> _rebindDeviceMismatchMessage =
+            LoggerMessage.Define<string, int, string>(
+                LogLevel.Warning,
+                new EventId(5, "RebindDeviceMismatch"),
+                "デバイスがコントロールスキームに合わないため付け替えを取り消しました: {Action} [{BindingIndex}] への {Path}"
+            );
 
         private readonly InputService _service;
         private readonly InputActionAsset _asset;
@@ -23,7 +49,12 @@ namespace UnityKits.Input
         private IDisposable? _pressSubscription;
         private Action? _disposeActiveOperation;
 
-        internal InputBindings(InputService service, InputActionAsset asset, IInputBindingStore store, ILogger<InputService> logger)
+        internal InputBindings(
+            InputService service,
+            InputActionAsset asset,
+            IInputBindingStore store,
+            ILogger<InputService> logger
+        )
         {
             _service = service;
             _asset = asset;
@@ -37,32 +68,57 @@ namespace UnityKits.Input
 
         public event Action? Changed;
 
-        public void Load()
+        public event Action<bool>? IsRebindingChanged;
+
+        public InputBindings Load()
         {
             _service.ThrowIfDisposed();
 
             var json = _store.LoadOverridesJson();
             if (string.IsNullOrEmpty(json))
-                return;
+                return this;
 
             _asset.LoadBindingOverridesFromJson(json);
             _loadAppliedMessage(_logger, null);
             Changed?.Invoke();
+            return this;
         }
 
-        public void Save()
+        public InputBindings Save()
         {
             _service.ThrowIfDisposed();
 
             _store.SaveOverridesJson(_asset.SaveBindingOverridesAsJson());
+            return this;
         }
 
-        public UniTask<RebindResult> RebindAsync(InputAction action, int bindingIndex, CancellationToken cancellationToken = default)
+        public RebindBuilder Rebind(InputAction action, int bindingIndex)
+        {
+            _service.ThrowIfDisposed();
+            if (action is null)
+                throw new ArgumentNullException(nameof(action));
+
+            ValidateAction(action);
+            ValidateBindingIndex(action, bindingIndex);
+
+            return new RebindBuilder(this, action, bindingIndex, RebindOptions.Default);
+        }
+
+        public ValueTask<RebindResult> RebindAsync(
+            InputAction action,
+            int bindingIndex,
+            CancellationToken cancellationToken = default
+        )
         {
             return RebindAsync(action, bindingIndex, RebindOptions.Default, cancellationToken);
         }
 
-        public UniTask<RebindResult> RebindAsync(InputAction action, int bindingIndex, RebindOptions options, CancellationToken cancellationToken = default)
+        public ValueTask<RebindResult> RebindAsync(
+            InputAction action,
+            int bindingIndex,
+            RebindOptions options,
+            CancellationToken cancellationToken = default
+        )
         {
             _service.ThrowIfDisposed();
             if (action is null)
@@ -74,13 +130,16 @@ namespace UnityKits.Input
             ValidateBindingIndex(action, bindingIndex);
 
             if (action.bindings[bindingIndex].isComposite)
-                throw new ArgumentException("コンポジット自体は付け替えできません。構成要素のバインディングを指定してください。", nameof(bindingIndex));
+                throw new ArgumentException(
+                    "コンポジット自体は付け替えできません。構成要素のバインディングを指定してください。",
+                    nameof(bindingIndex)
+                );
 
             if (_currentOperation is not null)
                 throw new InvalidOperationException("リバインドが既に実行中です。");
 
             if (cancellationToken.IsCancellationRequested)
-                return UniTask.FromCanceled<RebindResult>(cancellationToken);
+                return new ValueTask<RebindResult>(Task.FromCanceled<RebindResult>(cancellationToken));
 
             return RebindCoreAsync(action, bindingIndex, options, cancellationToken);
         }
@@ -97,7 +156,7 @@ namespace UnityKits.Input
             return InputBindingRules.FindConflict(_asset, action, bindingIndex);
         }
 
-        public void Reset(InputAction action, int bindingIndex)
+        public InputBindings Reset(InputAction action, int bindingIndex)
         {
             _service.ThrowIfDisposed();
             if (action is null)
@@ -109,15 +168,17 @@ namespace UnityKits.Input
             action.RemoveBindingOverride(bindingIndex);
             Save();
             Changed?.Invoke();
+            return this;
         }
 
-        public void ResetAll()
+        public InputBindings ResetAll()
         {
             _service.ThrowIfDisposed();
 
             _asset.RemoveAllBindingOverrides();
             _store.Clear();
             Changed?.Invoke();
+            return this;
         }
 
         internal void DisposeInternal()
@@ -129,9 +190,15 @@ namespace UnityKits.Input
             _currentOperation = null;
             _disposeActiveOperation = null;
             Changed = null;
+            IsRebindingChanged = null;
         }
 
-        private async UniTask<RebindResult> RebindCoreAsync(InputAction action, int bindingIndex, RebindOptions options, CancellationToken cancellationToken)
+        private async ValueTask<RebindResult> RebindCoreAsync(
+            InputAction action,
+            int bindingIndex,
+            RebindOptions options,
+            CancellationToken cancellationToken
+        )
         {
             var targetBinding = action.bindings[bindingIndex];
             var previousOverridePath = targetBinding.overridePath;
@@ -155,7 +222,7 @@ namespace UnityKits.Input
                 action.Disable();
             }
 
-            var completion = new UniTaskCompletionSource<RebindResult>();
+            var completion = new TaskCompletionSource<RebindResult>();
             string? mismatchPath = null;
             var canceledByToken = false;
             var canceledByDispose = false;
@@ -175,7 +242,9 @@ namespace UnityKits.Input
                     }
                 }
 
-                var cancelControlPath = string.IsNullOrWhiteSpace(options.CancelControlPath) ? null : options.CancelControlPath;
+                var cancelControlPath = string.IsNullOrWhiteSpace(options.CancelControlPath)
+                    ? null
+                    : options.CancelControlPath;
 
                 // PerformInteractiveRebinding が非 Button アクションへ Escape を自動設定するため、null 時に呼び出しを省略しない
                 operation.WithCancelingThrough(cancelControlPath ?? string.Empty);
@@ -263,6 +332,7 @@ namespace UnityKits.Input
                     });
 
                 _currentOperation = operation;
+                IsRebindingChanged?.Invoke(true);
                 _disposeActiveOperation = () =>
                 {
                     if (finished)
@@ -314,17 +384,24 @@ namespace UnityKits.Input
 
             // InputSystem の onEvent / onAfterUpdate コールバック内で呼び出し元を同期再開すると、
             // RebindingOperation の後処理完了前かつ InputManager.OnUpdate 実行中に後続のリバインドや
-            // イベント投入が走り再入不整合を起こすため、同一フレームの Update へ抜けてから結果を返す。
-            await UniTask.Yield(PlayerLoopTiming.Update);
+            // イベント投入が走り再入不整合を起こすため、次フレームの Update へ抜けてから結果を返す。
+            await UnityEngine.Awaitable.NextFrameAsync(CancellationToken.None);
             return result;
         }
 
-        private void CompleteOperation(InputActionRebindingExtensions.RebindingOperation? operation, InputAction action, IDisposable? suppressScope, bool wasActionEnabled)
+        private void CompleteOperation(
+            InputActionRebindingExtensions.RebindingOperation? operation,
+            InputAction action,
+            IDisposable? suppressScope,
+            bool wasActionEnabled
+        )
         {
+            var wasRebinding = false;
             if (operation is not null && ReferenceEquals(_currentOperation, operation))
             {
                 _currentOperation = null;
                 _disposeActiveOperation = null;
+                wasRebinding = true;
             }
 
             _pressSubscription?.Dispose();
@@ -335,12 +412,18 @@ namespace UnityKits.Input
 
             if (wasActionEnabled && !_service.IsDisposed)
                 action.Enable();
+
+            if (wasRebinding && !_service.IsDisposed)
+                IsRebindingChanged?.Invoke(false);
         }
 
         private void ValidateAction(InputAction action)
         {
             if (!ReferenceEquals(action.actionMap?.asset, _asset))
-                throw new ArgumentException("指定されたアクションはこのサービスのアセットに属していません。", nameof(action));
+                throw new ArgumentException(
+                    "指定されたアクションはこのサービスのアセットに属していません。",
+                    nameof(action)
+                );
         }
 
         private static void RestoreOverride(InputAction action, int bindingIndex, string? previousOverridePath)
@@ -358,7 +441,11 @@ namespace UnityKits.Input
         private static void ValidateBindingIndex(InputAction action, int bindingIndex)
         {
             if (bindingIndex < 0 || bindingIndex >= action.bindings.Count)
-                throw new ArgumentOutOfRangeException(nameof(bindingIndex), bindingIndex, "バインディングの範囲外です。");
+                throw new ArgumentOutOfRangeException(
+                    nameof(bindingIndex),
+                    bindingIndex,
+                    "バインディングの範囲外です。"
+                );
         }
     }
 }
