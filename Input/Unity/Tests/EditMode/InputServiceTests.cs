@@ -34,7 +34,7 @@ namespace UnityKits.Input.Tests
             var template = new TestInputMaster().Asset;
             InputActionAsset clonedAsset;
 
-            using (var service = InputService.CreateFromTemplate(template))
+            using (var service = InputService.FromTemplate(template).Build())
             {
                 clonedAsset = service.Asset;
                 Assert.That(clonedAsset, Is.Not.SameAs(template));

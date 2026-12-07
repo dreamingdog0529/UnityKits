@@ -1,0 +1,36 @@
+{
+    "name": "UnityKits.Input.Debug.Tests.EditMode",
+    "rootNamespace": "UnityKits.Input.Debug.Tests",
+    "references": [
+        "UnityKits.Input",
+        "UnityKits.Input.Debug",
+        "UnityKits.Debug",
+        "UnityKits.Input.Tests.Shared",
+        "Unity.InputSystem",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_INPUT_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}

@@ -2,7 +2,6 @@
     "name": "UnityKits.Input",
     "rootNamespace": "UnityKits.Input",
     "references": [
-        "UniTask",
         "Unity.InputSystem"
     ],
     "includePlatforms": [],
@@ -12,7 +11,7 @@
     "precompiledReferences": [
         "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
-    "autoReferenced": false,
+    "autoReferenced": true,
     "defineConstraints": [],
     "versionDefines": [],
     "noEngineReferences": false

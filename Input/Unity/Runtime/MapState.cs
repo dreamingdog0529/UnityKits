@@ -2,8 +2,9 @@ namespace UnityKits.Input
 {
     internal sealed class MapState
     {
-        internal readonly InputService Service;
-        internal uint ActivatedAtStep;
+        internal InputService Service { get; }
+
+        internal uint ActivatedAtStep { get; set; }
 
         internal MapState(InputService service)
         {

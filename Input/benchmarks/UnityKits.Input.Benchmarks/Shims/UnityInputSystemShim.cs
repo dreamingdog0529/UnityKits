@@ -244,7 +244,13 @@ namespace UnityEngine.InputSystem
             remove { }
         }
 
-        public void SetBenchmarkState(Vector2 value, bool pressed, bool pressedThisFrame, bool releasedThisFrame, bool performedThisFrame)
+        public void SetBenchmarkState(
+            Vector2 value,
+            bool pressed,
+            bool pressedThisFrame,
+            bool releasedThisFrame,
+            bool performedThisFrame
+        )
         {
             _vector2Value = value;
             _pressed = pressed;
@@ -293,7 +299,8 @@ namespace UnityEngine.InputSystem
 
     public static class InputActionRebindingExtensions
     {
-        public static RebindingOperation PerformInteractiveRebinding(this InputAction action, int bindingIndex = -1) => new();
+        public static RebindingOperation PerformInteractiveRebinding(this InputAction action, int bindingIndex = -1) =>
+            new();
 
         public sealed class RebindingOperation : IDisposable
         {
@@ -323,7 +330,8 @@ namespace UnityEngine.InputSystem.Utilities
 
     public static class Observable
     {
-        public static IDisposable Call<TValue>(this IObservable<TValue> source, Action<TValue> action) => DummyDisposable.Instance;
+        public static IDisposable Call<TValue>(this IObservable<TValue> source, Action<TValue> action) =>
+            DummyDisposable.Instance;
 
         private sealed class DummyDisposable : IDisposable
         {
@@ -334,56 +342,16 @@ namespace UnityEngine.InputSystem.Utilities
     }
 }
 
-namespace Cysharp.Threading.Tasks
+namespace UnityEngine
 {
     using System;
     using System.Runtime.CompilerServices;
     using System.Threading;
-    using System.Threading.Tasks;
 
-    [AsyncMethodBuilder(typeof(UniTaskMethodBuilder<>))]
-    public readonly struct UniTask<T>
+    public readonly struct Awaitable
     {
-        private readonly Task<T> _task;
+        public static Awaitable NextFrameAsync(CancellationToken cancellationToken = default) => default;
 
-        internal UniTask(Task<T> task) => _task = task;
-
-        public TaskAwaiter<T> GetAwaiter() => _task.GetAwaiter();
-    }
-
-    public struct UniTaskMethodBuilder<T>
-    {
-        private AsyncTaskMethodBuilder<T> _builder;
-
-        public static UniTaskMethodBuilder<T> Create() => new() { _builder = AsyncTaskMethodBuilder<T>.Create() };
-
-        public UniTask<T> Task => new(_builder.Task);
-
-        public void Start<TStateMachine>(ref TStateMachine stateMachine)
-            where TStateMachine : IAsyncStateMachine => _builder.Start(ref stateMachine);
-
-        public void SetStateMachine(IAsyncStateMachine stateMachine) => _builder.SetStateMachine(stateMachine);
-
-        public void SetResult(T result) => _builder.SetResult(result);
-
-        public void SetException(Exception exception) => _builder.SetException(exception);
-
-        public void AwaitOnCompleted<TAwaiter, TStateMachine>(ref TAwaiter awaiter, ref TStateMachine stateMachine)
-            where TAwaiter : INotifyCompletion
-            where TStateMachine : IAsyncStateMachine => _builder.AwaitOnCompleted(ref awaiter, ref stateMachine);
-
-        public void AwaitUnsafeOnCompleted<TAwaiter, TStateMachine>(ref TAwaiter awaiter, ref TStateMachine stateMachine)
-            where TAwaiter : ICriticalNotifyCompletion
-            where TStateMachine : IAsyncStateMachine => _builder.AwaitUnsafeOnCompleted(ref awaiter, ref stateMachine);
-    }
-
-    public enum PlayerLoopTiming
-    {
-        Update = 8,
-    }
-
-    public readonly struct YieldAwaitable
-    {
         public Awaiter GetAwaiter() => default;
 
         public readonly struct Awaiter : ICriticalNotifyCompletion
@@ -396,23 +364,5 @@ namespace Cysharp.Threading.Tasks
 
             public void UnsafeOnCompleted(Action continuation) => continuation();
         }
-    }
-
-    public static class UniTask
-    {
-        public static UniTask<T> FromCanceled<T>(CancellationToken cancellationToken) => new(Task.FromCanceled<T>(cancellationToken));
-
-        public static YieldAwaitable Yield(PlayerLoopTiming timing) => default;
-    }
-
-    public sealed class UniTaskCompletionSource<T>
-    {
-        private readonly TaskCompletionSource<T> _tcs = new();
-
-        public UniTask<T> Task => new(_tcs.Task);
-
-        public bool TrySetResult(T value) => _tcs.TrySetResult(value);
-
-        public bool TrySetCanceled(CancellationToken cancellationToken = default) => _tcs.TrySetCanceled(cancellationToken);
     }
 }

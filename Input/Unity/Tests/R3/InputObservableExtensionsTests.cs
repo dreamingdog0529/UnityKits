@@ -29,12 +29,12 @@ namespace UnityKits.Input.R3.Tests
             var valueCanceled = 0;
             var valueCompleted = false;
 
-            using var s1 = jump.OnStartedAsObservable().Subscribe(_ => buttonStarted++);
-            using var s2 = jump.OnPerformedAsObservable().Subscribe(_ => buttonPerformed++, _ => buttonCompleted = true);
-            using var s3 = jump.OnCanceledAsObservable().Subscribe(_ => buttonCanceled++);
-            using var s4 = move.OnStartedAsObservable().Subscribe(v => valueStarted.Add(v));
-            using var s5 = move.OnPerformedAsObservable().Subscribe(v => valuePerformed.Add(v), _ => valueCompleted = true);
-            using var s6 = move.OnCanceledAsObservable().Subscribe(_ => valueCanceled++);
+            using var s1 = jump.ObserveStarted().Subscribe(_ => buttonStarted++);
+            using var s2 = jump.ObservePerformed().Subscribe(_ => buttonPerformed++, _ => buttonCompleted = true);
+            using var s3 = jump.ObserveCanceled().Subscribe(_ => buttonCanceled++);
+            using var s4 = move.ObserveStarted().Subscribe(v => valueStarted.Add(v));
+            using var s5 = move.ObservePerformed().Subscribe(v => valuePerformed.Add(v), _ => valueCompleted = true);
+            using var s6 = move.ObserveCanceled().Subscribe(_ => valueCanceled++);
 
             Press(keyboard.spaceKey);
             Release(keyboard.spaceKey);
@@ -65,21 +65,42 @@ namespace UnityKits.Input.R3.Tests
             var mapsCompleted = false;
             var bindingsChanged = 0;
             var bindingsCompleted = false;
+            var suppressedHistory = new List<bool>();
+            var suppressedCompleted = false;
+            var rebindingHistory = new List<bool>();
+            var rebindingCompleted = false;
 
-            using var mapsSub = service.OnActiveMapsChangedAsObservable().Subscribe(_ => mapsChanged++, _ => mapsCompleted = true);
-            using var bindingsSub = service.Bindings.OnBindingsChangedAsObservable().Subscribe(_ => bindingsChanged++, _ => bindingsCompleted = true);
+            using var mapsSub = service
+                .ObserveActiveMapsChanged()
+                .Subscribe(_ => mapsChanged++, _ => mapsCompleted = true);
+            using var bindingsSub = service
+                .Bindings.ObserveBindingsChanged()
+                .Subscribe(_ => bindingsChanged++, _ => bindingsCompleted = true);
+            using var suppressedSub = service
+                .ObserveIsSuppressed(replayCurrent: true)
+                .Subscribe(v => suppressedHistory.Add(v), _ => suppressedCompleted = true);
+            using var rebindingSub = service
+                .Bindings.ObserveIsRebinding(replayCurrent: true)
+                .Subscribe(v => rebindingHistory.Add(v), _ => rebindingCompleted = true);
 
             service.SwitchMap(master.Player);
+            using (service.Suppress()) { }
             service.Bindings.ResetAll();
 
-            Assert.That(mapsChanged, Is.EqualTo(1));
+            Assert.That(mapsChanged, Is.EqualTo(3)); // SwitchMap + Suppress + Release
             Assert.That(bindingsChanged, Is.EqualTo(1));
+            Assert.That(suppressedHistory, Is.EqualTo(new[] { false, true, false }));
+            Assert.That(rebindingHistory, Is.EqualTo(new[] { false }));
             Assert.That(mapsCompleted, Is.False);
             Assert.That(bindingsCompleted, Is.False);
+            Assert.That(suppressedCompleted, Is.False);
+            Assert.That(rebindingCompleted, Is.False);
 
             service.Dispose();
             Assert.That(mapsCompleted, Is.True);
             Assert.That(bindingsCompleted, Is.True);
+            Assert.That(suppressedCompleted, Is.True);
+            Assert.That(rebindingCompleted, Is.True);
         }
 
         [Test]
@@ -93,14 +114,20 @@ namespace UnityKits.Input.R3.Tests
             var buttonCompleted = false;
             var mapsCompleted = false;
             var bindingsCompleted = false;
+            var suppressedCompleted = false;
+            var rebindingCompleted = false;
 
-            using var s1 = jump.OnPerformedAsObservable().Subscribe(_ => { }, _ => buttonCompleted = true);
-            using var s2 = service.OnActiveMapsChangedAsObservable().Subscribe(_ => { }, _ => mapsCompleted = true);
-            using var s3 = service.Bindings.OnBindingsChangedAsObservable().Subscribe(_ => { }, _ => bindingsCompleted = true);
+            using var s1 = jump.ObservePerformed().Subscribe(_ => { }, _ => buttonCompleted = true);
+            using var s2 = service.ObserveActiveMapsChanged().Subscribe(_ => { }, _ => mapsCompleted = true);
+            using var s3 = service.Bindings.ObserveBindingsChanged().Subscribe(_ => { }, _ => bindingsCompleted = true);
+            using var s4 = service.ObserveIsSuppressed().Subscribe(_ => { }, _ => suppressedCompleted = true);
+            using var s5 = service.Bindings.ObserveIsRebinding().Subscribe(_ => { }, _ => rebindingCompleted = true);
 
             Assert.That(buttonCompleted, Is.True);
             Assert.That(mapsCompleted, Is.True);
             Assert.That(bindingsCompleted, Is.True);
+            Assert.That(suppressedCompleted, Is.True);
+            Assert.That(rebindingCompleted, Is.True);
         }
 
         [Test]
@@ -109,14 +136,16 @@ namespace UnityKits.Input.R3.Tests
             InputButton defaultButton = default;
             InputValue<Vector2> defaultValue = default;
 
-            Assert.Throws<InvalidOperationException>(() => defaultButton.OnStartedAsObservable());
-            Assert.Throws<InvalidOperationException>(() => defaultButton.OnPerformedAsObservable());
-            Assert.Throws<InvalidOperationException>(() => defaultButton.OnCanceledAsObservable());
-            Assert.Throws<InvalidOperationException>(() => defaultValue.OnStartedAsObservable());
-            Assert.Throws<InvalidOperationException>(() => defaultValue.OnPerformedAsObservable());
-            Assert.Throws<InvalidOperationException>(() => defaultValue.OnCanceledAsObservable());
-            Assert.Throws<ArgumentNullException>(() => InputObservableExtensions.OnActiveMapsChangedAsObservable(null!));
-            Assert.Throws<ArgumentNullException>(() => InputObservableExtensions.OnBindingsChangedAsObservable(null!));
+            Assert.Throws<InvalidOperationException>(() => defaultButton.ObserveStarted());
+            Assert.Throws<InvalidOperationException>(() => defaultButton.ObservePerformed());
+            Assert.Throws<InvalidOperationException>(() => defaultButton.ObserveCanceled());
+            Assert.Throws<InvalidOperationException>(() => defaultValue.ObserveStarted());
+            Assert.Throws<InvalidOperationException>(() => defaultValue.ObservePerformed());
+            Assert.Throws<InvalidOperationException>(() => defaultValue.ObserveCanceled());
+            Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveActiveMapsChanged(null!));
+            Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveIsSuppressed(null!));
+            Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveBindingsChanged(null!));
+            Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveIsRebinding(null!));
         }
     }
 }

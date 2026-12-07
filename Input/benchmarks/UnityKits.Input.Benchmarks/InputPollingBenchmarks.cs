@@ -36,9 +36,27 @@ public class InputSingleReadBenchmarks
         _rawJump = player.AddAction("Jump");
         _rawGuardedJump = ui.AddAction("Confirm");
 
-        _rawMove.SetBenchmarkState(new Vector2(SampleX, SampleY), pressed: true, pressedThisFrame: false, releasedThisFrame: false, performedThisFrame: true);
-        _rawJump.SetBenchmarkState(default, pressed: true, pressedThisFrame: true, releasedThisFrame: true, performedThisFrame: true);
-        _rawGuardedJump.SetBenchmarkState(default, pressed: true, pressedThisFrame: true, releasedThisFrame: true, performedThisFrame: true);
+        _rawMove.SetBenchmarkState(
+            new Vector2(SampleX, SampleY),
+            pressed: true,
+            pressedThisFrame: false,
+            releasedThisFrame: false,
+            performedThisFrame: true
+        );
+        _rawJump.SetBenchmarkState(
+            default,
+            pressed: true,
+            pressedThisFrame: true,
+            releasedThisFrame: true,
+            performedThisFrame: true
+        );
+        _rawGuardedJump.SetBenchmarkState(
+            default,
+            pressed: true,
+            pressedThisFrame: true,
+            releasedThisFrame: true,
+            performedThisFrame: true
+        );
 
         _service = new InputService(asset);
         _move = _service.GetValue<Vector2>(_rawMove);

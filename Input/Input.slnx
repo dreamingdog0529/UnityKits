@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Input.Core/UnityKits.Input.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Input.Core.Tests/UnityKits.Input.Core.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/UnityKits.Input.Benchmarks/UnityKits.Input.Benchmarks.csproj" />
+  </Folder>
+</Solution>

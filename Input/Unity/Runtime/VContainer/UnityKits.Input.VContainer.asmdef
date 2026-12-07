@@ -1,0 +1,28 @@
+{
+    "name": "UnityKits.Input.VContainer",
+    "rootNamespace": "UnityKits.Input.VContainer",
+    "references": [
+        "UnityKits.Input",
+        "Unity.InputSystem",
+        "VContainer"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_INPUT_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_INPUT_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}

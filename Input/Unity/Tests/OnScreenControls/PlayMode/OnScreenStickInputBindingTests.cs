@@ -125,8 +125,18 @@ namespace UnityKits.Input.OnScreenControls.Tests
                 // 左スティックを右へ、右スティックを上へ同時に倒す
                 SendPointerDown(leftStick, pointerId: 1, position: new Vector2(150f, 150f));
                 SendPointerMove(leftStick, pointerId: 1, position: new Vector2(200f, 150f));
-                SendPointerDown(rightStick, pointerId: 2, position: new Vector2(550f, 150f), localPosition: new Vector2(150f, 150f));
-                SendPointerMove(rightStick, pointerId: 2, position: new Vector2(550f, 100f), localPosition: new Vector2(150f, 100f));
+                SendPointerDown(
+                    rightStick,
+                    pointerId: 2,
+                    position: new Vector2(550f, 150f),
+                    localPosition: new Vector2(150f, 150f)
+                );
+                SendPointerMove(
+                    rightStick,
+                    pointerId: 2,
+                    position: new Vector2(550f, 100f),
+                    localPosition: new Vector2(150f, 100f)
+                );
                 InputSystem.Update();
 
                 Assert.That(moveAction.ReadValue<Vector2>().x, Is.EqualTo(1f).Within(1e-3f));
@@ -426,27 +436,54 @@ namespace UnityKits.Input.OnScreenControls.Tests
             return stick;
         }
 
-        private static void SendPointerDown(VisualElement target, int pointerId, Vector2 position, Vector2? localPosition = null)
+        private static void SendPointerDown(
+            VisualElement target,
+            int pointerId,
+            Vector2 position,
+            Vector2? localPosition = null
+        )
         {
-            using var evt = PointerDownEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: 0, pressedButtons: 1));
+            using var evt = PointerDownEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: 0, pressedButtons: 1)
+            );
             target.SendEvent(evt);
         }
 
-        private static void SendPointerMove(VisualElement target, int pointerId, Vector2 position, Vector2? localPosition = null)
+        private static void SendPointerMove(
+            VisualElement target,
+            int pointerId,
+            Vector2 position,
+            Vector2? localPosition = null
+        )
         {
-            using var evt = PointerMoveEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: -1, pressedButtons: 1));
+            using var evt = PointerMoveEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: -1, pressedButtons: 1)
+            );
             target.SendEvent(evt);
         }
 
-        private static void SendPointerUp(VisualElement target, int pointerId, Vector2 position, Vector2? localPosition = null)
+        private static void SendPointerUp(
+            VisualElement target,
+            int pointerId,
+            Vector2 position,
+            Vector2? localPosition = null
+        )
         {
-            using var evt = PointerUpEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: 0, pressedButtons: 0));
+            using var evt = PointerUpEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, localPosition ?? position, button: 0, pressedButtons: 0)
+            );
             target.SendEvent(evt);
         }
 
         private sealed class SyntheticPointerEvent : IPointerEvent
         {
-            public SyntheticPointerEvent(int pointerId, Vector2 position, Vector2 localPosition, int button, int pressedButtons)
+            public SyntheticPointerEvent(
+                int pointerId,
+                Vector2 position,
+                Vector2 localPosition,
+                int button,
+                int pressedButtons
+            )
             {
                 this.pointerId = pointerId;
                 this.position = position;

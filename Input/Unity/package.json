@@ -1,11 +1,22 @@
 {
   "name": "com.dreamingdog0529.input",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "displayName": "UnityKits Input",
-  "description": "Unity Input System のライフサイクル、マップ切替、ポーリング読み取り、イベント購読、リバインド、オンスクリーン操作を統合するパッケージ",
+  "description": "Unity Input System のライフサイクル、マップ切替、ポーリング読み取り、イベント購読、リバインド、戻る入力ルーティング、オンスクリーン操作を統合するパッケージ",
   "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "input",
+    "inputsystem",
+    "rebind",
+    "onscreen",
+    "navigation"
+  ],
   "dependencies": {
-    "com.cysharp.unitask": "2.5.11",
-    "com.unity.inputsystem": "1.19.0"
+    "com.unity.inputsystem": "1.20.1"
   }
 }

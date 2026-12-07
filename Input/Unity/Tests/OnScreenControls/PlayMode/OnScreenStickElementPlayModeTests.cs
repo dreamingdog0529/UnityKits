@@ -239,25 +239,33 @@ namespace UnityKits.Input.OnScreenControls.Tests
 
         private static void SendPointerDown(VisualElement target, int pointerId, Vector2 position)
         {
-            using var evt = PointerDownEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, button: 0, pressedButtons: 1));
+            using var evt = PointerDownEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, button: 0, pressedButtons: 1)
+            );
             target.SendEvent(evt);
         }
 
         private static void SendPointerMove(VisualElement target, int pointerId, Vector2 position)
         {
-            using var evt = PointerMoveEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, button: -1, pressedButtons: 1));
+            using var evt = PointerMoveEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, button: -1, pressedButtons: 1)
+            );
             target.SendEvent(evt);
         }
 
         private static void SendPointerUp(VisualElement target, int pointerId, Vector2 position)
         {
-            using var evt = PointerUpEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, button: 0, pressedButtons: 0));
+            using var evt = PointerUpEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, button: 0, pressedButtons: 0)
+            );
             target.SendEvent(evt);
         }
 
         private static void SendPointerCancel(VisualElement target, int pointerId, Vector2 position)
         {
-            using var evt = PointerCancelEvent.GetPooled(new SyntheticPointerEvent(pointerId, position, button: -1, pressedButtons: 0));
+            using var evt = PointerCancelEvent.GetPooled(
+                new SyntheticPointerEvent(pointerId, position, button: -1, pressedButtons: 0)
+            );
             target.SendEvent(evt);
         }
 

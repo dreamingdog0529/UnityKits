@@ -3,7 +3,6 @@
     "rootNamespace": "UnityKits.Input.Tests",
     "references": [
         "UnityKits.Input",
-        "UniTask",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner",
