@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Reflection;
@@ -14,12 +15,18 @@ return await cli.RunAsync(args);
 
 internal sealed class SignalRouterCli
 {
+    private static readonly JsonSerializerOptions _prettyJsonOptions = new JsonSerializerOptions
+    {
+        WriteIndented = true,
+    };
+
     private readonly TextWriter _stdout;
     private readonly TextWriter _stderr;
     private string? _urlOption;
     private string? _tokenOption;
     private string? _connectionFileOption;
     private bool _noWait;
+    private bool _pretty;
 
     internal SignalRouterCli(TextWriter stdout, TextWriter stderr)
     {
@@ -44,6 +51,9 @@ internal sealed class SignalRouterCli
                     return 0;
                 case "--no-wait":
                     _noWait = true;
+                    break;
+                case "--pretty":
+                    _pretty = true;
                     break;
                 case "--url":
                     if (position >= args.Length)
@@ -112,7 +122,11 @@ internal sealed class SignalRouterCli
         }
     }
 
-    private async Task<int> ExecuteAsync(SignalHttpClient client, ParsedCommand command, CancellationToken cancellationToken)
+    private async Task<int> ExecuteAsync(
+        SignalHttpClient client,
+        ParsedCommand command,
+        CancellationToken cancellationToken
+    )
     {
         SignalHttpResponse response;
         switch (command.Kind)
@@ -121,7 +135,9 @@ internal sealed class SignalRouterCli
                 response = await client.GetStatusAsync(cancellationToken).ConfigureAwait(false);
                 break;
             case CommandKind.Nodes:
-                response = await client.GetNodesAsync(cancellationToken).ConfigureAwait(false);
+                response = await client
+                    .GetNodesAsync(command.KindFilter, command.PrefixFilter, command.EnabledOnly, cancellationToken)
+                    .ConfigureAwait(false);
                 break;
             case CommandKind.Node:
                 response = await client.GetNodeAsync(command.NodeId!, cancellationToken).ConfigureAwait(false);
@@ -131,6 +147,9 @@ internal sealed class SignalRouterCli
                 break;
             case CommandKind.CommandStatus:
                 response = await client.GetCommandAsync(command.CommandId!, cancellationToken).ConfigureAwait(false);
+                break;
+            case CommandKind.CancelCommand:
+                response = await client.CancelCommandAsync(command.CommandId!, cancellationToken).ConfigureAwait(false);
                 break;
             case CommandKind.SendCommand:
                 response = await client
@@ -146,8 +165,25 @@ internal sealed class SignalRouterCli
                     )
                     .ConfigureAwait(false);
                 break;
+            case CommandKind.Wait:
+                response = await client
+                    .WaitForNodeAsync(
+                        new SignalWaitRequestDto
+                        {
+                            NodeId = command.NodeId!,
+                            HasExpectedValue = command.HasExpectedValue,
+                            ExpectedValue = command.ExpectedValue,
+                            ExpectedEnabled = command.ExpectedEnabled,
+                            TimeoutMs = command.TimeoutMs,
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                break;
             case CommandKind.RecordStart:
-                response = await client.StartRecordingAsync(command.RecordingId, cancellationToken).ConfigureAwait(false);
+                response = await client
+                    .StartRecordingAsync(command.RecordingId, cancellationToken)
+                    .ConfigureAwait(false);
                 break;
             case CommandKind.RecordStop:
                 response = await client.StopRecordingAsync(cancellationToken).ConfigureAwait(false);
@@ -164,12 +200,37 @@ internal sealed class SignalRouterCli
 
         if (response.IsSuccessStatusCode)
         {
-            _stdout.WriteLine(response.Body);
+            _stdout.WriteLine(FormatOutput(response.Body));
             return 0;
         }
 
-        _stderr.WriteLine(response.Body.Length > 0 ? response.Body : JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "HttpError", Error = "HTTP " + (int)response.StatusCode }, SignalHttpJson.Options));
+        var errorBody =
+            response.Body.Length > 0
+                ? response.Body
+                : JsonSerializer.Serialize(
+                    new SignalErrorResponseDto { Code = "HttpError", Error = "HTTP " + (int)response.StatusCode },
+                    SignalHttpJson.Options
+                );
+        _stderr.WriteLine(FormatOutput(errorBody));
         return 1;
+    }
+
+    private string FormatOutput(string json)
+    {
+        if (!_pretty || string.IsNullOrWhiteSpace(json))
+        {
+            return json;
+        }
+
+        try
+        {
+            using var doc = JsonDocument.Parse(json);
+            return JsonSerializer.Serialize(doc.RootElement, _prettyJsonOptions);
+        }
+        catch (JsonException)
+        {
+            return json;
+        }
     }
 
     private static bool TryParseCommand(string[] rest, out ParsedCommand? command, out string error)
@@ -182,8 +243,37 @@ internal sealed class SignalRouterCli
             case "status" when rest.Length == 1:
                 command = new ParsedCommand(CommandKind.Status);
                 return true;
-            case "nodes" when rest.Length == 1:
-                command = new ParsedCommand(CommandKind.Nodes);
+            case "nodes":
+                string? kindFilter = null;
+                string? prefixFilter = null;
+                var enabledOnly = false;
+                for (var i = 1; i < rest.Length; i++)
+                {
+                    if (rest[i] == "--kind" && i + 1 < rest.Length)
+                    {
+                        kindFilter = rest[++i];
+                    }
+                    else if (rest[i] == "--prefix" && i + 1 < rest.Length)
+                    {
+                        prefixFilter = rest[++i];
+                    }
+                    else if (rest[i] == "--enabled-only")
+                    {
+                        enabledOnly = true;
+                    }
+                    else
+                    {
+                        error = "Unknown nodes argument: " + rest[i];
+                        return false;
+                    }
+                }
+
+                command = new ParsedCommand(CommandKind.Nodes)
+                {
+                    KindFilter = kindFilter,
+                    PrefixFilter = prefixFilter,
+                    EnabledOnly = enabledOnly,
+                };
                 return true;
             case "node" when rest.Length == 2:
                 command = new ParsedCommand(CommandKind.Node) { NodeId = rest[1] };
@@ -194,8 +284,15 @@ internal sealed class SignalRouterCli
             case "command" when rest.Length == 2:
                 command = new ParsedCommand(CommandKind.CommandStatus) { CommandId = rest[1] };
                 return true;
+            case "cancel" when rest.Length == 2:
+                command = new ParsedCommand(CommandKind.CancelCommand) { CommandId = rest[1] };
+                return true;
             case "invoke" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.SendCommand) { NodeId = rest[1], Action = SignalActions.Invoke };
+                command = new ParsedCommand(CommandKind.SendCommand)
+                {
+                    NodeId = rest[1],
+                    Action = SignalActions.Invoke,
+                };
                 return true;
             case "close" when rest.Length == 2:
                 command = new ParsedCommand(CommandKind.SendCommand) { NodeId = rest[1], Action = SignalActions.Close };
@@ -205,7 +302,10 @@ internal sealed class SignalRouterCli
                 {
                     NodeId = rest[1],
                     Action = SignalActions.SetValue,
-                    Arguments = new Dictionary<string, SignalValue>(StringComparer.Ordinal) { [SignalActions.ValueArgument] = SignalValue.Parse(rest[2]) },
+                    Arguments = new Dictionary<string, SignalValue>(StringComparer.Ordinal)
+                    {
+                        [SignalActions.ValueArgument] = SignalValue.Parse(rest[2]),
+                    },
                 };
                 return true;
             case "send" when rest.Length >= 3:
@@ -239,6 +339,58 @@ internal sealed class SignalRouterCli
                     NodeId = rest[1],
                     Action = rest[2],
                     Arguments = args,
+                };
+                return true;
+            case "wait" when rest.Length >= 2:
+                var hasExpectedValue = false;
+                var expectedValue = SignalValue.Null;
+                bool? expectedEnabled = null;
+                var timeoutMs = 5000;
+
+                for (var i = 2; i < rest.Length; i++)
+                {
+                    if (rest[i] == "--value" && i + 1 < rest.Length)
+                    {
+                        hasExpectedValue = true;
+                        expectedValue = SignalValue.Parse(rest[++i]);
+                    }
+                    else if (rest[i] == "--enabled" && i + 1 < rest.Length)
+                    {
+                        var rawBool = rest[++i];
+                        if (!bool.TryParse(rawBool, out var parsedBool))
+                        {
+                            error = "Invalid boolean for --enabled: " + rawBool;
+                            return false;
+                        }
+
+                        expectedEnabled = parsedBool;
+                    }
+                    else if (rest[i] == "--timeout" && i + 1 < rest.Length)
+                    {
+                        var rawTimeout = rest[++i];
+                        if (
+                            !int.TryParse(rawTimeout, NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutMs)
+                            || timeoutMs < 0
+                        )
+                        {
+                            error = "Invalid non-negative integer for --timeout: " + rawTimeout;
+                            return false;
+                        }
+                    }
+                    else
+                    {
+                        error = "Unknown wait argument: " + rest[i];
+                        return false;
+                    }
+                }
+
+                command = new ParsedCommand(CommandKind.Wait)
+                {
+                    NodeId = rest[1],
+                    HasExpectedValue = hasExpectedValue,
+                    ExpectedValue = expectedValue,
+                    ExpectedEnabled = expectedEnabled,
+                    TimeoutMs = timeoutMs,
                 };
                 return true;
             case "record" when rest.Length == 2 && rest[1] == "start":
@@ -285,10 +437,14 @@ internal sealed class SignalRouterCli
             return (url, token);
         }
 
-        var path = _connectionFileOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE") ?? "./" + SignalConnectionFile.DefaultFileName;
+        var path = _connectionFileOption
+            ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE")
+            ?? "./" + SignalConnectionFile.DefaultFileName;
         if (!File.Exists(path))
         {
-            throw new CliException("No connection file at " + path + ". Start a SignalHttpServer first, or pass --url and --token.");
+            throw new CliException(
+                "No connection file at " + path + ". Start a SignalHttpServer first, or pass --url and --token."
+            );
         }
 
         SignalConnectionInfo info;
@@ -296,14 +452,17 @@ internal sealed class SignalRouterCli
         {
             info = SignalConnectionFile.Read(path);
         }
-        catch (Exception exception) when (exception is IOException || exception is JsonException || exception is InvalidDataException)
+        catch (Exception exception)
+            when (exception is IOException || exception is JsonException || exception is InvalidDataException)
         {
             throw new CliException("Failed to read connection file at " + path + ": " + exception.Message);
         }
 
         if (info.ProcessId > 0 && !SignalConnectionFile.IsProcessAlive(info.ProcessId))
         {
-            throw new CliException("The connection file at " + path + " refers to a stopped process (PID " + info.ProcessId + ").");
+            throw new CliException(
+                "The connection file at " + path + " refers to a stopped process (PID " + info.ProcessId + ")."
+            );
         }
 
         url ??= info.Url;
@@ -318,7 +477,10 @@ internal sealed class SignalRouterCli
 
     private static string GetVersion()
     {
-        var infoVersion = typeof(SignalRouterCli).Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? "0.0.0";
+        var infoVersion = typeof(SignalRouterCli)
+            .Assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+            ?.InformationalVersion
+            ?? "0.0.0";
         var plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
         return plusIndex >= 0 ? infoVersion.Substring(0, plusIndex) : infoVersion;
     }
@@ -332,12 +494,13 @@ internal sealed class SignalRouterCli
         writer.WriteLine("  --token <token>             Bearer token (or SIGNALROUTER_TOKEN)");
         writer.WriteLine("  --connection-file <path>    Connection file path (default: ./signalrouter.json)");
         writer.WriteLine("  --no-wait                   Do not wait for command completion");
+        writer.WriteLine("  --pretty                    Pretty-print JSON output");
         writer.WriteLine("  -h, --help                  Show this help");
         writer.WriteLine("  --version                   Show CLI version");
         writer.WriteLine();
         writer.WriteLine("Commands:");
         writer.WriteLine("  status                      Show host status");
-        writer.WriteLine("  nodes                       List registered nodes");
+        writer.WriteLine("  nodes [--kind <k>] [--prefix <p>] [--enabled-only]  List registered nodes");
         writer.WriteLine("  node <id>                   Show a single node");
         writer.WriteLine("  snapshot                    Capture full state snapshot");
         writer.WriteLine("  invoke <id>                 Invoke a node");
@@ -345,6 +508,8 @@ internal sealed class SignalRouterCli
         writer.WriteLine("  close <id>                  Close a node");
         writer.WriteLine("  send <id> <action> [--arg k=v ...]  Send a custom action");
         writer.WriteLine("  command <command-id>        Query command status");
+        writer.WriteLine("  cancel <command-id>         Cancel a pending command");
+        writer.WriteLine("  wait <node-id> [--value <v>] [--enabled <bool>] [--timeout <ms>]  Wait for node state");
         writer.WriteLine("  record start [--id <id>]    Start recording commands");
         writer.WriteLine("  record stop                 Stop recording and save");
         writer.WriteLine("  recordings                  List saved recordings");
@@ -353,14 +518,24 @@ internal sealed class SignalRouterCli
 
     private int Usage(string message)
     {
-        _stderr.WriteLine(JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "Usage", Error = message }, SignalHttpJson.Options));
+        _stderr.WriteLine(
+            JsonSerializer.Serialize(
+                new SignalErrorResponseDto { Code = "Usage", Error = message },
+                SignalHttpJson.Options
+            )
+        );
         WriteHelp(_stderr);
         return 2;
     }
 
     private int Error(string message)
     {
-        _stderr.WriteLine(JsonSerializer.Serialize(new SignalErrorResponseDto { Code = "Error", Error = message }, SignalHttpJson.Options));
+        _stderr.WriteLine(
+            JsonSerializer.Serialize(
+                new SignalErrorResponseDto { Code = "Error", Error = message },
+                SignalHttpJson.Options
+            )
+        );
         return 1;
     }
 
@@ -371,7 +546,9 @@ internal sealed class SignalRouterCli
         Node,
         Snapshot,
         CommandStatus,
+        CancelCommand,
         SendCommand,
+        Wait,
         RecordStart,
         RecordStop,
         Recordings,
@@ -388,6 +565,13 @@ internal sealed class SignalRouterCli
         internal string? CommandId { get; set; }
         internal string? RecordingId { get; set; }
         internal Dictionary<string, SignalValue>? Arguments { get; set; }
+        internal string? KindFilter { get; set; }
+        internal string? PrefixFilter { get; set; }
+        internal bool EnabledOnly { get; set; }
+        internal bool HasExpectedValue { get; set; }
+        internal SignalValue ExpectedValue { get; set; }
+        internal bool? ExpectedEnabled { get; set; }
+        internal int TimeoutMs { get; set; } = 5000;
     }
 
     private sealed class CliException : Exception

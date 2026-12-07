@@ -18,21 +18,38 @@ namespace UnityKits.SignalRouter.Http.Tests
             var expectedVersion = File.ReadAllText(versionFile).Trim();
             Assert.That(expectedVersion, Is.Not.Empty);
 
-            var assemblies = new[] { typeof(SignalHost).Assembly, typeof(SignalHttpServer).Assembly, typeof(SignalRouterCli).Assembly };
+            var assemblies = new[]
+            {
+                typeof(SignalHost).Assembly,
+                typeof(SignalHttpServer).Assembly,
+                typeof(SignalRouterR3Extensions).Assembly,
+                typeof(SignalRouterCli).Assembly,
+            };
 
             foreach (var assembly in assemblies)
             {
-                var infoVersion = assembly.GetCustomAttribute<AssemblyInformationalVersionAttribute>()?.InformationalVersion ?? string.Empty;
+                var infoVersion = assembly
+                    .GetCustomAttribute<AssemblyInformationalVersionAttribute>()
+                    ?.InformationalVersion
+                    ?? string.Empty;
                 var plusIndex = infoVersion.IndexOf('+', StringComparison.Ordinal);
                 var semVer = plusIndex >= 0 ? infoVersion.Substring(0, plusIndex) : infoVersion;
-                Assert.That(semVer, Is.EqualTo(expectedVersion), "Assembly " + assembly.GetName().Name + " version diverged from VERSION.");
+                Assert.That(
+                    semVer,
+                    Is.EqualTo(expectedVersion),
+                    "Assembly " + assembly.GetName().Name + " version diverged from VERSION."
+                );
             }
 
             var unityPackageJson = Path.Combine(repoRoot, "SignalRouter", "Unity", "package.json");
             Assert.That(File.Exists(unityPackageJson), Is.True, "Unity UPM package.json must exist.");
             using var document = JsonDocument.Parse(File.ReadAllText(unityPackageJson));
             var unityVersion = document.RootElement.GetProperty("version").GetString();
-            Assert.That(unityVersion, Is.EqualTo(expectedVersion), "Unity UPM package.json version diverged from VERSION.");
+            Assert.That(
+                unityVersion,
+                Is.EqualTo(expectedVersion),
+                "Unity UPM package.json version diverged from VERSION."
+            );
         }
 
         private static string FindRepoRoot()

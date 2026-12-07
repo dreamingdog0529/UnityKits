@@ -35,14 +35,34 @@ sealed class UnityKits.SignalRouter.SignalCommand
   property NodeId : System.String
   ctor(System.String nodeId, System.String action, System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.SignalValue> arguments, System.String correlationId)
   method Close(System.String nodeId, System.String correlationId) : UnityKits.SignalRouter.SignalCommand
+  method For(System.String nodeId, System.String action) : UnityKits.SignalRouter.SignalCommand
   method Invoke(System.String nodeId, System.String correlationId) : UnityKits.SignalRouter.SignalCommand
   method SetValue(System.String nodeId, UnityKits.SignalRouter.SignalValue value, System.String correlationId) : UnityKits.SignalRouter.SignalCommand
   method TryGetArgument(System.String name, UnityKits.SignalRouter.SignalValue& value) : System.Boolean
+  method WithArg(System.String name, System.Boolean value) : UnityKits.SignalRouter.SignalCommand
+  method WithArg(System.String name, System.Double value) : UnityKits.SignalRouter.SignalCommand
+  method WithArg(System.String name, System.Int32 value) : UnityKits.SignalRouter.SignalCommand
+  method WithArg(System.String name, System.Int64 value) : UnityKits.SignalRouter.SignalCommand
+  method WithArg(System.String name, System.String value) : UnityKits.SignalRouter.SignalCommand
+  method WithArg(System.String name, UnityKits.SignalRouter.SignalValue value) : UnityKits.SignalRouter.SignalCommand
+  method WithCorrelationId(System.String correlationId) : UnityKits.SignalRouter.SignalCommand
 
 sealed class UnityKits.SignalRouter.SignalCommandHandle
   property CommandId : System.String
   property Completion : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
   ctor(System.String commandId, System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult> completion)
+
+struct UnityKits.SignalRouter.SignalCommandRequest
+  property Command : UnityKits.SignalRouter.SignalCommand
+  method Enqueue(System.Threading.CancellationToken cancellationToken) : UnityKits.SignalRouter.SignalCommandHandle
+  method ExecuteAsync(System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
+  method WithArg(System.String name, System.Boolean value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithArg(System.String name, System.Double value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithArg(System.String name, System.Int32 value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithArg(System.String name, System.Int64 value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithArg(System.String name, System.String value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithArg(System.String name, UnityKits.SignalRouter.SignalValue value) : UnityKits.SignalRouter.SignalCommandRequest
+  method WithCorrelationId(System.String correlationId) : UnityKits.SignalRouter.SignalCommandRequest
 
 sealed class UnityKits.SignalRouter.SignalCommandResult
   property Command : UnityKits.SignalRouter.SignalCommand
@@ -58,6 +78,10 @@ sealed class UnityKits.SignalRouter.SignalComparisonOptions
   property FloatTolerance : System.Double
   property IgnoredPaths : System.Collections.Generic.ISet<System.String>
   ctor()
+  method Create() : UnityKits.SignalRouter.SignalComparisonOptions
+  method IgnorePath(System.String path) : UnityKits.SignalRouter.SignalComparisonOptions
+  method IgnorePaths(System.Collections.Generic.IEnumerable<System.String> paths) : UnityKits.SignalRouter.SignalComparisonOptions
+  method WithFloatTolerance(System.Double tolerance) : UnityKits.SignalRouter.SignalComparisonOptions
 
 sealed class UnityKits.SignalRouter.SignalComparisonResult
   property Differences : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.SignalDiffEntry>
@@ -85,42 +109,53 @@ sealed class UnityKits.SignalRouter.SignalHost
   property CurrentRecordingId : System.String
   property IsRecording : System.Boolean
   property LastRecordingId : System.String
+  property NodeCount : System.Int32
+  property PendingCommandCount : System.Int32
   property RecordingStore : UnityKits.SignalRouter.ISignalRecordingStore
   property Revision : System.Int64
-  event CommandCompleted : System.EventHandler<UnityKits.SignalRouter.SignalCommandResult>
-  ctor(UnityKits.SignalRouter.SignalHostOptions options)
+  event CommandCompleted : System.Action<UnityKits.SignalRouter.SignalCommandResult>
+  event IsRecordingChanged : System.Action<System.Boolean>
+  event NodeRegistered : System.Action<UnityKits.SignalRouter.SignalNodeSnapshot>
+  event NodeUnregistered : System.Action<System.String>
+  event RevisionChanged : System.Action<System.Int64>
+  ctor()
   method CancelCommand(System.String commandId) : System.Boolean
   method CaptureSnapshot() : UnityKits.SignalRouter.SignalStateSnapshot
+  method Create() : UnityKits.SignalRouter.SignalHostBuilder
   method Dispose() : System.Void
   method Enqueue(UnityKits.SignalRouter.SignalCommand command, System.Threading.CancellationToken cancellationToken) : UnityKits.SignalRouter.SignalCommandHandle
-  method GetNodes() : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.SignalNodeSnapshot>
+  method GetNodes(System.Nullable<UnityKits.SignalRouter.SignalNodeKind> kind, System.String idPrefix, System.Boolean enabledOnly) : System.Collections.Generic.IReadOnlyList<UnityKits.SignalRouter.SignalNodeSnapshot>
   method ProcessPending(System.Int32 maxCommands) : System.Int32
   method RegisterNode(UnityKits.SignalRouter.ISignalNode node) : System.IDisposable
   method RegisterStateProvider(System.String name, System.Func<System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.SignalValue>> provider) : System.IDisposable
+  method Send(System.String nodeId, System.String action) : UnityKits.SignalRouter.SignalCommandRequest
   method SendAsync(UnityKits.SignalRouter.SignalCommand command, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
   method StartRecording(System.String recordingId) : System.String
   method StopRecording() : UnityKits.SignalRouter.SignalRecording
   method TryGetCommand(System.String commandId, UnityKits.SignalRouter.SignalCommandResult& result) : System.Boolean
   method TryGetNode(System.String id, UnityKits.SignalRouter.SignalNodeSnapshot& node) : System.Boolean
   method WaitForAsync(System.Func<UnityKits.SignalRouter.SignalStateSnapshot, System.Boolean> predicate, System.TimeSpan timeout, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<System.Boolean>
+  method WaitForNodeAsync(System.String nodeId, System.TimeSpan timeout, System.Nullable<UnityKits.SignalRouter.SignalValue> expectedValue, System.Nullable<System.Boolean> expectedEnabled, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<System.Boolean>
+
+sealed class UnityKits.SignalRouter.SignalHostBuilder
+  method Build() : UnityKits.SignalRouter.SignalHost
+  method WithImmediateExecution(System.Boolean enabled) : UnityKits.SignalRouter.SignalHostBuilder
+  method WithLoggerFactory(Microsoft.Extensions.Logging.ILoggerFactory loggerFactory) : UnityKits.SignalRouter.SignalHostBuilder
+  method WithMaxQueueSize(System.Int32 maxQueueSize) : UnityKits.SignalRouter.SignalHostBuilder
+  method WithMaxRetainedResults(System.Int32 maxRetainedResults) : UnityKits.SignalRouter.SignalHostBuilder
+  method WithRecordingStore(UnityKits.SignalRouter.ISignalRecordingStore recordingStore) : UnityKits.SignalRouter.SignalHostBuilder
+  method WithTimeProvider(System.TimeProvider timeProvider) : UnityKits.SignalRouter.SignalHostBuilder
 
 static class UnityKits.SignalRouter.SignalHostExtensions
+  method BeginScope(UnityKits.SignalRouter.SignalHost host) : UnityKits.SignalRouter.SignalNodeScope
   method CloseAsync(UnityKits.SignalRouter.SignalHost host, System.String nodeId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
   method InvokeAsync(UnityKits.SignalRouter.SignalHost host, System.String nodeId, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
   method RegisterButton(UnityKits.SignalRouter.SignalHost host, System.String id, System.Action onInvoke, System.String label, System.Func<System.Boolean> isEnabled, System.Action onClose) : System.IDisposable
+  method RegisterInput(UnityKits.SignalRouter.SignalHost host, System.String id, System.Func<System.String> getter, System.Action<System.String> setter, System.String label, System.Func<System.Boolean> isEnabled, System.Func<System.String, System.String> validator) : System.IDisposable
   method RegisterSelect(UnityKits.SignalRouter.SignalHost host, System.String id, UnityKits.SignalRouter.SignalOptions options, System.Func<System.String> getter, System.Action<System.String> setter, System.String label, System.Func<System.Boolean> isEnabled) : System.IDisposable
   method RegisterSlider(UnityKits.SignalRouter.SignalHost host, System.String id, UnityKits.SignalRouter.SignalRange range, System.Func<System.Double> getter, System.Action<System.Double> setter, System.String label, System.Func<System.Boolean> isEnabled) : System.IDisposable
   method RegisterToggle(UnityKits.SignalRouter.SignalHost host, System.String id, System.Func<System.Boolean> getter, System.Action<System.Boolean> setter, System.String label, System.Func<System.Boolean> isEnabled) : System.IDisposable
   method SetValueAsync(UnityKits.SignalRouter.SignalHost host, System.String nodeId, UnityKits.SignalRouter.SignalValue value, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<UnityKits.SignalRouter.SignalCommandResult>
-
-sealed class UnityKits.SignalRouter.SignalHostOptions
-  property ImmediateExecution : System.Boolean
-  property LoggerFactory : Microsoft.Extensions.Logging.ILoggerFactory
-  property MaxQueueSize : System.Int32
-  property MaxRetainedResults : System.Int32
-  property RecordingStore : UnityKits.SignalRouter.ISignalRecordingStore
-  property TimeProvider : System.TimeProvider
-  ctor()
 
 abstract class UnityKits.SignalRouter.SignalNodeBase
   property Id : System.String
@@ -135,6 +170,17 @@ enum UnityKits.SignalRouter.SignalNodeKind
   Select
   Slider
   Toggle
+
+sealed class UnityKits.SignalRouter.SignalNodeScope
+  property Count : System.Int32
+  method Button(System.String id, System.Action onInvoke, System.String label, System.Func<System.Boolean> isEnabled, System.Action onClose) : UnityKits.SignalRouter.SignalNodeScope
+  method Dispose() : System.Void
+  method Input(System.String id, System.Func<System.String> getter, System.Action<System.String> setter, System.String label, System.Func<System.Boolean> isEnabled, System.Func<System.String, System.String> validator) : UnityKits.SignalRouter.SignalNodeScope
+  method Node(UnityKits.SignalRouter.ISignalNode node) : UnityKits.SignalRouter.SignalNodeScope
+  method Select(System.String id, UnityKits.SignalRouter.SignalOptions options, System.Func<System.String> getter, System.Action<System.String> setter, System.String label, System.Func<System.Boolean> isEnabled) : UnityKits.SignalRouter.SignalNodeScope
+  method Slider(System.String id, UnityKits.SignalRouter.SignalRange range, System.Func<System.Double> getter, System.Action<System.Double> setter, System.String label, System.Func<System.Boolean> isEnabled) : UnityKits.SignalRouter.SignalNodeScope
+  method StateProvider(System.String name, System.Func<System.Collections.Generic.IReadOnlyDictionary<System.String, UnityKits.SignalRouter.SignalValue>> provider) : UnityKits.SignalRouter.SignalNodeScope
+  method Toggle(System.String id, System.Func<System.Boolean> getter, System.Action<System.Boolean> setter, System.String label, System.Func<System.Boolean> isEnabled) : UnityKits.SignalRouter.SignalNodeScope
 
 sealed class UnityKits.SignalRouter.SignalNodeSnapshot
   property Actions : System.Collections.Generic.IReadOnlyList<System.String>
@@ -190,6 +236,10 @@ sealed class UnityKits.SignalRouter.SignalReplayOptions
   property VerifyInitialSnapshot : System.Boolean
   property VerifyIntermediateSnapshots : System.Boolean
   ctor()
+  method Create() : UnityKits.SignalRouter.SignalReplayOptions
+  method WithComparison(UnityKits.SignalRouter.SignalComparisonOptions comparison) : UnityKits.SignalRouter.SignalReplayOptions
+  method WithVerifyInitialSnapshot(System.Boolean verify) : UnityKits.SignalRouter.SignalReplayOptions
+  method WithVerifyIntermediateSnapshots(System.Boolean verify) : UnityKits.SignalRouter.SignalReplayOptions
 
 sealed class UnityKits.SignalRouter.SignalReplayResult
   property CompletedSteps : System.Int32

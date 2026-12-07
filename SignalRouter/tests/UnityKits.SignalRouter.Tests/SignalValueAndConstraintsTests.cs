@@ -27,7 +27,10 @@ namespace UnityKits.SignalRouter.Tests
             Assert.That(negZero.GetHashCode(), Is.EqualTo(posZero.GetHashCode()));
 
             Assert.That((Action)(() => SignalValue.From(double.NaN)), Throws.TypeOf<ArgumentOutOfRangeException>());
-            Assert.That((Action)(() => SignalValue.From(double.PositiveInfinity)), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That(
+                (Action)(() => SignalValue.From(double.PositiveInfinity)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
         }
 
         [Test]
@@ -67,7 +70,10 @@ namespace UnityKits.SignalRouter.Tests
         [Test]
         public void SignalOptions_ValidatesKnownOptionsAndRejectsDuplicates()
         {
-            Assert.That((Action)(() => _ = new SignalOptions(Array.Empty<string>())), Throws.TypeOf<ArgumentException>());
+            Assert.That(
+                (Action)(() => _ = new SignalOptions(Array.Empty<string>())),
+                Throws.TypeOf<ArgumentException>()
+            );
             Assert.That((Action)(() => _ = new SignalOptions(_duplicateOptions)), Throws.TypeOf<ArgumentException>());
 
             var options = new SignalOptions(_difficultyOptions);

@@ -27,7 +27,8 @@ namespace UnityKits.SignalRouter.Tests
             internal ThrowingNode(string id)
                 : base(id) { }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, new[] { SignalActions.Invoke });
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, new[] { SignalActions.Invoke });
 
             protected override SignalResult OnInvoke() => throw new InvalidOperationException("boom");
         }
@@ -44,7 +45,13 @@ namespace UnityKits.SignalRouter.Tests
 
             using var r1 = host.RegisterButton("ui.start", () => clicks++, "Start", () => !closed, () => closed = true);
             using var r2 = host.RegisterToggle("ui.mute", () => toggle, v => toggle = v, "Mute");
-            using var r3 = host.RegisterSlider("ui.volume", new SignalRange(0, 10, 0.5), () => volume, v => volume = v, "Volume");
+            using var r3 = host.RegisterSlider(
+                "ui.volume",
+                new SignalRange(0, 10, 0.5),
+                () => volume,
+                v => volume = v,
+                "Volume"
+            );
             using var r4 = host.RegisterSelect("ui.mode", new SignalOptions(_modes), () => mode, v => mode = v, "Mode");
 
             var invokeTask = host.InvokeAsync("ui.start");
@@ -83,7 +90,7 @@ namespace UnityKits.SignalRouter.Tests
         [Test]
         public async Task ImmediateExecution_RunsCommandsWithoutManualProcessPending()
         {
-            using var host = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
             var clicks = 0;
             using var reg = host.RegisterButton("btn.ok", () => clicks++);
 
@@ -95,10 +102,13 @@ namespace UnityKits.SignalRouter.Tests
         [Test]
         public async Task RegistrationDisposal_DuplicateId_AndCommandErrorsAreHandledCleanly()
         {
-            using var host = new SignalHost(new SignalHostOptions { ImmediateExecution = true });
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
             var reg = host.RegisterButton("btn.a", () => { });
 
-            Assert.That((Action)(() => host.RegisterButton("btn.a", () => { })), Throws.TypeOf<InvalidOperationException>());
+            Assert.That(
+                (Action)(() => host.RegisterButton("btn.a", () => { })),
+                Throws.TypeOf<InvalidOperationException>()
+            );
             Assert.That(host.TryGetNode("btn.a", out var node), Is.True);
             Assert.That(node!.Id, Is.EqualTo("btn.a"));
 
@@ -119,7 +129,7 @@ namespace UnityKits.SignalRouter.Tests
         [Test]
         public async Task Cancellation_QueueLimit_AndDisposeCancelPendingCommands()
         {
-            using var host = new SignalHost(new SignalHostOptions { MaxQueueSize = 2 });
+            using var host = SignalHost.Create().WithMaxQueueSize(2).Build();
             using var reg = host.RegisterButton("btn.ok", () => { });
 
             var h1 = host.Enqueue(SignalCommand.Invoke("btn.ok"));
@@ -148,9 +158,11 @@ namespace UnityKits.SignalRouter.Tests
         public async Task WaitForAsync_ResolvesOnConditionAndTimesOutUsingTimeProvider()
         {
             var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero));
-            using var host = new SignalHost(new SignalHostOptions { TimeProvider = clock });
+            using var host = SignalHost.Create().WithTimeProvider(clock).Build();
             var ready = false;
-            using var state = host.RegisterStateProvider("game", () => new Dictionary<string, SignalValue> { ["ready"] = SignalValue.From(ready) });
+            using var state = host.RegisterStateProvider("game", () =>
+                new Dictionary<string, SignalValue> { ["ready"] = SignalValue.From(ready) }
+            );
 
             var waitSuccess = host.WaitForAsync(s => s.States["game"]["ready"].GetBoolean(), TimeSpan.FromSeconds(5));
             Assert.That(waitSuccess.IsCompleted, Is.False);
@@ -169,16 +181,20 @@ namespace UnityKits.SignalRouter.Tests
         public void CaptureSnapshot_IsDeterministicRegardlessOfRegistrationOrder()
         {
             var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero));
-            using var hostA = new SignalHost(new SignalHostOptions { TimeProvider = clock });
-            using var hostB = new SignalHost(new SignalHostOptions { TimeProvider = clock });
+            using var hostA = SignalHost.Create().WithTimeProvider(clock).Build();
+            using var hostB = SignalHost.Create().WithTimeProvider(clock).Build();
 
             hostA.RegisterButton("b.second", () => { }, "Second");
             hostA.RegisterButton("a.first", () => { }, "First");
-            hostA.RegisterStateProvider("z", () => new Dictionary<string, SignalValue> { ["k2"] = SignalValue.From(2), ["k1"] = SignalValue.From(1) });
+            hostA.RegisterStateProvider("z", () =>
+                new Dictionary<string, SignalValue> { ["k2"] = SignalValue.From(2), ["k1"] = SignalValue.From(1) }
+            );
 
             hostB.RegisterButton("a.first", () => { }, "First");
             hostB.RegisterButton("b.second", () => { }, "Second");
-            hostB.RegisterStateProvider("z", () => new Dictionary<string, SignalValue> { ["k1"] = SignalValue.From(1), ["k2"] = SignalValue.From(2) });
+            hostB.RegisterStateProvider("z", () =>
+                new Dictionary<string, SignalValue> { ["k1"] = SignalValue.From(1), ["k2"] = SignalValue.From(2) }
+            );
 
             var snapA = hostA.CaptureSnapshot();
             var snapB = hostB.CaptureSnapshot();
@@ -186,6 +202,109 @@ namespace UnityKits.SignalRouter.Tests
             Assert.That(snapA.CanonicalJson, Is.EqualTo(snapB.CanonicalJson));
             Assert.That(snapA.Digest, Is.EqualTo(snapB.Digest));
             Assert.That(snapA.Digest, Does.StartWith("sha256:"));
+        }
+
+        [Test]
+        public void Events_FireOnNodeRegisterUnregisterCommandRevisionAndRecording()
+        {
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
+            var registered = new List<string>();
+            var unregistered = new List<string>();
+            var completed = new List<string>();
+            var revisions = new List<long>();
+            var recordingStates = new List<bool>();
+
+            host.NodeRegistered += node => registered.Add(node.Id);
+            host.NodeUnregistered += id => unregistered.Add(id);
+            host.CommandCompleted += res => completed.Add(res.CommandId);
+            host.RevisionChanged += rev => revisions.Add(rev);
+            host.IsRecordingChanged += rec => recordingStates.Add(rec);
+
+            var reg = host.RegisterButton("btn.a", () => { });
+            host.StartRecording("ev-1");
+            var result = host.InvokeAsync("btn.a").GetAwaiter().GetResult();
+            host.StopRecording();
+            reg.Dispose();
+
+            Assert.That(registered, Has.Count.EqualTo(1));
+            Assert.That(registered[0], Is.EqualTo("btn.a"));
+            Assert.That(unregistered, Has.Count.EqualTo(1));
+            Assert.That(unregistered[0], Is.EqualTo("btn.a"));
+            Assert.That(completed, Has.Count.EqualTo(1));
+            Assert.That(completed[0], Is.EqualTo(result.CommandId));
+            Assert.That(revisions, Has.Count.EqualTo(3));
+            Assert.That(revisions[0], Is.EqualTo(1L));
+            Assert.That(revisions[1], Is.EqualTo(2L));
+            Assert.That(revisions[2], Is.EqualTo(3L));
+            Assert.That(recordingStates, Has.Count.EqualTo(2));
+            Assert.That(recordingStates[0], Is.True);
+            Assert.That(recordingStates[1], Is.False);
+        }
+
+        [Test]
+        public void FluentSendAndScopeAndInputAndFiltering_WorkEndToEnd()
+        {
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
+            var text = "initial";
+            var enabled = true;
+            var invoked = 0;
+
+            using (
+                var scope = host.BeginScope()
+                    .Button("menu.play", () => invoked++, "Play")
+                    .Input(
+                        "form.name",
+                        () => text,
+                        v => text = v,
+                        "Name",
+                        () => enabled,
+                        v => v.Length < 2 ? "Too short" : null
+                    )
+            )
+            {
+                Assert.That(scope.Count, Is.EqualTo(2));
+                Assert.That(host.NodeCount, Is.EqualTo(2));
+
+                var buttons = host.GetNodes(kind: SignalNodeKind.Button);
+                Assert.That(buttons.Count, Is.EqualTo(1));
+                Assert.That(buttons[0].Id, Is.EqualTo("menu.play"));
+
+                var formNodes = host.GetNodes(idPrefix: "form.");
+                Assert.That(formNodes.Count, Is.EqualTo(1));
+                Assert.That(formNodes[0].Kind, Is.EqualTo(SignalNodeKind.Input));
+
+                var rejected = host.Send("form.name", SignalActions.SetValue)
+                    .WithArg(SignalActions.ValueArgument, "a")
+                    .ExecuteAsync()
+                    .GetAwaiter()
+                    .GetResult();
+                Assert.That(rejected.Status, Is.EqualTo(SignalStatus.Rejected));
+                Assert.That(rejected.ErrorMessage, Is.EqualTo("Too short"));
+
+                var ok = host.Send("form.name", SignalActions.SetValue)
+                    .WithArg(SignalActions.ValueArgument, "Alice")
+                    .WithCorrelationId("corr-42")
+                    .ExecuteAsync()
+                    .GetAwaiter()
+                    .GetResult();
+                Assert.That(ok.IsSuccess, Is.True);
+                Assert.That(ok.Command.CorrelationId, Is.EqualTo("corr-42"));
+                Assert.That(text, Is.EqualTo("Alice"));
+
+                enabled = false;
+                Assert.That(host.GetNodes(enabledOnly: true).Count, Is.EqualTo(1));
+
+                var waitTask = host.WaitForNodeAsync(
+                    "form.name",
+                    TimeSpan.FromSeconds(5),
+                    expectedValue: SignalValue.From("Alice"),
+                    expectedEnabled: false
+                );
+                Assert.That(waitTask.IsCompleted, Is.True);
+                Assert.That(waitTask.GetAwaiter().GetResult(), Is.True);
+            }
+
+            Assert.That(host.NodeCount, Is.EqualTo(0));
         }
     }
 }

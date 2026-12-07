@@ -1,4 +1,9 @@
+using System.Collections.Generic;
+using System.Linq;
 using NUnit.Framework;
+using R3;
+using UnityKits.Debug;
+using UnityKits.SignalRouter.Debug;
 
 namespace UnityKits.SignalRouter.Unity.Tests
 {
@@ -7,14 +12,14 @@ namespace UnityKits.SignalRouter.Unity.Tests
         [Test]
         public void ProcessFrame_ExecutesQueuedCommandsAndUpdatesSnapshot()
         {
-            using var unityHost = new UnitySignalHost();
+            using var unityHost = UnitySignalHost.Create().Build().Start();
             var clicks = 0;
             var volume = 1.0;
 
-            using var r1 = unityHost.Host.RegisterButton("menu.play", () => clicks++, "Play");
-            using var r2 = unityHost.Host.RegisterSlider("audio.volume", new SignalRange(0, 10, 0.5), () => volume, v => volume = v, "Volume");
-
-            unityHost.Start();
+            using var scope = unityHost
+                .Host.BeginScope()
+                .Button("menu.play", () => clicks++, "Play")
+                .Slider("audio.volume", new SignalRange(0, 10, 0.5), () => volume, v => volume = v, "Volume");
 
             var invokeTask = unityHost.Host.InvokeAsync("menu.play");
             var sliderTask = unityHost.Host.SetValueAsync("audio.volume", SignalValue.From(4.2));
@@ -35,10 +40,9 @@ namespace UnityKits.SignalRouter.Unity.Tests
         public void RecordingAndReplay_WorksWithUnitySignalHost()
         {
             var store = new InMemorySignalRecordingStore();
-            using var unityHost = new UnitySignalHost(new UnitySignalHostOptions { RecordingStore = store });
+            using var unityHost = UnitySignalHost.Create().WithRecordingStore(store).Build().Start();
             var clicks = 0;
             using var reg = unityHost.Host.RegisterButton("btn.go", () => clicks++, "Go");
-            unityHost.Start();
 
             unityHost.Host.StartRecording("unity-smoke");
             var task = unityHost.Host.InvokeAsync("btn.go");
@@ -49,6 +53,26 @@ namespace UnityKits.SignalRouter.Unity.Tests
             Assert.That(recording.Steps.Count, Is.EqualTo(1));
             Assert.That(store.TryLoad("unity-smoke", out var loaded), Is.True);
             Assert.That(loaded, Is.Not.Null);
+        }
+
+        [Test]
+        public void OptionalAdapters_R3_And_Debug_WorkWithUnitySignalHost()
+        {
+            using var unityHost = UnitySignalHost.Create().WithMaxCommandsPerFrame(16).Build().Start();
+            var host = unityHost.Host;
+
+            var revisions = new List<long>();
+            using var r3Sub = host.ObserveRevision(replayCurrent: true).Subscribe(revisions.Add);
+
+            var debugHub = new DebugHub();
+            using var debugSub = host.BindDebug(debugHub);
+
+            using var btn = host.RegisterButton("test.btn", () => { }, "Test");
+            var snapshot = debugHub.CaptureSnapshot();
+            Assert.That(snapshot.Sections.Any(s => s.Name == "signalRouter"), Is.True);
+            Assert.That(revisions.Count, Is.EqualTo(2));
+            Assert.That(revisions[0], Is.EqualTo(0L));
+            Assert.That(revisions[1], Is.EqualTo(1L));
         }
     }
 }

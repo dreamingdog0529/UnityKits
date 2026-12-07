@@ -14,12 +14,12 @@
     "overrideReferences": true,
     "precompiledReferences": [
         "nunit.framework.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll",
-        "UnityKits.SignalRouter.dll"
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "references": [
         "UnityKits.UI",
         "UnityKits.UI.SignalRouter",
+        "UnityKits.SignalRouter",
         "UnityKits.SignalRouter.Unity",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"

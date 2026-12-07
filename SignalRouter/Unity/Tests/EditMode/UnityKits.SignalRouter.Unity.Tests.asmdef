@@ -1,32 +1,31 @@
 {
-    "allowUnsafeCode": false,
-    "autoReferenced": false,
-    "defineConstraints": [
-        "UNITY_INCLUDE_TESTS"
-    ],
-    "excludePlatforms": [],
-    "includePlatforms": [
-        "Editor"
-    ],
-    "name": "UnityKits.SignalRouter.Unity.Tests",
-    "noEngineReferences": false,
-    "overrideReferences": true,
-    "precompiledReferences": [
-        "nunit.framework.dll",
-        "UnityKits.SignalRouter.dll",
-        "UnityKits.SignalRouter.Http.dll",
-        "Microsoft.Bcl.TimeProvider.dll",
-        "Microsoft.Extensions.Logging.Abstractions.dll",
-        "System.Text.Json.dll",
-        "System.Text.Encodings.Web.dll",
-        "System.Runtime.CompilerServices.Unsafe.dll",
-        "Microsoft.Bcl.AsyncInterfaces.dll"
-    ],
-    "references": [
-        "UnityKits.SignalRouter.Unity",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
-    ],
-    "rootNamespace": "UnityKits.SignalRouter.Unity.Tests",
-    "versionDefines": []
+  "name": "UnityKits.SignalRouter.Unity.Tests",
+  "rootNamespace": "UnityKits.SignalRouter.Unity.Tests",
+  "references": [
+    "UnityKits.SignalRouter",
+    "UnityKits.SignalRouter.Http",
+    "UnityKits.SignalRouter.Unity",
+    "UnityKits.SignalRouter.R3",
+    "UnityKits.SignalRouter.Debug",
+    "UnityKits.Debug",
+    "R3.Unity",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
 }

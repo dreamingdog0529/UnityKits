@@ -7,6 +7,7 @@
     <Description>Deterministic UI command routing, state snapshots, recording, and replay for .NET and Unity.</Description>
     <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>
   <ItemGroup>
@@ -15,6 +16,7 @@
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
   </ItemGroup>
 </Project>

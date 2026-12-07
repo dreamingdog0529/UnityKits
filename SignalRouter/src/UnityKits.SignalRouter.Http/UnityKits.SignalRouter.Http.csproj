@@ -7,6 +7,7 @@
     <Description>Local loopback HTTP server, client, and connection file support for UnityKits.SignalRouter.</Description>
     <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>
   </PropertyGroup>
   <ItemGroup>
@@ -16,6 +17,7 @@
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>
   <ItemGroup>
-    <Compile Include="../RequiredPolyfills.cs" Link="RequiredPolyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\Http\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
   </ItemGroup>
 </Project>

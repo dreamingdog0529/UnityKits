@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.SignalRouter.VContainer",
+  "rootNamespace": "UnityKits.SignalRouter",
+  "references": [
+    "UnityKits.SignalRouter",
+    "UnityKits.SignalRouter.Http",
+    "UnityKits.SignalRouter.Unity",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_SIGNALROUTER_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_SIGNALROUTER_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

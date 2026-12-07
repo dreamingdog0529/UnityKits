@@ -94,6 +94,15 @@ namespace UnityKits.UI.SignalRouter
             return Register(new DropdownNode(id, target, label, _logger));
         }
 
+        public IDisposable BindTextField(string id, TextField target, string? label = null)
+        {
+            ThrowIfDisposed();
+            if (target is null)
+                throw new ArgumentNullException(nameof(target));
+
+            return Register(new TextFieldNode(id, target, label, _logger));
+        }
+
         public IDisposable BindToggleButtonGroup(
             string id,
             ToggleButtonGroup target,
@@ -573,6 +582,52 @@ namespace UnityKits.UI.SignalRouter
                 }
 
                 return SignalResult.Rejected("InvalidValue", "Unknown option: " + optionId);
+            }
+        }
+
+        private sealed class TextFieldNode : SignalNodeBase
+        {
+            private static readonly string[] _actions = { SignalActions.SetValue };
+            private readonly TextField _target;
+            private readonly string? _label;
+            private readonly ILogger<UiToolkitSignalBinder> _logger;
+
+            internal TextFieldNode(string id, TextField target, string? label, ILogger<UiToolkitSignalBinder> logger)
+                : base(id)
+            {
+                _target = target;
+                _label = label;
+                _logger = logger;
+            }
+
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new(
+                    Id,
+                    SignalNodeKind.Input,
+                    _target.AcceptsInput(),
+                    _actions,
+                    SignalValue.From(_target.value),
+                    _label
+                );
+
+            protected override SignalResult OnSetValue(SignalValue value)
+            {
+                if (!value.TryGetString(out var requested))
+                {
+                    var reason = "Control '" + Id + "' requires a string value.";
+                    _logOperationRefused(_logger, Id, reason, null);
+                    return SignalResult.Rejected("InvalidValue", reason);
+                }
+
+                if (!_target.AcceptsInput())
+                {
+                    var reason = "Control '" + Id + "' is not interactable.";
+                    _logOperationRefused(_logger, Id, reason, null);
+                    return SignalResult.Rejected("NotInteractable", reason);
+                }
+
+                _target.value = requested;
+                return SignalResult.Succeeded();
             }
         }
     }

@@ -13,13 +13,19 @@ namespace UnityKits.SignalRouter.Tests
 
         private static SignalHost CreateWorld(ISignalRecordingStore? store = null, bool injectDivergence = false)
         {
-            var host = new SignalHost(new SignalHostOptions { RecordingStore = store, ImmediateExecution = true });
+            var host = SignalHost.Create().WithRecordingStore(store).WithImmediateExecution().Build();
             var clicks = 0;
             var name = "init";
 
             host.RegisterButton("menu.start", () => clicks += injectDivergence ? 2 : 1, "Start");
             host.RegisterNode(new TextInputNode("settings.name", () => name, v => name = v));
-            host.RegisterStateProvider("world", () => new Dictionary<string, SignalValue> { ["clicks"] = SignalValue.From(clicks), ["name"] = SignalValue.From(name) });
+            host.RegisterStateProvider("world", () =>
+                new Dictionary<string, SignalValue>
+                {
+                    ["clicks"] = SignalValue.From(clicks),
+                    ["name"] = SignalValue.From(name),
+                }
+            );
             return host;
         }
 
@@ -36,7 +42,8 @@ namespace UnityKits.SignalRouter.Tests
                 _setter = setter;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() => new SignalNodeSnapshot(Id, SignalNodeKind.Input, true, _actions, SignalValue.From(_getter()));
+            public override SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Input, true, _actions, SignalValue.From(_getter()));
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
@@ -74,7 +81,9 @@ namespace UnityKits.SignalRouter.Tests
             Assert.That(matched.CompletedSteps, Is.EqualTo(2));
             Assert.That(matched.Differences, Is.Empty);
 
-            var diverged = await SignalReplayer.ReplayAsync(store, "session-1", () => CreateWorld(injectDivergence: true));
+            var diverged = await SignalReplayer.ReplayAsync(store, "session-1", () =>
+                CreateWorld(injectDivergence: true)
+            );
             Assert.That(diverged.Status, Is.EqualTo(SignalReplayStatus.Mismatched));
             Assert.That(diverged.FailedStepSequence, Is.EqualTo(1));
             Assert.That(diverged.Differences, Has.Count.GreaterThan(0));
@@ -119,8 +128,42 @@ namespace UnityKits.SignalRouter.Tests
         public void SignalStateComparer_SupportsIgnoredPathsAndFloatTolerance()
         {
             var now = DateTimeOffset.UtcNow;
-            var expected = new SignalStateSnapshot(1, now, new[] { new SignalNodeSnapshot("slider", SignalNodeKind.Slider, true, new[] { SignalActions.SetValue }, SignalValue.From(1.000)) }, new Dictionary<string, IReadOnlyDictionary<string, SignalValue>> { ["telemetry"] = new Dictionary<string, SignalValue> { ["fps"] = SignalValue.From(60) } });
-            var actual = new SignalStateSnapshot(2, now, new[] { new SignalNodeSnapshot("slider", SignalNodeKind.Slider, true, new[] { SignalActions.SetValue }, SignalValue.From(1.005)) }, new Dictionary<string, IReadOnlyDictionary<string, SignalValue>> { ["telemetry"] = new Dictionary<string, SignalValue> { ["fps"] = SignalValue.From(59) } });
+            var expected = new SignalStateSnapshot(
+                1,
+                now,
+                new[]
+                {
+                    new SignalNodeSnapshot(
+                        "slider",
+                        SignalNodeKind.Slider,
+                        true,
+                        new[] { SignalActions.SetValue },
+                        SignalValue.From(1.000)
+                    ),
+                },
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["telemetry"] = new Dictionary<string, SignalValue> { ["fps"] = SignalValue.From(60) },
+                }
+            );
+            var actual = new SignalStateSnapshot(
+                2,
+                now,
+                new[]
+                {
+                    new SignalNodeSnapshot(
+                        "slider",
+                        SignalNodeKind.Slider,
+                        true,
+                        new[] { SignalActions.SetValue },
+                        SignalValue.From(1.005)
+                    ),
+                },
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["telemetry"] = new Dictionary<string, SignalValue> { ["fps"] = SignalValue.From(59) },
+                }
+            );
 
             var strict = SignalStateComparer.Compare(expected, actual);
             Assert.That(strict.IsEqual, Is.False);
@@ -129,11 +172,7 @@ namespace UnityKits.SignalRouter.Tests
             var relaxed = SignalStateComparer.Compare(
                 expected,
                 actual,
-                new SignalComparisonOptions
-                {
-                    FloatTolerance = 0.01,
-                    IgnoredPaths = new HashSet<string>(StringComparer.Ordinal) { "states.telemetry" },
-                }
+                SignalComparisonOptions.Create().WithFloatTolerance(0.01).IgnorePath("states.telemetry")
             );
             Assert.That(relaxed.IsEqual, Is.True);
         }

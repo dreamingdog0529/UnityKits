@@ -10,11 +10,11 @@
     "noEngineReferences": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "Microsoft.Extensions.Logging.Abstractions.dll",
-        "UnityKits.SignalRouter.dll"
+        "Microsoft.Extensions.Logging.Abstractions.dll"
     ],
     "references": [
         "UnityKits.UI",
+        "UnityKits.SignalRouter",
         "UnityKits.SignalRouter.Unity"
     ],
     "rootNamespace": "UnityKits.UI.SignalRouter",
