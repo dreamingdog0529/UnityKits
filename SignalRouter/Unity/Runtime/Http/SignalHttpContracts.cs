@@ -6,60 +6,60 @@ using System.Text.Json.Serialization;
 namespace UnityKits.SignalRouter.Http
 {
     /// <summary>
-    /// Defines HTTP route paths and URL builders for the SignalRouter v1 API.
+    /// SignalRouter v1 API の HTTP ルートパスと URL ビルダーの定義
     /// </summary>
     public static class SignalHttpRoutes
     {
         /// <summary>
-        /// Route for retrieving server and host status.
+        /// サーバーとホストの状態取得のルート
         /// </summary>
         public const string Status = "/v1/status";
 
         /// <summary>
-        /// Route for listing or querying registered signal nodes.
+        /// 登録済みシグナルノードの一覧表示または照会のルート
         /// </summary>
         public const string Nodes = "/v1/nodes";
 
         /// <summary>
-        /// Route for capturing a full host state snapshot.
+        /// ホストの完全な状態スナップショット取得のルート
         /// </summary>
         public const string Snapshot = "/v1/snapshot";
 
         /// <summary>
-        /// Route for submitting or querying signal commands.
+        /// シグナルコマンドの送信または照会のルート
         /// </summary>
         public const string Commands = "/v1/commands";
 
         /// <summary>
-        /// Route for waiting until a signal node matches a condition.
+        /// シグナルノードが条件に一致するまで待機するためのルート
         /// </summary>
         public const string Wait = "/v1/wait";
 
         /// <summary>
-        /// Route for listing saved recordings.
+        /// 保存済み記録の一覧表示のルート
         /// </summary>
         public const string Recordings = "/v1/recordings";
 
         /// <summary>
-        /// Route for starting a new command recording.
+        /// 新しいコマンド記録の開始のルート
         /// </summary>
         public const string RecordingStart = "/v1/recordings/start";
 
         /// <summary>
-        /// Route for stopping the active command recording.
+        /// アクティブなコマンド記録の停止のルート
         /// </summary>
         public const string RecordingStop = "/v1/recordings/stop";
 
         /// <summary>
-        /// Route for replaying a saved recording and comparing state.
+        /// 保存済み記録を再生して状態を比較するためのルート
         /// </summary>
         public const string Replay = "/v1/replay";
 
         /// <summary>
-        /// Builds the route path for a specific signal node.
+        /// 特定のシグナルノードのルートパスの構築
         /// </summary>
-        /// <param name="nodeId">The node identifier.</param>
-        /// <returns>The escaped node route path.</returns>
+        /// <param name="nodeId">ノード識別子</param>
+        /// <returns>エスケープされたノードのルートパス</returns>
         public static string NodeById(string nodeId)
         {
             if (string.IsNullOrWhiteSpace(nodeId))
@@ -71,10 +71,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Builds the route path for querying a specific command.
+        /// 特定のコマンドを照会するためのルートパスの構築
         /// </summary>
-        /// <param name="commandId">The command identifier.</param>
-        /// <returns>The escaped command route path.</returns>
+        /// <param name="commandId">コマンド識別子</param>
+        /// <returns>エスケープされたコマンドのルートパス</returns>
         public static string CommandById(string commandId)
         {
             if (string.IsNullOrWhiteSpace(commandId))
@@ -86,20 +86,20 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Builds the route path for cancelling a pending command.
+        /// 保留中コマンドをキャンセルするためのルートパスの構築
         /// </summary>
-        /// <param name="commandId">The command identifier.</param>
-        /// <returns>The escaped command cancellation route path.</returns>
+        /// <param name="commandId">コマンド識別子</param>
+        /// <returns>エスケープされたコマンドキャンセルのルートパス</returns>
         public static string CancelCommandById(string commandId) => CommandById(commandId) + "/cancel";
     }
 
     /// <summary>
-    /// Provides shared JSON serialization options for SignalRouter HTTP contracts.
+    /// SignalRouter HTTP コントラクト用の共有 JSON シリアル化オプション
     /// </summary>
     public static class SignalHttpJson
     {
         /// <summary>
-        /// Gets the shared <see cref="JsonSerializerOptions"/> used by the HTTP server and client.
+        /// HTTP サーバーとクライアントが使う共有の <see cref="JsonSerializerOptions"/> の取得
         /// </summary>
         public static JsonSerializerOptions Options { get; } =
             new JsonSerializerOptions
@@ -111,433 +111,433 @@ namespace UnityKits.SignalRouter.Http
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Status"/>.
+    /// <see cref="SignalHttpRoutes.Status"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalStatusDto
     {
         /// <summary>
-        /// Gets or sets the HTTP protocol version.
+        /// HTTP プロトコルバージョンの取得と設定
         /// </summary>
         public int ProtocolVersion { get; set; }
 
         /// <summary>
-        /// Gets or sets the current host state revision.
+        /// 現在のホスト状態リビジョンの取得と設定
         /// </summary>
         public long Revision { get; set; }
 
         /// <summary>
-        /// Gets or sets the number of currently registered signal nodes.
+        /// 現在登録されているシグナルノード数の取得と設定
         /// </summary>
         public int NodeCount { get; set; }
 
         /// <summary>
-        /// Gets or sets the number of pending commands in the host queue.
+        /// ホストキュー内の保留中コマンド数の取得と設定
         /// </summary>
         public int PendingCommandCount { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether command recording is currently active.
+        /// コマンド記録が現在アクティブかどうかを示す値の取得と設定
         /// </summary>
         public bool IsRecording { get; set; }
 
         /// <summary>
-        /// Gets or sets the identifier of the active recording, if any.
+        /// アクティブな記録の識別子の取得と設定（存在する場合）
         /// </summary>
         public string? CurrentRecordingId { get; set; }
 
         /// <summary>
-        /// Gets or sets the identifier of the most recently completed recording, if any.
+        /// 最も最近完了した記録の識別子の取得と設定（存在する場合）
         /// </summary>
         public string? LastRecordingId { get; set; }
     }
 
     /// <summary>
-    /// Represents numeric range metadata for a ranged signal node.
+    /// 範囲付きシグナルノードの数値範囲メタデータ
     /// </summary>
     public sealed class SignalRangeDto
     {
         /// <summary>
-        /// Gets or sets the minimum allowed value.
+        /// 許容される最小値の取得と設定
         /// </summary>
         public double Min { get; set; }
 
         /// <summary>
-        /// Gets or sets the maximum allowed value.
+        /// 許容される最大値の取得と設定
         /// </summary>
         public double Max { get; set; }
 
         /// <summary>
-        /// Gets or sets the optional step increment between values.
+        /// 値の間の任意のステップ増分の取得と設定
         /// </summary>
         public double? Step { get; set; }
     }
 
     /// <summary>
-    /// Represents a serialized snapshot of a single signal node.
+    /// 単一シグナルノードのシリアル化済みスナップショット
     /// </summary>
     public sealed class SignalNodeDto
     {
         /// <summary>
-        /// Gets or sets the unique node identifier.
+        /// 一意なノード識別子の取得と設定
         /// </summary>
         public string Id { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the string representation of the node kind.
+        /// ノード種別の文字列表現の取得と設定
         /// </summary>
         public string Kind { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets a value indicating whether the node is currently enabled.
+        /// ノードが現在有効かどうかを示す値の取得と設定
         /// </summary>
         public bool IsEnabled { get; set; }
 
         /// <summary>
-        /// Gets or sets the current value of the node.
+        /// ノードの現在の値の取得と設定
         /// </summary>
         public SignalValue Value { get; set; }
 
         /// <summary>
-        /// Gets or sets the optional human-readable label for the node.
+        /// ノードの任意の人間可読なラベルの取得と設定
         /// </summary>
         public string? Label { get; set; }
 
         /// <summary>
-        /// Gets or sets the optional parent node identifier.
+        /// 任意の親ノード識別子の取得と設定
         /// </summary>
         public string? ParentId { get; set; }
 
         /// <summary>
-        /// Gets or sets the list of action names supported by the node.
+        /// ノードがサポートするアクション名の一覧の取得と設定
         /// </summary>
         public List<string> Actions { get; set; } = new List<string>();
 
         /// <summary>
-        /// Gets or sets optional custom attributes associated with the node.
+        /// ノードに関連付けられた任意のカスタム属性の取得と設定
         /// </summary>
         public Dictionary<string, SignalValue>? Attributes { get; set; }
 
         /// <summary>
-        /// Gets or sets optional numeric range constraints for the node.
+        /// ノードの任意の数値範囲制約の取得と設定
         /// </summary>
         public SignalRangeDto? Range { get; set; }
 
         /// <summary>
-        /// Gets or sets optional selectable option values for the node.
+        /// ノードの任意の選択可能なオプション値の取得と設定
         /// </summary>
         public List<string>? Options { get; set; }
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Nodes"/>.
+    /// <see cref="SignalHttpRoutes.Nodes"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalNodesResponseDto
     {
         /// <summary>
-        /// Gets or sets the list of matching signal nodes.
+        /// 一致するシグナルノードの一覧の取得と設定
         /// </summary>
         public List<SignalNodeDto> Nodes { get; set; } = new List<SignalNodeDto>();
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Snapshot"/>.
+    /// <see cref="SignalHttpRoutes.Snapshot"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalSnapshotResponseDto
     {
         /// <summary>
-        /// Gets or sets the host revision at the time the snapshot was captured.
+        /// スナップショット取得時点のホストリビジョンの取得と設定
         /// </summary>
         public long Revision { get; set; }
 
         /// <summary>
-        /// Gets or sets the UTC timestamp when the snapshot was captured.
+        /// スナップショットが取得された UTC タイムスタンプの取得と設定
         /// </summary>
         public DateTimeOffset CapturedAtUtc { get; set; }
 
         /// <summary>
-        /// Gets or sets the deterministic digest hash of the snapshot.
+        /// スナップショットの決定的なダイジェストハッシュの取得と設定
         /// </summary>
         public string Digest { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets all registered nodes included in the snapshot.
+        /// スナップショットに含まれる登録済みの全ノードの取得と設定
         /// </summary>
         public List<SignalNodeDto> Nodes { get; set; } = new List<SignalNodeDto>();
 
         /// <summary>
-        /// Gets or sets optional custom state provider entries captured in the snapshot.
+        /// スナップショットに取得された任意のカスタム状態プロバイダーエントリの取得と設定
         /// </summary>
         public Dictionary<string, Dictionary<string, SignalValue>>? States { get; set; }
     }
 
     /// <summary>
-    /// Represents the request payload for submitting a command to <see cref="SignalHttpRoutes.Commands"/>.
+    /// <see cref="SignalHttpRoutes.Commands"/> へコマンドを送信するための要求ペイロード
     /// </summary>
     public sealed class SignalCommandRequestDto
     {
         /// <summary>
-        /// Gets or sets the target signal node identifier.
+        /// 対象シグナルノード識別子の取得と設定
         /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the action name to execute on the node.
+        /// ノードで実行するアクション名の取得と設定
         /// </summary>
         public string Action { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets optional named arguments for the action.
+        /// アクション用の任意の名前付き引数の取得と設定
         /// </summary>
         public Dictionary<string, SignalValue>? Arguments { get; set; }
 
         /// <summary>
-        /// Gets or sets an optional correlation identifier for tracing.
+        /// トレース用の任意の相関識別子の取得と設定
         /// </summary>
         public string? CorrelationId { get; set; }
 
         /// <summary>
-        /// Gets or sets a value indicating whether the HTTP request should wait for command completion before responding.
+        /// HTTP 要求が応答前にコマンドの完了を待つかどうかを示す値の取得と設定
         /// </summary>
         public bool WaitForCompletion { get; set; } = true;
     }
 
     /// <summary>
-    /// Represents the response payload describing a submitted or completed command.
+    /// 送信済みまたは完了済みのコマンドを表す応答ペイロード
     /// </summary>
     public sealed class SignalCommandResponseDto
     {
         /// <summary>
-        /// Gets or sets the unique command identifier.
+        /// 一意なコマンド識別子の取得と設定
         /// </summary>
         public string CommandId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the target node identifier.
+        /// 対象ノード識別子の取得と設定
         /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the requested action name.
+        /// 要求されたアクション名の取得と設定
         /// </summary>
         public string Action { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the string representation of the command status.
+        /// コマンド状態の文字列表現の取得と設定
         /// </summary>
         public string Status { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the machine-readable error code if the command failed or was rejected.
+        /// コマンドが失敗または拒否された場合の機械可読なエラーコードの取得と設定
         /// </summary>
         public string? ErrorCode { get; set; }
 
         /// <summary>
-        /// Gets or sets the human-readable error message if the command failed or was rejected.
+        /// コマンドが失敗または拒否された場合の人間可読なエラーメッセージの取得と設定
         /// </summary>
         public string? ErrorMessage { get; set; }
     }
 
     /// <summary>
-    /// Represents the response payload returned when attempting to cancel a command.
+    /// コマンドのキャンセルを試みたときに返される応答ペイロード
     /// </summary>
     public sealed class SignalCancelCommandResponseDto
     {
         /// <summary>
-        /// Gets or sets the identifier of the command requested for cancellation.
+        /// キャンセルが要求されたコマンドの識別子の取得と設定
         /// </summary>
         public string CommandId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets a value indicating whether the command was cancelled.
+        /// コマンドがキャンセルされたかどうかを示す値の取得と設定
         /// </summary>
         public bool Cancelled { get; set; }
     }
 
     /// <summary>
-    /// Represents the request payload for waiting on a signal node via <see cref="SignalHttpRoutes.Wait"/>.
+    /// <see cref="SignalHttpRoutes.Wait"/> 経由でシグナルノードを待機するための要求ペイロード
     /// </summary>
     public sealed class SignalWaitRequestDto
     {
         /// <summary>
-        /// Gets or sets the identifier of the node to observe.
+        /// 観察するノードの識別子の取得と設定
         /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets a value indicating whether <see cref="ExpectedValue"/> should be matched.
+        /// <see cref="ExpectedValue"/> を照合対象とするかどうかを示す値の取得と設定
         /// </summary>
         public bool HasExpectedValue { get; set; }
 
         /// <summary>
-        /// Gets or sets the expected node value when <see cref="HasExpectedValue"/> is <see langword="true"/>.
+        /// <see cref="HasExpectedValue"/> が <see langword="true"/> の場合の期待されるノード値の取得と設定
         /// </summary>
         public SignalValue ExpectedValue { get; set; }
 
         /// <summary>
-        /// Gets or sets an optional expected enabled state for the node.
+        /// ノードの任意の期待される有効状態の取得と設定
         /// </summary>
         public bool? ExpectedEnabled { get; set; }
 
         /// <summary>
-        /// Gets or sets the maximum wait duration in milliseconds.
+        /// 最大待機時間（ミリ秒単位）の取得と設定
         /// </summary>
         public int TimeoutMs { get; set; } = 5000;
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Wait"/>.
+    /// <see cref="SignalHttpRoutes.Wait"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalWaitResponseDto
     {
         /// <summary>
-        /// Gets or sets the identifier of the observed node.
+        /// 観察されたノードの識別子の取得と設定
         /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets a value indicating whether the wait condition was satisfied before timeout.
+        /// 待機条件がタイムアウト前に満たされたかどうかを示す値の取得と設定
         /// </summary>
         public bool Matched { get; set; }
 
         /// <summary>
-        /// Gets or sets the latest snapshot of the node, if it exists.
+        /// ノードの最新のスナップショットの取得と設定（存在する場合）
         /// </summary>
         public SignalNodeDto? Node { get; set; }
     }
 
     /// <summary>
-    /// Represents the request payload for starting a recording via <see cref="SignalHttpRoutes.RecordingStart"/>.
+    /// <see cref="SignalHttpRoutes.RecordingStart"/> 経由で記録を開始するための要求ペイロード
     /// </summary>
     public sealed class SignalRecordingStartRequestDto
     {
         /// <summary>
-        /// Gets or sets an optional explicit recording identifier.
+        /// 任意の明示的な記録識別子の取得と設定
         /// </summary>
         public string? RecordingId { get; set; }
     }
 
     /// <summary>
-    /// Represents the response payload returned when starting or stopping a recording.
+    /// 記録の開始時または停止時に返される応答ペイロード
     /// </summary>
     public sealed class SignalRecordingResponseDto
     {
         /// <summary>
-        /// Gets or sets the recording identifier.
+        /// 記録識別子の取得と設定
         /// </summary>
         public string RecordingId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets a value indicating whether recording is currently active.
+        /// 記録が現在アクティブかどうかを示す値の取得と設定
         /// </summary>
         public bool IsRecording { get; set; }
 
         /// <summary>
-        /// Gets or sets the number of recorded steps.
+        /// 記録されたステップ数の取得と設定
         /// </summary>
         public int StepCount { get; set; }
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Recordings"/>.
+    /// <see cref="SignalHttpRoutes.Recordings"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalRecordingsResponseDto
     {
         /// <summary>
-        /// Gets or sets the list of saved recording identifiers.
+        /// 保存された記録識別子の一覧の取得と設定
         /// </summary>
         public List<string> Recordings { get; set; } = new List<string>();
     }
 
     /// <summary>
-    /// Represents the request payload for replaying a recording via <see cref="SignalHttpRoutes.Replay"/>.
+    /// <see cref="SignalHttpRoutes.Replay"/> 経由で記録を再生するための要求ペイロード
     /// </summary>
     public sealed class SignalReplayRequestDto
     {
         /// <summary>
-        /// Gets or sets the optional recording identifier to replay; when omitted, the last completed recording is used.
+        /// 再生する任意の記録識別子の取得と設定（省略した場合は最後に完了した記録を使用）
         /// </summary>
         public string? RecordingId { get; set; }
     }
 
     /// <summary>
-    /// Represents a single state difference detected during recording replay.
+    /// 記録の再生中に検出された単一の状態差分
     /// </summary>
     public sealed class SignalDiffEntryDto
     {
         /// <summary>
-        /// Gets or sets the state path where the difference occurred.
+        /// 差分が発生した状態パスの取得と設定
         /// </summary>
         public string Path { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the string representation of the difference kind.
+        /// 差分の種類の文字列表現の取得と設定
         /// </summary>
         public string Kind { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the expected serialized value, if applicable.
+        /// 期待されるシリアル化された値の取得と設定（該当する場合）
         /// </summary>
         public string? Expected { get; set; }
 
         /// <summary>
-        /// Gets or sets the actual serialized value, if applicable.
+        /// 実際のシリアル化された値の取得と設定（該当する場合）
         /// </summary>
         public string? Actual { get; set; }
     }
 
     /// <summary>
-    /// Represents the response payload returned by <see cref="SignalHttpRoutes.Replay"/>.
+    /// <see cref="SignalHttpRoutes.Replay"/> が返す応答ペイロード
     /// </summary>
     public sealed class SignalReplayResponseDto
     {
         /// <summary>
-        /// Gets or sets the identifier of the replayed recording.
+        /// 再生された記録の識別子の取得と設定
         /// </summary>
         public string RecordingId { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the string representation of the replay status.
+        /// 再生状態の文字列表現の取得と設定
         /// </summary>
         public string Status { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the number of steps completed during replay.
+        /// 再生中に完了したステップ数の取得と設定
         /// </summary>
         public int CompletedSteps { get; set; }
 
         /// <summary>
-        /// Gets or sets the total number of steps in the recording.
+        /// 記録内の総ステップ数の取得と設定
         /// </summary>
         public int TotalSteps { get; set; }
 
         /// <summary>
-        /// Gets or sets the sequence number of the failed step, if replay failed.
+        /// 再生が失敗した場合の失敗したステップのシーケンス番号の取得と設定
         /// </summary>
         public int? FailedStepSequence { get; set; }
 
         /// <summary>
-        /// Gets or sets the error message if replay failed.
+        /// 再生が失敗した場合のエラーメッセージの取得と設定
         /// </summary>
         public string? Error { get; set; }
 
         /// <summary>
-        /// Gets or sets the list of state differences detected after replay, if any.
+        /// 再生後に検出された状態差分の一覧の取得と設定（存在する場合）
         /// </summary>
         public List<SignalDiffEntryDto>? Differences { get; set; }
     }
 
     /// <summary>
-    /// Represents a structured error payload returned by the HTTP server.
+    /// HTTP サーバーが返す構造化エラーペイロード
     /// </summary>
     public sealed class SignalErrorResponseDto
     {
         /// <summary>
-        /// Gets or sets the machine-readable error code.
+        /// 機械可読なエラーコードの取得と設定
         /// </summary>
         public string Code { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the human-readable error message.
+        /// 人間可読なエラーメッセージの取得と設定
         /// </summary>
         public string Error { get; set; } = string.Empty;
     }

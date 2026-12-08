@@ -11,15 +11,15 @@ using System.Threading.Tasks;
 namespace UnityKits.SignalRouter.Http
 {
     /// <summary>
-    /// Represents an HTTP response returned by <see cref="SignalHttpClient"/>.
+    /// <see cref="SignalHttpClient"/> が返す HTTP 応答
     /// </summary>
     public sealed class SignalHttpResponse
     {
         /// <summary>
-        /// Initializes a new instance of the <see cref="SignalHttpResponse"/> class.
+        /// <see cref="SignalHttpResponse"/> クラスの新しいインスタンスの初期化
         /// </summary>
-        /// <param name="statusCode">The HTTP status code returned by the server.</param>
-        /// <param name="body">The raw response body text.</param>
+        /// <param name="statusCode">サーバーが返した HTTP ステータスコード</param>
+        /// <param name="body">生の応答本文テキスト</param>
         public SignalHttpResponse(HttpStatusCode statusCode, string body)
         {
             StatusCode = statusCode;
@@ -27,23 +27,23 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Gets the HTTP status code of the response.
+        /// 応答の HTTP ステータスコードの取得
         /// </summary>
         public HttpStatusCode StatusCode { get; }
 
         /// <summary>
-        /// Gets a value indicating whether the response has a 2xx success status code.
+        /// 応答が 2xx の成功ステータスコードを持つかどうかを示す値の取得
         /// </summary>
         public bool IsSuccessStatusCode => (int)StatusCode >= 200 && (int)StatusCode <= 299;
 
         /// <summary>
-        /// Gets the raw response body text.
+        /// 生の応答本文テキストの取得
         /// </summary>
         public string Body { get; }
     }
 
     /// <summary>
-    /// Provides an authenticated HTTP client for communicating with a <see cref="SignalHttpServer"/>.
+    /// <see cref="SignalHttpServer"/> と通信するための認証付き HTTP クライアント
     /// </summary>
     public sealed class SignalHttpClient : IDisposable
     {
@@ -52,10 +52,10 @@ namespace UnityKits.SignalRouter.Http
         private readonly bool _ownsHttpClient;
 
         /// <summary>
-        /// Initializes a new <see cref="SignalHttpClient"/> using a new owned <see cref="HttpClient"/> instance.
+        /// 新しく所有する <see cref="HttpClient"/> インスタンスを使った新しい <see cref="SignalHttpClient"/> の初期化
         /// </summary>
-        /// <param name="baseAddress">The base URI of the target <see cref="SignalHttpServer"/>.</param>
-        /// <param name="token">The Bearer authentication token.</param>
+        /// <param name="baseAddress">対象の <see cref="SignalHttpServer"/> のベース URI</param>
+        /// <param name="token">Bearer 認証トークン</param>
         public SignalHttpClient(Uri baseAddress, string token)
             : this(
                 new HttpClient { BaseAddress = baseAddress ?? throw new ArgumentNullException(nameof(baseAddress)) },
@@ -64,11 +64,11 @@ namespace UnityKits.SignalRouter.Http
             ) { }
 
         /// <summary>
-        /// Initializes a new <see cref="SignalHttpClient"/> using an existing <see cref="HttpClient"/> instance.
+        /// 既存の <see cref="HttpClient"/> インスタンスを使った新しい <see cref="SignalHttpClient"/> の初期化
         /// </summary>
-        /// <param name="httpClient">The <see cref="HttpClient"/> to use; its <see cref="HttpClient.BaseAddress"/> must be set.</param>
-        /// <param name="token">The Bearer authentication token.</param>
-        /// <param name="ownsHttpClient">Whether disposing this client also disposes <paramref name="httpClient"/>.</param>
+        /// <param name="httpClient">使用する <see cref="HttpClient"/>（<see cref="HttpClient.BaseAddress"/> の設定が必須）</param>
+        /// <param name="token">Bearer 認証トークン</param>
+        /// <param name="ownsHttpClient">このクライアントの破棄時に <paramref name="httpClient"/> も破棄するかどうか</param>
         public SignalHttpClient(HttpClient httpClient, string token, bool ownsHttpClient = false)
         {
             _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
@@ -87,21 +87,21 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Retrieves the current host status.
+        /// 現在のホスト状態の取得
         /// </summary>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalStatusDto"/>.</returns>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalStatusDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetStatusAsync(CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, SignalHttpRoutes.Status, null, cancellationToken);
 
         /// <summary>
-        /// Retrieves registered signal nodes, optionally filtered by kind, prefix, or enabled state.
+        /// 登録済みシグナルノードの取得（任意で種別、プレフィックス、有効状態による絞り込み）
         /// </summary>
-        /// <param name="kind">Optional node kind filter.</param>
-        /// <param name="prefix">Optional node identifier prefix filter.</param>
-        /// <param name="enabledOnly">Whether to include only enabled nodes.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalNodesResponseDto"/>.</returns>
+        /// <param name="kind">任意のノード種別フィルター</param>
+        /// <param name="prefix">任意のノード識別子プレフィックスフィルター</param>
+        /// <param name="enabledOnly">有効なノードのみを含めるかどうか</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalNodesResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetNodesAsync(
             string? kind = null,
             string? prefix = null,
@@ -137,50 +137,50 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Retrieves a single signal node by its identifier.
+        /// 識別子による単一シグナルノードの取得
         /// </summary>
-        /// <param name="nodeId">The node identifier.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalNodeDto"/>.</returns>
+        /// <param name="nodeId">ノード識別子</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalNodeDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetNodeAsync(string nodeId, CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, SignalHttpRoutes.NodeById(nodeId), null, cancellationToken);
 
         /// <summary>
-        /// Captures a full state snapshot from the host.
+        /// ホストからの完全な状態スナップショットの取得
         /// </summary>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalSnapshotResponseDto"/>.</returns>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalSnapshotResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetSnapshotAsync(CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, SignalHttpRoutes.Snapshot, null, cancellationToken);
 
         /// <summary>
-        /// Queries the status of a previously submitted command.
+        /// 以前に送信されたコマンドの状態の照会
         /// </summary>
-        /// <param name="commandId">The command identifier.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalCommandResponseDto"/>.</returns>
+        /// <param name="commandId">コマンド識別子</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalCommandResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetCommandAsync(
             string commandId,
             CancellationToken cancellationToken = default
         ) => SendAsync(HttpMethod.Get, SignalHttpRoutes.CommandById(commandId), null, cancellationToken);
 
         /// <summary>
-        /// Requests cancellation of a pending command.
+        /// 保留中コマンドのキャンセル要求
         /// </summary>
-        /// <param name="commandId">The command identifier.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalCancelCommandResponseDto"/>.</returns>
+        /// <param name="commandId">コマンド識別子</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalCancelCommandResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> CancelCommandAsync(
             string commandId,
             CancellationToken cancellationToken = default
         ) => SendAsync(HttpMethod.Post, SignalHttpRoutes.CancelCommandById(commandId), "{}", cancellationToken);
 
         /// <summary>
-        /// Submits a signal command to the host.
+        /// ホストへのシグナルコマンドの送信
         /// </summary>
-        /// <param name="request">The command request payload.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalCommandResponseDto"/>.</returns>
+        /// <param name="request">コマンド要求ペイロード</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalCommandResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> SendCommandAsync(
             SignalCommandRequestDto request,
             CancellationToken cancellationToken = default
@@ -199,11 +199,11 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Waits for a signal node to satisfy the specified criteria.
+        /// シグナルノードが指定された条件を満たすまでの待機
         /// </summary>
-        /// <param name="request">The wait request payload.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalWaitResponseDto"/>.</returns>
+        /// <param name="request">待機要求ペイロード</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalWaitResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> WaitForNodeAsync(
             SignalWaitRequestDto request,
             CancellationToken cancellationToken = default
@@ -222,11 +222,11 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Starts recording commands on the host.
+        /// ホスト上でのコマンド記録の開始
         /// </summary>
-        /// <param name="recordingId">An optional explicit recording identifier.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalRecordingResponseDto"/>.</returns>
+        /// <param name="recordingId">任意の明示的な記録識別子</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalRecordingResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> StartRecordingAsync(
             string? recordingId = null,
             CancellationToken cancellationToken = default
@@ -239,27 +239,27 @@ namespace UnityKits.SignalRouter.Http
             );
 
         /// <summary>
-        /// Stops the active command recording on the host.
+        /// ホスト上のアクティブなコマンド記録の停止
         /// </summary>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalRecordingResponseDto"/>.</returns>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalRecordingResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> StopRecordingAsync(CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Post, SignalHttpRoutes.RecordingStop, "{}", cancellationToken);
 
         /// <summary>
-        /// Lists all saved recording identifiers on the host.
+        /// ホスト上に保存された全ての記録識別子の一覧
         /// </summary>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalRecordingsResponseDto"/>.</returns>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalRecordingsResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> GetRecordingsAsync(CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, SignalHttpRoutes.Recordings, null, cancellationToken);
 
         /// <summary>
-        /// Replays a saved recording on the server and compares resulting state.
+        /// サーバー上の保存済み記録の再生と結果の状態の比較
         /// </summary>
-        /// <param name="recordingId">The optional recording identifier to replay.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response containing a serialized <see cref="SignalReplayResponseDto"/>.</returns>
+        /// <param name="recordingId">再生する任意の記録識別子</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>シリアル化された <see cref="SignalReplayResponseDto"/> を含む HTTP 応答</returns>
         public Task<SignalHttpResponse> ReplayAsync(
             string? recordingId = null,
             CancellationToken cancellationToken = default
@@ -272,14 +272,14 @@ namespace UnityKits.SignalRouter.Http
             );
 
         /// <summary>
-        /// Serializes <paramref name="payload"/> as JSON and sends an authenticated HTTP request.
+        /// <paramref name="payload"/> の JSON へのシリアル化と認証付き HTTP 要求の送信
         /// </summary>
-        /// <typeparam name="T">The payload type to serialize.</typeparam>
-        /// <param name="method">The HTTP method.</param>
-        /// <param name="path">The relative request path.</param>
-        /// <param name="payload">The payload object to serialize as JSON.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response returned by the server.</returns>
+        /// <typeparam name="T">シリアル化するペイロードの型</typeparam>
+        /// <param name="method">HTTP メソッド</param>
+        /// <param name="path">相対要求パス</param>
+        /// <param name="payload">JSON としてシリアル化するペイロードオブジェクト</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>サーバーが返した HTTP 応答</returns>
         public Task<SignalHttpResponse> SendJsonAsync<T>(
             HttpMethod method,
             string path,
@@ -306,13 +306,13 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sends an authenticated HTTP request with an optional raw JSON body.
+        /// 任意の生 JSON 本文を伴う認証付き HTTP 要求の送信
         /// </summary>
-        /// <param name="method">The HTTP method.</param>
-        /// <param name="path">The relative request path.</param>
-        /// <param name="jsonBody">An optional raw JSON request body.</param>
-        /// <param name="cancellationToken">A token to cancel the request.</param>
-        /// <returns>The HTTP response returned by the server.</returns>
+        /// <param name="method">HTTP メソッド</param>
+        /// <param name="path">相対要求パス</param>
+        /// <param name="jsonBody">任意の生 JSON 要求本文</param>
+        /// <param name="cancellationToken">要求をキャンセルするためのトークン</param>
+        /// <returns>サーバーが返した HTTP 応答</returns>
         public async Task<SignalHttpResponse> SendAsync(
             HttpMethod method,
             string path,
@@ -351,7 +351,7 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Releases resources owned by this client.
+        /// このクライアントが所有するリソースの解放
         /// </summary>
         public void Dispose()
         {
