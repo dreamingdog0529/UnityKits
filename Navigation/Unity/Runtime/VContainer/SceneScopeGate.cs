@@ -1,7 +1,10 @@
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using UnityEngine;
+
+[assembly: InternalsVisibleTo("UnityKits.Navigation.Tests.EditMode.VContainer")]
 
 namespace UnityKits.Navigation.VContainer
 {
@@ -12,6 +15,7 @@ namespace UnityKits.Navigation.VContainer
         private readonly object _sync = new();
         private readonly Queue<Waiter> _waiters = new();
         private bool _isHeld;
+        private long _generation;
 
         [OnEnteringPlayMode]
         [OnExitingPlayMode]
@@ -25,6 +29,7 @@ namespace UnityKits.Navigation.VContainer
             List<Waiter>? stale = null;
             lock (_sync)
             {
+                _generation++;
                 _isHeld = false;
                 if (_waiters.Count > 0)
                 {
@@ -45,11 +50,11 @@ namespace UnityKits.Navigation.VContainer
             }
         }
 
-        public ValueTask WaitAsync(CancellationToken cancellationToken)
+        public ValueTask<long> WaitAsync(CancellationToken cancellationToken)
         {
             if (cancellationToken.IsCancellationRequested)
             {
-                return new ValueTask(Task.FromCanceled(cancellationToken));
+                return new ValueTask<long>(Task.FromCanceled<long>(cancellationToken));
             }
 
             Waiter waiter;
@@ -58,21 +63,28 @@ namespace UnityKits.Navigation.VContainer
                 if (!_isHeld)
                 {
                     _isHeld = true;
-                    return default;
+                    return new ValueTask<long>(_generation);
                 }
 
                 waiter = new Waiter(cancellationToken);
                 _waiters.Enqueue(waiter);
             }
 
-            return new ValueTask(waiter.Task);
+            return new ValueTask<long>(waiter.Task);
         }
 
-        public void Release()
+        public void Release(long generation)
         {
             Waiter? next = null;
+            long currentGeneration;
             lock (_sync)
             {
+                if (generation != _generation || !_isHeld)
+                {
+                    return;
+                }
+
+                currentGeneration = _generation;
                 while (_waiters.Count > 0)
                 {
                     var candidate = _waiters.Dequeue();
@@ -89,7 +101,7 @@ namespace UnityKits.Navigation.VContainer
                 }
             }
 
-            next?.Complete();
+            next?.Complete(currentGeneration);
         }
 
         private sealed class Waiter
@@ -98,28 +110,35 @@ namespace UnityKits.Navigation.VContainer
             private const int StateClaimed = 1;
             private const int StateCanceled = 2;
 
-            private readonly TaskCompletionSource<bool> _source = new(
+            private readonly TaskCompletionSource<long> _source = new(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
+            private readonly CancellationToken _cancellationToken;
             private readonly CancellationTokenRegistration _registration;
             private int _state = StatePending;
 
             public Waiter(CancellationToken cancellationToken)
             {
+                _cancellationToken = cancellationToken;
                 if (cancellationToken.CanBeCanceled)
                 {
                     _registration = cancellationToken.Register(
                         static state =>
                         {
-                            var (self, token) = ((Waiter, CancellationToken))state!;
-                            self.Cancel(token);
+                            var self = (Waiter)state!;
+                            self.Cancel(self._cancellationToken);
                         },
-                        (this, cancellationToken)
+                        this
                     );
+
+                    if (Volatile.Read(ref _state) != StatePending)
+                    {
+                        _registration.Dispose();
+                    }
                 }
             }
 
-            public Task Task => _source.Task;
+            public Task<long> Task => _source.Task;
 
             public bool TryClaim()
             {
@@ -132,7 +151,7 @@ namespace UnityKits.Navigation.VContainer
                 return true;
             }
 
-            public void Complete() => _source.TrySetResult(true);
+            public void Complete(long generation) => _source.TrySetResult(generation);
 
             internal void Cancel(CancellationToken cancellationToken)
             {

@@ -16,6 +16,14 @@ namespace UnityKits.Navigation.Tests
 {
     public sealed class NavigationPlayModeTests
     {
+        private static readonly string[] _testScenePaths =
+        {
+            TestSceneNames.SceneAPath,
+            TestSceneNames.SceneBPath,
+            TestSceneNames.DuplicateSceneAPath,
+            $"Assets/Tests/Scenes/{TestSceneNames.AddressableScene}.unity",
+        };
+
         private sealed class RootTestScope : LifetimeScope
         {
             protected override void Configure(IContainerBuilder builder) { }
@@ -28,6 +36,7 @@ namespace UnityKits.Navigation.Tests
         public void SetUp()
         {
             TestSceneLifecycleRecorder.Clear();
+            TestLifecycleRecorder.Clear();
             _rootGo = new GameObject("NavigationPlayModeRootScope");
             _rootScope = _rootGo.AddComponent<RootTestScope>();
             _rootScope.Build();
@@ -36,6 +45,8 @@ namespace UnityKits.Navigation.Tests
         [TearDown]
         public void TearDown()
         {
+            TestSceneLifecycleRecorder.Clear();
+            TestLifecycleRecorder.Clear();
             if (_rootGo != null)
             {
                 UnityEngine.Object.Destroy(_rootGo);
@@ -48,32 +59,35 @@ namespace UnityKits.Navigation.Tests
         public IEnumerator BuiltinScenes_PushPopLifecycleAndStateRestore() =>
             RunAsync(async () =>
             {
-                var sceneA = UnitySceneSource.FromPath($"Assets/Tests/Scenes/{TestSceneNames.SceneA}.unity");
-                var sceneB = UnitySceneSource.FromPath($"Assets/Tests/Scenes/{TestSceneNames.SceneB}.unity");
+                var sceneA = UnitySceneSource.FromPath(TestSceneNames.SceneAPath);
+                var sceneB = UnitySceneSource.FromPath(TestSceneNames.SceneBPath);
 
                 var backend = new VContainerSceneBackend(_rootScope);
                 using var nav = SceneNavigator.Create(backend).Build();
+                try
+                {
+                    TestSceneLifecycleRecorder.NextCaptureValue = 77;
+                    await nav.To(sceneA).WithArgument(new TestParam("arg-A")).PushAsync();
+                    Assert.That(nav.Count, Is.EqualTo(1));
+                    Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
+                    Assert.That(TestSceneLifecycleRecorder.Events.Count, Is.EqualTo(1));
+                    Assert.That(TestSceneLifecycleRecorder.Events[0].ParamValue, Is.EqualTo("arg-A"));
 
-                TestSceneLifecycleRecorder.NextCaptureValue = 77;
-                await nav.To(sceneA).WithArgument(new TestParam("arg-A")).PushAsync();
-                Assert.That(nav.Count, Is.EqualTo(1));
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
-                Assert.That(TestSceneLifecycleRecorder.Events.Count, Is.EqualTo(1));
-                Assert.That(TestSceneLifecycleRecorder.Events[0].ParamValue, Is.EqualTo("arg-A"));
+                    await nav.PushAsync(sceneB);
+                    Assert.That(nav.Count, Is.EqualTo(2));
+                    Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneB));
 
-                await nav.PushAsync(sceneB);
-                Assert.That(nav.Count, Is.EqualTo(2));
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneB));
-
-                await nav.PopAsync();
-                Assert.That(nav.Count, Is.EqualTo(1));
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
-                var lastEnter = TestSceneLifecycleRecorder.Events[^1];
-                Assert.That(lastEnter.Mode, Is.EqualTo(NavigationMode.Back));
-                Assert.That(lastEnter.RestoredValue, Is.EqualTo(77));
-
-                // Clean up loaded test scene
-                await UnloadActiveIfNamedAsync(TestSceneNames.SceneA);
+                    await nav.PopAsync();
+                    Assert.That(nav.Count, Is.EqualTo(1));
+                    Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
+                    var lastEnter = TestSceneLifecycleRecorder.Events[^1];
+                    Assert.That(lastEnter.Mode, Is.EqualTo(NavigationMode.Back));
+                    Assert.That(lastEnter.RestoredValue, Is.EqualTo(77));
+                }
+                finally
+                {
+                    await UnloadAllTestScenesAsync();
+                }
             });
 
         [UnityTest]
@@ -81,49 +95,59 @@ namespace UnityKits.Navigation.Tests
             RunAsync(async () =>
             {
                 var addrScene = AddressableSceneSource.FromAddress(TestSceneNames.AddressableSceneAddress);
-                var sceneA = UnitySceneSource.FromPath($"Assets/Tests/Scenes/{TestSceneNames.SceneA}.unity");
+                var sceneA = UnitySceneSource.FromPath(TestSceneNames.SceneAPath);
 
                 var backend = new VContainerSceneBackend(_rootScope);
                 using var nav = new SceneNavigator(backend);
+                try
+                {
+                    await nav.PushAsync(addrScene);
+                    Assert.That(nav.Current, Is.EqualTo(addrScene));
+                    Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.AddressableScene));
 
-                await nav.PushAsync(addrScene);
-                Assert.That(nav.Current, Is.EqualTo(addrScene));
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.AddressableScene));
-
-                await nav.ReplaceAsync(sceneA);
-                Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
-                Assert.That(SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded, Is.False);
-
-                await UnloadActiveIfNamedAsync(TestSceneNames.SceneA);
+                    await nav.ReplaceAsync(sceneA);
+                    Assert.That(SceneManager.GetActiveScene().name, Is.EqualTo(TestSceneNames.SceneA));
+                    Assert.That(SceneManager.GetSceneByName(TestSceneNames.AddressableScene).isLoaded, Is.False);
+                }
+                finally
+                {
+                    await UnloadAllTestScenesAsync();
+                }
             });
 
         [UnityTest]
         public IEnumerator DuplicateSceneNames_DistinguishedByPath() =>
             RunAsync(async () =>
             {
-                var sceneA = UnitySceneSource.FromPath($"Assets/Tests/Scenes/{TestSceneNames.SceneA}.unity");
+                var sceneA = UnitySceneSource.FromPath(TestSceneNames.SceneAPath);
                 var dupA = UnitySceneSource.FromPath(TestSceneNames.DuplicateSceneAPath);
 
                 var backend = new VContainerSceneBackend(_rootScope);
                 using var nav = new SceneNavigator(backend);
+                try
+                {
+                    await nav.PushAsync(sceneA);
+                    Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(TestSceneNames.SceneAPath));
 
-                await nav.PushAsync(sceneA);
-                Assert.That(
-                    SceneManager.GetActiveScene().path,
-                    Is.EqualTo($"Assets/Tests/Scenes/{TestSceneNames.SceneA}.unity")
-                );
-
-                await nav.ReplaceAsync(dupA);
-                Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(TestSceneNames.DuplicateSceneAPath));
-
-                await UnloadActiveIfNamedAsync(TestSceneNames.SceneA);
+                    await nav.ReplaceAsync(dupA);
+                    Assert.That(SceneManager.GetActiveScene().path, Is.EqualTo(TestSceneNames.DuplicateSceneAPath));
+                }
+                finally
+                {
+                    await UnloadAllTestScenesAsync();
+                }
             });
 
-        private static async Task UnloadActiveIfNamedAsync(string sceneName)
+        private static async Task UnloadAllTestScenesAsync()
         {
-            var scene = SceneManager.GetSceneByName(sceneName);
-            if (scene.IsValid() && scene.isLoaded)
+            for (var i = SceneManager.sceneCount - 1; i >= 0; i--)
             {
+                var scene = SceneManager.GetSceneAt(i);
+                if (!scene.IsValid() || !scene.isLoaded || !IsTestScenePath(scene.path))
+                {
+                    continue;
+                }
+
                 var op = SceneManager.UnloadSceneAsync(scene);
                 if (op != null)
                 {
@@ -132,6 +156,19 @@ namespace UnityKits.Navigation.Tests
                     await tcs.Task;
                 }
             }
+        }
+
+        private static bool IsTestScenePath(string scenePath)
+        {
+            for (var i = 0; i < _testScenePaths.Length; i++)
+            {
+                if (string.Equals(scenePath, _testScenePaths[i], StringComparison.Ordinal))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         private static IEnumerator RunAsync(Func<Task> body)
@@ -145,6 +182,11 @@ namespace UnityKits.Navigation.Tests
             if (task.IsFaulted)
             {
                 throw task.Exception!.GetBaseException();
+            }
+
+            if (task.IsCanceled)
+            {
+                Assert.Fail("Async test task was canceled.");
             }
         }
     }

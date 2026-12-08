@@ -55,14 +55,28 @@ namespace UnityKits.Navigation.Unity
         {
             if (!cancellationToken.CanBeCanceled)
             {
+                UnitySceneHandle handle;
                 try
                 {
-                    return await loadTask;
+                    handle = await loadTask;
                 }
-                finally
+                catch
+                {
+                    InvokeFinishedSafe(onFinished);
+                    throw;
+                }
+
+                try
                 {
                     onFinished?.Invoke();
                 }
+                catch
+                {
+                    await UnloadSafeAsync(handle);
+                    throw;
+                }
+
+                return handle;
             }
 
             var completionSource = new TaskCompletionSource<UnitySceneHandle>(
@@ -105,7 +119,7 @@ namespace UnityKits.Navigation.Unity
             }
             catch (Exception ex)
             {
-                onFinished?.Invoke();
+                InvokeFinishedSafe(onFinished);
                 if (raceState.TryDeliver())
                 {
                     completionSource.TrySetException(ex);
@@ -114,22 +128,56 @@ namespace UnityKits.Navigation.Unity
                 return;
             }
 
-            onFinished?.Invoke();
+            Exception? finishedException = null;
+            try
+            {
+                onFinished?.Invoke();
+            }
+            catch (Exception ex)
+            {
+                finishedException = ex;
+            }
+
+            if (finishedException is not null)
+            {
+                await UnloadSafeAsync(handle);
+                if (raceState.TryDeliver())
+                {
+                    completionSource.TrySetException(finishedException);
+                }
+
+                return;
+            }
+
             if (raceState.TryDeliver())
             {
                 completionSource.TrySetResult(handle);
             }
             else
             {
-                try
-                {
-                    await handle.UnloadAsync();
-                }
-                catch
-                {
-                    // キャンセル後の後始末失敗でバックグラウンド例外を漏らさない
-                }
+                await UnloadSafeAsync(handle);
             }
+        }
+
+        private static void InvokeFinishedSafe(Action? onFinished)
+        {
+            if (onFinished is null)
+                return;
+
+            try
+            {
+                onFinished();
+            }
+            catch { }
+        }
+
+        private static async Task UnloadSafeAsync(UnitySceneHandle handle)
+        {
+            try
+            {
+                await handle.UnloadAsync();
+            }
+            catch { }
         }
 
         private sealed class LoadRaceState

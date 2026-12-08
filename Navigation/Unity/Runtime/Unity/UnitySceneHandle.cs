@@ -48,7 +48,7 @@ namespace UnityKits.Navigation.Unity
 
         public ValueTask UnloadAsync()
         {
-            Task unloadTask;
+            TaskCompletionSource<bool> tcs;
             lock (_unloadGate)
             {
                 if (_state == StateUnloaded)
@@ -58,17 +58,16 @@ namespace UnityKits.Navigation.Unity
 
                 if (_state == StateUnloading && _inFlightUnload is not null)
                 {
-                    unloadTask = _inFlightUnload;
+                    return new ValueTask(_inFlightUnload);
                 }
-                else
-                {
-                    Volatile.Write(ref _state, StateUnloading);
-                    unloadTask = RunUnloadAsync();
-                    _inFlightUnload = unloadTask;
-                }
+
+                tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                Volatile.Write(ref _state, StateUnloading);
+                _inFlightUnload = tcs.Task;
             }
 
-            return new ValueTask(unloadTask);
+            _ = RunUnloadAsync(tcs);
+            return new ValueTask(tcs.Task);
         }
 
         public ValueTask DisposeAsync() => UnloadAsync();
@@ -76,7 +75,7 @@ namespace UnityKits.Navigation.Unity
         internal UnitySceneHandle WithContentResolver(Func<Scene, IUnitySceneContent?> contentResolver) =>
             new(Scene, _unloadAsync, contentResolver);
 
-        private async Task RunUnloadAsync()
+        private async Task RunUnloadAsync(TaskCompletionSource<bool> tcs)
         {
             try
             {
@@ -86,8 +85,10 @@ namespace UnityKits.Navigation.Unity
                     Volatile.Write(ref _state, StateUnloaded);
                     _inFlightUnload = null;
                 }
+
+                tcs.TrySetResult(true);
             }
-            catch
+            catch (OperationCanceledException ex)
             {
                 lock (_unloadGate)
                 {
@@ -95,7 +96,17 @@ namespace UnityKits.Navigation.Unity
                     _inFlightUnload = null;
                 }
 
-                throw;
+                tcs.TrySetCanceled(ex.CancellationToken);
+            }
+            catch (Exception ex)
+            {
+                lock (_unloadGate)
+                {
+                    Volatile.Write(ref _state, StateActive);
+                    _inFlightUnload = null;
+                }
+
+                tcs.TrySetException(ex);
             }
         }
 

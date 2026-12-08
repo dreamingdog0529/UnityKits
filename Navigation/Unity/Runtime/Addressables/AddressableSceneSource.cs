@@ -22,11 +22,18 @@ namespace UnityKits.Navigation.Addressables
         {
             if (sceneReference is null)
                 throw new ArgumentNullException(nameof(sceneReference));
+            if (!sceneReference.RuntimeKeyIsValid() || string.IsNullOrWhiteSpace(sceneReference.AssetGUID))
+            {
+                throw new ArgumentException(
+                    "The scene reference must point to a valid addressable asset.",
+                    nameof(sceneReference)
+                );
+            }
 
             _key = sceneReference;
             _assetReference = sceneReference;
             var runtimeKey = sceneReference.RuntimeKey?.ToString();
-            Name = !string.IsNullOrEmpty(runtimeKey) ? runtimeKey : sceneReference.AssetGUID;
+            Name = !string.IsNullOrWhiteSpace(runtimeKey) ? runtimeKey : sceneReference.AssetGUID;
         }
 
         public AddressableSceneSource(string address)
@@ -54,6 +61,8 @@ namespace UnityKits.Navigation.Addressables
             CancellationToken cancellationToken
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var parameters = new LoadSceneParameters(LoadSceneMode.Additive, localPhysicsMode);
             var handle = UnityEngine.AddressableAssets.Addressables.LoadSceneAsync(
                 _key,
@@ -62,9 +71,10 @@ namespace UnityKits.Navigation.Addressables
                 priority: priority ?? DefaultLoadPriority
             );
 
+            using var pollCts = progress is not null ? new CancellationTokenSource() : null;
             if (progress is not null)
             {
-                _ = PollProgressAsync(handle, progress);
+                _ = PollProgressAsync(handle, progress, pollCts!.Token);
             }
 
             SceneInstance instance;
@@ -92,6 +102,10 @@ namespace UnityKits.Navigation.Addressables
 
                 throw;
             }
+            finally
+            {
+                pollCts?.Cancel();
+            }
 
             if (!handle.IsValid() || handle.Status != AsyncOperationStatus.Succeeded || !instance.Scene.IsValid())
             {
@@ -104,6 +118,15 @@ namespace UnityKits.Navigation.Addressables
                 throw cause is not null
                     ? new SceneLoadException($"Failed to load addressable scene '{Name}'.", cause)
                     : new SceneLoadException($"Failed to load addressable scene '{Name}'.");
+            }
+
+            if (progress is not null)
+            {
+                try
+                {
+                    progress.Report(handle.PercentComplete);
+                }
+                catch { }
             }
 
             return new UnitySceneHandle(instance.Scene, () => UnloadAsync(handle));
@@ -200,39 +223,48 @@ namespace UnityKits.Navigation.Addressables
 
             var unloadHandle = UnityEngine.AddressableAssets.Addressables.UnloadSceneAsync(
                 handle,
-                autoReleaseHandle: true
+                autoReleaseHandle: false
             );
-            await unloadHandle.Task;
-            if (unloadHandle.IsValid() && unloadHandle.Status != AsyncOperationStatus.Succeeded)
+            try
             {
-                throw unloadHandle.OperationException is { } ex
-                    ? new SceneLoadException("Failed to unload addressable scene.", ex)
-                    : new SceneLoadException("Failed to unload addressable scene.");
+                await unloadHandle.Task;
+                if (unloadHandle.IsValid() && unloadHandle.Status != AsyncOperationStatus.Succeeded)
+                {
+                    throw unloadHandle.OperationException is { } ex
+                        ? new SceneLoadException("Failed to unload addressable scene.", ex)
+                        : new SceneLoadException("Failed to unload addressable scene.");
+                }
+            }
+            finally
+            {
+                if (unloadHandle.IsValid())
+                {
+                    UnityEngine.AddressableAssets.Addressables.Release(unloadHandle);
+                }
             }
         }
 
         private static async Task PollProgressAsync(
             AsyncOperationHandle<SceneInstance> handle,
-            IProgress<float> progress
+            IProgress<float> progress,
+            CancellationToken cancellationToken
         )
         {
             try
             {
-                while (handle.IsValid() && !handle.IsDone)
+                while (!cancellationToken.IsCancellationRequested && handle.IsValid() && !handle.IsDone)
                 {
                     progress.Report(handle.PercentComplete);
-                    await Awaitable.NextFrameAsync(CancellationToken.None);
+                    await Awaitable.NextFrameAsync(cancellationToken);
                 }
 
-                if (handle.IsValid())
+                if (!cancellationToken.IsCancellationRequested && handle.IsValid())
                 {
                     progress.Report(handle.PercentComplete);
                 }
             }
-            catch
-            {
-                // 進捗報告の例外でロード本体を妨げない
-            }
+            catch (OperationCanceledException) { }
+            catch { }
         }
     }
 }

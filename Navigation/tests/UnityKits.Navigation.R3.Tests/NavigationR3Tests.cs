@@ -14,6 +14,9 @@ namespace UnityKits.Navigation.R3.Tests
         private static readonly bool[] _expectedTransitioningToggle = { true, false };
         private static readonly int[] _expectedSingleStackCount = { 1 };
         private static readonly string?[] _expectedSingleSceneName = { "A" };
+        private static readonly float[] _expectedFifoProgresses = { 0f, 0.25f, 0.5f, 1f };
+        private static readonly string?[] _expectedFifoSceneNames = { null, "First", "Second", "Third" };
+        private static readonly bool[] _expectedInitialFalse = { false };
 
         private sealed class FakeSceneSource : SceneSource
         {
@@ -59,6 +62,157 @@ namespace UnityKits.Navigation.R3.Tests
                 progress?.Report(0.5f);
                 return new ValueTask<ISceneHandle>(new FakeSceneHandle(source.Name));
             }
+        }
+
+        private sealed class TrackingSceneNavigator : ISceneNavigator
+        {
+            private readonly List<SceneSource> _stack = new();
+            private Action<bool>? _isTransitioningChanged;
+            private Action<float>? _transitionProgressChanged;
+            private Action<IReadOnlyList<SceneSource>>? _stackChanged;
+            private Action<SceneTransitionEvent>? _transitionCompleted;
+
+            public int IsTransitioningSubscriberCount { get; private set; }
+
+            public int TransitionProgressSubscriberCount { get; private set; }
+
+            public int StackSubscriberCount { get; private set; }
+
+            public int Count => _stack.Count;
+
+            public bool CanGoBack => _stack.Count >= 2;
+
+            public SceneSource? Current => _stack.Count > 0 ? _stack[^1] : null;
+
+            public IReadOnlyList<SceneSource> Stack => _stack;
+
+            public bool IsTransitioning { get; private set; }
+
+            public float TransitionProgress { get; private set; }
+
+            public event Action<bool>? IsTransitioningChanged
+            {
+                add
+                {
+                    _isTransitioningChanged += value;
+                    IsTransitioningSubscriberCount++;
+                }
+                remove
+                {
+                    _isTransitioningChanged -= value;
+                    IsTransitioningSubscriberCount--;
+                }
+            }
+
+            public event Action<float>? TransitionProgressChanged
+            {
+                add
+                {
+                    _transitionProgressChanged += value;
+                    TransitionProgressSubscriberCount++;
+                }
+                remove
+                {
+                    _transitionProgressChanged -= value;
+                    TransitionProgressSubscriberCount--;
+                }
+            }
+
+            public event Action<IReadOnlyList<SceneSource>>? StackChanged
+            {
+                add
+                {
+                    _stackChanged += value;
+                    StackSubscriberCount++;
+                }
+                remove
+                {
+                    _stackChanged -= value;
+                    StackSubscriberCount--;
+                }
+            }
+
+            public event Action<SceneTransitionEvent>? TransitionCompleted
+            {
+                add => _transitionCompleted += value;
+                remove => _transitionCompleted -= value;
+            }
+
+            public void EmitTransitioning(bool value)
+            {
+                IsTransitioning = value;
+                _isTransitioningChanged?.Invoke(value);
+            }
+
+            public void EmitProgress(float value)
+            {
+                TransitionProgress = value;
+                _transitionProgressChanged?.Invoke(value);
+            }
+
+            public void EmitPush(string name)
+            {
+                _stack.Add(new FakeSceneSource(name));
+                _stackChanged?.Invoke(_stack.ToArray());
+            }
+
+            public ValueTask PushAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask PushAsync<TArg>(
+                SceneSource scene,
+                TArg argument,
+                CancellationToken cancellationToken = default
+            )
+                where TArg : notnull => default;
+
+            public ValueTask PushAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
+
+            public ValueTask ReplaceAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask ReplaceAsync<TArg>(
+                SceneSource scene,
+                TArg argument,
+                CancellationToken cancellationToken = default
+            )
+                where TArg : notnull => default;
+
+            public ValueTask ReplaceAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
+
+            public ValueTask ResetAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask ResetAsync<TArg>(
+                SceneSource scene,
+                TArg argument,
+                CancellationToken cancellationToken = default
+            )
+                where TArg : notnull => default;
+
+            public ValueTask ResetAsync(
+                SceneSource scene,
+                SceneLoadRequest request,
+                CancellationToken cancellationToken = default
+            ) => default;
+
+            public ValueTask PopAsync(CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<bool> TryPopAsync(CancellationToken cancellationToken = default) => new(false);
+
+            public ValueTask PopToAsync(SceneSource scene, CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<bool> TryPopToAsync(SceneSource scene, CancellationToken cancellationToken = default) =>
+                new(false);
+
+            public ValueTask TrimHistoryAsync(CancellationToken cancellationToken = default) => default;
+
+            public ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) => new(false);
         }
 
         private sealed class HomeRoute : ScreenRoute { }
@@ -212,6 +366,93 @@ namespace UnityKits.Navigation.R3.Tests
                 });
 
             Assert.That(observed, Is.EqualTo(new string?[] { null, "Triggered" }));
+        }
+
+        [Test]
+        public void ObserveExtensions_CapturesMultipleSynchronousChangesInFifoOrderDuringInitialReplay()
+        {
+            var nav = new TrackingSceneNavigator();
+            var progresses = new List<float>();
+            var progressTriggered = false;
+
+            using var progressSub = nav.ObserveTransitionProgress(replayCurrent: true)
+                .Subscribe(value =>
+                {
+                    progresses.Add(value);
+                    if (!progressTriggered)
+                    {
+                        progressTriggered = true;
+                        nav.EmitProgress(0.25f);
+                        nav.EmitProgress(0.5f);
+                        nav.EmitProgress(1f);
+                    }
+                });
+
+            Assert.That(progresses, Is.EqualTo(_expectedFifoProgresses));
+
+            var currents = new List<string?>();
+            var currentTriggered = false;
+
+            using var currentSub = nav.ObserveCurrent(replayCurrent: true)
+                .Subscribe(scene =>
+                {
+                    currents.Add(scene?.Name);
+                    if (!currentTriggered)
+                    {
+                        currentTriggered = true;
+                        nav.EmitPush("First");
+                        nav.EmitPush("Second");
+                        nav.EmitPush("Third");
+                    }
+                });
+
+            Assert.That(currents, Is.EqualTo(_expectedFifoSceneNames));
+        }
+
+        [Test]
+        public void ObserveExtensions_Take1_UnsubscribesWithoutManualDispose()
+        {
+            var nav = new TrackingSceneNavigator();
+            var transitioning = new List<bool>();
+            var currents = new List<string?>();
+
+            _ = nav.ObserveIsTransitioning(replayCurrent: true).Take(1).Subscribe(v => transitioning.Add(v));
+            _ = nav.ObserveCurrent(replayCurrent: true).Take(1).Subscribe(s => currents.Add(s?.Name));
+
+            Assert.That(nav.IsTransitioningSubscriberCount, Is.EqualTo(0));
+            Assert.That(nav.StackSubscriberCount, Is.EqualTo(0));
+
+            nav.EmitTransitioning(true);
+            nav.EmitPush("Title");
+
+            Assert.That(transitioning, Is.EqualTo(_expectedInitialFalse));
+            Assert.That(currents, Is.EqualTo(new string?[] { null }));
+        }
+
+        [Test]
+        public void ObserveExtensions_InitialNotificationException_Unsubscribes()
+        {
+            var nav = new TrackingSceneNavigator();
+            var previousHandler = ObservableSystem.GetUnhandledExceptionHandler();
+            ObservableSystem.RegisterUnhandledExceptionHandler(static ex => throw ex);
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() =>
+                    nav.ObserveIsTransitioning(replayCurrent: true)
+                        .Subscribe(_ => throw new InvalidOperationException("initial notification failed"))
+                );
+                Assert.That(nav.IsTransitioningSubscriberCount, Is.EqualTo(0));
+
+                Assert.Throws<InvalidOperationException>(() =>
+                    nav.ObserveCurrent(replayCurrent: true)
+                        .Subscribe(_ => throw new InvalidOperationException("initial notification failed"))
+                );
+                Assert.That(nav.StackSubscriberCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                ObservableSystem.RegisterUnhandledExceptionHandler(previousHandler);
+            }
         }
 
         [Test]

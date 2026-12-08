@@ -6,6 +6,19 @@ namespace UnityKits.Navigation
     {
         public SceneLoadRequest(SceneLoadOptions options, object? argument = null, Type? argumentType = null)
         {
+            if (argument is null && argumentType is not null)
+            {
+                throw new ArgumentException("Cannot specify argumentType when argument is null.", nameof(argumentType));
+            }
+
+            if (argument is not null && argumentType is not null && !argumentType.IsInstanceOfType(argument))
+            {
+                throw new ArgumentException(
+                    $"Argument of type '{argument.GetType().FullName}' is not assignable to '{argumentType.FullName}'.",
+                    nameof(argument)
+                );
+            }
+
             Options = options;
             Argument = argument;
             ArgumentType = argumentType ?? argument?.GetType();

@@ -31,6 +31,8 @@ namespace UnityKits.Navigation.Unity
             CancellationToken cancellationToken
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var buildIndex = SceneUtility.GetBuildIndexByScenePath(ScenePath);
             if (buildIndex < 0)
             {
@@ -122,6 +124,7 @@ namespace UnityKits.Navigation.Unity
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             void OnCompleted(AsyncOperation _) => tcs.TrySetResult(true);
             operation.completed += OnCompleted;
+            using var pollCts = progress is not null ? new CancellationTokenSource() : null;
             try
             {
                 if (operation.isDone)
@@ -131,12 +134,13 @@ namespace UnityKits.Navigation.Unity
 
                 if (progress is not null)
                 {
-                    _ = PollProgressAsync(operation, progress);
+                    _ = PollProgressAsync(operation, progress, pollCts!.Token);
                 }
 
                 if (!cancellationToken.CanBeCanceled)
                 {
                     await tcs.Task;
+                    ReportProgressSafe(progress, operation.progress);
                     return;
                 }
 
@@ -153,29 +157,36 @@ namespace UnityKits.Navigation.Unity
                 }
 
                 await tcs.Task;
+                ReportProgressSafe(progress, operation.progress);
             }
             finally
             {
+                pollCts?.Cancel();
                 operation.completed -= OnCompleted;
             }
         }
 
-        private static async Task PollProgressAsync(AsyncOperation operation, IProgress<float> progress)
+        private static async Task PollProgressAsync(
+            AsyncOperation operation,
+            IProgress<float> progress,
+            CancellationToken cancellationToken
+        )
         {
             try
             {
-                while (!operation.isDone)
+                while (!cancellationToken.IsCancellationRequested && !operation.isDone)
                 {
                     ReportProgressSafe(progress, operation.progress);
-                    await Awaitable.NextFrameAsync(CancellationToken.None);
+                    await Awaitable.NextFrameAsync(cancellationToken);
                 }
 
-                ReportProgressSafe(progress, operation.progress);
+                if (!cancellationToken.IsCancellationRequested)
+                {
+                    ReportProgressSafe(progress, operation.progress);
+                }
             }
-            catch
-            {
-                // 進捗報告の例外でロード本体を妨げない
-            }
+            catch (OperationCanceledException) { }
+            catch { }
         }
 
         private static void ReportProgressSafe(IProgress<float>? progress, float value)

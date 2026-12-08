@@ -1,9 +1,13 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
+using UnityEngine.TestTools;
 using UnityKits.Navigation.Addressables;
 using UnityKits.Navigation.Unity;
 
@@ -14,6 +18,31 @@ namespace UnityKits.Navigation.Tests
         private sealed class NonUnitySceneSource : SceneSource
         {
             public override string Name => "NonUnity";
+        }
+
+        private sealed class DummyAsyncDisposable : IAsyncDisposable
+        {
+            public ValueTask DisposeAsync() => default;
+        }
+
+        private sealed class FakeUnitySceneContent : IUnitySceneContent
+        {
+            public FakeUnitySceneContent(
+                SceneHandler? handler = null,
+                IScreenNavigator? screenNavigator = null,
+                IReadOnlyList<IAsyncDisposable>? asyncCleanups = null
+            )
+            {
+                Handler = handler;
+                ScreenNavigator = screenNavigator;
+                AsyncCleanups = asyncCleanups ?? Array.Empty<IAsyncDisposable>();
+            }
+
+            public SceneHandler? Handler { get; }
+
+            public IScreenNavigator? ScreenNavigator { get; }
+
+            public IReadOnlyList<IAsyncDisposable> AsyncCleanups { get; }
         }
 
         [Test]
@@ -38,6 +67,9 @@ namespace UnityKits.Navigation.Tests
             Assert.Throws<ArgumentNullException>(() => new AddressableSceneSource((string)null!));
             Assert.Throws<ArgumentException>(() => new AddressableSceneSource(""));
             Assert.Throws<ArgumentNullException>(() => new AddressableSceneSource((AssetReference)null!));
+            Assert.Throws<ArgumentException>(() => new AddressableSceneSource(new AssetReference()));
+            Assert.Throws<ArgumentException>(() => new AddressableSceneSource(new AssetReference("")));
+            Assert.Throws<ArgumentException>(() => new AddressableSceneSource(new AssetReference("   ")));
 
             var s1 = AddressableSceneSource.FromAddress("scenes/title");
             var s2 = new AddressableSceneSource("scenes/title");
@@ -146,5 +178,283 @@ namespace UnityKits.Navigation.Tests
                 )
             );
         }
+
+        [Test]
+        public void GameObjectScreenPresentation_AllowsNullBlockerAndDestroyedRoot()
+        {
+            var root = new GameObject("ScreenRootNoBlocker");
+            var presentation = new GameObjectScreenPresentation(root);
+
+            Assert.DoesNotThrow(() => presentation.SetInputBlocked(true));
+            Assert.DoesNotThrow(() => presentation.SetInputBlocked(false));
+
+            UnityEngine.Object.DestroyImmediate(root);
+
+            Assert.DoesNotThrow(() => presentation.ShowAsync().GetAwaiter().GetResult());
+            Assert.DoesNotThrow(() => presentation.HideAsync().GetAwaiter().GetResult());
+        }
+
+        [Test]
+        public void UnitySceneHandle_GuardsNullUnloadAsync()
+        {
+            Assert.Throws<ArgumentNullException>(() => new UnitySceneHandle(default, null!));
+        }
+
+        [Test]
+        public void UnitySceneHandle_SynchronousUnloadAndSynchronousReentrantUnload()
+        {
+            var syncCalls = 0;
+            var syncHandle = new UnitySceneHandle(default, () =>
+            {
+                syncCalls++;
+                return default;
+            });
+
+            syncHandle.UnloadAsync().AsTask().GetAwaiter().GetResult();
+            Assert.That(syncHandle.IsUnloaded, Is.True);
+            Assert.That(syncCalls, Is.EqualTo(1));
+
+            syncHandle.UnloadAsync().AsTask().GetAwaiter().GetResult();
+            Assert.That(syncCalls, Is.EqualTo(1));
+
+            UnitySceneHandle? reentrantHandle = null;
+            ValueTask reentrantTask = default;
+            var reentrantCalls = 0;
+            reentrantHandle = new UnitySceneHandle(default, () =>
+            {
+                reentrantCalls++;
+                reentrantTask = reentrantHandle!.UnloadAsync();
+                return default;
+            });
+
+            var outerTask = reentrantHandle.UnloadAsync().AsTask();
+            Assert.That(outerTask.Wait(TimeSpan.FromSeconds(5)), Is.True);
+            Assert.That(reentrantTask.AsTask().Wait(TimeSpan.FromSeconds(5)), Is.True);
+            Assert.That(reentrantHandle.IsUnloaded, Is.True);
+            Assert.That(reentrantCalls, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UnitySceneHandle_ConcurrentAsyncFailurePropagatesToAllWaiters_AndRetriesSuccessfully()
+        {
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var calls = 0;
+            var handle = new UnitySceneHandle(default, async () =>
+            {
+                calls++;
+                if (calls == 1)
+                {
+                    await gate.Task.ConfigureAwait(false);
+                    throw new InvalidOperationException("async unload failed");
+                }
+            });
+
+            var first = handle.UnloadAsync().AsTask();
+            var second = handle.UnloadAsync().AsTask();
+
+            Assert.That(first.IsCompleted, Is.False);
+            Assert.That(second.IsCompleted, Is.False);
+            Assert.That(calls, Is.EqualTo(1));
+
+            gate.TrySetResult(true);
+
+            Assert.Throws<InvalidOperationException>(() => first.GetAwaiter().GetResult());
+            Assert.Throws<InvalidOperationException>(() => second.GetAwaiter().GetResult());
+            Assert.That(handle.IsUnloaded, Is.False);
+
+            handle.UnloadAsync().AsTask().GetAwaiter().GetResult();
+            Assert.That(handle.IsUnloaded, Is.True);
+            Assert.That(calls, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void UnitySceneHandle_WithContentResolver_ResolvesLazilyAndCachesOnce()
+        {
+            var cleanups = new IAsyncDisposable[] { new DummyAsyncDisposable() };
+            var content = new FakeUnitySceneContent(asyncCleanups: cleanups);
+            var resolveCount = 0;
+
+            var baseHandle = new UnitySceneHandle(default, () => default);
+            var resolvedHandle = baseHandle.WithContentResolver(_ =>
+            {
+                resolveCount++;
+                return content;
+            });
+
+            Assert.That(resolveCount, Is.EqualTo(0));
+            Assert.That(resolvedHandle.Handler, Is.Null);
+            Assert.That(resolvedHandle.ScreenNavigator, Is.Null);
+            Assert.That(resolvedHandle.AsyncCleanups, Is.SameAs(cleanups));
+            Assert.That(resolveCount, Is.EqualTo(1));
+        }
+
+        private static IEnumerator RunAsync(Func<Task> body)
+        {
+            var task = body();
+            while (!task.IsCompleted)
+            {
+                yield return null;
+            }
+
+            if (task.IsFaulted && task.Exception is not null)
+            {
+                ExceptionDispatchInfo.Capture(task.Exception.GetBaseException()).Throw();
+            }
+
+            if (task.IsCanceled)
+            {
+                Assert.Fail("Async test task was canceled unexpectedly.");
+            }
+        }
+
+        private static async Task AssertThrowsAsync<TException>(Func<Task> action)
+            where TException : Exception
+        {
+            try
+            {
+                await action();
+            }
+            catch (TException)
+            {
+                return;
+            }
+
+            Assert.Fail($"Expected exception {typeof(TException).Name} was not thrown.");
+        }
+
+        [UnityTest]
+        public IEnumerator UnitySceneLoader_AwaitWithCancellationSafety_HandlesSuccessFailureAndLateCancelUnload() =>
+            RunAsync(async () =>
+            {
+                using (var successCts = new CancellationTokenSource())
+                {
+                    var finishedCalls = 0;
+                    var expected = new UnitySceneHandle(default, () => default);
+                    var result = await UnitySceneLoader.AwaitWithCancellationSafetyAsync(
+                        new ValueTask<UnitySceneHandle>(expected),
+                        () => finishedCalls++,
+                        successCts.Token
+                    );
+
+                    Assert.That(result, Is.SameAs(expected));
+                    Assert.That(finishedCalls, Is.EqualTo(1));
+                    Assert.That(expected.IsUnloaded, Is.False);
+                }
+
+                using (var failureCts = new CancellationTokenSource())
+                {
+                    var finishedCalls = 0;
+                    var failedTask = new ValueTask<UnitySceneHandle>(
+                        Task.FromException<UnitySceneHandle>(new InvalidOperationException("load failed"))
+                    );
+
+                    await AssertThrowsAsync<InvalidOperationException>(async () =>
+                        await UnitySceneLoader.AwaitWithCancellationSafetyAsync(
+                            failedTask,
+                            () => finishedCalls++,
+                            failureCts.Token
+                        )
+                    );
+                    Assert.That(finishedCalls, Is.EqualTo(1));
+                }
+
+                using (var cancelCts = new CancellationTokenSource())
+                {
+                    var loadTcs = new TaskCompletionSource<UnitySceneHandle>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var unloadCompleted = new TaskCompletionSource<bool>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var finishedCalls = 0;
+                    var lateHandle = new UnitySceneHandle(default, () =>
+                    {
+                        unloadCompleted.TrySetResult(true);
+                        return default;
+                    });
+
+                    var awaitTask = UnitySceneLoader
+                        .AwaitWithCancellationSafetyAsync(
+                            new ValueTask<UnitySceneHandle>(loadTcs.Task),
+                            () => finishedCalls++,
+                            cancelCts.Token
+                        )
+                        .AsTask();
+
+                    cancelCts.Cancel();
+                    await AssertThrowsAsync<OperationCanceledException>(async () => await awaitTask);
+
+                    loadTcs.TrySetResult(lateHandle);
+                    var completed = await Task.WhenAny(unloadCompleted.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+                    Assert.That(completed, Is.SameAs(unloadCompleted.Task));
+                    Assert.That(lateHandle.IsUnloaded, Is.True);
+                    Assert.That(finishedCalls, Is.EqualTo(1));
+                }
+            });
+
+        [UnityTest]
+        public IEnumerator UnitySceneLoader_AwaitWithCancellationSafety_OnFinishedExceptionDoesNotHangAndUnloads() =>
+            RunAsync(async () =>
+            {
+                using (var cts = new CancellationTokenSource())
+                {
+                    var loadTcs = new TaskCompletionSource<UnitySceneHandle>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var unloadCalls = 0;
+                    var handle = new UnitySceneHandle(default, () =>
+                    {
+                        unloadCalls++;
+                        return default;
+                    });
+
+                    var awaitTask = UnitySceneLoader
+                        .AwaitWithCancellationSafetyAsync(
+                            new ValueTask<UnitySceneHandle>(loadTcs.Task),
+                            () => throw new InvalidOperationException("onFinished failed"),
+                            cts.Token
+                        )
+                        .AsTask();
+
+                    loadTcs.TrySetResult(handle);
+
+                    var completed = await Task.WhenAny(awaitTask, Task.Delay(TimeSpan.FromSeconds(5)));
+                    Assert.That(completed, Is.SameAs(awaitTask));
+                    await AssertThrowsAsync<InvalidOperationException>(async () => await awaitTask);
+                    Assert.That(unloadCalls, Is.EqualTo(1));
+                    Assert.That(handle.IsUnloaded, Is.True);
+                }
+
+                using (var cancelCts = new CancellationTokenSource())
+                {
+                    var loadTcs = new TaskCompletionSource<UnitySceneHandle>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var unloadCompleted = new TaskCompletionSource<bool>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var handle = new UnitySceneHandle(default, () =>
+                    {
+                        unloadCompleted.TrySetResult(true);
+                        return default;
+                    });
+
+                    var awaitTask = UnitySceneLoader
+                        .AwaitWithCancellationSafetyAsync(
+                            new ValueTask<UnitySceneHandle>(loadTcs.Task),
+                            () => throw new InvalidOperationException("onFinished failed after cancel"),
+                            cancelCts.Token
+                        )
+                        .AsTask();
+
+                    cancelCts.Cancel();
+                    await AssertThrowsAsync<OperationCanceledException>(async () => await awaitTask);
+
+                    loadTcs.TrySetResult(handle);
+                    var completed = await Task.WhenAny(unloadCompleted.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+                    Assert.That(completed, Is.SameAs(unloadCompleted.Task));
+                    Assert.That(handle.IsUnloaded, Is.True);
+                }
+            });
     }
 }

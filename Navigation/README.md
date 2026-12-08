@@ -5,8 +5,23 @@
 ## 設計方針
 
 - 概念は **Scene** と **Screen** の 2 つだけ（タブビューやシーンレイヤーは持たない）。
-- コア (`UnityKits.Navigation`) は Unity シーン読み込み・Addressables (`com.unity.addressables`) 連携を含む単一アセンブリ（`Task` / `ValueTask` + `IAsyncDisposable` + 素の C# `event`）。サードパーティ・他パッケージ依存の `R3` / `VContainer` / `Debug` のみを `versionDefines` による任意アダプタとして分離している。`UniTask`・`MessagePipe` は不使用。
+- コア (`UnityKits.Navigation`) は `Task` / `ValueTask` + `IAsyncDisposable` + 素の C# `event` のみで構成し、サードパーティ・他パッケージ依存の `R3` / `VContainer` / `Debug` のみを `versionDefines` による任意アダプタとして分離している。`UniTask`・`MessagePipe` は不使用。
 - 戻る入力 (`TryGoBackAsync`) は **Screen → SceneHandler → Scene Pop** の順に消費され、`UnityKits.Input` の `BackInputRouter` / `InputNavigationExtensions` とそのまま整合する。
+
+## 収録範囲の違い（Unity UPM vs NuGet）
+
+- **Unity UPM パッケージ (`Unity/Runtime/UnityKits.Navigation.asmdef`)**: Pure C# コア（`Scenes` / `Screens` / `Internal`）に加え、Unity 組み込みシーン読み込み（`Unity/` 配下の `UnitySceneSource` / `UnitySceneLoader` / `UnitySceneHandle` / `GameObjectScreenPresentation` 等）および Addressables 連携（`Addressables/` 配下の `AddressableSceneSource`）を単一アセンブリとして収録。
+- **NuGet Pure C# コア (`src/UnityKits.Navigation/UnityKits.Navigation.csproj`)**: `Unity/Runtime/*.cs`・`Internal/*.cs`・`Scenes/*.cs`・`Screens/*.cs` のみを収録し、UnityEngine / Addressables 依存は含まない（`netstandard2.1`）。
+
+## 必須プリコンパイル DLL（Unity 環境）
+
+各アセンブリは `overrideReferences: true` で以下のプリコンパイル DLL を参照するため、使用するアセンブリに応じて `Assets/Plugins` 等への配置が必要。
+
+| プリコンパイル DLL | 参照するアセンブリ |
+|---|---|
+| `Microsoft.Extensions.Logging.Abstractions.dll` | `UnityKits.Navigation`, `UnityKits.Navigation.VContainer` |
+| `R3.dll` | `UnityKits.Navigation.R3` |
+| `System.Text.Json.dll` | `UnityKits.Navigation.Debug` |
 
 ## アセンブリ構成
 
@@ -20,6 +35,11 @@
 ## 基本的な使い方（Fluent API）
 
 ```csharp
+using UnityKits.Navigation;
+using UnityKits.Navigation.Addressables;
+using UnityKits.Navigation.Unity;
+using UnityKits.Navigation.VContainer;
+
 // シーン遷移（Fluent Builder + 値型リクエストビルダー）
 using var sceneNav = SceneNavigator
     .Create(new VContainerSceneBackend(rootScope))
