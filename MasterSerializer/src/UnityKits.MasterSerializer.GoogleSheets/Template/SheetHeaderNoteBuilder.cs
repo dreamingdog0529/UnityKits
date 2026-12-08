@@ -49,7 +49,8 @@ internal static class SheetHeaderNoteBuilder
     {
         var baseLabel = column.ValueType switch
         {
-            MasterValueType.Enum when column.EnumValues is { Count: > 0 } => $"Enum ({string.Join("/", column.EnumValues)})",
+            MasterValueType.Enum when column.EnumValues is { Count: > 0 } =>
+                $"Enum ({string.Join("/", column.EnumValues)})",
             MasterValueType.String => "string",
             MasterValueType.Int32 => "int",
             MasterValueType.Int64 => "long",

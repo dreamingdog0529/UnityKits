@@ -4,7 +4,11 @@ namespace UnityKits.MasterSerializer.GoogleSheets;
 
 public sealed record GoogleWorkspaceOptions
 {
-    public GoogleWorkspaceOptions(string rootFolderId, string version, GoogleSheetTemplateOptions? templateOptions = null)
+    public GoogleWorkspaceOptions(
+        string rootFolderId,
+        string version,
+        GoogleSheetTemplateOptions? templateOptions = null
+    )
     {
         if (string.IsNullOrWhiteSpace(rootFolderId))
         {

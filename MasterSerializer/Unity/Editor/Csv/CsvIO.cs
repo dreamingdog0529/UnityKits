@@ -10,9 +10,16 @@ namespace UnityKits.MasterSerializer.Csv;
 
 internal static class CsvIO
 {
-    const int HeaderRowOffset = 1;
+    static CsvConfiguration CreateReadConfiguration() =>
+        new(CultureInfo.InvariantCulture)
+        {
+            HasHeaderRecord = false,
+            IgnoreBlankLines = false,
+            MissingFieldFound = null,
+            BadDataFound = null,
+        };
 
-    static CsvConfiguration CreateConfiguration(string newLine) =>
+    static CsvConfiguration CreateWriteConfiguration(string newLine) =>
         new(CultureInfo.InvariantCulture)
         {
             HasHeaderRecord = false,
@@ -21,39 +28,104 @@ internal static class CsvIO
             NewLine = newLine,
         };
 
-    public static TableData ReadFile(string path, string tableName, Encoding encoding, string newLine)
+    public static TableData ReadFile(string path, string tableName, Encoding encoding)
     {
         if (!File.Exists(path))
         {
             return new TableData(tableName, Array.Empty<string>(), Array.Empty<TableRow>());
         }
 
-        return ParseText(tableName, File.ReadAllText(path, encoding), newLine);
+        using var streamReader = new StreamReader(path, encoding, detectEncodingFromByteOrderMarks: true);
+        return ParseReader(tableName, streamReader);
     }
 
-    public static TableData ParseText(string tableName, string text, string? newLine = null)
+    public static TableData ParseText(string tableName, string text)
     {
         if (string.IsNullOrEmpty(text))
         {
             return new TableData(tableName, Array.Empty<string>(), Array.Empty<TableRow>());
         }
 
-        var records = ParseRecords(text, newLine ?? Environment.NewLine);
-        if (records.Count == 0)
+        using var stringReader = new StringReader(text);
+        return ParseReader(tableName, stringReader);
+    }
+
+    public static void WriteTable(string path, TableData table, Encoding encoding, string newLine)
+    {
+        var dir = Path.GetDirectoryName(path);
+        if (!string.IsNullOrEmpty(dir))
         {
-            return new TableData(tableName, Array.Empty<string>(), Array.Empty<TableRow>());
+            Directory.CreateDirectory(dir);
         }
 
-        var headers = records[0];
-        var rows = new List<TableRow>(Math.Max(0, records.Count - HeaderRowOffset));
-        for (var r = HeaderRowOffset; r < records.Count; r++)
+        using var streamWriter = new StreamWriter(path, append: false, encoding);
+        using var writer = new CsvWriter(streamWriter, CreateWriteConfiguration(newLine));
+        for (var i = 0; i < table.Headers.Count; i++)
         {
-            var raw = records[r];
+            writer.WriteField(table.Headers[i]);
+        }
+
+        writer.NextRecord();
+        for (var r = 0; r < table.Rows.Count; r++)
+        {
+            var row = table.Rows[r];
+            for (var c = 0; c < table.Headers.Count; c++)
+            {
+                writer.WriteField(row[c].RawText);
+            }
+
+            writer.NextRecord();
+        }
+    }
+
+    public static void WriteHeaderOnly(
+        string path,
+        string tableName,
+        IReadOnlyList<string> headers,
+        Encoding encoding,
+        string newLine
+    ) => WriteTable(path, new TableData(tableName, headers, Array.Empty<TableRow>()), encoding, newLine);
+
+    static TableData ParseReader(string tableName, TextReader textReader)
+    {
+        using var reader = new CsvReader(textReader, CreateReadConfiguration());
+        string[]? headers = null;
+        var rows = new List<TableRow>();
+
+        while (reader.Read())
+        {
+            var record = reader.Parser.Record;
+            if (record == null || record.Length == 0)
+            {
+                continue;
+            }
+
+            if (headers == null)
+            {
+                if (IsCompletelyEmptyLine(record))
+                {
+                    continue;
+                }
+
+                headers = record;
+                continue;
+            }
+
+            if (IsCompletelyEmptyLine(record))
+            {
+                continue;
+            }
+
+            if (headers.Length >= 2 && record.Length == 1 && string.IsNullOrWhiteSpace(record[0]))
+            {
+                continue;
+            }
+
             var cells = new CellValue[headers.Length];
             var allBlank = true;
             for (var c = 0; c < headers.Length; c++)
             {
-                var cell = c < raw.Length ? new CellValue(raw[c]) : default;
+                var cell = c < record.Length ? new CellValue(record[c]) : default;
                 cells[c] = cell;
                 if (!cell.IsBlank)
                 {
@@ -66,73 +138,16 @@ internal static class CsvIO
                 continue;
             }
 
-            rows.Add(new TableRow(r + HeaderRowOffset, cells));
+            rows.Add(new TableRow(reader.Parser.Row, cells));
+        }
+
+        if (headers == null)
+        {
+            return new TableData(tableName, Array.Empty<string>(), Array.Empty<TableRow>());
         }
 
         return new TableData(tableName, headers, rows);
     }
 
-    public static void WriteTable(string path, TableData table, Encoding encoding, string newLine)
-    {
-        var dir = Path.GetDirectoryName(path);
-        if (!string.IsNullOrEmpty(dir))
-        {
-            Directory.CreateDirectory(dir);
-        }
-
-        using var stringWriter = new StringWriter(CultureInfo.InvariantCulture);
-        using (var writer = new CsvWriter(stringWriter, CreateConfiguration(newLine)))
-        {
-            for (var i = 0; i < table.Headers.Count; i++)
-            {
-                writer.WriteField(table.Headers[i]);
-            }
-
-            writer.NextRecord();
-            for (var r = 0; r < table.Rows.Count; r++)
-            {
-                var row = table.Rows[r];
-                for (var c = 0; c < table.Headers.Count; c++)
-                {
-                    writer.WriteField(row[c].RawText);
-                }
-
-                writer.NextRecord();
-            }
-        }
-
-        File.WriteAllText(path, stringWriter.ToString(), encoding);
-    }
-
-    public static void WriteHeaderOnly(
-        string path,
-        string tableName,
-        IReadOnlyList<string> headers,
-        Encoding encoding,
-        string newLine
-    ) => WriteTable(path, new TableData(tableName, headers, Array.Empty<TableRow>()), encoding, newLine);
-
-    static List<string[]> ParseRecords(string text, string newLine)
-    {
-        var records = new List<string[]>();
-        using var stringReader = new StringReader(text);
-        using var reader = new CsvReader(stringReader, CreateConfiguration(newLine));
-        while (reader.Read())
-        {
-            var record = reader.Parser.Record;
-            if (record == null)
-            {
-                continue;
-            }
-
-            if (record.Length == 1 && string.IsNullOrWhiteSpace(record[0]))
-            {
-                continue;
-            }
-
-            records.Add(record);
-        }
-
-        return records;
-    }
+    static bool IsCompletelyEmptyLine(string[] record) => record.Length == 1 && record[0].Length == 0;
 }

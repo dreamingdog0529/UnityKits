@@ -28,9 +28,10 @@ public class MasterSerializerGeneratorTests
             }
             """;
 
-        var (diagnostics, generatedTrees) = RunGenerator(source);
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
 
         Assert.That(diagnostics, Is.Empty);
+        AssertNoCompilationErrors(outputCompilation);
         var generated = generatedTrees.SingleOrDefault(t =>
             t.FilePath.EndsWith("ItemMaster.MasterSerializer.g.cs", StringComparison.Ordinal)
         );
@@ -327,9 +328,199 @@ public class MasterSerializerGeneratorTests
         Assert.That(generatedTrees, Is.Empty);
     }
 
+    [Test]
+    public void GenericMemoryTable_ReportsMSER0007AndGeneratesNothing()
+    {
+        const string source = """
+            using MasterMemory;
+
+            namespace Sample;
+
+            [MemoryTable("generic_master")]
+            public sealed partial class GenericMaster<T>
+            {
+                [PrimaryKey]
+                public int Id { get; set; }
+            }
+            """;
+
+        var (diagnostics, generatedTrees) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("MSER0007"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void ComputedGetterOnlyAndIgnoreMemberProperties_AreExcludedFromSchemaAndCompileCleanly()
+    {
+        const string source = """
+            using MasterMemory;
+            using MessagePack;
+
+            namespace Sample;
+
+            [MemoryTable("computed_master")]
+            public sealed partial record ComputedMaster
+            {
+                [PrimaryKey]
+                public int Id { get; init; }
+                public string Name { get; init; } = "";
+                public string DisplayName => $"{Id}:{Name}";
+
+                [IgnoreMember]
+                public string Ignored { get; init; } = "";
+            }
+            """;
+
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        AssertNoCompilationErrors(outputCompilation);
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("MasterSerializer.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
+        Assert.That(text, Does.Not.Contain("DisplayName"));
+        Assert.That(text, Does.Not.Contain("Ignored"));
+    }
+
+    [Test]
+    public void MultilineConstraints_AndNonFiniteFloatAndEnumParsing_CompileCleanly()
+    {
+        const string source = """
+            using MasterMemory;
+            using UnityKits.MasterSerializer;
+
+            namespace Sample;
+
+            public enum Kind { Alpha, Beta }
+
+            [MemoryTable("multiline_master")]
+            public sealed partial record MultilineMaster(
+                [property: PrimaryKey] int Id,
+                [property: MasterChoices("A\nB", "C\"D")] string Choice,
+                [property: MasterPattern("^A\nB$")] string Pat,
+                double Rate,
+                Kind KindValue);
+            """;
+
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        AssertNoCompilationErrors(outputCompilation);
+
+        var tableText = generatedTrees
+            .Single(t => t.FilePath.EndsWith("MasterSerializer.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
+        Assert.That(tableText, Does.Contain("IsNaN"));
+        Assert.That(tableText, Does.Contain("IsInfinity"));
+        // Enum numeric string ("0") must be rejected while case-insensitive names are accepted
+        Assert.That(tableText, Does.Contain("StringComparison.OrdinalIgnoreCase"));
+    }
+
+    [Test]
+    public void ReadonlyRecordStruct_EmitsReadonlyModifierInMessagePackPartial()
+    {
+        const string source = """
+            using MasterMemory;
+
+            namespace Sample;
+
+            [MemoryTable("struct_master")]
+            public readonly partial record struct StructMaster([property: PrimaryKey] int Id);
+            """;
+
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        var mpText = generatedTrees
+            .Single(t => t.FilePath.EndsWith("MessagePack.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
+        Assert.That(mpText, Does.Contain("readonly partial record struct StructMaster"));
+
+        // Generated trees themselves must have zero compilation errors (CS0592 on [MemoryTable] is from MasterMemory's AttributeUsage)
+        var nonAttributeErrors = outputCompilation
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error && d.Id != "CS0592")
+            .ToArray();
+        Assert.That(
+            nonAttributeErrors,
+            Is.Empty,
+            string.Join(Environment.NewLine, nonAttributeErrors.Select(e => e.ToString()))
+        );
+    }
+
+    [Test]
+    public void IncrementalGenerator_UnrelatedSyntaxEdit_ReusesCachedOutput()
+    {
+        const string initialSource = """
+            using MasterMemory;
+
+            namespace Sample;
+
+            [MemoryTable("cached_master")]
+            public sealed partial record CachedMaster
+            {
+                [PrimaryKey]
+                public int Id { get; init; }
+                public string Name { get; init; } = "";
+            }
+            """;
+
+        var compilation1 = CreateCompilation(initialSource);
+        var generator = new MasterSerializerGenerator();
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(
+            generators: new[] { generator.AsSourceGenerator() },
+            driverOptions: new GeneratorDriverOptions(
+                disabledOutputs: IncrementalGeneratorOutputKind.None,
+                trackIncrementalGeneratorSteps: true
+            )
+        );
+
+        driver = driver.RunGenerators(compilation1);
+        var compilation2 = compilation1.AddSyntaxTrees(
+            CSharpSyntaxTree.ParseText("namespace Unrelated { public sealed class Helper { public int X => 1; } }")
+        );
+        driver = driver.RunGenerators(compilation2);
+
+        var runResult = driver.GetRunResult().Results.Single();
+        var trackedOutputs = runResult
+            .TrackedOutputSteps.SelectMany(kv => kv.Value)
+            .SelectMany(s => s.Outputs)
+            .ToList();
+        Assert.That(trackedOutputs, Is.Not.Empty);
+        Assert.That(
+            trackedOutputs.All(o => o.Reason is IncrementalStepRunReason.Cached or IncrementalStepRunReason.Unchanged),
+            Is.True,
+            $"Expected all incremental outputs to be Cached/Unchanged, got: {string.Join(", ", trackedOutputs.Select(o => o.Reason))}"
+        );
+    }
+
     static (ImmutableArray<Diagnostic> Diagnostics, ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(
         string source
     )
+    {
+        var (diagnostics, trees, _) = RunGeneratorWithCompilation(source);
+        return (diagnostics, trees);
+    }
+
+    static (
+        ImmutableArray<Diagnostic> Diagnostics,
+        ImmutableArray<SyntaxTree> GeneratedTrees,
+        Compilation OutputCompilation
+    ) RunGeneratorWithCompilation(string source)
+    {
+        var compilation = CreateCompilation(source);
+        GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSerializerGenerator());
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
+
+        var runResult = driver.GetRunResult();
+        return (runResult.Diagnostics, runResult.GeneratedTrees, outputCompilation);
+    }
+
+    static CSharpCompilation CreateCompilation(string source)
     {
         var references = Basic
             .Reference.Assemblies.Net90.References.All.Append(
@@ -338,17 +529,17 @@ public class MasterSerializerGeneratorTests
             .Append(MetadataReference.CreateFromFile(typeof(MasterMemory.MemoryTableAttribute).Assembly.Location))
             .Append(MetadataReference.CreateFromFile(typeof(MessagePack.MessagePackObjectAttribute).Assembly.Location));
 
-        var compilation = CSharpCompilation.Create(
+        return CSharpCompilation.Create(
             assemblyName: "UnityKits.MasterSerializer.SourceGenerator.Tests.Compilation",
             syntaxTrees: new[] { CSharpSyntaxTree.ParseText(source) },
             references: references,
             options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
         );
+    }
 
-        GeneratorDriver driver = CSharpGeneratorDriver.Create(new MasterSerializerGenerator());
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);
-
-        var runResult = driver.GetRunResult();
-        return (runResult.Diagnostics, runResult.GeneratedTrees);
+    static void AssertNoCompilationErrors(Compilation compilation)
+    {
+        var errors = compilation.GetDiagnostics().Where(d => d.Severity == DiagnosticSeverity.Error).ToArray();
+        Assert.That(errors, Is.Empty, string.Join(Environment.NewLine, errors.Select(e => e.ToString())));
     }
 }

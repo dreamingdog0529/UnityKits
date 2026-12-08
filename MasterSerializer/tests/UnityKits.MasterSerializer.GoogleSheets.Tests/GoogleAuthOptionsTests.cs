@@ -33,5 +33,17 @@ public class GoogleAuthOptionsTests
     public void FromServiceAccount_EmptyPath_Throws()
     {
         Assert.Throws<ArgumentException>(() => GoogleAuthOptions.FromServiceAccount(""));
+        Assert.Throws<ArgumentException>(() => GoogleAuthOptions.FromServiceAccount("   "));
+    }
+
+    [Test]
+    public void OAuthConstructor_EmptyOrWhitespacePaths_Throw()
+    {
+        Assert.Throws<ArgumentNullException>(() => _ = new GoogleAuthOptions(null!, "tokens"));
+        Assert.Throws<ArgumentException>(() => _ = new GoogleAuthOptions("", "tokens"));
+        Assert.Throws<ArgumentException>(() => _ = new GoogleAuthOptions("   ", "tokens"));
+        Assert.Throws<ArgumentNullException>(() => _ = new GoogleAuthOptions("secret.json", null!));
+        Assert.Throws<ArgumentException>(() => _ = new GoogleAuthOptions("secret.json", ""));
+        Assert.Throws<ArgumentException>(() => _ = new GoogleAuthOptions("secret.json", "   "));
     }
 }

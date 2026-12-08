@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.MasterSerializer.VContainer.Tests.EditMode",
+  "rootNamespace": "UnityKits.MasterSerializer.VContainer.Tests.EditMode",
+  "references": [
+    "UnityKits.MasterSerializer",
+    "UnityKits.MasterSerializer.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_MASTERSERIALIZER_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_MASTERSERIALIZER_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

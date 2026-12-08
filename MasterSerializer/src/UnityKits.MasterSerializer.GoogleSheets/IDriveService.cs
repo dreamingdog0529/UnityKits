@@ -5,7 +5,12 @@ using System.Threading.Tasks;
 
 namespace UnityKits.MasterSerializer.GoogleSheets;
 
-internal sealed record DriveFileInfo(string? OwnerEmail, IReadOnlyList<string> ParentIds, string? SharedDriveId, bool IsTrashed);
+internal sealed record DriveFileInfo(
+    string? OwnerEmail,
+    IReadOnlyList<string> ParentIds,
+    string? SharedDriveId,
+    bool IsTrashed
+);
 
 internal interface IDriveService : IDisposable
 {
@@ -25,5 +30,10 @@ internal interface IDriveService : IDisposable
 
     Task MoveFileAsync(string fileId, string destinationFolderId, CancellationToken cancellationToken);
 
-    Task<string> CopyFileAsync(string fileId, string destinationFolderId, string newName, CancellationToken cancellationToken);
+    Task<string> CopyFileAsync(
+        string fileId,
+        string destinationFolderId,
+        string newName,
+        CancellationToken cancellationToken
+    );
 }

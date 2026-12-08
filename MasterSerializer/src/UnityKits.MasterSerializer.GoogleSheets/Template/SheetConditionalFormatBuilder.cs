@@ -13,7 +13,12 @@ internal static class SheetConditionalFormatBuilder
         Blue = 0.765f,
     };
 
-    public static IReadOnlyList<Request> BuildRequests(MasterSchema schema, int sheetId, int? endDataRowIndexExclusive = null, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+    public static IReadOnlyList<Request> BuildRequests(
+        MasterSchema schema,
+        int sheetId,
+        int? endDataRowIndexExclusive = null,
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var endDataRow = endDataRowIndexExclusive ?? GoogleSheetTemplateOptions.Default.EndDataRowIndexExclusive;
         var pkIndex = schema.IndexOfColumn(schema.PrimaryKeyColumn);
@@ -21,7 +26,14 @@ internal static class SheetConditionalFormatBuilder
 
         for (var i = 0; i < schema.Columns.Count; i++)
         {
-            var formula = SheetFormulaBuilder.BuildViolationFormula(schema.Columns[i], columnIndex: i, startDataRowIndex: 1, endDataRowIndex: endDataRow, primaryKeyColumnIndex: pkIndex, schemasByTableName: schemasByTableName);
+            var formula = SheetFormulaBuilder.BuildViolationFormula(
+                schema.Columns[i],
+                columnIndex: i,
+                startDataRowIndex: 1,
+                endDataRowIndex: endDataRow,
+                primaryKeyColumnIndex: pkIndex,
+                schemasByTableName: schemasByTableName
+            );
             if (formula == null)
             {
                 continue;
@@ -33,7 +45,13 @@ internal static class SheetConditionalFormatBuilder
         return requests;
     }
 
-    public static Request BuildRuleRequest(int sheetId, int columnIndex, int endDataRowIndexExclusive, string formula, int ruleIndex) =>
+    public static Request BuildRuleRequest(
+        int sheetId,
+        int columnIndex,
+        int endDataRowIndexExclusive,
+        string formula,
+        int ruleIndex
+    ) =>
         new()
         {
             AddConditionalFormatRule = new AddConditionalFormatRuleRequest
@@ -59,7 +77,10 @@ internal static class SheetConditionalFormatBuilder
                             Type = "CUSTOM_FORMULA",
                             Values = new List<ConditionValue> { new() { UserEnteredValue = formula } },
                         },
-                        Format = new CellFormat { BackgroundColorStyle = new ColorStyle { RgbColor = _violationBackgroundColor } },
+                        Format = new CellFormat
+                        {
+                            BackgroundColorStyle = new ColorStyle { RgbColor = _violationBackgroundColor },
+                        },
                     },
                 },
             },

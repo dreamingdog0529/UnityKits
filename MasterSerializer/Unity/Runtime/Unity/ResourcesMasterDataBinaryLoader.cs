@@ -41,6 +41,16 @@ namespace UnityKits.MasterSerializer.Unity
 
             request.completed += _ =>
             {
+                if (cancellationToken.IsCancellationRequested || tcs.Task.IsCompleted)
+                {
+                    if (request.asset is TextAsset canceledAsset)
+                    {
+                        Resources.UnloadAsset(canceledAsset);
+                    }
+
+                    return;
+                }
+
                 try
                 {
                     var bytes = ExtractAndUnload(request, key);

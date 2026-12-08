@@ -1,6 +1,12 @@
 namespace UnityKits.MasterSerializer.GoogleSheets;
 
-public sealed record GoogleSheetTemplateOptions(int DataRowCount = GoogleSheetTemplateOptions.DefaultDataRowCount, bool FreezeHeaderRow = true, bool ApplyDataValidation = true, bool ApplyConditionalFormatting = true, bool ApplyHeaderNotes = true)
+public sealed record GoogleSheetTemplateOptions(
+    int DataRowCount = GoogleSheetTemplateOptions.DefaultDataRowCount,
+    bool FreezeHeaderRow = true,
+    bool ApplyDataValidation = true,
+    bool ApplyConditionalFormatting = true,
+    bool ApplyHeaderNotes = true
+)
 {
     public const int DefaultDataRowCount = 100;
 

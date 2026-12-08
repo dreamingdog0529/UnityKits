@@ -37,7 +37,41 @@ public sealed class CsvTableStore : IMasterTableStore
             throw new ArgumentException("Table name must not be empty.", nameof(tableName));
         }
 
-        return Path.Combine(_options.RootDirectory, tableName + ".csv");
+        if (
+            tableName.IndexOf('/') >= 0
+            || tableName.IndexOf('\\') >= 0
+            || tableName.IndexOf("..", StringComparison.Ordinal) >= 0
+            || tableName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
+        )
+        {
+            throw new ArgumentException(
+                $"Table name '{tableName}' contains invalid path or filename characters.",
+                nameof(tableName)
+            );
+        }
+
+        var combined = Path.Combine(_options.RootDirectory, tableName + ".csv");
+        var fullRoot = Path.GetFullPath(_options.RootDirectory);
+        if (
+            !fullRoot.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+            && !fullRoot.EndsWith(Path.AltDirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+        )
+        {
+            fullRoot += Path.DirectorySeparatorChar;
+        }
+
+        var fullCombined = Path.GetFullPath(combined);
+        var comparison =
+            Path.DirectorySeparatorChar == '\\' ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        if (!fullCombined.StartsWith(fullRoot, comparison))
+        {
+            throw new ArgumentException(
+                $"Table name '{tableName}' resolves outside the configured CSV root directory.",
+                nameof(tableName)
+            );
+        }
+
+        return combined;
     }
 
     public Task<TemplateSyncResult> SyncTemplateAsync(
@@ -84,7 +118,7 @@ public sealed class CsvTableStore : IMasterTableStore
 
             case TemplateSyncMode.Rebuild:
             {
-                var existing = CsvIO.ReadFile(path, schema.TableName, _options.Encoding, _options.NewLine);
+                var existing = CsvIO.ReadFile(path, schema.TableName, _options.Encoding);
                 var rebuiltRows = RemapRows(existing, schema);
                 var table = new TableData(schema.TableName, expectedHeaders, rebuiltRows);
                 CsvIO.WriteTable(path, table, _options.Encoding, _options.NewLine);
@@ -95,7 +129,7 @@ public sealed class CsvTableStore : IMasterTableStore
 
             case TemplateSyncMode.AppendMissing:
             {
-                var existing = CsvIO.ReadFile(path, schema.TableName, _options.Encoding, _options.NewLine);
+                var existing = CsvIO.ReadFile(path, schema.TableName, _options.Encoding);
                 var diff = SchemaHeaderDiff.Compare(existing.Headers, expectedHeaders);
                 if (diff.Kind == HeaderDiffKind.ExactMatch)
                 {
@@ -159,7 +193,7 @@ public sealed class CsvTableStore : IMasterTableStore
             throw new FileNotFoundException($"Master CSV not found for table '{schema.TableName}'.", path);
         }
 
-        return Task.FromResult(CsvIO.ReadFile(path, schema.TableName, _options.Encoding, _options.NewLine));
+        return Task.FromResult(CsvIO.ReadFile(path, schema.TableName, _options.Encoding));
     }
 
     public Task WriteTableAsync(TableData table, CancellationToken cancellationToken = default)

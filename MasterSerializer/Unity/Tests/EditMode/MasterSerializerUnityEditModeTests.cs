@@ -1,23 +1,20 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
+using System.Diagnostics.CodeAnalysis;
 using System.IO;
+using System.Reflection;
 using System.Text;
 using System.Threading;
-using System.Threading.Tasks;
+using MasterMemory;
 using NUnit.Framework;
+using UnityEditor;
 using UnityEngine;
+using UnityEngine.TestTools;
 using UnityKits.MasterSerializer.Csv;
+using UnityKits.MasterSerializer.Editor;
 using UnityKits.MasterSerializer.Schema;
-#if UNITYKITS_MASTERSERIALIZER_R3
-using R3;
-#endif
-#if UNITYKITS_MASTERSERIALIZER_VCONTAINER
-using VContainer;
-#endif
-#if UNITYKITS_MASTERSERIALIZER_DEBUG
-using UnityKits.Debug;
-using UnityKits.MasterSerializer.Debug;
-#endif
 #if UNITYKITS_MASTERSERIALIZER_ADDRESSABLES
 using UnityKits.MasterSerializer.Addressables;
 #endif
@@ -36,21 +33,175 @@ namespace UnityKits.MasterSerializer.Unity.Tests.EditMode
             public string Text { get; }
         }
 
+        sealed class FakeRow
+        {
+            public FakeRow(int id, string name)
+            {
+                Id = id;
+                Name = name;
+            }
+
+            public int Id { get; }
+
+            public string Name { get; }
+        }
+
+        sealed class FakeRegistryProvider : IMasterTableRegistryProvider
+        {
+            readonly IReadOnlyList<IMasterRegistry> _registries;
+
+            public FakeRegistryProvider(IReadOnlyList<IMasterRegistry> registries)
+            {
+                _registries = registries;
+            }
+
+            public IReadOnlyList<IMasterRegistry> GetRegistries() => _registries;
+
+            public DatabaseBuilderBase CreateDatabaseBuilder() =>
+                throw new NotSupportedException("DatabaseBuilder is not required for CSV sync/validate/export tests.");
+
+            public void ValidateBinary(ReadOnlyMemory<byte> binary) { }
+        }
+
         static FakeDb Parse(byte[] bytes) => new FakeDb(Encoding.UTF8.GetString(bytes));
+
+        static MasterSchema CreateItemSchema() =>
+            new MasterSchema(
+                "Item",
+                "Id",
+                new[]
+                {
+                    new MasterColumn("Id", MasterValueType.Int32, isPrimaryKey: true),
+                    new MasterColumn(
+                        "Name",
+                        MasterValueType.String,
+                        constraints: new MasterFieldConstraints(IsRequired: true)
+                    ),
+                }
+            );
+
+        static bool TryParseFakeRow(
+            in TableRow row,
+            [MaybeNullWhen(false)] out FakeRow value,
+            ICollection<ValidationProblem> problems
+        )
+        {
+            var idText = row[0].RawText.Trim();
+            var nameText = row[1].RawText.Trim();
+            var valid = true;
+            if (!int.TryParse(idText, out var id))
+            {
+                problems.Add(new ValidationProblem("Item", row.RowNumber, "Id", "TypeMismatch", "Invalid Id."));
+                valid = false;
+            }
+
+            if (string.IsNullOrEmpty(nameText))
+            {
+                problems.Add(new ValidationProblem("Item", row.RowNumber, "Name", "Required", "Name is required."));
+                valid = false;
+            }
+
+            value = valid ? new FakeRow(id, nameText) : default;
+            return valid;
+        }
+
+        static IMasterRegistry CreateItemRegistry()
+        {
+            var schema = CreateItemSchema();
+            var definition = new MasterTableDefinition<FakeRow>(schema, TryParseFakeRow);
+
+            return MasterRegistry
+                .CreateBuilder<DatabaseBuilderBase>("Game")
+                .Add(definition, static (_, _) => { })
+                .Build();
+        }
 
         [Test]
         public void TextAssetLoader_LoadsMasterDataSynchronously()
         {
             var textAsset = new TextAsset("unity-master-v1");
-            textAsset.name = "GameMaster";
-            using var provider = MasterDataProvider.Create(Parse).WithTextAsset(textAsset).Build();
+            try
+            {
+                textAsset.name = "GameMaster";
+                using var provider = MasterDataProvider.Create(Parse).WithTextAsset(textAsset).Build();
 
-            var task = provider.LoadAsync();
-            Assert.That(task.IsCompletedSuccessfully, Is.True);
-            var db = task.Result;
-            Assert.That(db.Text, Is.EqualTo("unity-master-v1"));
-            Assert.That(provider.Key, Is.EqualTo("GameMaster"));
-            Assert.That(provider.IsLoaded, Is.True);
+                var task = provider.LoadAsync();
+                Assert.That(task.IsCompletedSuccessfully, Is.True);
+                var db = task.Result;
+                Assert.That(db.Text, Is.EqualTo("unity-master-v1"));
+                Assert.That(provider.Key, Is.EqualTo("GameMaster"));
+                Assert.That(provider.IsLoaded, Is.True);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(textAsset);
+            }
+        }
+
+        [Test]
+        public void TextAssetLoader_DestroyedAsset_ThrowsMasterDataLoadException()
+        {
+            var textAsset = new TextAsset("ephemeral");
+            var loader = new TextAssetMasterDataBinaryLoader(textAsset);
+            UnityEngine.Object.DestroyImmediate(textAsset);
+
+            Assert.Throws<MasterDataLoadException>(() => _ = loader.LoadAsync("DestroyedKey"));
+        }
+
+        [Test]
+        public void TextAssetLoader_CanceledToken_ThrowsOperationCanceledException()
+        {
+            var textAsset = new TextAsset("cancel-test");
+            try
+            {
+                var loader = new TextAssetMasterDataBinaryLoader(textAsset);
+                using var cts = new CancellationTokenSource();
+                cts.Cancel();
+
+                Assert.Throws<OperationCanceledException>(() => _ = loader.LoadAsync("CancelKey", cts.Token));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(textAsset);
+            }
+        }
+
+        [Test]
+        public void ResourcesLoader_EmptyOrWhitespaceKey_ThrowsArgumentException()
+        {
+            var loader = new ResourcesMasterDataBinaryLoader();
+            Assert.Throws<ArgumentException>(() => _ = loader.LoadAsync(string.Empty));
+            Assert.Throws<ArgumentException>(() => _ = loader.LoadAsync("   "));
+        }
+
+        [Test]
+        public void ResourcesLoader_CanceledToken_ThrowsOperationCanceledException()
+        {
+            var loader = new ResourcesMasterDataBinaryLoader();
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            Assert.Throws<OperationCanceledException>(() => _ = loader.LoadAsync("MasterData", cts.Token));
+        }
+
+        [UnityTest]
+        public IEnumerator ResourcesLoader_MissingAsset_ThrowsMasterDataLoadException()
+        {
+            var loader = new ResourcesMasterDataBinaryLoader();
+            var task = loader.LoadAsync("__NonExistent_MasterSerializer_EditMode_Asset__").AsTask();
+            var sw = Stopwatch.StartNew();
+            while (!task.IsCompleted)
+            {
+                if (sw.Elapsed > TimeSpan.FromSeconds(5))
+                {
+                    Assert.Fail("ResourcesMasterDataBinaryLoader.LoadAsync timed out.");
+                }
+
+                yield return null;
+            }
+
+            Assert.That(task.IsFaulted, Is.True);
+            Assert.That(task.Exception!.InnerException, Is.InstanceOf<MasterDataLoadException>());
         }
 
         [Test]
@@ -74,78 +225,6 @@ namespace UnityKits.MasterSerializer.Unity.Tests.EditMode
             }
         }
 
-#if UNITYKITS_MASTERSERIALIZER_R3
-        [Test]
-        public void R3Adapter_ObservesLoadAndUnload()
-        {
-            using var provider = MasterDataProvider.Create(Parse).WithBytes(Encoding.UTF8.GetBytes("r3-data")).Build();
-
-            var states = new List<bool>();
-            var values = new List<string>();
-            using var s1 = provider.ObserveIsLoaded().Subscribe(v => states.Add(v));
-            using var s2 = provider.ObserveDatabase().Subscribe(db => values.Add(db.Text));
-
-            _ = provider.LoadAsync().Result;
-            provider.Unload();
-
-            Assert.That(states, Is.EqualTo(new[] { false, true, false }));
-            Assert.That(values, Is.EqualTo(new[] { "r3-data" }));
-        }
-#endif
-
-#if UNITYKITS_MASTERSERIALIZER_VCONTAINER
-        sealed class CustomLoader : IMasterDataBinaryLoader
-        {
-            public ValueTask<byte[]> LoadAsync(string key, CancellationToken cancellationToken = default) =>
-                new ValueTask<byte[]>(Encoding.UTF8.GetBytes($"di:{key}"));
-        }
-
-        [Test]
-        public void VContainerAdapter_RegistersProviderAndInterfaces()
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterMasterData(Parse).WithAddress("DiMaster").WithLoader<CustomLoader>();
-
-            using var resolver = builder.Build();
-            var concrete = resolver.Resolve<MasterDataProvider<FakeDb>>();
-            var generic = resolver.Resolve<IMasterDataProvider<FakeDb>>();
-            var untyped = resolver.Resolve<IMasterDataProvider>();
-
-            Assert.That(generic, Is.SameAs(concrete));
-            Assert.That(untyped, Is.SameAs(concrete));
-
-            var db = concrete.LoadAsync().Result;
-            Assert.That(db.Text, Is.EqualTo("di:DiMaster"));
-        }
-#endif
-
-#if UNITYKITS_MASTERSERIALIZER_DEBUG
-        [Test]
-        public void DebugAdapter_CapturesSnapshotAndHandlesUnloadControl()
-        {
-            using var provider = MasterDataProvider
-                .Create(Parse)
-                .WithKey("DebugMaster")
-                .WithBytes(Encoding.UTF8.GetBytes("debug-payload"))
-                .Build();
-
-            var hub = new DebugHub();
-            using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
-
-            _ = provider.LoadAsync().Result;
-            var section = hub.CaptureSection("master");
-            Assert.That(section, Is.Not.Null);
-            Assert.That(section!.Data.HasValue, Is.True);
-            var data = section.Data!.Value;
-            Assert.That(data.GetProperty("key").GetString(), Is.EqualTo("DebugMaster"));
-            Assert.That(data.GetProperty("isLoaded").GetBoolean(), Is.True);
-            Assert.That(data.GetProperty("loadCount").GetInt32(), Is.EqualTo(1));
-
-            _ = hub.Invoke("master.unload");
-            Assert.That(provider.IsLoaded, Is.False);
-        }
-#endif
-
 #if UNITYKITS_MASTERSERIALIZER_ADDRESSABLES
         [Test]
         public void AddressablesAdapter_ConfiguresAddressablesLoader()
@@ -156,6 +235,29 @@ namespace UnityKits.MasterSerializer.Unity.Tests.EditMode
         }
 #endif
 
+        [TestCase("../Outside/MasterData.bytes")]
+        [TestCase("Assets/../Outside/MasterData.bytes")]
+        [TestCase("Assets/MasterData/../../Evil.bytes")]
+        [TestCase("MasterData/MasterData.bytes")]
+        [TestCase("/tmp/MasterData.bytes")]
+        [TestCase("   ")]
+        public void MasterDataAddressableRegistrar_WriteAndRegister_RejectsInvalidOrTraversalPath(string invalidPath)
+        {
+            var registrarType = typeof(MasterDataImporter).Assembly.GetType(
+                "UnityKits.MasterSerializer.Editor.MasterDataAddressableRegistrar"
+            );
+            Assert.That(registrarType, Is.Not.Null);
+
+            var method = registrarType!.GetMethod("WriteAndRegister", BindingFlags.Public | BindingFlags.Static);
+            Assert.That(method, Is.Not.Null);
+
+            ReadOnlyMemory<byte> payload = Encoding.UTF8.GetBytes("test-binary");
+            var ex = Assert.Throws<TargetInvocationException>(() =>
+                method!.Invoke(null, new object[] { payload, invalidPath, "MasterData" })
+            );
+            Assert.That(ex!.InnerException, Is.InstanceOf<ArgumentException>());
+        }
+
         [Test]
         public void CsvTableStore_SyncsAndReadsInEditor()
         {
@@ -163,15 +265,7 @@ namespace UnityKits.MasterSerializer.Unity.Tests.EditMode
             try
             {
                 var store = new CsvTableStore(tempDir);
-                var schema = new MasterSchema(
-                    "Item",
-                    "Id",
-                    new[]
-                    {
-                        new MasterColumn("Id", MasterValueType.Int32, isPrimaryKey: true),
-                        new MasterColumn("Name", MasterValueType.String),
-                    }
-                );
+                var schema = CreateItemSchema();
 
                 var sync = store.SyncTemplateAsync(schema, TemplateSyncMode.CreateOnly).GetAwaiter().GetResult();
                 Assert.That(sync.Action, Is.EqualTo(TemplateSyncAction.Created));
@@ -181,6 +275,105 @@ namespace UnityKits.MasterSerializer.Unity.Tests.EditMode
             }
             finally
             {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator MasterDataImporter_CsvSyncValidateAndExportManifest_WorkEndToEnd()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), $"ms-unity-importer-{Guid.NewGuid():N}");
+            var csvDir = Path.Combine(tempDir, "csv");
+            var manifestPath = Path.Combine(tempDir, "master-schema.json");
+            var settings = ScriptableObject.CreateInstance<MasterDataImportSettings>();
+            try
+            {
+                var serialized = new SerializedObject(settings);
+                serialized.FindProperty("_storeKind")!.enumValueIndex = (int)MasterStoreKind.Csv;
+                serialized.FindProperty("_csvRootDirectory")!.stringValue = csvDir;
+                serialized.FindProperty("_schemaManifestPath")!.stringValue = manifestPath;
+                serialized.ApplyModifiedPropertiesWithoutUndo();
+
+                var registryProvider = new FakeRegistryProvider(new[] { CreateItemRegistry() });
+                var importer = new MasterDataImporter(settings, registryProvider);
+
+                var syncTask = importer.SyncTemplatesAsync(TemplateSyncMode.CreateOnly);
+                var sw = Stopwatch.StartNew();
+                while (!syncTask.IsCompleted)
+                {
+                    if (sw.Elapsed > TimeSpan.FromSeconds(5))
+                    {
+                        Assert.Fail("SyncTemplatesAsync timed out.");
+                    }
+
+                    yield return null;
+                }
+
+                var synced = syncTask.GetAwaiter().GetResult();
+                Assert.That(synced.Count, Is.EqualTo(1));
+                Assert.That(synced[0].Action, Is.EqualTo(TemplateSyncAction.Created));
+
+                var csvPath = importer.GetCsvPath("Item");
+                File.WriteAllText(csvPath, "Id,Name\n1,Potion\n2,Ether\n", new UTF8Encoding(false));
+
+                var validateTask = importer.ValidateAsync();
+                sw.Restart();
+                while (!validateTask.IsCompleted)
+                {
+                    if (sw.Elapsed > TimeSpan.FromSeconds(5))
+                    {
+                        Assert.Fail("ValidateAsync timed out.");
+                    }
+
+                    yield return null;
+                }
+
+                var report = validateTask.GetAwaiter().GetResult();
+                Assert.That(report.IsValid, Is.True);
+
+                File.WriteAllText(csvPath, "Id,Name\n1,\n", new UTF8Encoding(false));
+                var invalidValidateTask = importer.ValidateAsync();
+                sw.Restart();
+                while (!invalidValidateTask.IsCompleted)
+                {
+                    if (sw.Elapsed > TimeSpan.FromSeconds(5))
+                    {
+                        Assert.Fail("ValidateAsync (invalid) timed out.");
+                    }
+
+                    yield return null;
+                }
+
+                var invalidReport = invalidValidateTask.GetAwaiter().GetResult();
+                Assert.That(invalidReport.IsValid, Is.False);
+                Assert.That(invalidReport.Problems.Count, Is.EqualTo(1));
+
+                var exportTask = importer.ExportSchemaManifestAsync();
+                sw.Restart();
+                while (!exportTask.IsCompleted)
+                {
+                    if (sw.Elapsed > TimeSpan.FromSeconds(5))
+                    {
+                        Assert.Fail("ExportSchemaManifestAsync timed out.");
+                    }
+
+                    yield return null;
+                }
+
+                var exportedPath = exportTask.GetAwaiter().GetResult();
+                Assert.That(exportedPath, Is.EqualTo(manifestPath));
+                Assert.That(File.Exists(manifestPath), Is.True);
+
+                var schemas = MasterSchemaManifest.Deserialize(File.ReadAllText(manifestPath));
+                Assert.That(schemas.Count, Is.EqualTo(1));
+                Assert.That(schemas[0].TableName, Is.EqualTo("Item"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(settings);
                 if (Directory.Exists(tempDir))
                 {
                     Directory.Delete(tempDir, recursive: true);

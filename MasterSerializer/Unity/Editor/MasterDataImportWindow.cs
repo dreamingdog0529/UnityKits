@@ -13,6 +13,7 @@ namespace UnityKits.MasterSerializer.Editor
     {
         const string SettingsGuidConfigKey = "MasterSerializer.ImportWindow.SettingsGuid";
         const string DialogTitle = "MasterSerializer";
+        const int MaxDisplayedProblems = 200;
 
         [SerializeField]
         MasterDataImportSettings? _settings;
@@ -23,12 +24,14 @@ namespace UnityKits.MasterSerializer.Editor
         string? _progressMessage;
         ValidationReport? _lastReport;
         Vector2 _scrollPosition;
+        bool _isDisabled;
 
         [MenuItem("Tools/MasterSerializer/Master Data Importer")]
         static void Open() => GetWindow<MasterDataImportWindow>("Master Data Importer");
 
         void OnEnable()
         {
+            _isDisabled = false;
             if (_settings == null)
             {
                 _settings = LoadSavedOrFirstSettings();
@@ -37,6 +40,17 @@ namespace UnityKits.MasterSerializer.Editor
 
         void OnDisable()
         {
+            _isDisabled = true;
+            if (_cts != null)
+            {
+                _cts.Cancel();
+                _cts.Dispose();
+                _cts = null;
+            }
+
+            _runningOperation = null;
+            _progressMessage = null;
+
             if (_settingsEditor != null)
             {
                 DestroyImmediate(_settingsEditor);
@@ -191,16 +205,27 @@ namespace UnityKits.MasterSerializer.Editor
             }
 
             var isCsv = _settings != null && _settings.StoreKind == MasterStoreKind.Csv;
+            var problems = _lastReport.Problems;
             EditorGUILayout.LabelField(
-                $"{_lastReport.Problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:",
+                $"{problems.Count} problem(s) — click to open {(isCsv ? "in your external editor" : "the spreadsheet")}:",
                 EditorStyles.boldLabel
             );
-            foreach (var problem in _lastReport.Problems)
+            var displayCount = Math.Min(problems.Count, MaxDisplayedProblems);
+            for (var i = 0; i < displayCount; i++)
             {
+                var problem = problems[i];
                 if (GUILayout.Button(problem.ToString(), EditorStyles.linkLabel))
                 {
                     OpenProblem(problem);
                 }
+            }
+
+            if (problems.Count > MaxDisplayedProblems)
+            {
+                EditorGUILayout.HelpBox(
+                    $"Showing first {MaxDisplayedProblems} of {problems.Count} problem(s) ({problems.Count - MaxDisplayedProblems} omitted).",
+                    MessageType.Warning
+                );
             }
         }
 
@@ -290,39 +315,57 @@ namespace UnityKits.MasterSerializer.Editor
             Debug.LogWarning($"[{DialogTitle}] No spreadsheet found for table '{problem.TableName}'.");
         }
 
-        IProgress<string> BeginRun(string operationName)
+        (IProgress<string> Progress, CancellationToken Token) BeginRun(string operationName)
         {
             _cts = new CancellationTokenSource();
             _runningOperation = operationName;
             _progressMessage = null;
-            return new Progress<string>(message =>
+            var progress = new Progress<string>(message =>
             {
+                if (_isDisabled)
+                {
+                    return;
+                }
+
                 _progressMessage = message;
                 Repaint();
             });
+            return (progress, _cts.Token);
         }
 
         void EndRun()
         {
-            _cts!.Dispose();
-            _cts = null;
+            if (_cts != null)
+            {
+                _cts.Dispose();
+                _cts = null;
+            }
+
             _runningOperation = null;
             _progressMessage = null;
-            Repaint();
+            if (!_isDisabled)
+            {
+                Repaint();
+            }
         }
 
         async void RunSyncTemplates()
         {
             var settings = _settings!;
-            var progress = BeginRun("Sync Templates");
+            var (progress, token) = BeginRun("Sync Templates");
             try
             {
                 var importer = MasterDataImporter.CreateDefault(settings);
                 var results = await importer.SyncTemplatesInternalAsync(
                     TemplateSyncMode.AppendMissing,
                     progress,
-                    _cts!.Token
+                    token
                 );
+                if (_isDisabled)
+                {
+                    return;
+                }
+
                 var sb = new StringBuilder();
                 foreach (var r in results)
                 {
@@ -340,22 +383,32 @@ namespace UnityKits.MasterSerializer.Editor
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog(DialogTitle, $"Sync Templates failed:\n{ex.Message}", "OK");
+                if (!_isDisabled)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Sync Templates failed:\n{ex.Message}", "OK");
+                }
             }
             finally
             {
-                EndRun();
+                if (!_isDisabled)
+                {
+                    EndRun();
+                }
             }
         }
 
         async void RunValidate()
         {
             var settings = _settings!;
-            var progress = BeginRun("Validate");
+            var (progress, token) = BeginRun("Validate");
             try
             {
                 var importer = MasterDataImporter.CreateDefault(settings);
-                _lastReport = await importer.ValidateInternalAsync(progress, _cts!.Token);
+                var report = await importer.ValidateInternalAsync(progress, token);
+                if (!_isDisabled)
+                {
+                    _lastReport = report;
+                }
             }
             catch (OperationCanceledException)
             {
@@ -364,22 +417,33 @@ namespace UnityKits.MasterSerializer.Editor
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog(DialogTitle, $"Validate failed:\n{ex.Message}", "OK");
+                if (!_isDisabled)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Validate failed:\n{ex.Message}", "OK");
+                }
             }
             finally
             {
-                EndRun();
+                if (!_isDisabled)
+                {
+                    EndRun();
+                }
             }
         }
 
         async void RunBuild()
         {
             var settings = _settings!;
-            var progress = BeginRun("Build & Register");
+            var (progress, token) = BeginRun("Build & Register");
             try
             {
                 var importer = MasterDataImporter.CreateDefault(settings);
-                var result = await importer.BuildInternalAsync(progress, _cts!.Token);
+                var result = await importer.BuildInternalAsync(progress, token);
+                if (_isDisabled)
+                {
+                    return;
+                }
+
                 _lastReport = result.Report;
                 if (!result.IsSuccess)
                 {
@@ -400,32 +464,46 @@ namespace UnityKits.MasterSerializer.Editor
             }
             catch (MasterValidationException ex)
             {
-                _lastReport = ex.Report;
-                EditorUtility.DisplayDialog(
-                    DialogTitle,
-                    $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.",
-                    "OK"
-                );
+                if (!_isDisabled)
+                {
+                    _lastReport = ex.Report;
+                    EditorUtility.DisplayDialog(
+                        DialogTitle,
+                        $"Build failed: {ex.Report.Problems.Count} problem(s). See the list below.",
+                        "OK"
+                    );
+                }
             }
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog(DialogTitle, $"Build failed:\n{ex.Message}", "OK");
+                if (!_isDisabled)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Build failed:\n{ex.Message}", "OK");
+                }
             }
             finally
             {
-                EndRun();
+                if (!_isDisabled)
+                {
+                    EndRun();
+                }
             }
         }
 
         async void RunExportManifest()
         {
             var settings = _settings!;
-            var progress = BeginRun("Export Schema Manifest");
+            var (progress, token) = BeginRun("Export Schema Manifest");
             try
             {
                 var importer = MasterDataImporter.CreateDefault(settings);
-                var path = await importer.ExportSchemaManifestAsync(cancellationToken: _cts!.Token);
+                var path = await importer.ExportSchemaManifestAsync(cancellationToken: token);
+                if (_isDisabled)
+                {
+                    return;
+                }
+
                 progress.Report($"Exported {path}");
                 EditorUtility.DisplayDialog(DialogTitle, $"Schema manifest exported to:\n{path}", "OK");
             }
@@ -436,11 +514,17 @@ namespace UnityKits.MasterSerializer.Editor
             catch (Exception ex)
             {
                 Debug.LogException(ex);
-                EditorUtility.DisplayDialog(DialogTitle, $"Export Schema Manifest failed:\n{ex.Message}", "OK");
+                if (!_isDisabled)
+                {
+                    EditorUtility.DisplayDialog(DialogTitle, $"Export Schema Manifest failed:\n{ex.Message}", "OK");
+                }
             }
             finally
             {
-                EndRun();
+                if (!_isDisabled)
+                {
+                    EndRun();
+                }
             }
         }
     }

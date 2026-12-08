@@ -11,7 +11,7 @@
 *.nupkg
 *.snupkg
 
-# Unity (generated if MasterSheet.Unity/ is opened directly as a Unity project)
+# Unity
 [Ll]ibrary/
 [Tt]emp/
 [Ll]ogs/

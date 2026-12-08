@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -11,7 +10,12 @@ namespace UnityKits.MasterSerializer.GoogleSheets;
 
 public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
 {
-    static readonly Action<ILogger, string, TemplateSyncAction, string, Exception?> _logTemplateSynced = LoggerMessage.Define<string, TemplateSyncAction, string>(LogLevel.Information, new EventId(1, "SheetsTemplateSynced"), "Google Sheets template '{TableName}': {Action} ({Location}).");
+    static readonly Action<ILogger, string, TemplateSyncAction, string, Exception?> _logTemplateSynced =
+        LoggerMessage.Define<string, TemplateSyncAction, string>(
+            LogLevel.Information,
+            new EventId(1, "SheetsTemplateSynced"),
+            "Google Sheets template '{TableName}': {Action} ({Location})."
+        );
 
     readonly ISheetsService _sheets;
     readonly string _spreadsheetId;
@@ -21,7 +25,14 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
     readonly IReadOnlyDictionary<string, MasterSchema>? _relatedSchemas;
     bool _disposed;
 
-    internal GoogleSheetsTableStore(ISheetsService sheets, string spreadsheetId, GoogleSheetTemplateOptions? templateOptions = null, ILogger<GoogleSheetsTableStore>? logger = null, bool ownsService = false, IReadOnlyDictionary<string, MasterSchema>? relatedSchemas = null)
+    internal GoogleSheetsTableStore(
+        ISheetsService sheets,
+        string spreadsheetId,
+        GoogleSheetTemplateOptions? templateOptions = null,
+        ILogger<GoogleSheetsTableStore>? logger = null,
+        bool ownsService = false,
+        IReadOnlyDictionary<string, MasterSchema>? relatedSchemas = null
+    )
     {
         _sheets = sheets ?? throw new ArgumentNullException(nameof(sheets));
         if (string.IsNullOrWhiteSpace(spreadsheetId))
@@ -40,7 +51,14 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
 
     public GoogleSheetTemplateOptions TemplateOptions => _templateOptions;
 
-    public static async Task<GoogleSheetsTableStore> CreateAsync(GoogleAuthOptions auth, string spreadsheetId, GoogleSheetTemplateOptions? templateOptions = null, ILogger<GoogleSheetsTableStore>? logger = null, CancellationToken cancellationToken = default)
+    public static async Task<GoogleSheetsTableStore> CreateAsync(
+        GoogleAuthOptions auth,
+        string spreadsheetId,
+        GoogleSheetTemplateOptions? templateOptions = null,
+        ILogger<GoogleSheetsTableStore>? logger = null,
+        IReadOnlyList<MasterSchema>? relatedSchemas = null,
+        CancellationToken cancellationToken = default
+    )
     {
         if (auth == null)
         {
@@ -52,11 +70,46 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
             throw new ArgumentException("Spreadsheet id must not be empty.", nameof(spreadsheetId));
         }
 
-        var service = await new GoogleAuthenticator(auth).CreateSheetsServiceAsync(cancellationToken).ConfigureAwait(false);
-        return new GoogleSheetsTableStore(new GoogleSheetsServiceAdapter(service, ownsService: true), spreadsheetId, templateOptions, logger, ownsService: true);
+        var service = await new GoogleAuthenticator(auth)
+            .CreateSheetsServiceAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return new GoogleSheetsTableStore(
+            new GoogleSheetsServiceAdapter(service, ownsService: true),
+            spreadsheetId,
+            templateOptions,
+            logger,
+            ownsService: true,
+            relatedSchemas: BuildRelatedSchemasMap(relatedSchemas)
+        );
     }
 
-    public async Task<TemplateSyncResult> SyncTemplateAsync(MasterSchema schema, TemplateSyncMode mode = TemplateSyncMode.SkipIfExists, CancellationToken cancellationToken = default)
+    internal static IReadOnlyDictionary<string, MasterSchema>? BuildRelatedSchemasMap(
+        IReadOnlyList<MasterSchema>? relatedSchemas
+    )
+    {
+        if (relatedSchemas == null || relatedSchemas.Count == 0)
+        {
+            return null;
+        }
+
+        var map = new Dictionary<string, MasterSchema>(relatedSchemas.Count, StringComparer.Ordinal);
+        for (var i = 0; i < relatedSchemas.Count; i++)
+        {
+            var schema = relatedSchemas[i];
+            if (schema != null)
+            {
+                map[schema.TableName] = schema;
+            }
+        }
+
+        return map.Count > 0 ? map : null;
+    }
+
+    public async Task<TemplateSyncResult> SyncTemplateAsync(
+        MasterSchema schema,
+        TemplateSyncMode mode = TemplateSyncMode.SkipIfExists,
+        CancellationToken cancellationToken = default
+    )
     {
         ThrowIfDisposed();
         if (schema == null)
@@ -64,11 +117,20 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
             throw new ArgumentNullException(nameof(schema));
         }
 
-        var exists = await SheetLifecycle.SheetExistsAsync(_sheets, _spreadsheetId, schema.TableName, cancellationToken).ConfigureAwait(false);
+        var exists = await SheetLifecycle
+            .SheetExistsAsync(_sheets, _spreadsheetId, schema.TableName, cancellationToken)
+            .ConfigureAwait(false);
         if (!exists)
         {
-            var url = await SheetTemplateService.CreateSheetAsync(_sheets, _spreadsheetId, schema, _templateOptions, cancellationToken, _relatedSchemas).ConfigureAwait(false);
-            var created = new TemplateSyncResult(schema.TableName, TemplateSyncAction.Created, url, schema.Columns.Count);
+            var url = await SheetTemplateService
+                .CreateSheetAsync(_sheets, _spreadsheetId, schema, _templateOptions, cancellationToken, _relatedSchemas)
+                .ConfigureAwait(false);
+            var created = new TemplateSyncResult(
+                schema.TableName,
+                TemplateSyncAction.Created,
+                url,
+                schema.Columns.Count
+            );
             _logTemplateSynced(_logger, created.TableName, created.Action, created.Location, null);
             return created;
         }
@@ -105,7 +167,9 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
             throw new ArgumentNullException(nameof(schema));
         }
 
-        return await SheetDownloader.DownloadTableAsync(_sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
+        return await SheetDownloader
+            .DownloadTableAsync(_sheets, _spreadsheetId, schema, cancellationToken)
+            .ConfigureAwait(false);
     }
 
     public void Dispose()
@@ -124,16 +188,63 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
 
     async Task<TemplateSyncResult> RebuildAsync(MasterSchema schema, CancellationToken cancellationToken)
     {
-        var existing = await DownloadExistingTableAsync(schema, cancellationToken).ConfigureAwait(false);
+        var existing = await SheetDownloader
+            .DownloadTableAsync(_sheets, _spreadsheetId, schema, cancellationToken)
+            .ConfigureAwait(false);
         var rebuiltRows = RemapRows(existing, schema);
 
-        await SheetLifecycle.DeleteSheetAsync(_sheets, _spreadsheetId, schema.TableName, cancellationToken).ConfigureAwait(false);
-        var url = await SheetTemplateService.CreateSheetAsync(_sheets, _spreadsheetId, schema, _templateOptions, cancellationToken, _relatedSchemas).ConfigureAwait(false);
+        var tempTitle = $"__masterserializer_rebuild_{Guid.NewGuid():N}";
+        var (url, newSheetId) = await SheetTemplateService
+            .CreateSheetCoreAsync(
+                _sheets,
+                _spreadsheetId,
+                schema,
+                _templateOptions,
+                cancellationToken,
+                _relatedSchemas,
+                sheetTitleOverride: tempTitle,
+                minimumRowCount: 1 + rebuiltRows.Count
+            )
+            .ConfigureAwait(false);
 
         if (rebuiltRows.Count > 0)
         {
-            await SheetTemplateService.WriteRowsAsync(_sheets, _spreadsheetId, schema, rebuiltRows, cancellationToken).ConfigureAwait(false);
+            try
+            {
+                await SheetTemplateService
+                    .WriteRowsAsync(
+                        _sheets,
+                        _spreadsheetId,
+                        schema,
+                        rebuiltRows,
+                        cancellationToken,
+                        sheetTitleOverride: tempTitle
+                    )
+                    .ConfigureAwait(false);
+            }
+            catch
+            {
+                try
+                {
+                    await SheetLifecycle
+                        .DeleteSheetAsync(_sheets, _spreadsheetId, tempTitle, CancellationToken.None)
+                        .ConfigureAwait(false);
+                }
+                catch
+                {
+                    // Best-effort cleanup of the temporary sheet so the original sheet remains intact.
+                }
+
+                throw;
+            }
         }
+
+        await SheetLifecycle
+            .DeleteSheetAsync(_sheets, _spreadsheetId, schema.TableName, cancellationToken)
+            .ConfigureAwait(false);
+        await SheetLifecycle
+            .RenameSheetAsync(_sheets, _spreadsheetId, newSheetId, schema.TableName, cancellationToken)
+            .ConfigureAwait(false);
 
         var result = new TemplateSyncResult(schema.TableName, TemplateSyncAction.Rebuilt, url);
         _logTemplateSynced(_logger, result.TableName, result.Action, result.Location, null);
@@ -142,7 +253,9 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
 
     async Task<TemplateSyncResult> AppendMissingColumnsAsync(MasterSchema schema, CancellationToken cancellationToken)
     {
-        var table = await SheetDownloader.DownloadTableAsync(_sheets, _spreadsheetId, schema, cancellationToken).ConfigureAwait(false);
+        var table = await SheetDownloader
+            .DownloadTableAsync(_sheets, _spreadsheetId, schema, cancellationToken)
+            .ConfigureAwait(false);
         var expectedHeaders = GetColumnNames(schema);
         var diff = SchemaHeaderDiff.Compare(table.Headers, expectedHeaders);
         var defaultUrl = $"https://docs.google.com/spreadsheets/d/{_spreadsheetId}";
@@ -155,23 +268,35 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
         }
 
         var trimmedActualCount = CountNonBlankHeaders(table.Headers);
-        if (diff.Kind != HeaderDiffKind.MissingColumns || !IsPrefixMatch(table.Headers, trimmedActualCount, expectedHeaders))
+        if (
+            diff.Kind != HeaderDiffKind.MissingColumns
+            || !IsPrefixMatch(table.Headers, trimmedActualCount, expectedHeaders)
+        )
         {
-            throw new InvalidOperationException($"Cannot append missing columns for sheet '{schema.TableName}': {diff}. Use Rebuild or fix manually.");
+            throw new InvalidOperationException(
+                $"Cannot append missing columns for sheet '{schema.TableName}': {diff}. Use Rebuild or fix manually."
+            );
         }
 
-        var url = await SheetTemplateService.AppendColumnsAsync(_sheets, _spreadsheetId, schema, startColumnIndex: trimmedActualCount, _templateOptions, cancellationToken, _relatedSchemas).ConfigureAwait(false);
-        var appended = new TemplateSyncResult(schema.TableName, TemplateSyncAction.ColumnsAppended, url, diff.MissingColumns.Count);
+        var url = await SheetTemplateService
+            .AppendColumnsAsync(
+                _sheets,
+                _spreadsheetId,
+                schema,
+                startColumnIndex: trimmedActualCount,
+                _templateOptions,
+                cancellationToken,
+                _relatedSchemas
+            )
+            .ConfigureAwait(false);
+        var appended = new TemplateSyncResult(
+            schema.TableName,
+            TemplateSyncAction.ColumnsAppended,
+            url,
+            diff.MissingColumns.Count
+        );
         _logTemplateSynced(_logger, appended.TableName, appended.Action, appended.Location, null);
         return appended;
-    }
-
-    async Task<TableData> DownloadExistingTableAsync(MasterSchema schema, CancellationToken cancellationToken)
-    {
-        // Read the entire sheet without clamping to the new schema's column count so removed columns do not truncate rows.
-        var response = await _sheets.GetValuesAsync(_spreadsheetId, $"'{schema.TableName}'", cancellationToken).ConfigureAwait(false);
-        var raw = response.Values ?? new List<IList<object>>();
-        return TableData.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
 
     static List<TableRow> RemapRows(TableData existing, MasterSchema schema)
@@ -196,61 +321,6 @@ public sealed class GoogleSheetsTableStore : IMasterTableStore, IDisposable
             }
 
             result.Add(new TableRow(row.RowNumber, cells));
-        }
-
-        return result;
-    }
-
-    static List<IList<object>> ConvertSerialDates(IList<IList<object>> raw, MasterSchema schema)
-    {
-        if (raw.Count == 0)
-        {
-            return new List<IList<object>>();
-        }
-
-        var indexByHeader = new Dictionary<string, int>(StringComparer.Ordinal);
-        var headerRow = raw[0];
-        for (var i = 0; i < headerRow.Count; i++)
-        {
-            var header = headerRow[i]?.ToString() ?? string.Empty;
-            if (!indexByHeader.ContainsKey(header))
-            {
-                indexByHeader[header] = i;
-            }
-        }
-
-        var dateColumns = new HashSet<int>();
-        for (var i = 0; i < schema.Columns.Count; i++)
-        {
-            var column = schema.Columns[i];
-            if (column.ValueType == MasterValueType.DateTime && indexByHeader.TryGetValue(column.Name, out var idx))
-            {
-                dateColumns.Add(idx);
-            }
-        }
-
-        if (dateColumns.Count == 0)
-        {
-            return new List<IList<object>>(raw);
-        }
-
-        var result = new List<IList<object>>(raw.Count) { headerRow };
-        for (var r = 1; r < raw.Count; r++)
-        {
-            var row = raw[r];
-            var converted = new List<object>(row.Count);
-            for (var c = 0; c < row.Count; c++)
-            {
-                var cell = row[c];
-                if (dateColumns.Contains(c) && cell is double or float or int or long or decimal)
-                {
-                    cell = DateTime.FromOADate(Convert.ToDouble(cell, CultureInfo.InvariantCulture));
-                }
-
-                converted.Add(cell);
-            }
-
-            result.Add(converted);
         }
 
         return result;

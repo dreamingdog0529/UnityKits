@@ -1,0 +1,9 @@
+<linker>
+  <assembly fullname="UnityKits.MasterSerializer">
+    <type fullname="UnityKits.MasterSerializer.Schema.MasterSchemaManifest" preserve="all" />
+    <type fullname="UnityKits.MasterSerializer.Schema.MasterSchemaManifest/ManifestDto" preserve="all" />
+    <type fullname="UnityKits.MasterSerializer.Schema.MasterSchemaManifest/TableDto" preserve="all" />
+    <type fullname="UnityKits.MasterSerializer.Schema.MasterSchemaManifest/ColumnDto" preserve="all" />
+    <type fullname="UnityKits.MasterSerializer.Schema.MasterSchemaManifest/ConstraintsDto" preserve="all" />
+  </assembly>
+</linker>

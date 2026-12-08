@@ -29,13 +29,55 @@ internal sealed class GoogleAuthenticator
     public async Task<SheetsService> CreateSheetsServiceAsync(CancellationToken cancellationToken)
     {
         var credential = await CreateCredentialAsync(_sheetsAndDriveScopes, cancellationToken).ConfigureAwait(false);
-        return new SheetsService(new BaseClientService.Initializer { HttpClientInitializer = credential, ApplicationName = _options.ApplicationName });
+        return new SheetsService(
+            new BaseClientService.Initializer
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = _options.ApplicationName,
+            }
+        );
     }
 
     public async Task<DriveService> CreateDriveServiceAsync(CancellationToken cancellationToken)
     {
         var credential = await CreateCredentialAsync(_driveScopes, cancellationToken).ConfigureAwait(false);
-        return new DriveService(new BaseClientService.Initializer { HttpClientInitializer = credential, ApplicationName = _options.ApplicationName });
+        return new DriveService(
+            new BaseClientService.Initializer
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = _options.ApplicationName,
+            }
+        );
+    }
+
+    public async Task<(DriveService DriveService, SheetsService SheetsService)> CreateWorkspaceServicesAsync(
+        CancellationToken cancellationToken
+    )
+    {
+        var credential = await CreateCredentialAsync(_sheetsAndDriveScopes, cancellationToken).ConfigureAwait(false);
+        var driveService = new DriveService(
+            new BaseClientService.Initializer
+            {
+                HttpClientInitializer = credential,
+                ApplicationName = _options.ApplicationName,
+            }
+        );
+        try
+        {
+            var sheetsService = new SheetsService(
+                new BaseClientService.Initializer
+                {
+                    HttpClientInitializer = credential,
+                    ApplicationName = _options.ApplicationName,
+                }
+            );
+            return (driveService, sheetsService);
+        }
+        catch
+        {
+            driveService.Dispose();
+            throw;
+        }
     }
 
     public async Task<ICredential> CreateCredentialAsync(string[] scopes, CancellationToken cancellationToken)
@@ -47,7 +89,8 @@ internal sealed class GoogleAuthenticator
 
         return _options.Mode switch
         {
-            GoogleAuthMode.OAuthUser => await CreateOAuthUserCredentialAsync(scopes, cancellationToken).ConfigureAwait(false),
+            GoogleAuthMode.OAuthUser => await CreateOAuthUserCredentialAsync(scopes, cancellationToken)
+                .ConfigureAwait(false),
             GoogleAuthMode.ServiceAccount => CreateServiceAccountCredential(scopes),
             _ => throw new InvalidOperationException($"Unknown auth mode: {_options.Mode}."),
         };
@@ -72,8 +115,18 @@ internal sealed class GoogleAuthenticator
         }
 
         using var stream = new FileStream(clientSecretPath, FileMode.Open, FileAccess.Read);
-        var clientSecrets = (await GoogleClientSecrets.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false)).Secrets;
-        return await GoogleWebAuthorizationBroker.AuthorizeAsync(clientSecrets, scopes, _options.UserId, cancellationToken, new FileDataStore(_options.TokenStorePath, true)).ConfigureAwait(false);
+        var clientSecrets = (
+            await GoogleClientSecrets.FromStreamAsync(stream, cancellationToken).ConfigureAwait(false)
+        ).Secrets;
+        return await GoogleWebAuthorizationBroker
+            .AuthorizeAsync(
+                clientSecrets,
+                scopes,
+                _options.UserId,
+                cancellationToken,
+                new FileDataStore(_options.TokenStorePath, true)
+            )
+            .ConfigureAwait(false);
     }
 
     GoogleCredential CreateServiceAccountCredential(string[] scopes)

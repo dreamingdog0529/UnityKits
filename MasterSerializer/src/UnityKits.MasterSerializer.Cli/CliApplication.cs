@@ -25,7 +25,12 @@ internal static class CliApplication
     const string DefaultOAuthTokenDirectory = "UserSettings/masterserializer-oauth-token";
     const string DefaultNamespace = "Default";
 
-    public static async Task<int> RunAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken = default)
+    public static async Task<int> RunAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken = default
+    )
     {
         if (args.Length == 0 || args[0] is "-h" or "--help" or "help")
         {
@@ -50,7 +55,15 @@ internal static class CliApplication
             stderr.WriteLine(ex.Message);
             return ExitConfigurationOrAuthError;
         }
-        catch (Exception ex) when (ex is ArgumentException or FileNotFoundException or DirectoryNotFoundException or UnauthorizedAccessException or JsonException or NotSupportedException)
+        catch (Exception ex)
+            when (ex
+                    is ArgumentException
+                        or FileNotFoundException
+                        or DirectoryNotFoundException
+                        or UnauthorizedAccessException
+                        or JsonException
+                        or NotSupportedException
+            )
         {
             stderr.WriteLine(ex.Message);
             return ExitConfigurationOrAuthError;
@@ -67,7 +80,12 @@ internal static class CliApplication
         }
     }
 
-    static async Task<int> RunSheetsAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> RunSheetsAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         if (args.Length == 0)
         {
@@ -84,7 +102,12 @@ internal static class CliApplication
         };
     }
 
-    static async Task<int> RunCsvAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> RunCsvAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         if (args.Length == 0)
         {
@@ -140,13 +163,16 @@ internal static class CliApplication
         var schemas = await LoadSchemasFromOptionAsync(args, cancellationToken).ConfigureAwait(false);
         var mode = ParseSyncMode(GetOption(args, "--mode") ?? "append-missing");
 
-        using var target = await OpenSheetsStoreAsync(args, cancellationToken).ConfigureAwait(false);
+        using var target = await OpenSheetsStoreAsync(args, cancellationToken, relatedSchemas: schemas)
+            .ConfigureAwait(false);
         var pipeline = new MasterSyncPipeline(target.Store);
         var results = await pipeline.SyncTemplatesAsync(schemas, mode, cancellationToken).ConfigureAwait(false);
 
         foreach (var result in results)
         {
-            await stdout.WriteLineAsync($"{result.TableName}: {result.Action} ({result.Location})").ConfigureAwait(false);
+            await stdout
+                .WriteLineAsync($"{result.TableName}: {result.Action} ({result.Location})")
+                .ConfigureAwait(false);
         }
 
         return ExitSuccess;
@@ -164,13 +190,22 @@ internal static class CliApplication
         {
             var table = await target.Store.ReadTableAsync(schema, cancellationToken).ConfigureAwait(false);
             await csvStore.WriteTableAsync(table, cancellationToken).ConfigureAwait(false);
-            await stdout.WriteLineAsync($"Pulled {schema.TableName}: {table.Rows.Count} row(s) -> {csvStore.GetTablePath(schema.TableName)}").ConfigureAwait(false);
+            await stdout
+                .WriteLineAsync(
+                    $"Pulled {schema.TableName}: {table.Rows.Count} row(s) -> {csvStore.GetTablePath(schema.TableName)}"
+                )
+                .ConfigureAwait(false);
         }
 
         return ExitSuccess;
     }
 
-    static async Task<int> SheetsValidateAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> SheetsValidateAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         var schemas = await LoadSchemasFromOptionAsync(args, cancellationToken).ConfigureAwait(false);
 
@@ -193,13 +228,20 @@ internal static class CliApplication
 
         foreach (var result in results)
         {
-            await stdout.WriteLineAsync($"{result.TableName}: {result.Action} ({result.Location})").ConfigureAwait(false);
+            await stdout
+                .WriteLineAsync($"{result.TableName}: {result.Action} ({result.Location})")
+                .ConfigureAwait(false);
         }
 
         return ExitSuccess;
     }
 
-    static async Task<int> CsvDiffAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> CsvDiffAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         var schemas = await LoadSchemasFromOptionAsync(args, cancellationToken).ConfigureAwait(false);
         var dir = RequireOption(args, "--dir");
@@ -232,7 +274,12 @@ internal static class CliApplication
         return hasDiff ? ExitValidationOrDiffError : ExitSuccess;
     }
 
-    static async Task<int> CsvValidateAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> CsvValidateAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         var schemas = await LoadSchemasFromOptionAsync(args, cancellationToken).ConfigureAwait(false);
         var dir = RequireOption(args, "--dir");
@@ -259,7 +306,12 @@ internal static class CliApplication
         return await WriteValidationReportAsync(report, schemas.Count, stdout, stderr).ConfigureAwait(false);
     }
 
-    static async Task<int> RunBuildAsync(string[] args, TextWriter stdout, TextWriter stderr, CancellationToken cancellationToken)
+    static async Task<int> RunBuildAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken
+    )
     {
         var assemblyPath = RequireOption(args, "--assembly");
         var sourceKind = RequireOption(args, "--source").ToLowerInvariant();
@@ -275,13 +327,21 @@ internal static class CliApplication
             var dir = RequireOption(args, "--dir");
             var store = new CsvTableStore(dir);
             var pipeline = new MasterSyncPipeline();
-            buildResult = await pipeline.BuildAsync(new[] { new MasterNamespaceSource(store, registry) }, createBuilder, cancellationToken).ConfigureAwait(false);
+            buildResult = await pipeline
+                .BuildAsync(new[] { new MasterNamespaceSource(store, registry) }, createBuilder, cancellationToken)
+                .ConfigureAwait(false);
         }
         else if (sourceKind == "sheets")
         {
             using var target = await OpenSheetsStoreAsync(args, cancellationToken).ConfigureAwait(false);
             var pipeline = new MasterSyncPipeline();
-            buildResult = await pipeline.BuildAsync(new[] { new MasterNamespaceSource(target.Store, registry) }, createBuilder, cancellationToken).ConfigureAwait(false);
+            buildResult = await pipeline
+                .BuildAsync(
+                    new[] { new MasterNamespaceSource(target.Store, registry) },
+                    createBuilder,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         else
         {
@@ -301,12 +361,32 @@ internal static class CliApplication
             Directory.CreateDirectory(outDir);
         }
 
-        await File.WriteAllBytesAsync(outPath, binary.ToArray(), cancellationToken).ConfigureAwait(false);
-        await stdout.WriteLineAsync($"Built {outPath} ({binary.Length} bytes, {buildResult.TableRowCounts.Count} table(s)).").ConfigureAwait(false);
+        await using (
+            var fs = new FileStream(
+                outPath,
+                FileMode.Create,
+                FileAccess.Write,
+                FileShare.None,
+                bufferSize: 81920,
+                useAsync: true
+            )
+        )
+        {
+            await fs.WriteAsync(binary, cancellationToken).ConfigureAwait(false);
+        }
+
+        await stdout
+            .WriteLineAsync($"Built {outPath} ({binary.Length} bytes, {buildResult.TableRowCounts.Count} table(s)).")
+            .ConfigureAwait(false);
         return ExitSuccess;
     }
 
-    static async Task<int> WriteValidationReportAsync(ValidationReport report, int tableCount, TextWriter stdout, TextWriter stderr)
+    static async Task<int> WriteValidationReportAsync(
+        ValidationReport report,
+        int tableCount,
+        TextWriter stdout,
+        TextWriter stderr
+    )
     {
         if (!report.IsValid)
         {
@@ -318,7 +398,10 @@ internal static class CliApplication
         return ExitSuccess;
     }
 
-    static async Task<IReadOnlyList<MasterSchema>> LoadSchemasFromOptionAsync(string[] args, CancellationToken cancellationToken)
+    static async Task<IReadOnlyList<MasterSchema>> LoadSchemasFromOptionAsync(
+        string[] args,
+        CancellationToken cancellationToken
+    )
     {
         var schemaPath = RequireOption(args, "--schema");
         if (!File.Exists(schemaPath))
@@ -336,7 +419,11 @@ internal static class CliApplication
         return schemas;
     }
 
-    static async Task<SheetsTarget> OpenSheetsStoreAsync(string[] args, CancellationToken cancellationToken)
+    static async Task<SheetsTarget> OpenSheetsStoreAsync(
+        string[] args,
+        CancellationToken cancellationToken,
+        IReadOnlyList<MasterSchema>? relatedSchemas = null
+    )
     {
         var authPath = RequireOption(args, "--auth");
         var tokenDir = GetOption(args, "--token-dir") ?? DefaultOAuthTokenDirectory;
@@ -345,7 +432,14 @@ internal static class CliApplication
         var spreadsheetId = GetOption(args, "--spreadsheet-id");
         if (!string.IsNullOrWhiteSpace(spreadsheetId))
         {
-            var store = await GoogleSheetsTableStore.CreateAsync(authOptions, spreadsheetId, cancellationToken: cancellationToken).ConfigureAwait(false);
+            var store = await GoogleSheetsTableStore
+                .CreateAsync(
+                    authOptions,
+                    spreadsheetId,
+                    relatedSchemas: relatedSchemas,
+                    cancellationToken: cancellationToken
+                )
+                .ConfigureAwait(false);
             return new SheetsTarget(store, workspace: null);
         }
 
@@ -358,11 +452,19 @@ internal static class CliApplication
         var version = RequireOption(args, "--version");
         var namespaceName = GetOption(args, "--namespace") ?? DefaultNamespace;
 
-        var workspace = await GoogleSheetsWorkspace.CreateAsync(authOptions, new GoogleWorkspaceOptions(driveFolderId, version), cancellationToken: cancellationToken).ConfigureAwait(false);
+        var workspace = await GoogleSheetsWorkspace
+            .CreateAsync(
+                authOptions,
+                new GoogleWorkspaceOptions(driveFolderId, version),
+                cancellationToken: cancellationToken
+            )
+            .ConfigureAwait(false);
         try
         {
-            var info = await workspace.EnsureNamespaceAsync(namespaceName, cancellationToken: cancellationToken).ConfigureAwait(false);
-            var store = workspace.OpenStore(info.SpreadsheetId);
+            var info = await workspace
+                .EnsureNamespaceAsync(namespaceName, cancellationToken: cancellationToken)
+                .ConfigureAwait(false);
+            var store = workspace.OpenStore(info.SpreadsheetId, relatedSchemas: relatedSchemas);
             return new SheetsTarget(store, workspace);
         }
         catch
@@ -379,8 +481,12 @@ internal static class CliApplication
             throw new FileNotFoundException("Google authentication JSON file was not found.", authPath);
         }
 
-        using var doc = JsonDocument.Parse(File.ReadAllText(authPath));
-        if (doc.RootElement.TryGetProperty("type", out var typeProp) && string.Equals(typeProp.GetString(), "service_account", StringComparison.Ordinal))
+        using var stream = File.OpenRead(authPath);
+        using var doc = JsonDocument.Parse(stream);
+        if (
+            doc.RootElement.TryGetProperty("type", out var typeProp)
+            && string.Equals(typeProp.GetString(), "service_account", StringComparison.Ordinal)
+        )
         {
             return GoogleAuthOptions.FromServiceAccount(authPath);
         }
@@ -395,17 +501,25 @@ internal static class CliApplication
             "skip" or "skip-if-exists" => TemplateSyncMode.SkipIfExists,
             "append-missing" => TemplateSyncMode.AppendMissing,
             "rebuild" => TemplateSyncMode.Rebuild,
-            _ => throw new CliArgumentException($"Unknown --mode '{mode}'. Use create-only|skip|append-missing|rebuild."),
+            _ => throw new CliArgumentException(
+                $"Unknown --mode '{mode}'. Use create-only|skip|append-missing|rebuild."
+            ),
         };
 
-    static string RequireOption(string[] args, string name) => GetOption(args, name) ?? throw new CliArgumentException($"Missing required option {name}.");
+    static string RequireOption(string[] args, string name) =>
+        GetOption(args, name) ?? throw new CliArgumentException($"Missing required option {name}.");
 
     static string? GetOption(string[] args, string name)
     {
-        for (var i = 0; i < args.Length - 1; i++)
+        for (var i = 0; i < args.Length; i++)
         {
             if (args[i] == name)
             {
+                if (i + 1 >= args.Length || args[i + 1].StartsWith("--", StringComparison.Ordinal))
+                {
+                    throw new CliArgumentException($"Option '{name}' requires a value.");
+                }
+
                 return args[i + 1];
             }
         }
@@ -438,14 +552,14 @@ internal static class CliApplication
             MasterSerializer CLI (masterserializer)
 
             Usage:
-              masterserializer sheets sync     --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --auth <json> [--mode append-missing|create-only|skip|rebuild]
-              masterserializer sheets pull     --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --out <csv-dir> --auth <json>
-              masterserializer sheets validate --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --auth <json>
+              masterserializer sheets sync     --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --auth <json> [--token-dir <dir>] [--mode append-missing|create-only|skip|rebuild]
+              masterserializer sheets pull     --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --out <csv-dir> --auth <json> [--token-dir <dir>]
+              masterserializer sheets validate --schema <manifest.json> (--spreadsheet-id <id> | --drive-folder <id> --version <ver> [--namespace <ns>]) --auth <json> [--token-dir <dir>]
               masterserializer csv sync        --schema <manifest.json> --dir <csv-dir> [--mode append-missing|create-only|skip|rebuild]
               masterserializer csv diff        --schema <manifest.json> --dir <csv-dir>
               masterserializer csv validate    --schema <manifest.json> --dir <csv-dir>
               masterserializer schema export   --assembly <Schema.dll> [--out <manifest.json>]
-              masterserializer build           --assembly <Schema.dll> --source csv|sheets --out <MasterData.bytes> [--dir <csv-dir> | --spreadsheet-id <id> --auth <json>]
+              masterserializer build           --assembly <Schema.dll> --source csv|sheets --out <MasterData.bytes> [--namespace <ns>] [--dir <csv-dir> | (--spreadsheet-id <id> | --drive-folder <id> --version <ver>) --auth <json> [--token-dir <dir>]]
 
             Exit codes:
               0  Success

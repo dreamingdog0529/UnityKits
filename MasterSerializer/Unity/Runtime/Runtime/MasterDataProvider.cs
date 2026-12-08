@@ -53,6 +53,13 @@ namespace UnityKits.MasterSerializer
             "Unloaded master data '{Key}'."
         );
 
+        private static readonly Action<ILogger, string, Exception?> _logEventHandlerFailed =
+            LoggerMessage.Define<string>(
+                LogLevel.Error,
+                new EventId(4, "MasterDataEventHandlerFailed"),
+                "An event subscriber for master data '{Key}' threw an exception."
+            );
+
         private readonly object _gate = new();
         private readonly string _key;
         private readonly IMasterDataBinaryLoader _loader;
@@ -60,13 +67,14 @@ namespace UnityKits.MasterSerializer
         private readonly ILogger<MasterDataProvider<TDatabase>> _logger;
         private readonly Func<DateTimeOffset> _utcNow;
 
-        private TDatabase? _database;
-        private Task<TDatabase>? _inFlightLoad;
+        private volatile TDatabase? _database;
+        private InFlightLoad? _inFlightLoad;
+        private long _generation;
         private int _lastByteCount;
         private int _loadCount;
         private DateTimeOffset? _lastLoadedAtUtc;
         private Exception? _lastError;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         public MasterDataProvider(
             string key,
@@ -90,16 +98,7 @@ namespace UnityKits.MasterSerializer
 
         public string Key => _key;
 
-        public bool IsLoaded
-        {
-            get
-            {
-                lock (_gate)
-                {
-                    return !_disposed && _database != null;
-                }
-            }
-        }
+        public bool IsLoaded => !_disposed && _database != null;
 
         public int LastByteCount
         {
@@ -149,14 +148,15 @@ namespace UnityKits.MasterSerializer
         {
             get
             {
-                lock (_gate)
+                if (_disposed)
                 {
-                    ThrowIfDisposedLocked();
-                    return _database
-                        ?? throw new MasterDataLoadException(
-                            $"{nameof(MasterDataProvider<TDatabase>)} for '{_key}' has not been loaded yet."
-                        );
+                    throw new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>));
                 }
+
+                return _database
+                    ?? throw new MasterDataLoadException(
+                        $"{nameof(MasterDataProvider<TDatabase>)} for '{_key}' has not been loaded yet."
+                    );
             }
         }
 
@@ -170,53 +170,111 @@ namespace UnityKits.MasterSerializer
 
         public bool TryGetDatabase([NotNullWhen(true)] out TDatabase? database)
         {
-            lock (_gate)
+            if (_disposed)
             {
-                if (_disposed || _database == null)
-                {
-                    database = null;
-                    return false;
-                }
-
-                database = _database;
-                return true;
+                database = null;
+                return false;
             }
+
+            var current = _database;
+            if (current == null)
+            {
+                database = null;
+                return false;
+            }
+
+            database = current;
+            return true;
         }
 
         public ValueTask<TDatabase> LoadAsync(CancellationToken cancellationToken = default)
         {
-            Task<TDatabase> sharedTask;
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>));
+            }
+
+            var cached = _database;
+            if (cached != null)
+            {
+                return new ValueTask<TDatabase>(cached);
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<TDatabase>(Task.FromCanceled<TDatabase>(cancellationToken));
+            }
+
+            InFlightLoad sharedLoad;
+            bool startedNew = false;
             lock (_gate)
             {
                 ThrowIfDisposedLocked();
-                if (_database != null)
+                var current = _database;
+                if (current != null)
                 {
-                    return new ValueTask<TDatabase>(_database);
+                    return new ValueTask<TDatabase>(current);
                 }
 
                 if (_inFlightLoad != null)
                 {
-                    sharedTask = _inFlightLoad;
+                    sharedLoad = _inFlightLoad;
                 }
                 else
                 {
-                    sharedTask = StartNewLoadLocked(cancellationToken);
+                    sharedLoad = new InFlightLoad(_generation);
+                    _inFlightLoad = sharedLoad;
+                    startedNew = true;
                 }
+
+                sharedLoad.WaiterCount++;
             }
 
-            return AwaitSharedLoadAsync(sharedTask, cancellationToken);
+            if (startedNew)
+            {
+                _ = ExecuteLoadAsync(sharedLoad);
+            }
+
+            return AwaitSharedLoadAsync(sharedLoad, cancellationToken);
         }
 
         public ValueTask<TDatabase> ReloadAsync(CancellationToken cancellationToken = default)
         {
-            Task<TDatabase> sharedTask;
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>));
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask<TDatabase>(Task.FromCanceled<TDatabase>(cancellationToken));
+            }
+
+            InFlightLoad sharedLoad;
+            bool startedNew = false;
             lock (_gate)
             {
                 ThrowIfDisposedLocked();
-                sharedTask = _inFlightLoad ?? StartNewLoadLocked(cancellationToken);
+                if (_inFlightLoad != null)
+                {
+                    sharedLoad = _inFlightLoad;
+                }
+                else
+                {
+                    sharedLoad = new InFlightLoad(_generation);
+                    _inFlightLoad = sharedLoad;
+                    startedNew = true;
+                }
+
+                sharedLoad.WaiterCount++;
             }
 
-            return AwaitSharedLoadAsync(sharedTask, cancellationToken);
+            if (startedNew)
+            {
+                _ = ExecuteLoadAsync(sharedLoad);
+            }
+
+            return AwaitSharedLoadAsync(sharedLoad, cancellationToken);
         }
 
         public async ValueTask ReloadUntypedAsync(CancellationToken cancellationToken = default)
@@ -227,25 +285,38 @@ namespace UnityKits.MasterSerializer
         public void Unload()
         {
             bool wasLoaded;
+            CancellationTokenSource? ctsToCancel = null;
             lock (_gate)
             {
                 ThrowIfDisposedLocked();
                 wasLoaded = _database != null;
                 _database = null;
                 _lastByteCount = 0;
+                _generation++;
+                if (_inFlightLoad != null)
+                {
+                    ctsToCancel = _inFlightLoad.BeginCancelLocked();
+                    _inFlightLoad = null;
+                }
             }
+
+            CancelSafely(ctsToCancel);
 
             if (wasLoaded)
             {
                 _logUnloaded(_logger, _key, null);
-                Unloaded?.Invoke();
-                IsLoadedChanged?.Invoke(false);
+                InvokeSafely(Unloaded);
+                InvokeSafely(IsLoadedChanged, false);
             }
         }
 
         public void Dispose()
         {
             bool wasLoaded;
+            CancellationTokenSource? ctsToCancel = null;
+            Action? unloadedHandlers;
+            Action<bool>? isLoadedChangedHandlers;
+
             lock (_gate)
             {
                 if (_disposed)
@@ -256,34 +327,48 @@ namespace UnityKits.MasterSerializer
                 wasLoaded = _database != null;
                 _disposed = true;
                 _database = null;
-                _inFlightLoad = null;
+                _lastByteCount = 0;
+                _generation++;
+                if (_inFlightLoad != null)
+                {
+                    ctsToCancel = _inFlightLoad.BeginCancelLocked();
+                    _inFlightLoad = null;
+                }
+
+                unloadedHandlers = Unloaded;
+                isLoadedChangedHandlers = IsLoadedChanged;
+                Loaded = null;
+                LoadFailed = null;
+                Unloaded = null;
+                IsLoadedChanged = null;
             }
+
+            CancelSafely(ctsToCancel);
 
             if (wasLoaded)
             {
-                Unloaded?.Invoke();
-                IsLoadedChanged?.Invoke(false);
+                InvokeSafely(unloadedHandlers);
+                InvokeSafely(isLoadedChangedHandlers, false);
             }
         }
 
-        private Task<TDatabase> StartNewLoadLocked(CancellationToken initialCancellationToken)
+        private async Task ExecuteLoadAsync(InFlightLoad inFlight)
         {
-            var tcs = new TaskCompletionSource<TDatabase>(TaskCreationOptions.RunContinuationsAsynchronously);
-            var task = tcs.Task;
-            _inFlightLoad = task;
-            _ = ExecuteLoadAsync(tcs, task, initialCancellationToken);
-            return task;
-        }
+            TDatabase? loadedDatabase = null;
+            int loadedByteCount = 0;
+            int loadCount = 0;
+            DateTimeOffset loadedAt = default;
+            bool committed = false;
+            bool disposed = false;
+            bool canceled = false;
+            bool notifyIsLoadedChanged = false;
+            Exception? failedException = null;
+            DateTimeOffset failedAt = default;
+            bool notifyFailed = false;
 
-        private async Task ExecuteLoadAsync(
-            TaskCompletionSource<TDatabase> tcs,
-            Task<TDatabase> trackedTask,
-            CancellationToken cancellationToken
-        )
-        {
             try
             {
-                var bytes = await _loader.LoadAsync(_key, cancellationToken).ConfigureAwait(false);
+                var bytes = await _loader.LoadAsync(_key, inFlight.Token).ConfigureAwait(false);
                 if (bytes == null)
                 {
                     throw new MasterDataLoadException($"Loader returned null bytes for '{_key}'.");
@@ -292,22 +377,24 @@ namespace UnityKits.MasterSerializer
                 var database = _databaseFactory(bytes)
                     ?? throw new MasterDataLoadException($"Database factory returned null for '{_key}'.");
 
-                var loadedAt = _utcNow();
-                bool notifyIsLoadedChanged = false;
-                int loadCount;
-                bool committed;
+                loadedAt = _utcNow();
+                loadedByteCount = bytes.Length;
 
                 lock (_gate)
                 {
-                    if (_inFlightLoad == trackedTask)
+                    inFlight.Completed = true;
+                    if (_inFlightLoad == inFlight)
                     {
                         _inFlightLoad = null;
                     }
 
                     if (_disposed)
                     {
-                        committed = false;
-                        loadCount = _loadCount;
+                        disposed = true;
+                    }
+                    else if (inFlight.Generation != _generation)
+                    {
+                        canceled = true;
                     }
                     else
                     {
@@ -319,97 +406,119 @@ namespace UnityKits.MasterSerializer
                         _lastError = null;
                         loadCount = _loadCount;
                         notifyIsLoadedChanged = !wasLoaded;
+                        loadedDatabase = database;
                         committed = true;
                     }
                 }
-
-                if (committed)
-                {
-                    _logLoaded(_logger, _key, bytes.Length, loadCount, null);
-                    tcs.TrySetResult(database);
-                    Loaded?.Invoke(
-                        new MasterDataLoadedEventArgs<TDatabase>(database, _key, bytes.Length, loadCount, loadedAt)
-                    );
-                    if (notifyIsLoadedChanged)
-                    {
-                        IsLoadedChanged?.Invoke(true);
-                    }
-                }
-                else
-                {
-                    tcs.TrySetException(new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>)));
-                }
             }
-            catch (OperationCanceledException ex)
+            catch (OperationCanceledException)
             {
-                ClearInFlight(trackedTask);
-                tcs.TrySetCanceled(ex.CancellationToken);
+                lock (_gate)
+                {
+                    inFlight.Completed = true;
+                    if (_inFlightLoad == inFlight)
+                    {
+                        _inFlightLoad = null;
+                    }
+
+                    disposed = _disposed;
+                    canceled = !_disposed;
+                }
             }
             catch (Exception ex)
             {
-                var failedAt = _utcNow();
+                failedAt = _utcNow();
                 var wrapped =
                     ex is MasterDataLoadException
                         ? ex
                         : new MasterDataLoadException($"Failed to load master data '{_key}'.", ex);
 
-                bool notifyFailed;
                 lock (_gate)
                 {
-                    if (_inFlightLoad == trackedTask)
+                    inFlight.Completed = true;
+                    if (_inFlightLoad == inFlight)
                     {
                         _inFlightLoad = null;
                     }
 
-                    notifyFailed = !_disposed;
-                    if (notifyFailed)
+                    if (_disposed)
+                    {
+                        disposed = true;
+                    }
+                    else if (inFlight.Generation != _generation)
+                    {
+                        canceled = true;
+                    }
+                    else
                     {
                         _lastError = wrapped;
+                        failedException = wrapped;
+                        notifyFailed = true;
                     }
                 }
-
-                if (notifyFailed)
-                {
-                    _logLoadFailed(_logger, _key, wrapped);
-                }
-
-                tcs.TrySetException(wrapped);
-                if (notifyFailed)
-                {
-                    LoadFailed?.Invoke(new MasterDataLoadFailedEventArgs(_key, wrapped, failedAt));
-                }
             }
-        }
-
-        private void ClearInFlight(Task<TDatabase> trackedTask)
-        {
-            lock (_gate)
+            finally
             {
-                if (_inFlightLoad == trackedTask)
+                inFlight.Dispose();
+            }
+
+            if (committed)
+            {
+                _logLoaded(_logger, _key, loadedByteCount, loadCount, null);
+                InvokeSafely(
+                    Loaded,
+                    new MasterDataLoadedEventArgs<TDatabase>(
+                        loadedDatabase!,
+                        _key,
+                        loadedByteCount,
+                        loadCount,
+                        loadedAt
+                    )
+                );
+                if (notifyIsLoadedChanged)
                 {
-                    _inFlightLoad = null;
+                    InvokeSafely(IsLoadedChanged, true);
                 }
+
+                inFlight.Completion.TrySetResult(loadedDatabase!);
+            }
+            else if (disposed)
+            {
+                inFlight.Completion.TrySetException(new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>)));
+            }
+            else if (canceled)
+            {
+                inFlight.Completion.TrySetCanceled();
+            }
+            else if (failedException != null)
+            {
+                if (notifyFailed)
+                {
+                    _logLoadFailed(_logger, _key, failedException);
+                    InvokeSafely(LoadFailed, new MasterDataLoadFailedEventArgs(_key, failedException, failedAt));
+                }
+
+                inFlight.Completion.TrySetException(failedException);
             }
         }
 
-        private static ValueTask<TDatabase> AwaitSharedLoadAsync(
-            Task<TDatabase> task,
-            CancellationToken cancellationToken
-        )
+        private ValueTask<TDatabase> AwaitSharedLoadAsync(InFlightLoad inFlight, CancellationToken cancellationToken)
         {
+            var task = inFlight.Completion.Task;
             if (task.IsCompleted || !cancellationToken.CanBeCanceled)
             {
                 return new ValueTask<TDatabase>(task);
             }
 
-            return new ValueTask<TDatabase>(WaitWithCancellationAsync(task, cancellationToken));
+            return new ValueTask<TDatabase>(WaitWithCancellationAsync(inFlight, cancellationToken));
         }
 
-        private static async Task<TDatabase> WaitWithCancellationAsync(
-            Task<TDatabase> task,
+        private async Task<TDatabase> WaitWithCancellationAsync(
+            InFlightLoad inFlight,
             CancellationToken cancellationToken
         )
         {
+            var task = inFlight.Completion.Task;
             var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using var registration = cancellationToken.Register(
                 static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
@@ -419,10 +528,83 @@ namespace UnityKits.MasterSerializer
             var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(false);
             if (completed == cancelTcs.Task)
             {
+                OnWaiterCanceled(inFlight);
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
             return await task.ConfigureAwait(false);
+        }
+
+        private void OnWaiterCanceled(InFlightLoad inFlight)
+        {
+            CancellationTokenSource? ctsToCancel = null;
+            lock (_gate)
+            {
+                inFlight.WaiterCount--;
+                if (inFlight.WaiterCount <= 0 && !inFlight.Completed)
+                {
+                    ctsToCancel = inFlight.BeginCancelLocked();
+                }
+            }
+
+            CancelSafely(ctsToCancel);
+        }
+
+        private static void CancelSafely(CancellationTokenSource? cts)
+        {
+            if (cts == null)
+            {
+                return;
+            }
+
+            try
+            {
+                cts.Cancel();
+            }
+            catch (ObjectDisposedException)
+            {
+                // The load completed and disposed the CancellationTokenSource concurrently.
+            }
+        }
+
+        private void InvokeSafely(Action? handlers)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (var handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    ((Action)handler)();
+                }
+                catch (Exception ex)
+                {
+                    _logEventHandlerFailed(_logger, _key, ex);
+                }
+            }
+        }
+
+        private void InvokeSafely<TArg>(Action<TArg>? handlers, TArg arg)
+        {
+            if (handlers == null)
+            {
+                return;
+            }
+
+            foreach (var handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    ((Action<TArg>)handler)(arg);
+                }
+                catch (Exception ex)
+                {
+                    _logEventHandlerFailed(_logger, _key, ex);
+                }
+            }
         }
 
         private void ThrowIfDisposedLocked()
@@ -430,6 +612,44 @@ namespace UnityKits.MasterSerializer
             if (_disposed)
             {
                 throw new ObjectDisposedException(nameof(MasterDataProvider<TDatabase>));
+            }
+        }
+
+        private sealed class InFlightLoad : IDisposable
+        {
+            private readonly CancellationTokenSource _cts = new();
+            private bool _cancelRequested;
+
+            public InFlightLoad(long generation)
+            {
+                Generation = generation;
+            }
+
+            public long Generation { get; }
+
+            public TaskCompletionSource<TDatabase> Completion { get; } =
+                new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            public CancellationToken Token => _cts.Token;
+
+            public int WaiterCount { get; set; }
+
+            public bool Completed { get; set; }
+
+            public CancellationTokenSource? BeginCancelLocked()
+            {
+                if (_cancelRequested)
+                {
+                    return null;
+                }
+
+                _cancelRequested = true;
+                return _cts;
+            }
+
+            public void Dispose()
+            {
+                _cts.Dispose();
             }
         }
     }

@@ -185,15 +185,27 @@ public sealed class MasterSyncPipeline
 
         var store = RequireDefaultStore();
         var problems = new List<ValidationProblem>();
+        var seenTableNames = new HashSet<string>(StringComparer.Ordinal);
         var tablesByTableName = new Dictionary<string, TableData>(schemas.Count, StringComparer.Ordinal);
 
         for (var i = 0; i < schemas.Count; i++)
         {
             var schema = schemas[i]
                 ?? throw new ArgumentException("Schemas must not contain null entries.", nameof(schemas));
+            if (!seenTableNames.Add(schema.TableName))
+            {
+                throw new ArgumentException(
+                    $"Duplicate table '{schema.TableName}' was found in schemas.",
+                    nameof(schemas)
+                );
+            }
+
             var table = await store.ReadTableAsync(schema, cancellationToken).ConfigureAwait(false);
             MasterImport.ValidateSchemaOnly(schema, table, problems);
-            tablesByTableName[schema.TableName] = table;
+            if (SchemaHeaderDiff.Compare(table, schema).IsImportable)
+            {
+                tablesByTableName[schema.TableName] = table;
+            }
         }
 
         MasterReferenceValidator.Validate(schemas, tablesByTableName, problems);
@@ -294,6 +306,7 @@ public sealed class MasterSyncPipeline
         var problems = new List<ValidationProblem>();
         var parsedTables = new List<IParsedTable>();
         var allSchemas = new List<MasterSchema>();
+        var seenTableNames = new HashSet<string>(StringComparer.Ordinal);
         var tablesByTableName = new Dictionary<string, TableData>(StringComparer.Ordinal);
 
         for (var i = 0; i < sources.Count; i++)
@@ -306,11 +319,22 @@ public sealed class MasterSyncPipeline
             for (var b = 0; b < bindings.Count; b++)
             {
                 var binding = bindings[b];
+                if (!seenTableNames.Add(binding.Schema.TableName))
+                {
+                    throw new ArgumentException(
+                        $"Duplicate table '{binding.Schema.TableName}' was found across namespace sources.",
+                        nameof(sources)
+                    );
+                }
+
                 var table = await source.Store.ReadTableAsync(binding.Schema, cancellationToken).ConfigureAwait(false);
                 var parsed = binding.ParseAndValidate(table, problems);
                 parsedTables.Add(parsed);
                 allSchemas.Add(binding.Schema);
-                tablesByTableName[binding.Schema.TableName] = table;
+                if (SchemaHeaderDiff.Compare(table, binding.Schema).IsImportable)
+                {
+                    tablesByTableName[binding.Schema.TableName] = table;
+                }
             }
         }
 

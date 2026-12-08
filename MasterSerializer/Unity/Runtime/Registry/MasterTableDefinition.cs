@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using UnityKits.MasterSerializer.Schema;
 
 namespace UnityKits.MasterSerializer;
 
 public sealed class MasterTableDefinition<TRow>
 {
-    public delegate bool RowParser(in TableRow row, out TRow value, ICollection<ValidationProblem> problems);
+    public delegate bool RowParser(
+        in TableRow row,
+        [MaybeNullWhen(false)] out TRow value,
+        ICollection<ValidationProblem> problems
+    );
 
     readonly RowParser _tryParseRow;
 
@@ -18,7 +23,11 @@ public sealed class MasterTableDefinition<TRow>
 
     public MasterSchema Schema { get; }
 
-    public bool TryParseRow(in TableRow row, out TRow value, ICollection<ValidationProblem> problems)
+    public bool TryParseRow(
+        in TableRow row,
+        [MaybeNullWhen(false)] out TRow value,
+        ICollection<ValidationProblem> problems
+    )
     {
         if (problems == null)
         {

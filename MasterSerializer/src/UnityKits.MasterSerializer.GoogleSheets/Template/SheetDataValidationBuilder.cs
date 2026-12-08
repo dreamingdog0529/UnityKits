@@ -8,13 +8,25 @@ namespace UnityKits.MasterSerializer.GoogleSheets;
 
 internal static class SheetDataValidationBuilder
 {
-    public static IReadOnlyList<Request> BuildRequests(MasterSchema schema, int sheetId, int? endDataRowIndexExclusive = null, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+    public static IReadOnlyList<Request> BuildRequests(
+        MasterSchema schema,
+        int sheetId,
+        int? endDataRowIndexExclusive = null,
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var endDataRow = endDataRowIndexExclusive ?? GoogleSheetTemplateOptions.Default.EndDataRowIndexExclusive;
         var requests = new List<Request>();
         for (var i = 0; i < schema.Columns.Count; i++)
         {
-            var validationRequest = BuildRequest(schema.Columns[i], sheetId, columnIndex: i, startDataRowIndex: 1, endDataRowIndex: endDataRow, schemasByTableName);
+            var validationRequest = BuildRequest(
+                schema.Columns[i],
+                sheetId,
+                columnIndex: i,
+                startDataRowIndex: 1,
+                endDataRowIndex: endDataRow,
+                schemasByTableName
+            );
             if (validationRequest != null)
             {
                 requests.Add(new Request { SetDataValidation = validationRequest });
@@ -24,7 +36,14 @@ internal static class SheetDataValidationBuilder
         return requests;
     }
 
-    public static SetDataValidationRequest? BuildRequest(MasterColumn column, int sheetId, int columnIndex, int startDataRowIndex, int endDataRowIndex, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+    public static SetDataValidationRequest? BuildRequest(
+        MasterColumn column,
+        int sheetId,
+        int columnIndex,
+        int startDataRowIndex,
+        int endDataRowIndex,
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var rule = BuildRule(column, startDataRowIndex, endDataRowIndex, schemasByTableName);
         if (rule == null)
@@ -46,20 +65,32 @@ internal static class SheetDataValidationBuilder
         };
     }
 
-    static DataValidationRule? BuildRule(MasterColumn column, int startDataRowIndex, int endDataRowIndex, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName)
+    static DataValidationRule? BuildRule(
+        MasterColumn column,
+        int startDataRowIndex,
+        int endDataRowIndex,
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName
+    )
     {
         var constraints = column.Constraints;
 
-        if (!string.IsNullOrEmpty(constraints.ReferenceTable) && schemasByTableName != null && schemasByTableName.TryGetValue(constraints.ReferenceTable!, out var referencedSchema))
+        if (
+            !string.IsNullOrEmpty(constraints.ReferenceTable)
+            && schemasByTableName != null
+            && schemasByTableName.TryGetValue(constraints.ReferenceTable!, out var referencedSchema)
+        )
         {
-            var targetColumnName = string.IsNullOrEmpty(constraints.ReferenceColumn) ? referencedSchema.PrimaryKeyColumn : constraints.ReferenceColumn!;
+            var targetColumnName = string.IsNullOrEmpty(constraints.ReferenceColumn)
+                ? referencedSchema.PrimaryKeyColumn
+                : constraints.ReferenceColumn!;
             var targetColumnIndex = referencedSchema.IndexOfColumn(targetColumnName);
             if (targetColumnIndex >= 0)
             {
                 var columnLetters = SheetFormulaBuilder.ToColumnLetters(targetColumnIndex);
                 var startRowNumber = startDataRowIndex + 1;
                 // ONE_OF_RANGE requires a leading '=' formula; raw A1 ranges are rejected with HTTP 400 by the Sheets API.
-                var rangeFormula = $"='{referencedSchema.TableName}'!{columnLetters}{startRowNumber}:{columnLetters}{endDataRowIndex}";
+                var rangeFormula =
+                    $"={SheetFormulaBuilder.QuoteSheetTitle(referencedSchema.TableName)}!{columnLetters}{startRowNumber}:{columnLetters}{endDataRowIndex}";
                 return new DataValidationRule
                 {
                     Condition = new BooleanCondition
@@ -78,7 +109,13 @@ internal static class SheetDataValidationBuilder
         {
             return new DataValidationRule
             {
-                Condition = new BooleanCondition { Type = "ONE_OF_LIST", Values = constraints.Choices.Select(choice => new ConditionValue { UserEnteredValue = choice }).ToList() },
+                Condition = new BooleanCondition
+                {
+                    Type = "ONE_OF_LIST",
+                    Values = constraints
+                        .Choices.Select(choice => new ConditionValue { UserEnteredValue = choice })
+                        .ToList(),
+                },
                 InputMessage = column.Hint,
                 ShowCustomUi = true,
                 Strict = true,
@@ -89,7 +126,13 @@ internal static class SheetDataValidationBuilder
         {
             return new DataValidationRule
             {
-                Condition = new BooleanCondition { Type = "ONE_OF_LIST", Values = column.EnumValues.Select(value => new ConditionValue { UserEnteredValue = value }).ToList() },
+                Condition = new BooleanCondition
+                {
+                    Type = "ONE_OF_LIST",
+                    Values = column
+                        .EnumValues.Select(value => new ConditionValue { UserEnteredValue = value })
+                        .ToList(),
+                },
                 InputMessage = column.Hint,
                 ShowCustomUi = true,
                 Strict = true,

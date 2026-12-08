@@ -1,8 +1,182 @@
 using System;
+using System.Collections.Generic;
+using System.Threading;
 using R3;
 
 namespace UnityKits.MasterSerializer
 {
+    internal sealed class ProviderSubscription : IDisposable
+    {
+        private Action? _unsubscribe;
+
+        public ProviderSubscription(Action unsubscribe)
+        {
+            _unsubscribe = unsubscribe;
+        }
+
+        public void Dispose()
+        {
+            Interlocked.Exchange(ref _unsubscribe, null)?.Invoke();
+        }
+    }
+
+    internal sealed class SerializedEventStream<T> : IDisposable
+    {
+        private readonly object _gate = new();
+        private readonly Queue<T> _queue = new();
+        private readonly Observer<T> _observer;
+        private readonly ProviderSubscription _subscription;
+        private bool _replaying;
+        private bool _draining;
+        private bool _disposed;
+
+        public SerializedEventStream(Observer<T> observer, Action unsubscribe, bool replayCurrent)
+        {
+            _observer = observer;
+            _replaying = replayCurrent;
+            _subscription = new ProviderSubscription(() =>
+            {
+                lock (_gate)
+                {
+                    _disposed = true;
+                    _queue.Clear();
+                }
+
+                unsubscribe();
+            });
+        }
+
+        public void OnEvent(T value)
+        {
+            lock (_gate)
+            {
+                if (_disposed || _observer.IsDisposed)
+                {
+                    return;
+                }
+
+                _queue.Enqueue(value);
+                if (_replaying || _draining)
+                {
+                    return;
+                }
+
+                _draining = true;
+            }
+
+            Drain();
+        }
+
+        public IDisposable CompleteInitialReplay(bool hasInitialValue, T initialValue)
+        {
+            bool shouldDrain;
+            lock (_gate)
+            {
+                if (_disposed || _observer.IsDisposed)
+                {
+                    _replaying = false;
+                    _queue.Clear();
+                    shouldDrain = false;
+                }
+                else
+                {
+                    if (hasInitialValue && _queue.Count == 0)
+                    {
+                        _queue.Enqueue(initialValue);
+                    }
+
+                    _replaying = false;
+                    shouldDrain = !_draining && _queue.Count > 0;
+                    if (shouldDrain)
+                    {
+                        _draining = true;
+                    }
+                }
+            }
+
+            if (shouldDrain)
+            {
+                try
+                {
+                    Drain();
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+            }
+
+            if (_observer.IsDisposed)
+            {
+                Dispose();
+                return Disposable.Empty;
+            }
+
+            return this;
+        }
+
+        public void Dispose()
+        {
+            _subscription.Dispose();
+        }
+
+        private void Drain()
+        {
+            while (true)
+            {
+                T next;
+                bool shouldReturn = false;
+                bool shouldDetach = false;
+
+                lock (_gate)
+                {
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        _draining = false;
+                        _queue.Clear();
+                        shouldDetach = !_disposed;
+                        shouldReturn = true;
+                        next = default!;
+                    }
+                    else if (_queue.Count == 0)
+                    {
+                        _draining = false;
+                        return;
+                    }
+                    else
+                    {
+                        next = _queue.Dequeue();
+                    }
+                }
+
+                if (shouldReturn)
+                {
+                    if (shouldDetach)
+                    {
+                        Dispose();
+                    }
+
+                    return;
+                }
+
+                try
+                {
+                    _observer.OnNext(next);
+                }
+                catch
+                {
+                    lock (_gate)
+                    {
+                        _draining = false;
+                    }
+
+                    throw;
+                }
+            }
+        }
+    }
+
     internal sealed class IsLoadedObservable : Observable<bool>
     {
         private readonly IMasterDataProvider _provider;
@@ -16,39 +190,43 @@ namespace UnityKits.MasterSerializer
 
         protected override IDisposable SubscribeCore(Observer<bool> observer)
         {
-            if (_replayCurrent)
+            if (!_replayCurrent)
             {
-                observer.OnNext(_provider.IsLoaded);
-            }
-
-            Action<bool> handler = observer.OnNext;
-            _provider.IsLoadedChanged += handler;
-            return new Subscription(_provider, handler);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IMasterDataProvider? _provider;
-            private Action<bool>? _handler;
-
-            public Subscription(IMasterDataProvider provider, Action<bool> handler)
-            {
-                _provider = provider;
-                _handler = handler;
-            }
-
-            public void Dispose()
-            {
-                var provider = _provider;
-                var handler = _handler;
-                if (provider == null || handler == null)
+                Action<bool> handler = value =>
                 {
-                    return;
-                }
+                    if (!observer.IsDisposed)
+                    {
+                        observer.OnNext(value);
+                    }
+                };
+                _provider.IsLoadedChanged += handler;
+                return new ProviderSubscription(() => _provider.IsLoadedChanged -= handler);
+            }
 
-                _provider = null;
-                _handler = null;
-                provider.IsLoadedChanged -= handler;
+            Action<bool>? subscribedHandler = null;
+            var stream = new SerializedEventStream<bool>(
+                observer,
+                () =>
+                {
+                    if (subscribedHandler != null)
+                    {
+                        _provider.IsLoadedChanged -= subscribedHandler;
+                    }
+                },
+                replayCurrent: true
+            );
+            subscribedHandler = stream.OnEvent;
+            _provider.IsLoadedChanged += subscribedHandler;
+
+            try
+            {
+                var current = _provider.IsLoaded;
+                return stream.CompleteInitialReplay(hasInitialValue: true, current);
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
             }
         }
     }
@@ -67,42 +245,43 @@ namespace UnityKits.MasterSerializer
 
         protected override IDisposable SubscribeCore(Observer<TDatabase> observer)
         {
-            if (_replayCurrent && _provider.TryGetDatabase(out var current))
+            if (!_replayCurrent)
             {
-                observer.OnNext(current);
-            }
-
-            Action<MasterDataLoadedEventArgs<TDatabase>> handler = args => observer.OnNext(args.Database);
-            _provider.Loaded += handler;
-            return new Subscription(_provider, handler);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IMasterDataProvider<TDatabase>? _provider;
-            private Action<MasterDataLoadedEventArgs<TDatabase>>? _handler;
-
-            public Subscription(
-                IMasterDataProvider<TDatabase> provider,
-                Action<MasterDataLoadedEventArgs<TDatabase>> handler
-            )
-            {
-                _provider = provider;
-                _handler = handler;
-            }
-
-            public void Dispose()
-            {
-                var provider = _provider;
-                var handler = _handler;
-                if (provider == null || handler == null)
+                Action<MasterDataLoadedEventArgs<TDatabase>> handler = args =>
                 {
-                    return;
-                }
+                    if (!observer.IsDisposed)
+                    {
+                        observer.OnNext(args.Database);
+                    }
+                };
+                _provider.Loaded += handler;
+                return new ProviderSubscription(() => _provider.Loaded -= handler);
+            }
 
-                _provider = null;
-                _handler = null;
-                provider.Loaded -= handler;
+            Action<MasterDataLoadedEventArgs<TDatabase>>? subscribedHandler = null;
+            var stream = new SerializedEventStream<TDatabase>(
+                observer,
+                () =>
+                {
+                    if (subscribedHandler != null)
+                    {
+                        _provider.Loaded -= subscribedHandler;
+                    }
+                },
+                replayCurrent: true
+            );
+            subscribedHandler = args => stream.OnEvent(args.Database);
+            _provider.Loaded += subscribedHandler;
+
+            try
+            {
+                var hasCurrent = _provider.TryGetDatabase(out var current);
+                return stream.CompleteInitialReplay(hasCurrent, current!);
+            }
+            catch
+            {
+                stream.Dispose();
+                throw;
             }
         }
     }
@@ -119,38 +298,15 @@ namespace UnityKits.MasterSerializer
 
         protected override IDisposable SubscribeCore(Observer<MasterDataLoadedEventArgs<TDatabase>> observer)
         {
-            Action<MasterDataLoadedEventArgs<TDatabase>> handler = observer.OnNext;
-            _provider.Loaded += handler;
-            return new Subscription(_provider, handler);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IMasterDataProvider<TDatabase>? _provider;
-            private Action<MasterDataLoadedEventArgs<TDatabase>>? _handler;
-
-            public Subscription(
-                IMasterDataProvider<TDatabase> provider,
-                Action<MasterDataLoadedEventArgs<TDatabase>> handler
-            )
+            Action<MasterDataLoadedEventArgs<TDatabase>> handler = args =>
             {
-                _provider = provider;
-                _handler = handler;
-            }
-
-            public void Dispose()
-            {
-                var provider = _provider;
-                var handler = _handler;
-                if (provider == null || handler == null)
+                if (!observer.IsDisposed)
                 {
-                    return;
+                    observer.OnNext(args);
                 }
-
-                _provider = null;
-                _handler = null;
-                provider.Loaded -= handler;
-            }
+            };
+            _provider.Loaded += handler;
+            return new ProviderSubscription(() => _provider.Loaded -= handler);
         }
     }
 
@@ -165,35 +321,15 @@ namespace UnityKits.MasterSerializer
 
         protected override IDisposable SubscribeCore(Observer<MasterDataLoadFailedEventArgs> observer)
         {
-            Action<MasterDataLoadFailedEventArgs> handler = observer.OnNext;
-            _provider.LoadFailed += handler;
-            return new Subscription(_provider, handler);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IMasterDataProvider? _provider;
-            private Action<MasterDataLoadFailedEventArgs>? _handler;
-
-            public Subscription(IMasterDataProvider provider, Action<MasterDataLoadFailedEventArgs> handler)
+            Action<MasterDataLoadFailedEventArgs> handler = args =>
             {
-                _provider = provider;
-                _handler = handler;
-            }
-
-            public void Dispose()
-            {
-                var provider = _provider;
-                var handler = _handler;
-                if (provider == null || handler == null)
+                if (!observer.IsDisposed)
                 {
-                    return;
+                    observer.OnNext(args);
                 }
-
-                _provider = null;
-                _handler = null;
-                provider.LoadFailed -= handler;
-            }
+            };
+            _provider.LoadFailed += handler;
+            return new ProviderSubscription(() => _provider.LoadFailed -= handler);
         }
     }
 
@@ -208,35 +344,15 @@ namespace UnityKits.MasterSerializer
 
         protected override IDisposable SubscribeCore(Observer<Unit> observer)
         {
-            Action handler = () => observer.OnNext(Unit.Default);
-            _provider.Unloaded += handler;
-            return new Subscription(_provider, handler);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IMasterDataProvider? _provider;
-            private Action? _handler;
-
-            public Subscription(IMasterDataProvider provider, Action handler)
+            Action handler = () =>
             {
-                _provider = provider;
-                _handler = handler;
-            }
-
-            public void Dispose()
-            {
-                var provider = _provider;
-                var handler = _handler;
-                if (provider == null || handler == null)
+                if (!observer.IsDisposed)
                 {
-                    return;
+                    observer.OnNext(Unit.Default);
                 }
-
-                _provider = null;
-                _handler = null;
-                provider.Unloaded -= handler;
-            }
+            };
+            _provider.Unloaded += handler;
+            return new ProviderSubscription(() => _provider.Unloaded -= handler);
         }
     }
 }

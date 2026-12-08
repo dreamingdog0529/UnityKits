@@ -69,35 +69,157 @@ public sealed class MasterDataProviderTests
     }
 
     [Test]
-    public async Task LoadAsync_SharesInFlightLoadAndRespectsPerCallerCancellation()
+    public async Task LoadAsync_SharesInFlightLoadAndFirstCallerCancelDoesNotCancelSecondCaller()
     {
         var loadCalls = 0;
+        var loaderCanceled = 0;
         var gate = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
 
         using var provider = MasterDataProvider
             .Create(ParseDb)
             .WithKey("Shared")
             .WithLoader(
-                (_, _) =>
+                async (_, ct) =>
                 {
                     Interlocked.Increment(ref loadCalls);
-                    return new ValueTask<byte[]>(gate.Task);
+                    using var reg = ct.Register(() => Interlocked.Increment(ref loaderCanceled));
+                    return await gate.Task.WaitAsync(ct);
                 }
             )
             .Build();
 
-        using var cts = new CancellationTokenSource();
-        var waiter1 = provider.LoadAsync().AsTask();
-        var waiter2 = provider.LoadAsync(cts.Token).AsTask();
+        using var cts1 = new CancellationTokenSource();
+        using var cts2 = new CancellationTokenSource();
+        var waiter1 = provider.LoadAsync(cts1.Token).AsTask();
+        var waiter2 = provider.LoadAsync(cts2.Token).AsTask();
 
-        cts.Cancel();
-        Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter2);
+        // 最初の呼び出し元をキャンセルしても、待機中の waiter2 のため共有ロード自体は継続する
+        cts1.Cancel();
+        Assert.ThrowsAsync<OperationCanceledException>(async () => await waiter1);
+        Assert.That(Volatile.Read(ref loaderCanceled), Is.EqualTo(0));
 
         gate.SetResult(Encoding.UTF8.GetBytes("shared-payload"));
-        var result = await waiter1;
+        var result = await waiter2;
 
         Assert.That(result.Content, Is.EqualTo("shared-payload"));
         Assert.That(loadCalls, Is.EqualTo(1));
+        Assert.That(Volatile.Read(ref loaderCanceled), Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task LoadedAndUnloaded_WhenSubscriberThrows_IsolatesExceptionAndContinuesNotification()
+    {
+        var secondLoadedCalled = false;
+        var secondUnloadedCalled = false;
+        var loadFailedCount = 0;
+        var isLoadedChanges = new List<bool>();
+
+        using var provider = MasterDataProvider.Create(ParseDb).WithBytes(Encoding.UTF8.GetBytes("payload")).Build();
+
+        provider.Loaded += _ => throw new InvalidOperationException("loaded-subscriber-boom");
+        provider.Loaded += _ => secondLoadedCalled = true;
+        provider.Unloaded += () => throw new InvalidOperationException("unloaded-subscriber-boom");
+        provider.Unloaded += () => secondUnloadedCalled = true;
+        provider.LoadFailed += _ => loadFailedCount++;
+        provider.IsLoadedChanged += v => isLoadedChanges.Add(v);
+
+        var db = await provider.LoadAsync();
+        Assert.That(db.Content, Is.EqualTo("payload"));
+        Assert.That(secondLoadedCalled, Is.True);
+        Assert.That(loadFailedCount, Is.EqualTo(0));
+        Assert.That(provider.LastError, Is.Null);
+        Assert.That(provider.IsLoaded, Is.True);
+        Assert.That(isLoadedChanges, Is.EqualTo(_expectedTrue));
+
+        Assert.DoesNotThrow(() => provider.Unload());
+        Assert.That(secondUnloadedCalled, Is.True);
+        Assert.That(provider.IsLoaded, Is.False);
+        Assert.That(isLoadedChanges, Is.EqualTo(_expectedTrueFalse));
+    }
+
+    [Test]
+    public async Task Dispose_WhileLoadInFlight_CancelsLoaderAndFaultsWaiterWithoutCommitting()
+    {
+        var loaderStarted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var loaderCanceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var gate = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var provider = MasterDataProvider
+            .Create(ParseDb)
+            .WithKey("Disposing")
+            .WithLoader(
+                async (_, ct) =>
+                {
+                    loaderStarted.TrySetResult(true);
+                    try
+                    {
+                        return await gate.Task.WaitAsync(ct);
+                    }
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    {
+                        loaderCanceled.TrySetResult(true);
+                        throw;
+                    }
+                }
+            )
+            .Build();
+
+        var loadTask = provider.LoadAsync().AsTask();
+        await loaderStarted.Task.WaitAsync(TimeSpan.FromSeconds(5));
+        provider.Dispose();
+
+        Assert.That(await loaderCanceled.Task.WaitAsync(TimeSpan.FromSeconds(5)), Is.True);
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await loadTask);
+        Assert.That(provider.IsLoaded, Is.False);
+        Assert.That(provider.LoadCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task Unload_WhileLoadInFlight_PreventsStaleLoadFromCommitting()
+    {
+        var gate = new TaskCompletionSource<byte[]>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        using var provider = MasterDataProvider
+            .Create(ParseDb)
+            .WithKey("RaceUnload")
+            .WithLoader(
+                // 意図的に ct を無視し、Unload 後に古い結果が返るレースを再現する
+                (_, _) => new ValueTask<byte[]>(gate.Task)
+            )
+            .Build();
+
+        var loadTask = provider.LoadAsync().AsTask();
+        provider.Unload();
+
+        gate.SetResult(Encoding.UTF8.GetBytes("stale"));
+        Assert.ThrowsAsync<TaskCanceledException>(async () => await loadTask);
+        Assert.That(provider.IsLoaded, Is.False);
+        Assert.That(provider.LoadCount, Is.EqualTo(0));
+        Assert.That(provider.TryGetDatabase(out _), Is.False);
+    }
+
+    [Test]
+    public void LoadAsync_NullBytesOrFactoryNullOrThrow_WrapsInMasterDataLoadException()
+    {
+        using var nullBytesProvider = MasterDataProvider
+            .Create(ParseDb)
+            .WithKey("NullBytes")
+            .WithLoader((_, _) => new ValueTask<byte[]>((byte[])null!))
+            .Build();
+        Assert.ThrowsAsync<MasterDataLoadException>(async () => await nullBytesProvider.LoadAsync());
+
+        using var nullFactoryProvider = MasterDataProvider
+            .Create<FakeDatabase>(_ => null!)
+            .WithBytes(Encoding.UTF8.GetBytes("ok"))
+            .Build();
+        Assert.ThrowsAsync<MasterDataLoadException>(async () => await nullFactoryProvider.LoadAsync());
+
+        using var throwingFactoryProvider = MasterDataProvider
+            .Create<FakeDatabase>(_ => throw new FormatException("bad-binary"))
+            .WithBytes(Encoding.UTF8.GetBytes("ok"))
+            .Build();
+        var ex = Assert.ThrowsAsync<MasterDataLoadException>(async () => await throwingFactoryProvider.LoadAsync());
+        Assert.That(ex!.InnerException, Is.TypeOf<FormatException>());
     }
 
     [Test]
@@ -224,6 +346,7 @@ public sealed class MasterDataProviderTests
         Assert.Throws<ObjectDisposedException>(() => _ = provider.Database);
         Assert.Throws<ObjectDisposedException>(() => provider.Unload());
         Assert.ThrowsAsync<ObjectDisposedException>(async () => await provider.LoadAsync());
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await provider.ReloadAsync());
     }
 
     [Test]

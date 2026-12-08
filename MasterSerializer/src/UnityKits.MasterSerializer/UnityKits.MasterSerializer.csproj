@@ -37,13 +37,23 @@
     <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.5.4" />
   </ItemGroup>
   <ItemGroup>
-    <ProjectReference Include="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj" PrivateAssets="all" ReferenceOutputAssembly="false" OutputItemType="Analyzer" Pack="false" />
+    <ProjectReference
+      Include="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+      Pack="false"
+    />
   </ItemGroup>
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToPackage</TargetsForTfmSpecificContentInPackage>
   </PropertyGroup>
   <Target Name="_AddAnalyzersToPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
-    <MSBuild Projects="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj" Targets="Build" Properties="Configuration=$(Configuration)">
+    <MSBuild
+      Projects="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
+      Targets="Build"
+      Properties="Configuration=$(Configuration)"
+    >
       <Output TaskParameter="TargetOutputs" ItemName="_AnalyzerTargetPath" />
     </MSBuild>
     <ItemGroup>

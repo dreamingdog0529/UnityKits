@@ -9,34 +9,71 @@ namespace UnityKits.MasterSerializer.GoogleSheets;
 
 internal static class SheetDownloader
 {
-    public static async Task<TableData> DownloadTableAsync(ISheetsService sheets, string spreadsheetId, MasterSchema schema, CancellationToken cancellationToken)
+    const double MinOADateExclusive = -657435.0;
+    const double MaxOADateExclusive = 2958466.0;
+
+    public static async Task<TableData> DownloadTableAsync(
+        ISheetsService sheets,
+        string spreadsheetId,
+        MasterSchema schema,
+        CancellationToken cancellationToken
+    )
     {
-        var endColumn = SheetFormulaBuilder.ToColumnLetters(schema.Columns.Count - 1);
-        var range = $"'{schema.TableName}'!A1:{endColumn}";
+        var range = SheetFormulaBuilder.QuoteSheetTitle(schema.TableName);
         var response = await sheets.GetValuesAsync(spreadsheetId, range, cancellationToken).ConfigureAwait(false);
         var raw = response.Values ?? new List<IList<object>>();
         return TableData.FromRawRows(schema.TableName, ConvertSerialDates(raw, schema));
     }
 
-    static List<IList<object>> ConvertSerialDates(IList<IList<object>> raw, MasterSchema schema)
+    internal static IList<IList<object>> ConvertSerialDates(IList<IList<object>> raw, MasterSchema schema)
     {
-        var result = new List<IList<object>>(raw.Count);
-        for (var r = 0; r < raw.Count; r++)
+        if (raw.Count <= 1)
+        {
+            return raw;
+        }
+
+        var headerRow = raw[0];
+        var indexByHeader = new Dictionary<string, int>(headerRow.Count, StringComparer.Ordinal);
+        for (var i = 0; i < headerRow.Count; i++)
+        {
+            var header = headerRow[i]?.ToString() ?? string.Empty;
+            if (!indexByHeader.ContainsKey(header))
+            {
+                indexByHeader[header] = i;
+            }
+        }
+
+        HashSet<int>? dateColumns = null;
+        for (var i = 0; i < schema.Columns.Count; i++)
+        {
+            var column = schema.Columns[i];
+            if (column.ValueType == MasterValueType.DateTime && indexByHeader.TryGetValue(column.Name, out var idx))
+            {
+                dateColumns ??= new HashSet<int>();
+                dateColumns.Add(idx);
+            }
+        }
+
+        if (dateColumns == null)
+        {
+            return raw;
+        }
+
+        var result = new List<IList<object>>(raw.Count) { headerRow };
+        for (var r = 1; r < raw.Count; r++)
         {
             var row = raw[r];
-            if (r == 0)
-            {
-                result.Add(row);
-                continue;
-            }
-
             var converted = new List<object>(row.Count);
             for (var c = 0; c < row.Count; c++)
             {
                 var cell = row[c];
-                if (c < schema.Columns.Count && schema.Columns[c].ValueType == MasterValueType.DateTime && cell is double or float or int or long or decimal)
+                if (dateColumns.Contains(c) && cell is double or float or int or long or decimal)
                 {
-                    cell = DateTime.FromOADate(Convert.ToDouble(cell, CultureInfo.InvariantCulture));
+                    var serial = Convert.ToDouble(cell, CultureInfo.InvariantCulture);
+                    if (serial > MinOADateExclusive && serial < MaxOADateExclusive)
+                    {
+                        cell = DateTime.FromOADate(serial);
+                    }
                 }
 
                 converted.Add(cell);
