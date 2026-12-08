@@ -69,6 +69,27 @@ namespace UnityKits.Tween
             );
         }
 
+        public static TweenHandle TweenPositionZ(
+            this Transform target,
+            float to,
+            float duration,
+            TweenRunner? runner = null
+        )
+        {
+            if (target == null)
+            {
+                throw new ArgumentNullException(nameof(target));
+            }
+
+            return (runner ?? TweenRunner.Default).StartBoundFloat(
+                target,
+                to,
+                duration,
+                TargetBindingKind.TransformPositionZ,
+                TweenProperty.PositionZ
+            );
+        }
+
         public static TweenHandle TweenLocalPosition(
             this Transform target,
             Vector3 to,
@@ -129,6 +150,27 @@ namespace UnityKits.Tween
                 duration,
                 TargetBindingKind.TransformLocalPositionY,
                 TweenProperty.LocalPositionY
+            );
+        }
+
+        public static TweenHandle TweenLocalPositionZ(
+            this Transform target,
+            float to,
+            float duration,
+            TweenRunner? runner = null
+        )
+        {
+            if (target == null)
+            {
+                throw new ArgumentNullException(nameof(target));
+            }
+
+            return (runner ?? TweenRunner.Default).StartBoundFloat(
+                target,
+                to,
+                duration,
+                TargetBindingKind.TransformLocalPositionZ,
+                TweenProperty.LocalPositionZ
             );
         }
 
@@ -255,6 +297,27 @@ namespace UnityKits.Tween
                 duration,
                 TargetBindingKind.TransformLocalScaleY,
                 TweenProperty.LocalScaleY
+            );
+        }
+
+        public static TweenHandle TweenLocalScaleZ(
+            this Transform target,
+            float to,
+            float duration,
+            TweenRunner? runner = null
+        )
+        {
+            if (target == null)
+            {
+                throw new ArgumentNullException(nameof(target));
+            }
+
+            return (runner ?? TweenRunner.Default).StartBoundFloat(
+                target,
+                to,
+                duration,
+                TargetBindingKind.TransformLocalScaleZ,
+                TweenProperty.LocalScaleZ
             );
         }
 
