@@ -10,10 +10,10 @@
 
 ## 構成
 
-- `UnityKits.Time` — コアおよび Unity `PlayerLoop` 連携（`Time<TChannels>`、`TimeChannel`、`TimeChannelsAttribute`、`ITimeChannelSet`、`TimeUnityExtensions`）
+- `UnityKits.Time` — コア（`Time<TChannels>`、`TimeChannel`、`TimeChannelsAttribute`、`ITimeChannelSet`）および UPM 限定の Unity `PlayerLoop` 連携（`TimeUnityExtensions`）
 - `UnityKits.Time.R3` — R3 購読向けの `TimeR3Extensions` を提供する。Unity では `com.cysharp.r3` 導入時に自動有効化され、.NET では独立 NuGet パッケージとして配布する
 - `UnityKits.Time.VContainer` — VContainer 登録向けの Fluent ビルダー `TimeVContainerExtensions` / `TimeRegistrationBuilder<TChannels>` を提供する。Unity では `jp.hadashikick.vcontainer` 導入時に自動有効化される
-- `UnityKits.Time.Debug` — `DebugHub` へスナップショットと制御コントロール（`pauseAll` / `resumeAll` / `stepFrame` / `resetAll` / 各チャネルの `paused`・`scale`）を登録する `TimeDebugExtensions` を提供する。Unity では `com.dreamingdog0529.debug` 導入時に自動有効化される
+- `UnityKits.Time.Debug` — `DebugHub` へスナップショットと制御コントロール（`pauseAll` / `resumeAll` / `stepFrame` / `resetAll` / 各チャネルの `paused`・`scale`）を登録する `TimeDebugExtensions`（`UnityKits.Time.Debug` 名前空間）を提供する。Unity では `com.dreamingdog0529.debug` 導入時に自動有効化される
 - `UnityKits.Time.SourceGenerator` — `[TimeChannels]` を処理する Roslyn 増分ソースジェネレータ。UPM の `Analyzers` と `UnityKits.Time` NuGet パッケージへ同梱される
 
 ## 型の関係
@@ -142,8 +142,8 @@ using (time.Channels.Gameplay.ScaleScope(0.2f))
 await time.Channels.Gameplay.DelayAsync(1.5f, cancellationToken);
 ```
 
-- `Scale` / `IsPaused` / `Pause` / `Resume` / `Reset` / `ResetElapsed` — `TimeChannel` の状態設定 API
-- `IsGloballyPaused` / `PauseAll` / `ResumeAll` / `ResetAll` — `Time<TChannels>` の全体制御 API
+- `Scale` / `IsPaused` / `Pause` / `Resume` / `Reset` / `ResetElapsed` — `TimeChannel` の状態設定 API（`Reset` は明示的な倍率とポーズのみ初期化し、アクティブなスコープと `ElapsedTime` は維持する）
+- `IsGloballyPaused` / `PauseAll` / `ResumeAll` / `ResetAll` — `Time<TChannels>` の全体制御 API（`ResetAll` もアクティブなスコープと各チャネルの `ElapsedTime` は維持する）
 - `PauseScope` / `ScaleScope` / `PauseAllScope` — `IDisposable` 返却のスコープ制御（`using`・R3 `AddTo` 連携）
 - `DelayAsync(float / TimeSpan, CancellationToken)` — チャネル経過時間に連動する非同期待機（待機なし時の `Tick` は 0 割り当て）
 - `StepFrame` — ポーズおよび全体ポーズを無視し、倍率の積だけを適用して 1 フレーム進める
@@ -152,10 +152,10 @@ await time.Channels.Gameplay.DelayAsync(1.5f, cancellationToken);
 
 ### Unity・R3・VContainer・Debug 連携
 
-- `time.AttachToPlayerLoop(maxDeltaTime)` — `UnityKits.Time` 内の `TimeUnityExtensions` で `PlayerLoop` の `Update` 先頭へ差し込み、戻り値の `IDisposable` で解除する
+- `time.AttachToPlayerLoop(maxDeltaTime)` — UPM 限定の `TimeUnityExtensions`（`UnityKits.Time`）で `PlayerLoop` の `Update` 先頭へ差し込み、戻り値の `IDisposable` で解除する
 - `channel.ObserveEffectiveScale()` — `UnityKits.Time.R3` 経由で現在値リプレイ付きの `Observable<T>` として購読する
 - `builder.RegisterTime<GameTimeChannels>().WithMaxDeltaTime(0.1f).Configure(t => ...)` — `UnityKits.Time.VContainer` 経由で `Time<TChannels>`、`TChannels`、および `ITickable` を Fluent に一括登録する
-- `time.BindDebug(hub)` — `UnityKits.Time.Debug` 経由でライブスナップショットと制御コントロールを登録する
+- `time.BindDebug(hub)` — `UnityKits.Time.Debug` 名前空間の `TimeDebugExtensions` 経由でライブスナップショットと制御コントロールを登録する
 
 ## テストとベンチマーク
 

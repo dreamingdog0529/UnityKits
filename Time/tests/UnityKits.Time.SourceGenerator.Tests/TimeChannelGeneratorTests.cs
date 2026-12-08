@@ -621,6 +621,221 @@ public sealed class TimeChannelGeneratorTests
             .ToArray();
         Assert.That(outputReasons, Is.Not.Empty);
         Assert.That(outputReasons, Has.All.EqualTo(IncrementalStepRunReason.Cached));
+
+        // チャネル定義を変更した場合は Modified / New として再生成されること。
+        var modifiedTree = CSharpSyntaxTree.ParseText(
+            ValidSource.Replace("CutsceneChannel", "CutsceneChannel { }\n    public sealed partial class AudioChannel")
+        );
+        var compilation3 = compilation2.ReplaceSyntaxTree(tree1, modifiedTree);
+        driver = driver.RunGenerators(compilation3);
+        var result3 = driver.GetRunResult().Results.Single();
+        var reasons3 = result3
+            .TrackedOutputSteps.SelectMany(kv => kv.Value)
+            .SelectMany(step => step.Outputs)
+            .Select(o => o.Reason)
+            .ToArray();
+        Assert.That(reasons3, Is.Not.Empty);
+        Assert.That(
+            reasons3.Any(r => r == IncrementalStepRunReason.Modified || r == IncrementalStepRunReason.New),
+            Is.True
+        );
+    }
+
+    [Test]
+    public void GenericAndReadOnlyStructContainingTypes_EmitValidCodeWithoutHintNameCrash()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            public readonly partial struct Outer<T>
+            {
+                [TimeChannels]
+                public sealed partial class InnerChannels
+                {
+                    public sealed partial class GameplayChannel { }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, compilation) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Has.Length.EqualTo(1));
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream);
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
+    }
+
+    [Test]
+    public void KeywordChannelNames_AreEscapedInGeneratedCodeAndCompileCleanly()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public sealed partial class KeywordChannels
+            {
+                public sealed partial class eventChannel
+                {
+                    public sealed partial class defaultChannel { }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, compilation) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Has.Length.EqualTo(1));
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream);
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
+    }
+
+    [Test]
+    public void ExternalAssembly_InternalTimeChannelMemberNames_AreNotReserved()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public sealed partial class ExternalChannels
+            {
+                public sealed partial class GameplayChannel
+                {
+                    public sealed partial class StepChannel { }
+                    public sealed partial class AdvanceChannel { }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, compilation) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Has.Length.EqualTo(1));
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream);
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
+    }
+
+    [Test]
+    public void FileLocalRootType_ReportsTC0005()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            file sealed partial class FileLocalChannels
+            {
+                public sealed partial class GameplayChannel { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0005"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedChannel_UserDefinedConflictingConstructor_ReportsTC0003()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public sealed partial class ConflictingCtorChannels
+            {
+                public sealed partial class GameplayChannel
+                {
+                    public GameplayChannel() : base("Gameplay", "Gameplay", null) { }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("TC0003"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void DuplicateAttributeOnMultiplePartialDeclarations_EmitsSingleSource()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            namespace Sample;
+
+            [TimeChannels]
+            public sealed partial class SplitChannels
+            {
+                public sealed partial class GameplayChannel { }
+            }
+
+            [TimeChannels]
+            public sealed partial class SplitChannels
+            {
+                public sealed partial class CutsceneChannel { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        // ジェネレータ側で重複 AddSource (AD0001) が発生せず、1 ファイルだけ生成されること。
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Has.Length.EqualTo(1));
+    }
+
+    [Test]
+    public void GlobalNamespaceAndExplicitTimeChannelBase_EmitValidCode()
+    {
+        const string source = """
+            using UnityKits.Time;
+
+            [TimeChannels]
+            public sealed partial class GlobalChannels
+            {
+                public sealed partial class GameplayChannel : TimeChannel { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, compilation) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Has.Length.EqualTo(1));
+
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream);
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
     }
 
     private static (

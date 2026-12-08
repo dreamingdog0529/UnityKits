@@ -311,11 +311,15 @@ namespace UnityKits.Time.Tests
             var time = new Time<GeneratedChannels>();
             time.Channels.Gameplay.Scale = 0.5f;
 
-            time.Tick(0.4f);
-            time.Tick(0.4f);
+            // float 精度（約7桁）では 10_000_000f + 0.01f が丸められて加算が消失する。
+            time.Tick(10_000_000f);
+            for (var i = 0; i < 100; i++)
+            {
+                time.Tick(0.01f);
+            }
 
-            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.4d).Within(Delta));
-            Assert.That(time.Channels.Cutscene.ElapsedTime, Is.EqualTo(0.8d).Within(Delta));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(5_000_000.5d).Within(1e-4d));
+            Assert.That(time.Channels.Cutscene.ElapsedTime, Is.EqualTo(10_000_001.0d).Within(1e-4d));
         }
 
         [Test]
@@ -716,6 +720,251 @@ namespace UnityKits.Time.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 time.Channels.Gameplay.DelayAsync(TimeSpan.FromSeconds(-1))
             );
+        }
+
+        [Test]
+        public void ScaleAndScopeMultiplicationOverflow_ClampsToFloatMaxAndNeverProducesNaN()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Scale = 1e20f;
+            time.Channels.Gameplay.Hud.Scale = 1e20f;
+
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(float.MaxValue));
+            Assert.That(float.IsInfinity(time.Channels.Gameplay.Hud.EffectiveScale), Is.False);
+            Assert.That(float.IsNaN(time.Channels.Gameplay.Hud.EffectiveScale), Is.False);
+
+            // 0 * 極大倍率 でも NaN にならないこと。
+            time.Tick(0f);
+            Assert.That(time.Channels.Gameplay.Hud.DeltaTime, Is.EqualTo(0f));
+            Assert.That(double.IsNaN(time.Channels.Gameplay.Hud.ElapsedTime), Is.False);
+
+            using var s1 = time.Channels.Gameplay.ScaleScope(1e20f);
+            using var s2 = time.Channels.Gameplay.ScaleScope(1e20f);
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(float.MaxValue));
+
+            time.Channels.Gameplay.Hud.Scale = 0f;
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0f));
+
+            time.Tick(1e20f);
+            Assert.That(float.IsInfinity(time.Channels.Gameplay.DeltaTime), Is.False);
+            Assert.That(double.IsInfinity(time.Channels.Gameplay.ElapsedTime), Is.False);
+            Assert.DoesNotThrow(() => _ = time.Channels.Gameplay.Elapsed);
+        }
+
+        [Test]
+        public void EventReentrancy_ScaleAndPause_PreserveParentChildInvariants()
+        {
+            var time = new Time<GeneratedChannels>();
+            var triggered = false;
+            time.Channels.Gameplay.EffectiveScaleChanged += v =>
+            {
+                if (!triggered && Math.Abs(v - 0.5f) < Delta)
+                {
+                    triggered = true;
+                    time.Channels.Gameplay.Scale = 0.25f;
+                }
+            };
+
+            time.Channels.Gameplay.Scale = 0.5f;
+
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0.25f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0.25f).Within(Delta));
+
+            var pauseTriggered = false;
+            time.IsGloballyPausedChanged += paused =>
+            {
+                if (!pauseTriggered && paused)
+                {
+                    pauseTriggered = true;
+                    time.ResumeAll();
+                }
+            };
+
+            time.PauseAll();
+            Assert.That(time.IsGloballyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.IsEffectivelyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.Hud.IsEffectivelyPaused, Is.False);
+        }
+
+        [Test]
+        public void EventHandlerException_CompletesSubtreePropagationAndRethrows()
+        {
+            var time = new Time<GeneratedChannels>();
+            var childNotified = false;
+            time.Channels.Gameplay.EffectiveScaleChanged += _ => throw new InvalidOperationException("parent boom");
+            time.Channels.Gameplay.Hud.EffectiveScaleChanged += _ => childNotified = true;
+
+            Assert.Throws<InvalidOperationException>(() => time.Channels.Gameplay.Scale = 0.5f);
+
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0.5f).Within(Delta));
+            Assert.That(childNotified, Is.True);
+        }
+
+        [Test]
+        public void ScopeCreation_WhenEventHandlerThrows_RollsBackScopeWithoutLeak()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            Action<bool> throwGlobal = paused =>
+            {
+                if (paused)
+                    throw new InvalidOperationException("global boom");
+            };
+            time.IsGloballyPausedChanged += throwGlobal;
+            Assert.Throws<InvalidOperationException>(() => time.PauseAllScope());
+            time.IsGloballyPausedChanged -= throwGlobal;
+            Assert.That(time.IsGloballyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.IsEffectivelyPaused, Is.False);
+
+            Action<bool> throwPause = paused =>
+            {
+                if (paused)
+                    throw new InvalidOperationException("pause boom");
+            };
+            time.Channels.Gameplay.IsPausedChanged += throwPause;
+            Assert.Throws<InvalidOperationException>(() => time.Channels.Gameplay.PauseScope());
+            time.Channels.Gameplay.IsPausedChanged -= throwPause;
+            Assert.That(time.Channels.Gameplay.IsPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.Hud.IsEffectivelyPaused, Is.False);
+
+            Action<float> throwScale = scale =>
+            {
+                if (scale < 0.9f)
+                    throw new InvalidOperationException("scale boom");
+            };
+            time.Channels.Gameplay.EffectiveScaleChanged += throwScale;
+            Assert.Throws<InvalidOperationException>(() => time.Channels.Gameplay.ScaleScope(0.5f));
+            time.Channels.Gameplay.EffectiveScaleChanged -= throwScale;
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(1f).Within(Delta));
+            Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(1f).Within(Delta));
+        }
+
+        [Test]
+        public void ResetAndResetAll_PreserveActiveScopesAndRestoreAfterScopeDispose()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Scale = 2f;
+            time.Channels.Gameplay.Pause();
+            time.PauseAll();
+
+            using (var globalScope = time.PauseAllScope())
+            using (var pauseScope = time.Channels.Gameplay.PauseScope())
+            using (var scaleScope = time.Channels.Gameplay.ScaleScope(0.5f))
+            {
+                time.ResetAll();
+
+                Assert.That(time.IsGloballyPaused, Is.True);
+                Assert.That(time.Channels.Gameplay.IsPaused, Is.True);
+                Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1f).Within(Delta));
+                Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0f).Within(Delta));
+
+                globalScope.Dispose();
+                pauseScope.Dispose();
+                Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0.5f).Within(Delta));
+
+                scaleScope.Dispose();
+            }
+
+            Assert.That(time.IsGloballyPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.IsPaused, Is.False);
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(1f).Within(Delta));
+        }
+
+        [Test]
+        public async Task DelayAsync_MidFlightCancellation_PreservesCancellationToken()
+        {
+            var time = new Time<GeneratedChannels>();
+            using var cts = new CancellationTokenSource();
+
+            var task = time.Channels.Gameplay.DelayAsync(5f, cts.Token);
+            cts.Cancel();
+
+            var ex = Assert.ThrowsAsync<TaskCanceledException>(async () => await task);
+            Assert.That(ex, Is.Not.Null);
+            Assert.That(ex!.CancellationToken, Is.EqualTo(cts.Token));
+        }
+
+        [Test]
+        public async Task DelayAsync_MultipleWaiters_CompleteInExactDueOrder()
+        {
+            var time = new Time<GeneratedChannels>();
+
+            var t1 = time.Channels.Gameplay.DelayAsync(0.2f);
+            var t2 = time.Channels.Gameplay.DelayAsync(0.5f);
+            var t3 = time.Channels.Gameplay.DelayAsync(0.5f);
+            var t4 = time.Channels.Gameplay.DelayAsync(1.0f);
+
+            time.Tick(0.6f);
+
+            await Task.WhenAll(t1, t2, t3);
+            Assert.That(t1.IsCompletedSuccessfully, Is.True);
+            Assert.That(t2.IsCompletedSuccessfully, Is.True);
+            Assert.That(t3.IsCompletedSuccessfully, Is.True);
+            Assert.That(t4.IsCompleted, Is.False);
+
+            time.Tick(0.4f);
+            await t4;
+            Assert.That(t4.IsCompletedSuccessfully, Is.True);
+        }
+
+        [Test]
+        public void DelayAsync_ConcurrentCancelAndTick_AlwaysSettlesCleanly()
+        {
+            var time = new Time<GeneratedChannels>();
+            for (var i = 0; i < 64; i++)
+            {
+                using var cts = new CancellationTokenSource();
+                var delayTask = time.Channels.Gameplay.DelayAsync(0.1f, cts.Token);
+                var cancelTask = Task.Run(() => cts.Cancel());
+                time.Tick(0.2f);
+                cancelTask.GetAwaiter().GetResult();
+
+                Assert.That(delayTask.IsCompleted, Is.True);
+                Assert.That(delayTask.IsCompletedSuccessfully || delayTask.IsCanceled, Is.True);
+                Assert.That(delayTask.IsFaulted, Is.False);
+            }
+        }
+
+        [Test]
+        public void TickAndStepFrameZero_ResetDeltaTimeAndNegativeZeroAccepted()
+        {
+            var time = new Time<GeneratedChannels>();
+            time.Channels.Gameplay.Scale = -0.0f;
+            Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0f));
+
+            time.Channels.Gameplay.Scale = 1f;
+            time.Tick(0.5f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(Delta));
+
+            time.Tick(0f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0f));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+
+            time.StepFrame(0f);
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0f));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.5d).Within(Delta));
+
+            using var preCanceled = new CancellationTokenSource();
+            preCanceled.Cancel();
+            var zeroCanceled = time.Channels.Gameplay.DelayAsync(0f, preCanceled.Token);
+            Assert.That(zeroCanceled.IsCanceled, Is.True);
+        }
+
+        [Test]
+        public void ScaleScope_NonLifoDispose_MaintainsExactProduct()
+        {
+            var time = new Time<GeneratedChannels>();
+            var first = time.Channels.Gameplay.ScaleScope(0.5f);
+            var second = time.Channels.Gameplay.ScaleScope(0.25f);
+
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0.125f).Within(Delta));
+
+            first.Dispose();
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(0.25f).Within(Delta));
+
+            second.Dispose();
+            Assert.That(time.Channels.Gameplay.EffectiveScale, Is.EqualTo(1f).Within(Delta));
         }
     }
 }

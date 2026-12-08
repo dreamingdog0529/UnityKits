@@ -1,15 +1,7 @@
 using System;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
-#if UNITYKITS_TIME_R3
-using R3;
-#endif
-#if UNITYKITS_TIME_VCONTAINER
-using VContainer;
-using VContainer.Unity;
-#endif
 
 namespace UnityKits.Time.Unity.Tests.EditMode
 {
@@ -66,13 +58,56 @@ namespace UnityKits.Time.Unity.Tests.EditMode
                 Assert.DoesNotThrow(() => handle.Dispose());
             }
 
-            var loopAfterDispose = PlayerLoop.GetCurrentPlayerLoop();
-            var updateAfterDispose = FindUpdateSubSystems(loopAfterDispose);
-            Assert.That(updateAfterDispose, Is.Not.Null);
-            for (var i = 0; i < updateAfterDispose!.Length; i++)
+            Assert.That(ContainsTimePlayerLoopUpdate(PlayerLoop.GetCurrentPlayerLoop()), Is.False);
+        }
+
+        [Test]
+        public void AttachToPlayerLoop_MultipleInstances_KeepsLoopUntilLastDisposed()
+        {
+            var time1 = new Time<EditModeTimeChannels>();
+            var time2 = new Time<EditModeTimeChannels>();
+
+            var handle1 = time1.AttachToPlayerLoop();
+            IDisposable? handle2 = null;
+            try
             {
-                Assert.That(updateAfterDispose[i].type.Name, Is.Not.EqualTo("TimePlayerLoopUpdate"));
+                handle2 = time2.AttachToPlayerLoop();
+                Assert.That(ContainsTimePlayerLoopUpdate(PlayerLoop.GetCurrentPlayerLoop()), Is.True);
+
+                handle1.Dispose();
+                Assert.That(ContainsTimePlayerLoopUpdate(PlayerLoop.GetCurrentPlayerLoop()), Is.True);
             }
+            finally
+            {
+                handle2?.Dispose();
+                handle1.Dispose();
+            }
+
+            Assert.That(ContainsTimePlayerLoopUpdate(PlayerLoop.GetCurrentPlayerLoop()), Is.False);
+        }
+
+        [Test]
+        public void AttachToPlayerLoop_DuplicateInstance_ThrowsInvalidOperationException()
+        {
+            var time = new Time<EditModeTimeChannels>();
+
+            using var handle = time.AttachToPlayerLoop();
+            Assert.Throws<InvalidOperationException>(() => time.AttachToPlayerLoop());
+        }
+
+        [Test]
+        public void AttachToPlayerLoop_NullTime_ThrowsArgumentNullException()
+        {
+            Time<EditModeTimeChannels> nullTime = null!;
+            Assert.Throws<ArgumentNullException>(() => nullTime.AttachToPlayerLoop());
+        }
+
+        [Test]
+        public void AttachToPlayerLoop_ZeroMaxDeltaTime_IsAccepted()
+        {
+            var time = new Time<EditModeTimeChannels>();
+            using var handle = time.AttachToPlayerLoop(0f);
+            Assert.That(ContainsTimePlayerLoopUpdate(PlayerLoop.GetCurrentPlayerLoop()), Is.True);
         }
 
         [TestCase(-0.1f)]
@@ -85,63 +120,24 @@ namespace UnityKits.Time.Unity.Tests.EditMode
             Assert.Throws<ArgumentOutOfRangeException>(() => time.AttachToPlayerLoop(maxDeltaTime));
         }
 
-#if UNITYKITS_TIME_R3
-        [Test]
-        public void R3Adapter_ReplaysCurrentAndStopsAfterDispose()
+        private static bool ContainsTimePlayerLoopUpdate(PlayerLoopSystem root)
         {
-            var time = new Time<EditModeTimeChannels>();
-            var observed = new List<float>();
+            var updateSubSystems = FindUpdateSubSystems(root);
+            if (updateSubSystems is null)
+            {
+                return false;
+            }
 
-            var subscription = time.Channels.Gameplay.Hud.ObserveEffectiveScale().Subscribe(v => observed.Add(v));
-            time.Channels.Gameplay.Scale = 0.5f;
-            subscription.Dispose();
-            time.Channels.Gameplay.Scale = 2f;
+            for (var i = 0; i < updateSubSystems.Length; i++)
+            {
+                if (updateSubSystems[i].type.Name == "TimePlayerLoopUpdate")
+                {
+                    return true;
+                }
+            }
 
-            Assert.That(observed, Is.EqualTo(new[] { 1f, 0.5f }).Within(Tolerance));
+            return false;
         }
-#endif
-
-#if UNITYKITS_TIME_VCONTAINER
-        [Test]
-        public void VContainerAdapter_RegistersTimeAndChannelsAsSingletons()
-        {
-            var builder = new ContainerBuilder();
-            builder
-                .RegisterTime<EditModeTimeChannels>()
-                .WithMaxDeltaTime(0.05f)
-                .Configure(t => t.Channels.Gameplay.Scale = 0.5f);
-
-            using var resolver = builder.Build();
-            var time = resolver.Resolve<Time<EditModeTimeChannels>>();
-            var channels = resolver.Resolve<EditModeTimeChannels>();
-            var tickables = resolver.Resolve<IReadOnlyList<ITickable>>();
-
-            Assert.That(channels, Is.SameAs(time.Channels));
-            Assert.That(channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(Tolerance));
-            Assert.That(tickables.Count, Is.GreaterThanOrEqualTo(1));
-        }
-
-        [TestCase(-0.1f)]
-        [TestCase(float.NaN)]
-        [TestCase(float.NegativeInfinity)]
-        public void VContainerAdapter_InvalidMaxDeltaTime_Throws(float maxDeltaTime)
-        {
-            var builder = new ContainerBuilder();
-
-            Assert.Throws<ArgumentOutOfRangeException>(() => builder.RegisterTime<EditModeTimeChannels>(maxDeltaTime));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                builder.RegisterTime<EditModeTimeChannels>().WithMaxDeltaTime(maxDeltaTime)
-            );
-        }
-
-        [Test]
-        public void VContainerAdapter_NullConfigure_Throws()
-        {
-            var builder = new ContainerBuilder();
-
-            Assert.Throws<ArgumentNullException>(() => builder.RegisterTime<EditModeTimeChannels>().Configure(null!));
-        }
-#endif
 
         private static PlayerLoopSystem[]? FindUpdateSubSystems(PlayerLoopSystem root)
         {

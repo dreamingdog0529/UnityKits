@@ -1,256 +1,235 @@
 using System;
-using System.Threading;
+using System.Collections.Generic;
 using R3;
 
 namespace UnityKits.Time
 {
-    // チャネル側に Subject や ReactiveProperty を常駐させない。購読中のみイベントへ接続して未購読コストとリークを防ぐため。
-    internal sealed class ScaleObservable : Observable<float>
+    // コア側に Subject や ReactiveProperty を常駐させない。購読中のみイベントへ接続して未購読コストとリークを防ぐため。
+    internal sealed class EventObservable<TSource, TValue> : Observable<TValue>
+        where TSource : class
     {
-        private readonly TimeChannel _channel;
+        private readonly TSource _source;
+        private readonly Func<TSource, TValue> _getCurrent;
+        private readonly Action<TSource, Action<TValue>> _subscribe;
+        private readonly Action<TSource, Action<TValue>> _unsubscribe;
         private readonly bool _replayCurrent;
 
-        public ScaleObservable(TimeChannel channel, bool replayCurrent)
+        public EventObservable(
+            TSource source,
+            Func<TSource, TValue> getCurrent,
+            Action<TSource, Action<TValue>> subscribe,
+            Action<TSource, Action<TValue>> unsubscribe,
+            bool replayCurrent
+        )
         {
-            _channel = channel;
+            _source = source;
+            _getCurrent = getCurrent;
+            _subscribe = subscribe;
+            _unsubscribe = unsubscribe;
             _replayCurrent = replayCurrent;
         }
 
-        protected override IDisposable SubscribeCore(Observer<float> observer)
+        protected override IDisposable SubscribeCore(Observer<TValue> observer)
         {
-            if (_replayCurrent)
+            if (!_replayCurrent)
             {
-                observer.OnNext(_channel.Scale);
+                return new EventSubscription(_source, _subscribe, _unsubscribe, observer, initializing: false);
             }
 
-            return new ScaleSubscription(_channel, observer);
+            var subscription = new EventSubscription(_source, _subscribe, _unsubscribe, observer, initializing: true);
+            try
+            {
+                var initial = _getCurrent(_source);
+                observer.OnNext(initial);
+
+                if (observer.IsDisposed || !subscription.FinishInitialization())
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                return subscription;
+            }
+            catch
+            {
+                subscription.Dispose();
+                throw;
+            }
         }
 
-        private sealed class ScaleSubscription : IDisposable
+        private sealed class EventSubscription : IDisposable
         {
-            private TimeChannel? _channel;
-            private Action<float>? _handler;
+            private readonly object _gate = new object();
+            private readonly Observer<TValue> _observer;
+            private readonly Action<TSource, Action<TValue>> _unsubscribe;
+            private readonly Action<TValue> _handler;
+            private TSource? _source;
+            private bool _disposed;
+            private bool _initializing;
+            private bool _isEmitting;
+            private bool _hasPending;
+            private TValue _pendingValue = default!;
+            private Queue<TValue>? _overflowQueue;
 
-            public ScaleSubscription(TimeChannel channel, Observer<float> observer)
+            public EventSubscription(
+                TSource source,
+                Action<TSource, Action<TValue>> subscribe,
+                Action<TSource, Action<TValue>> unsubscribe,
+                Observer<TValue> observer,
+                bool initializing
+            )
             {
-                _channel = channel;
-                _handler = observer.OnNext;
-                channel.ScaleChanged += _handler;
+                _source = source;
+                _unsubscribe = unsubscribe;
+                _observer = observer;
+                _initializing = initializing;
+                _handler = OnValueChanged;
+                subscribe(source, _handler);
+            }
+
+            public bool FinishInitialization()
+            {
+                TValue nextValue;
+                lock (_gate)
+                {
+                    _initializing = false;
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        ClearPendingLocked();
+                        return false;
+                    }
+
+                    if (!_hasPending)
+                    {
+                        return true;
+                    }
+
+                    nextValue = DequeuePendingLocked();
+                    _isEmitting = true;
+                }
+
+                DrainEmit(nextValue);
+                return !_observer.IsDisposed;
+            }
+
+            private void OnValueChanged(TValue value)
+            {
+                lock (_gate)
+                {
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        return;
+                    }
+
+                    if (_initializing || _isEmitting)
+                    {
+                        EnqueuePendingLocked(value);
+                        return;
+                    }
+
+                    _isEmitting = true;
+                }
+
+                DrainEmit(value);
+            }
+
+            private void DrainEmit(TValue initialValue)
+            {
+                var current = initialValue;
+                while (true)
+                {
+                    var completedNormally = false;
+                    bool hasNext;
+
+                    try
+                    {
+                        _observer.OnNext(current);
+                        completedNormally = true;
+                    }
+                    finally
+                    {
+                        lock (_gate)
+                        {
+                            if (!completedNormally || _disposed || _observer.IsDisposed || !_hasPending)
+                            {
+                                _isEmitting = false;
+                                if (!completedNormally || _disposed || _observer.IsDisposed)
+                                {
+                                    ClearPendingLocked();
+                                }
+
+                                hasNext = false;
+                            }
+                            else
+                            {
+                                current = DequeuePendingLocked();
+                                hasNext = true;
+                            }
+                        }
+                    }
+
+                    if (!hasNext)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            private void EnqueuePendingLocked(TValue value)
+            {
+                if (!_hasPending)
+                {
+                    _hasPending = true;
+                    _pendingValue = value;
+                    return;
+                }
+
+                _overflowQueue ??= new Queue<TValue>(2);
+                _overflowQueue.Enqueue(value);
+            }
+
+            private TValue DequeuePendingLocked()
+            {
+                var value = _pendingValue;
+                if (_overflowQueue is not null && _overflowQueue.Count > 0)
+                {
+                    _pendingValue = _overflowQueue.Dequeue();
+                }
+                else
+                {
+                    _hasPending = false;
+                    _pendingValue = default!;
+                }
+
+                return value;
+            }
+
+            private void ClearPendingLocked()
+            {
+                _hasPending = false;
+                _pendingValue = default!;
+                _overflowQueue?.Clear();
             }
 
             public void Dispose()
             {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
+                TSource? source;
+                lock (_gate)
                 {
-                    return;
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _disposed = true;
+                    ClearPendingLocked();
+                    source = _source;
+                    _source = null;
                 }
 
-                var channel = Interlocked.Exchange(ref _channel, null);
-                if (channel is not null)
+                if (source is not null)
                 {
-                    channel.ScaleChanged -= handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class EffectiveScaleObservable : Observable<float>
-    {
-        private readonly TimeChannel _channel;
-        private readonly bool _replayCurrent;
-
-        public EffectiveScaleObservable(TimeChannel channel, bool replayCurrent)
-        {
-            _channel = channel;
-            _replayCurrent = replayCurrent;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<float> observer)
-        {
-            if (_replayCurrent)
-            {
-                observer.OnNext(_channel.EffectiveScale);
-            }
-
-            return new EffectiveScaleSubscription(_channel, observer);
-        }
-
-        private sealed class EffectiveScaleSubscription : IDisposable
-        {
-            private TimeChannel? _channel;
-            private Action<float>? _handler;
-
-            public EffectiveScaleSubscription(TimeChannel channel, Observer<float> observer)
-            {
-                _channel = channel;
-                _handler = observer.OnNext;
-                channel.EffectiveScaleChanged += _handler;
-            }
-
-            public void Dispose()
-            {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
-                {
-                    return;
-                }
-
-                var channel = Interlocked.Exchange(ref _channel, null);
-                if (channel is not null)
-                {
-                    channel.EffectiveScaleChanged -= handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class IsPausedObservable : Observable<bool>
-    {
-        private readonly TimeChannel _channel;
-        private readonly bool _replayCurrent;
-
-        public IsPausedObservable(TimeChannel channel, bool replayCurrent)
-        {
-            _channel = channel;
-            _replayCurrent = replayCurrent;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<bool> observer)
-        {
-            if (_replayCurrent)
-            {
-                observer.OnNext(_channel.IsPaused);
-            }
-
-            return new IsPausedSubscription(_channel, observer);
-        }
-
-        private sealed class IsPausedSubscription : IDisposable
-        {
-            private TimeChannel? _channel;
-            private Action<bool>? _handler;
-
-            public IsPausedSubscription(TimeChannel channel, Observer<bool> observer)
-            {
-                _channel = channel;
-                _handler = observer.OnNext;
-                channel.IsPausedChanged += _handler;
-            }
-
-            public void Dispose()
-            {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
-                {
-                    return;
-                }
-
-                var channel = Interlocked.Exchange(ref _channel, null);
-                if (channel is not null)
-                {
-                    channel.IsPausedChanged -= handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class IsEffectivelyPausedObservable : Observable<bool>
-    {
-        private readonly TimeChannel _channel;
-        private readonly bool _replayCurrent;
-
-        public IsEffectivelyPausedObservable(TimeChannel channel, bool replayCurrent)
-        {
-            _channel = channel;
-            _replayCurrent = replayCurrent;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<bool> observer)
-        {
-            if (_replayCurrent)
-            {
-                observer.OnNext(_channel.IsEffectivelyPaused);
-            }
-
-            return new IsEffectivelyPausedSubscription(_channel, observer);
-        }
-
-        private sealed class IsEffectivelyPausedSubscription : IDisposable
-        {
-            private TimeChannel? _channel;
-            private Action<bool>? _handler;
-
-            public IsEffectivelyPausedSubscription(TimeChannel channel, Observer<bool> observer)
-            {
-                _channel = channel;
-                _handler = observer.OnNext;
-                channel.IsEffectivelyPausedChanged += _handler;
-            }
-
-            public void Dispose()
-            {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
-                {
-                    return;
-                }
-
-                var channel = Interlocked.Exchange(ref _channel, null);
-                if (channel is not null)
-                {
-                    channel.IsEffectivelyPausedChanged -= handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class IsGloballyPausedObservable<TChannels> : Observable<bool>
-        where TChannels : class, ITimeChannelSet, new()
-    {
-        private readonly Time<TChannels> _time;
-        private readonly bool _replayCurrent;
-
-        public IsGloballyPausedObservable(Time<TChannels> time, bool replayCurrent)
-        {
-            _time = time;
-            _replayCurrent = replayCurrent;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<bool> observer)
-        {
-            if (_replayCurrent)
-            {
-                observer.OnNext(_time.IsGloballyPaused);
-            }
-
-            return new IsGloballyPausedSubscription(_time, observer);
-        }
-
-        private sealed class IsGloballyPausedSubscription : IDisposable
-        {
-            private Time<TChannels>? _time;
-            private Action<bool>? _handler;
-
-            public IsGloballyPausedSubscription(Time<TChannels> time, Observer<bool> observer)
-            {
-                _time = time;
-                _handler = observer.OnNext;
-                time.IsGloballyPausedChanged += _handler;
-            }
-
-            public void Dispose()
-            {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
-                {
-                    return;
-                }
-
-                var time = Interlocked.Exchange(ref _time, null);
-                if (time is not null)
-                {
-                    time.IsGloballyPausedChanged -= handler;
+                    _unsubscribe(source, _handler);
                 }
             }
         }

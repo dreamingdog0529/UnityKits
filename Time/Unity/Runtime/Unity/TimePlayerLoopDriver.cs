@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.LowLevel;
@@ -23,18 +24,37 @@ namespace UnityKits.Time
         {
             EnsureLifecycleHooks();
 
+            for (var i = 0; i < _entries.Count; i++)
+            {
+                var existing = _entries[i];
+                if (!existing.IsDisposed && existing.MatchesTarget(time))
+                {
+                    throw new InvalidOperationException(
+                        "The specified Time instance is already attached to the PlayerLoop."
+                    );
+                }
+            }
+
             var entry = new LoopEntry<TChannels>(time, maxDeltaTime);
             _entries.Add(entry);
 
-            if (!_isInstalled)
+            if (!_isInstalled || !IsInstalledInCurrentPlayerLoop())
             {
-                InstallLoop();
+                try
+                {
+                    InstallLoop();
+                }
+                catch
+                {
+                    _entries.Remove(entry);
+                    entry.MarkDisposedWithoutDetach();
+                    throw;
+                }
             }
 
             return entry;
         }
 
-        [OnEnteringPlayMode]
         [OnExitingPlayMode]
         private static void ResetOnPlayModeTransition()
         {
@@ -85,6 +105,12 @@ namespace UnityKits.Time
                 _entries[i].MarkDisposedWithoutDetach();
             }
 
+            if (_isTicking)
+            {
+                _needsCompaction = true;
+                return;
+            }
+
             _entries.Clear();
             _needsCompaction = false;
 
@@ -97,7 +123,7 @@ namespace UnityKits.Time
         private static void OnPlayerLoopUpdate()
         {
             var rawDelta = UnityEngine.Time.unscaledDeltaTime;
-            if (rawDelta < MinDeltaTime)
+            if (float.IsNaN(rawDelta) || rawDelta < MinDeltaTime)
             {
                 rawDelta = MinDeltaTime;
             }
@@ -109,9 +135,18 @@ namespace UnityKits.Time
                 for (var i = 0; i < count; i++)
                 {
                     var entry = _entries[i];
-                    if (!entry.IsDisposed)
+                    if (entry.IsDisposed)
+                    {
+                        continue;
+                    }
+
+                    try
                     {
                         entry.Tick(rawDelta);
+                    }
+                    catch (Exception ex)
+                    {
+                        UnityEngine.Debug.LogException(ex);
                     }
                 }
             }
@@ -137,14 +172,52 @@ namespace UnityKits.Time
             }
         }
 
+        private static bool IsInstalledInCurrentPlayerLoop()
+        {
+            var loop = PlayerLoop.GetCurrentPlayerLoop();
+            var subSystems = loop.subSystemList;
+            if (subSystems is null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < subSystems.Length; i++)
+            {
+                if (subSystems[i].type == typeof(Update))
+                {
+                    var updateSubSystems = subSystems[i].subSystemList;
+                    if (updateSubSystems is null)
+                    {
+                        return false;
+                    }
+
+                    for (var j = 0; j < updateSubSystems.Length; j++)
+                    {
+                        if (updateSubSystems[j].type == typeof(TimePlayerLoopUpdate))
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
+                }
+            }
+
+            return false;
+        }
+
         private static void InstallLoop()
         {
             var loop = PlayerLoop.GetCurrentPlayerLoop();
-            if (InsertAtUpdateHead(ref loop))
+            if (!InsertAtUpdateHead(ref loop))
             {
-                PlayerLoop.SetPlayerLoop(loop);
-                _isInstalled = true;
+                throw new InvalidOperationException(
+                    "Failed to insert TimePlayerLoopUpdate because Unity Update PlayerLoopSystem was not found."
+                );
             }
+
+            PlayerLoop.SetPlayerLoop(loop);
+            _isInstalled = true;
         }
 
         private static void UninstallLoop()
@@ -250,33 +323,38 @@ namespace UnityKits.Time
 
         private abstract class LoopEntry : IDisposable
         {
-            private bool _disposed;
+            private int _disposed;
 
-            public bool IsDisposed => _disposed;
+            public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+            public abstract bool MatchesTarget(object target);
 
             public abstract void Tick(float unscaledDeltaTime);
 
+            protected abstract void ClearTarget();
+
             public void Dispose()
             {
-                if (_disposed)
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 {
                     return;
                 }
 
-                _disposed = true;
+                ClearTarget();
                 Detach(this);
             }
 
             public void MarkDisposedWithoutDetach()
             {
-                _disposed = true;
+                Interlocked.Exchange(ref _disposed, 1);
+                ClearTarget();
             }
         }
 
         private sealed class LoopEntry<TChannels> : LoopEntry
             where TChannels : class, ITimeChannelSet, new()
         {
-            private readonly Time<TChannels> _time;
+            private Time<TChannels>? _time;
             private readonly float _maxDeltaTime;
 
             public LoopEntry(Time<TChannels> time, float maxDeltaTime)
@@ -285,10 +363,35 @@ namespace UnityKits.Time
                 _maxDeltaTime = maxDeltaTime;
             }
 
+            public override bool MatchesTarget(object target)
+            {
+                return ReferenceEquals(_time, target);
+            }
+
             public override void Tick(float unscaledDeltaTime)
             {
-                var delta = unscaledDeltaTime > _maxDeltaTime ? _maxDeltaTime : unscaledDeltaTime;
-                _time.Tick(delta);
+                var time = _time;
+                if (time is null)
+                {
+                    return;
+                }
+
+                float delta;
+                if (float.IsPositiveInfinity(unscaledDeltaTime))
+                {
+                    delta = float.IsPositiveInfinity(_maxDeltaTime) ? MinDeltaTime : _maxDeltaTime;
+                }
+                else
+                {
+                    delta = unscaledDeltaTime > _maxDeltaTime ? _maxDeltaTime : unscaledDeltaTime;
+                }
+
+                time.Tick(delta);
+            }
+
+            protected override void ClearTarget()
+            {
+                _time = null;
             }
         }
     }

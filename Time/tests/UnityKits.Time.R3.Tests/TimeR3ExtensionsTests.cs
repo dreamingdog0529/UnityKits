@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 using R3;
 
@@ -27,6 +28,11 @@ namespace UnityKits.Time.R3.Tests
         private static readonly bool[] _expectedSingleTrue = [true];
         private static readonly float[] _expectedHalfThenQuarter = [0.5f, 0.25f];
         private static readonly float[] _expectedOne = [1f];
+        private static readonly float[] _expectedOneThenTwo = [1f, 2f];
+        private static readonly float[] _expectedTwoThenHalf = [2f, 0.5f];
+        private static readonly bool[] _expectedFalseThenTrue = [false, true];
+        private static readonly bool[] _expectedTrueThenFalse = [true, false];
+        private static readonly float[] _expectedHalfThenZero = [0.5f, 0f];
 
         [Test]
         public void R3AssemblyExposesOnlyTimeR3Extensions()
@@ -168,10 +174,149 @@ namespace UnityKits.Time.R3.Tests
             var time = new Time<R3TestChannels>();
             var received = new List<float>();
 
-            using var subscription = time.Channels.Gameplay.ObserveScale().Take(1).Subscribe(received.Add);
+            var weakSentinel = SubscribeTakeOneAndDrop(time.Channels.Gameplay, received);
             time.Channels.Gameplay.Scale = 0.5f;
 
+            ForceGc();
+
             Assert.That(received, Is.EqualTo(_expectedOne).Within(Tolerance));
+            Assert.That(weakSentinel.IsAlive, Is.False);
+            GC.KeepAlive(time);
+        }
+
+        [Test]
+        public void Dispose_ReleasesObserverForGarbageCollection()
+        {
+            var time = new Time<R3TestChannels>();
+
+            var weakSentinel = SubscribeDisposeAndDrop(time.Channels.Gameplay);
+            ForceGc();
+
+            Assert.That(weakSentinel.IsAlive, Is.False);
+            GC.KeepAlive(time);
+        }
+
+        [Test]
+        public void ReplayCurrent_ReentrantMutationDuringInitialOnNext_IsNotDropped()
+        {
+            var time = new Time<R3TestChannels>();
+
+            var scaleReceived = new List<float>();
+            using (
+                time
+                    .Channels.Gameplay.ObserveScale()
+                    .Subscribe(v =>
+                    {
+                        scaleReceived.Add(v);
+                        if (Math.Abs(v - 1f) < Tolerance)
+                        {
+                            time.Channels.Gameplay.Scale = 2f;
+                        }
+                    })
+            )
+            {
+                Assert.That(scaleReceived, Is.EqualTo(_expectedOneThenTwo).Within(Tolerance));
+            }
+
+            var effectiveScaleReceived = new List<float>();
+            using (
+                time
+                    .Channels.Gameplay.Hud.ObserveEffectiveScale()
+                    .Subscribe(v =>
+                    {
+                        effectiveScaleReceived.Add(v);
+                        if (Math.Abs(v - 2f) < Tolerance)
+                        {
+                            time.Channels.Gameplay.Scale = 0.5f;
+                        }
+                    })
+            )
+            {
+                Assert.That(effectiveScaleReceived, Is.EqualTo(_expectedTwoThenHalf).Within(Tolerance));
+            }
+
+            var pausedReceived = new List<bool>();
+            using (
+                time
+                    .Channels.Gameplay.ObserveIsPaused()
+                    .Subscribe(v =>
+                    {
+                        pausedReceived.Add(v);
+                        if (!v)
+                        {
+                            time.Channels.Gameplay.Pause();
+                        }
+                    })
+            )
+            {
+                Assert.That(pausedReceived, Is.EqualTo(_expectedFalseThenTrue));
+            }
+
+            var effectivePausedReceived = new List<bool>();
+            using (
+                time
+                    .Channels.Gameplay.Hud.ObserveIsEffectivelyPaused()
+                    .Subscribe(v =>
+                    {
+                        effectivePausedReceived.Add(v);
+                        if (v)
+                        {
+                            time.Channels.Gameplay.Resume();
+                        }
+                    })
+            )
+            {
+                Assert.That(effectivePausedReceived, Is.EqualTo(_expectedTrueThenFalse));
+            }
+
+            var globalPausedReceived = new List<bool>();
+            using (
+                time.ObserveIsGloballyPaused()
+                    .Subscribe(v =>
+                    {
+                        globalPausedReceived.Add(v);
+                        if (!v)
+                        {
+                            time.PauseAll();
+                        }
+                    })
+            )
+            {
+                Assert.That(globalPausedReceived, Is.EqualTo(_expectedFalseThenTrue));
+            }
+        }
+
+        [Test]
+        public void AllObservables_ReplayCurrentFalse_AndDisposeStopNotifications()
+        {
+            var time = new Time<R3TestChannels>();
+            var effScale = new List<float>();
+            var isPaused = new List<bool>();
+            var effPaused = new List<bool>();
+
+            var sub1 = time.Channels.Gameplay.Hud.ObserveEffectiveScale(replayCurrent: false).Subscribe(effScale.Add);
+            var sub2 = time.Channels.Gameplay.ObserveIsPaused(replayCurrent: false).Subscribe(isPaused.Add);
+            var sub3 = time
+                .Channels.Gameplay.Hud.ObserveIsEffectivelyPaused(replayCurrent: false)
+                .Subscribe(effPaused.Add);
+
+            Assert.That(effScale, Is.Empty);
+            Assert.That(isPaused, Is.Empty);
+            Assert.That(effPaused, Is.Empty);
+
+            time.Channels.Gameplay.Scale = 0.5f;
+            time.Channels.Gameplay.Pause();
+
+            sub1.Dispose();
+            sub2.Dispose();
+            sub3.Dispose();
+
+            time.Channels.Gameplay.Scale = 2f;
+            time.Channels.Gameplay.Resume();
+
+            Assert.That(effScale, Is.EqualTo(_expectedHalfThenZero).Within(Tolerance));
+            Assert.That(isPaused, Is.EqualTo(_expectedSingleTrue));
+            Assert.That(effPaused, Is.EqualTo(_expectedSingleTrue));
         }
 
         [Test]
@@ -185,6 +330,38 @@ namespace UnityKits.Time.R3.Tests
             Assert.Throws<ArgumentNullException>(() => nullChannel.ObserveIsPaused());
             Assert.Throws<ArgumentNullException>(() => nullChannel.ObserveIsEffectivelyPaused());
             Assert.Throws<ArgumentNullException>(() => nullTime.ObserveIsGloballyPaused());
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference SubscribeTakeOneAndDrop(TimeChannel channel, List<float> received)
+        {
+            var sentinel = new object();
+            var subscription = channel
+                .ObserveScale()
+                .Take(1)
+                .Subscribe(v =>
+                {
+                    GC.KeepAlive(sentinel);
+                    received.Add(v);
+                });
+            subscription.Dispose();
+            return new WeakReference(sentinel);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference SubscribeDisposeAndDrop(TimeChannel channel)
+        {
+            var sentinel = new object();
+            var subscription = channel.ObserveScale(replayCurrent: false).Subscribe(_ => GC.KeepAlive(sentinel));
+            subscription.Dispose();
+            return new WeakReference(sentinel);
+        }
+
+        private static void ForceGc()
+        {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
         }
     }
 }

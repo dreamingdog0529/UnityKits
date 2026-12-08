@@ -5,11 +5,11 @@
     <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Time</PackageId>
-    <Version>0.2.0</Version>
-    <Description>外部依存ゼロ・ゼロアロケーションの階層時間管理とソースジェネレータ。</Description>
+    <Description>リフレクションゼロの階層時間管理とソースジェネレータ。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>
