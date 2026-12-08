@@ -16,9 +16,13 @@ namespace UnityKits.Logging
         /// <param name="builder">登録先の VContainer ビルダー。</param>
         /// <param name="configure">ロギング構成を行う任意のデリゲート。</param>
         /// <returns>チェーン呼び出し用の <paramref name="builder"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="builder"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> が <see langword="null"/> の場合、またはローリングファイル有効時に <see cref="RollingFileLoggerOptions.FileNamePrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><see cref="LoggingOptions.BufferCapacity"/> やローリングファイル容量設定が 0 以下の場合。</exception>
-        /// <exception cref="ArgumentException">ローリングファイルのディレクトリまたはファイル名プレフィックスが不正な場合。</exception>
+        /// <exception cref="ArgumentException">ローリングファイル有効時に <see cref="RollingFileLoggerOptions.LogDirectory"/> が空白文字のみ、または <see cref="RollingFileLoggerOptions.FileNamePrefix"/> が不正な場合。</exception>
+        /// <remarks>
+        /// ローリングファイル有効時に <see cref="RollingFileLoggerOptions.LogDirectory"/> が <see langword="null"/> の場合、Unity 環境では <see cref="ILoggerFactory"/> 解決時に既定パス（<c>UnityLoggingPaths.DefaultLogDirectory</c>）へ補完されます。
+        /// また、オープンジェネリック <see cref="ILogger{TCategoryName}"/> の生成には <see cref="Activator.CreateInstance(Type, object[])"/> を用いるため、IL2CPP 環境では値型カテゴリに対して AOT 制約があり、参照型カテゴリでの利用を前提とします。
+        /// </remarks>
         public static IContainerBuilder RegisterLogging(
             this IContainerBuilder builder,
             Action<LoggingOptions>? configure = null
@@ -111,6 +115,7 @@ namespace UnityKits.Logging
             return builder;
         }
 
+        // IL2CPP の AOT 環境では値型カテゴリに対して MakeGenericType が実行時失敗する制約があるため、参照型カテゴリでの利用を前提とする
         private static object CreateLogger(ILoggerFactory factory, Type categoryType) =>
             Activator.CreateInstance(typeof(Logger<>).MakeGenericType(categoryType), factory)!;
     }

@@ -203,6 +203,7 @@ namespace UnityKits.Logging.Tests
                     TimeZoneInfo.Utc
                 );
                 var payload = new string('X', 600);
+                const long maxTotalBytes = 2200;
 
                 using (
                     var factory = LoggerFactory.Create(builder =>
@@ -212,7 +213,7 @@ namespace UnityKits.Logging.Tests
                                 options
                                     .WithFileNamePrefix("roll")
                                     .WithRollingSizeKB(1)
-                                    .WithMaxTotalBytes(2200)
+                                    .WithMaxTotalBytes(maxTotalBytes)
                                     .WithRollingInterval(RollingInterval.Day)
                                     .WithTimeProvider(fixedTime)
                             )
@@ -220,7 +221,7 @@ namespace UnityKits.Logging.Tests
                 )
                 {
                     var logger = factory.CreateLogger<UnityKitsLoggingBuilderExtensionsTests>();
-                    for (var batch = 0; batch < 6; batch++)
+                    for (var batch = 0; batch < 8; batch++)
                     {
                         for (var i = 0; i < 3; i++)
                         {
@@ -234,6 +235,25 @@ namespace UnityKits.Logging.Tests
                 var files = Directory.GetFiles(directory, "roll-2026-12-08_*.log");
                 Assert.That(files.Length, Is.GreaterThanOrEqualTo(1));
                 Assert.That(File.Exists(Path.Combine(directory, "roll-2026-12-08_000.log")), Is.False);
+
+                var totalBytes = 0L;
+                for (var i = 0; i < files.Length; i++)
+                {
+                    totalBytes += new FileInfo(files[i]).Length;
+                }
+
+                if (files.Length > 1)
+                {
+                    Assert.That(totalBytes, Is.LessThanOrEqualTo(maxTotalBytes + 2048));
+                }
+
+                var latestFound = await WaitForLogContentAsync(
+                    directory,
+                    "roll-2026-12-08_*.log",
+                    "Batch 07-02",
+                    TimeSpan.FromSeconds(5)
+                );
+                Assert.That(latestFound, Is.Not.Null);
             }
             finally
             {
@@ -259,7 +279,7 @@ namespace UnityKits.Logging.Tests
                     "Test+9",
                     "Test+9"
                 );
-                // 2026-12-07 20:15 UTC == 2026-12-08 05:15 +09:00
+                // 2026-12-07 20:15 UTC == 2026-12-08 05:15 +09:00（UTC 基準のファイル名になる）
                 var fixedTime = new FixedTimeProvider(
                     new DateTimeOffset(2026, 12, 7, 20, 15, 0, TimeSpan.Zero),
                     customZone
@@ -282,12 +302,14 @@ namespace UnityKits.Logging.Tests
                     logger.ZLogInformation($"Marker {marker}");
                 }
 
-                var expectedPath = Path.Combine(directory, "hourly-2026-12-08_05_000.log");
+                var expectedPath = Path.Combine(directory, "hourly-2026-12-07_20_000.log");
+                var localTimePath = Path.Combine(directory, "hourly-2026-12-08_05_000.log");
                 Assert.That(File.Exists(expectedPath), Is.True);
+                Assert.That(File.Exists(localTimePath), Is.False);
 
                 var found = await WaitForLogContentAsync(
                     directory,
-                    "hourly-2026-12-08_05_*.log",
+                    "hourly-2026-12-07_20_*.log",
                     marker,
                     TimeSpan.FromSeconds(5)
                 );
@@ -298,6 +320,173 @@ namespace UnityKits.Logging.Tests
                 if (Directory.Exists(directory))
                 {
                     Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [TestCase(RollingInterval.Month, "2026-12")]
+        [TestCase(RollingInterval.Year, "2026")]
+        public async Task AddRollingFile_MonthlyAndYearlyIntervals_FormatExpectedUtcFileNames(
+            RollingInterval interval,
+            string expectedDatePart
+        )
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var marker = $"interval-{Guid.NewGuid():N}";
+
+            try
+            {
+                var customZone = TimeZoneInfo.CreateCustomTimeZone(
+                    "TestPlus9",
+                    TimeSpan.FromHours(9),
+                    "Test+9",
+                    "Test+9"
+                );
+                // 2026-12-31 20:00 UTC == 2027-01-01 05:00 +09:00（UTC 基準で 2026 / 2026-12 を維持）
+                var fixedTime = new FixedTimeProvider(
+                    new DateTimeOffset(2026, 12, 31, 20, 0, 0, TimeSpan.Zero),
+                    customZone
+                );
+
+                using (
+                    var factory = LoggerFactory.Create(builder =>
+                        builder
+                            .SetMinimumLevel(LogLevel.Trace)
+                            .AddRollingFile(directory, options =>
+                                options
+                                    .WithFileNamePrefix("period")
+                                    .WithRollingInterval(interval)
+                                    .WithTimeProvider(fixedTime)
+                            )
+                    )
+                )
+                {
+                    var logger = factory.CreateLogger<UnityKitsLoggingBuilderExtensionsTests>();
+                    logger.ZLogInformation($"Marker {marker}");
+                }
+
+                var expectedPath = Path.Combine(directory, $"period-{expectedDatePart}_000.log");
+                Assert.That(File.Exists(expectedPath), Is.True);
+
+                var found = await WaitForLogContentAsync(
+                    directory,
+                    $"period-{expectedDatePart}_*.log",
+                    marker,
+                    TimeSpan.FromSeconds(5)
+                );
+                Assert.That(found, Is.Not.Null);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void AddRollingFile_UndefinedRollingInterval_ThrowsArgumentOutOfRangeException()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            var undefinedInterval = (RollingInterval)99;
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new RollingFileLoggerOptions().WithRollingInterval(undefinedInterval)
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                LoggerFactory.Create(builder =>
+                    builder.AddRollingFile(directory, options => options.RollingInterval = undefinedInterval)
+                )
+            );
+            Assert.That(Directory.Exists(directory), Is.False);
+        }
+
+        [Test]
+        public void BuilderExtensionsAndOptions_NullOrInvalidArguments_ThrowExpectedExceptions()
+        {
+            ILoggingBuilder? nullBuilder = null;
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter();
+
+            Assert.Throws<ArgumentNullException>(() => nullBuilder!.AddRollingFile("logs"));
+            Assert.Throws<ArgumentNullException>(() => nullBuilder!.AddRollingFile());
+            Assert.Throws<ArgumentNullException>(() => nullBuilder!.AddLogBuffer(buffer));
+            Assert.Throws<ArgumentNullException>(() => nullBuilder!.AddLogLevelFilter(filter));
+
+            Assert.Throws<ArgumentNullException>(() => LoggerFactory.Create(builder => builder.AddLogBuffer(null!)));
+            Assert.Throws<ArgumentNullException>(() =>
+                LoggerFactory.Create(builder => builder.AddLogLevelFilter(null!))
+            );
+
+            var options = new RollingFileLoggerOptions();
+            Assert.Throws<ArgumentNullException>(() => options.WithLogDirectory(null!));
+            Assert.Throws<ArgumentException>(() => options.WithLogDirectory(string.Empty));
+            Assert.Throws<ArgumentException>(() => options.WithLogDirectory("   "));
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.WithMaxTotalBytes(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.WithMaxTotalBytes(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.WithRollingSizeKB(0));
+            Assert.Throws<ArgumentOutOfRangeException>(() => options.WithRollingSizeKB(-1));
+            Assert.Throws<ArgumentNullException>(() => options.WithTimeProvider(null!));
+            Assert.Throws<ArgumentNullException>(() => options.WithZLogger(null!));
+        }
+
+        private static readonly int[] _expectedZLoggerCallbackOrder = { 1, 2 };
+
+        [Test]
+        public void AddRollingFile_WithZLoggerChained_InvokesAllCallbacksInOrder()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            var order = new List<int>();
+
+            try
+            {
+                using var factory = LoggerFactory.Create(builder =>
+                    builder.AddRollingFile(directory, options =>
+                        options.WithZLogger(_ => order.Add(1)).WithZLogger(_ => order.Add(2))
+                    )
+                );
+
+                Assert.That(order, Is.EqualTo(_expectedZLoggerCallbackOrder));
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void AddRollingFile_WhenLogDirectoryIsExistingFile_DoesNotCrashOnStartup()
+        {
+            var parentDir = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            var fallbackDir = Path.Combine(parentDir, "fallback");
+            Directory.CreateDirectory(fallbackDir);
+            var existingFilePath = Path.Combine(parentDir, "blocked-dir");
+            File.WriteAllText(existingFilePath, "occupied");
+
+            try
+            {
+                Assert.DoesNotThrow(() =>
+                {
+                    using var factory = LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(existingFilePath, options =>
+                            options.WithZLogger(zlogger =>
+                                zlogger.FilePathSelector = (_, seq) =>
+                                    Path.Combine(fallbackDir, $"fallback_{seq:000}.log")
+                            )
+                        )
+                    );
+                });
+            }
+            finally
+            {
+                if (Directory.Exists(parentDir))
+                {
+                    Directory.Delete(parentDir, recursive: true);
                 }
             }
         }

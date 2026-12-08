@@ -14,7 +14,10 @@ namespace UnityKits.Logging.UI
         private readonly LogLevelFilter _levelFilter;
         private readonly object _filterGate = new();
         private readonly object _snapshotGate = new();
+        private readonly object _changedGate = new();
         private readonly List<LogEntry> _snapshotScratch = new();
+        private Action? _changed;
+        private volatile Action[] _changedHandlers = Array.Empty<Action>();
         private string _categoryFilter = string.Empty;
         private string _keyword = string.Empty;
         private int _disposed;
@@ -38,7 +41,38 @@ namespace UnityKits.Logging.UI
         /// <summary>
         /// ログバッファの内容またはフィルタ条件が変化したときに発生します。
         /// </summary>
-        public event Action? Changed;
+        /// <remarks>
+        /// 各購読者は個別に呼び出され、購読者内で発生した例外は後続の購読者へ波及しないよう隔離されます。
+        /// </remarks>
+        public event Action? Changed
+        {
+            add
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_changedGate)
+                {
+                    _changed += value;
+                    UpdateChangedHandlersLocked();
+                }
+            }
+            remove
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_changedGate)
+                {
+                    _changed -= value;
+                    UpdateChangedHandlersLocked();
+                }
+            }
+        }
 
         /// <summary>
         /// 共有 <see cref="LogLevelFilter"/> の最小ログレベルを取得または設定します。
@@ -122,15 +156,30 @@ namespace UnityKits.Logging.UI
         /// 現在のフィルタ条件に一致するログエントリの一覧を取得します。
         /// </summary>
         /// <returns>表示対象となる <see cref="LogEntry"/> の読み取り専用リスト。</returns>
+        /// <remarks>
+        /// 破棄（<see cref="Dispose"/>）後でも、その時点のバッファ内容とフィルタ条件に基づいて取得できます。
+        /// </remarks>
         public IReadOnlyList<LogEntry> GetVisibleEntries()
         {
+            var result = new List<LogEntry>();
+            FillVisibleEntries(result);
+            return result;
+        }
+
+        internal void FillVisibleEntries(List<LogEntry> destination)
+        {
+            if (destination is null)
+            {
+                throw new ArgumentNullException(nameof(destination));
+            }
+
             var categoryFilter = Volatile.Read(ref _categoryFilter);
             var keyword = Volatile.Read(ref _keyword);
 
             lock (_snapshotGate)
             {
                 _buffer.CopySnapshotTo(_snapshotScratch);
-                var result = new List<LogEntry>(_snapshotScratch.Count);
+                destination.Clear();
                 try
                 {
                     for (var i = 0; i < _snapshotScratch.Count; i++)
@@ -138,7 +187,7 @@ namespace UnityKits.Logging.UI
                         var entry = _snapshotScratch[i];
                         if (Matches(entry, categoryFilter, keyword))
                         {
-                            result.Add(entry);
+                            destination.Add(entry);
                         }
                     }
                 }
@@ -146,8 +195,6 @@ namespace UnityKits.Logging.UI
                 {
                     _snapshotScratch.Clear();
                 }
-
-                return result;
             }
         }
 
@@ -155,6 +202,9 @@ namespace UnityKits.Logging.UI
         /// バッファ内に存在する空でないカテゴリ名の一覧を出現順かつ重複なしで取得します。
         /// </summary>
         /// <returns>重複を除いたカテゴリ名の読み取り専用リスト。</returns>
+        /// <remarks>
+        /// 破棄（<see cref="Dispose"/>）後でも、その時点のバッファ内容に基づいて取得できます。
+        /// </remarks>
         public IReadOnlyList<string> GetCategories()
         {
             lock (_snapshotGate)
@@ -209,6 +259,18 @@ namespace UnityKits.Logging.UI
             _buffer.Added -= OnBufferAdded;
             _buffer.Cleared -= OnBufferCleared;
             _levelFilter.Changed -= OnFilterChanged;
+
+            lock (_changedGate)
+            {
+                _changed = null;
+                _changedHandlers = Array.Empty<Action>();
+            }
+
+            lock (_snapshotGate)
+            {
+                _snapshotScratch.Clear();
+                _snapshotScratch.TrimExcess();
+            }
         }
 
         private bool Matches(in LogEntry entry, string categoryFilter, string keyword)
@@ -239,10 +301,41 @@ namespace UnityKits.Logging.UI
 
         private void NotifyChanged()
         {
-            if (!IsDisposed)
+            if (IsDisposed)
             {
-                Changed?.Invoke();
+                return;
             }
+
+            var handlers = _changedHandlers;
+            for (var i = 0; i < handlers.Length; i++)
+            {
+                try
+                {
+                    handlers[i]();
+                }
+                catch (Exception)
+                {
+                    // 1 件の購読者例外で後続の購読者や UI 更新を止めない
+                }
+            }
+        }
+
+        private void UpdateChangedHandlersLocked()
+        {
+            if (_changed is null)
+            {
+                _changedHandlers = Array.Empty<Action>();
+                return;
+            }
+
+            var invocationList = _changed.GetInvocationList();
+            var next = new Action[invocationList.Length];
+            for (var i = 0; i < invocationList.Length; i++)
+            {
+                next[i] = (Action)invocationList[i];
+            }
+
+            _changedHandlers = next;
         }
     }
 }

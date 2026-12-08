@@ -69,6 +69,38 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void Prune_SameLastWriteTime_BreaksTiesByNumericSequenceNumber()
+        {
+            var older = CreateLogFile("app-2026-12-08_999.log", 100, day: 8);
+            var newer = CreateLogFile("app-2026-12-08_1000.log", 100, day: 8);
+
+            LogFileRetention.Prune(_directory, maxTotalBytes: 150);
+
+            Assert.That(File.Exists(older), Is.False);
+            Assert.That(File.Exists(newer), Is.True);
+        }
+
+        [Test]
+        public void Prune_OverlappingPrefixAndNonZLoggerFiles_AreNotDeleted()
+        {
+            var overlappingPrefix = CreateLogFile("app-net-2026-12-08_000.log", 500, day: 1);
+            var backupFile = CreateLogFile("app-backup.log", 500, day: 1);
+            var invalidDate = CreateLogFile("app-notadate_000.log", 500, day: 1);
+            var invalidSeq = CreateLogFile("app-2026-12-08_abc.log", 500, day: 1);
+            var appOld = CreateLogFile("app-2026-12-08_000.log", 100, day: 2);
+            var appNew = CreateLogFile("app-2026-12-08_001.log", 100, day: 3);
+
+            LogFileRetention.Prune(_directory, maxTotalBytes: 150, fileNamePrefix: "app");
+
+            Assert.That(File.Exists(overlappingPrefix), Is.True);
+            Assert.That(File.Exists(backupFile), Is.True);
+            Assert.That(File.Exists(invalidDate), Is.True);
+            Assert.That(File.Exists(invalidSeq), Is.True);
+            Assert.That(File.Exists(appOld), Is.False);
+            Assert.That(File.Exists(appNew), Is.True);
+        }
+
+        [Test]
         public void Prune_LockedOldestFile_DoesNotThrowAndContinuesToNextOldest()
         {
             var first = CreateLogFile("app-2026-01-01_000.log", 100, day: 1);
@@ -163,6 +195,37 @@ namespace UnityKits.Logging.Tests
             Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "?"));
             Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a.b"));
             Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, ".."));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a:b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a<b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a>b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a\"b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a|b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a\tb"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, " app "));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, " app"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "app "));
+        }
+
+        [Test]
+        public void Prune_EmptyDirectory_DoesNotThrow()
+        {
+            Assert.DoesNotThrow(() => LogFileRetention.Prune(_directory, maxTotalBytes: 100));
+            Assert.That(Directory.GetFiles(_directory), Is.Empty);
+        }
+
+        [TestCase(0L)]
+        [TestCase(-1L)]
+        public void Prune_NonPositiveMaxTotalBytes_KeepsLatestSingleFile(long maxTotalBytes)
+        {
+            var oldest = CreateLogFile("app-2026-01-01_000.log", 100, day: 1);
+            var middle = CreateLogFile("app-2026-01-02_000.log", 100, day: 2);
+            var latest = CreateLogFile("app-2026-01-03_000.log", 100, day: 3);
+
+            LogFileRetention.Prune(_directory, maxTotalBytes);
+
+            Assert.That(File.Exists(oldest), Is.False);
+            Assert.That(File.Exists(middle), Is.False);
+            Assert.That(File.Exists(latest), Is.True);
         }
 
         [Test]

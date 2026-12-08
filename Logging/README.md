@@ -16,7 +16,7 @@ UPM で入れる。
 "com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Logging/Unity"
 ```
 
-ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は `ZLogger` 2.6.2、`Microsoft.Extensions.Logging` 8.0.0、`Microsoft.Extensions.DependencyInjection` 8.0.0、`Microsoft.Bcl.TimeProvider` 8.0.0（および推移依存の `Utf8StringInterpolation`、`Microsoft.Bcl.AsyncInterfaces`）で、`System.Text.Json` は不要。
+ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は `ZLogger` 2.6.2、`Microsoft.Extensions.Logging` 8.0.0、`Microsoft.Extensions.DependencyInjection` 8.0.0、`Microsoft.Bcl.TimeProvider` 8.0.0（および推移依存の `Utf8StringInterpolation`、`Microsoft.Bcl.AsyncInterfaces`）。本体 (`UnityKits.Logging`) では `System.Text.Json` は不要だが、`UnityKits.Logging.Debug` アダプタ有効化時には `System.Text.Json` が必要。
 
 ## アセンブリ構成
 

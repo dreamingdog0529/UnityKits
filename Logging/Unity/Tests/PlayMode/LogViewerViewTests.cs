@@ -193,6 +193,8 @@ namespace UnityKits.Logging.Tests
                     UnityEngine.Object.Destroy(externalSettings);
                 }
             }
+
+            yield return null;
         }
 
         [UnityTest]
@@ -229,6 +231,109 @@ namespace UnityKits.Logging.Tests
                     UnityEngine.Object.Destroy(externalSettings);
                 }
             }
+
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator Initialize_NullOrDoubleInitialize_ThrowsExpectedExceptions()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var gameObject = new GameObject("LogViewerViewInitErrorTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+
+                Assert.Throws<ArgumentNullException>(() => view.Initialize(null!));
+
+                view.Initialize(model);
+                Assert.Throws<InvalidOperationException>(() => view.Initialize(model));
+                yield return null;
+            }
+            finally
+            {
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
+            }
+
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator ShowHideToggle_BeforeInitialize_AreNoOps()
+        {
+            var gameObject = new GameObject("LogViewerViewPreInitTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+
+                Assert.DoesNotThrow(() => view.Show());
+                Assert.That(view.IsVisible, Is.False);
+
+                Assert.DoesNotThrow(() => view.Hide());
+                Assert.That(view.IsVisible, Is.False);
+
+                Assert.DoesNotThrow(() => view.Toggle());
+                Assert.That(view.IsVisible, Is.False);
+
+                yield return null;
+            }
+            finally
+            {
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
+            }
+
+            yield return null;
+        }
+
+        [UnityTest]
+        public IEnumerator CloseButton_HidesView_AndToggleShowsItAgain()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var gameObject = new GameObject("LogViewerViewCloseToggleTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+                view.Initialize(model);
+                view.Show();
+                yield return null;
+
+                Assert.That(view.IsVisible, Is.True);
+
+                var closeButton = view.RootVisualElement?.Q<Button>(LogViewerVisualTree.CloseButtonName);
+                Assert.That(closeButton, Is.Not.Null);
+
+                using (var evt = NavigationSubmitEvent.GetPooled())
+                {
+                    evt.target = closeButton;
+                    closeButton!.SendEvent(evt);
+                }
+
+                Assert.That(view.IsVisible, Is.False);
+
+                view.Toggle();
+                Assert.That(view.IsVisible, Is.True);
+            }
+            finally
+            {
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
+            }
+
+            yield return null;
         }
 
         [UnityTest]

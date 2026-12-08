@@ -212,6 +212,121 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void LogEntry_DefaultInstance_NormalizesNulls_AndImplementsEquatable()
+        {
+            LogEntry defaultEntry = default;
+            var equivalentDefault = new LogEntry(default, LogLevel.Trace, null, null);
+
+            Assert.That(defaultEntry.Category, Is.EqualTo(string.Empty));
+            Assert.That(defaultEntry.Message, Is.EqualTo(string.Empty));
+            Assert.That(defaultEntry.Exception, Is.Null);
+            Assert.That(defaultEntry.EventId, Is.EqualTo(default(EventId)));
+            Assert.That(defaultEntry.Equals(equivalentDefault), Is.True);
+            Assert.That(defaultEntry == equivalentDefault, Is.True);
+            Assert.That(defaultEntry != equivalentDefault, Is.False);
+            Assert.That(defaultEntry.GetHashCode(), Is.EqualTo(equivalentDefault.GetHashCode()));
+
+            var exception = new InvalidOperationException("boom");
+            var eventId = new EventId(12, "Evt");
+            var a = new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Error, "Cat", "Msg", exception, eventId);
+            var b = new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Error, "Cat", "Msg", exception, eventId);
+            var diffTimestamp = new LogEntry(
+                DateTimeOffset.UnixEpoch.AddSeconds(1),
+                LogLevel.Error,
+                "Cat",
+                "Msg",
+                exception,
+                eventId
+            );
+            var diffLevel = new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Warning, "Cat", "Msg", exception, eventId);
+            var diffCategory = new LogEntry(
+                DateTimeOffset.UnixEpoch,
+                LogLevel.Error,
+                "Other",
+                "Msg",
+                exception,
+                eventId
+            );
+            var diffMessage = new LogEntry(
+                DateTimeOffset.UnixEpoch,
+                LogLevel.Error,
+                "Cat",
+                "Other",
+                exception,
+                eventId
+            );
+            var diffException = new LogEntry(
+                DateTimeOffset.UnixEpoch,
+                LogLevel.Error,
+                "Cat",
+                "Msg",
+                new InvalidOperationException("other"),
+                eventId
+            );
+            var diffEventId = new LogEntry(
+                DateTimeOffset.UnixEpoch,
+                LogLevel.Error,
+                "Cat",
+                "Msg",
+                exception,
+                new EventId(13, "Evt")
+            );
+
+            Assert.That(a.Equals(b), Is.True);
+            Assert.That(a.Equals((object)b), Is.True);
+            Assert.That(a == b, Is.True);
+            Assert.That(a != b, Is.False);
+            Assert.That(a.GetHashCode(), Is.EqualTo(b.GetHashCode()));
+
+            Assert.That(a.Equals((object?)"not-an-entry"), Is.False);
+            Assert.That(a != diffTimestamp, Is.True);
+            Assert.That(a != diffLevel, Is.True);
+            Assert.That(a != diffCategory, Is.True);
+            Assert.That(a != diffMessage, Is.True);
+            Assert.That(a != diffException, Is.True);
+            Assert.That(a != diffEventId, Is.True);
+        }
+
+        [Test]
+        public void GetSnapshot_UndefinedLogLevel_ReturnsEmptyAndExcludesUndefinedEntries()
+        {
+            var buffer = new LogBuffer();
+            buffer.Add(Entry("neg", (LogLevel)(-1)));
+            buffer.Add(Entry("valid", LogLevel.Information));
+            buffer.Add(Entry("over", (LogLevel)7));
+
+            var filtered = buffer.GetSnapshot(LogLevel.Trace);
+            Assert.That(filtered.Count, Is.EqualTo(1));
+            Assert.That(filtered[0].Message, Is.EqualTo("valid"));
+
+            Assert.That(buffer.GetSnapshot((LogLevel)(-1)), Is.Empty);
+            Assert.That(buffer.GetSnapshot((LogLevel)7), Is.Empty);
+        }
+
+        [Test]
+        public void LogBufferProvider_NullFormatterOrNullFormattedMessage_HandlesEdgeCases()
+        {
+            var buffer = new LogBuffer();
+            var exception = new InvalidOperationException("boom");
+
+            using (var provider = new LogBufferProvider(buffer))
+            {
+                var logger = provider.CreateLogger("Example.NullFormatter");
+                logger.Log(LogLevel.Information, default, "ignored", null, null!);
+                logger.Log(LogLevel.Error, default, "kept-null-formatter", exception, null!);
+                logger.Log(LogLevel.Information, default, "ignored", null, static (_, _) => null!);
+                logger.Log(LogLevel.Error, default, "kept-null-result", exception, static (_, _) => null!);
+            }
+
+            var snapshot = buffer.GetSnapshot();
+            Assert.That(snapshot.Count, Is.EqualTo(2));
+            Assert.That(snapshot[0].Message, Is.EqualTo(string.Empty));
+            Assert.That(snapshot[0].Exception, Is.SameAs(exception));
+            Assert.That(snapshot[1].Message, Is.EqualTo(string.Empty));
+            Assert.That(snapshot[1].Exception, Is.SameAs(exception));
+        }
+
+        [Test]
         public void LogBufferProvider_CapturesTimestampEventIdAndException_AndHandlesEdgeCases()
         {
             Assert.Throws<ArgumentNullException>(() => new LogBufferProvider(null!));
@@ -254,13 +369,15 @@ namespace UnityKits.Logging.Tests
         public void Events_FireOutsideLock_AndIsolateSubscriberExceptions()
         {
             var buffer = new LogBuffer();
+            var addedOutsideLock = false;
+            var clearedOutsideLock = false;
             var addedSecondCount = 0;
             var clearedSecondCount = 0;
 
             buffer.Added += _ =>
             {
                 var task = Task.Run(() => buffer.Count);
-                Assert.That(task.Wait(TimeSpan.FromSeconds(2)), Is.True);
+                addedOutsideLock = task.Wait(TimeSpan.FromSeconds(5));
                 throw new InvalidOperationException("added-boom");
             };
             buffer.Added += _ => addedSecondCount++;
@@ -268,7 +385,7 @@ namespace UnityKits.Logging.Tests
             buffer.Cleared += () =>
             {
                 var task = Task.Run(() => buffer.Count);
-                Assert.That(task.Wait(TimeSpan.FromSeconds(2)), Is.True);
+                clearedOutsideLock = task.Wait(TimeSpan.FromSeconds(5));
                 throw new InvalidOperationException("cleared-boom");
             };
             buffer.Cleared += () => clearedSecondCount++;
@@ -278,6 +395,8 @@ namespace UnityKits.Logging.Tests
 
             Assert.DoesNotThrow(() => logger.ZLogInformation($"hello"));
             Assert.DoesNotThrow(() => buffer.Clear());
+            Assert.That(addedOutsideLock, Is.True);
+            Assert.That(clearedOutsideLock, Is.True);
             Assert.That(addedSecondCount, Is.EqualTo(1));
             Assert.That(clearedSecondCount, Is.EqualTo(1));
         }

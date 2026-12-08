@@ -128,8 +128,10 @@ namespace UnityKits.Logging
         /// </summary>
         /// <param name="interval">ローリング間隔。</param>
         /// <returns>この <see cref="RollingFileLoggerOptions"/> インスタンス。</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="interval"/> が未定義の <see cref="ZLogger.Providers.RollingInterval"/> 値の場合。</exception>
         public RollingFileLoggerOptions WithRollingInterval(RollingInterval interval)
         {
+            ValidateRollingInterval(interval, nameof(interval));
             RollingInterval = interval;
             return this;
         }
@@ -180,7 +182,14 @@ namespace UnityKits.Logging
 
         internal void Validate(bool allowEmptyDirectory)
         {
-            if (!allowEmptyDirectory && string.IsNullOrWhiteSpace(LogDirectory))
+            if (LogDirectory is null)
+            {
+                if (!allowEmptyDirectory)
+                {
+                    throw new ArgumentException("LogDirectory must not be empty or white space.", nameof(LogDirectory));
+                }
+            }
+            else if (string.IsNullOrWhiteSpace(LogDirectory))
             {
                 throw new ArgumentException("LogDirectory must not be empty or white space.", nameof(LogDirectory));
             }
@@ -203,7 +212,27 @@ namespace UnityKits.Logging
                 );
             }
 
+            ValidateRollingInterval(RollingInterval, nameof(RollingInterval));
             LogFileRetention.ValidateFileNamePrefix(FileNamePrefix, nameof(FileNamePrefix));
+        }
+
+        private static void ValidateRollingInterval(RollingInterval interval, string paramName)
+        {
+            switch (interval)
+            {
+                case RollingInterval.Infinite:
+                case RollingInterval.Year:
+                case RollingInterval.Month:
+                case RollingInterval.Day:
+                case RollingInterval.Hour:
+                    return;
+                default:
+                    throw new ArgumentOutOfRangeException(
+                        paramName,
+                        interval,
+                        "RollingInterval must be a defined value."
+                    );
+            }
         }
     }
 }
