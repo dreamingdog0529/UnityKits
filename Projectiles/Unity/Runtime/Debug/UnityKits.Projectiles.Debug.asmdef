@@ -1,0 +1,31 @@
+{
+    "name": "UnityKits.Projectiles.Debug",
+    "rootNamespace": "UnityKits.Projectiles.Debug",
+    "references": [
+        "UnityKits.Projectiles",
+        "UnityKits.Debug",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Physics"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_PROJECTILES_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_PROJECTILES_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}
