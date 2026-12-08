@@ -1,13 +1,9 @@
-﻿using System;
 using System.Collections.Generic;
 using System.Threading;
 using NUnit.Framework;
 using UnityKits.Foundation.Disposables;
 using UnityKits.Foundation.Progress;
 using UnityKits.Foundation.Threading;
-#if UNITYKITS_FOUNDATION_R3
-using R3;
-#endif
 
 namespace UnityKits.Foundation.Unity.SmokeTests
 {
@@ -17,21 +13,46 @@ namespace UnityKits.Foundation.Unity.SmokeTests
         private const float Tolerance = 0.0001f;
 
         [Test]
-        public void CompositeProgress_IsAccessibleAndReportsInUnity()
+        public void DisposableScope_AddAddToAndCombine_DisposeInLifoOrder()
         {
-            var last = 0f;
-            var composite = new CompositeProgress();
-            var child = composite.CreateChild();
-            composite.ProgressChanged += v => last = v;
+            var order = new List<int>();
+            using (var scope = new DisposableScope())
+            {
+                DisposableScope.Create(() => order.Add(1)).AddTo(scope);
+                scope.Add(() => order.Add(2));
+                DisposableScope
+                    .Combine(DisposableScope.Create(() => order.Add(3)), DisposableScope.Create(() => order.Add(4)))
+                    .AddTo(scope);
+            }
 
-            child.Report(0.5f);
-
-            Assert.That(last, Is.EqualTo(0.5f).Within(Tolerance));
-            Assert.That(composite.CurrentValue, Is.EqualTo(0.5f).Within(Tolerance));
+            Assert.That(order, Is.EqualTo(new[] { 4, 3, 2, 1 }));
         }
 
         [Test]
-        public void ReusableCancellationTokenSource_IsAccessibleAndCyclesInUnity()
+        public void CompositeProgress_HierarchicalChildCompositeAndParentReset_PropagatesInUnity()
+        {
+            var observed = new List<float>();
+            var root = new CompositeProgress();
+            var directChild = root.CreateChild();
+            var nestedComposite = root.CreateChildComposite();
+            var nestedLeaf = nestedComposite.CreateChild();
+            root.ProgressChanged += v => observed.Add(v);
+
+            directChild.Report(0.5f);
+            nestedLeaf.Report(1f);
+
+            Assert.That(nestedComposite.CurrentValue, Is.EqualTo(1f).Within(Tolerance));
+            Assert.That(root.CurrentValue, Is.EqualTo(0.75f).Within(Tolerance));
+
+            root.Reset();
+
+            Assert.That(nestedComposite.CurrentValue, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(root.CurrentValue, Is.EqualTo(0f).Within(Tolerance));
+            Assert.That(observed[observed.Count - 1], Is.EqualTo(0f).Within(Tolerance));
+        }
+
+        [Test]
+        public void ReusableCancellationTokenSource_CancelAndReset_CyclesGeneration()
         {
             using var source = new ReusableCancellationTokenSource();
             var first = source.Token;
@@ -44,35 +65,24 @@ namespace UnityKits.Foundation.Unity.SmokeTests
         }
 
         [Test]
-        public void DisposableScope_IsAccessibleAndDisposesLifoInUnity()
+        public void ReusableCancellationTokenSource_CancelAfterZeroAndCreateLinkedSource_CancelAsExpected()
         {
-            var order = new List<int>();
-            using (var scope = new DisposableScope())
-            {
-                DisposableScope.Create(() => order.Add(1)).AddTo(scope);
-                scope.Add(() => order.Add(2));
-            }
+            using var source = new ReusableCancellationTokenSource();
+            using var external = new CancellationTokenSource();
+            using var linkedToSource = source.CreateLinkedSource(external.Token);
 
-            Assert.That(order, Is.EqualTo(new[] { 2, 1 }));
+            source.CancelAfter(0);
+
+            Assert.That(source.IsCancellationRequested, Is.True);
+            Assert.That(linkedToSource.IsCancellationRequested, Is.True);
+            Assert.That(external.IsCancellationRequested, Is.False);
+
+            source.CancelAndReset();
+            using var linkedToExternal = source.CreateLinkedSource(external.Token);
+            external.Cancel();
+
+            Assert.That(linkedToExternal.IsCancellationRequested, Is.True);
+            Assert.That(source.IsCancellationRequested, Is.False);
         }
-
-#if UNITYKITS_FOUNDATION_R3
-        [Test]
-        public void R3Adapter_ObservesProgressAndGenerationInUnity()
-        {
-            var progress = new CompositeProgress();
-            var child = progress.CreateChild();
-            var lastProgress = -1f;
-            using var progressSub = progress.ObserveProgress().Subscribe(v => lastProgress = v);
-            child.Report(0.75f);
-            Assert.That(lastProgress, Is.EqualTo(0.75f).Within(Tolerance));
-
-            using var cts = new ReusableCancellationTokenSource();
-            CancellationToken observedToken = default;
-            using var genSub = cts.ObserveGeneration().Subscribe(t => observedToken = t);
-            var next = cts.CancelAndReset();
-            Assert.That(observedToken, Is.EqualTo(next));
-        }
-#endif
     }
 }

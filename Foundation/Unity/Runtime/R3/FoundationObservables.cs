@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Threading;
 using R3;
 using UnityKits.Foundation.Progress;
@@ -20,38 +20,162 @@ namespace UnityKits.Foundation
 
         protected override IDisposable SubscribeCore(Observer<float> observer)
         {
-            if (_replayCurrent)
+            if (!_replayCurrent)
             {
-                observer.OnNext(_progress.CurrentValue);
+                return new ProgressSubscription(_progress, observer, initializing: false);
             }
 
-            return new ProgressSubscription(_progress, observer);
+            var subscription = new ProgressSubscription(_progress, observer, initializing: true);
+            try
+            {
+                var initial = _progress.CurrentValue;
+                observer.OnNext(initial);
+
+                if (observer.IsDisposed || !subscription.FinishInitialization(initial))
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                return subscription;
+            }
+            catch
+            {
+                subscription.Dispose();
+                throw;
+            }
         }
 
         private sealed class ProgressSubscription : IDisposable
         {
+            private readonly object _gate = new object();
+            private readonly Observer<float> _observer;
             private CompositeProgress? _progress;
-            private Action<float>? _handler;
+            private bool _disposed;
+            private bool _initializing;
+            private bool _isEmitting;
+            private bool _hasPending;
+            private float _pendingValue;
 
-            public ProgressSubscription(CompositeProgress progress, Observer<float> observer)
+            public ProgressSubscription(CompositeProgress progress, Observer<float> observer, bool initializing)
             {
                 _progress = progress;
-                _handler = observer.OnNext;
-                progress.ProgressChanged += _handler;
+                _observer = observer;
+                _initializing = initializing;
+                progress.ProgressChanged += OnProgressChanged;
+            }
+
+            public bool FinishInitialization(float initialValue)
+            {
+                float pendingValue;
+                lock (_gate)
+                {
+                    _initializing = false;
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        _hasPending = false;
+                        return false;
+                    }
+
+                    if (!_hasPending || _pendingValue.Equals(initialValue))
+                    {
+                        _hasPending = false;
+                        return true;
+                    }
+
+                    pendingValue = _pendingValue;
+                    _hasPending = false;
+                    _isEmitting = true;
+                }
+
+                DrainEmit(pendingValue);
+                return !_observer.IsDisposed;
+            }
+
+            private void OnProgressChanged(float value)
+            {
+                lock (_gate)
+                {
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        return;
+                    }
+
+                    if (_initializing || _isEmitting)
+                    {
+                        _hasPending = true;
+                        _pendingValue = value;
+                        return;
+                    }
+
+                    _isEmitting = true;
+                }
+
+                DrainEmit(value);
+            }
+
+            private void DrainEmit(float initialValue)
+            {
+                var current = initialValue;
+                while (true)
+                {
+                    var completedNormally = false;
+                    bool hasNext;
+
+                    try
+                    {
+                        _observer.OnNext(current);
+                        completedNormally = true;
+                    }
+                    finally
+                    {
+                        lock (_gate)
+                        {
+                            if (!completedNormally || _disposed || _observer.IsDisposed || !_hasPending)
+                            {
+                                _isEmitting = false;
+                                if (!completedNormally || _disposed || _observer.IsDisposed)
+                                {
+                                    _hasPending = false;
+                                }
+
+                                hasNext = false;
+                            }
+                            else
+                            {
+                                current = _pendingValue;
+                                _hasPending = false;
+                                hasNext = true;
+                            }
+                        }
+                    }
+
+                    if (!hasNext)
+                    {
+                        return;
+                    }
+                }
             }
 
             public void Dispose()
             {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
+                CompositeProgress? progress;
+                lock (_gate)
                 {
-                    return;
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _disposed = true;
+                    _hasPending = false;
+                    progress = _progress;
+                    _progress = null;
                 }
 
-                var progress = Interlocked.Exchange(ref _progress, null);
                 if (progress is not null)
                 {
-                    progress.ProgressChanged -= handler;
+                    progress.ProgressChanged -= OnProgressChanged;
                 }
             }
         }
@@ -70,38 +194,172 @@ namespace UnityKits.Foundation
 
         protected override IDisposable SubscribeCore(Observer<CancellationToken> observer)
         {
-            if (_replayCurrent)
+            if (!_replayCurrent)
             {
-                observer.OnNext(_source.Token);
+                return new GenerationSubscription(_source, observer, initializing: false);
             }
 
-            return new GenerationSubscription(_source, observer);
+            var subscription = new GenerationSubscription(_source, observer, initializing: true);
+            try
+            {
+                var initial = _source.Token;
+                observer.OnNext(initial);
+
+                if (observer.IsDisposed || !subscription.FinishInitialization(initial))
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                return subscription;
+            }
+            catch
+            {
+                subscription.Dispose();
+                throw;
+            }
         }
 
         private sealed class GenerationSubscription : IDisposable
         {
+            private readonly object _gate = new object();
+            private readonly Observer<CancellationToken> _observer;
             private ReusableCancellationTokenSource? _source;
-            private Action<CancellationToken>? _handler;
+            private bool _disposed;
+            private bool _initializing;
+            private bool _isEmitting;
+            private bool _hasPending;
+            private CancellationToken _pendingToken;
 
-            public GenerationSubscription(ReusableCancellationTokenSource source, Observer<CancellationToken> observer)
+            public GenerationSubscription(
+                ReusableCancellationTokenSource source,
+                Observer<CancellationToken> observer,
+                bool initializing
+            )
             {
                 _source = source;
-                _handler = observer.OnNext;
-                source.GenerationChanged += _handler;
+                _observer = observer;
+                _initializing = initializing;
+                source.GenerationChanged += OnGenerationChanged;
+            }
+
+            public bool FinishInitialization(CancellationToken initialToken)
+            {
+                CancellationToken pendingToken;
+                lock (_gate)
+                {
+                    _initializing = false;
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        _hasPending = false;
+                        _pendingToken = default;
+                        return false;
+                    }
+
+                    if (!_hasPending || _pendingToken.Equals(initialToken))
+                    {
+                        _hasPending = false;
+                        _pendingToken = default;
+                        return true;
+                    }
+
+                    pendingToken = _pendingToken;
+                    _hasPending = false;
+                    _pendingToken = default;
+                    _isEmitting = true;
+                }
+
+                DrainEmit(pendingToken);
+                return !_observer.IsDisposed;
+            }
+
+            private void OnGenerationChanged(CancellationToken token)
+            {
+                lock (_gate)
+                {
+                    if (_disposed || _observer.IsDisposed)
+                    {
+                        return;
+                    }
+
+                    if (_initializing || _isEmitting)
+                    {
+                        _hasPending = true;
+                        _pendingToken = token;
+                        return;
+                    }
+
+                    _isEmitting = true;
+                }
+
+                DrainEmit(token);
+            }
+
+            private void DrainEmit(CancellationToken initialToken)
+            {
+                var current = initialToken;
+                while (true)
+                {
+                    var completedNormally = false;
+                    bool hasNext;
+
+                    try
+                    {
+                        _observer.OnNext(current);
+                        completedNormally = true;
+                    }
+                    finally
+                    {
+                        lock (_gate)
+                        {
+                            if (!completedNormally || _disposed || _observer.IsDisposed || !_hasPending)
+                            {
+                                _isEmitting = false;
+                                if (!completedNormally || _disposed || _observer.IsDisposed)
+                                {
+                                    _hasPending = false;
+                                    _pendingToken = default;
+                                }
+
+                                hasNext = false;
+                            }
+                            else
+                            {
+                                current = _pendingToken;
+                                _hasPending = false;
+                                _pendingToken = default;
+                                hasNext = true;
+                            }
+                        }
+                    }
+
+                    if (!hasNext)
+                    {
+                        return;
+                    }
+                }
             }
 
             public void Dispose()
             {
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (handler is null)
+                ReusableCancellationTokenSource? source;
+                lock (_gate)
                 {
-                    return;
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _disposed = true;
+                    _hasPending = false;
+                    _pendingToken = default;
+                    source = _source;
+                    _source = null;
                 }
 
-                var source = Interlocked.Exchange(ref _source, null);
                 if (source is not null)
                 {
-                    source.GenerationChanged -= handler;
+                    source.GenerationChanged -= OnGenerationChanged;
                 }
             }
         }

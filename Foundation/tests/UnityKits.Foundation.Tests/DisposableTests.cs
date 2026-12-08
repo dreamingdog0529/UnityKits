@@ -1,5 +1,6 @@
 ﻿using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -69,18 +70,19 @@ namespace UnityKits.Foundation.Tests
             Assert.Throws<ArgumentNullException>(() => DisposableScope.Create(1, null!));
         }
 
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static (IDisposable Disposable, WeakReference Weak) CreateWithStateAndDispose()
+        {
+            var sentinel = new object();
+            var disposable = DisposableScope.Create(sentinel, static _ => { });
+            disposable.Dispose();
+            return (disposable, new WeakReference(sentinel));
+        }
+
         [Test]
         public void CreateWithStateReleasesStateAfterDispose()
         {
-            WeakReference CreateAndDispose()
-            {
-                var sentinel = new object();
-                var d = DisposableScope.Create(sentinel, static _ => { });
-                d.Dispose();
-                return new WeakReference(sentinel);
-            }
-
-            var weak = CreateAndDispose();
+            var (disposable, weak) = CreateWithStateAndDispose();
             for (var i = 0; i < 5 && weak.IsAlive; i++)
             {
                 GC.Collect();
@@ -89,6 +91,7 @@ namespace UnityKits.Foundation.Tests
             }
 
             Assert.That(weak.IsAlive, Is.False);
+            GC.KeepAlive(disposable);
         }
 
         [Test]
@@ -232,25 +235,258 @@ namespace UnityKits.Foundation.Tests
         [Test]
         public void ScopeConcurrentAddAndDisposeDisposesEveryItemOnce()
         {
-            const int total = 200;
-            var disposedCount = 0;
+            const int iterations = 16;
+            const int workerCount = 4;
+            const int itemsPerWorker = 64;
+            const int total = workerCount * itemsPerWorker;
+
+            for (var iter = 0; iter < iterations; iter++)
+            {
+                var disposedCount = 0;
+                var scope = new DisposableScope();
+                using var startGate = new Barrier(workerCount + 1);
+                var tasks = new Task[workerCount + 1];
+
+                for (var w = 0; w < workerCount; w++)
+                {
+                    tasks[w] = Task.Run(() =>
+                    {
+                        startGate.SignalAndWait();
+                        for (var i = 0; i < itemsPerWorker; i++)
+                        {
+                            scope.Add(() => Interlocked.Increment(ref disposedCount));
+                        }
+                    });
+                }
+
+                var disposeDelaySpins = iter % 8;
+                tasks[workerCount] = Task.Run(() =>
+                {
+                    startGate.SignalAndWait();
+                    if (disposeDelaySpins > 0)
+                    {
+                        Thread.SpinWait(disposeDelaySpins * 20);
+                    }
+
+                    scope.Dispose();
+                });
+
+                Task.WaitAll(tasks);
+                scope.Dispose();
+
+                Assert.That(disposedCount, Is.EqualTo(total));
+                Assert.That(scope.IsDisposed, Is.True);
+                Assert.That(scope.Count, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void ScopeSelfRegistrationThrowsArgumentException()
+        {
+            using var scope = new DisposableScope();
+
+            Assert.Throws<ArgumentException>(() => scope.Add(scope));
+            Assert.Throws<ArgumentException>(() => scope.AddTo(scope));
+            Assert.That(scope.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void CombineTwoHandlesNullArguments()
+        {
+            var single = DisposableScope.Create(() => { });
+
+            Assert.That(
+                DisposableScope.Combine((IDisposable?)null, (IDisposable?)null),
+                Is.SameAs(DisposableScope.Empty)
+            );
+            Assert.That(DisposableScope.Combine(single, null), Is.SameAs(single));
+            Assert.That(DisposableScope.Combine(null, single), Is.SameAs(single));
+        }
+
+        [Test]
+        public void CombineTwoDisposesInLifoOrderAndIsIdempotent()
+        {
+            var order = new List<int>();
+            var combined = DisposableScope.Combine(
+                DisposableScope.Create(() => order.Add(1)),
+                DisposableScope.Create(() => order.Add(2))
+            );
+
+            combined.Dispose();
+            combined.Dispose();
+
+            Assert.That(order, Is.EqualTo(_expectedLifo2));
+        }
+
+        [Test]
+        public void CombineTwoSingleExceptionIsRethrownDirectlyAndDisposesOther()
+        {
+            var firstDisposed = false;
+            var secondThrows = DisposableScope.Combine(
+                DisposableScope.Create(() => firstDisposed = true),
+                DisposableScope.Create(() => throw new InvalidOperationException("second"))
+            );
+
+            var secondEx = Assert.Throws<InvalidOperationException>(() => secondThrows.Dispose());
+            Assert.That(secondEx!.Message, Is.EqualTo("second"));
+            Assert.That(firstDisposed, Is.True);
+            Assert.DoesNotThrow(() => secondThrows.Dispose());
+
+            var secondDisposed = false;
+            var firstThrows = DisposableScope.Combine(
+                DisposableScope.Create(() => throw new InvalidOperationException("first")),
+                DisposableScope.Create(() => secondDisposed = true)
+            );
+
+            var firstEx = Assert.Throws<InvalidOperationException>(() => firstThrows.Dispose());
+            Assert.That(firstEx!.Message, Is.EqualTo("first"));
+            Assert.That(secondDisposed, Is.True);
+            Assert.DoesNotThrow(() => firstThrows.Dispose());
+        }
+
+        [Test]
+        public void CombineTwoBothThrowAggregatesExceptionsAndIsIdempotent()
+        {
+            var combined = DisposableScope.Combine(
+                DisposableScope.Create(() => throw new InvalidOperationException("first")),
+                DisposableScope.Create(() => throw new InvalidOperationException("second"))
+            );
+
+            var ex = Assert.Throws<AggregateException>(() => combined.Dispose());
+            Assert.That(ex!.InnerExceptions.Count, Is.EqualTo(2));
+            Assert.DoesNotThrow(() => combined.Dispose());
+        }
+
+        [Test]
+        public void CombineParamsSingleNonNullReturnsItemDirectly()
+        {
+            var item = DisposableScope.Create(() => { });
+
+            Assert.That(DisposableScope.Combine(new IDisposable?[] { item }), Is.SameAs(item));
+            Assert.That(DisposableScope.Combine(null, item, null), Is.SameAs(item));
+        }
+
+        [Test]
+        public void CombineParamsCopiesSourceArrayDefensively()
+        {
+            var order = new List<int>();
+            var thirdDisposed = false;
+            var items = new IDisposable?[]
+            {
+                DisposableScope.Create(() => order.Add(1)),
+                DisposableScope.Create(() => order.Add(2)),
+            };
+
+            var combined = DisposableScope.Combine(items);
+            items[0] = DisposableScope.Create(() => thirdDisposed = true);
+            items[1] = null;
+
+            combined.Dispose();
+
+            Assert.That(order, Is.EqualTo(_expectedLifo2));
+            Assert.That(thirdDisposed, Is.False);
+        }
+
+        [Test]
+        public void ScopeReentrantAddDuringDisposeDisposesAddedItemImmediately()
+        {
+            var reentrantDisposed = false;
             var scope = new DisposableScope();
+            scope.Add(() => scope.Add(() => reentrantDisposed = true));
 
-            var addTask = Task.Run(() =>
-            {
-                Parallel.For(0, total, _ => scope.Add(() => Interlocked.Increment(ref disposedCount)));
-            });
+            scope.Dispose();
 
-            var disposeTask = Task.Run(() =>
+            Assert.That(reentrantDisposed, Is.True);
+            Assert.That(scope.IsDisposed, Is.True);
+            Assert.That(scope.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ScopeReentrantClearAndDisposeDuringDisposeAreSafe()
+        {
+            var firstCount = 0;
+            var secondCount = 0;
+            var scope = new DisposableScope();
+            scope.Add(() => firstCount++);
+            scope.Add(() =>
             {
-                Thread.Sleep(1);
+                secondCount++;
+                scope.Clear();
                 scope.Dispose();
             });
 
-            Task.WaitAll(addTask, disposeTask);
+            Assert.DoesNotThrow(() => scope.Dispose());
+
+            Assert.That(firstCount, Is.EqualTo(1));
+            Assert.That(secondCount, Is.EqualTo(1));
+            Assert.That(scope.IsDisposed, Is.True);
+            Assert.That(scope.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ScopeReentrantAddDuringClearRetainsNewlyAddedItem()
+        {
+            var addedDisposed = false;
+            using var scope = new DisposableScope();
+            scope.Add(() => scope.Add(() => addedDisposed = true));
+
+            scope.Clear();
+
+            Assert.That(scope.IsDisposed, Is.False);
+            Assert.That(scope.Count, Is.EqualTo(1));
+            Assert.That(addedDisposed, Is.False);
+
             scope.Dispose();
 
-            Assert.That(disposedCount, Is.EqualTo(total));
+            Assert.That(addedDisposed, Is.True);
+            Assert.That(scope.Count, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ScopeDisposeExceptionsPreserveInvariantsAndIdempotency()
+        {
+            var singleScope = new DisposableScope();
+            singleScope.Add(() => throw new InvalidOperationException("single"));
+
+            Assert.Throws<InvalidOperationException>(() => singleScope.Dispose());
+            Assert.That(singleScope.IsDisposed, Is.True);
+            Assert.That(singleScope.Count, Is.EqualTo(0));
+            Assert.DoesNotThrow(() => singleScope.Dispose());
+
+            var multiScope = new DisposableScope();
+            var survivorDisposed = false;
+            multiScope
+                .Add(() => survivorDisposed = true)
+                .Add(() => throw new InvalidOperationException("first"))
+                .Add(() => throw new InvalidOperationException("second"));
+
+            var agg = Assert.Throws<AggregateException>(() => multiScope.Dispose());
+            Assert.That(agg!.InnerExceptions.Count, Is.EqualTo(2));
+            Assert.That(survivorDisposed, Is.True);
+            Assert.That(multiScope.IsDisposed, Is.True);
+            Assert.That(multiScope.Count, Is.EqualTo(0));
+            Assert.DoesNotThrow(() => multiScope.Dispose());
+        }
+
+        [Test]
+        public void ScopeClearExceptionAllowsSubsequentReuse()
+        {
+            var firstDisposed = false;
+            var reusedDisposed = false;
+            using var scope = new DisposableScope();
+            scope.Add(() => firstDisposed = true).Add(() => throw new InvalidOperationException("clear failed"));
+
+            Assert.Throws<InvalidOperationException>(() => scope.Clear());
+            Assert.That(firstDisposed, Is.True);
+            Assert.That(scope.IsDisposed, Is.False);
+            Assert.That(scope.Count, Is.EqualTo(0));
+
+            scope.Add(() => reusedDisposed = true);
+            Assert.That(scope.Count, Is.EqualTo(1));
+
+            scope.Dispose();
+            Assert.That(reusedDisposed, Is.True);
+            Assert.That(scope.IsDisposed, Is.True);
         }
     }
 }
