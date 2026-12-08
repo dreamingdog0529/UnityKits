@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using R3;
 
@@ -18,24 +19,97 @@ namespace UnityKits.Pooling
 
         protected override IDisposable SubscribeCore(Observer<PoolStats> observer)
         {
-            if (_replayCurrent)
+            if (observer.IsDisposed)
             {
-                observer.OnNext(_pool.GetStats());
+                return Disposable.Empty;
             }
 
-            return new Subscription(_pool, observer);
+            if (!_replayCurrent)
+            {
+                return new Subscription(_pool, observer, deferNotifications: false);
+            }
+
+            var initialStats = _pool.GetStats();
+            var subscription = new Subscription(_pool, observer, deferNotifications: true);
+            try
+            {
+                observer.OnNext(initialStats);
+                if (observer.IsDisposed)
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                subscription.FlushPending();
+                if (observer.IsDisposed)
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                return subscription;
+            }
+            catch
+            {
+                subscription.Dispose();
+                throw;
+            }
         }
 
         private sealed class Subscription : IDisposable
         {
             private ObjectPool<T>? _pool;
             private Action<PoolStats>? _handler;
+            private readonly Observer<PoolStats> _observer;
+            private Queue<PoolStats>? _pending;
+            private bool _replaying;
 
-            public Subscription(ObjectPool<T> pool, Observer<PoolStats> observer)
+            public Subscription(ObjectPool<T> pool, Observer<PoolStats> observer, bool deferNotifications)
             {
                 _pool = pool;
-                _handler = observer.OnNext;
+                _observer = observer;
+                _replaying = deferNotifications;
+                _handler = OnStatsChanged;
                 pool.StatsChanged += _handler;
+            }
+
+            private void OnStatsChanged(PoolStats stats)
+            {
+                if (_handler is null || _observer.IsDisposed)
+                {
+                    return;
+                }
+
+                if (_replaying)
+                {
+                    _pending ??= new Queue<PoolStats>();
+                    _pending.Enqueue(stats);
+                    return;
+                }
+
+                _observer.OnNext(stats);
+            }
+
+            public void FlushPending()
+            {
+                try
+                {
+                    while (_pending is not null && _pending.Count > 0)
+                    {
+                        if (_handler is null || _observer.IsDisposed)
+                        {
+                            return;
+                        }
+
+                        var next = _pending.Dequeue();
+                        _observer.OnNext(next);
+                    }
+                }
+                finally
+                {
+                    _pending?.Clear();
+                    _replaying = false;
+                }
             }
 
             public void Dispose()
@@ -71,13 +145,41 @@ namespace UnityKits.Pooling
 
         protected override IDisposable SubscribeCore(Observer<int> observer)
         {
-            var current = _observeActive ? _pool.CountActive : _pool.CountInactive;
-            if (_replayCurrent)
+            if (observer.IsDisposed)
             {
-                observer.OnNext(current);
+                return Disposable.Empty;
             }
 
-            return new Subscription(_pool, _observeActive, current, observer);
+            var current = _observeActive ? _pool.CountActive : _pool.CountInactive;
+            if (!_replayCurrent)
+            {
+                return new Subscription(_pool, _observeActive, current, observer, deferNotifications: false);
+            }
+
+            var subscription = new Subscription(_pool, _observeActive, current, observer, deferNotifications: true);
+            try
+            {
+                observer.OnNext(current);
+                if (observer.IsDisposed)
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                subscription.FlushPending();
+                if (observer.IsDisposed)
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
+
+                return subscription;
+            }
+            catch
+            {
+                subscription.Dispose();
+                throw;
+            }
         }
 
         private sealed class Subscription : IDisposable
@@ -86,20 +188,34 @@ namespace UnityKits.Pooling
             private Action<PoolStats>? _handler;
             private readonly bool _observeActive;
             private readonly Observer<int> _observer;
+            private Queue<int>? _pending;
             private int _lastValue;
+            private bool _replaying;
 
-            public Subscription(ObjectPool<T> pool, bool observeActive, int initialValue, Observer<int> observer)
+            public Subscription(
+                ObjectPool<T> pool,
+                bool observeActive,
+                int initialValue,
+                Observer<int> observer,
+                bool deferNotifications
+            )
             {
                 _pool = pool;
                 _observeActive = observeActive;
                 _lastValue = initialValue;
                 _observer = observer;
+                _replaying = deferNotifications;
                 _handler = OnStatsChanged;
                 pool.StatsChanged += _handler;
             }
 
             private void OnStatsChanged(PoolStats stats)
             {
+                if (_handler is null || _observer.IsDisposed)
+                {
+                    return;
+                }
+
                 var next = _observeActive ? stats.CountActive : stats.CountInactive;
                 if (next == _lastValue)
                 {
@@ -107,7 +223,36 @@ namespace UnityKits.Pooling
                 }
 
                 _lastValue = next;
+                if (_replaying)
+                {
+                    _pending ??= new Queue<int>();
+                    _pending.Enqueue(next);
+                    return;
+                }
+
                 _observer.OnNext(next);
+            }
+
+            public void FlushPending()
+            {
+                try
+                {
+                    while (_pending is not null && _pending.Count > 0)
+                    {
+                        if (_handler is null || _observer.IsDisposed)
+                        {
+                            return;
+                        }
+
+                        var next = _pending.Dequeue();
+                        _observer.OnNext(next);
+                    }
+                }
+                finally
+                {
+                    _pending?.Clear();
+                    _replaying = false;
+                }
             }
 
             public void Dispose()
@@ -141,6 +286,11 @@ namespace UnityKits.Pooling
 
         protected override IDisposable SubscribeCore(Observer<T> observer)
         {
+            if (observer.IsDisposed)
+            {
+                return Disposable.Empty;
+            }
+
             return new Subscription(_pool, _observeRented, observer);
         }
 

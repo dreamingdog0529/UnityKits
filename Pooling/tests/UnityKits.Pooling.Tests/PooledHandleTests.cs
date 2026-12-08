@@ -91,5 +91,88 @@ namespace UnityKits.Pooling.Tests
 
             Assert.That(slot.Generation, Is.EqualTo(PoolSlot<Item>.InitialGeneration));
         }
+
+        [Test]
+        public void GenerationWrapAround_ThroughPoolReturnAndRent_InvalidatesPreviousHandleAndSkipsZero()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy(), maxCapacity: 4);
+            var activePlaceholder = pool.Rent();
+            var wrappedItem = new Item();
+            var slot = new PoolSlot<Item>(pool, wrappedItem, uint.MaxValue);
+            var stale = new PooledHandle<Item>(slot, uint.MaxValue);
+
+            Assert.That(stale.IsValid, Is.True);
+
+            stale.Return();
+
+            Assert.That(stale.IsValid, Is.False);
+            Assert.That(stale.TryGetValue(out _), Is.False);
+            Assert.That(slot.Generation, Is.EqualTo(PoolSlot<Item>.InitialGeneration));
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(1));
+
+            var reRented = pool.Rent();
+            Assert.That(reRented.IsValid, Is.True);
+            Assert.That(reRented.Value, Is.SameAs(wrappedItem));
+            Assert.That(stale != reRented, Is.True);
+
+            stale.Return();
+            Assert.That(reRented.IsValid, Is.True);
+            Assert.That(pool.CountActive, Is.EqualTo(1));
+
+            reRented.Return();
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(1));
+            Assert.That(activePlaceholder.IsValid, Is.True);
+        }
+
+        [Test]
+        public void CopiedHandle_ReturningOriginalInvalidatesCopyAndSecondReturnIsNoOp()
+        {
+            using var pool = new ObjectPool<Item>(new SimplePolicy());
+
+            var original = pool.Rent();
+            var copy = original;
+
+            original.Return();
+
+            Assert.That(original.IsValid, Is.False);
+            Assert.That(copy.IsValid, Is.False);
+            Assert.Throws<ObjectDisposedException>(() => _ = copy.Value);
+
+            copy.Return();
+            copy.Dispose();
+
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void HandlesFromDifferentPools_AreNotEqualAndReturnIndependently()
+        {
+            using var poolA = new ObjectPool<Item>(new SimplePolicy());
+            using var poolB = new ObjectPool<Item>(new SimplePolicy());
+
+            var handleA = poolA.Rent();
+            var handleB = poolB.Rent();
+
+            Assert.That(handleA == handleB, Is.False);
+            Assert.That(handleA != handleB, Is.True);
+            Assert.That(handleA.Equals((object)handleB), Is.False);
+
+            handleA.Return();
+
+            Assert.That(handleA.IsValid, Is.False);
+            Assert.That(poolA.CountActive, Is.EqualTo(0));
+            Assert.That(poolA.CountInactive, Is.EqualTo(1));
+            Assert.That(handleB.IsValid, Is.True);
+            Assert.That(poolB.CountActive, Is.EqualTo(1));
+            Assert.That(poolB.CountInactive, Is.EqualTo(0));
+
+            handleB.Return();
+
+            Assert.That(poolB.CountActive, Is.EqualTo(0));
+            Assert.That(poolB.CountInactive, Is.EqualTo(1));
+        }
     }
 }

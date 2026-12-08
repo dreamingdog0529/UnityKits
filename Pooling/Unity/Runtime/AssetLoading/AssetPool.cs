@@ -41,6 +41,7 @@ namespace UnityKits.Pooling.AssetLoading
         private Transform? _inactiveParent;
         private bool _resetAnimators = true;
         private string? _inactiveRootName;
+        private bool _hasPrefabPolicyOptions;
         private Func<T, IPooledObjectPolicy<T>>? _policyFactory;
         private int _maxCapacity = ObjectPool<T>.DefaultMaxCapacity;
         private int _maxActive = ObjectPool<T>.UnboundedMaxActive;
@@ -56,23 +57,31 @@ namespace UnityKits.Pooling.AssetLoading
         public AssetPoolBuilder<T> WithActiveParent(Transform? activeParent)
         {
             _activeParent = activeParent;
+            _hasPrefabPolicyOptions = true;
             return this;
         }
 
         public AssetPoolBuilder<T> WithInactiveParent(Transform? inactiveParent)
         {
             _inactiveParent = inactiveParent;
+            _hasPrefabPolicyOptions = true;
             return this;
         }
 
         public AssetPoolBuilder<T> WithResetAnimators(bool resetAnimators = true)
         {
             _resetAnimators = resetAnimators;
+            _hasPrefabPolicyOptions = true;
             return this;
         }
 
         public AssetPoolBuilder<T> WithInactiveRootName(string inactiveRootName)
         {
+            if (inactiveRootName is null)
+            {
+                throw new ArgumentNullException(nameof(inactiveRootName));
+            }
+
             if (string.IsNullOrWhiteSpace(inactiveRootName))
             {
                 throw new ArgumentException(
@@ -82,6 +91,7 @@ namespace UnityKits.Pooling.AssetLoading
             }
 
             _inactiveRootName = inactiveRootName;
+            _hasPrefabPolicyOptions = true;
             return this;
         }
 
@@ -140,6 +150,13 @@ namespace UnityKits.Pooling.AssetLoading
 
         public ValueTask<AssetPool<T>> BuildAsync(CancellationToken cancellationToken = default)
         {
+            if (_policyFactory is not null && _hasPrefabPolicyOptions)
+            {
+                throw new InvalidOperationException(
+                    "Cannot combine WithPolicyFactory with prefab policy options (WithActiveParent, WithInactiveParent, WithResetAnimators, WithInactiveRootName)."
+                );
+            }
+
             var policyFactory = _policyFactory
                 ?? (
                     prefab => new PrefabPoolPolicy<T>(
@@ -191,7 +208,15 @@ namespace UnityKits.Pooling.AssetLoading
 
         public int MaxActive => _pool.MaxActive;
 
-        public bool IsDisposed => _disposed;
+        public int PeakActive => _pool.PeakActive;
+
+        public long TotalRented => _pool.TotalRented;
+
+        public long TotalCreated => _pool.TotalCreated;
+
+        public long TotalDestroyed => _pool.TotalDestroyed;
+
+        public bool IsDisposed => _disposed || _pool.IsDisposed;
 
         public event Action<PoolStats>? StatsChanged
         {
@@ -336,6 +361,15 @@ namespace UnityKits.Pooling.AssetLoading
             ObjectPool<T>? pool = null;
             try
             {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (lease.Asset == null)
+                {
+                    throw new InvalidOperationException(
+                        $"The loaded asset at '{address}' is null or has been destroyed."
+                    );
+                }
+
                 if (!lease.Asset.TryGetComponent<T>(out var prefab))
                 {
                     throw new InvalidOperationException(
@@ -359,16 +393,22 @@ namespace UnityKits.Pooling.AssetLoading
             }
             catch
             {
-                if (pool is not null)
+                try
                 {
-                    pool.Dispose();
+                    if (pool is not null)
+                    {
+                        pool.Dispose();
+                    }
+                    else if (policy is IDisposable disposablePolicy)
+                    {
+                        disposablePolicy.Dispose();
+                    }
                 }
-                else if (policy is IDisposable disposablePolicy)
+                finally
                 {
-                    disposablePolicy.Dispose();
+                    lease.Dispose();
                 }
 
-                lease.Dispose();
                 throw;
             }
         }

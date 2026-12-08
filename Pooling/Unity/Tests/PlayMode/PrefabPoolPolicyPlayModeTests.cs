@@ -1,21 +1,22 @@
+using System;
 using System.Collections;
+using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Pooling.VContainer;
-using VContainer;
 
 namespace UnityKits.Pooling.Tests
 {
     public sealed class PrefabPoolPolicyPlayModeTests
     {
+        private readonly List<GameObject> _cleanupObjects = new();
         private GameObject _prefabObject = null!;
         private PoolProbe _prefab = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _prefabObject = new GameObject("ProbePrefab");
+            _prefabObject = Track(new GameObject("ProbePrefab"));
             _prefab = _prefabObject.AddComponent<PoolProbe>();
             _prefabObject.SetActive(false);
         }
@@ -23,10 +24,22 @@ namespace UnityKits.Pooling.Tests
         [TearDown]
         public void TearDown()
         {
-            if (_prefabObject != null)
+            for (var i = _cleanupObjects.Count - 1; i >= 0; i--)
             {
-                UnityEngine.Object.Destroy(_prefabObject);
+                var obj = _cleanupObjects[i];
+                if (obj != null)
+                {
+                    UnityEngine.Object.Destroy(obj);
+                }
             }
+
+            _cleanupObjects.Clear();
+        }
+
+        private GameObject Track(GameObject obj)
+        {
+            _cleanupObjects.Add(obj);
+            return obj;
         }
 
         [UnityTest]
@@ -57,44 +70,83 @@ namespace UnityKits.Pooling.Tests
         }
 
         [UnityTest]
-        public IEnumerator Rent_WithVContainerPolicy_InjectsBeforeFirstOnEnable()
+        public IEnumerator IPoolable_InvokesHooksWithExpectedActiveTimingInPlayMode()
         {
-            var builder = new ContainerBuilder();
-            builder.Register<PoolProbeService>(Lifetime.Singleton);
-            using var container = builder.Build();
+            var poolablePrefabObject = Track(new GameObject("PoolablePrefab"));
+            var poolablePrefab = poolablePrefabObject.AddComponent<PoolableProbe>();
+            poolablePrefabObject.SetActive(false);
 
-            using var pool = new ObjectPool<PoolProbe>(new VContainerPrefabPoolPolicy<PoolProbe>(container, _prefab));
+            using var pool = new ObjectPool<PoolableProbe>(new PrefabPoolPolicy<PoolableProbe>(poolablePrefab));
 
             var handle = pool.Rent();
             var instance = handle.Value;
             yield return null;
 
-            Assert.That(instance.Service, Is.Not.Null);
-            Assert.That(instance.InjectedBeforeAwake, Is.True);
-            Assert.That(instance.InjectedBeforeFirstEnable, Is.True);
+            Assert.That(instance.RentCount, Is.EqualTo(1));
+            Assert.That(instance.WasActiveOnRent, Is.True);
+            Assert.That(instance.gameObject.activeSelf, Is.True);
 
-            handle.Dispose();
+            handle.Return();
+            yield return null;
+
+            Assert.That(instance.ReturnCount, Is.EqualTo(1));
+            Assert.That(instance.WasActiveOnReturn, Is.True);
+            Assert.That(instance.gameObject.activeSelf, Is.False);
         }
 
         [UnityTest]
-        public IEnumerator RegisterPrefabPool_ResolvesPrewarmedInjectedPool()
+        public IEnumerator ChildAnimatorWithNullController_RentAndReturnSucceedsInPlayMode()
         {
-            var builder = new ContainerBuilder();
-            builder.Register<PoolProbeService>(Lifetime.Singleton);
-            builder.RegisterPrefabPool(_prefab).WithMaxCapacity(8).WithPrewarm(2);
-            using var container = builder.Build();
+            var child = new GameObject("AnimatorChild");
+            child.transform.SetParent(_prefabObject.transform, false);
+            child.AddComponent<Animator>();
 
-            var pool = container.Resolve<ObjectPool<PoolProbe>>();
-            Assert.That(pool.CountInactive, Is.EqualTo(2));
-            Assert.That(pool.MaxCapacity, Is.EqualTo(8));
+            using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab, resetAnimators: true));
 
-            using var handle = pool.Rent();
-            var instance = handle.Value;
+            var handle = pool.Rent();
             yield return null;
 
-            Assert.That(instance.Service, Is.Not.Null);
-            Assert.That(instance.InjectedBeforeAwake, Is.True);
-            Assert.That(instance.InjectedBeforeFirstEnable, Is.True);
+            Assert.DoesNotThrow(() => handle.Return());
+            yield return null;
+
+            Assert.That(pool.CountInactive, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator Return_WhenRentedInstanceDestroyedExternally_DoesNotThrowInPlayMode()
+        {
+            using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab));
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            UnityEngine.Object.Destroy(instance.gameObject);
+            yield return null;
+
+            Assert.That(instance == null, Is.True);
+            Assert.DoesNotThrow(() => handle.Return());
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+        }
+
+        [UnityTest]
+        public IEnumerator Rent_WhenInactiveInstanceDestroyedExternally_ThrowsAndAllowsSubsequentRent()
+        {
+            using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab));
+
+            var handle = pool.Rent();
+            var instance = handle.Value;
+            handle.Return();
+
+            UnityEngine.Object.Destroy(instance.gameObject);
+            yield return null;
+
+            Assert.That(instance == null, Is.True);
+            Assert.Throws<InvalidOperationException>(() => _ = pool.Rent());
+            Assert.That(pool.CountActive, Is.EqualTo(0));
+            Assert.That(pool.CountInactive, Is.EqualTo(0));
+
+            using var fresh = pool.Rent();
+            yield return null;
+            Assert.That(fresh.Value != null, Is.True);
         }
 
         [UnityTest]

@@ -1,0 +1,35 @@
+{
+  "name": "UnityKits.Pooling.AssetLoading.Tests.EditMode",
+  "rootNamespace": "UnityKits.Pooling.AssetLoading.Tests.EditMode",
+  "references": [
+    "UnityKits.Pooling",
+    "UnityKits.Pooling.AssetLoading",
+    "UnityKits.AssetLoading",
+    "UnityKits.Pooling.Tests.Shared",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_POOLING_ASSETLOADING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.assetloading",
+      "expression": "",
+      "define": "UNITYKITS_POOLING_ASSETLOADING"
+    }
+  ],
+  "noEngineReferences": false
+}
