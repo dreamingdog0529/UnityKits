@@ -17,8 +17,14 @@ namespace UnityKits.Logging
         /// </summary>
         public const int DefaultCapacity = 512;
 
+        private const int EstimatedCharsPerEntry = 96;
+
         private readonly LogEntry[] _entries;
         private readonly object _gate = new();
+        private Action<LogEntry>? _addedDelegate;
+        private volatile Action<LogEntry>[] _addedHandlers = Array.Empty<Action<LogEntry>>();
+        private Action? _clearedDelegate;
+        private volatile Action[] _clearedHandlers = Array.Empty<Action>();
         private int _head;
         private int _count;
         private LogEntry _latest;
@@ -50,7 +56,35 @@ namespace UnityKits.Logging
         /// <remarks>
         /// 各購読者は個別に呼び出され、購読者内で発生した例外は他の購読者およびログ出力元へ波及しないよう隔離されます。
         /// </remarks>
-        public event Action<LogEntry>? Added;
+        public event Action<LogEntry>? Added
+        {
+            add
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _addedDelegate = (Action<LogEntry>?)Delegate.Combine(_addedDelegate, value);
+                    _addedHandlers = BuildHandlerArray(_addedDelegate);
+                }
+            }
+            remove
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _addedDelegate = (Action<LogEntry>?)Delegate.Remove(_addedDelegate, value);
+                    _addedHandlers = BuildHandlerArray(_addedDelegate);
+                }
+            }
+        }
 
         /// <summary>
         /// バッファがクリアされたときに発生します（ロック外通知）。
@@ -58,7 +92,35 @@ namespace UnityKits.Logging
         /// <remarks>
         /// 各購読者は個別に呼び出され、購読者内で発生した例外は他の購読者へ波及しないよう隔離されます。
         /// </remarks>
-        public event Action? Cleared;
+        public event Action? Cleared
+        {
+            add
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _clearedDelegate = (Action?)Delegate.Combine(_clearedDelegate, value);
+                    _clearedHandlers = BuildHandlerArray(_clearedDelegate);
+                }
+            }
+            remove
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _clearedDelegate = (Action?)Delegate.Remove(_clearedDelegate, value);
+                    _clearedHandlers = BuildHandlerArray(_clearedDelegate);
+                }
+            }
+        }
 
         /// <summary>
         /// バッファが保持できる最大エントリ数を取得します。
@@ -104,7 +166,7 @@ namespace UnityKits.Logging
             }
 
             // 購読者の再入でデッドロックしないようロックの外で通知する
-            NotifyAdded(Added, entry);
+            NotifyAdded(_addedHandlers, entry);
         }
 
         /// <summary>
@@ -177,22 +239,27 @@ namespace UnityKits.Logging
         /// <summary>
         /// 指定した最小ログレベル以上のログエントリのスナップショットを古い順で取得します。
         /// </summary>
-        /// <param name="minimumLevel">含める最小ログレベル。<see cref="LogLevel.None"/> の場合は空配列を返します。</param>
+        /// <param name="minimumLevel">含める最小ログレベル。<see cref="LogLevel.None"/> または未定義のログレベルの場合は空配列を返します。</param>
         /// <returns>条件に一致するログエントリの読み取り専用リスト。</returns>
         public IReadOnlyList<LogEntry> GetSnapshot(LogLevel minimumLevel)
         {
-            if (minimumLevel == LogLevel.None)
+            if (minimumLevel < LogLevel.Trace || minimumLevel >= LogLevel.None)
             {
                 return Array.Empty<LogEntry>();
             }
 
             lock (_gate)
             {
+                if (_count == 0)
+                {
+                    return Array.Empty<LogEntry>();
+                }
+
                 var list = new List<LogEntry>(_count);
                 for (var i = 0; i < _count; i++)
                 {
                     var entry = _entries[GetPhysicalIndex(i)];
-                    if (entry.Level != LogLevel.None && entry.Level >= minimumLevel)
+                    if (entry.Level >= minimumLevel && entry.Level < LogLevel.None)
                     {
                         list.Add(entry);
                     }
@@ -209,9 +276,15 @@ namespace UnityKits.Logging
         /// <returns>整形されたログ文字列。</returns>
         public string FormatSnapshot(LogLevel minimumLevel = LogLevel.Trace)
         {
-            var builder = new StringBuilder();
+            var snapshot = GetSnapshot(minimumLevel);
+            if (snapshot.Count == 0)
+            {
+                return string.Empty;
+            }
+
+            var builder = new StringBuilder(snapshot.Count * EstimatedCharsPerEntry);
             using var writer = new StringWriter(builder, CultureInfo.InvariantCulture);
-            WriteTo(writer, minimumLevel);
+            WriteSnapshot(writer, snapshot);
             return builder.ToString();
         }
 
@@ -229,22 +302,7 @@ namespace UnityKits.Logging
             }
 
             var snapshot = GetSnapshot(minimumLevel);
-            for (var i = 0; i < snapshot.Count; i++)
-            {
-                var entry = snapshot[i];
-                writer.Write('[');
-                writer.Write(entry.Timestamp.ToString("O", CultureInfo.InvariantCulture));
-                writer.Write("] [");
-                writer.Write(FormatLogLevel(entry.Level));
-                writer.Write("] ");
-                writer.Write(entry.Category);
-                writer.Write(": ");
-                writer.WriteLine(entry.Message);
-                if (entry.Exception is not null)
-                {
-                    writer.WriteLine(entry.Exception);
-                }
-            }
+            WriteSnapshot(writer, snapshot);
         }
 
         /// <summary>
@@ -261,7 +319,7 @@ namespace UnityKits.Logging
                 _hasLatest = false;
             }
 
-            NotifyCleared(Cleared);
+            NotifyCleared(_clearedHandlers);
         }
 
         internal void CopySnapshotTo(List<LogEntry> destination)
@@ -274,6 +332,11 @@ namespace UnityKits.Logging
             lock (_gate)
             {
                 destination.Clear();
+                if (destination.Capacity < _count)
+                {
+                    destination.Capacity = _count;
+                }
+
                 for (var i = 0; i < _count; i++)
                 {
                     destination.Add(_entries[GetPhysicalIndex(i)]);
@@ -292,6 +355,26 @@ namespace UnityKits.Logging
             return index;
         }
 
+        private static void WriteSnapshot(TextWriter writer, IReadOnlyList<LogEntry> snapshot)
+        {
+            for (var i = 0; i < snapshot.Count; i++)
+            {
+                var entry = snapshot[i];
+                writer.Write('[');
+                writer.Write(entry.Timestamp.ToString("O", CultureInfo.InvariantCulture));
+                writer.Write("] [");
+                writer.Write(FormatLogLevel(entry.Level));
+                writer.Write("] ");
+                writer.Write(entry.Category);
+                writer.Write(": ");
+                writer.WriteLine(entry.Message);
+                if (entry.Exception is not null)
+                {
+                    writer.WriteLine(entry.Exception);
+                }
+            }
+        }
+
         private static string FormatLogLevel(LogLevel level) =>
             level switch
             {
@@ -305,18 +388,31 @@ namespace UnityKits.Logging
                 _ => level.ToString(),
             };
 
-        private static void NotifyAdded(Action<LogEntry>? handlers, LogEntry entry)
+        private static TDelegate[] BuildHandlerArray<TDelegate>(TDelegate? combined)
+            where TDelegate : Delegate
         {
-            if (handlers is null)
+            if (combined is null)
             {
-                return;
+                return Array.Empty<TDelegate>();
             }
 
-            foreach (Action<LogEntry> handler in handlers.GetInvocationList())
+            var list = combined.GetInvocationList();
+            var array = new TDelegate[list.Length];
+            for (var i = 0; i < list.Length; i++)
+            {
+                array[i] = (TDelegate)list[i];
+            }
+
+            return array;
+        }
+
+        private static void NotifyAdded(Action<LogEntry>[] handlers, LogEntry entry)
+        {
+            for (var i = 0; i < handlers.Length; i++)
             {
                 try
                 {
-                    handler(entry);
+                    handlers[i](entry);
                 }
                 catch (Exception)
                 {
@@ -325,18 +421,13 @@ namespace UnityKits.Logging
             }
         }
 
-        private static void NotifyCleared(Action? handlers)
+        private static void NotifyCleared(Action[] handlers)
         {
-            if (handlers is null)
-            {
-                return;
-            }
-
-            foreach (Action handler in handlers.GetInvocationList())
+            for (var i = 0; i < handlers.Length; i++)
             {
                 try
                 {
-                    handler();
+                    handlers[i]();
                 }
                 catch (Exception)
                 {

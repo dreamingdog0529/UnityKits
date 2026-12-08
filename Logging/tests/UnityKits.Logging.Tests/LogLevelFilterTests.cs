@@ -36,6 +36,23 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void IsEnabled_UndefinedLogLevel_ReturnsFalse()
+        {
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            Assert.That(filter.IsEnabled("Any.Category", (LogLevel)(-1)), Is.False);
+            Assert.That(filter.IsEnabled("Any.Category", (LogLevel)7), Is.False);
+
+            var undefinedMinFilter = new LogLevelFilter((LogLevel)7);
+            Assert.That(undefinedMinFilter.IsEnabled("Any.Category", LogLevel.Information), Is.False);
+
+            var negativeMinFilter = new LogLevelFilter((LogLevel)(-1));
+            Assert.That(negativeMinFilter.IsEnabled("Any.Category", LogLevel.Information), Is.False);
+
+            filter.SetCategoryLevel("Example.Undefined", (LogLevel)7);
+            Assert.That(filter.IsEnabled("Example.Undefined.Service", LogLevel.Error), Is.False);
+        }
+
+        [Test]
         public void IsEnabled_NullOrEmptyCategory_FallsBackToGlobalMinimumLevel()
         {
             var filter = new LogLevelFilter(LogLevel.Warning);
@@ -148,6 +165,7 @@ namespace UnityKits.Logging.Tests
             var filter = new LogLevelFilter(LogLevel.Trace);
             var changedCount = 0;
             var observedLevels = new List<LogLevel>();
+            var crossThreadLockResults = new List<bool>();
             var reentered = false;
 
             filter.Changed += () => changedCount++;
@@ -156,10 +174,16 @@ namespace UnityKits.Logging.Tests
                 observedLevels.Add(level);
 
                 var crossThreadResult = Task.Run(() =>
-                    (filter.MinimumLevel, filter.IsEnabled("Example.Audio", LogLevel.Error))
-                );
-                Assert.That(crossThreadResult.Wait(TimeSpan.FromSeconds(2)), Is.True);
-                Assert.That(crossThreadResult.Result.MinimumLevel, Is.EqualTo(level));
+                {
+                    var categories = filter.GetCategoryLevels();
+                    return (filter.MinimumLevel, categories.Count);
+                });
+                var completed = crossThreadResult.Wait(TimeSpan.FromSeconds(5));
+                crossThreadLockResults.Add(completed);
+                if (completed)
+                {
+                    Assert.That(crossThreadResult.Result.MinimumLevel, Is.EqualTo(level));
+                }
 
                 if (!reentered && level == LogLevel.Warning)
                 {
@@ -180,6 +204,7 @@ namespace UnityKits.Logging.Tests
             filter.ClearCategoryLevels();
 
             Assert.That(observedLevels, Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Error }));
+            Assert.That(crossThreadLockResults, Has.Count.EqualTo(2).And.All.True);
             Assert.That(changedCount, Is.EqualTo(7));
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Error));
         }
@@ -272,6 +297,97 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void PushScopes_WhenEventHandlerThrows_NotifiesRollbackToPriorSubscribers()
+        {
+            var filter = new LogLevelFilter(LogLevel.Information);
+            filter.SetCategoryLevel("Example.Audio", LogLevel.Warning);
+
+            var observedMinLevels = new List<LogLevel>();
+            var observedCategoryLevels = new List<LogLevel>();
+            var shouldThrowMin = true;
+            var shouldThrowCat = true;
+
+            filter.MinimumLevelChanged += level => observedMinLevels.Add(level);
+            filter.MinimumLevelChanged += _ =>
+            {
+                if (shouldThrowMin)
+                {
+                    shouldThrowMin = false;
+                    throw new InvalidOperationException("min-boom");
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => filter.PushMinimumLevel(LogLevel.Trace));
+            Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
+            Assert.That(observedMinLevels, Is.EqualTo(new[] { LogLevel.Trace, LogLevel.Information }));
+
+            filter.Changed += () => observedCategoryLevels.Add(filter.GetEffectiveMinimumLevel("Example.Audio"));
+            filter.Changed += () =>
+            {
+                if (shouldThrowCat)
+                {
+                    shouldThrowCat = false;
+                    throw new InvalidOperationException("cat-boom");
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => filter.PushCategoryLevel("Example.Audio", LogLevel.Trace));
+            Assert.That(filter.GetEffectiveMinimumLevel("Example.Audio"), Is.EqualTo(LogLevel.Warning));
+            Assert.That(observedCategoryLevels, Is.EqualTo(new[] { LogLevel.Trace, LogLevel.Warning }));
+        }
+
+        [Test]
+        public void PushScopes_WhenPriorSubscriberReentersAndUpdates_DoesNotOverwriteNewerValueOnRollback()
+        {
+            var minFilter = new LogLevelFilter(LogLevel.Information);
+            var minReentered = false;
+            minFilter.MinimumLevelChanged += level =>
+            {
+                if (!minReentered && level == LogLevel.Trace)
+                {
+                    minReentered = true;
+                    minFilter.MinimumLevel = LogLevel.Error;
+                }
+            };
+            minFilter.MinimumLevelChanged += level =>
+            {
+                if (level == LogLevel.Trace)
+                {
+                    throw new InvalidOperationException("min-boom");
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => minFilter.PushMinimumLevel(LogLevel.Trace));
+            Assert.That(minFilter.MinimumLevel, Is.EqualTo(LogLevel.Error));
+
+            var catFilter = new LogLevelFilter(LogLevel.Information);
+            catFilter.SetCategoryLevel("Example.Audio", LogLevel.Warning);
+            var catReentered = false;
+            var catThrowOnce = true;
+            catFilter.Changed += () =>
+            {
+                if (!catReentered && catFilter.GetEffectiveMinimumLevel("Example.Audio") == LogLevel.Trace)
+                {
+                    catReentered = true;
+                    catFilter.SetCategoryLevel("Example.Audio", LogLevel.Error);
+                }
+            };
+            catFilter.Changed += () =>
+            {
+                if (catThrowOnce && catFilter.GetEffectiveMinimumLevel("Example.Audio") == LogLevel.Error)
+                {
+                    catThrowOnce = false;
+                    throw new InvalidOperationException("cat-boom");
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() =>
+                catFilter.PushCategoryLevel("Example.Audio", LogLevel.Trace)
+            );
+            Assert.That(catFilter.GetEffectiveMinimumLevel("Example.Audio"), Is.EqualTo(LogLevel.Error));
+        }
+
+        [Test]
         public void ConcurrentReadsAndMutations_DoNotThrowOrCorruptState()
         {
             var filter = new LogLevelFilter(LogLevel.Information);
@@ -326,6 +442,19 @@ namespace UnityKits.Logging.Tests
             }
 
             Assert.DoesNotThrow(() => Task.WaitAll(tasks));
+
+            var snapshot = filter.GetCategoryLevels();
+            foreach (var pair in snapshot)
+            {
+                Assert.That(filter.GetEffectiveMinimumLevel(pair.Key), Is.EqualTo(pair.Value));
+                Assert.That(filter.GetEffectiveMinimumLevel(pair.Key + ".Child"), Is.EqualTo(pair.Value));
+            }
+
+            Assert.That(filter.GetEffectiveMinimumLevel("Unrelated.Category"), Is.EqualTo(filter.MinimumLevel));
+
+            filter.ClearCategoryLevels();
+            Assert.That(filter.GetCategoryLevels(), Is.Empty);
+            Assert.That(filter.GetEffectiveMinimumLevel("Example.Worker0.Sub"), Is.EqualTo(filter.MinimumLevel));
         }
     }
 }

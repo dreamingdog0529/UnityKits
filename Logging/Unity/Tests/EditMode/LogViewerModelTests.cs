@@ -224,5 +224,46 @@ namespace UnityKits.Logging.Tests
 
             Assert.That(categories, Is.EqualTo(new[] { "Example.Audio", "Example.Input" }));
         }
+
+        [Test]
+        public void Changed_IsolatesSubscriberException_AndNotifiesSubsequentSubscribers()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter();
+            using var model = new LogViewerModel(buffer, filter);
+
+            var secondCalled = 0;
+            model.Changed += () => throw new InvalidOperationException("subscriber failed");
+            model.Changed += () => secondCalled++;
+
+            Assert.DoesNotThrow(() => buffer.Add(Entry(LogLevel.Information, "Example.Audio", "msg")));
+            Assert.DoesNotThrow(() => model.CategoryFilter = "Example.Audio");
+            Assert.DoesNotThrow(() => model.Keyword = "msg");
+            Assert.DoesNotThrow(() => filter.MinimumLevel = LogLevel.Warning);
+
+            Assert.That(secondCalled, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void DefaultLogEntry_DoesNotThrowOnKeywordSearchOrQueries()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(default);
+
+            Assert.DoesNotThrow(() =>
+            {
+                var visible = model.GetVisibleEntries();
+                Assert.That(visible.Count, Is.EqualTo(1));
+                Assert.That(visible[0].Category, Is.EqualTo(string.Empty));
+                Assert.That(visible[0].Message, Is.EqualTo(string.Empty));
+            });
+
+            model.Keyword = "missing";
+            Assert.DoesNotThrow(() => Assert.That(model.GetVisibleEntries(), Is.Empty));
+            Assert.DoesNotThrow(() => Assert.That(model.GetCategories(), Is.Empty));
+        }
     }
 }

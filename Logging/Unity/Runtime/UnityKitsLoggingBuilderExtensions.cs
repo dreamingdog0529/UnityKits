@@ -53,12 +53,17 @@ namespace UnityKits.Logging
         /// <summary>
         /// ローリングファイルロガーを <see cref="ILoggingBuilder"/> へ追加します。
         /// </summary>
+        /// <remarks>
+        /// Unity 環境で <see cref="RollingFileLoggerOptions.LogDirectory"/> が未指定（<see langword="null"/>）の場合は
+        /// <c>UnityLoggingPaths.DefaultLogDirectory</c> が自動的に補完されます。
+        /// ファイル名に含まれる日時部分は ZLogger のローリング境界判定と整合させ、タイムゾーン差や DST による衝突を防ぐため UTC 基準で生成されます。
+        /// </remarks>
         /// <param name="builder">構成対象の <see cref="ILoggingBuilder"/>。</param>
         /// <param name="configure">ローリングファイル出力のオプション構成デリゲート。</param>
         /// <returns>構成後の <see cref="ILoggingBuilder"/>。</returns>
         /// <exception cref="ArgumentNullException"><paramref name="builder"/> が <see langword="null"/> の場合、または構成された接頭辞が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentException">ログディレクトリまたはファイル名接頭辞が不正な場合。</exception>
-        /// <exception cref="ArgumentOutOfRangeException">容量またはローリングサイズの設定値が 0 以下の場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException">容量・ローリングサイズの設定値が 0 以下、またはローリング間隔が未定義値の場合。</exception>
         public static ILoggingBuilder AddRollingFile(
             this ILoggingBuilder builder,
             Action<RollingFileLoggerOptions>? configure = null
@@ -73,7 +78,7 @@ namespace UnityKits.Logging
             configure?.Invoke(options);
 
 #if UNITY_5_3_OR_NEWER
-            if (string.IsNullOrWhiteSpace(options.LogDirectory))
+            if (options.LogDirectory is null)
             {
                 options.LogDirectory = UnityLoggingPaths.DefaultLogDirectory;
             }
@@ -87,7 +92,6 @@ namespace UnityKits.Logging
             var rollingInterval = options.RollingInterval;
             var fileNamePrefix = options.FileNamePrefix;
             var timeProvider = options.TimeProvider;
-            var resolvedTimeProvider = timeProvider ?? TimeProvider.System;
             var configureZLogger = options.ConfigureZLogger;
 
             try
@@ -111,13 +115,13 @@ namespace UnityKits.Logging
                 zloggerOptions.FilePathSelector = (timestamp, sequenceNumber) =>
                 {
                     LogFileRetention.Prune(logDirectory, maxTotalBytes, fileNamePrefix);
-                    var localTimestamp = TimeZoneInfo.ConvertTime(timestamp, resolvedTimeProvider.LocalTimeZone);
+                    var utcTimestamp = timestamp.ToUniversalTime();
                     var datePart = rollingInterval switch
                     {
-                        RollingInterval.Hour => localTimestamp.ToString("yyyy-MM-dd_HH", CultureInfo.InvariantCulture),
-                        RollingInterval.Month => localTimestamp.ToString("yyyy-MM", CultureInfo.InvariantCulture),
-                        RollingInterval.Year => localTimestamp.ToString("yyyy", CultureInfo.InvariantCulture),
-                        _ => localTimestamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                        RollingInterval.Hour => utcTimestamp.ToString("yyyy-MM-dd_HH", CultureInfo.InvariantCulture),
+                        RollingInterval.Month => utcTimestamp.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                        RollingInterval.Year => utcTimestamp.ToString("yyyy", CultureInfo.InvariantCulture),
+                        _ => utcTimestamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
                     };
                     var fileName = string.Format(
                         CultureInfo.InvariantCulture,

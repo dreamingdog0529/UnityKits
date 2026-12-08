@@ -11,6 +11,7 @@ namespace UnityKits.Logging
     /// </summary>
     /// <remarks>
     /// 状態変更イベントはデッドロックや再入を防ぐため内部ロックの外で通知されます。
+    /// 並行更新時のイベント通知順序は保証されないため、最新の状態が必要な購読者はプロパティを再参照してください。
     /// また、<see cref="PushMinimumLevel"/> および <see cref="PushCategoryLevel"/> が返すスコープは
     /// LIFO（後入れ先出し）順で破棄することを前提としています。
     /// </remarks>
@@ -18,7 +19,12 @@ namespace UnityKits.Logging
     {
         private readonly Dictionary<string, LogLevel> _categoryMinimumLevels = new(StringComparer.Ordinal);
         private readonly object _gate = new();
+        private Action? _changedDelegate;
+        private volatile Action[] _changedHandlers = Array.Empty<Action>();
+        private Action<LogLevel>? _minimumLevelChangedDelegate;
+        private volatile Action<LogLevel>[] _minimumLevelChangedHandlers = Array.Empty<Action<LogLevel>>();
         private LogLevel _minimumLevel;
+        private long _version;
         private volatile FilterSnapshot _snapshot;
 
         /// <summary>
@@ -34,18 +40,86 @@ namespace UnityKits.Logging
         /// <summary>
         /// グローバル最小レベルまたはカテゴリ別上書き設定が変更されたときに発生します（ロック外通知）。
         /// </summary>
-        public event Action? Changed;
+        /// <remarks>
+        /// 購読者内で例外が発生した場合でも残りの購読者すべてを呼び出したうえで、1 件なら元の例外、複数件なら <see cref="AggregateException"/> を変更呼び出し元へ再送出します。
+        /// 並行更新時のイベント通知順序は保証されません。
+        /// </remarks>
+        public event Action? Changed
+        {
+            add
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _changedDelegate = (Action?)Delegate.Combine(_changedDelegate, value);
+                    _changedHandlers = BuildHandlerArray(_changedDelegate);
+                }
+            }
+            remove
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _changedDelegate = (Action?)Delegate.Remove(_changedDelegate, value);
+                    _changedHandlers = BuildHandlerArray(_changedDelegate);
+                }
+            }
+        }
 
         /// <summary>
         /// グローバル最小レベル（<see cref="MinimumLevel"/>）が変更されたときに発生します（ロック外通知）。
         /// </summary>
-        public event Action<LogLevel>? MinimumLevelChanged;
+        /// <remarks>
+        /// 購読者内で例外が発生した場合でも残りの購読者すべてを呼び出したうえで、1 件なら元の例外、複数件なら <see cref="AggregateException"/> を変更呼び出し元へ再送出します。
+        /// 並行更新時のイベント通知順序は保証されないため、最新の値は <see cref="MinimumLevel"/> を参照してください。
+        /// </remarks>
+        public event Action<LogLevel>? MinimumLevelChanged
+        {
+            add
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _minimumLevelChangedDelegate = (Action<LogLevel>?)
+                        Delegate.Combine(_minimumLevelChangedDelegate, value);
+                    _minimumLevelChangedHandlers = BuildHandlerArray(_minimumLevelChangedDelegate);
+                }
+            }
+            remove
+            {
+                if (value is null)
+                {
+                    return;
+                }
+
+                lock (_gate)
+                {
+                    _minimumLevelChangedDelegate = (Action<LogLevel>?)
+                        Delegate.Remove(_minimumLevelChangedDelegate, value);
+                    _minimumLevelChangedHandlers = BuildHandlerArray(_minimumLevelChangedDelegate);
+                }
+            }
+        }
 
         /// <summary>
         /// グローバルな最小ログレベルを取得または設定します。
         /// </summary>
         /// <remarks>
         /// 値が変化した場合、内部ロック解放後に <see cref="MinimumLevelChanged"/> および <see cref="Changed"/> が通知されます。
+        /// イベント購読者が例外を送出した場合、全購読者の実行後に例外（複数件の場合は <see cref="AggregateException"/>）が再送出されます。
+        /// 並行更新時のイベント通知順序は保証されません。
         /// </remarks>
         public LogLevel MinimumLevel
         {
@@ -60,6 +134,7 @@ namespace UnityKits.Logging
                     }
 
                     _minimumLevel = value;
+                    _version++;
                     _snapshot = new FilterSnapshot(value, _snapshot.SortedCategories);
                 }
 
@@ -75,6 +150,11 @@ namespace UnityKits.Logging
         /// <param name="level">設定する最小ログレベル。</param>
         /// <exception cref="ArgumentNullException"><paramref name="categoryPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="categoryPrefix"/> が空文字列または空白文字のみの場合。</exception>
+        /// <remarks>
+        /// 状態が変化した場合、内部ロック解放後に <see cref="Changed"/> が通知されます。
+        /// イベント購読者が例外を送出した場合、全購読者の実行後に例外（複数件の場合は <see cref="AggregateException"/>）が再送出されます。
+        /// 並行更新時のイベント通知順序は保証されません。
+        /// </remarks>
         public void SetCategoryLevel(string categoryPrefix, LogLevel level)
         {
             ValidateCategoryPrefix(categoryPrefix);
@@ -87,6 +167,7 @@ namespace UnityKits.Logging
                 }
 
                 _categoryMinimumLevels[categoryPrefix] = level;
+                _version++;
                 UpdateSnapshotLocked();
             }
 
@@ -100,6 +181,11 @@ namespace UnityKits.Logging
         /// <returns>該当する上書き設定が存在し削除された場合は <see langword="true"/>、それ以外は <see langword="false"/>。</returns>
         /// <exception cref="ArgumentNullException"><paramref name="categoryPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="categoryPrefix"/> が空文字列または空白文字のみの場合。</exception>
+        /// <remarks>
+        /// 上書きが削除された場合、内部ロック解放後に <see cref="Changed"/> が通知されます。
+        /// イベント購読者が例外を送出した場合、全購読者の実行後に例外（複数件の場合は <see cref="AggregateException"/>）が再送出されます。
+        /// 並行更新時のイベント通知順序は保証されません。
+        /// </remarks>
         public bool RemoveCategoryLevel(string categoryPrefix)
         {
             ValidateCategoryPrefix(categoryPrefix);
@@ -110,6 +196,7 @@ namespace UnityKits.Logging
                 removed = _categoryMinimumLevels.Remove(categoryPrefix);
                 if (removed)
                 {
+                    _version++;
                     UpdateSnapshotLocked();
                 }
             }
@@ -125,6 +212,11 @@ namespace UnityKits.Logging
         /// <summary>
         /// 登録されているすべてのカテゴリ別最小ログレベル上書きを削除します。
         /// </summary>
+        /// <remarks>
+        /// 1 件以上の上書きが削除された場合、内部ロック解放後に <see cref="Changed"/> が通知されます。
+        /// イベント購読者が例外を送出した場合、全購読者の実行後に例外（複数件の場合は <see cref="AggregateException"/>）が再送出されます。
+        /// 並行更新時のイベント通知順序は保証されません。
+        /// </remarks>
         public void ClearCategoryLevels()
         {
             lock (_gate)
@@ -135,6 +227,7 @@ namespace UnityKits.Logging
                 }
 
                 _categoryMinimumLevels.Clear();
+                _version++;
                 _snapshot = new FilterSnapshot(_minimumLevel, Array.Empty<KeyValuePair<string, LogLevel>>());
             }
 
@@ -160,18 +253,20 @@ namespace UnityKits.Logging
         /// <returns>破棄時に以前の最小ログレベルへ戻す <see cref="IDisposable"/> スコープ。</returns>
         /// <remarks>
         /// スコープは LIFO（後入れ先出し）順で破棄する必要があります。
-        /// イベント購読者が例外を送出した場合、状態変更をロールバックした上で例外を再送出します。
+        /// イベント購読者が例外を送出した場合、他の更新が割り込んでいなければ状態変更をロールバックして復元通知を行った上で元の例外を再送出します。
         /// </remarks>
         public IDisposable PushMinimumLevel(LogLevel level)
         {
             LogLevel previous;
             var changed = false;
+            var assignedVersion = 0L;
             lock (_gate)
             {
                 previous = _minimumLevel;
                 if (_minimumLevel != level)
                 {
                     _minimumLevel = level;
+                    assignedVersion = ++_version;
                     _snapshot = new FilterSnapshot(level, _snapshot.SortedCategories);
                     changed = true;
                 }
@@ -185,10 +280,28 @@ namespace UnityKits.Logging
                 }
                 catch
                 {
+                    var rolledBack = false;
                     lock (_gate)
                     {
-                        _minimumLevel = previous;
-                        _snapshot = new FilterSnapshot(previous, _snapshot.SortedCategories);
+                        if (_version == assignedVersion)
+                        {
+                            _minimumLevel = previous;
+                            _version++;
+                            _snapshot = new FilterSnapshot(previous, _snapshot.SortedCategories);
+                            rolledBack = true;
+                        }
+                    }
+
+                    if (rolledBack)
+                    {
+                        try
+                        {
+                            NotifyMinimumLevelAndChanged(previous);
+                        }
+                        catch (Exception)
+                        {
+                            // 復元通知の例外で元の例外を隠蔽しない
+                        }
                     }
 
                     throw;
@@ -208,7 +321,7 @@ namespace UnityKits.Logging
         /// <exception cref="ArgumentException"><paramref name="categoryPrefix"/> が空文字列または空白文字のみの場合。</exception>
         /// <remarks>
         /// スコープは LIFO（後入れ先出し）順で破棄する必要があります。
-        /// イベント購読者が例外を送出した場合、状態変更をロールバックした上で例外を再送出します。
+        /// イベント購読者が例外を送出した場合、他の更新が割り込んでいなければ状態変更をロールバックして復元通知を行った上で元の例外を再送出します。
         /// </remarks>
         public IDisposable PushCategoryLevel(string categoryPrefix, LogLevel level)
         {
@@ -217,12 +330,14 @@ namespace UnityKits.Logging
             bool hadPrevious;
             LogLevel previous;
             var changed = false;
+            var assignedVersion = 0L;
             lock (_gate)
             {
                 hadPrevious = _categoryMinimumLevels.TryGetValue(categoryPrefix, out previous);
                 if (!hadPrevious || previous != level)
                 {
                     _categoryMinimumLevels[categoryPrefix] = level;
+                    assignedVersion = ++_version;
                     UpdateSnapshotLocked();
                     changed = true;
                 }
@@ -236,18 +351,36 @@ namespace UnityKits.Logging
                 }
                 catch
                 {
+                    var rolledBack = false;
                     lock (_gate)
                     {
-                        if (hadPrevious)
+                        if (_version == assignedVersion)
                         {
-                            _categoryMinimumLevels[categoryPrefix] = previous;
-                        }
-                        else
-                        {
-                            _categoryMinimumLevels.Remove(categoryPrefix);
-                        }
+                            if (hadPrevious)
+                            {
+                                _categoryMinimumLevels[categoryPrefix] = previous;
+                            }
+                            else
+                            {
+                                _categoryMinimumLevels.Remove(categoryPrefix);
+                            }
 
-                        UpdateSnapshotLocked();
+                            _version++;
+                            UpdateSnapshotLocked();
+                            rolledBack = true;
+                        }
+                    }
+
+                    if (rolledBack)
+                    {
+                        try
+                        {
+                            NotifyChanged();
+                        }
+                        catch (Exception)
+                        {
+                            // 復元通知の例外で元の例外を隠蔽しない
+                        }
                     }
 
                     throw;
@@ -291,13 +424,13 @@ namespace UnityKits.Logging
         /// <returns>有効な場合は <see langword="true"/>、それ以外は <see langword="false"/>。</returns>
         public bool IsEnabled(string? category, LogLevel level)
         {
-            if (level == LogLevel.None)
+            if (level < LogLevel.Trace || level >= LogLevel.None)
             {
                 return false;
             }
 
             var effective = GetEffectiveMinimumLevel(category);
-            return effective != LogLevel.None && level >= effective;
+            return effective >= LogLevel.Trace && effective < LogLevel.None && level >= effective;
         }
 
         internal static bool IsCategoryMatch(string category, string prefix)
@@ -345,50 +478,60 @@ namespace UnityKits.Logging
             return lengthCompare != 0 ? lengthCompare : StringComparer.Ordinal.Compare(a.Key, b.Key);
         }
 
+        private static TDelegate[] BuildHandlerArray<TDelegate>(TDelegate? combined)
+            where TDelegate : Delegate
+        {
+            if (combined is null)
+            {
+                return Array.Empty<TDelegate>();
+            }
+
+            var list = combined.GetInvocationList();
+            var array = new TDelegate[list.Length];
+            for (var i = 0; i < list.Length; i++)
+            {
+                array[i] = (TDelegate)list[i];
+            }
+
+            return array;
+        }
+
         private void NotifyMinimumLevelAndChanged(LogLevel level)
         {
             List<Exception>? exceptions = null;
 
-            var minHandlers = MinimumLevelChanged;
-            if (minHandlers is not null)
+            var minHandlers = _minimumLevelChangedHandlers;
+            for (var i = 0; i < minHandlers.Length; i++)
             {
-                foreach (Action<LogLevel> handler in minHandlers.GetInvocationList())
+                try
                 {
-                    try
-                    {
-                        handler(level);
-                    }
-                    catch (Exception ex)
-                    {
-                        exceptions ??= new List<Exception>();
-                        exceptions.Add(ex);
-                    }
+                    minHandlers[i](level);
+                }
+                catch (Exception ex)
+                {
+                    exceptions ??= new List<Exception>();
+                    exceptions.Add(ex);
                 }
             }
 
-            InvokeActionHandlers(Changed, ref exceptions);
+            InvokeActionHandlers(_changedHandlers, ref exceptions);
             ThrowIfAny(exceptions);
         }
 
         private void NotifyChanged()
         {
             List<Exception>? exceptions = null;
-            InvokeActionHandlers(Changed, ref exceptions);
+            InvokeActionHandlers(_changedHandlers, ref exceptions);
             ThrowIfAny(exceptions);
         }
 
-        private static void InvokeActionHandlers(Action? handlers, ref List<Exception>? exceptions)
+        private static void InvokeActionHandlers(Action[] handlers, ref List<Exception>? exceptions)
         {
-            if (handlers is null)
-            {
-                return;
-            }
-
-            foreach (Action handler in handlers.GetInvocationList())
+            for (var i = 0; i < handlers.Length; i++)
             {
                 try
                 {
-                    handler();
+                    handlers[i]();
                 }
                 catch (Exception ex)
                 {

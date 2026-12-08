@@ -49,7 +49,7 @@ namespace UnityKits.Logging.Debug
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="filter"/> または <paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="filter"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
@@ -79,7 +79,7 @@ namespace UnityKits.Logging.Debug
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="buffer"/> または <paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="buffer"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
@@ -109,7 +109,7 @@ namespace UnityKits.Logging.Debug
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="filter"/> と <paramref name="buffer"/> が両方 <see langword="null"/>、または <paramref name="sectionName"/> / <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
@@ -170,12 +170,10 @@ namespace UnityKits.Logging.Debug
                         () => GetLogLevelName(filter.MinimumLevel),
                         v =>
                         {
-                            if (
-                                Enum.TryParse<LogLevel>(v, ignoreCase: false, out var parsed)
-                                && Enum.IsDefined(typeof(LogLevel), parsed)
-                            )
+                            var index = Array.IndexOf(_logLevelNames, v);
+                            if (index >= 0)
                             {
-                                filter.MinimumLevel = parsed;
+                                filter.MinimumLevel = (LogLevel)index;
                             }
                         },
                         label: "Minimum Log Level"
@@ -234,7 +232,8 @@ namespace UnityKits.Logging.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                using var stream = new MemoryStream(512);
+                var initialCapacity = 512 + Math.Min(_maxRecentEntries, 256) * 192;
+                using var stream = new MemoryStream(initialCapacity);
                 using (var writer = new Utf8JsonWriter(stream))
                 {
                     writer.WriteStartObject();
@@ -270,7 +269,7 @@ namespace UnityKits.Logging.Debug
                             {
                                 warningCount++;
                             }
-                            else if (level >= LogLevel.Error && level != LogLevel.None)
+                            else if (level >= LogLevel.Error && level < LogLevel.None)
                             {
                                 errorCount++;
                             }
@@ -298,7 +297,7 @@ namespace UnityKits.Logging.Debug
                             writer.WriteNumber("eventId", entry.EventId.Id);
                             if (entry.Exception is not null)
                             {
-                                writer.WriteString("exception", entry.Exception.ToString());
+                                writer.WriteString("exception", FormatExceptionSafely(entry.Exception));
                             }
                             else
                             {
@@ -323,6 +322,18 @@ namespace UnityKits.Logging.Debug
                 stream.Position = 0;
                 using var document = JsonDocument.Parse(stream);
                 return document.RootElement.Clone();
+            }
+
+            private static string FormatExceptionSafely(Exception exception)
+            {
+                try
+                {
+                    return exception.ToString();
+                }
+                catch (Exception)
+                {
+                    return exception.GetType().FullName ?? exception.GetType().Name;
+                }
             }
         }
     }

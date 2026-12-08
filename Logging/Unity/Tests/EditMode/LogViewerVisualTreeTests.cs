@@ -371,11 +371,162 @@ namespace UnityKits.Logging.Tests
             Assert.That(body[6].Q<Label>("Exception")?.text, Does.Contain("InvalidOperationException"));
         }
 
+        [Test]
+        public void BuildInto_DisablesRichTextOnAllRowLabels()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(
+                new LogEntry(
+                    FixedTimestamp,
+                    LogLevel.Error,
+                    "App.<color=red>Core</color>",
+                    "<b>bold</b> message",
+                    new InvalidOperationException("<size=99>boom</size>")
+                )
+            );
+
+            var root = _root!;
+            using var tree = LogViewerVisualTree.BuildInto(root, model, static () => { });
+            tree.SetVisible(true);
+
+            var body = root.Q<VisualElement>(LogViewerVisualTree.BodyContainerName)!;
+            Assert.That(body.childCount, Is.EqualTo(1));
+
+            var row = body[0];
+            var labelNames = new[] { "Timestamp", "Level", "Category", "Message", "Exception" };
+            foreach (var labelName in labelNames)
+            {
+                var label = row.Q<Label>(labelName);
+                Assert.That(label, Is.Not.Null, $"Label '{labelName}' was not found.");
+                Assert.That(label!.enableRichText, Is.False, $"Label '{labelName}' must disable rich text.");
+            }
+        }
+
+        [Test]
+        public void RefreshAndDisplayedText_WithDefaultEntryAndThrowingExceptionToString_DoNotThrowAndFallbackToTypeName()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(default);
+            buffer.Add(
+                new LogEntry(FixedTimestamp, LogLevel.Error, "App.Core", "壊れた例外", new ThrowingToStringException())
+            );
+
+            var root = _root!;
+            using var tree = LogViewerVisualTree.BuildInto(root, model, static () => { });
+            Assert.DoesNotThrow(() => tree.SetVisible(true));
+            Assert.DoesNotThrow(() => tree.Refresh());
+
+            var displayed = string.Empty;
+            Assert.DoesNotThrow(() => displayed = tree.DisplayedText);
+
+            var expectedTypeName = typeof(ThrowingToStringException).FullName ?? typeof(ThrowingToStringException).Name;
+            Assert.That(displayed, Does.Contain("壊れた例外"));
+            Assert.That(displayed, Does.Contain(expectedTypeName));
+
+            var body = root.Q<VisualElement>(LogViewerVisualTree.BodyContainerName)!;
+            Assert.That(body.childCount, Is.EqualTo(2));
+            Assert.That(body[1].Q<Label>("Exception")?.text, Is.EqualTo(expectedTypeName));
+        }
+
+        [Test]
+        public void Clear_HidesExcessPooledRows_AndClearsMessageAndExceptionText()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(
+                new LogEntry(
+                    FixedTimestamp,
+                    LogLevel.Error,
+                    "App.Core",
+                    "1件目メッセージ",
+                    new InvalidOperationException("first-boom")
+                )
+            );
+            buffer.Add(
+                new LogEntry(
+                    FixedTimestamp.AddSeconds(1),
+                    LogLevel.Error,
+                    "App.Core",
+                    "2件目メッセージ",
+                    new InvalidOperationException("second-boom")
+                )
+            );
+
+            var root = _root!;
+            using var tree = LogViewerVisualTree.BuildInto(root, model, static () => { });
+            tree.SetVisible(true);
+
+            var body = root.Q<VisualElement>(LogViewerVisualTree.BodyContainerName)!;
+            Assert.That(body.childCount, Is.EqualTo(2));
+
+            buffer.Clear();
+
+            for (var i = 0; i < body.childCount; i++)
+            {
+                Assert.That(body[i].style.display.value, Is.EqualTo(DisplayStyle.None));
+                Assert.That(body[i].Q<Label>("Message")?.text, Is.EqualTo(string.Empty));
+                Assert.That(body[i].Q<Label>("Exception")?.text, Is.EqualTo(string.Empty));
+            }
+        }
+
+        [Test]
+        public void BuildInto_NullArguments_ThrowArgumentNullException()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+            var root = _root!;
+
+            Assert.Throws<ArgumentNullException>(() => LogViewerVisualTree.BuildInto(null!, model, static () => { }));
+            Assert.Throws<ArgumentNullException>(() => LogViewerVisualTree.BuildInto(root, null!, static () => { }));
+            Assert.Throws<ArgumentNullException>(() => LogViewerVisualTree.BuildInto(root, model, null!));
+        }
+
+        [Test]
+        public void CycleCategory_WithNoCategoriesOrAfterClear_ResetsToEmpty()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var root = _root!;
+            using var tree = LogViewerVisualTree.BuildInto(root, model, static () => { });
+            tree.SetVisible(true);
+
+            var categoryButton = root.Q<Button>(LogViewerVisualTree.CategoryButtonName)!;
+
+            // カテゴリ 0 件で押下しても例外を出さず空文字を維持する
+            SendSubmit(categoryButton);
+            Assert.That(model.CategoryFilter, Is.EqualTo(string.Empty));
+
+            // カテゴリ選択後にバッファをクリアして再押下すると空文字へ戻る
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "Example.Audio", "A"));
+            SendSubmit(categoryButton);
+            Assert.That(model.CategoryFilter, Is.EqualTo("Example.Audio"));
+
+            buffer.Clear();
+            SendSubmit(categoryButton);
+            Assert.That(model.CategoryFilter, Is.EqualTo(string.Empty));
+        }
+
         private static void SendSubmit(Button button)
         {
             using var evt = NavigationSubmitEvent.GetPooled();
             evt.target = button;
             button.SendEvent(evt);
+        }
+
+        private sealed class ThrowingToStringException : Exception
+        {
+            public override string ToString() => throw new InvalidOperationException("ToString failed");
         }
     }
 }

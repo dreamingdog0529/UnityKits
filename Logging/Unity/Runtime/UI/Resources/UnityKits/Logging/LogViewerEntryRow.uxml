@@ -1,11 +1,11 @@
 <ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
     <ui:VisualElement name="LogRow" class="unitykits-log-viewer__row">
         <ui:VisualElement name="RowMain" class="unitykits-log-viewer__row-main">
-            <ui:Label name="Timestamp" text="" class="unitykits-log-viewer__timestamp" picking-mode="Ignore" />
-            <ui:Label name="Level" text="" class="unitykits-log-viewer__level" picking-mode="Ignore" />
-            <ui:Label name="Category" text="" class="unitykits-log-viewer__category" picking-mode="Ignore" />
-            <ui:Label name="Message" text="" class="unitykits-log-viewer__message" picking-mode="Ignore" />
+            <ui:Label name="Timestamp" text="" class="unitykits-log-viewer__timestamp" picking-mode="Ignore" enable-rich-text="false" />
+            <ui:Label name="Level" text="" class="unitykits-log-viewer__level" picking-mode="Ignore" enable-rich-text="false" />
+            <ui:Label name="Category" text="" class="unitykits-log-viewer__category" picking-mode="Ignore" enable-rich-text="false" />
+            <ui:Label name="Message" text="" class="unitykits-log-viewer__message" picking-mode="Ignore" enable-rich-text="false" />
         </ui:VisualElement>
-        <ui:Label name="Exception" text="" class="unitykits-log-viewer__exception unitykits-log-viewer__hidden" picking-mode="Ignore" />
+        <ui:Label name="Exception" text="" class="unitykits-log-viewer__exception unitykits-log-viewer__hidden" picking-mode="Ignore" enable-rich-text="false" />
     </ui:VisualElement>
 </ui:UXML>

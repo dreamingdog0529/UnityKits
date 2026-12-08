@@ -72,11 +72,14 @@ namespace UnityKits.Logging.UI
         private readonly SynchronizationContext? _syncContext;
         private readonly int _ownerThreadId;
         private readonly List<EntryRow> _rowPool = new();
+        private readonly List<LogEntry> _visibleEntriesScratch = new();
         private readonly Action _onLevelClicked;
         private readonly Action _onCategoryClicked;
         private readonly Action _onClearClicked;
         private readonly Action _onCloseClicked;
+        private readonly Action _onScrollToBottom;
         private IVisualElementScheduledItem? _scrollScheduledItem;
+        private volatile bool _isVisible;
         private int _dirty;
         private int _disposed;
 
@@ -105,11 +108,13 @@ namespace UnityKits.Logging.UI
 
             _syncContext = SynchronizationContext.Current;
             _ownerThreadId = Thread.CurrentThread.ManagedThreadId;
+            _isVisible = _panel.style.display != DisplayStyle.None;
 
             _onLevelClicked = CycleLevel;
             _onCategoryClicked = CycleCategory;
             _onClearClicked = _model.Clear;
             _onCloseClicked = onClose;
+            _onScrollToBottom = ApplyScrollToBottom;
 
             _levelButton.clicked += _onLevelClicked;
             _categoryButton.clicked += _onCategoryClicked;
@@ -137,36 +142,42 @@ namespace UnityKits.Logging.UI
                     return string.Empty;
                 }
 
-                var entries = _model.GetVisibleEntries();
-                if (entries.Count == 0)
+                _model.FillVisibleEntries(_visibleEntriesScratch);
+                try
                 {
-                    return string.Empty;
-                }
-
-                var builder = new StringBuilder();
-                for (var i = 0; i < entries.Count; i++)
-                {
-                    var entry = entries[i];
-                    var levelTag = FormatLevelTag(entry.Level);
-                    var shortCategory = ShortenCategory(entry.Category);
-                    builder.AppendFormat(
-                        CultureInfo.InvariantCulture,
-                        "[{0:HH:mm:ss}] {1} {2}: {3}\n",
-                        entry.Timestamp,
-                        levelTag,
-                        shortCategory,
-                        entry.Message
-                    );
-
-                    var exceptionText = entry.Exception?.ToString();
-                    if (exceptionText is not null)
+                    if (_visibleEntriesScratch.Count == 0)
                     {
-                        builder.Append(exceptionText);
-                        builder.Append('\n');
+                        return string.Empty;
                     }
-                }
 
-                return builder.ToString();
+                    var builder = new StringBuilder(_visibleEntriesScratch.Count * 96);
+                    for (var i = 0; i < _visibleEntriesScratch.Count; i++)
+                    {
+                        var entry = _visibleEntriesScratch[i];
+                        var levelTag = FormatLevelTag(entry.Level);
+                        var shortCategory = ShortenCategory(entry.Category);
+                        builder.AppendFormat(
+                            CultureInfo.InvariantCulture,
+                            "[{0:HH:mm:ss}] {1} {2}: {3}\n",
+                            entry.Timestamp,
+                            levelTag,
+                            shortCategory,
+                            entry.Message
+                        );
+
+                        if (entry.Exception is not null)
+                        {
+                            builder.Append(SafeFormatException(entry.Exception));
+                            builder.Append('\n');
+                        }
+                    }
+
+                    return builder.ToString();
+                }
+                finally
+                {
+                    _visibleEntriesScratch.Clear();
+                }
             }
         }
 
@@ -211,46 +222,57 @@ namespace UnityKits.Logging.UI
             var panelTemplate = LoadRequired<VisualTreeAsset>(PanelTemplatePath);
             var entryRowTemplate = LoadRequired<VisualTreeAsset>(EntryRowTemplatePath);
 
-            container.style.flexGrow = 1f;
-            container.style.width = Length.Percent(100f);
-            container.style.height = Length.Percent(100f);
-            if (!container.styleSheets.Contains(defaultStyleSheet))
-            {
-                container.styleSheets.Insert(0, defaultStyleSheet);
-            }
+            var panel = InstantiateRoot(panelTemplate);
+            var levelButton = panel.Q<Button>(LevelButtonName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required Button '{LevelButtonName}' in LogViewer UXML."
+                );
+            var categoryButton = panel.Q<Button>(CategoryButtonName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required Button '{CategoryButtonName}' in LogViewer UXML."
+                );
+            var clearButton = panel.Q<Button>(ClearButtonName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required Button '{ClearButtonName}' in LogViewer UXML."
+                );
+            var closeButton = panel.Q<Button>(CloseButtonName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required Button '{CloseButtonName}' in LogViewer UXML."
+                );
+            var scrollView = panel.Q<ScrollView>(ScrollViewName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required ScrollView '{ScrollViewName}' in LogViewer UXML."
+                );
+            var bodyContainer = panel.Q<VisualElement>(BodyContainerName)
+                ?? throw new InvalidOperationException(
+                    $"Missing required VisualElement '{BodyContainerName}' in LogViewer UXML."
+                );
 
-            if (fontDefinition is { } font)
-            {
-                container.style.unityFontDefinition = font;
-            }
+            var previousFlexGrow = container.style.flexGrow;
+            var previousWidth = container.style.width;
+            var previousHeight = container.style.height;
+            var previousFontDefinition = container.style.unityFontDefinition;
+            var addedStyleSheet = false;
+            var modifiedFontDefinition = false;
 
-            var panel = CloneInto(panelTemplate, container);
             try
             {
-                var levelButton = panel.Q<Button>(LevelButtonName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required Button '{LevelButtonName}' in LogViewer UXML."
-                    );
-                var categoryButton = panel.Q<Button>(CategoryButtonName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required Button '{CategoryButtonName}' in LogViewer UXML."
-                    );
-                var clearButton = panel.Q<Button>(ClearButtonName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required Button '{ClearButtonName}' in LogViewer UXML."
-                    );
-                var closeButton = panel.Q<Button>(CloseButtonName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required Button '{CloseButtonName}' in LogViewer UXML."
-                    );
-                var scrollView = panel.Q<ScrollView>(ScrollViewName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required ScrollView '{ScrollViewName}' in LogViewer UXML."
-                    );
-                var bodyContainer = panel.Q<VisualElement>(BodyContainerName)
-                    ?? throw new InvalidOperationException(
-                        $"Missing required VisualElement '{BodyContainerName}' in LogViewer UXML."
-                    );
+                container.style.flexGrow = 1f;
+                container.style.width = Length.Percent(100f);
+                container.style.height = Length.Percent(100f);
+                if (!container.styleSheets.Contains(defaultStyleSheet))
+                {
+                    container.styleSheets.Insert(0, defaultStyleSheet);
+                    addedStyleSheet = true;
+                }
+
+                if (fontDefinition is { } font)
+                {
+                    container.style.unityFontDefinition = font;
+                    modifiedFontDefinition = true;
+                }
+
+                container.Add(panel);
 
                 return new LogViewerVisualTree(
                     model,
@@ -268,6 +290,19 @@ namespace UnityKits.Logging.UI
             catch
             {
                 panel.RemoveFromHierarchy();
+                if (addedStyleSheet)
+                {
+                    container.styleSheets.Remove(defaultStyleSheet);
+                }
+
+                container.style.flexGrow = previousFlexGrow;
+                container.style.width = previousWidth;
+                container.style.height = previousHeight;
+                if (modifiedFontDefinition)
+                {
+                    container.style.unityFontDefinition = previousFontDefinition;
+                }
+
                 throw;
             }
         }
@@ -302,6 +337,7 @@ namespace UnityKits.Logging.UI
                 return;
             }
 
+            _isVisible = visible;
             _panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             if (visible)
             {
@@ -328,16 +364,31 @@ namespace UnityKits.Logging.UI
                     ? "カテゴリ: すべて"
                     : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
 
-            var entries = _model.GetVisibleEntries();
-            for (var i = 0; i < entries.Count; i++)
+            _model.FillVisibleEntries(_visibleEntriesScratch);
+            try
             {
-                var row = GetOrCreateRow(i);
-                BindEntryRow(row, entries[i]);
-            }
+                var visibleCount = _visibleEntriesScratch.Count;
+                for (var i = 0; i < visibleCount; i++)
+                {
+                    var row = GetOrCreateRow(i);
+                    BindEntryRow(row, _visibleEntriesScratch[i]);
+                }
 
-            for (var i = entries.Count; i < _rowPool.Count; i++)
+                for (var i = visibleCount; i < _rowPool.Count; i++)
+                {
+                    var row = _rowPool[i];
+                    row.Root.style.display = DisplayStyle.None;
+                    row.TimestampLabel.text = string.Empty;
+                    row.LevelLabel.text = string.Empty;
+                    row.CategoryLabel.text = string.Empty;
+                    row.MessageLabel.text = string.Empty;
+                    row.ExceptionLabel.text = string.Empty;
+                    row.ExceptionLabel.AddToClassList(HiddenClassName);
+                }
+            }
+            finally
             {
-                _rowPool[i].Root.style.display = DisplayStyle.None;
+                _visibleEntriesScratch.Clear();
             }
 
             ScrollToBottom();
@@ -366,6 +417,7 @@ namespace UnityKits.Logging.UI
                 return;
             }
 
+            _isVisible = false;
             _scrollScheduledItem?.Pause();
             _scrollScheduledItem = null;
 
@@ -377,11 +429,14 @@ namespace UnityKits.Logging.UI
             _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _model.Changed -= OnModelChanged;
             _panel.RemoveFromHierarchy();
+            _rowPool.Clear();
+            _visibleEntriesScratch.Clear();
+            _visibleEntriesScratch.TrimExcess();
         }
 
         private void OnModelChanged()
         {
-            if (IsDisposed)
+            if (IsDisposed || !_isVisible)
             {
                 return;
             }
@@ -408,7 +463,7 @@ namespace UnityKits.Logging.UI
                 return existing;
             }
 
-            var root = CloneInto(_entryRowTemplate, _bodyContainer);
+            var root = InstantiateRoot(_entryRowTemplate);
             var timestampLabel = root.Q<Label>("Timestamp")
                 ?? throw new InvalidOperationException("Missing required Label 'Timestamp' in LogViewerEntryRow UXML.");
             var levelLabel = root.Q<Label>("Level")
@@ -420,6 +475,14 @@ namespace UnityKits.Logging.UI
             var exceptionLabel = root.Q<Label>("Exception")
                 ?? throw new InvalidOperationException("Missing required Label 'Exception' in LogViewerEntryRow UXML.");
 
+            timestampLabel.enableRichText = false;
+            levelLabel.enableRichText = false;
+            categoryLabel.enableRichText = false;
+            messageLabel.enableRichText = false;
+            exceptionLabel.enableRichText = false;
+
+            _bodyContainer.Add(root);
+
             var created = new EntryRow(root, timestampLabel, levelLabel, categoryLabel, messageLabel, exceptionLabel);
             _rowPool.Add(created);
             return created;
@@ -427,7 +490,7 @@ namespace UnityKits.Logging.UI
 
         private static void BindEntryRow(EntryRow row, in LogEntry entry)
         {
-            var exceptionText = entry.Exception?.ToString();
+            var exceptionText = entry.Exception is not null ? SafeFormatException(entry.Exception) : null;
             var hasException = exceptionText is not null;
             ApplySeverityClasses(row.Root, entry.Level, hasException);
 
@@ -517,16 +580,18 @@ namespace UnityKits.Logging.UI
         {
             _scrollView.verticalScroller.value = _scrollView.verticalScroller.highValue;
             _scrollScheduledItem?.Pause();
-            _scrollScheduledItem = _scrollView.schedule.Execute(() =>
-            {
-                if (!IsDisposed)
-                {
-                    _scrollView.verticalScroller.value = _scrollView.verticalScroller.highValue;
-                }
-            });
+            _scrollScheduledItem = _scrollView.schedule.Execute(_onScrollToBottom);
         }
 
-        private static VisualElement CloneInto(VisualTreeAsset template, VisualElement parent)
+        private void ApplyScrollToBottom()
+        {
+            if (!IsDisposed)
+            {
+                _scrollView.verticalScroller.value = _scrollView.verticalScroller.highValue;
+            }
+        }
+
+        private static VisualElement InstantiateRoot(VisualTreeAsset template)
         {
             var container = template.Instantiate();
             if (container.childCount == 0)
@@ -536,9 +601,19 @@ namespace UnityKits.Logging.UI
                 );
             }
 
-            var root = container[0];
-            parent.Add(root);
-            return root;
+            return container[0];
+        }
+
+        private static string SafeFormatException(Exception exception)
+        {
+            try
+            {
+                return exception.ToString();
+            }
+            catch (Exception)
+            {
+                return exception.GetType().FullName ?? exception.GetType().Name;
+            }
         }
 
         private static T LoadRequired<T>(string resourcePath)

@@ -225,11 +225,132 @@ namespace UnityKits.Logging.Tests
 
             using var binding = filter.BindDebug(hub);
 
-            hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("NotALevel"));
+            var invalidResult = hub.Controls.SetValue(
+                "logging.minimumLevel",
+                JsonSerializer.SerializeToElement("NotALevel")
+            );
+            Assert.That(invalidResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("99"));
+            var numericResult = hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("99"));
+            Assert.That(numericResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
+
+            var lowercaseResult = hub.Controls.SetValue(
+                "logging.minimumLevel",
+                JsonSerializer.SerializeToElement("error")
+            );
+            Assert.That(lowercaseResult.IsSuccess, Is.False);
+            Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
+        }
+
+        [Test]
+        public void BindDebug_InvalidArguments_ThrowExpectedExceptions()
+        {
+            var hub = new DebugHub();
+            var filter = new LogLevelFilter();
+            var buffer = new LogBuffer();
+
+            Assert.Throws<ArgumentNullException>(() => LoggingDebugExtensions.BindDebug(null!, filter, buffer));
+            Assert.Throws<ArgumentNullException>(() => filter.BindDebug(null!));
+            Assert.Throws<ArgumentNullException>(() => buffer.BindDebug(null!));
+            Assert.Throws<ArgumentNullException>(() => ((LogLevelFilter)null!).BindDebug(hub));
+            Assert.Throws<ArgumentNullException>(() => ((LogBuffer)null!).BindDebug(hub));
+
+            Assert.Throws<ArgumentException>(() => LoggingDebugExtensions.BindDebug(hub, null, null));
+            Assert.Throws<ArgumentOutOfRangeException>(() => filter.BindDebug(hub, buffer, maxRecentEntries: -1));
+
+            Assert.Throws<ArgumentNullException>(() => filter.BindDebug(hub, buffer, sectionName: null!));
+            Assert.Throws<ArgumentException>(() => filter.BindDebug(hub, buffer, sectionName: ""));
+            Assert.Throws<ArgumentException>(() => filter.BindDebug(hub, buffer, sectionName: "   "));
+
+            Assert.Throws<ArgumentNullException>(() => filter.BindDebug(hub, buffer, controlPrefix: null!));
+            Assert.Throws<ArgumentException>(() => filter.BindDebug(hub, buffer, controlPrefix: ""));
+            Assert.Throws<ArgumentException>(() => filter.BindDebug(hub, buffer, controlPrefix: "   "));
+        }
+
+        [Test]
+        public void BindDebug_MaxRecentEntriesZero_ReturnsEmptyRecentEntriesArray()
+        {
+            var hub = new DebugHub();
+            var buffer = new LogBuffer();
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "msg1"));
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Warning, "App", "msg2"));
+
+            using var binding = buffer.BindDebug(hub, maxRecentEntries: 0);
+
+            var bufferNode = hub.CaptureSnapshot()
+                .Sections.Single(s => s.Name == "logging")
+                .Data!.Value.GetProperty("buffer");
+            Assert.That(bufferNode.GetProperty("count").GetInt32(), Is.EqualTo(2));
+            Assert.That(bufferNode.GetProperty("recentEntries").GetArrayLength(), Is.EqualTo(0));
+        }
+
+        [Test]
+        public void BindDebug_CustomSectionNameAndControlPrefix_RegistersUnderSpecifiedNames()
+        {
+            var hub = new DebugHub();
+            var filter = new LogLevelFilter(LogLevel.Debug);
+            var buffer = new LogBuffer();
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "hello"));
+
+            using var binding = filter.BindDebug(hub, buffer, sectionName: "customLogs", controlPrefix: "app.logs");
+
+            var snapshot = hub.CaptureSnapshot();
+            Assert.That(snapshot.Sections.Any(s => s.Name == "customLogs"), Is.True);
+            Assert.That(snapshot.Sections.Any(s => s.Name == "logging"), Is.False);
+
+            Assert.That(hub.Controls.Contains("app.logs.minimumLevel"), Is.True);
+            Assert.That(hub.Controls.Contains("app.logs.clearCategoryOverrides"), Is.True);
+            Assert.That(hub.Controls.Contains("app.logs.buffer.clear"), Is.True);
+            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.False);
+
+            Assert.That(
+                hub.Controls.SetValue("app.logs.minimumLevel", JsonSerializer.SerializeToElement("Warning")).IsSuccess,
+                Is.True
+            );
+            Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Warning));
+        }
+
+        [Test]
+        public void BindDebug_DisposeCalledTwice_IsIdempotent()
+        {
+            var hub = new DebugHub();
+            var filter = new LogLevelFilter();
+            var buffer = new LogBuffer();
+
+            var binding = filter.BindDebug(hub, buffer);
+            binding.Dispose();
+            Assert.DoesNotThrow(() => binding.Dispose());
+
+            Assert.That(hub.CaptureSnapshot().Sections.Any(s => s.Name == "logging"), Is.False);
+            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.False);
+        }
+
+        [Test]
+        public void BindDebug_ThrowingExceptionToString_FallsBackToExceptionTypeName()
+        {
+            var hub = new DebugHub();
+            var buffer = new LogBuffer();
+            buffer.Add(
+                new LogEntry(FixedTimestamp, LogLevel.Error, "App", "broken exception", new ThrowingToStringException())
+            );
+
+            using var binding = buffer.BindDebug(hub);
+
+            var recent = hub.CaptureSnapshot()
+                .Sections.Single(s => s.Name == "logging")
+                .Data!.Value.GetProperty("buffer")
+                .GetProperty("recentEntries");
+            Assert.That(recent.GetArrayLength(), Is.EqualTo(1));
+
+            var expectedTypeName = typeof(ThrowingToStringException).FullName ?? typeof(ThrowingToStringException).Name;
+            Assert.That(recent[0].GetProperty("exception").GetString(), Is.EqualTo(expectedTypeName));
+        }
+
+        private sealed class ThrowingToStringException : Exception
+        {
+            public override string ToString() => throw new InvalidOperationException("ToString failed");
         }
     }
 }

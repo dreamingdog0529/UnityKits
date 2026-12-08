@@ -49,5 +49,53 @@ namespace UnityKits.Logging.Tests
                 }
             }
         }
+
+        [Test]
+        public void AddRollingFile_WhenLogDirectoryIsNull_FallsBackToDefaultLogDirectory()
+        {
+            var prefix = $"utfallback{Guid.NewGuid():N}";
+            var marker = $"default-dir-marker-{Guid.NewGuid():N}";
+            var defaultDirectory = UnityLoggingPaths.DefaultLogDirectory;
+
+            try
+            {
+                using (
+                    var factory = LoggerFactory.Create(builder =>
+                        builder
+                            .SetMinimumLevel(LogLevel.Information)
+                            .AddRollingFile(options => options.WithFileNamePrefix(prefix))
+                    )
+                )
+                {
+                    var logger = factory.CreateLogger<UnityLoggingBuilderExtensionsTests>();
+                    logger.LogInformation("Marker {Marker}", marker);
+                }
+
+                Assert.That(Directory.Exists(defaultDirectory), Is.True);
+                var files = Directory.GetFiles(defaultDirectory, $"{prefix}-*.log");
+                Assert.That(files.Length, Is.GreaterThanOrEqualTo(1));
+
+                var content = File.ReadAllText(files[0]);
+                Assert.That(content, Does.Contain(marker));
+            }
+            finally
+            {
+                if (Directory.Exists(defaultDirectory))
+                {
+                    foreach (var file in Directory.GetFiles(defaultDirectory, $"{prefix}-*.log"))
+                    {
+                        File.Delete(file);
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void AddRollingFile_WhenLogDirectoryIsWhitespace_ThrowsArgumentExceptionWithoutFallback()
+        {
+            Assert.Throws<ArgumentException>(() =>
+                LoggerFactory.Create(builder => builder.AddRollingFile(options => options.LogDirectory = "   "))
+            );
+        }
     }
 }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
@@ -11,6 +12,7 @@ namespace UnityKits.Logging.R3.Tests
     public sealed class LoggingR3ExtensionsTests
     {
         private static readonly string[] _expectedMessages = { "first", "second" };
+        private static readonly string[] _expectedSingleMessage = { "first" };
         private static readonly LogLevel[] _expectedReplayedLevels = { LogLevel.Warning, LogLevel.Error };
         private static readonly LogLevel[] _expectedLiveLevels = { LogLevel.Error };
 
@@ -117,7 +119,6 @@ namespace UnityKits.Logging.R3.Tests
             var observed = new List<LogLevel>();
 
             var weakTarget = SubscribeTakeOneAndDrop(filter, observed);
-            filter.MinimumLevel = LogLevel.Error;
 
             GC.Collect();
             GC.WaitForPendingFinalizers();
@@ -125,6 +126,147 @@ namespace UnityKits.Logging.R3.Tests
 
             Assert.That(observed, Is.EqualTo(new[] { LogLevel.Information }));
             Assert.That(weakTarget.IsAlive, Is.False);
+
+            filter.MinimumLevel = LogLevel.Error;
+            Assert.That(observed, Is.EqualTo(new[] { LogLevel.Information }));
+        }
+
+        [Test]
+        public void ObserveMinimumLevel_WhenOnNextThrows_RecoversDrainingAndDeliversSubsequentChanges()
+        {
+            var filter = new LogLevelFilter(LogLevel.Information);
+            var observed = new List<LogLevel>();
+            var throwOnce = true;
+            var previousHandler = ObservableSystem.GetUnhandledExceptionHandler();
+            ObservableSystem.RegisterUnhandledExceptionHandler(static ex => throw ex);
+
+            try
+            {
+                using var sub = filter
+                    .ObserveMinimumLevel(replayCurrent: false)
+                    .Subscribe(
+                        new ThrowingObserver<LogLevel>(level =>
+                        {
+                            observed.Add(level);
+                            if (throwOnce && level == LogLevel.Warning)
+                            {
+                                throwOnce = false;
+                                throw new InvalidOperationException("on-next-boom");
+                            }
+                        })
+                    );
+
+                Assert.Throws<InvalidOperationException>(() => filter.MinimumLevel = LogLevel.Warning);
+                Assert.DoesNotThrow(() => filter.MinimumLevel = LogLevel.Error);
+                Assert.That(observed, Is.EqualTo(new[] { LogLevel.Warning, LogLevel.Error }));
+            }
+            finally
+            {
+                ObservableSystem.RegisterUnhandledExceptionHandler(previousHandler);
+            }
+        }
+
+        [Test]
+        public void ObserveAddedClearedAndChanged_TakeOne_CompletesSynchronouslyAndDetaches()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            var addedMessages = new List<string>();
+            var clearedCount = 0;
+            var changedCount = 0;
+
+            var addedWeak = SubscribeTakeOneAddedAndDrop(buffer, addedMessages);
+            var clearedWeak = SubscribeTakeOneClearedAndDrop(buffer, () => clearedCount++);
+            var changedWeak = SubscribeTakeOneChangedAndDrop(filter, () => changedCount++);
+
+            buffer.Add(Entry("first"));
+            buffer.Clear();
+            filter.MinimumLevel = LogLevel.Information;
+
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+
+            Assert.That(addedWeak.IsAlive, Is.False);
+            Assert.That(clearedWeak.IsAlive, Is.False);
+            Assert.That(changedWeak.IsAlive, Is.False);
+
+            buffer.Add(Entry("second"));
+            buffer.Clear();
+            filter.MinimumLevel = LogLevel.Warning;
+
+            Assert.That(addedMessages, Is.EqualTo(_expectedSingleMessage));
+            Assert.That(clearedCount, Is.EqualTo(1));
+            Assert.That(changedCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ObserveEvents_DisposeDuringOnNextAndConcurrently_DoNotDeadlock()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+
+            var addedCount = 0;
+            IDisposable? addedSub = null;
+            addedSub = buffer
+                .ObserveAdded()
+                .Subscribe(_ =>
+                {
+                    addedCount++;
+                    addedSub?.Dispose();
+                });
+            buffer.Add(Entry("one"));
+            buffer.Add(Entry("two"));
+            Assert.That(addedCount, Is.EqualTo(1));
+
+            var clearedCount = 0;
+            IDisposable? clearedSub = null;
+            clearedSub = buffer
+                .ObserveCleared()
+                .Subscribe(_ =>
+                {
+                    clearedCount++;
+                    clearedSub?.Dispose();
+                });
+            buffer.Clear();
+            buffer.Clear();
+            Assert.That(clearedCount, Is.EqualTo(1));
+
+            var changedCount = 0;
+            IDisposable? changedSub = null;
+            changedSub = filter
+                .ObserveChanged()
+                .Subscribe(_ =>
+                {
+                    changedCount++;
+                    changedSub?.Dispose();
+                });
+            filter.MinimumLevel = LogLevel.Debug;
+            filter.MinimumLevel = LogLevel.Information;
+            Assert.That(changedCount, Is.EqualTo(1));
+
+            // OnNext 実行中に別スレッドから Dispose してもデッドロックしないことを検証
+            using var entered = new ManualResetEventSlim(false);
+            using var allowExit = new ManualResetEventSlim(false);
+            IDisposable? concurrentSub = null;
+            concurrentSub = buffer
+                .ObserveAdded()
+                .Subscribe(_ =>
+                {
+                    entered.Set();
+                    allowExit.Wait(TimeSpan.FromSeconds(5));
+                });
+
+            var producerTask = Task.Run(() => buffer.Add(Entry("concurrent")));
+            Assert.That(entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
+
+            var disposeTask = Task.Run(() => concurrentSub!.Dispose());
+            var disposedWhileInOnNext = disposeTask.Wait(TimeSpan.FromSeconds(5));
+            allowExit.Set();
+            var producerCompleted = producerTask.Wait(TimeSpan.FromSeconds(5));
+
+            Assert.That(disposedWhileInOnNext, Is.True);
+            Assert.That(producerCompleted, Is.True);
         }
 
         [Test]
@@ -224,6 +366,64 @@ namespace UnityKits.Logging.R3.Tests
                     observed.Add(level);
                 });
             return new WeakReference(sentinel);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference SubscribeTakeOneAddedAndDrop(LogBuffer buffer, List<string> messages)
+        {
+            var sentinel = new object();
+            buffer
+                .ObserveAdded()
+                .Take(1)
+                .Subscribe(entry =>
+                {
+                    GC.KeepAlive(sentinel);
+                    messages.Add(entry.Message);
+                });
+            return new WeakReference(sentinel);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference SubscribeTakeOneClearedAndDrop(LogBuffer buffer, Action onCleared)
+        {
+            var sentinel = new object();
+            buffer
+                .ObserveCleared()
+                .Take(1)
+                .Subscribe(_ =>
+                {
+                    GC.KeepAlive(sentinel);
+                    onCleared();
+                });
+            return new WeakReference(sentinel);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static WeakReference SubscribeTakeOneChangedAndDrop(LogLevelFilter filter, Action onChanged)
+        {
+            var sentinel = new object();
+            filter
+                .ObserveChanged()
+                .Take(1)
+                .Subscribe(_ =>
+                {
+                    GC.KeepAlive(sentinel);
+                    onChanged();
+                });
+            return new WeakReference(sentinel);
+        }
+
+        private sealed class ThrowingObserver<T> : Observer<T>
+        {
+            private readonly Action<T> _onNext;
+
+            public ThrowingObserver(Action<T> onNext) => _onNext = onNext;
+
+            protected override void OnNextCore(T value) => _onNext(value);
+
+            protected override void OnErrorResumeCore(Exception error) => throw error;
+
+            protected override void OnCompletedCore(Result result) { }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]

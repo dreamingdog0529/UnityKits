@@ -207,6 +207,61 @@ namespace UnityKits.Logging.Tests
             Assert.Throws<ArgumentException>(() =>
                 invalidCharPrefixBuilder.RegisterLogging(options => options.RollingFile.FileNamePrefix = "bad/prefix")
             );
+
+            var whitespaceDirBuilder = new ContainerBuilder();
+            Assert.Throws<ArgumentException>(() =>
+                whitespaceDirBuilder.RegisterLogging(options => options.RollingFile.LogDirectory = "   ")
+            );
+        }
+
+        [Test]
+        public void RegisterLogging_NullBuilder_ThrowsArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() => ((IContainerBuilder)null!).RegisterLogging());
+        }
+
+        [Test]
+        public void RegisterLogging_WithoutRollingFile_SkipsRollingValidation_AndWithRollingFileReEnablesIt()
+        {
+            var disabledBuilder = new ContainerBuilder();
+            Assert.DoesNotThrow(() =>
+                disabledBuilder.RegisterLogging(options =>
+                {
+                    options.RollingFile.MaxTotalBytes = 0;
+                    options.RollingFile.LogDirectory = "   ";
+                    options.WithoutRollingFile();
+                })
+            );
+
+            using (var container = disabledBuilder.Build())
+            {
+                var logger = container.Resolve<ILogger<LoggingVContainerExtensionsTests>>();
+                logger.LogInformation("buffer only");
+                Assert.That(container.Resolve<LogBuffer>().Count, Is.EqualTo(1));
+            }
+
+            var directory = CreateTempDirectory();
+            try
+            {
+                var reEnabledBuilder = new ContainerBuilder();
+                reEnabledBuilder.RegisterLogging(options =>
+                    options
+                        .WithoutRollingFile()
+                        .WithRollingFile(rolling => rolling.WithLogDirectory(directory).WithFileNamePrefix("reenabled"))
+                );
+
+                using (var container = reEnabledBuilder.Build())
+                {
+                    var logger = container.Resolve<ILogger<LoggingVContainerExtensionsTests>>();
+                    logger.LogInformation("re-enabled rolling");
+                }
+
+                Assert.That(Directory.GetFiles(directory, "reenabled-*.log").Length, Is.GreaterThanOrEqualTo(1));
+            }
+            finally
+            {
+                DeleteDirectoryIfExists(directory);
+            }
         }
 
         private static string CreateTempDirectory()

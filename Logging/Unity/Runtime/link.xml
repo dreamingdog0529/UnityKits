@@ -2,4 +2,7 @@
   <assembly fullname="Microsoft.Extensions.Logging.Abstractions">
     <type fullname="Microsoft.Extensions.Logging.Logger`1" preserve="all" />
   </assembly>
+  <assembly fullname="Microsoft.Extensions.Logging" preserve="all" ignoreIfMissing="1" />
+  <assembly fullname="Microsoft.Extensions.DependencyInjection" preserve="all" ignoreIfMissing="1" />
+  <assembly fullname="ZLogger" preserve="all" ignoreIfMissing="1" />
 </linker>

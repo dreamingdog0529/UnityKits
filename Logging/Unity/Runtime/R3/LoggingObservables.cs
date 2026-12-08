@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using System.Threading;
 using Microsoft.Extensions.Logging;
 using R3;
 
@@ -8,12 +7,78 @@ namespace UnityKits.Logging
 {
     // コア側に Subject や ReactiveProperty を常駐させず、購読中のみ C# event へ接続する
     internal abstract class EventObservableBase<TSource, TValue> : Observable<TValue>
+        where TSource : class
     {
         protected readonly TSource Source;
 
         protected EventObservableBase(TSource source)
         {
             Source = source;
+        }
+
+        protected abstract class EventSubscription : IDisposable
+        {
+            private readonly object _gate = new();
+            private TSource? _source;
+            private Observer<TValue>? _observer;
+            private bool _disposed;
+
+            protected EventSubscription(TSource source, Observer<TValue> observer)
+            {
+                _source = source;
+                _observer = observer;
+            }
+
+            protected void Emit(TValue value)
+            {
+                Observer<TValue>? observer;
+                lock (_gate)
+                {
+                    if (_disposed || _observer is null)
+                    {
+                        return;
+                    }
+
+                    observer = _observer;
+                }
+
+                if (observer.IsDisposed)
+                {
+                    Dispose();
+                    return;
+                }
+
+                observer.OnNext(value);
+
+                if (observer.IsDisposed)
+                {
+                    Dispose();
+                }
+            }
+
+            protected abstract void Detach(TSource source);
+
+            public void Dispose()
+            {
+                TSource? source;
+                lock (_gate)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _disposed = true;
+                    source = _source;
+                    _source = null;
+                    _observer = null;
+                }
+
+                if (source is not null)
+                {
+                    Detach(source);
+                }
+            }
         }
     }
 
@@ -24,60 +89,17 @@ namespace UnityKits.Logging
 
         protected override IDisposable SubscribeCore(Observer<LogEntry> observer) => new Subscription(Source, observer);
 
-        private sealed class Subscription : IDisposable
+        private sealed class Subscription : EventSubscription
         {
-            private readonly object _gate = new();
-            private LogBuffer? _buffer;
-            private Observer<LogEntry>? _observer;
-            private bool _disposed;
-
             public Subscription(LogBuffer buffer, Observer<LogEntry> observer)
+                : base(buffer, observer)
             {
-                _buffer = buffer;
-                _observer = observer;
                 buffer.Added += OnAdded;
             }
 
-            private void OnAdded(LogEntry entry)
-            {
-                lock (_gate)
-                {
-                    if (_disposed || _observer is null)
-                    {
-                        return;
-                    }
+            private void OnAdded(LogEntry entry) => Emit(entry);
 
-                    if (_observer.IsDisposed)
-                    {
-                        Dispose();
-                        return;
-                    }
-
-                    _observer.OnNext(entry);
-                }
-            }
-
-            public void Dispose()
-            {
-                LogBuffer? buffer;
-                lock (_gate)
-                {
-                    if (_disposed)
-                    {
-                        return;
-                    }
-
-                    _disposed = true;
-                    buffer = _buffer;
-                    _buffer = null;
-                    _observer = null;
-                }
-
-                if (buffer is not null)
-                {
-                    buffer.Added -= OnAdded;
-                }
-            }
+            protected override void Detach(LogBuffer source) => source.Added -= OnAdded;
         }
     }
 
@@ -88,60 +110,17 @@ namespace UnityKits.Logging
 
         protected override IDisposable SubscribeCore(Observer<Unit> observer) => new Subscription(Source, observer);
 
-        private sealed class Subscription : IDisposable
+        private sealed class Subscription : EventSubscription
         {
-            private readonly object _gate = new();
-            private LogBuffer? _buffer;
-            private Observer<Unit>? _observer;
-            private bool _disposed;
-
             public Subscription(LogBuffer buffer, Observer<Unit> observer)
+                : base(buffer, observer)
             {
-                _buffer = buffer;
-                _observer = observer;
                 buffer.Cleared += OnCleared;
             }
 
-            private void OnCleared()
-            {
-                lock (_gate)
-                {
-                    if (_disposed || _observer is null)
-                    {
-                        return;
-                    }
+            private void OnCleared() => Emit(Unit.Default);
 
-                    if (_observer.IsDisposed)
-                    {
-                        Dispose();
-                        return;
-                    }
-
-                    _observer.OnNext(Unit.Default);
-                }
-            }
-
-            public void Dispose()
-            {
-                LogBuffer? buffer;
-                lock (_gate)
-                {
-                    if (_disposed)
-                    {
-                        return;
-                    }
-
-                    _disposed = true;
-                    buffer = _buffer;
-                    _buffer = null;
-                    _observer = null;
-                }
-
-                if (buffer is not null)
-                {
-                    buffer.Cleared -= OnCleared;
-                }
-            }
+            protected override void Detach(LogBuffer source) => source.Cleared -= OnCleared;
         }
     }
 
@@ -173,20 +152,11 @@ namespace UnityKits.Logging
                 _filter = filter;
                 _observer = observer;
 
-                // replayCurrent=true 時の取りこぼし・順序逆転を防ぐため、先にイベントを購読してから初期値をドレインする
+                // replayCurrent=true 時の順序逆転を防ぐため、購読前に初期値を取得してからイベントへ接続する
+                var initial = replayCurrent ? filter.MinimumLevel : default;
                 filter.MinimumLevelChanged += OnMinimumLevelChanged;
 
-                if (!replayCurrent)
-                {
-                    lock (_gate)
-                    {
-                        _initialized = true;
-                    }
-
-                    return;
-                }
-
-                var initial = filter.MinimumLevel;
+                var shouldDrain = false;
                 lock (_gate)
                 {
                     if (_disposed || _observer is null)
@@ -194,18 +164,40 @@ namespace UnityKits.Logging
                         return;
                     }
 
-                    _pending ??= new Queue<LogLevel>();
-                    _pending.Enqueue(initial);
-                    _initialized = true;
-                    if (_draining)
+                    if (replayCurrent)
                     {
-                        return;
+                        if (_pending is { Count: > 0 })
+                        {
+                            // 購読直後に到着済みのイベント群より前に initial を配置して順序を保つ
+                            var reordered = new Queue<LogLevel>(_pending.Count + 1);
+                            reordered.Enqueue(initial);
+                            while (_pending.Count > 0)
+                            {
+                                reordered.Enqueue(_pending.Dequeue());
+                            }
+
+                            _pending = reordered;
+                        }
+                        else
+                        {
+                            // イベント未着なら現在値を 1 件だけ積む（購読直前の変更を取りこぼさず重複も防ぐ）
+                            _pending ??= new Queue<LogLevel>();
+                            _pending.Enqueue(filter.MinimumLevel);
+                        }
                     }
 
-                    _draining = true;
+                    _initialized = true;
+                    if (_pending is { Count: > 0 } && !_draining)
+                    {
+                        _draining = true;
+                        shouldDrain = true;
+                    }
                 }
 
-                Drain();
+                if (shouldDrain)
+                {
+                    Drain();
+                }
             }
 
             private void OnMinimumLevelChanged(LogLevel level)
@@ -232,107 +224,58 @@ namespace UnityKits.Logging
 
             private void Drain()
             {
-                while (true)
+                var exitedNormally = false;
+                var shouldDispose = false;
+                try
                 {
-                    LogLevel next;
-                    Observer<LogLevel>? observer;
-                    lock (_gate)
+                    while (true)
                     {
-                        if (_disposed || _observer is null || _pending is null || _pending.Count == 0)
+                        LogLevel next;
+                        Observer<LogLevel> observer;
+                        lock (_gate)
                         {
-                            _draining = false;
-                            return;
-                        }
-
-                        if (_observer.IsDisposed)
-                        {
-                            _draining = false;
-                            DisposeCoreLocked(out var filterToDetach);
-                            if (filterToDetach is not null)
+                            if (_disposed || _observer is null || _pending is null || _pending.Count == 0)
                             {
-                                filterToDetach.MinimumLevelChanged -= OnMinimumLevelChanged;
+                                _draining = false;
+                                exitedNormally = true;
+                                return;
                             }
 
-                            return;
+                            if (_observer.IsDisposed)
+                            {
+                                _draining = false;
+                                exitedNormally = true;
+                                shouldDispose = true;
+                                return;
+                            }
+
+                            next = _pending.Dequeue();
+                            observer = _observer;
                         }
 
-                        next = _pending.Dequeue();
-                        observer = _observer;
+                        observer.OnNext(next);
+
+                        if (observer.IsDisposed)
+                        {
+                            shouldDispose = true;
+                            return;
+                        }
                     }
-
-                    observer.OnNext(next);
                 }
-            }
-
-            public void Dispose()
-            {
-                LogLevelFilter? filter;
-                lock (_gate)
+                finally
                 {
-                    DisposeCoreLocked(out filter);
-                }
-
-                if (filter is not null)
-                {
-                    filter.MinimumLevelChanged -= OnMinimumLevelChanged;
-                }
-            }
-
-            private void DisposeCoreLocked(out LogLevelFilter? filter)
-            {
-                if (_disposed)
-                {
-                    filter = null;
-                    return;
-                }
-
-                _disposed = true;
-                filter = _filter;
-                _filter = null;
-                _observer = null;
-                _pending?.Clear();
-                _pending = null;
-            }
-        }
-    }
-
-    internal sealed class LogLevelFilterChangedObservable : EventObservableBase<LogLevelFilter, Unit>
-    {
-        public LogLevelFilterChangedObservable(LogLevelFilter filter)
-            : base(filter) { }
-
-        protected override IDisposable SubscribeCore(Observer<Unit> observer) => new Subscription(Source, observer);
-
-        private sealed class Subscription : IDisposable
-        {
-            private readonly object _gate = new();
-            private LogLevelFilter? _filter;
-            private Observer<Unit>? _observer;
-            private bool _disposed;
-
-            public Subscription(LogLevelFilter filter, Observer<Unit> observer)
-            {
-                _filter = filter;
-                _observer = observer;
-                filter.Changed += OnChanged;
-            }
-
-            private void OnChanged()
-            {
-                lock (_gate)
-                {
-                    if (_disposed || _observer is null)
+                    if (!exitedNormally)
                     {
-                        return;
+                        lock (_gate)
+                        {
+                            _draining = false;
+                        }
                     }
 
-                    if (_observer.IsDisposed)
+                    if (shouldDispose)
                     {
                         Dispose();
-                        return;
                     }
-
-                    _observer.OnNext(Unit.Default);
                 }
             }
 
@@ -350,13 +293,36 @@ namespace UnityKits.Logging
                     filter = _filter;
                     _filter = null;
                     _observer = null;
+                    _pending?.Clear();
+                    _pending = null;
                 }
 
                 if (filter is not null)
                 {
-                    filter.Changed -= OnChanged;
+                    filter.MinimumLevelChanged -= OnMinimumLevelChanged;
                 }
             }
+        }
+    }
+
+    internal sealed class LogLevelFilterChangedObservable : EventObservableBase<LogLevelFilter, Unit>
+    {
+        public LogLevelFilterChangedObservable(LogLevelFilter filter)
+            : base(filter) { }
+
+        protected override IDisposable SubscribeCore(Observer<Unit> observer) => new Subscription(Source, observer);
+
+        private sealed class Subscription : EventSubscription
+        {
+            public Subscription(LogLevelFilter filter, Observer<Unit> observer)
+                : base(filter, observer)
+            {
+                filter.Changed += OnChanged;
+            }
+
+            private void OnChanged() => Emit(Unit.Default);
+
+            protected override void Detach(LogLevelFilter source) => source.Changed -= OnChanged;
         }
     }
 }
