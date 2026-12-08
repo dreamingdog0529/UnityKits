@@ -1,12 +1,17 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
 using UnityEngine.UIElements;
 
 namespace UnityKits.Logging.UI
 {
+    /// <summary>
+    /// ログビューアの UI Toolkit ビジュアルツリー構築・更新・破棄を担当します。
+    /// </summary>
     internal sealed class LogViewerVisualTree : IDisposable
     {
         internal const string PanelName = "Panel";
@@ -44,15 +49,36 @@ namespace UnityKits.Logging.UI
             LogLevel.Critical,
         };
 
+        private static readonly string[] _levelButtonLabels =
+        {
+            "レベル: [TRCE]",
+            "レベル: [DBUG]",
+            "レベル: [INFO]",
+            "レベル: [WARN]",
+            "レベル: [FAIL]",
+            "レベル: [CRIT]",
+            "レベル: [NONE]",
+        };
+
         private readonly LogViewerModel _model;
-        private readonly StringBuilder _refreshBuilder = new();
         private readonly VisualTreeAsset _entryRowTemplate;
         private readonly VisualElement _panel;
         private readonly Button _levelButton;
         private readonly Button _categoryButton;
+        private readonly Button _clearButton;
+        private readonly Button _closeButton;
         private readonly ScrollView _scrollView;
         private readonly VisualElement _bodyContainer;
-        private bool _disposed;
+        private readonly SynchronizationContext? _syncContext;
+        private readonly int _ownerThreadId;
+        private readonly List<EntryRow> _rowPool = new();
+        private readonly Action _onLevelClicked;
+        private readonly Action _onCategoryClicked;
+        private readonly Action _onClearClicked;
+        private readonly Action _onCloseClicked;
+        private IVisualElementScheduledItem? _scrollScheduledItem;
+        private int _dirty;
+        private int _disposed;
 
         private LogViewerVisualTree(
             LogViewerModel model,
@@ -60,8 +86,11 @@ namespace UnityKits.Logging.UI
             VisualElement panel,
             Button levelButton,
             Button categoryButton,
+            Button clearButton,
+            Button closeButton,
             ScrollView scrollView,
-            VisualElement bodyContainer
+            VisualElement bodyContainer,
+            Action onClose
         )
         {
             _model = model;
@@ -69,19 +98,93 @@ namespace UnityKits.Logging.UI
             _panel = panel;
             _levelButton = levelButton;
             _categoryButton = categoryButton;
+            _clearButton = clearButton;
+            _closeButton = closeButton;
             _scrollView = scrollView;
             _bodyContainer = bodyContainer;
 
+            _syncContext = SynchronizationContext.Current;
+            _ownerThreadId = Thread.CurrentThread.ManagedThreadId;
+
+            _onLevelClicked = CycleLevel;
+            _onCategoryClicked = CycleCategory;
+            _onClearClicked = _model.Clear;
+            _onCloseClicked = onClose;
+
+            _levelButton.clicked += _onLevelClicked;
+            _categoryButton.clicked += _onCategoryClicked;
+            _clearButton.clicked += _onClearClicked;
+            _closeButton.clicked += _onCloseClicked;
+
             _panel.RegisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
-            _model.Changed += Refresh;
+            _model.Changed += OnModelChanged;
         }
 
+        /// <summary>
+        /// パネルが現在表示中かどうかを取得します。
+        /// </summary>
         public bool IsVisible => _panel.style.display != DisplayStyle.None;
 
-        public string DisplayedText => _refreshBuilder.ToString();
+        /// <summary>
+        /// 現在表示中のログエントリを整形したテキストを取得します。
+        /// </summary>
+        public string DisplayedText
+        {
+            get
+            {
+                if (IsDisposed || !IsVisible)
+                {
+                    return string.Empty;
+                }
 
+                var entries = _model.GetVisibleEntries();
+                if (entries.Count == 0)
+                {
+                    return string.Empty;
+                }
+
+                var builder = new StringBuilder();
+                for (var i = 0; i < entries.Count; i++)
+                {
+                    var entry = entries[i];
+                    var levelTag = FormatLevelTag(entry.Level);
+                    var shortCategory = ShortenCategory(entry.Category);
+                    builder.AppendFormat(
+                        CultureInfo.InvariantCulture,
+                        "[{0:HH:mm:ss}] {1} {2}: {3}\n",
+                        entry.Timestamp,
+                        levelTag,
+                        shortCategory,
+                        entry.Message
+                    );
+
+                    var exceptionText = entry.Exception?.ToString();
+                    if (exceptionText is not null)
+                    {
+                        builder.Append(exceptionText);
+                        builder.Append('\n');
+                    }
+                }
+
+                return builder.ToString();
+            }
+        }
+
+        /// <summary>
+        /// ルートパネルの <see cref="VisualElement"/> を取得します。
+        /// </summary>
         public VisualElement Panel => _panel;
 
+        private bool IsDisposed => Volatile.Read(ref _disposed) != 0;
+
+        /// <summary>
+        /// 指定したコンテナ配下にログビューアのビジュアルツリーを構築します。
+        /// </summary>
+        /// <param name="container">配置先の <see cref="VisualElement"/>。</param>
+        /// <param name="model">表示データを供給する <see cref="LogViewerModel"/>。</param>
+        /// <param name="onClose">閉じるボタン押下時に呼び出されるコールバック。</param>
+        /// <param name="fontDefinition">適用する任意の <see cref="FontDefinition"/>。</param>
+        /// <returns>構築された <see cref="LogViewerVisualTree"/>。</returns>
         public static LogViewerVisualTree BuildInto(
             VisualElement container,
             LogViewerModel model,
@@ -122,49 +225,58 @@ namespace UnityKits.Logging.UI
             }
 
             var panel = CloneInto(panelTemplate, container);
-            var levelButton = panel.Q<Button>(LevelButtonName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required Button '{LevelButtonName}' in LogViewer UXML."
-                );
-            var categoryButton = panel.Q<Button>(CategoryButtonName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required Button '{CategoryButtonName}' in LogViewer UXML."
-                );
-            var clearButton = panel.Q<Button>(ClearButtonName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required Button '{ClearButtonName}' in LogViewer UXML."
-                );
-            var closeButton = panel.Q<Button>(CloseButtonName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required Button '{CloseButtonName}' in LogViewer UXML."
-                );
-            var scrollView = panel.Q<ScrollView>(ScrollViewName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required ScrollView '{ScrollViewName}' in LogViewer UXML."
-                );
-            var bodyContainer = panel.Q<VisualElement>(BodyContainerName)
-                ?? throw new InvalidOperationException(
-                    $"Missing required VisualElement '{BodyContainerName}' in LogViewer UXML."
-                );
+            try
+            {
+                var levelButton = panel.Q<Button>(LevelButtonName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required Button '{LevelButtonName}' in LogViewer UXML."
+                    );
+                var categoryButton = panel.Q<Button>(CategoryButtonName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required Button '{CategoryButtonName}' in LogViewer UXML."
+                    );
+                var clearButton = panel.Q<Button>(ClearButtonName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required Button '{ClearButtonName}' in LogViewer UXML."
+                    );
+                var closeButton = panel.Q<Button>(CloseButtonName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required Button '{CloseButtonName}' in LogViewer UXML."
+                    );
+                var scrollView = panel.Q<ScrollView>(ScrollViewName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required ScrollView '{ScrollViewName}' in LogViewer UXML."
+                    );
+                var bodyContainer = panel.Q<VisualElement>(BodyContainerName)
+                    ?? throw new InvalidOperationException(
+                        $"Missing required VisualElement '{BodyContainerName}' in LogViewer UXML."
+                    );
 
-            LogViewerVisualTree? tree = null;
-            levelButton.clicked += () => tree?.CycleLevel();
-            categoryButton.clicked += () => tree?.CycleCategory();
-            clearButton.clicked += () => model.Clear();
-            closeButton.clicked += onClose;
-
-            tree = new LogViewerVisualTree(
-                model,
-                entryRowTemplate,
-                panel,
-                levelButton,
-                categoryButton,
-                scrollView,
-                bodyContainer
-            );
-            return tree;
+                return new LogViewerVisualTree(
+                    model,
+                    entryRowTemplate,
+                    panel,
+                    levelButton,
+                    categoryButton,
+                    clearButton,
+                    closeButton,
+                    scrollView,
+                    bodyContainer,
+                    onClose
+                );
+            }
+            catch
+            {
+                panel.RemoveFromHierarchy();
+                throw;
+            }
         }
 
+        /// <summary>
+        /// <see cref="LogLevel"/> を 4 文字の固定幅タグへ整形します。
+        /// </summary>
+        /// <param name="level">整形対象のログレベル。</param>
+        /// <returns>角括弧で囲まれた固定長レベルタグ。</returns>
         public static string FormatLevelTag(LogLevel level)
         {
             return level switch
@@ -179,9 +291,13 @@ namespace UnityKits.Logging.UI
             };
         }
 
+        /// <summary>
+        /// パネルの表示状態を切り替えます。表示状態にした場合は内容を最新化します。
+        /// </summary>
+        /// <param name="visible">表示する場合は <see langword="true"/>、非表示にする場合は <see langword="false"/>。</param>
         public void SetVisible(bool visible)
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
@@ -193,138 +309,169 @@ namespace UnityKits.Logging.UI
             }
         }
 
+        /// <summary>
+        /// モデルの現在状態に基づいてヘッダボタンとログ行の表示を最新化します。
+        /// </summary>
         public void Refresh()
         {
-            if (_disposed || !IsVisible)
+            if (IsDisposed || !IsVisible)
             {
                 return;
             }
 
-            _levelButton.text = string.Format(
-                CultureInfo.InvariantCulture,
-                "レベル: {0}",
-                FormatLevelTag(_model.MinimumLevel)
-            );
+            Interlocked.Exchange(ref _dirty, 0);
+
+            _levelButton.text = GetLevelButtonLabel(_model.MinimumLevel);
             var category = _model.CategoryFilter;
             _categoryButton.text =
                 category.Length == 0
                     ? "カテゴリ: すべて"
                     : string.Format(CultureInfo.InvariantCulture, "カテゴリ: {0}", ShortenCategory(category));
 
-            var builder = _refreshBuilder;
-            builder.Clear();
-            _bodyContainer.Clear();
-
-            foreach (var entry in _model.GetVisibleEntries())
+            var entries = _model.GetVisibleEntries();
+            for (var i = 0; i < entries.Count; i++)
             {
-                var levelTag = FormatLevelTag(entry.Level);
-                var shortCategory = ShortenCategory(entry.Category);
-                var timestampText = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "[{0:HH:mm:ss}]",
-                    entry.Timestamp.ToLocalTime()
-                );
+                var row = GetOrCreateRow(i);
+                BindEntryRow(row, entries[i]);
+            }
 
-                builder.AppendFormat(
-                    CultureInfo.InvariantCulture,
-                    "{0} {1} {2}: {3}\n",
-                    timestampText,
-                    levelTag,
-                    shortCategory,
-                    entry.Message
-                );
-                if (entry.Exception is not null)
-                {
-                    builder.Append(entry.Exception.ToString());
-                    builder.Append('\n');
-                }
-
-                BuildEntryRow(entry, timestampText, levelTag, shortCategory);
+            for (var i = entries.Count; i < _rowPool.Count; i++)
+            {
+                _rowPool[i].Root.style.display = DisplayStyle.None;
             }
 
             ScrollToBottom();
         }
 
-        public void Dispose()
+        internal void FlushPendingRefresh()
         {
-            if (_disposed)
+            if (IsDisposed || Thread.CurrentThread.ManagedThreadId != _ownerThreadId)
             {
                 return;
             }
 
-            _disposed = true;
-            _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
-            _model.Changed -= Refresh;
+            if (Interlocked.Exchange(ref _dirty, 0) != 0)
+            {
+                Refresh();
+            }
         }
 
-        private void BuildEntryRow(in LogEntry entry, string timestampText, string levelTag, string shortCategory)
+        /// <summary>
+        /// イベント購読・スケジュール済み処理・階層内のパネル要素を解放します。
+        /// </summary>
+        public void Dispose()
         {
-            var row = CloneInto(_entryRowTemplate, _bodyContainer);
-            ApplySeverityClasses(row, entry.Level, entry.Exception is not null);
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            {
+                return;
+            }
 
-            var timestampLabel = row.Q<Label>("Timestamp")
+            _scrollScheduledItem?.Pause();
+            _scrollScheduledItem = null;
+
+            _levelButton.clicked -= _onLevelClicked;
+            _categoryButton.clicked -= _onCategoryClicked;
+            _clearButton.clicked -= _onClearClicked;
+            _closeButton.clicked -= _onCloseClicked;
+
+            _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
+            _model.Changed -= OnModelChanged;
+            _panel.RemoveFromHierarchy();
+        }
+
+        private void OnModelChanged()
+        {
+            if (IsDisposed)
+            {
+                return;
+            }
+
+            if (Thread.CurrentThread.ManagedThreadId == _ownerThreadId)
+            {
+                Interlocked.Exchange(ref _dirty, 0);
+                Refresh();
+                return;
+            }
+
+            if (Interlocked.Exchange(ref _dirty, 1) == 0)
+            {
+                _syncContext?.Post(static state => ((LogViewerVisualTree)state!).FlushPendingRefresh(), this);
+            }
+        }
+
+        private EntryRow GetOrCreateRow(int index)
+        {
+            if (index < _rowPool.Count)
+            {
+                var existing = _rowPool[index];
+                existing.Root.style.display = DisplayStyle.Flex;
+                return existing;
+            }
+
+            var root = CloneInto(_entryRowTemplate, _bodyContainer);
+            var timestampLabel = root.Q<Label>("Timestamp")
                 ?? throw new InvalidOperationException("Missing required Label 'Timestamp' in LogViewerEntryRow UXML.");
-            var levelLabel = row.Q<Label>("Level")
+            var levelLabel = root.Q<Label>("Level")
                 ?? throw new InvalidOperationException("Missing required Label 'Level' in LogViewerEntryRow UXML.");
-            var categoryLabel = row.Q<Label>("Category")
+            var categoryLabel = root.Q<Label>("Category")
                 ?? throw new InvalidOperationException("Missing required Label 'Category' in LogViewerEntryRow UXML.");
-            var messageLabel = row.Q<Label>("Message")
+            var messageLabel = root.Q<Label>("Message")
                 ?? throw new InvalidOperationException("Missing required Label 'Message' in LogViewerEntryRow UXML.");
-            var exceptionLabel = row.Q<Label>("Exception")
+            var exceptionLabel = root.Q<Label>("Exception")
                 ?? throw new InvalidOperationException("Missing required Label 'Exception' in LogViewerEntryRow UXML.");
 
-            timestampLabel.text = timestampText;
-            levelLabel.text = levelTag;
-            categoryLabel.text = shortCategory;
-            messageLabel.text = entry.Message;
+            var created = new EntryRow(root, timestampLabel, levelLabel, categoryLabel, messageLabel, exceptionLabel);
+            _rowPool.Add(created);
+            return created;
+        }
 
-            if (entry.Exception is not null)
+        private static void BindEntryRow(EntryRow row, in LogEntry entry)
+        {
+            var exceptionText = entry.Exception?.ToString();
+            var hasException = exceptionText is not null;
+            ApplySeverityClasses(row.Root, entry.Level, hasException);
+
+            row.TimestampLabel.text = string.Format(CultureInfo.InvariantCulture, "[{0:HH:mm:ss}]", entry.Timestamp);
+            row.LevelLabel.text = FormatLevelTag(entry.Level);
+            row.CategoryLabel.text = ShortenCategory(entry.Category);
+            row.MessageLabel.text = entry.Message;
+
+            if (exceptionText is not null)
             {
-                exceptionLabel.text = entry.Exception.ToString();
-                exceptionLabel.RemoveFromClassList(HiddenClassName);
+                row.ExceptionLabel.text = exceptionText;
+                row.ExceptionLabel.RemoveFromClassList(HiddenClassName);
             }
             else
             {
-                exceptionLabel.text = string.Empty;
-                exceptionLabel.AddToClassList(HiddenClassName);
+                row.ExceptionLabel.text = string.Empty;
+                row.ExceptionLabel.AddToClassList(HiddenClassName);
             }
         }
 
         private static void ApplySeverityClasses(VisualElement row, LogLevel level, bool hasException)
         {
-            if (level == LogLevel.Critical)
-            {
-                row.AddToClassList(ErrorRowClassName);
-                row.AddToClassList(CriticalRowClassName);
-                return;
-            }
+            var isCritical = level == LogLevel.Critical;
+            var isError = isCritical || level == LogLevel.Error || hasException;
 
-            if (level == LogLevel.Error || hasException)
-            {
-                row.AddToClassList(ErrorRowClassName);
-                return;
-            }
+            row.EnableInClassList(CriticalRowClassName, isCritical);
+            row.EnableInClassList(ErrorRowClassName, isError);
+            row.EnableInClassList(WarningRowClassName, !isError && level == LogLevel.Warning);
+            row.EnableInClassList(InfoRowClassName, !isError && level == LogLevel.Information);
+            row.EnableInClassList(DebugRowClassName, !isError && level == LogLevel.Debug);
+            row.EnableInClassList(TraceRowClassName, !isError && level == LogLevel.Trace);
+        }
 
-            switch (level)
-            {
-                case LogLevel.Warning:
-                    row.AddToClassList(WarningRowClassName);
-                    break;
-                case LogLevel.Information:
-                    row.AddToClassList(InfoRowClassName);
-                    break;
-                case LogLevel.Debug:
-                    row.AddToClassList(DebugRowClassName);
-                    break;
-                case LogLevel.Trace:
-                    row.AddToClassList(TraceRowClassName);
-                    break;
-            }
+        private static string GetLevelButtonLabel(LogLevel level)
+        {
+            var index = (int)level;
+            return (uint)index < (uint)_levelButtonLabels.Length
+                ? _levelButtonLabels[index]
+                : _levelButtonLabels[(int)LogLevel.None];
         }
 
         private void OnPanelGeometryChanged(GeometryChangedEvent evt)
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
@@ -335,7 +482,7 @@ namespace UnityKits.Logging.UI
 
         private void CycleLevel()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
@@ -346,7 +493,7 @@ namespace UnityKits.Logging.UI
 
         private void CycleCategory()
         {
-            if (_disposed)
+            if (IsDisposed)
             {
                 return;
             }
@@ -356,9 +503,10 @@ namespace UnityKits.Logging.UI
             var index = -1;
             for (var i = 0; i < categories.Count; i++)
             {
-                if (categories[i] == current)
+                if (string.Equals(categories[i], current, StringComparison.Ordinal))
                 {
                     index = i;
+                    break;
                 }
             }
 
@@ -368,9 +516,10 @@ namespace UnityKits.Logging.UI
         private void ScrollToBottom()
         {
             _scrollView.verticalScroller.value = _scrollView.verticalScroller.highValue;
-            _scrollView.schedule.Execute(() =>
+            _scrollScheduledItem?.Pause();
+            _scrollScheduledItem = _scrollView.schedule.Execute(() =>
             {
-                if (!_disposed)
+                if (!IsDisposed)
                 {
                     _scrollView.verticalScroller.value = _scrollView.verticalScroller.highValue;
                 }
@@ -410,6 +559,38 @@ namespace UnityKits.Logging.UI
         {
             var index = category.LastIndexOf('.');
             return index >= 0 && index + 1 < category.Length ? category.Substring(index + 1) : category;
+        }
+
+        private sealed class EntryRow
+        {
+            public EntryRow(
+                VisualElement root,
+                Label timestampLabel,
+                Label levelLabel,
+                Label categoryLabel,
+                Label messageLabel,
+                Label exceptionLabel
+            )
+            {
+                Root = root;
+                TimestampLabel = timestampLabel;
+                LevelLabel = levelLabel;
+                CategoryLabel = categoryLabel;
+                MessageLabel = messageLabel;
+                ExceptionLabel = exceptionLabel;
+            }
+
+            public VisualElement Root { get; }
+
+            public Label TimestampLabel { get; }
+
+            public Label LevelLabel { get; }
+
+            public Label CategoryLabel { get; }
+
+            public Label MessageLabel { get; }
+
+            public Label ExceptionLabel { get; }
         }
     }
 }

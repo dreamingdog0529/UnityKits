@@ -11,6 +11,16 @@ namespace UnityKits.Logging.Tests
             new(DateTimeOffset.UnixEpoch, level, category, message);
 
         [Test]
+        public void Constructor_NullArguments_ThrowArgumentNullException()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter();
+
+            Assert.Throws<ArgumentNullException>(() => new LogViewerModel(null!, filter));
+            Assert.Throws<ArgumentNullException>(() => new LogViewerModel(buffer, null!));
+        }
+
+        [Test]
         public void GetVisibleEntries_RespectsFilterMinimumLevel()
         {
             var buffer = new LogBuffer();
@@ -45,6 +55,46 @@ namespace UnityKits.Logging.Tests
             Assert.That(visible.Count, Is.EqualTo(2));
             Assert.That(visible[0].Message, Is.EqualTo("オーディオ異常"));
             Assert.That(visible[1].Message, Is.EqualTo("入力デバッグ"));
+        }
+
+        [Test]
+        public void GetVisibleEntries_CategoryFilter_RequiresDotHierarchyBoundary()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "完全一致"));
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio.Player", "子カテゴリ"));
+            buffer.Add(Entry(LogLevel.Information, "Example.AudioManager", "境界不一致"));
+
+            model.CategoryFilter = "Example.Audio";
+            var visible = model.GetVisibleEntries();
+
+            Assert.That(visible.Count, Is.EqualTo(2));
+            Assert.That(visible[0].Message, Is.EqualTo("完全一致"));
+            Assert.That(visible[1].Message, Is.EqualTo("子カテゴリ"));
+        }
+
+        [Test]
+        public void GetVisibleEntries_Keyword_MatchesCaseInsensitivelyForMixedAscii()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            buffer.Add(Entry(LogLevel.Information, "App", "error occurred"));
+            buffer.Add(Entry(LogLevel.Information, "App", "FATAL ERROR"));
+            buffer.Add(Entry(LogLevel.Information, "App", "Error"));
+            buffer.Add(Entry(LogLevel.Information, "App", "warn"));
+
+            model.Keyword = "ErrOr";
+            var visible = model.GetVisibleEntries();
+
+            Assert.That(visible.Count, Is.EqualTo(3));
+            Assert.That(visible[0].Message, Is.EqualTo("error occurred"));
+            Assert.That(visible[1].Message, Is.EqualTo("FATAL ERROR"));
+            Assert.That(visible[2].Message, Is.EqualTo("Error"));
         }
 
         [Test]
@@ -88,6 +138,26 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void Setters_WithSameValue_DoNotFireChanged()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Information);
+            using var model = new LogViewerModel(buffer, filter);
+
+            model.CategoryFilter = "App";
+            model.Keyword = "abc";
+
+            var count = 0;
+            model.Changed += () => count++;
+
+            model.MinimumLevel = LogLevel.Information;
+            model.CategoryFilter = "App";
+            model.Keyword = "abc";
+
+            Assert.That(count, Is.EqualTo(0));
+        }
+
+        [Test]
         public void Changed_FiresOnAddClearAndFilterChanges()
         {
             var buffer = new LogBuffer();
@@ -109,32 +179,45 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void Dispose_UnsubscribesFromBufferAndFilter()
+        public void Dispose_IsIdempotent_AndIgnoresSubsequentMutations()
         {
             var buffer = new LogBuffer();
-            var filter = new LogLevelFilter();
-            var model = new LogViewerModel(buffer, filter);
+            var filter = new LogLevelFilter(LogLevel.Information);
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "keep"));
 
+            var model = new LogViewerModel(buffer, filter);
             var count = 0;
             model.Changed += () => count++;
 
             model.Dispose();
-            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "a"));
-            buffer.Clear();
-            filter.MinimumLevel = LogLevel.Error;
+            Assert.DoesNotThrow(() => model.Dispose());
 
+            model.MinimumLevel = LogLevel.Error;
+            model.CategoryFilter = "Example.Audio";
+            model.Keyword = "keep";
+            model.Clear();
+
+            buffer.Add(Entry(LogLevel.Information, "Example.Audio", "after"));
+            filter.MinimumLevel = LogLevel.Warning;
+
+            Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Warning));
+            Assert.That(buffer.Count, Is.EqualTo(2));
+            Assert.That(model.CategoryFilter, Is.EqualTo(string.Empty));
+            Assert.That(model.Keyword, Is.EqualTo(string.Empty));
             Assert.That(count, Is.EqualTo(0));
         }
 
         [Test]
-        public void GetCategories_ReturnsDistinctInOrder()
+        public void GetCategories_ReturnsDistinctInOrder_AndExcludesEmptyCategories()
         {
             var buffer = new LogBuffer();
             var filter = new LogLevelFilter();
             using var model = new LogViewerModel(buffer, filter);
 
+            buffer.Add(Entry(LogLevel.Information, "", "empty"));
             buffer.Add(Entry(LogLevel.Information, "Example.Audio", "a"));
             buffer.Add(Entry(LogLevel.Information, "Example.Input", "b"));
+            buffer.Add(Entry(LogLevel.Information, "", "empty2"));
             buffer.Add(Entry(LogLevel.Information, "Example.Audio", "c"));
 
             var categories = model.GetCategories();

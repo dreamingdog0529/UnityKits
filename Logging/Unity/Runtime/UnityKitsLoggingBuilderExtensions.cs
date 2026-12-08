@@ -3,11 +3,25 @@ using System.Globalization;
 using System.IO;
 using Microsoft.Extensions.Logging;
 using ZLogger;
+using ZLogger.Providers;
 
 namespace UnityKits.Logging
 {
+    /// <summary>
+    /// <see cref="ILoggingBuilder"/> に対して UnityKits.Logging の各機能を追加する拡張メソッド群です。
+    /// </summary>
     public static class UnityKitsLoggingBuilderExtensions
     {
+        /// <summary>
+        /// 指定した出力先ディレクトリへローリングファイルロガーを追加します。
+        /// </summary>
+        /// <param name="builder">構成対象の <see cref="ILoggingBuilder"/>。</param>
+        /// <param name="logDirectory">ログ出力先ディレクトリパス。</param>
+        /// <param name="configure">追加のオプション構成デリゲート。</param>
+        /// <returns>構成後の <see cref="ILoggingBuilder"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> または <paramref name="logDirectory"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentException"><paramref name="logDirectory"/> が空文字列または空白文字のみの場合、あるいは構成オプションが不正な場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException">容量またはローリングサイズの設定値が 0 以下の場合。</exception>
         public static ILoggingBuilder AddRollingFile(
             this ILoggingBuilder builder,
             string logDirectory,
@@ -17,6 +31,11 @@ namespace UnityKits.Logging
             if (builder is null)
             {
                 throw new ArgumentNullException(nameof(builder));
+            }
+
+            if (logDirectory is null)
+            {
+                throw new ArgumentNullException(nameof(logDirectory));
             }
 
             if (string.IsNullOrWhiteSpace(logDirectory))
@@ -31,6 +50,15 @@ namespace UnityKits.Logging
             });
         }
 
+        /// <summary>
+        /// ローリングファイルロガーを <see cref="ILoggingBuilder"/> へ追加します。
+        /// </summary>
+        /// <param name="builder">構成対象の <see cref="ILoggingBuilder"/>。</param>
+        /// <param name="configure">ローリングファイル出力のオプション構成デリゲート。</param>
+        /// <returns>構成後の <see cref="ILoggingBuilder"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> が <see langword="null"/> の場合、または構成された接頭辞が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentException">ログディレクトリまたはファイル名接頭辞が不正な場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException">容量またはローリングサイズの設定値が 0 以下の場合。</exception>
         public static ILoggingBuilder AddRollingFile(
             this ILoggingBuilder builder,
             Action<RollingFileLoggerOptions>? configure = null
@@ -51,33 +79,7 @@ namespace UnityKits.Logging
             }
 #endif
 
-            if (string.IsNullOrWhiteSpace(options.LogDirectory))
-            {
-                throw new ArgumentException("LogDirectory must not be empty or white space.", nameof(configure));
-            }
-
-            if (options.MaxTotalBytes <= 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(configure),
-                    options.MaxTotalBytes,
-                    "MaxTotalBytes must be greater than zero."
-                );
-            }
-
-            if (options.RollingSizeKB <= 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(configure),
-                    options.RollingSizeKB,
-                    "RollingSizeKB must be greater than zero."
-                );
-            }
-
-            if (string.IsNullOrWhiteSpace(options.FileNamePrefix))
-            {
-                throw new ArgumentException("FileNamePrefix must not be empty or white space.", nameof(configure));
-            }
+            options.Validate(allowEmptyDirectory: false);
 
             var logDirectory = options.LogDirectory!;
             var maxTotalBytes = options.MaxTotalBytes;
@@ -85,9 +87,22 @@ namespace UnityKits.Logging
             var rollingInterval = options.RollingInterval;
             var fileNamePrefix = options.FileNamePrefix;
             var timeProvider = options.TimeProvider;
+            var resolvedTimeProvider = timeProvider ?? TimeProvider.System;
             var configureZLogger = options.ConfigureZLogger;
 
-            Directory.CreateDirectory(logDirectory);
+            try
+            {
+                Directory.CreateDirectory(logDirectory);
+            }
+            catch (IOException)
+            {
+                // ディレクトリ作成に失敗しても起動クラッシュを防ぐ
+            }
+            catch (UnauthorizedAccessException)
+            {
+                // 権限不足でも起動クラッシュを防ぐ
+            }
+
             LogFileRetention.Prune(logDirectory, maxTotalBytes, fileNamePrefix);
 
             // グローバル最小レベルはホスト側の責務とするためここでは SetMinimumLevel を変更しない
@@ -96,11 +111,19 @@ namespace UnityKits.Logging
                 zloggerOptions.FilePathSelector = (timestamp, sequenceNumber) =>
                 {
                     LogFileRetention.Prune(logDirectory, maxTotalBytes, fileNamePrefix);
+                    var localTimestamp = TimeZoneInfo.ConvertTime(timestamp, resolvedTimeProvider.LocalTimeZone);
+                    var datePart = rollingInterval switch
+                    {
+                        RollingInterval.Hour => localTimestamp.ToString("yyyy-MM-dd_HH", CultureInfo.InvariantCulture),
+                        RollingInterval.Month => localTimestamp.ToString("yyyy-MM", CultureInfo.InvariantCulture),
+                        RollingInterval.Year => localTimestamp.ToString("yyyy", CultureInfo.InvariantCulture),
+                        _ => localTimestamp.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
+                    };
                     var fileName = string.Format(
                         CultureInfo.InvariantCulture,
-                        "{0}-{1:yyyy-MM-dd}_{2:000}.log",
+                        "{0}-{1}_{2:000}.log",
                         fileNamePrefix,
-                        timestamp.ToLocalTime(),
+                        datePart,
                         sequenceNumber
                     );
                     return Path.Combine(logDirectory, fileName);
@@ -118,6 +141,14 @@ namespace UnityKits.Logging
             return builder;
         }
 
+        /// <summary>
+        /// 指定した <see cref="LogBuffer"/> へログを蓄積するプロバイダを追加します。
+        /// </summary>
+        /// <param name="builder">構成対象の <see cref="ILoggingBuilder"/>。</param>
+        /// <param name="buffer">ログエントリを書き込む対象の <see cref="LogBuffer"/>。</param>
+        /// <param name="timeProvider">タイムスタンプ取得に使用する <see cref="TimeProvider"/>。省略時はシステム既定を使用します。</param>
+        /// <returns>構成後の <see cref="ILoggingBuilder"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> または <paramref name="buffer"/> が <see langword="null"/> の場合。</exception>
         public static ILoggingBuilder AddLogBuffer(
             this ILoggingBuilder builder,
             LogBuffer buffer,
@@ -138,6 +169,13 @@ namespace UnityKits.Logging
             return builder;
         }
 
+        /// <summary>
+        /// 実行時に動的な最小レベル・カテゴリ別レベル切り替えを行う <see cref="LogLevelFilter"/> を接続します。
+        /// </summary>
+        /// <param name="builder">構成対象の <see cref="ILoggingBuilder"/>。</param>
+        /// <param name="filter">適用する <see cref="LogLevelFilter"/>。</param>
+        /// <returns>構成後の <see cref="ILoggingBuilder"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> または <paramref name="filter"/> が <see langword="null"/> の場合。</exception>
         public static ILoggingBuilder AddLogLevelFilter(this ILoggingBuilder builder, LogLevelFilter filter)
         {
             if (builder is null)

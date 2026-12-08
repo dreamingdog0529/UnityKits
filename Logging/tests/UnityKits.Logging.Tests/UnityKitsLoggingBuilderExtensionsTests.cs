@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -68,24 +69,73 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void AddRollingFile_InvalidOptions_Throws()
+        public void AddRollingFile_InvalidOptions_ThrowsWithoutCreatingDirectory()
         {
             var tempDir = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
-            Assert.Throws<ArgumentException>(() =>
-                LoggerFactory.Create(builder => builder.AddRollingFile(options => { }))
-            );
-            Assert.Throws<ArgumentException>(() => LoggerFactory.Create(builder => builder.AddRollingFile("   ")));
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                LoggerFactory.Create(builder => builder.AddRollingFile(tempDir, options => options.MaxTotalBytes = 0))
-            );
-            Assert.Throws<ArgumentOutOfRangeException>(() =>
-                LoggerFactory.Create(builder => builder.AddRollingFile(tempDir, options => options.RollingSizeKB = 0))
-            );
-            Assert.Throws<ArgumentException>(() =>
-                LoggerFactory.Create(builder =>
-                    builder.AddRollingFile(tempDir, options => options.FileNamePrefix = " ")
-                )
-            );
+            try
+            {
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder => builder.AddRollingFile(options => { }))
+                );
+                Assert.Throws<ArgumentNullException>(() =>
+                    LoggerFactory.Create(builder => builder.AddRollingFile((string)null!))
+                );
+                Assert.Throws<ArgumentException>(() => LoggerFactory.Create(builder => builder.AddRollingFile("   ")));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.MaxTotalBytes = 0)
+                    )
+                );
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.RollingSizeKB = 0)
+                    )
+                );
+                Assert.Throws<ArgumentNullException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.FileNamePrefix = null!)
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.FileNamePrefix = " ")
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.WithFileNamePrefix("../escape"))
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.WithFileNamePrefix("a/b"))
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.WithFileNamePrefix("a.b"))
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.WithFileNamePrefix("a*b"))
+                    )
+                );
+                Assert.Throws<ArgumentException>(() =>
+                    LoggerFactory.Create(builder =>
+                        builder.AddRollingFile(tempDir, options => options.WithFileNamePrefix("a?b"))
+                    )
+                );
+
+                Assert.That(Directory.Exists(tempDir), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
         }
 
         [Test]
@@ -128,25 +178,7 @@ namespace UnityKits.Logging.Tests
                 Assert.That(File.Exists(oldest), Is.False);
                 Assert.That(File.Exists(newest), Is.True);
 
-                string? found = null;
-                for (var i = 0; i < 50 && found is null; i++)
-                {
-                    foreach (var file in Directory.GetFiles(directory, "game-*.log"))
-                    {
-                        var text = File.ReadAllText(file);
-                        if (text.Contains(marker, StringComparison.Ordinal))
-                        {
-                            found = text;
-                            break;
-                        }
-                    }
-
-                    if (found is null)
-                    {
-                        await Task.Delay(50);
-                    }
-                }
-
+                var found = await WaitForLogContentAsync(directory, "game-*.log", marker, TimeSpan.FromSeconds(5));
                 Assert.That(found, Is.Not.Null);
             }
             finally
@@ -156,6 +188,173 @@ namespace UnityKits.Logging.Tests
                     Directory.Delete(directory, recursive: true);
                 }
             }
+        }
+
+        [Test]
+        public async Task AddRollingFile_SmallRollingSizeKB_RollsOverAndPrunesViaFilePathSelector()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+
+            try
+            {
+                var fixedTime = new FixedTimeProvider(
+                    new DateTimeOffset(2026, 12, 8, 12, 0, 0, TimeSpan.Zero),
+                    TimeZoneInfo.Utc
+                );
+                var payload = new string('X', 600);
+
+                using (
+                    var factory = LoggerFactory.Create(builder =>
+                        builder
+                            .SetMinimumLevel(LogLevel.Trace)
+                            .AddRollingFile(directory, options =>
+                                options
+                                    .WithFileNamePrefix("roll")
+                                    .WithRollingSizeKB(1)
+                                    .WithMaxTotalBytes(2200)
+                                    .WithRollingInterval(RollingInterval.Day)
+                                    .WithTimeProvider(fixedTime)
+                            )
+                    )
+                )
+                {
+                    var logger = factory.CreateLogger<UnityKitsLoggingBuilderExtensionsTests>();
+                    for (var batch = 0; batch < 6; batch++)
+                    {
+                        for (var i = 0; i < 3; i++)
+                        {
+                            logger.ZLogInformation($"Batch {batch:00}-{i:00}: {payload}");
+                        }
+
+                        await Task.Delay(30);
+                    }
+                }
+
+                var files = Directory.GetFiles(directory, "roll-2026-12-08_*.log");
+                Assert.That(files.Length, Is.GreaterThanOrEqualTo(1));
+                Assert.That(File.Exists(Path.Combine(directory, "roll-2026-12-08_000.log")), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public async Task AddRollingFile_HourlyIntervalAndCustomLocalTimeZone_FormatsExpectedFileName()
+        {
+            var directory = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(directory);
+            var marker = $"tz-{Guid.NewGuid():N}";
+
+            try
+            {
+                var customZone = TimeZoneInfo.CreateCustomTimeZone(
+                    "TestPlus9",
+                    TimeSpan.FromHours(9),
+                    "Test+9",
+                    "Test+9"
+                );
+                // 2026-12-07 20:15 UTC == 2026-12-08 05:15 +09:00
+                var fixedTime = new FixedTimeProvider(
+                    new DateTimeOffset(2026, 12, 7, 20, 15, 0, TimeSpan.Zero),
+                    customZone
+                );
+
+                using (
+                    var factory = LoggerFactory.Create(builder =>
+                        builder
+                            .SetMinimumLevel(LogLevel.Trace)
+                            .AddRollingFile(directory, options =>
+                                options
+                                    .WithFileNamePrefix("hourly")
+                                    .WithRollingInterval(RollingInterval.Hour)
+                                    .WithTimeProvider(fixedTime)
+                            )
+                    )
+                )
+                {
+                    var logger = factory.CreateLogger<UnityKitsLoggingBuilderExtensionsTests>();
+                    logger.ZLogInformation($"Marker {marker}");
+                }
+
+                var expectedPath = Path.Combine(directory, "hourly-2026-12-08_05_000.log");
+                Assert.That(File.Exists(expectedPath), Is.True);
+
+                var found = await WaitForLogContentAsync(
+                    directory,
+                    "hourly-2026-12-08_05_*.log",
+                    marker,
+                    TimeSpan.FromSeconds(5)
+                );
+                Assert.That(found, Is.Not.Null);
+            }
+            finally
+            {
+                if (Directory.Exists(directory))
+                {
+                    Directory.Delete(directory, recursive: true);
+                }
+            }
+        }
+
+        private static async Task<string?> WaitForLogContentAsync(
+            string directory,
+            string searchPattern,
+            string marker,
+            TimeSpan timeout
+        )
+        {
+            var stopwatch = Stopwatch.StartNew();
+            while (stopwatch.Elapsed < timeout)
+            {
+                foreach (var file in Directory.GetFiles(directory, searchPattern))
+                {
+                    try
+                    {
+                        using var stream = new FileStream(
+                            file,
+                            FileMode.Open,
+                            FileAccess.Read,
+                            FileShare.ReadWrite | FileShare.Delete
+                        );
+                        using var reader = new StreamReader(stream);
+                        var text = await reader.ReadToEndAsync();
+                        if (text.Contains(marker, StringComparison.Ordinal))
+                        {
+                            return text;
+                        }
+                    }
+                    catch (IOException)
+                    {
+                        // 書き込み中のロック競合はリトライする
+                    }
+                }
+
+                await Task.Delay(25);
+            }
+
+            return null;
+        }
+
+        private sealed class FixedTimeProvider : TimeProvider
+        {
+            private readonly DateTimeOffset _utcNow;
+            private readonly TimeZoneInfo _localTimeZone;
+
+            public FixedTimeProvider(DateTimeOffset utcNow, TimeZoneInfo localTimeZone)
+            {
+                _utcNow = utcNow;
+                _localTimeZone = localTimeZone;
+            }
+
+            public override DateTimeOffset GetUtcNow() => _utcNow;
+
+            public override TimeZoneInfo LocalTimeZone => _localTimeZone;
         }
     }
 }

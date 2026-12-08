@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.Logging.UI.Tests.EditMode",
+  "rootNamespace": "UnityKits.Logging.Tests",
+  "references": [
+    "UnityKits.Logging",
+    "UnityKits.UI.Testing",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_LOGGING_UI_TESTING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.ui",
+      "expression": "",
+      "define": "UNITYKITS_LOGGING_UI_TESTING"
+    }
+  ],
+  "noEngineReferences": false
+}

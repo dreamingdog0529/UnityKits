@@ -5,8 +5,20 @@ using VContainer;
 
 namespace UnityKits.Logging
 {
+    /// <summary>
+    /// VContainer の <see cref="IContainerBuilder"/> へロギング基盤を登録する拡張メソッド群。
+    /// </summary>
     public static class LoggingVContainerExtensions
     {
+        /// <summary>
+        /// <see cref="LogLevelFilter"/>、<see cref="LogBuffer"/>、<see cref="ILoggerFactory"/>、およびオープンジェネリック <see cref="ILogger{TCategoryName}"/> を Singleton 登録します。
+        /// </summary>
+        /// <param name="builder">登録先の VContainer ビルダー。</param>
+        /// <param name="configure">ロギング構成を行う任意のデリゲート。</param>
+        /// <returns>チェーン呼び出し用の <paramref name="builder"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="builder"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><see cref="LoggingOptions.BufferCapacity"/> やローリングファイル容量設定が 0 以下の場合。</exception>
+        /// <exception cref="ArgumentException">ローリングファイルのディレクトリまたはファイル名プレフィックスが不正な場合。</exception>
         public static IContainerBuilder RegisterLogging(
             this IContainerBuilder builder,
             Action<LoggingOptions>? configure = null
@@ -23,7 +35,7 @@ namespace UnityKits.Logging
             if (options.BufferCapacity <= 0)
             {
                 throw new ArgumentOutOfRangeException(
-                    nameof(configure),
+                    nameof(options.BufferCapacity),
                     options.BufferCapacity,
                     "BufferCapacity must be greater than zero."
                 );
@@ -31,28 +43,7 @@ namespace UnityKits.Logging
 
             if (options.EnableRollingFile)
             {
-                if (options.RollingFile.MaxTotalBytes <= 0)
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(configure),
-                        options.RollingFile.MaxTotalBytes,
-                        "MaxTotalBytes must be greater than zero."
-                    );
-                }
-
-                if (options.RollingFile.RollingSizeKB <= 0)
-                {
-                    throw new ArgumentOutOfRangeException(
-                        nameof(configure),
-                        options.RollingFile.RollingSizeKB,
-                        "RollingSizeKB must be greater than zero."
-                    );
-                }
-
-                if (string.IsNullOrWhiteSpace(options.RollingFile.FileNamePrefix))
-                {
-                    throw new ArgumentException("FileNamePrefix must not be empty or white space.", nameof(configure));
-                }
+                options.RollingFile.Validate(allowEmptyDirectory: true);
             }
 
             var minimumLevel = options.MinimumLevel;

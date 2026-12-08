@@ -55,6 +55,117 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void Prune_SameLastWriteTime_BreaksTiesByOrdinalFileName()
+        {
+            var first = CreateLogFile("app-2026-01-01_000.log", 100, day: 1);
+            var second = CreateLogFile("app-2026-01-01_001.log", 100, day: 1);
+            var third = CreateLogFile("app-2026-01-01_002.log", 100, day: 1);
+
+            LogFileRetention.Prune(_directory, maxTotalBytes: 150);
+
+            Assert.That(File.Exists(first), Is.False);
+            Assert.That(File.Exists(second), Is.False);
+            Assert.That(File.Exists(third), Is.True);
+        }
+
+        [Test]
+        public void Prune_LockedOldestFile_DoesNotThrowAndContinuesToNextOldest()
+        {
+            var first = CreateLogFile("app-2026-01-01_000.log", 100, day: 1);
+            var second = CreateLogFile("app-2026-01-02_000.log", 100, day: 2);
+            var third = CreateLogFile("app-2026-01-03_000.log", 100, day: 3);
+
+            using (new FileStream(first, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                Assert.DoesNotThrow(() => LogFileRetention.Prune(_directory, maxTotalBytes: 150));
+            }
+
+            Assert.That(File.Exists(second), Is.False);
+            Assert.That(File.Exists(third), Is.True);
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.That(File.Exists(first), Is.True);
+            }
+        }
+
+        [Test]
+        public void Prune_SymbolicLink_IsExcludedAndTargetIsNotDeleted()
+        {
+            var outsideDir = Path.Combine(Path.GetTempPath(), "UnityKitsLoggingTests", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(outsideDir);
+            try
+            {
+                var outsideTarget = Path.Combine(outsideDir, "secret.log");
+                File.WriteAllBytes(outsideTarget, new byte[500]);
+
+                var symlinkPath = Path.Combine(_directory, "app-2026-01-01_000.log");
+                try
+                {
+                    File.CreateSymbolicLink(symlinkPath, outsideTarget);
+                }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                {
+                    Assert.Ignore($"Symbolic links are not supported in this environment: {ex.Message}");
+                    return;
+                }
+
+                var realOld = CreateLogFile("app-2026-01-02_000.log", 100, day: 2);
+                var realNew = CreateLogFile("app-2026-01-03_000.log", 100, day: 3);
+
+                LogFileRetention.Prune(_directory, maxTotalBytes: 100);
+
+                Assert.That(File.Exists(outsideTarget), Is.True);
+                Assert.That(File.Exists(symlinkPath), Is.True);
+                Assert.That(File.Exists(realOld), Is.False);
+                Assert.That(File.Exists(realNew), Is.True);
+            }
+            finally
+            {
+                if (Directory.Exists(outsideDir))
+                {
+                    Directory.Delete(outsideDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void Prune_NonMatchingFiles_AreNotDeleted()
+        {
+            var otherLog = CreateLogFile("other.log", 500, day: 1);
+            var bareAppLog = CreateLogFile("app.log", 500, day: 1);
+            var textFile = CreateLogFile("app-2026-01-01_000.txt", 500, day: 1);
+            var otherPrefix = CreateLogFile("other-2026-01-01_000.log", 500, day: 1);
+            var appNew = CreateLogFile("app-2026-01-02_000.log", 100, day: 2);
+
+            LogFileRetention.Prune(_directory, maxTotalBytes: 50);
+
+            Assert.That(File.Exists(otherLog), Is.True);
+            Assert.That(File.Exists(bareAppLog), Is.True);
+            Assert.That(File.Exists(textFile), Is.True);
+            Assert.That(File.Exists(otherPrefix), Is.True);
+            Assert.That(File.Exists(appNew), Is.True);
+        }
+
+        [Test]
+        public void Prune_InvalidArguments_ThrowExpectedExceptions()
+        {
+            Assert.Throws<ArgumentNullException>(() => LogFileRetention.Prune(null!, 100));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(string.Empty, 100));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune("   ", 100));
+
+            Assert.Throws<ArgumentNullException>(() => LogFileRetention.Prune(_directory, 100, null!));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, string.Empty));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "   "));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "../x"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a/b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a\\b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "*"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "?"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, "a.b"));
+            Assert.Throws<ArgumentException>(() => LogFileRetention.Prune(_directory, 100, ".."));
+        }
+
+        [Test]
         public void Prune_SingleFileOverCap_KeepsTheFile()
         {
             var only = CreateLogFile("app-2026-01-01_000.log", 1000, day: 1);

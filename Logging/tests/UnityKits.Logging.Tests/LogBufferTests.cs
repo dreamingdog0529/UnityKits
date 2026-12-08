@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using ZLogger;
@@ -21,6 +23,22 @@ namespace UnityKits.Logging.Tests
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => new LogBuffer(0));
             Assert.Throws<ArgumentOutOfRangeException>(() => new LogBuffer(-1));
+        }
+
+        [Test]
+        public void CapacityOne_OverwritesOldestAndPreservesLatest()
+        {
+            var buffer = new LogBuffer(capacity: 1);
+
+            buffer.Add(Entry("first"));
+            buffer.Add(Entry("second"));
+
+            var snapshot = buffer.GetSnapshot();
+            Assert.That(buffer.Count, Is.EqualTo(1));
+            Assert.That(snapshot.Count, Is.EqualTo(1));
+            Assert.That(snapshot[0].Message, Is.EqualTo("second"));
+            Assert.That(buffer.TryGetLatest(out var latest), Is.True);
+            Assert.That(latest.Message, Is.EqualTo("second"));
         }
 
         [Test]
@@ -50,6 +68,7 @@ namespace UnityKits.Logging.Tests
 
             Assert.That(buffer.Count, Is.EqualTo(3));
             Assert.That(snapshot[0].Message, Is.EqualTo("3"));
+            Assert.That(snapshot[1].Message, Is.EqualTo("4"));
             Assert.That(snapshot[2].Message, Is.EqualTo("5"));
         }
 
@@ -68,9 +87,9 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void Clear_EmptiesBufferAndNotifiesCleared()
+        public void Clear_EmptiesBufferAllowsReuseAndNotifiesCleared()
         {
-            var buffer = new LogBuffer();
+            var buffer = new LogBuffer(capacity: 2);
             var clearedCount = 0;
             buffer.Cleared += () => clearedCount++;
             buffer.Add(Entry("a"));
@@ -81,6 +100,12 @@ namespace UnityKits.Logging.Tests
             Assert.That(buffer.GetSnapshot(), Is.Empty);
             Assert.That(buffer.TryGetLatest(out _), Is.False);
             Assert.That(clearedCount, Is.EqualTo(1));
+
+            buffer.Add(Entry("after-clear"));
+            Assert.That(buffer.Count, Is.EqualTo(1));
+            Assert.That(buffer.GetSnapshot()[0].Message, Is.EqualTo("after-clear"));
+            Assert.That(buffer.TryGetLatest(out var latest), Is.True);
+            Assert.That(latest.Message, Is.EqualTo("after-clear"));
         }
 
         [Test]
@@ -119,6 +144,25 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
+        public void LogLevelNoneEntries_AreExcludedConsistentlyByGetSnapshotFormatSnapshotAndWriteTo()
+        {
+            var buffer = new LogBuffer();
+            buffer.Add(Entry("hidden-none", LogLevel.None));
+            buffer.Add(Entry("visible-trace", LogLevel.Trace));
+
+            var filtered = buffer.GetSnapshot(LogLevel.Trace);
+            var formatted = buffer.FormatSnapshot(LogLevel.Trace);
+            using var writer = new StringWriter(CultureInfo.InvariantCulture);
+            buffer.WriteTo(writer, LogLevel.Trace);
+
+            Assert.That(filtered.Count, Is.EqualTo(1));
+            Assert.That(filtered[0].Message, Is.EqualTo("visible-trace"));
+            Assert.That(formatted, Does.Not.Contain("hidden-none"));
+            Assert.That(formatted, Does.Contain("[Trace] Category: visible-trace"));
+            Assert.That(writer.ToString(), Is.EqualTo(formatted));
+        }
+
+        [Test]
         public void FormatSnapshot_AndWriteTo_IncludeMessageAndException()
         {
             var buffer = new LogBuffer();
@@ -136,26 +180,42 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void LogEntry_PreservesExceptionAndEventId()
+        public void CopySnapshotTo_ClearsDestinationAndCopiesOldestToNewest()
+        {
+            var buffer = new LogBuffer(capacity: 3);
+            buffer.Add(Entry("1"));
+            buffer.Add(Entry("2"));
+            buffer.Add(Entry("3"));
+            buffer.Add(Entry("4"));
+
+            var destination = new List<LogEntry> { Entry("stale") };
+            buffer.CopySnapshotTo(destination);
+
+            Assert.That(destination.Count, Is.EqualTo(3));
+            Assert.That(destination[0].Message, Is.EqualTo("2"));
+            Assert.That(destination[1].Message, Is.EqualTo("3"));
+            Assert.That(destination[2].Message, Is.EqualTo("4"));
+            Assert.Throws<ArgumentNullException>(() => buffer.CopySnapshotTo(null!));
+        }
+
+        [Test]
+        public void LogEntry_NormalizesNullCategoryAndMessage_AndPreservesExceptionAndEventId()
         {
             var exception = new InvalidOperationException("boom");
             var eventId = new EventId(42, "SaveFailed");
-            var entry = new LogEntry(
-                DateTimeOffset.UnixEpoch,
-                LogLevel.Error,
-                "Category",
-                "failed",
-                exception,
-                eventId
-            );
+            var entry = new LogEntry(DateTimeOffset.UnixEpoch, LogLevel.Error, null, null, exception, eventId);
 
+            Assert.That(entry.Category, Is.EqualTo(string.Empty));
+            Assert.That(entry.Message, Is.EqualTo(string.Empty));
             Assert.That(entry.Exception, Is.SameAs(exception));
             Assert.That(entry.EventId, Is.EqualTo(eventId));
         }
 
         [Test]
-        public void LogBufferProvider_CapturesTimestampEventIdAndException_AndDoesNotDisposeBuffer()
+        public void LogBufferProvider_CapturesTimestampEventIdAndException_AndHandlesEdgeCases()
         {
+            Assert.Throws<ArgumentNullException>(() => new LogBufferProvider(null!));
+
             var buffer = new LogBuffer();
             var fixedTime = new FixedTimeProvider(new DateTimeOffset(2026, 12, 7, 10, 30, 0, TimeSpan.Zero));
             var exception = new InvalidOperationException("boom");
@@ -164,19 +224,101 @@ namespace UnityKits.Logging.Tests
             using (var provider = new LogBufferProvider(buffer, fixedTime))
             {
                 var logger = provider.CreateLogger("Example.Category");
+                using (var scope = logger.BeginScope("scope"))
+                {
+                    Assert.That(scope, Is.Not.Null);
+                }
+
+                Assert.That(logger.IsEnabled(LogLevel.None), Is.False);
+                logger.Log(LogLevel.None, eventId, "ignored", null, static (s, _) => s);
+                logger.Log(LogLevel.Information, eventId, string.Empty, null, static (s, _) => s);
+                logger.Log(LogLevel.Error, eventId, string.Empty, exception, static (s, _) => s);
                 logger.ZLogError(eventId, exception, $"failed");
             }
 
             buffer.Add(Entry("still-alive"));
             var snapshot = buffer.GetSnapshot();
 
-            Assert.That(snapshot.Count, Is.EqualTo(2));
-            Assert.That(snapshot[0].Category, Is.EqualTo("Example.Category"));
-            Assert.That(snapshot[0].Message, Is.EqualTo("failed"));
+            Assert.That(snapshot.Count, Is.EqualTo(3));
+            Assert.That(snapshot[0].Message, Is.EqualTo(string.Empty));
             Assert.That(snapshot[0].Exception, Is.SameAs(exception));
-            Assert.That(snapshot[0].EventId, Is.EqualTo(eventId));
-            Assert.That(snapshot[0].Timestamp.ToUniversalTime(), Is.EqualTo(fixedTime.GetUtcNow()));
-            Assert.That(snapshot[1].Message, Is.EqualTo("still-alive"));
+            Assert.That(snapshot[1].Category, Is.EqualTo("Example.Category"));
+            Assert.That(snapshot[1].Message, Is.EqualTo("failed"));
+            Assert.That(snapshot[1].Exception, Is.SameAs(exception));
+            Assert.That(snapshot[1].EventId, Is.EqualTo(eventId));
+            Assert.That(snapshot[1].Timestamp.ToUniversalTime(), Is.EqualTo(fixedTime.GetUtcNow()));
+            Assert.That(snapshot[2].Message, Is.EqualTo("still-alive"));
+        }
+
+        [Test]
+        public void Events_FireOutsideLock_AndIsolateSubscriberExceptions()
+        {
+            var buffer = new LogBuffer();
+            var addedSecondCount = 0;
+            var clearedSecondCount = 0;
+
+            buffer.Added += _ =>
+            {
+                var task = Task.Run(() => buffer.Count);
+                Assert.That(task.Wait(TimeSpan.FromSeconds(2)), Is.True);
+                throw new InvalidOperationException("added-boom");
+            };
+            buffer.Added += _ => addedSecondCount++;
+
+            buffer.Cleared += () =>
+            {
+                var task = Task.Run(() => buffer.Count);
+                Assert.That(task.Wait(TimeSpan.FromSeconds(2)), Is.True);
+                throw new InvalidOperationException("cleared-boom");
+            };
+            buffer.Cleared += () => clearedSecondCount++;
+
+            using var provider = new LogBufferProvider(buffer);
+            var logger = provider.CreateLogger("Example");
+
+            Assert.DoesNotThrow(() => logger.ZLogInformation($"hello"));
+            Assert.DoesNotThrow(() => buffer.Clear());
+            Assert.That(addedSecondCount, Is.EqualTo(1));
+            Assert.That(clearedSecondCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ConcurrentWritesAndReads_DoNotThrowOrExceedCapacity()
+        {
+            var buffer = new LogBuffer(capacity: 32);
+            var tasks = new Task[6];
+
+            for (var t = 0; t < tasks.Length; t++)
+            {
+                var workerId = t;
+                tasks[t] = Task.Run(() =>
+                {
+                    for (var i = 0; i < 300; i++)
+                    {
+                        if (workerId % 2 == 0)
+                        {
+                            if (i % 50 == 49)
+                            {
+                                buffer.Clear();
+                            }
+                            else
+                            {
+                                buffer.Add(Entry($"w{workerId}-{i}", LogLevel.Warning));
+                            }
+                        }
+                        else
+                        {
+                            _ = buffer.GetSnapshot();
+                            _ = buffer.CountByLevel(LogLevel.Warning);
+                            _ = buffer.TryGetLatest(out _);
+                            _ = buffer.FormatSnapshot(LogLevel.Warning);
+                        }
+                    }
+                });
+            }
+
+            Assert.DoesNotThrow(() => Task.WaitAll(tasks));
+            Assert.That(buffer.Count, Is.LessThanOrEqualTo(buffer.Capacity));
         }
 
         private sealed class FixedTimeProvider : TimeProvider
