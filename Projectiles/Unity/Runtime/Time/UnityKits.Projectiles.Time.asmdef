@@ -1,0 +1,27 @@
+{
+    "name": "UnityKits.Projectiles.Time",
+    "rootNamespace": "UnityKits.Projectiles.Time",
+    "references": [
+        "UnityKits.Projectiles",
+        "UnityKits.Time",
+        "Unity.Collections",
+        "Unity.Entities"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_PROJECTILES_TIME"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.time",
+            "expression": "",
+            "define": "UNITYKITS_PROJECTILES_TIME"
+        }
+    ],
+    "noEngineReferences": false
+}

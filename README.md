@@ -10,6 +10,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.Movement | キネマティック・キャラクターモーターを担うパッケージ | [README](Movement/README.md) |
 | UnityKits.Inspector | UI Toolkit ベースの Inspector 拡張属性・SerializeReference 型セレクタ・カスタムエディタ補助を担うパッケージ | [README](Inspector/README.md) |
 | UnityKits.Pathfinding | 地面・壁面・空中を共通ボリュームで探索する 3D 経路探索パッケージ | [README](Pathfinding/README.md) |
+| UnityKits.Projectiles | DOTS ベースの発射物（直進・放物線・追尾・即着レーザー・反射・貫通・起爆）管理パッケージ | [README](Projectiles/README.md) |
 | UnityKits.SignalRouter | UI操作のシミュレーションとリプレイを担うパッケージ | [README](SignalRouter/README.md) |
 | UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ | [README](SaveData/README.md) |
 | UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](Navigation/README.md) |
