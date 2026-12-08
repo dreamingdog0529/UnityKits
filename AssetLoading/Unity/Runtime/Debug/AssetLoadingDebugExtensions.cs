@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Text.Json;
 using UnityKits.Debug;
 
@@ -23,9 +24,10 @@ namespace UnityKits.AssetLoading.Debug
                 throw new ArgumentNullException(nameof(hub));
             }
 
-            var effectiveName = string.IsNullOrWhiteSpace(loaderName) ? "default" : loaderName!;
+            var trimmedName = string.IsNullOrWhiteSpace(loaderName) ? null : loaderName!.Trim();
+            var effectiveName = trimmedName ?? "default";
             var effectiveSection = sectionName
-                ?? (string.IsNullOrWhiteSpace(loaderName) ? "assetLoading" : $"assetLoading.{loaderName}");
+                ?? (trimmedName is null ? "assetLoading" : $"assetLoading.{trimmedName}");
             if (string.IsNullOrWhiteSpace(effectiveSection))
             {
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
@@ -38,6 +40,7 @@ namespace UnityKits.AssetLoading.Debug
         {
             private readonly IAssetLoader _loader;
             private readonly string _loaderName;
+            private readonly List<AssetEntrySnapshot> _entryBuffer = new();
 
             public AssetLoaderDebugSection(IAssetLoader loader, string loaderName, string sectionName)
             {
@@ -51,17 +54,21 @@ namespace UnityKits.AssetLoading.Debug
             public JsonElement CaptureSnapshot()
             {
                 var stats = _loader.GetStats();
-                var loadedEntries = _loader.GetLoadedEntries();
-                var entries = new object[loadedEntries.Count];
-                for (var i = 0; i < loadedEntries.Count; i++)
+                object[] entries;
+                lock (_entryBuffer)
                 {
-                    var entry = loadedEntries[i];
-                    entries[i] = new
+                    _loader.CopyLoadedEntries(_entryBuffer);
+                    entries = _entryBuffer.Count == 0 ? Array.Empty<object>() : new object[_entryBuffer.Count];
+                    for (var i = 0; i < _entryBuffer.Count; i++)
                     {
-                        address = entry.Key.Address,
-                        assetType = entry.Key.AssetType.Name,
-                        leaseCount = entry.LeaseCount,
-                    };
+                        var entry = _entryBuffer[i];
+                        entries[i] = new
+                        {
+                            address = entry.Key.Address,
+                            assetType = entry.Key.AssetType?.Name ?? "null",
+                            leaseCount = entry.LeaseCount,
+                        };
+                    }
                 }
 
                 return JsonSerializer.SerializeToElement(

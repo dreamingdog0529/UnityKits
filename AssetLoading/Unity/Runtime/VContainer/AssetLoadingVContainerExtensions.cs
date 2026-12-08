@@ -16,7 +16,7 @@ namespace UnityKits.AssetLoading.VContainer
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            var options = new AssetLoaderRegistrationOptions();
+            var options = new AssetLoaderRegistrationOptions(clearAfterCreate: lifetime == Lifetime.Singleton);
             builder.Register(resolver => options.CreateLoader(resolver), lifetime).AsSelf().As<IAssetLoader>();
             return new AssetLoaderRegistrationBuilder(builder, options);
         }
@@ -81,7 +81,13 @@ namespace UnityKits.AssetLoading.VContainer
 
     internal sealed class AssetLoaderRegistrationOptions
     {
+        private readonly bool _clearAfterCreate;
         private List<Action<AssetLoader>>? _configures;
+
+        public AssetLoaderRegistrationOptions(bool clearAfterCreate)
+        {
+            _clearAfterCreate = clearAfterCreate;
+        }
 
         public Func<IObjectResolver, IAssetBackend>? BackendFactory { get; set; }
 
@@ -92,22 +98,57 @@ namespace UnityKits.AssetLoading.VContainer
 
         public AssetLoader CreateLoader(IObjectResolver resolver)
         {
-            var backend =
-                BackendFactory is not null ? BackendFactory(resolver)
-                : resolver.TryResolve(typeof(IAssetBackend), out var resolved) && resolved is IAssetBackend typed
-                    ? typed
-                : AddressablesAssetBackend.Default;
-            var loader = new AssetLoader(backend);
-
-            if (_configures is not null)
+            AssetLoader? loader = null;
+            try
             {
-                for (var i = 0; i < _configures.Count; i++)
+                IAssetBackend backend;
+                if (BackendFactory is not null)
                 {
-                    _configures[i](loader);
+                    backend = BackendFactory(resolver)
+                        ?? throw new InvalidOperationException("Configured asset backend factory returned null.");
+                }
+                else if (
+                    resolver.TryResolve(typeof(IAssetBackend), out var resolved) && resolved is IAssetBackend typed
+                )
+                {
+                    backend = typed;
+                }
+                else
+                {
+                    backend = AddressablesAssetBackend.Default;
+                }
+
+                loader = new AssetLoader(backend);
+
+                if (_configures is not null)
+                {
+                    for (var i = 0; i < _configures.Count; i++)
+                    {
+                        _configures[i](loader);
+                    }
+                }
+
+                return loader;
+            }
+            catch
+            {
+                loader?.Dispose();
+                throw;
+            }
+            finally
+            {
+                if (_clearAfterCreate)
+                {
+                    Clear();
                 }
             }
+        }
 
-            return loader;
+        private void Clear()
+        {
+            BackendFactory = null;
+            _configures?.Clear();
+            _configures = null;
         }
     }
 }

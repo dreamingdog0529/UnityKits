@@ -20,7 +20,7 @@ UPM で導入します。`com.unity.addressables` を標準依存としていま
 | `UnityKits.AssetLoading` | `Unity/Runtime/` | 常時（`AssetLoader` + `AddressablesAssetBackend` 統合） |
 | `UnityKits.AssetLoading.R3` | `Unity/Runtime/R3/` | `com.cysharp.r3` 導入時 (`UNITYKITS_ASSETLOADING_R3`) |
 | `UnityKits.AssetLoading.VContainer` | `Unity/Runtime/VContainer/` | `jp.hadashikick.vcontainer` 導入時 (`UNITYKITS_ASSETLOADING_VCONTAINER`) |
-| `UnityKits.AssetLoading.Debug` | `Unity/Runtime/Debug/` | `com.dreamingdog0529.debug` 導入時 (`UNITYKITS_ASSETLOADING_DEBUG`) |
+| `UnityKits.AssetLoading.Debug` | `Unity/Runtime/Debug/` | `com.dreamingdog0529.debug` および `System.Text.Json.dll` 導入時 (`UNITYKITS_ASSETLOADING_DEBUG`) |
 
 ## 主な機能
 

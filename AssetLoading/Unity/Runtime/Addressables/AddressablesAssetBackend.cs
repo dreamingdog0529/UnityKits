@@ -33,10 +33,11 @@ namespace UnityKits.AssetLoading
             cancellationToken.ThrowIfCancellationRequested();
 
             var handle = UnityEngine.AddressableAssets.Addressables.LoadAssetAsync<T>(address);
+            var releaser = new HandleReleaser<T>(handle);
             try
             {
                 var asset = await AwaitHandleAsync(handle, cancellationToken).ConfigureAwait(true);
-                if (handle.Status == AsyncOperationStatus.Failed)
+                if (handle.Status != AsyncOperationStatus.Succeeded)
                 {
                     throw handle.OperationException
                         ?? new InvalidOperationException($"Addressables failed to load asset for address '{address}'.");
@@ -47,11 +48,11 @@ namespace UnityKits.AssetLoading
                     throw new InvalidOperationException($"Addressables returned a null asset for address '{address}'.");
                 }
 
-                return new LoadedAsset<T>(asset, () => ReleaseHandle(handle));
+                return new LoadedAsset<T>(asset, releaser.Release);
             }
             catch
             {
-                ReleaseHandle(handle);
+                releaser.Release();
                 throw;
             }
         }
@@ -81,17 +82,53 @@ namespace UnityKits.AssetLoading
             var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(true);
             if (completed == cancelTcs.Task)
             {
+                ObserveFault(task);
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
             return await task.ConfigureAwait(true);
         }
 
-        private static void ReleaseHandle<T>(AsyncOperationHandle<T> handle)
+        private static void ObserveFault(Task task)
         {
-            if (handle.IsValid())
+            if (task.IsFaulted)
             {
-                UnityEngine.AddressableAssets.Addressables.Release(handle);
+                _ = task.Exception;
+                return;
+            }
+
+            if (!task.IsCompleted)
+            {
+                _ = task.ContinueWith(
+                    static faulted => _ = faulted.Exception,
+                    CancellationToken.None,
+                    TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                    TaskScheduler.Default
+                );
+            }
+        }
+
+        private sealed class HandleReleaser<T>
+        {
+            private readonly AsyncOperationHandle<T> _handle;
+            private int _released;
+
+            public HandleReleaser(AsyncOperationHandle<T> handle)
+            {
+                _handle = handle;
+            }
+
+            public void Release()
+            {
+                if (Interlocked.Exchange(ref _released, 1) != 0)
+                {
+                    return;
+                }
+
+                if (_handle.IsValid())
+                {
+                    UnityEngine.AddressableAssets.Addressables.Release(_handle);
+                }
             }
         }
     }

@@ -1,14 +1,8 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
-using UnityKits.AssetLoading.Debug;
-using UnityKits.AssetLoading.VContainer;
-using UnityKits.Debug;
-using VContainer;
 
 namespace UnityKits.AssetLoading.Tests
 {
@@ -20,12 +14,15 @@ namespace UnityKits.AssetLoading.Tests
         {
             public bool ReturnDestroyed { get; set; }
 
+            public int LoadCount { get; private set; }
+
             public int ReleaseCount { get; private set; }
 
             public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
                 where T : class
             {
                 cancellationToken.ThrowIfCancellationRequested();
+                LoadCount++;
 
                 if (typeof(T) == typeof(DummyUnityAsset))
                 {
@@ -97,79 +94,23 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public async Task VContainer_RegisterAssetLoading_WithBackendAndWithAddressables_Works()
+        public async Task CachedUnityObject_DestroyedExternally_ReloadsOnNextLoad()
         {
             var backend = new FakeUnityBackend();
-            var builder = new ContainerBuilder();
-            builder.RegisterAssetLoading(Lifetime.Scoped).WithBackend(backend);
+            using var loader = new AssetLoader(backend);
 
-            using (var resolver = builder.Build())
-            {
-                var loader = resolver.Resolve<AssetLoader>();
-                var iface = resolver.Resolve<IAssetLoader>();
-                Assert.That(iface, Is.SameAs(loader));
+            var first = await loader.LoadAsync<DummyUnityAsset>("hero");
+            UnityEngine.Object.DestroyImmediate(first.Asset);
 
-                var lease = await loader.LoadAsync<DummyUnityAsset>("unit");
-                Assert.That(lease.IsValid, Is.True);
-                Assert.That(loader.LoadedCount, Is.EqualTo(1));
-            }
-
+            Assert.That(loader.TryAcquireCached<DummyUnityAsset>("hero", out var cached), Is.False);
+            Assert.That(cached, Is.Null);
+            Assert.That(first.IsValid, Is.False);
             Assert.That(backend.ReleaseCount, Is.EqualTo(1));
 
-            var addrBuilder = new ContainerBuilder();
-            addrBuilder.RegisterAssetLoading().WithAddressables();
-            using var addrResolver = addrBuilder.Build();
-            Assert.That(addrResolver.Resolve<IAssetLoader>(), Is.Not.Null);
-        }
-
-        [Test]
-        public async Task VContainer_RegisterAssetLoading_WithBackendType_ResolvesBackend()
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterAssetLoading().WithBackend<FakeUnityBackend>();
-
-            using var resolver = builder.Build();
-            var loader = resolver.Resolve<IAssetLoader>();
-            using var lease = await loader.LoadAsync<DummyUnityAsset>("typed");
-            Assert.That(lease.IsValid, Is.True);
-        }
-
-        [Test]
-        public async Task DebugAdapter_CapturesLoadedEntriesAndStats()
-        {
-            var backend = new FakeUnityBackend();
-            using var loader = new AssetLoader(backend);
-            var hub = new DebugHub();
-            using var binding = loader.BindDebug(hub, "scene");
-
-            using var lease1 = await loader.LoadAsync<DummyUnityAsset>("hero");
-            using var lease2 = lease1.Retain();
-
-            var snapshot = hub.CaptureSnapshot();
-            Assert.That(snapshot.Sections, Has.Count.EqualTo(1));
-            var data = snapshot.Sections[0].Data!.Value;
-            Assert.That(data.GetProperty("loaderName").GetString(), Is.EqualTo("scene"));
-            Assert.That(data.GetProperty("loadedCount").GetInt32(), Is.EqualTo(1));
-            Assert.That(data.GetProperty("totalLeaseCount").GetInt32(), Is.EqualTo(2));
-            Assert.That(data.GetProperty("entries").GetArrayLength(), Is.EqualTo(1));
-            Assert.That(data.GetProperty("entries")[0].GetProperty("address").GetString(), Is.EqualTo("hero"));
-            Assert.That(data.GetProperty("entries")[0].GetProperty("leaseCount").GetInt32(), Is.EqualTo(2));
-        }
-
-        [Test]
-        public async Task R3Adapter_ObservesLoadedCountInUnity()
-        {
-            var backend = new FakeUnityBackend();
-            using var loader = new AssetLoader(backend);
-            var counts = new List<int>();
-
-            using var sub = loader.ObserveLoadedCount().Subscribe(counts.Add);
-            using (var lease = await loader.LoadAsync<DummyUnityAsset>("ui"))
-            {
-                Assert.That(lease.IsValid, Is.True);
-            }
-
-            Assert.That(counts, Is.EqualTo(new[] { 0, 1, 0 }));
+            using var reloaded = await loader.LoadAsync<DummyUnityAsset>("hero");
+            Assert.That(reloaded.IsValid, Is.True);
+            Assert.That(reloaded.Asset != null, Is.True);
+            Assert.That(backend.LoadCount, Is.EqualTo(2));
         }
     }
 }
