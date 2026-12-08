@@ -17,14 +17,20 @@ namespace UnityKits.Tween.Internal
 
     internal sealed class TweenValueTaskSource : IValueTaskSource, ITweenWaiterNode
     {
+        private const int StateCompleted = 1;
+        private const int StateDetached = 2;
+        private const int StateConsumed = 4;
+        private const int StateReturned = 8;
+
         private static readonly Stack<TweenValueTaskSource> _pool = new Stack<TweenValueTaskSource>(32);
         private static readonly object _poolLock = new object();
 
         private ManualResetValueTaskSourceCore<bool> _core;
         private CancellationTokenRegistration _ctRegistration;
+        private CancellationToken _cancellationToken;
         private TweenHandle _handle;
         private bool _cancelTweenOnToken;
-        private bool _completed;
+        private int _state;
 
         public ITweenWaiterNode? Next { get; set; }
 
@@ -46,7 +52,8 @@ namespace UnityKits.Tween.Internal
             node._core.RunContinuationsAsynchronously = false;
             node._handle = handle;
             node._cancelTweenOnToken = cancelTweenOnToken;
-            node._completed = false;
+            node._cancellationToken = cancellationToken;
+            Volatile.Write(ref node._state, 0);
             node.Next = null;
 
             if (cancellationToken.CanBeCanceled)
@@ -71,49 +78,64 @@ namespace UnityKits.Tween.Internal
 
         public void NotifyCompleted()
         {
-            if (_completed)
-            {
-                return;
-            }
-
-            _completed = true;
-            _ctRegistration.Dispose();
-            _ctRegistration = default;
-            _core.SetResult(true);
+            CompleteFromWaiterList(completed: true);
         }
 
         public void NotifyCanceled()
         {
-            if (_completed)
+            CompleteFromWaiterList(completed: false);
+        }
+
+        private void CompleteFromWaiterList(bool completed)
+        {
+            // NotifyWaiters unlinks Next before invoking this method, so mark Detached first.
+            var prev = SetFlagAndGetPrevious(StateDetached);
+            if ((prev & StateCompleted) != 0)
             {
+                // Already completed by OnTokenCanceled; return to pool if consumer already called GetResult.
+                if ((prev & StateConsumed) != 0)
+                {
+                    TryReturnToPool();
+                }
+
                 return;
             }
 
-            _completed = true;
+            if (!TrySetFlag(StateCompleted))
+            {
+                if ((Volatile.Read(ref _state) & StateConsumed) != 0)
+                {
+                    TryReturnToPool();
+                }
+
+                return;
+            }
+
             _ctRegistration.Dispose();
             _ctRegistration = default;
-            _core.SetResult(false);
+
+            // Continuation may run synchronously and call GetResult -> ReturnToPool.
+            // Do not touch any instance field after SetResult.
+            _core.SetResult(completed);
         }
 
         private void OnTokenCanceled()
         {
-            if (_completed)
+            if (!TrySetFlag(StateCompleted))
             {
                 return;
             }
 
-            _completed = true;
             var handle = _handle;
             var shouldCancel = _cancelTweenOnToken;
-            _ctRegistration.Dispose();
-            _ctRegistration = default;
+            var ct = _cancellationToken;
 
-            if (shouldCancel)
+            if (shouldCancel && handle.TryGetRunner(out var runner))
             {
-                handle.Cancel();
+                runner.CancelFromAnyThread(handle);
             }
 
-            _core.SetException(new OperationCanceledException());
+            _core.SetException(new OperationCanceledException(ct));
         }
 
         public ValueTaskSourceStatus GetStatus(short token)
@@ -133,20 +155,59 @@ namespace UnityKits.Tween.Internal
 
         public void GetResult(short token)
         {
+            if (token != _core.Version)
+            {
+                // Let _core throw the standard InvalidOperationException without returning to pool.
+                _core.GetResult(token);
+                return;
+            }
+
+            if (!TrySetFlag(StateConsumed))
+            {
+                throw new InvalidOperationException("ValueTask result has already been consumed.");
+            }
+
             try
             {
                 _core.GetResult(token);
             }
             finally
             {
-                ReturnToPool();
+                if ((Volatile.Read(ref _state) & StateDetached) != 0)
+                {
+                    TryReturnToPool();
+                }
             }
         }
 
-        private void ReturnToPool()
+        private bool TrySetFlag(int flag)
         {
+            return (SetFlagAndGetPrevious(flag) & flag) == 0;
+        }
+
+        private int SetFlagAndGetPrevious(int flag)
+        {
+            while (true)
+            {
+                var current = Volatile.Read(ref _state);
+                var updated = current | flag;
+                if (Interlocked.CompareExchange(ref _state, updated, current) == current)
+                {
+                    return current;
+                }
+            }
+        }
+
+        private void TryReturnToPool()
+        {
+            if (!TrySetFlag(StateReturned))
+            {
+                return;
+            }
+
             _handle = default;
             _cancelTweenOnToken = false;
+            _cancellationToken = default;
             Next = null;
             _ctRegistration.Dispose();
             _ctRegistration = default;

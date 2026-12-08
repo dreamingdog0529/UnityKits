@@ -14,7 +14,7 @@ namespace UnityKits.Tween
             }
 
             return (runner ?? TweenRunner.Default)
-                .To(target.color, to, duration, target, static (g, c) => g.color = c)
+                .To(target, static g => g.color, to, duration, static (g, c) => g.color = c)
                 .SetLink(target)
                 .SetProperty(TweenProperty.Color);
         }
@@ -27,12 +27,18 @@ namespace UnityKits.Tween
             }
 
             return (runner ?? TweenRunner.Default)
-                .To(target.color.a, to, duration, target, static (g, a) =>
-                {
-                    var c = g.color;
-                    c.a = a;
-                    g.color = c;
-                })
+                .To(
+                    target,
+                    static g => g.color.a,
+                    to,
+                    duration,
+                    static (g, a) =>
+                    {
+                        var c = g.color;
+                        c.a = a;
+                        g.color = c;
+                    }
+                )
                 .SetLink(target)
                 .SetProperty(TweenProperty.Alpha);
         }
@@ -50,7 +56,7 @@ namespace UnityKits.Tween
             }
 
             return (runner ?? TweenRunner.Default)
-                .To(target.fillAmount, to, duration, target, static (img, v) => img.fillAmount = v)
+                .To(target, static img => img.fillAmount, to, duration, static (img, v) => img.fillAmount = v)
                 .SetLink(target)
                 .SetProperty(TweenProperty.FillAmount);
         }

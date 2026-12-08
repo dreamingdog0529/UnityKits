@@ -89,5 +89,80 @@ namespace UnityKits.Tween.Tests
             var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
             Assert.That(allocated, Is.EqualTo(0), $"Expected 0 bytes allocated, got {allocated} bytes.");
         }
+
+        [Test]
+        public void SteadyState_ReplacePrevious_ActualCollision_AllocatesZeroBytes()
+        {
+            using var runner = new TweenRunner();
+            var state = new TargetState();
+            Action<TargetState, float> setter = static (s, v) => s.Value = v;
+
+            // Warmup actual collision path
+            for (var i = 0; i < 16; i++)
+            {
+                runner
+                    .To(0f, 10f, 1f, state, setter)
+                    .SetLink(state)
+                    .SetProperty(TweenProperty.LocalScale)
+                    .ReplacePrevious();
+                runner.Tick(0.1f);
+            }
+
+            runner.CancelAll();
+
+            // Seed one active tween before measuring
+            runner
+                .To(0f, 10f, 1f, state, setter)
+                .SetLink(state)
+                .SetProperty(TweenProperty.LocalScale)
+                .ReplacePrevious();
+
+            var beforeReplaced = runner.TotalReplacedCount;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 50; i++)
+            {
+                runner
+                    .To(0f, 10f, 1f, state, setter)
+                    .SetLink(state)
+                    .SetProperty(TweenProperty.LocalScale)
+                    .ReplacePrevious();
+                runner.Tick(0.05f);
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(runner.TotalReplacedCount - beforeReplaced, Is.EqualTo(50));
+            Assert.That(allocated, Is.EqualTo(0), $"Expected 0 bytes allocated, got {allocated} bytes.");
+        }
+
+        [Test]
+        public void SteadyState_CancelAllAndForTargetCancelAll_AllocateZeroBytes()
+        {
+            using var runner = new TweenRunner();
+            var state = new TargetState();
+            Action<TargetState, float> setter = static (s, v) => s.Value = v;
+
+            // Warmup
+            for (var i = 0; i < 8; i++)
+            {
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state).SetProperty(TweenProperty.Position);
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state).SetProperty(TweenProperty.LocalScale);
+                runner.ForTarget(state).CancelAll();
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state);
+                runner.CancelAll();
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 50; i++)
+            {
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state).SetProperty(TweenProperty.Position);
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state).SetProperty(TweenProperty.LocalScale);
+                runner.ForTarget(state).CancelAll();
+                runner.To(0f, 1f, 1f, state, setter).SetLink(state);
+                runner.CancelAll();
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            Assert.That(allocated, Is.EqualTo(0), $"Expected 0 bytes allocated, got {allocated} bytes.");
+        }
     }
 }

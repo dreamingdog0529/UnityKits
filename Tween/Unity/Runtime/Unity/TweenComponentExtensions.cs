@@ -92,7 +92,7 @@ namespace UnityKits.Tween
         public static TweenHandle TweenVector(
             this Material target,
             int propertyId,
-            Vector3 to,
+            Vector4 to,
             float duration,
             TweenRunner? runner = null
         )
@@ -102,7 +102,7 @@ namespace UnityKits.Tween
                 throw new ArgumentNullException(nameof(target));
             }
 
-            return (runner ?? TweenRunner.Default).StartBoundVector3(
+            return (runner ?? TweenRunner.Default).StartBoundVector4(
                 target,
                 to,
                 duration,
@@ -115,7 +115,7 @@ namespace UnityKits.Tween
         public static TweenHandle TweenVector(
             this Material target,
             string propertyName,
-            Vector3 to,
+            Vector4 to,
             float duration,
             TweenRunner? runner = null
         ) => TweenVector(target, Shader.PropertyToID(propertyName), to, duration, runner);

@@ -90,6 +90,34 @@ namespace UnityKits.Tween
             return new TweenHandle(index, version, StorageKind.Vector3, _runnerId);
         }
 
+        internal TweenHandle StartBoundVector4(
+            object target,
+            Vector4 endValue,
+            float duration,
+            TargetBindingKind bindingKind,
+            TweenProperty property,
+            int auxInt = 0
+        )
+        {
+            ThrowIfDisposed();
+            ValidateDuration(duration);
+
+            var index = _vector4Storage.Allocate(out var version);
+            ref var entry = ref _vector4Storage.GetRef(index);
+            entry.EndValue = endValue;
+            entry.Common.Duration = duration;
+            entry.Common.HasExplicitFrom = false;
+            entry.Common.BindingKind = bindingKind;
+            entry.Common.Target = target;
+            entry.Common.TargetKey = TargetKey.FromObject(target);
+            entry.Common.Property = property;
+            entry.Common.AuxInt = auxInt;
+            entry.Common.LinkedUnityObject = target as UnityEngine.Object;
+
+            OnStarted();
+            return new TweenHandle(index, version, StorageKind.Vector4, _runnerId);
+        }
+
         internal TweenHandle StartBoundQuaternion(
             object target,
             Quaternion endValue,
@@ -305,15 +333,35 @@ namespace UnityKits.Tween
                 case TargetBindingKind.VisualElementTranslateX:
                 {
                     var ve = (VisualElement)common.Target!;
-                    var current = ve.resolvedStyle.translate;
-                    ve.style.translate = new Translate(Length.Pixels(value), Length.Pixels(current.y), current.z);
+                    var inline = ve.style.translate;
+                    if (inline.keyword == StyleKeyword.Undefined)
+                    {
+                        var current = inline.value;
+                        ve.style.translate = new Translate(Length.Pixels(value), current.y, current.z);
+                    }
+                    else
+                    {
+                        var current = ve.resolvedStyle.translate;
+                        ve.style.translate = new Translate(Length.Pixels(value), Length.Pixels(current.y), current.z);
+                    }
+
                     break;
                 }
                 case TargetBindingKind.VisualElementTranslateY:
                 {
                     var ve = (VisualElement)common.Target!;
-                    var current = ve.resolvedStyle.translate;
-                    ve.style.translate = new Translate(Length.Pixels(current.x), Length.Pixels(value), current.z);
+                    var inline = ve.style.translate;
+                    if (inline.keyword == StyleKeyword.Undefined)
+                    {
+                        var current = inline.value;
+                        ve.style.translate = new Translate(current.x, Length.Pixels(value), current.z);
+                    }
+                    else
+                    {
+                        var current = ve.resolvedStyle.translate;
+                        ve.style.translate = new Translate(Length.Pixels(current.x), Length.Pixels(value), current.z);
+                    }
+
                     break;
                 }
                 case TargetBindingKind.VisualElementRotateDeg:
@@ -367,7 +415,6 @@ namespace UnityKits.Tween
                 TargetBindingKind.TransformLocalPosition => ((Transform)common.Target!).localPosition,
                 TargetBindingKind.TransformLocalEulerAngles => ((Transform)common.Target!).localEulerAngles,
                 TargetBindingKind.TransformLocalScale => ((Transform)common.Target!).localScale,
-                TargetBindingKind.MaterialVector => (Vector3)((Material)common.Target!).GetVector(common.AuxInt),
                 _ => Vector3.zero,
             };
         }
@@ -388,6 +435,22 @@ namespace UnityKits.Tween
                 case TargetBindingKind.TransformLocalScale:
                     ((Transform)common.Target!).localScale = value;
                     break;
+            }
+        }
+
+        public static Vector4 ReadVector4(in TweenCommonData common)
+        {
+            return common.BindingKind switch
+            {
+                TargetBindingKind.MaterialVector => ((Material)common.Target!).GetVector(common.AuxInt),
+                _ => Vector4.zero,
+            };
+        }
+
+        public static void ApplyVector4(in TweenCommonData common, Vector4 value)
+        {
+            switch (common.BindingKind)
+            {
                 case TargetBindingKind.MaterialVector:
                     ((Material)common.Target!).SetVector(common.AuxInt, value);
                     break;

@@ -11,17 +11,27 @@ namespace UnityKits.Tween
 
         public static readonly TweenProperty None;
         public static readonly TweenProperty Position = Create("Position");
+        public static readonly TweenProperty PositionX = Create("PositionX");
+        public static readonly TweenProperty PositionY = Create("PositionY");
         public static readonly TweenProperty LocalPosition = Create("LocalPosition");
+        public static readonly TweenProperty LocalPositionX = Create("LocalPositionX");
+        public static readonly TweenProperty LocalPositionY = Create("LocalPositionY");
         public static readonly TweenProperty Rotation = Create("Rotation");
         public static readonly TweenProperty LocalRotation = Create("LocalRotation");
         public static readonly TweenProperty LocalEulerAngles = Create("LocalEulerAngles");
         public static readonly TweenProperty LocalScale = Create("LocalScale");
+        public static readonly TweenProperty LocalScaleX = Create("LocalScaleX");
+        public static readonly TweenProperty LocalScaleY = Create("LocalScaleY");
         public static readonly TweenProperty AnchoredPosition = Create("AnchoredPosition");
+        public static readonly TweenProperty AnchoredPositionX = Create("AnchoredPositionX");
+        public static readonly TweenProperty AnchoredPositionY = Create("AnchoredPositionY");
         public static readonly TweenProperty SizeDelta = Create("SizeDelta");
         public static readonly TweenProperty Alpha = Create("Alpha");
         public static readonly TweenProperty Color = Create("Color");
         public static readonly TweenProperty BackgroundColor = Create("BackgroundColor");
         public static readonly TweenProperty Translate = Create("Translate");
+        public static readonly TweenProperty TranslateX = Create("TranslateX");
+        public static readonly TweenProperty TranslateY = Create("TranslateY");
         public static readonly TweenProperty Rotate = Create("Rotate");
         public static readonly TweenProperty Scale = Create("Scale");
         public static readonly TweenProperty Opacity = Create("Opacity");

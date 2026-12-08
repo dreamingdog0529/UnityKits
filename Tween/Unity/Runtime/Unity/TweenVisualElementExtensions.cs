@@ -66,7 +66,7 @@ namespace UnityKits.Tween
                 toPixels,
                 duration,
                 TargetBindingKind.VisualElementTranslateX,
-                TweenProperty.Translate
+                TweenProperty.TranslateX
             );
         }
 
@@ -87,7 +87,7 @@ namespace UnityKits.Tween
                 toPixels,
                 duration,
                 TargetBindingKind.VisualElementTranslateY,
-                TweenProperty.Translate
+                TweenProperty.TranslateY
             );
         }
 

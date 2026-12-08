@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using UnityEngine;
 using UnityKits.Tween.Internal;
@@ -32,7 +31,10 @@ namespace UnityKits.Tween
                 return CreateCompletedAwaitable();
             }
 
-            var node = TweenAwaitablePool.Rent(handle, cancelTweenOnToken, cancellationToken);
+            // UnityEngine.Awaitable does not notify AwaitableCompletionSource when the consumer
+            // finishes GetResult(), so AwaitableCompletionSource cannot be safely Reset() and pooled
+            // without risking corruption. For zero-allocation awaiting, use ToValueTask().
+            var node = new TweenAwaitableNode(handle, cancelTweenOnToken, cancellationToken);
             if (!runner.AttachWaiter(handle, node))
             {
                 node.NotifyCompleted();
@@ -62,19 +64,16 @@ namespace UnityKits.Tween
         private CancellationTokenRegistration _ctRegistration;
         private TweenHandle _handle;
         private bool _cancelTweenOnToken;
-        private bool _finished;
+        private int _finished;
 
         public ITweenWaiterNode? Next { get; set; }
 
         public Awaitable Awaitable => _source.Awaitable;
 
-        public void Initialize(TweenHandle handle, bool cancelTweenOnToken, CancellationToken cancellationToken)
+        public TweenAwaitableNode(TweenHandle handle, bool cancelTweenOnToken, CancellationToken cancellationToken)
         {
-            _source.Reset();
             _handle = handle;
             _cancelTweenOnToken = cancelTweenOnToken;
-            _finished = false;
-            Next = null;
 
             if (cancellationToken.CanBeCanceled)
             {
@@ -88,79 +87,51 @@ namespace UnityKits.Tween
 
         public void NotifyCompleted()
         {
-            if (_finished)
+            if (Interlocked.Exchange(ref _finished, 1) != 0)
             {
                 return;
             }
 
-            _finished = true;
-            _ctRegistration.Dispose();
-            _ctRegistration = default;
+            CleanupRegistration();
             _source.TrySetResult();
         }
 
         public void NotifyCanceled()
         {
-            if (_finished)
+            if (Interlocked.Exchange(ref _finished, 1) != 0)
             {
                 return;
             }
 
-            _finished = true;
-            _ctRegistration.Dispose();
-            _ctRegistration = default;
+            CleanupRegistration();
             _source.TrySetResult();
         }
 
         private void OnTokenCanceled()
         {
-            if (_finished)
+            if (Interlocked.Exchange(ref _finished, 1) != 0)
             {
                 return;
             }
 
-            _finished = true;
             var handle = _handle;
             var shouldCancel = _cancelTweenOnToken;
-            _ctRegistration.Dispose();
-            _ctRegistration = default;
+            CleanupRegistration();
 
-            if (shouldCancel)
+            if (shouldCancel && handle.TryGetRunner(out var runner))
             {
-                handle.Cancel();
+                runner.CancelFromAnyThread(handle);
             }
 
             _source.TrySetCanceled();
         }
-    }
 
-    internal static class TweenAwaitablePool
-    {
-        private static readonly Stack<TweenAwaitableNode> _pool = new Stack<TweenAwaitableNode>(16);
-        private static readonly object _lock = new object();
-
-        public static TweenAwaitableNode Rent(
-            TweenHandle handle,
-            bool cancelTweenOnToken,
-            CancellationToken cancellationToken
-        )
+        private void CleanupRegistration()
         {
-            TweenAwaitableNode node;
-            lock (_lock)
-            {
-                node = _pool.Count > 0 ? _pool.Pop() : new TweenAwaitableNode();
-            }
-
-            node.Initialize(handle, cancelTweenOnToken, cancellationToken);
-            return node;
-        }
-
-        public static void ClearPool()
-        {
-            lock (_lock)
-            {
-                _pool.Clear();
-            }
+            _handle = default;
+            _cancelTweenOnToken = false;
+            _ctRegistration.Dispose();
+            _ctRegistration = default;
         }
     }
 }

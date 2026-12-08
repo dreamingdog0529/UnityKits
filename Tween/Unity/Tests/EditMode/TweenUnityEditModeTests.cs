@@ -24,6 +24,10 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
     [TestFixture]
     public sealed class TweenUnityEditModeTests
     {
+        private static readonly int _testFloatAId = Shader.PropertyToID("_TestFloatA");
+        private static readonly int _testFloatBId = Shader.PropertyToID("_TestFloatB");
+        private static readonly int _testVec4Id = Shader.PropertyToID("_TestVec4");
+
         [Test]
         public void TransformExtensions_InterpolateAndReplacePrevious()
         {
@@ -248,6 +252,222 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
 
             hub.Invoke("tween.cancelAll");
             Assert.That(runner.ActiveCount, Is.EqualTo(0));
+        }
+#endif
+
+        [Test]
+        public void CompleteBeforeFirstTick_InitializesStartValueFromUnityTarget()
+        {
+            var go = new GameObject("TweenImmediateCompleteTest");
+            try
+            {
+                using var runner = new TweenRunner();
+                go.transform.localPosition = new Vector3(10f, 20f, 30f);
+
+                // Yoyo 2 loops: ends back at StartValue (10,20,30), NOT Vector3.zero
+                var h = go
+                    .transform.TweenLocalPosition(new Vector3(50f, 60f, 70f), 1f, runner)
+                    .SetLoops(2, LoopType.Yoyo);
+                h.Complete();
+
+                Assert.That(go.transform.localPosition.x, Is.EqualTo(10f).Within(1e-3f));
+                Assert.That(go.transform.localPosition.y, Is.EqualTo(20f).Within(1e-3f));
+                Assert.That(go.transform.localPosition.z, Is.EqualTo(30f).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void AxisShortcuts_DistinctAxesDoNotCollideOnReplacePrevious()
+        {
+            var goTransform = new GameObject("TweenAxisTransformTest");
+            var goRect = new GameObject("TweenAxisRectTest", typeof(RectTransform));
+            try
+            {
+                using var runner = new TweenRunner();
+                goTransform.transform.localPosition = Vector3.zero;
+                var rt = goRect.GetComponent<RectTransform>();
+                rt.anchoredPosition = Vector2.zero;
+
+                var hx = goTransform.transform.TweenLocalPositionX(10f, 1f, runner).ReplacePrevious();
+                var hy = goTransform.transform.TweenLocalPositionY(20f, 1f, runner).ReplacePrevious();
+                var ax = rt.TweenAnchoredPositionX(30f, 1f, runner).ReplacePrevious();
+                var ay = rt.TweenAnchoredPositionY(40f, 1f, runner).ReplacePrevious();
+
+                Assert.That(hx.IsActive, Is.True);
+                Assert.That(hy.IsActive, Is.True);
+                Assert.That(ax.IsActive, Is.True);
+                Assert.That(ay.IsActive, Is.True);
+
+                runner.Tick(0.5f);
+                Assert.That(goTransform.transform.localPosition.x, Is.EqualTo(5f).Within(1e-3f));
+                Assert.That(goTransform.transform.localPosition.y, Is.EqualTo(10f).Within(1e-3f));
+                Assert.That(rt.anchoredPosition.x, Is.EqualTo(15f).Within(1e-3f));
+                Assert.That(rt.anchoredPosition.y, Is.EqualTo(20f).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(goTransform);
+                UnityEngine.Object.DestroyImmediate(goRect);
+            }
+        }
+
+        [Test]
+        public void MaterialExtensions_DistinctPropertiesAndVector4WComponent()
+        {
+            var shader = Shader.Find("Sprites/Default");
+            if (shader == null)
+            {
+                shader = Shader.Find("Hidden/InternalErrorShader");
+            }
+
+            Assert.That(shader, Is.Not.Null);
+            var mat = new Material(shader);
+            try
+            {
+                using var runner = new TweenRunner();
+                mat.SetFloat(_testFloatAId, 0f);
+                mat.SetFloat(_testFloatBId, 10f);
+                mat.SetVector(_testVec4Id, new Vector4(1f, 2f, 3f, 4f));
+
+                var ha = mat.TweenFloat(_testFloatAId, 1f, 1f, runner).ReplacePrevious();
+                var hb = mat.TweenFloat(_testFloatBId, 20f, 1f, runner).ReplacePrevious();
+                var hv = mat.TweenVector(_testVec4Id, new Vector4(5f, 6f, 7f, 8f), 1f, runner).ReplacePrevious();
+
+                // Distinct shader properties must not cancel each other
+                Assert.That(ha.IsActive, Is.True);
+                Assert.That(hb.IsActive, Is.True);
+                Assert.That(hv.IsActive, Is.True);
+
+                runner.Tick(0.5f);
+                Assert.That(mat.GetFloat(_testFloatAId), Is.EqualTo(0.5f).Within(1e-3f));
+                Assert.That(mat.GetFloat(_testFloatBId), Is.EqualTo(15f).Within(1e-3f));
+                var v = mat.GetVector(_testVec4Id);
+                Assert.That(v.x, Is.EqualTo(3f).Within(1e-3f));
+                Assert.That(v.y, Is.EqualTo(4f).Within(1e-3f));
+                Assert.That(v.z, Is.EqualTo(5f).Within(1e-3f));
+                Assert.That(v.w, Is.EqualTo(6f).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(mat);
+            }
+        }
+
+        [Test]
+        public void ComponentExtensions_SpriteRenderer_Camera_Light_AudioSource()
+        {
+            var go = new GameObject(
+                "TweenMultiComponentTest",
+                typeof(SpriteRenderer),
+                typeof(Camera),
+                typeof(Light),
+                typeof(AudioSource)
+            );
+            try
+            {
+                using var runner = new TweenRunner();
+                var sr = go.GetComponent<SpriteRenderer>();
+                var cam = go.GetComponent<Camera>();
+                var light = go.GetComponent<Light>();
+                var audio = go.GetComponent<AudioSource>();
+
+                sr.color = new Color(0f, 0f, 0f, 1f);
+                cam.fieldOfView = 60f;
+                cam.orthographicSize = 5f;
+                cam.backgroundColor = Color.black;
+                light.intensity = 1f;
+                light.color = Color.black;
+                audio.volume = 0f;
+                audio.pitch = 1f;
+
+                sr.TweenAlpha(0f, 1f, runner);
+                cam.TweenFieldOfView(90f, 1f, runner);
+                cam.TweenOrthographicSize(10f, 1f, runner);
+                cam.TweenBackgroundColor(Color.white, 1f, runner);
+                light.TweenIntensity(3f, 1f, runner);
+                light.TweenColor(Color.red, 1f, runner);
+                audio.TweenVolume(1f, 1f, runner);
+                audio.TweenPitch(2f, 1f, runner);
+
+                runner.Tick(0.5f);
+
+                Assert.That(sr.color.a, Is.EqualTo(0.5f).Within(1e-3f));
+                Assert.That(cam.fieldOfView, Is.EqualTo(75f).Within(1e-3f));
+                Assert.That(cam.orthographicSize, Is.EqualTo(7.5f).Within(1e-3f));
+                Assert.That(cam.backgroundColor.r, Is.EqualTo(0.5f).Within(1e-3f));
+                Assert.That(light.intensity, Is.EqualTo(2f).Within(1e-3f));
+                Assert.That(light.color.r, Is.EqualTo(0.5f).Within(1e-3f));
+                Assert.That(audio.volume, Is.EqualTo(0.5f).Within(1e-3f));
+                Assert.That(audio.pitch, Is.EqualTo(1.5f).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void VisualElementExtensions_SameFrameTranslateXY_PreserveBothAxes()
+        {
+            using var runner = new TweenRunner();
+            var ve = new VisualElement();
+
+            var hx = ve.TweenTranslateX(100f, 1f, runner).From(0f).ReplacePrevious();
+            var hy = ve.TweenTranslateY(200f, 1f, runner).From(0f).ReplacePrevious();
+
+            Assert.That(hx.IsActive, Is.True);
+            Assert.That(hy.IsActive, Is.True);
+
+            runner.Tick(0.5f);
+
+            Assert.That(ve.style.translate.value.x.value, Is.EqualTo(50f).Within(1e-3f));
+            Assert.That(ve.style.translate.value.y.value, Is.EqualTo(100f).Within(1e-3f));
+        }
+
+        [Test]
+        public void AnimationCurveEase_NonLinearCurveEvaluatesCorrectly()
+        {
+            using var runner = new TweenRunner();
+            var curve = new AnimationCurve(new Keyframe(0f, 0f), new Keyframe(0.5f, 0.8f), new Keyframe(1f, 1f));
+            var value = 0f;
+
+            runner.To(0f, 100f, 1f, v => value = v).SetEase(curve);
+            runner.Tick(0.5f);
+            Assert.That(value, Is.EqualTo(80f).Within(1e-2f));
+        }
+
+#if UNITYKITS_TWEEN_UGUI
+        [Test]
+        public void UguiAdapter_LazyStartValue_ReadsUpdatedValueInSequence()
+        {
+            var go = new GameObject("TweenUguiLazyTest", typeof(UnityEngine.UI.Image));
+            try
+            {
+                using var runner = new TweenRunner();
+                var image = go.GetComponent<UnityEngine.UI.Image>();
+                image.fillAmount = 0f;
+
+                runner
+                    .Sequence()
+                    .Append(image.TweenFillAmount(0.6f, 0.5f, runner))
+                    .Append(image.TweenFillAmount(1.0f, 1.0f, runner))
+                    .Play();
+
+                runner.Tick(0.5f);
+                Assert.That(image.fillAmount, Is.EqualTo(0.6f).Within(1e-3f));
+
+                // Halfway through second tween (0.6 -> 1.0) should be 0.8, NOT 0.5
+                runner.Tick(0.5f);
+                Assert.That(image.fillAmount, Is.EqualTo(0.8f).Within(1e-3f));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
         }
 #endif
     }

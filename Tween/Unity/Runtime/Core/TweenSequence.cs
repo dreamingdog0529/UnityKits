@@ -12,8 +12,6 @@ namespace UnityKits.Tween
         private float _lastAppendStartTime;
         private float _totalDuration;
         private float _delay;
-        private int _loops = 1;
-        private LoopType _loopType = LoopType.Restart;
         private TweenTimeMode _timeMode = TweenTimeMode.Scaled;
         private TweenUpdateTiming _updateTiming = TweenUpdateTiming.Update;
         private ITweenClock? _clock;
@@ -35,6 +33,7 @@ namespace UnityKits.Tween
                 return this;
             }
 
+            _runner.ValidateSequenceChild(handle);
             _runner.MarkManagedBySequence(handle);
             var itemDuration = _runner.GetTotalDuration(handle);
             _lastAppendStartTime = _cursorTime;
@@ -56,6 +55,7 @@ namespace UnityKits.Tween
                 return this;
             }
 
+            _runner.ValidateSequenceChild(handle);
             _runner.MarkManagedBySequence(handle);
             var itemDuration = _runner.GetTotalDuration(handle);
             var startTime = _lastAppendStartTime;
@@ -77,12 +77,12 @@ namespace UnityKits.Tween
         public TweenSequenceBuilder AppendInterval(float duration)
         {
             ThrowIfPlayed();
-            if (float.IsNaN(duration) || duration < 0f)
+            if (float.IsNaN(duration) || float.IsInfinity(duration) || duration < 0f)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(duration),
                     duration,
-                    "Interval duration must be non-negative."
+                    "Interval duration must be a non-negative finite number."
                 );
             }
 
@@ -112,20 +112,16 @@ namespace UnityKits.Tween
         public TweenSequenceBuilder SetDelay(float delay)
         {
             ThrowIfPlayed();
-            if (float.IsNaN(delay) || delay < 0f)
+            if (float.IsNaN(delay) || float.IsInfinity(delay) || delay < 0f)
             {
-                throw new ArgumentOutOfRangeException(nameof(delay), delay, "Delay must be non-negative.");
+                throw new ArgumentOutOfRangeException(
+                    nameof(delay),
+                    delay,
+                    "Delay must be a non-negative finite number."
+                );
             }
 
             _delay = delay;
-            return this;
-        }
-
-        public TweenSequenceBuilder SetLoops(int loops, LoopType loopType = LoopType.Restart)
-        {
-            ThrowIfPlayed();
-            _loops = loops;
-            _loopType = loopType;
             return this;
         }
 
@@ -180,8 +176,6 @@ namespace UnityKits.Tween
             var handle = _runner.StartSequence(
                 data,
                 _delay,
-                _loops,
-                _loopType,
                 _timeMode,
                 _updateTiming,
                 _clock,

@@ -19,6 +19,7 @@ namespace UnityKits.Tween.Internal
         Quaternion = 12,
         Color = 13,
         Rect = 14,
+        Vector4 = 15,
 #endif
     }
 
@@ -97,6 +98,8 @@ namespace UnityKits.Tween.Internal
         public object? State;
         public Delegate? Setter;
         public Delegate? StatefulInvoker;
+        public Delegate? Getter;
+        public Delegate? StatefulGetterInvoker;
         public Action? OnComplete;
         public Action? OnCancel;
         public ITweenWaiterNode? WaiterHead;
@@ -136,6 +139,8 @@ namespace UnityKits.Tween.Internal
             State = null;
             Setter = null;
             StatefulInvoker = null;
+            Getter = null;
+            StatefulGetterInvoker = null;
             OnComplete = null;
             OnCancel = null;
             WaiterHead = null;
@@ -155,11 +160,15 @@ namespace UnityKits.Tween.Internal
             IsInitialized = false;
             ManagedBySequence = false;
             IsSlotRegistered = false;
+            CancelOnDetach = false;
+            WasAttachedToPanel = false;
             Clock = null;
             Target = null;
             State = null;
             Setter = null;
             StatefulInvoker = null;
+            Getter = null;
+            StatefulGetterInvoker = null;
             OnComplete = null;
             OnCancel = null;
             WaiterHead = null;
@@ -192,7 +201,9 @@ namespace UnityKits.Tween.Internal
         private int _allocatedHighWater;
 
         private int[] _activeIndices;
+        private int[] _activePositions;
         private int _activeCount;
+        private int _liveCount;
         private bool _needsCompaction;
 
         public TweenStorage(int initialCapacity = DefaultCapacity)
@@ -201,9 +212,11 @@ namespace UnityKits.Tween.Internal
             _entries = new TweenEntry<TValue>[cap];
             _freeStack = new int[cap];
             _activeIndices = new int[cap];
+            _activePositions = new int[cap];
+            Array.Fill(_activePositions, -1);
         }
 
-        public int ActiveCount => _activeCount;
+        public int ActiveCount => _liveCount;
 
         public int Capacity => _entries.Length;
 
@@ -253,7 +266,9 @@ namespace UnityKits.Tween.Internal
                 Array.Resize(ref _activeIndices, _activeIndices.Length * 2);
             }
 
+            _activePositions[index] = _activeCount;
             _activeIndices[_activeCount++] = index;
+            _liveCount++;
             return index;
         }
 
@@ -274,6 +289,7 @@ namespace UnityKits.Tween.Internal
             entry.Common.ClearReferences();
             entry.StartValue = default;
             entry.EndValue = default;
+            _liveCount--;
 
             if (deferCompaction)
             {
@@ -300,10 +316,13 @@ namespace UnityKits.Tween.Internal
                 var idx = _activeIndices[read];
                 if (_entries[idx].Common.IsActive)
                 {
-                    _activeIndices[write++] = idx;
+                    _activeIndices[write] = idx;
+                    _activePositions[idx] = write;
+                    write++;
                 }
                 else
                 {
+                    _activePositions[idx] = -1;
                     PushFreeIndex(idx);
                 }
             }
@@ -337,6 +356,8 @@ namespace UnityKits.Tween.Internal
                     _entries[i].StartValue = default;
                     _entries[i].EndValue = default;
                 }
+
+                _activePositions[i] = -1;
             }
 
             _freeCount = 0;
@@ -351,24 +372,35 @@ namespace UnityKits.Tween.Internal
             }
 
             _activeCount = 0;
+            _liveCount = 0;
             _needsCompaction = false;
         }
 
         private void RemoveActiveIndex(int index)
         {
-            for (var i = 0; i < _activeCount; i++)
+            var pos = _activePositions[index];
+            if (pos < 0 || pos >= _activeCount)
             {
-                if (_activeIndices[i] == index)
-                {
-                    _activeIndices[i] = _activeIndices[--_activeCount];
-                    return;
-                }
+                return;
             }
+
+            var lastPos = --_activeCount;
+            if (pos != lastPos)
+            {
+                var movedIndex = _activeIndices[lastPos];
+                _activeIndices[pos] = movedIndex;
+                _activePositions[movedIndex] = pos;
+            }
+
+            _activePositions[index] = -1;
         }
 
         private void GrowEntries(int newCapacity)
         {
+            var oldCapacity = _entries.Length;
             Array.Resize(ref _entries, newCapacity);
+            Array.Resize(ref _activePositions, newCapacity);
+            Array.Fill(_activePositions, -1, oldCapacity, newCapacity - oldCapacity);
             if (_freeStack.Length < newCapacity)
             {
                 Array.Resize(ref _freeStack, newCapacity);

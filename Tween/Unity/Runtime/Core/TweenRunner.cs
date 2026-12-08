@@ -13,12 +13,31 @@ namespace UnityKits.Tween
     public sealed partial class TweenRunner : IDisposable
     {
         private const int MaxReentrancyDepth = 16;
+        private const int RunnerSlotBits = 12;
+        private const int RunnerSlotMask = (1 << RunnerSlotBits) - 1;
+        private const int MaxRunnerSlots = RunnerSlotMask; // 4095 concurrent runners
+
+        private struct RunnerSlot
+        {
+            public uint RunnerId;
+            public uint Generation;
+            public WeakReference<TweenRunner>? WeakRef;
+        }
 
         private static readonly object _registryLock = new object();
-        private static TweenRunner?[] _runners = new TweenRunner?[16];
+        private static RunnerSlot[] _runners = new RunnerSlot[16];
         private static TweenRunner? _defaultRunner;
 
-        private readonly ushort _runnerId;
+        /// <summary>
+        /// Optional hook invoked when a user tween setter, callback, or waiter continuation throws.
+        /// If unset under Unity, exceptions are logged via <see cref="UnityEngine.Debug.LogException(Exception)"/>.
+        /// </summary>
+        public static Action<Exception>? UnhandledException { get; set; }
+
+        private readonly uint _runnerId;
+        private readonly int _ownerThreadId;
+        private readonly object _pendingCancelLock = new object();
+        private readonly Queue<TweenHandle> _pendingCancels = new Queue<TweenHandle>(8);
         private readonly TweenStorage<EmptyValue> _delayStorage = new TweenStorage<EmptyValue>(16);
         private readonly TweenStorage<float> _floatStorage = new TweenStorage<float>(64);
         private readonly TweenStorage<double> _doubleStorage = new TweenStorage<double>(16);
@@ -27,6 +46,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
         private readonly TweenStorage<Vector2> _vector2Storage = new TweenStorage<Vector2>(32);
         private readonly TweenStorage<Vector3> _vector3Storage = new TweenStorage<Vector3>(64);
+        private readonly TweenStorage<Vector4> _vector4Storage = new TweenStorage<Vector4>(16);
         private readonly TweenStorage<Quaternion> _quaternionStorage = new TweenStorage<Quaternion>(16);
         private readonly TweenStorage<Color> _colorStorage = new TweenStorage<Color>(32);
         private readonly TweenStorage<Rect> _rectStorage = new TweenStorage<Rect>(8);
@@ -74,7 +94,21 @@ namespace UnityKits.Tween
 
         public TweenRunner()
         {
+            _ownerThreadId = Environment.CurrentManagedThreadId;
             _runnerId = RegisterRunner(this);
+        }
+
+        internal static bool TryGetDefault(out TweenRunner runner)
+        {
+            var found = _defaultRunner;
+            if (found is not null && !found._disposed)
+            {
+                runner = found;
+                return true;
+            }
+
+            runner = null!;
+            return false;
         }
 
         public bool IsDisposed => _disposed;
@@ -93,6 +127,7 @@ namespace UnityKits.Tween
                 count +=
                     _vector2Storage.ActiveCount
                     + _vector3Storage.ActiveCount
+                    + _vector4Storage.ActiveCount
                     + _quaternionStorage.ActiveCount
                     + _colorStorage.ActiveCount
                     + _rectStorage.ActiveCount;
@@ -117,6 +152,7 @@ namespace UnityKits.Tween
                 cap +=
                     _vector2Storage.Capacity
                     + _vector3Storage.Capacity
+                    + _vector4Storage.Capacity
                     + _quaternionStorage.Capacity
                     + _colorStorage.Capacity
                     + _rectStorage.Capacity;
@@ -147,6 +183,8 @@ namespace UnityKits.Tween
         internal int Vector2ActiveCount => _vector2Storage.ActiveCount;
 
         internal int Vector3ActiveCount => _vector3Storage.ActiveCount;
+
+        internal int Vector4ActiveCount => _vector4Storage.ActiveCount;
 
         internal int QuaternionActiveCount => _quaternionStorage.ActiveCount;
 
@@ -562,7 +600,149 @@ namespace UnityKits.Tween
                 TargetBindingKind.CustomStatefulDelegate
             );
         }
+
+        public TweenHandle To(Vector4 from, Vector4 to, float duration, Action<Vector4> setter)
+        {
+            if (setter is null)
+            {
+                throw new ArgumentNullException(nameof(setter));
+            }
+
+            return StartCustomValue(
+                _vector4Storage,
+                StorageKind.Vector4,
+                from,
+                to,
+                duration,
+                null,
+                setter,
+                null,
+                TargetBindingKind.CustomDelegate
+            );
+        }
+
+        public TweenHandle To<TState>(
+            Vector4 from,
+            Vector4 to,
+            float duration,
+            TState state,
+            Action<TState, Vector4> setter
+        )
+            where TState : class
+        {
+            if (state is null)
+            {
+                throw new ArgumentNullException(nameof(state));
+            }
+
+            if (setter is null)
+            {
+                throw new ArgumentNullException(nameof(setter));
+            }
+
+            return StartCustomValue(
+                _vector4Storage,
+                StorageKind.Vector4,
+                from,
+                to,
+                duration,
+                state,
+                setter,
+                StatefulSetterInvoker<TState, Vector4>.Invoke,
+                TargetBindingKind.CustomStatefulDelegate
+            );
+        }
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Vector2> getter,
+            Vector2 to,
+            float duration,
+            Action<TState, Vector2> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_vector2Storage, StorageKind.Vector2, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Vector3> getter,
+            Vector3 to,
+            float duration,
+            Action<TState, Vector3> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_vector3Storage, StorageKind.Vector3, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Vector4> getter,
+            Vector4 to,
+            float duration,
+            Action<TState, Vector4> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_vector4Storage, StorageKind.Vector4, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Quaternion> getter,
+            Quaternion to,
+            float duration,
+            Action<TState, Quaternion> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_quaternionStorage, StorageKind.Quaternion, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Color> getter,
+            Color to,
+            float duration,
+            Action<TState, Color> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_colorStorage, StorageKind.Color, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, Rect> getter,
+            Rect to,
+            float duration,
+            Action<TState, Rect> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_rectStorage, StorageKind.Rect, state, getter, to, duration, setter);
 #endif
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, float> getter,
+            float to,
+            float duration,
+            Action<TState, float> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_floatStorage, StorageKind.Float, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, double> getter,
+            double to,
+            float duration,
+            Action<TState, double> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_doubleStorage, StorageKind.Double, state, getter, to, duration, setter);
+
+        public TweenHandle To<TState>(
+            TState state,
+            Func<TState, int> getter,
+            int to,
+            float duration,
+            Action<TState, int> setter
+        )
+            where TState : class =>
+            StartCustomLazyValue(_intStorage, StorageKind.Int, state, getter, to, duration, setter);
 
         public TweenSequenceBuilder Sequence()
         {
@@ -593,12 +773,14 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (float.IsNaN(deltaTime) || deltaTime < 0f)
+            DrainPendingCancels();
+
+            if (IsNonFiniteOrNegative(deltaTime))
             {
                 deltaTime = 0f;
             }
 
-            if (float.IsNaN(unscaledDeltaTime) || unscaledDeltaTime < 0f)
+            if (IsNonFiniteOrNegative(unscaledDeltaTime))
             {
                 unscaledDeltaTime = 0f;
             }
@@ -614,6 +796,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
                 TickVector2Storage(deltaTime, unscaledDeltaTime, timing);
                 TickVector3Storage(deltaTime, unscaledDeltaTime, timing);
+                TickVector4Storage(deltaTime, unscaledDeltaTime, timing);
                 TickQuaternionStorage(deltaTime, unscaledDeltaTime, timing);
                 TickColorStorage(deltaTime, unscaledDeltaTime, timing);
                 TickRectStorage(deltaTime, unscaledDeltaTime, timing);
@@ -637,13 +820,22 @@ namespace UnityKits.Tween
                 return;
             }
 
-            CollectAllActiveHandles(_scratchHandles);
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-
-            for (var i = 0; i < snapshot.Length; i++)
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                Cancel(snapshot[i]);
+                AppendAllActiveHandles(_scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Cancel(_scratchHandles[i]);
+                }
+            }
+            finally
+            {
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
@@ -654,13 +846,22 @@ namespace UnityKits.Tween
                 return;
             }
 
-            CollectAllActiveHandles(_scratchHandles);
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-
-            for (var i = 0; i < snapshot.Length; i++)
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                Complete(snapshot[i]);
+                AppendAllActiveHandles(_scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Complete(_scratchHandles[i]);
+                }
+            }
+            finally
+            {
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
@@ -674,10 +875,59 @@ namespace UnityKits.Tween
             ClearWithoutCallbacks();
             _disposed = true;
             UnregisterRunner(_runnerId, this);
+#if UNITY_5_3_OR_NEWER
+            TweenPlayerLoopDriver.DetachRunner(this);
+#endif
+        }
+
+        internal void CancelFromAnyThread(TweenHandle handle)
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (Environment.CurrentManagedThreadId == _ownerThreadId)
+            {
+                Cancel(handle);
+                return;
+            }
+
+            lock (_pendingCancelLock)
+            {
+                if (!_disposed)
+                {
+                    _pendingCancels.Enqueue(handle);
+                }
+            }
+        }
+
+        private void DrainPendingCancels()
+        {
+            while (true)
+            {
+                TweenHandle handle;
+                lock (_pendingCancelLock)
+                {
+                    if (_pendingCancels.Count == 0)
+                    {
+                        return;
+                    }
+
+                    handle = _pendingCancels.Dequeue();
+                }
+
+                Cancel(handle);
+            }
         }
 
         internal void ClearWithoutCallbacks()
         {
+            lock (_pendingCancelLock)
+            {
+                _pendingCancels.Clear();
+            }
+
             NotifyAllWaitersCanceled();
             _delayStorage.ClearAll();
             _floatStorage.ClearAll();
@@ -687,6 +937,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             _vector2Storage.ClearAll();
             _vector3Storage.ClearAll();
+            _vector4Storage.ClearAll();
             _quaternionStorage.ClearAll();
             _colorStorage.ClearAll();
             _rectStorage.ClearAll();
@@ -706,18 +957,33 @@ namespace UnityKits.Tween
                     UnregisterRunnerUnlocked(_defaultRunner._runnerId, _defaultRunner);
                     _defaultRunner = null;
                 }
+
+                for (var i = 1; i < _runners.Length; i++)
+                {
+                    if (_runners[i].WeakRef is not null && !_runners[i].WeakRef!.TryGetTarget(out _))
+                    {
+                        _runners[i].RunnerId = 0;
+                        _runners[i].WeakRef = null;
+                    }
+                }
             }
 
             TweenValueTaskSource.ClearPool();
         }
 
-        internal static bool TryGetById(ushort runnerId, out TweenRunner runner)
+        internal static bool TryGetById(uint runnerId, out TweenRunner runner)
         {
+            var slotIndex = (int)(runnerId & RunnerSlotMask);
             var runners = _runners;
-            if (runnerId > 0 && runnerId < runners.Length)
+            if (runnerId != 0 && slotIndex > 0 && slotIndex < runners.Length)
             {
-                var found = runners[runnerId];
-                if (found is not null && !found._disposed)
+                var slot = runners[slotIndex];
+                if (
+                    slot.RunnerId == runnerId
+                    && slot.WeakRef is not null
+                    && slot.WeakRef.TryGetTarget(out var found)
+                    && !found._disposed
+                )
                 {
                     runner = found;
                     return true;
@@ -728,33 +994,50 @@ namespace UnityKits.Tween
             return false;
         }
 
-        private static ushort RegisterRunner(TweenRunner runner)
+        private static uint RegisterRunner(TweenRunner runner)
         {
             lock (_registryLock)
             {
                 for (var i = 1; i < _runners.Length; i++)
                 {
-                    if (_runners[i] is null)
+                    if (
+                        _runners[i].WeakRef is null
+                        || !_runners[i].WeakRef!.TryGetTarget(out var existing)
+                        || existing._disposed
+                    )
                     {
-                        _runners[i] = runner;
-                        return (ushort)i;
+                        return AssignSlotUnlocked(i, runner);
                     }
                 }
 
                 var oldLen = _runners.Length;
-                if (oldLen >= ushort.MaxValue)
+                if (oldLen > MaxRunnerSlots)
                 {
                     throw new InvalidOperationException("Too many active TweenRunner instances.");
                 }
 
-                var newLen = Math.Min(oldLen * 2, ushort.MaxValue);
+                var newLen = Math.Min(oldLen * 2, MaxRunnerSlots + 1);
                 Array.Resize(ref _runners, newLen);
-                _runners[oldLen] = runner;
-                return (ushort)oldLen;
+                return AssignSlotUnlocked(oldLen, runner);
             }
         }
 
-        private static void UnregisterRunner(ushort runnerId, TweenRunner runner)
+        private static uint AssignSlotUnlocked(int slotIndex, TweenRunner runner)
+        {
+            var gen = _runners[slotIndex].Generation + 1;
+            if (gen == 0 || gen >= (1u << (32 - RunnerSlotBits)))
+            {
+                gen = 1;
+            }
+
+            var id = (gen << RunnerSlotBits) | (uint)slotIndex;
+            _runners[slotIndex].Generation = gen;
+            _runners[slotIndex].RunnerId = id;
+            _runners[slotIndex].WeakRef = new WeakReference<TweenRunner>(runner);
+            return id;
+        }
+
+        private static void UnregisterRunner(uint runnerId, TweenRunner runner)
         {
             lock (_registryLock)
             {
@@ -762,11 +1045,24 @@ namespace UnityKits.Tween
             }
         }
 
-        private static void UnregisterRunnerUnlocked(ushort runnerId, TweenRunner runner)
+        private static void UnregisterRunnerUnlocked(uint runnerId, TweenRunner runner)
         {
-            if (runnerId > 0 && runnerId < _runners.Length && ReferenceEquals(_runners[runnerId], runner))
+            var slotIndex = (int)(runnerId & RunnerSlotMask);
+            if (slotIndex > 0 && slotIndex < _runners.Length && _runners[slotIndex].RunnerId == runnerId)
             {
-                _runners[runnerId] = null;
+                if (
+                    _runners[slotIndex].WeakRef is not null
+                    && _runners[slotIndex].WeakRef!.TryGetTarget(out var target)
+                )
+                {
+                    if (!ReferenceEquals(target, runner))
+                    {
+                        return;
+                    }
+                }
+
+                _runners[slotIndex].RunnerId = 0;
+                _runners[slotIndex].WeakRef = null;
             }
         }
 
@@ -801,11 +1097,64 @@ namespace UnityKits.Tween
             return new TweenHandle(index, version, kind, _runnerId);
         }
 
+        private TweenHandle StartCustomLazyValue<TState, TValue>(
+            TweenStorage<TValue> storage,
+            StorageKind kind,
+            TState state,
+            Func<TState, TValue> getter,
+            TValue to,
+            float duration,
+            Action<TState, TValue> setter
+        )
+            where TState : class
+            where TValue : struct
+        {
+            if (state is null)
+            {
+                throw new ArgumentNullException(nameof(state));
+            }
+
+            if (getter is null)
+            {
+                throw new ArgumentNullException(nameof(getter));
+            }
+
+            if (setter is null)
+            {
+                throw new ArgumentNullException(nameof(setter));
+            }
+
+            ThrowIfDisposed();
+            ValidateDuration(duration);
+
+            var index = storage.Allocate(out var version);
+            ref var entry = ref storage.GetRef(index);
+            entry.EndValue = to;
+            entry.Common.Duration = duration;
+            entry.Common.HasExplicitFrom = false;
+            entry.Common.BindingKind = TargetBindingKind.CustomStatefulDelegate;
+            entry.Common.State = state;
+            entry.Common.Setter = setter;
+            entry.Common.StatefulInvoker = StatefulSetterInvoker<TState, TValue>.Invoke;
+            entry.Common.Getter = getter;
+            entry.Common.StatefulGetterInvoker = StatefulGetterInvoker<TState, TValue>.Invoke;
+
+            OnStarted();
+            return new TweenHandle(index, version, kind, _runnerId);
+        }
+
         private static class StatefulSetterInvoker<TState, TValue>
             where TState : class
         {
             public static readonly Action<Delegate, object, TValue> Invoke = static (del, state, value) =>
                 ((Action<TState, TValue>)del).Invoke((TState)state, value);
+        }
+
+        private static class StatefulGetterInvoker<TState, TValue>
+            where TState : class
+        {
+            public static readonly Func<Delegate, object, TValue> Invoke = static (del, state) =>
+                ((Func<TState, TValue>)del).Invoke((TState)state);
         }
 
         private void OnStarted()
@@ -838,6 +1187,34 @@ namespace UnityKits.Tween
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsNonFiniteOrNegative(float value)
+        {
+            return float.IsNaN(value) || float.IsInfinity(value) || value < 0f;
+        }
+
+        private static void ReportException(Exception ex)
+        {
+            var handler = UnhandledException;
+            if (handler is not null)
+            {
+                try
+                {
+                    handler.Invoke(ex);
+                }
+                catch
+                {
+                    // Swallow secondary exceptions from user handler.
+                }
+
+                return;
+            }
+
+#if UNITY_5_3_OR_NEWER
+            UnityEngine.Debug.LogException(ex);
+#endif
+        }
+
         private void CompactAllStorages()
         {
             _delayStorage.CompactIfNeeded();
@@ -848,6 +1225,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             _vector2Storage.CompactIfNeeded();
             _vector3Storage.CompactIfNeeded();
+            _vector4Storage.CompactIfNeeded();
             _quaternionStorage.CompactIfNeeded();
             _colorStorage.CompactIfNeeded();
             _rectStorage.CompactIfNeeded();
@@ -860,7 +1238,7 @@ namespace UnityKits.Tween
             if (common.Clock is not null)
             {
                 var cd = common.Clock.DeltaTime;
-                return float.IsNaN(cd) || cd < 0f ? 0f : cd;
+                return IsNonFiniteOrNegative(cd) ? 0f : cd;
             }
 
             return common.TimeMode == TweenTimeMode.Unscaled ? unscaledDeltaTime : deltaTime;
@@ -885,6 +1263,11 @@ namespace UnityKits.Tween
             out int loopIndex
         )
         {
+            if (IsNonFiniteOrNegative(dt))
+            {
+                dt = 0f;
+            }
+
             if (common.Delay > 0f)
             {
                 if (dt < common.Delay)
@@ -907,19 +1290,39 @@ namespace UnityKits.Tween
                 return true;
             }
 
-            common.Elapsed += dt;
-            while (common.Elapsed >= common.Duration)
+            var totalElapsed = (double)common.Elapsed + (double)dt;
+            var duration = (double)common.Duration;
+            if (totalElapsed >= duration)
             {
-                common.CompletedLoops++;
-                if (common.Loops > 0 && common.CompletedLoops >= common.Loops)
+                var loopsDouble = Math.Floor(totalElapsed / duration);
+                if (common.Loops > 0)
                 {
-                    loopIndex = common.Loops - 1;
-                    var finalT = common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                    easedProgress = EvaluateEase(in common, finalT);
-                    return true;
+                    var remainingLoops = (long)common.Loops - common.CompletedLoops;
+                    if (loopsDouble >= remainingLoops)
+                    {
+                        common.CompletedLoops = common.Loops;
+                        common.Elapsed = common.Duration;
+                        loopIndex = common.Loops - 1;
+                        var finalT = common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                        easedProgress = EvaluateEase(in common, finalT);
+                        return true;
+                    }
                 }
 
-                common.Elapsed -= common.Duration;
+                var completedNow = loopsDouble >= int.MaxValue ? int.MaxValue : (long)loopsDouble;
+                var newCompleted = (long)common.CompletedLoops + completedNow;
+                common.CompletedLoops = newCompleted > int.MaxValue ? int.MaxValue : (int)newCompleted;
+                var remainder = totalElapsed - loopsDouble * duration;
+                if (remainder < 0.0 || remainder >= duration)
+                {
+                    remainder = 0.0;
+                }
+
+                common.Elapsed = (float)remainder;
+            }
+            else
+            {
+                common.Elapsed = (float)totalElapsed;
             }
 
             loopIndex = common.CompletedLoops;
@@ -940,13 +1343,20 @@ namespace UnityKits.Tween
             {
                 var next = current.Next;
                 current.Next = null;
-                if (completed)
+                try
                 {
-                    current.NotifyCompleted();
+                    if (completed)
+                    {
+                        current.NotifyCompleted();
+                    }
+                    else
+                    {
+                        current.NotifyCanceled();
+                    }
                 }
-                else
+                catch (Exception ex)
                 {
-                    current.NotifyCanceled();
+                    ReportException(ex);
                 }
 
                 current = next;

@@ -113,14 +113,17 @@ namespace UnityKits.Tween.Internal
     {
         public readonly TargetKey Target;
         public readonly TweenProperty Property;
+        public readonly int AuxInt;
 
-        public SlotKey(TargetKey target, TweenProperty property)
+        public SlotKey(TargetKey target, TweenProperty property, int auxInt = 0)
         {
             Target = target;
             Property = property;
+            AuxInt = auxInt;
         }
 
-        public bool Equals(SlotKey other) => Target.Equals(other.Target) && Property.Equals(other.Property);
+        public bool Equals(SlotKey other) =>
+            Target.Equals(other.Target) && Property.Equals(other.Property) && AuxInt == other.AuxInt;
 
         public override bool Equals(object? obj) => obj is SlotKey other && Equals(other);
 
@@ -128,7 +131,8 @@ namespace UnityKits.Tween.Internal
         {
             unchecked
             {
-                return (Target.GetHashCode() * 397) ^ Property.GetHashCode();
+                var hash = (Target.GetHashCode() * 397) ^ Property.GetHashCode();
+                return (hash * 397) ^ AuxInt;
             }
         }
     }
@@ -137,7 +141,7 @@ namespace UnityKits.Tween.Internal
     {
         private readonly Dictionary<SlotKey, TweenHandle> _slots = new Dictionary<SlotKey, TweenHandle>(64);
 
-        public bool TryGet(TargetKey target, TweenProperty property, out TweenHandle handle)
+        public bool TryGet(TargetKey target, TweenProperty property, int auxInt, out TweenHandle handle)
         {
             if (!target.IsValid || !property.IsValid)
             {
@@ -145,27 +149,27 @@ namespace UnityKits.Tween.Internal
                 return false;
             }
 
-            return _slots.TryGetValue(new SlotKey(target, property), out handle);
+            return _slots.TryGetValue(new SlotKey(target, property, auxInt), out handle);
         }
 
-        public void Set(TargetKey target, TweenProperty property, TweenHandle handle)
+        public void Set(TargetKey target, TweenProperty property, int auxInt, TweenHandle handle)
         {
             if (!target.IsValid || !property.IsValid)
             {
                 return;
             }
 
-            _slots[new SlotKey(target, property)] = handle;
+            _slots[new SlotKey(target, property, auxInt)] = handle;
         }
 
-        public void RemoveIfMatches(TargetKey target, TweenProperty property, TweenHandle handle)
+        public void RemoveIfMatches(TargetKey target, TweenProperty property, int auxInt, TweenHandle handle)
         {
             if (!target.IsValid || !property.IsValid)
             {
                 return;
             }
 
-            var key = new SlotKey(target, property);
+            var key = new SlotKey(target, property, auxInt);
             if (_slots.TryGetValue(key, out var existing) && existing == handle)
             {
                 _slots.Remove(key);
