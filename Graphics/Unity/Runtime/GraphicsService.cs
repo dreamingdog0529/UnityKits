@@ -12,6 +12,13 @@ namespace UnityKits.Graphics
         public const int UnlimitedFrameRate = -1;
 
         private const int MinQualityLevel = 0;
+        private const int VSyncEnabledCount = 1;
+        private const int MinFiniteFrameRate = 1;
+        private const int FallbackResolutionCapacity = 1;
+
+        private static readonly ReadOnlyCollection<string> _emptyQualityLevelNames = new ReadOnlyCollection<string>(
+            Array.Empty<string>()
+        );
 
         private readonly IGraphicsApplier _applier;
         private readonly IGraphicsDisplaySource _displaySource;
@@ -34,6 +41,9 @@ namespace UnityKits.Graphics
         private bool _dirtyVSync;
         private bool _dirtyTargetFrameRate;
 
+        private bool _isDispatchingEvents;
+        private Queue<PendingNotification>? _pendingNotifications;
+
         public GraphicsService(
             IGraphicsApplier applier,
             IGraphicsDisplaySource displaySource,
@@ -42,7 +52,10 @@ namespace UnityKits.Graphics
         {
             _applier = applier ?? throw new ArgumentNullException(nameof(applier));
             _displaySource = displaySource ?? throw new ArgumentNullException(nameof(displaySource));
-            _preferredFullScreenMode = ValidatePreferredFullScreenMode(preferredFullScreenMode);
+            _preferredFullScreenMode = ValidatePreferredFullScreenMode(
+                preferredFullScreenMode,
+                nameof(preferredFullScreenMode)
+            );
 
             var currentResolution = ValidateResolution(displaySource.CurrentResolution, nameof(displaySource));
             _availableResolutions = BuildAvailableResolutions(displaySource.AvailableResolutions, currentResolution);
@@ -122,20 +135,24 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previousResolution = _resolution;
-            _resolution = resolution;
-            _applier.ApplyResolution(_resolution, _fullScreenMode);
-
-            if (!previousResolution.Equals(_resolution))
+            if (_resolution.Equals(resolution))
             {
-                ResolutionChanged?.Invoke(_resolution);
-                SettingsChanged?.Invoke(CaptureSnapshot());
+                return;
             }
+
+            var previous = CaptureSnapshot();
+            _applier.ApplyResolution(resolution, _fullScreenMode);
+            _resolution = resolution;
+
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
-        public void SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode)
+        public void SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode) =>
+            SetResolution(new DisplayResolution(width, height), fullScreenMode);
+
+        public void SetResolution(DisplayResolution resolution, DisplayFullScreenMode fullScreenMode)
         {
-            var resolution = new DisplayResolution(width, height);
+            ValidateResolution(resolution, nameof(resolution));
             ValidateFullScreenMode(fullScreenMode, nameof(fullScreenMode));
 
             if (_batchDepth > 0)
@@ -146,37 +163,17 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previousResolution = _resolution;
-            var previousMode = _fullScreenMode;
-            var previousIsFullScreen = IsFullScreen;
+            if (_resolution.Equals(resolution) && _fullScreenMode == fullScreenMode)
+            {
+                return;
+            }
 
+            var previous = CaptureSnapshot();
+            _applier.ApplyResolution(resolution, fullScreenMode);
             _resolution = resolution;
             _fullScreenMode = fullScreenMode;
-            _applier.ApplyResolution(_resolution, _fullScreenMode);
 
-            var resolutionChanged = !previousResolution.Equals(_resolution);
-            var modeChanged = previousMode != _fullScreenMode;
-            var isFullScreenChanged = previousIsFullScreen != IsFullScreen;
-
-            if (resolutionChanged)
-            {
-                ResolutionChanged?.Invoke(_resolution);
-            }
-
-            if (modeChanged)
-            {
-                FullScreenModeChanged?.Invoke(_fullScreenMode);
-            }
-
-            if (isFullScreenChanged)
-            {
-                IsFullScreenChanged?.Invoke(IsFullScreen);
-            }
-
-            if (resolutionChanged || modeChanged)
-            {
-                SettingsChanged?.Invoke(CaptureSnapshot());
-            }
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
         public void SetFullScreenMode(DisplayFullScreenMode fullScreenMode)
@@ -190,29 +187,16 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previousMode = _fullScreenMode;
-            var previousIsFullScreen = IsFullScreen;
+            if (_fullScreenMode == fullScreenMode)
+            {
+                return;
+            }
 
+            var previous = CaptureSnapshot();
+            _applier.ApplyResolution(_resolution, fullScreenMode);
             _fullScreenMode = fullScreenMode;
-            _applier.ApplyResolution(_resolution, _fullScreenMode);
 
-            var modeChanged = previousMode != _fullScreenMode;
-            var isFullScreenChanged = previousIsFullScreen != IsFullScreen;
-
-            if (modeChanged)
-            {
-                FullScreenModeChanged?.Invoke(_fullScreenMode);
-            }
-
-            if (isFullScreenChanged)
-            {
-                IsFullScreenChanged?.Invoke(IsFullScreen);
-            }
-
-            if (modeChanged)
-            {
-                SettingsChanged?.Invoke(CaptureSnapshot());
-            }
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
         public void SetFullScreen(bool isFullScreen) =>
@@ -220,6 +204,11 @@ namespace UnityKits.Graphics
 
         public void SetQualityLevel(int qualityLevel, bool applyExpensiveChanges = true)
         {
+            if (_qualityLevelNames.Count == 0)
+            {
+                return;
+            }
+
             var clamped = ClampQualityLevel(qualityLevel, _qualityLevelNames.Count);
 
             if (_batchDepth > 0)
@@ -230,15 +219,16 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previous = _qualityLevel;
-            _qualityLevel = clamped;
-            _applier.ApplyQualityLevel(_qualityLevel, applyExpensiveChanges);
-
-            if (previous != _qualityLevel)
+            if (_qualityLevel == clamped)
             {
-                QualityLevelChanged?.Invoke(_qualityLevel);
-                SettingsChanged?.Invoke(CaptureSnapshot());
+                return;
             }
+
+            var previous = CaptureSnapshot();
+            _applier.ApplyQualityLevel(clamped, applyExpensiveChanges);
+            _qualityLevel = clamped;
+
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
         public void SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true)
@@ -257,9 +247,9 @@ namespace UnityKits.Graphics
             }
         }
 
-        public bool TrySetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true)
+        public bool TrySetQualityLevel(string? qualityLevelName, bool applyExpensiveChanges = true)
         {
-            if (string.IsNullOrEmpty(qualityLevelName))
+            if (qualityLevelName is null)
             {
                 return false;
             }
@@ -287,32 +277,19 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previousCount = _vSyncCount;
-            var previousEnabled = VSyncEnabled;
+            if (_vSyncCount == clamped)
+            {
+                return;
+            }
 
+            var previous = CaptureSnapshot();
+            _applier.ApplyVSyncCount(clamped);
             _vSyncCount = clamped;
-            _applier.ApplyVSyncCount(_vSyncCount);
 
-            var countChanged = previousCount != _vSyncCount;
-            var enabledChanged = previousEnabled != VSyncEnabled;
-
-            if (countChanged)
-            {
-                VSyncCountChanged?.Invoke(_vSyncCount);
-            }
-
-            if (enabledChanged)
-            {
-                VSyncEnabledChanged?.Invoke(VSyncEnabled);
-            }
-
-            if (countChanged)
-            {
-                SettingsChanged?.Invoke(CaptureSnapshot());
-            }
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
-        public void SetVSyncEnabled(bool enabled) => SetVSyncCount(enabled ? 1 : 0);
+        public void SetVSyncEnabled(bool enabled) => SetVSyncCount(enabled ? VSyncEnabledCount : MinVSyncCount);
 
         public void SetTargetFrameRate(int targetFrameRate)
         {
@@ -325,15 +302,16 @@ namespace UnityKits.Graphics
                 return;
             }
 
-            var previous = _targetFrameRate;
-            _targetFrameRate = normalized;
-            _applier.ApplyTargetFrameRate(_targetFrameRate);
-
-            if (previous != _targetFrameRate)
+            if (_targetFrameRate == normalized)
             {
-                TargetFrameRateChanged?.Invoke(_targetFrameRate);
-                SettingsChanged?.Invoke(CaptureSnapshot());
+                return;
             }
+
+            var previous = CaptureSnapshot();
+            _applier.ApplyTargetFrameRate(normalized);
+            _targetFrameRate = normalized;
+
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
         public GraphicsSettingsSnapshot CaptureSnapshot() =>
@@ -344,7 +322,8 @@ namespace UnityKits.Graphics
             ValidateResolution(snapshot.Resolution, nameof(snapshot));
             ValidateFullScreenMode(snapshot.FullScreenMode, nameof(snapshot));
 
-            using (BeginBatch())
+            BeginBatchCore();
+            try
             {
                 SetResolution(snapshot.Resolution);
                 SetFullScreenMode(snapshot.FullScreenMode);
@@ -352,17 +331,36 @@ namespace UnityKits.Graphics
                 SetVSyncCount(snapshot.VSyncCount);
                 SetTargetFrameRate(snapshot.TargetFrameRate);
             }
+            finally
+            {
+                EndBatch();
+            }
         }
 
         public void Refresh()
         {
+            if (_batchDepth > 0)
+            {
+                throw new InvalidOperationException("Cannot call Refresh while a batch is in progress.");
+            }
+
             var previous = CaptureSnapshot();
 
-            var nextResolution = ValidateResolution(_displaySource.CurrentResolution, nameof(_displaySource));
-            var nextFullScreenMode = ValidateFullScreenMode(
-                _displaySource.CurrentFullScreenMode,
-                nameof(_displaySource)
-            );
+            var nextResolution = _displaySource.CurrentResolution;
+            if (nextResolution.Width <= 0 || nextResolution.Height <= 0)
+            {
+                throw new InvalidOperationException(
+                    $"Display source returned an invalid resolution: {nextResolution}."
+                );
+            }
+
+            var nextFullScreenMode = _displaySource.CurrentFullScreenMode;
+            if (!IsValidFullScreenMode(nextFullScreenMode))
+            {
+                throw new InvalidOperationException(
+                    $"Display source returned an invalid full-screen mode: {nextFullScreenMode}."
+                );
+            }
 
             _availableResolutions = BuildAvailableResolutions(_displaySource.AvailableResolutions, nextResolution);
             _qualityLevelNames = BuildQualityLevelNames(_displaySource.QualityLevelNames);
@@ -373,130 +371,276 @@ namespace UnityKits.Graphics
             _vSyncCount = ClampVSyncCount(_displaySource.CurrentVSyncCount);
             _targetFrameRate = NormalizeTargetFrameRate(_displaySource.CurrentTargetFrameRate);
 
-            if (_batchDepth == 0)
-            {
-                RaiseDiffEvents(previous);
-            }
+            DispatchDiffEvents(previous, CaptureSnapshot());
         }
 
         public IDisposable BeginBatch()
         {
-            if (_batchDepth == 0)
-            {
-                _batchBaseline = CaptureSnapshot();
-                _dirtyResolution = false;
-                _dirtyQuality = false;
-                _dirtyQualityExpensive = false;
-                _dirtyVSync = false;
-                _dirtyTargetFrameRate = false;
-            }
-
-            _batchDepth++;
+            BeginBatchCore();
             return new BatchScope(this);
         }
 
-        private void EndBatch()
+        internal void BeginBatchCore()
         {
+            if (_batchDepth == 0)
+            {
+                _batchBaseline = CaptureSnapshot();
+                ResetDirtyFlags();
+            }
+
+            _batchDepth++;
+        }
+
+        internal void EndBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                return;
+            }
+
+            if (_batchDepth > 1)
+            {
+                _batchDepth--;
+                return;
+            }
+
+            var baseline = _batchBaseline;
+            var targetResolution = _resolution;
+            var targetFullScreenMode = _fullScreenMode;
+            var targetQualityLevel = _qualityLevel;
+            var targetVSyncCount = _vSyncCount;
+            var targetFrameRate = _targetFrameRate;
+
+            var applyResolution =
+                _dirtyResolution
+                && (!baseline.Resolution.Equals(targetResolution) || baseline.FullScreenMode != targetFullScreenMode);
+            var applyQuality =
+                _dirtyQuality && _qualityLevelNames.Count > 0 && baseline.QualityLevel != targetQualityLevel;
+            var applyQualityExpensive = _dirtyQualityExpensive;
+            var applyVSync = _dirtyVSync && baseline.VSyncCount != targetVSyncCount;
+            var applyTargetFrameRate = _dirtyTargetFrameRate && baseline.TargetFrameRate != targetFrameRate;
+
+            var appliedResolution = false;
+            var appliedQuality = false;
+            var appliedVSync = false;
+            var appliedTargetFrameRate = false;
+
+            try
+            {
+                if (applyResolution)
+                {
+                    _applier.ApplyResolution(targetResolution, targetFullScreenMode);
+                    appliedResolution = true;
+                }
+
+                if (applyQuality)
+                {
+                    _applier.ApplyQualityLevel(targetQualityLevel, applyQualityExpensive);
+                    appliedQuality = true;
+                }
+
+                if (applyVSync)
+                {
+                    _applier.ApplyVSyncCount(targetVSyncCount);
+                    appliedVSync = true;
+                }
+
+                if (applyTargetFrameRate)
+                {
+                    _applier.ApplyTargetFrameRate(targetFrameRate);
+                    appliedTargetFrameRate = true;
+                }
+            }
+            finally
+            {
+                _batchDepth = 0;
+                ResetDirtyFlags();
+
+                if (!appliedResolution)
+                {
+                    _resolution = baseline.Resolution;
+                    _fullScreenMode = baseline.FullScreenMode;
+                }
+
+                if (!appliedQuality)
+                {
+                    _qualityLevel = baseline.QualityLevel;
+                }
+
+                if (!appliedVSync)
+                {
+                    _vSyncCount = baseline.VSyncCount;
+                }
+
+                if (!appliedTargetFrameRate)
+                {
+                    _targetFrameRate = baseline.TargetFrameRate;
+                }
+
+                DispatchDiffEvents(baseline, CaptureSnapshot());
+            }
+        }
+
+        internal void DiscardBatch()
+        {
+            if (_batchDepth <= 0)
+            {
+                return;
+            }
+
             _batchDepth--;
             if (_batchDepth > 0)
             {
                 return;
             }
 
-            var applyResolution = _dirtyResolution;
-            var applyQuality = _dirtyQuality;
-            var applyQualityExpensive = _dirtyQualityExpensive;
-            var applyVSync = _dirtyVSync;
-            var applyTargetFrameRate = _dirtyTargetFrameRate;
-            var baseline = _batchBaseline;
+            _resolution = _batchBaseline.Resolution;
+            _fullScreenMode = _batchBaseline.FullScreenMode;
+            _qualityLevel = _batchBaseline.QualityLevel;
+            _vSyncCount = _batchBaseline.VSyncCount;
+            _targetFrameRate = _batchBaseline.TargetFrameRate;
+            ResetDirtyFlags();
+        }
 
+        internal static DisplayResolution ValidateResolution(DisplayResolution resolution, string paramName)
+        {
+            if (resolution.Width <= 0 || resolution.Height <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    paramName,
+                    resolution,
+                    "Resolution width and height must be positive."
+                );
+            }
+
+            return resolution;
+        }
+
+        internal static DisplayFullScreenMode ValidateFullScreenMode(DisplayFullScreenMode mode, string paramName)
+        {
+            if (!IsValidFullScreenMode(mode))
+            {
+                throw new ArgumentOutOfRangeException(paramName, mode, "Invalid full-screen mode.");
+            }
+
+            return mode;
+        }
+
+        internal static DisplayFullScreenMode ValidatePreferredFullScreenMode(
+            DisplayFullScreenMode mode,
+            string paramName
+        )
+        {
+            ValidateFullScreenMode(mode, paramName);
+            if (mode == DisplayFullScreenMode.Windowed)
+            {
+                throw new ArgumentOutOfRangeException(
+                    paramName,
+                    mode,
+                    "Preferred full-screen mode must not be Windowed."
+                );
+            }
+
+            return mode;
+        }
+
+        private void ResetDirtyFlags()
+        {
             _dirtyResolution = false;
             _dirtyQuality = false;
             _dirtyQualityExpensive = false;
             _dirtyVSync = false;
             _dirtyTargetFrameRate = false;
-
-            if (applyResolution)
-            {
-                _applier.ApplyResolution(_resolution, _fullScreenMode);
-            }
-
-            if (applyQuality)
-            {
-                _applier.ApplyQualityLevel(_qualityLevel, applyQualityExpensive);
-            }
-
-            if (applyVSync)
-            {
-                _applier.ApplyVSyncCount(_vSyncCount);
-            }
-
-            if (applyTargetFrameRate)
-            {
-                _applier.ApplyTargetFrameRate(_targetFrameRate);
-            }
-
-            RaiseDiffEvents(baseline);
         }
 
-        private void RaiseDiffEvents(GraphicsSettingsSnapshot previous)
+        private void DispatchDiffEvents(GraphicsSettingsSnapshot previous, GraphicsSettingsSnapshot current)
         {
-            var anyChanged = false;
-
-            if (!previous.Resolution.Equals(_resolution))
+            if (previous.Equals(current))
             {
-                anyChanged = true;
-                ResolutionChanged?.Invoke(_resolution);
+                return;
             }
 
-            if (previous.FullScreenMode != _fullScreenMode)
+            if (_isDispatchingEvents)
             {
-                anyChanged = true;
-                FullScreenModeChanged?.Invoke(_fullScreenMode);
+                _pendingNotifications ??= new Queue<PendingNotification>();
+                _pendingNotifications.Enqueue(new PendingNotification(previous, current));
+                return;
             }
 
-            if (previous.IsFullScreen != IsFullScreen)
+            _isDispatchingEvents = true;
+            try
             {
-                anyChanged = true;
-                IsFullScreenChanged?.Invoke(IsFullScreen);
-            }
+                RaiseDiffEvents(previous, current);
 
-            if (previous.QualityLevel != _qualityLevel)
-            {
-                anyChanged = true;
-                QualityLevelChanged?.Invoke(_qualityLevel);
+                while (_pendingNotifications is not null && _pendingNotifications.Count > 0)
+                {
+                    var next = _pendingNotifications.Dequeue();
+                    RaiseDiffEvents(next.Previous, next.Current);
+                }
             }
-
-            if (previous.VSyncCount != _vSyncCount)
+            finally
             {
-                anyChanged = true;
-                VSyncCountChanged?.Invoke(_vSyncCount);
-            }
-
-            if (previous.VSyncEnabled != VSyncEnabled)
-            {
-                anyChanged = true;
-                VSyncEnabledChanged?.Invoke(VSyncEnabled);
-            }
-
-            if (previous.TargetFrameRate != _targetFrameRate)
-            {
-                anyChanged = true;
-                TargetFrameRateChanged?.Invoke(_targetFrameRate);
-            }
-
-            if (anyChanged)
-            {
-                SettingsChanged?.Invoke(CaptureSnapshot());
+                _pendingNotifications?.Clear();
+                _isDispatchingEvents = false;
             }
         }
+
+        private void RaiseDiffEvents(GraphicsSettingsSnapshot previous, GraphicsSettingsSnapshot current)
+        {
+            if (!previous.Resolution.Equals(current.Resolution))
+            {
+                ResolutionChanged?.Invoke(current.Resolution);
+            }
+
+            if (previous.FullScreenMode != current.FullScreenMode)
+            {
+                FullScreenModeChanged?.Invoke(current.FullScreenMode);
+            }
+
+            if (previous.IsFullScreen != current.IsFullScreen)
+            {
+                IsFullScreenChanged?.Invoke(current.IsFullScreen);
+            }
+
+            if (previous.QualityLevel != current.QualityLevel)
+            {
+                QualityLevelChanged?.Invoke(current.QualityLevel);
+            }
+
+            if (previous.VSyncCount != current.VSyncCount)
+            {
+                VSyncCountChanged?.Invoke(current.VSyncCount);
+            }
+
+            if (previous.VSyncEnabled != current.VSyncEnabled)
+            {
+                VSyncEnabledChanged?.Invoke(current.VSyncEnabled);
+            }
+
+            if (previous.TargetFrameRate != current.TargetFrameRate)
+            {
+                TargetFrameRateChanged?.Invoke(current.TargetFrameRate);
+            }
+
+            SettingsChanged?.Invoke(current);
+        }
+
+        private static bool IsValidFullScreenMode(DisplayFullScreenMode mode) =>
+            mode == DisplayFullScreenMode.ExclusiveFullScreen
+            || mode == DisplayFullScreenMode.FullScreenWindow
+            || mode == DisplayFullScreenMode.MaximizedWindow
+            || mode == DisplayFullScreenMode.Windowed;
 
         private static ReadOnlyCollection<DisplayResolution> BuildAvailableResolutions(
             IReadOnlyList<DisplayResolution>? rawResolutions,
             DisplayResolution fallbackResolution
         )
         {
-            var bestBySize = new Dictionary<(int Width, int Height), DisplayResolution>();
+            var initialCapacity =
+                rawResolutions is not null && rawResolutions.Count > 0
+                    ? rawResolutions.Count
+                    : FallbackResolutionCapacity;
+            var bestBySize = new Dictionary<(int Width, int Height), DisplayResolution>(initialCapacity);
 
             if (rawResolutions is not null)
             {
@@ -530,7 +674,7 @@ namespace UnityKits.Graphics
         {
             if (rawNames is null || rawNames.Count == 0)
             {
-                return new ReadOnlyCollection<string>(Array.Empty<string>());
+                return _emptyQualityLevelNames;
             }
 
             var list = new List<string>(rawNames.Count);
@@ -540,50 +684,6 @@ namespace UnityKits.Graphics
             }
 
             return new ReadOnlyCollection<string>(list);
-        }
-
-        private static DisplayResolution ValidateResolution(DisplayResolution resolution, string paramName)
-        {
-            if (resolution.Width <= 0 || resolution.Height <= 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    paramName,
-                    resolution,
-                    "Resolution width and height must be positive."
-                );
-            }
-
-            return resolution;
-        }
-
-        private static DisplayFullScreenMode ValidateFullScreenMode(DisplayFullScreenMode mode, string paramName)
-        {
-            if (
-                mode != DisplayFullScreenMode.ExclusiveFullScreen
-                && mode != DisplayFullScreenMode.FullScreenWindow
-                && mode != DisplayFullScreenMode.MaximizedWindow
-                && mode != DisplayFullScreenMode.Windowed
-            )
-            {
-                throw new ArgumentOutOfRangeException(paramName, mode, "Invalid full-screen mode.");
-            }
-
-            return mode;
-        }
-
-        private static DisplayFullScreenMode ValidatePreferredFullScreenMode(DisplayFullScreenMode mode)
-        {
-            ValidateFullScreenMode(mode, nameof(mode));
-            if (mode == DisplayFullScreenMode.Windowed)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(mode),
-                    mode,
-                    "Preferred full-screen mode must not be Windowed."
-                );
-            }
-
-            return mode;
         }
 
         private static int ClampQualityLevel(int qualityLevel, int count)
@@ -613,7 +713,20 @@ namespace UnityKits.Graphics
         }
 
         private static int NormalizeTargetFrameRate(int targetFrameRate) =>
-            targetFrameRate < UnlimitedFrameRate ? UnlimitedFrameRate : targetFrameRate;
+            targetFrameRate < MinFiniteFrameRate ? UnlimitedFrameRate : targetFrameRate;
+
+        private readonly struct PendingNotification
+        {
+            public PendingNotification(GraphicsSettingsSnapshot previous, GraphicsSettingsSnapshot current)
+            {
+                Previous = previous;
+                Current = current;
+            }
+
+            public GraphicsSettingsSnapshot Previous { get; }
+
+            public GraphicsSettingsSnapshot Current { get; }
+        }
 
         private sealed class BatchScope : IDisposable
         {

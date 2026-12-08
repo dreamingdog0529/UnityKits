@@ -15,7 +15,7 @@ namespace UnityKits.Graphics
 
             var options = new GraphicsRegistrationOptions();
 
-            builder.Register(_ => options.Build(), Lifetime.Singleton).AsSelf().As<IGraphicsService>();
+            builder.Register(resolver => options.Build(resolver), Lifetime.Singleton).AsSelf().As<IGraphicsService>();
 
             return new GraphicsRegistrationBuilder(options);
         }
@@ -42,9 +42,21 @@ namespace UnityKits.Graphics
             return this;
         }
 
+        public GraphicsRegistrationBuilder WithApplier(Func<IObjectResolver, IGraphicsApplier> factory)
+        {
+            _options.SetApplierFactory(factory);
+            return this;
+        }
+
         public GraphicsRegistrationBuilder WithDisplaySource(IGraphicsDisplaySource displaySource)
         {
             _options.SetDisplaySource(displaySource);
+            return this;
+        }
+
+        public GraphicsRegistrationBuilder WithDisplaySource(Func<IObjectResolver, IGraphicsDisplaySource> factory)
+        {
+            _options.SetDisplaySourceFactory(factory);
             return this;
         }
 
@@ -68,7 +80,9 @@ namespace UnityKits.Graphics
     {
         private DisplayFullScreenMode _preferredFullScreenMode = DisplayFullScreenMode.FullScreenWindow;
         private IGraphicsApplier? _applier;
+        private Func<IObjectResolver, IGraphicsApplier>? _applierFactory;
         private IGraphicsDisplaySource? _displaySource;
+        private Func<IObjectResolver, IGraphicsDisplaySource>? _displaySourceFactory;
         private GraphicsSettingsSnapshot? _initialSnapshot;
         private bool _applyExpensiveChanges = true;
         private List<Action<IGraphicsService>>? _configurers;
@@ -94,11 +108,25 @@ namespace UnityKits.Graphics
         public void SetApplier(IGraphicsApplier applier)
         {
             _applier = applier ?? throw new ArgumentNullException(nameof(applier));
+            _applierFactory = null;
+        }
+
+        public void SetApplierFactory(Func<IObjectResolver, IGraphicsApplier> factory)
+        {
+            _applierFactory = factory ?? throw new ArgumentNullException(nameof(factory));
+            _applier = null;
         }
 
         public void SetDisplaySource(IGraphicsDisplaySource displaySource)
         {
             _displaySource = displaySource ?? throw new ArgumentNullException(nameof(displaySource));
+            _displaySourceFactory = null;
+        }
+
+        public void SetDisplaySourceFactory(Func<IObjectResolver, IGraphicsDisplaySource> factory)
+        {
+            _displaySourceFactory = factory ?? throw new ArgumentNullException(nameof(factory));
+            _displaySource = null;
         }
 
         public void SetInitialSnapshot(GraphicsSettingsSnapshot snapshot, bool applyExpensiveChanges)
@@ -109,6 +137,15 @@ namespace UnityKits.Graphics
                     nameof(snapshot),
                     snapshot,
                     "Snapshot resolution width and height must be positive."
+                );
+            }
+
+            if (!Enum.IsDefined(typeof(DisplayFullScreenMode), snapshot.FullScreenMode))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(snapshot),
+                    snapshot.FullScreenMode,
+                    "Snapshot FullScreenMode must be a defined DisplayFullScreenMode value."
                 );
             }
 
@@ -127,26 +164,50 @@ namespace UnityKits.Graphics
             _configurers.Add(configure);
         }
 
-        public GraphicsService Build()
+        public GraphicsService Build(IObjectResolver resolver)
         {
-            var builder = GraphicsService
-                .Create(_applier ?? new UnityGraphicsApplier(), _displaySource ?? new UnityGraphicsDisplaySource())
-                .WithPreferredFullScreenMode(_preferredFullScreenMode);
-
-            if (_initialSnapshot.HasValue)
+            if (resolver is null)
             {
-                builder.WithInitialSnapshot(_initialSnapshot.Value, _applyExpensiveChanges);
+                throw new ArgumentNullException(nameof(resolver));
             }
 
-            if (_configurers is not null)
+            try
             {
-                for (var i = 0; i < _configurers.Count; i++)
+                var applier = _applierFactory is not null
+                    ? _applierFactory(resolver)
+                    : _applier ?? new UnityGraphicsApplier();
+                var displaySource = _displaySourceFactory is not null
+                    ? _displaySourceFactory(resolver)
+                    : _displaySource ?? new UnityGraphicsDisplaySource();
+
+                var builder = GraphicsService
+                    .Create(applier, displaySource)
+                    .WithPreferredFullScreenMode(_preferredFullScreenMode);
+
+                if (_initialSnapshot.HasValue)
                 {
-                    builder.Configure(_configurers[i]);
+                    builder.WithInitialSnapshot(_initialSnapshot.Value, _applyExpensiveChanges);
                 }
-            }
 
-            return builder.Build();
+                if (_configurers is not null)
+                {
+                    for (var i = 0; i < _configurers.Count; i++)
+                    {
+                        builder.Configure(_configurers[i]);
+                    }
+                }
+
+                return builder.Build();
+            }
+            finally
+            {
+                _applier = null;
+                _applierFactory = null;
+                _displaySource = null;
+                _displaySourceFactory = null;
+                _initialSnapshot = null;
+                _configurers = null;
+            }
         }
     }
 }

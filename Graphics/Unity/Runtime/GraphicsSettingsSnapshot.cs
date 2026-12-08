@@ -1,9 +1,16 @@
 using System;
+using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace UnityKits.Graphics
 {
+    [StructLayout(LayoutKind.Sequential)]
     public readonly struct GraphicsSettingsSnapshot : IEquatable<GraphicsSettingsSnapshot>
     {
+        private const int HashMultiplier = 397;
+        private const int VSyncDisabledCount = 0;
+        private const int VSyncEnabledCount = 1;
+
         public GraphicsSettingsSnapshot(
             DisplayResolution resolution,
             DisplayFullScreenMode fullScreenMode,
@@ -39,20 +46,26 @@ namespace UnityKits.Graphics
         public GraphicsSettingsSnapshot WithResolution(DisplayResolution resolution) =>
             new GraphicsSettingsSnapshot(resolution, FullScreenMode, QualityLevel, VSyncCount, TargetFrameRate);
 
-        public GraphicsSettingsSnapshot WithFullScreenMode(DisplayFullScreenMode fullScreenMode) =>
-            new GraphicsSettingsSnapshot(Resolution, fullScreenMode, QualityLevel, VSyncCount, TargetFrameRate);
+        public GraphicsSettingsSnapshot WithFullScreenMode(DisplayFullScreenMode fullScreenMode)
+        {
+            GraphicsService.ValidateFullScreenMode(fullScreenMode, nameof(fullScreenMode));
+            return new GraphicsSettingsSnapshot(Resolution, fullScreenMode, QualityLevel, VSyncCount, TargetFrameRate);
+        }
 
         public GraphicsSettingsSnapshot WithFullScreen(
             bool isFullScreen,
             DisplayFullScreenMode preferredFullScreenMode = DisplayFullScreenMode.FullScreenWindow
-        ) =>
-            new GraphicsSettingsSnapshot(
-                Resolution,
-                isFullScreen ? preferredFullScreenMode : DisplayFullScreenMode.Windowed,
-                QualityLevel,
-                VSyncCount,
-                TargetFrameRate
-            );
+        )
+        {
+            var mode = isFullScreen
+                ? GraphicsService.ValidatePreferredFullScreenMode(
+                    preferredFullScreenMode,
+                    nameof(preferredFullScreenMode)
+                )
+                : DisplayFullScreenMode.Windowed;
+
+            return new GraphicsSettingsSnapshot(Resolution, mode, QualityLevel, VSyncCount, TargetFrameRate);
+        }
 
         public GraphicsSettingsSnapshot WithQualityLevel(int qualityLevel) =>
             new GraphicsSettingsSnapshot(Resolution, FullScreenMode, qualityLevel, VSyncCount, TargetFrameRate);
@@ -61,7 +74,13 @@ namespace UnityKits.Graphics
             new GraphicsSettingsSnapshot(Resolution, FullScreenMode, QualityLevel, vSyncCount, TargetFrameRate);
 
         public GraphicsSettingsSnapshot WithVSyncEnabled(bool enabled) =>
-            new GraphicsSettingsSnapshot(Resolution, FullScreenMode, QualityLevel, enabled ? 1 : 0, TargetFrameRate);
+            new GraphicsSettingsSnapshot(
+                Resolution,
+                FullScreenMode,
+                QualityLevel,
+                enabled ? VSyncEnabledCount : VSyncDisabledCount,
+                TargetFrameRate
+            );
 
         public GraphicsSettingsSnapshot WithTargetFrameRate(int targetFrameRate) =>
             new GraphicsSettingsSnapshot(Resolution, FullScreenMode, QualityLevel, VSyncCount, targetFrameRate);
@@ -80,13 +99,26 @@ namespace UnityKits.Graphics
             unchecked
             {
                 var hash = Resolution.GetHashCode();
-                hash = (hash * 397) ^ (int)FullScreenMode;
-                hash = (hash * 397) ^ QualityLevel;
-                hash = (hash * 397) ^ VSyncCount;
-                hash = (hash * 397) ^ TargetFrameRate;
+                hash = (hash * HashMultiplier) ^ (int)FullScreenMode;
+                hash = (hash * HashMultiplier) ^ QualityLevel;
+                hash = (hash * HashMultiplier) ^ VSyncCount;
+                hash = (hash * HashMultiplier) ^ TargetFrameRate;
                 return hash;
             }
         }
+
+        public override string ToString() =>
+            string.Concat(
+                Resolution.ToString(),
+                ", ",
+                FullScreenMode.ToString(),
+                ", Quality=",
+                QualityLevel.ToString(CultureInfo.InvariantCulture),
+                ", VSync=",
+                VSyncCount.ToString(CultureInfo.InvariantCulture),
+                ", TargetFPS=",
+                TargetFrameRate.ToString(CultureInfo.InvariantCulture)
+            );
 
         public static bool operator ==(GraphicsSettingsSnapshot left, GraphicsSettingsSnapshot right) =>
             left.Equals(right);
