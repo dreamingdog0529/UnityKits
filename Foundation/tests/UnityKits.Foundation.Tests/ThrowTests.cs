@@ -29,23 +29,30 @@ namespace UnityKits.Foundation.Tests
         }
 
         [Test]
-        public void IfArgumentOutOfRangeValidatesBoundsAndNaN()
+        public void IfArgumentNaNValidatesInput()
         {
-            Assert.DoesNotThrow(() => Throw.IfArgumentOutOfRange(0f, 0f, 1f));
-            Assert.DoesNotThrow(() => Throw.IfArgumentOutOfRange(1f, 0f, 1f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(-0.1f, 0f, 1f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(1.1f, 0f, 1f));
-            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentOutOfRange(float.NaN, 0f, 1f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNaN(0f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNaN(-1f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNaN(1f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNaN(float.PositiveInfinity));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNaN(float.NegativeInfinity));
+
+            var nanValue = float.NaN;
+            var ex = Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNaN(nanValue));
+            Assert.That(ex!.ParamName, Is.EqualTo("nanValue"));
         }
 
         [Test]
         public void IfArgumentNotPositiveFiniteValidatesInput()
         {
             Assert.DoesNotThrow(() => Throw.IfArgumentNotPositiveFinite(1f));
+            Assert.DoesNotThrow(() => Throw.IfArgumentNotPositiveFinite(float.Epsilon));
             Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(-0.0f));
             Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(-1f));
             Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(float.NaN));
             Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(float.PositiveInfinity));
+            Assert.Throws<ArgumentOutOfRangeException>(() => Throw.IfArgumentNotPositiveFinite(float.NegativeInfinity));
         }
 
         [Test]

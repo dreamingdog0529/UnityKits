@@ -14,21 +14,7 @@ namespace UnityKits.Foundation
         {
             if (value is null)
             {
-                throw new ArgumentNullException(paramName);
-            }
-        }
-
-        [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        public static void IfArgumentOutOfRange(
-            float value,
-            float min,
-            float max,
-            [CallerArgumentExpression(nameof(value))] string? paramName = null
-        )
-        {
-            if (float.IsNaN(value) || value < min || value > max)
-            {
-                throw new ArgumentOutOfRangeException(paramName, value, $"Value must be between {min} and {max}.");
+                throw ThrowArgumentNull(paramName);
             }
         }
 
@@ -40,7 +26,19 @@ namespace UnityKits.Foundation
         {
             if (float.IsNaN(value) || float.IsInfinity(value) || value <= 0f)
             {
-                throw new ArgumentOutOfRangeException(paramName, value, "Value must be a positive finite number.");
+                ThrowArgumentNotPositiveFinite(value, paramName);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static void IfArgumentNaN(
+            float value,
+            [CallerArgumentExpression(nameof(value))] string? paramName = null
+        )
+        {
+            if (float.IsNaN(value))
+            {
+                ThrowArgumentNaN(value, paramName);
             }
         }
 
@@ -49,8 +47,32 @@ namespace UnityKits.Foundation
         {
             if (condition)
             {
-                throw new ObjectDisposedException(objectName);
+                ThrowObjectDisposed(objectName);
             }
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static Exception ThrowArgumentNull(string? paramName)
+        {
+            throw new ArgumentNullException(paramName);
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowArgumentNotPositiveFinite(float value, string? paramName)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Value must be a positive finite number.");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowArgumentNaN(float value, string? paramName)
+        {
+            throw new ArgumentOutOfRangeException(paramName, value, "Progress value must not be NaN.");
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static void ThrowObjectDisposed(string objectName)
+        {
+            throw new ObjectDisposedException(objectName);
         }
     }
 }

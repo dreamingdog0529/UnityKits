@@ -83,7 +83,7 @@ scene.Report(1f);
 
 ### ReusableCancellationTokenSource
 
-`CancelAndReset` は旧世代のキャンセルと新世代への差し替えを原子的に行い、新しい `CancellationToken` を返す。
+`CancelAndReset` は新世代への差し替えをロック内で原子的に行い、旧世代のキャンセルはロック外で実行して新しい `CancellationToken` を返す。
 
 ```csharp
 using UnityKits.Foundation.Threading;

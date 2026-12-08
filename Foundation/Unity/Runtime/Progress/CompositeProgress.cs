@@ -1,9 +1,13 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 
 namespace UnityKits.Foundation.Progress
 {
+    /// <summary>
+    /// 複数の子進捗を重み付き平均で合成し、単一の進捗値（0〜1）として通知する進捗アグリゲータ。
+    /// </summary>
     public sealed class CompositeProgress
     {
         private const float DefaultWeight = 1f;
@@ -13,18 +17,32 @@ namespace UnityKits.Foundation.Progress
         private readonly IProgress<float>? _target;
         private readonly List<ProgressEntry> _entries = new List<ProgressEntry>();
         private readonly object _lock = new object();
-        private readonly object _reportLock = new object();
+        private List<CompositeProgress>? _childComposites;
+        private double _totalWeight;
         private float _currentValue;
-        private long _version;
-        private long _lastReportedVersion;
+        private bool _isNotifying;
+        private bool _hasPendingNotification;
+        private float _pendingValue;
+        private float _lastNotifiedValue;
+        private bool _hasNotified;
 
+        /// <summary>
+        /// <see cref="CompositeProgress"/> の新しいインスタンスを初期化する。
+        /// </summary>
+        /// <param name="target">合成後の進捗値を転送する出力先。不要な場合は <see langword="null"/>。</param>
         public CompositeProgress(IProgress<float>? target = null)
         {
             _target = target;
         }
 
+        /// <summary>
+        /// 現在の合成進捗値（0〜1）を取得する。
+        /// </summary>
         public float CurrentValue => Volatile.Read(ref _currentValue);
 
+        /// <summary>
+        /// 登録されている子進捗の数を取得する。
+        /// </summary>
         public int ChildCount
         {
             get
@@ -36,32 +54,101 @@ namespace UnityKits.Foundation.Progress
             }
         }
 
+        /// <summary>
+        /// 合成進捗値が更新されたときに発生するイベント。
+        /// </summary>
         public event Action<float>? ProgressChanged;
 
+        /// <summary>
+        /// 指定した重みを持つ子進捗を作成する。
+        /// </summary>
+        /// <param name="weight">子進捗の重み（正の有限数）。既定値は 1。</param>
+        /// <returns>作成された子進捗の <see cref="IProgress{T}"/>。</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="weight"/> が正の有限数でない場合。</exception>
         public IProgress<float> CreateChild(float weight = DefaultWeight)
         {
             Throw.IfArgumentNotPositiveFinite(weight);
 
             int index;
+            var shouldDrain = false;
+            var valueToNotify = MinProgress;
+
             lock (_lock)
             {
+                var hadProgress = _currentValue > MinProgress;
                 index = _entries.Count;
                 _entries.Add(new ProgressEntry(MinProgress, weight));
+                _totalWeight += weight;
+
+                if (hadProgress)
+                {
+                    valueToNotify = RecalculateCurrentValueLocked();
+                    shouldDrain = TryBeginOrQueueNotificationLocked(valueToNotify);
+                }
+            }
+
+            if (shouldDrain)
+            {
+                DrainNotifications(valueToNotify, initialNotifyTarget: true);
             }
 
             return new ChildProgress(this, index);
         }
 
+        /// <summary>
+        /// 指定した重みを持つ入れ子の子 <see cref="CompositeProgress"/> を作成する。
+        /// </summary>
+        /// <param name="weight">子進捗の重み（正の有限数）。既定値は 1。</param>
+        /// <returns>親へ自動報告する新しい子 <see cref="CompositeProgress"/>。</returns>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="weight"/> が正の有限数でない場合。</exception>
         public CompositeProgress CreateChildComposite(float weight = DefaultWeight)
         {
-            return new CompositeProgress(CreateChild(weight));
+            var childTarget = CreateChild(weight);
+            var childComposite = new CompositeProgress(childTarget);
+
+            lock (_lock)
+            {
+                _childComposites ??= new List<CompositeProgress>();
+                _childComposites.Add(childComposite);
+            }
+
+            return childComposite;
         }
 
+        /// <summary>
+        /// 自身およびすべての子コンポジットの進捗値を 0 にリセットする。
+        /// </summary>
         public void Reset()
         {
-            long version;
-            bool shouldNotify;
+            ResetCore(notifyTarget: true);
+        }
 
+        private void ResetCore(bool notifyTarget)
+        {
+            CompositeProgress[]? childComposites;
+            lock (_lock)
+            {
+                childComposites = _childComposites is { Count: > 0 } ? _childComposites.ToArray() : null;
+            }
+
+            List<Exception>? exceptions = null;
+            if (childComposites is not null)
+            {
+                for (var i = 0; i < childComposites.Length; i++)
+                {
+                    try
+                    {
+                        childComposites[i].ResetCore(notifyTarget: false);
+                    }
+                    catch (Exception ex)
+                    {
+                        exceptions ??= new List<Exception>();
+                        exceptions.Add(ex);
+                    }
+                }
+            }
+
+            var shouldDrain = false;
             lock (_lock)
             {
                 var count = _entries.Count;
@@ -70,70 +157,191 @@ namespace UnityKits.Foundation.Progress
                     _entries[i] = new ProgressEntry(MinProgress, _entries[i].Weight);
                 }
 
-                shouldNotify = _currentValue > MinProgress;
+                var hadProgress = _currentValue > MinProgress;
                 Volatile.Write(ref _currentValue, MinProgress);
-                version = ++_version;
+
+                if (hadProgress)
+                {
+                    shouldDrain = TryBeginOrQueueNotificationLocked(MinProgress);
+                }
             }
 
-            if (shouldNotify)
+            if (shouldDrain)
             {
-                NotifySerialized(MinProgress, version);
+                try
+                {
+                    DrainNotifications(MinProgress, notifyTarget);
+                }
+                catch (Exception ex)
+                {
+                    exceptions ??= new List<Exception>();
+                    exceptions.Add(ex);
+                }
+            }
+
+            if (exceptions is not null)
+            {
+                if (exceptions.Count == 1)
+                {
+                    ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                }
+
+                throw new AggregateException(exceptions);
             }
         }
 
         private void ReportChild(int index, float value)
         {
-            if (float.IsNaN(value))
-            {
-                throw new ArgumentOutOfRangeException(nameof(value), value, "Progress value must not be NaN.");
-            }
+            Throw.IfArgumentNaN(value);
 
             var clamped =
-                value < MinProgress ? MinProgress
-                : value > MaxProgress ? MaxProgress
+                value <= MinProgress ? MinProgress
+                : value >= MaxProgress ? MaxProgress
                 : value;
 
             float combinedValue;
-            long version;
+            bool shouldDrain;
 
             lock (_lock)
             {
                 var current = _entries[index];
                 _entries[index] = new ProgressEntry(clamped, current.Weight);
-
-                // 重みと加重和は double で積む。float のままだと大きな有限重みでオーバーフローして NaN になる。
-                var totalWeight = 0d;
-                var weightedSum = 0d;
-                var count = _entries.Count;
-
-                for (var i = 0; i < count; i++)
-                {
-                    var entry = _entries[i];
-                    totalWeight += entry.Weight;
-                    weightedSum += (double)entry.Current * entry.Weight;
-                }
-
-                combinedValue = totalWeight > 0d ? (float)(weightedSum / totalWeight) : MinProgress;
-                Volatile.Write(ref _currentValue, combinedValue);
-                version = ++_version;
+                combinedValue = RecalculateCurrentValueLocked();
+                shouldDrain = TryBeginOrQueueNotificationLocked(combinedValue);
             }
 
-            NotifySerialized(combinedValue, version);
+            if (shouldDrain)
+            {
+                DrainNotifications(combinedValue, initialNotifyTarget: true);
+            }
         }
 
-        private void NotifySerialized(float value, long version)
+        private float RecalculateCurrentValueLocked()
         {
-            // 通知は直列化して古い版による巻き戻りを防ぐ。状態ロックは保持しないため、通知先からの再入でも詰まらない。
-            lock (_reportLock)
+            if (_totalWeight <= 0d)
             {
-                if (version <= _lastReportedVersion)
+                Volatile.Write(ref _currentValue, MinProgress);
+                return MinProgress;
+            }
+
+            // 重みと加重和は double で積む。float のままだと大きな有限重みでオーバーフローして NaN になる。
+            var weightedSum = 0d;
+            var count = _entries.Count;
+
+            for (var i = 0; i < count; i++)
+            {
+                var entry = _entries[i];
+                weightedSum += (double)entry.Current * entry.Weight;
+            }
+
+            var combinedValue = (float)(weightedSum / _totalWeight);
+            Volatile.Write(ref _currentValue, combinedValue);
+            return combinedValue;
+        }
+
+        private bool TryBeginOrQueueNotificationLocked(float value)
+        {
+            if (_isNotifying)
+            {
+                if (_hasNotified && _lastNotifiedValue == value)
+                {
+                    _hasPendingNotification = false;
+                    return false;
+                }
+
+                _hasPendingNotification = true;
+                _pendingValue = value;
+                return false;
+            }
+
+            _isNotifying = true;
+            _lastNotifiedValue = value;
+            _hasNotified = true;
+            return true;
+        }
+
+        private void DrainNotifications(float initialValue, bool initialNotifyTarget)
+        {
+            var valueToNotify = initialValue;
+            var notifyTarget = initialNotifyTarget;
+
+            while (true)
+            {
+                var completedNormally = false;
+                bool hasNext;
+
+                try
+                {
+                    Exception? targetException = null;
+                    if (notifyTarget)
+                    {
+                        try
+                        {
+                            _target?.Report(valueToNotify);
+                        }
+                        catch (Exception ex)
+                        {
+                            targetException = ex;
+                        }
+                    }
+
+                    Exception? eventException = null;
+                    try
+                    {
+                        ProgressChanged?.Invoke(valueToNotify);
+                    }
+                    catch (Exception ex)
+                    {
+                        eventException = ex;
+                    }
+
+                    if (targetException is not null && eventException is not null)
+                    {
+                        throw new AggregateException(targetException, eventException);
+                    }
+
+                    if (targetException is not null)
+                    {
+                        ExceptionDispatchInfo.Capture(targetException).Throw();
+                    }
+
+                    if (eventException is not null)
+                    {
+                        ExceptionDispatchInfo.Capture(eventException).Throw();
+                    }
+
+                    completedNormally = true;
+                }
+                finally
+                {
+                    lock (_lock)
+                    {
+                        if (!completedNormally || !_hasPendingNotification)
+                        {
+                            _isNotifying = false;
+                            if (!completedNormally)
+                            {
+                                _hasPendingNotification = false;
+                            }
+
+                            hasNext = false;
+                        }
+                        else
+                        {
+                            valueToNotify = _pendingValue;
+                            _hasPendingNotification = false;
+                            _lastNotifiedValue = valueToNotify;
+                            _hasNotified = true;
+                            notifyTarget = true;
+                            hasNext = true;
+                        }
+                    }
+                }
+
+                if (!hasNext)
                 {
                     return;
                 }
-
-                _lastReportedVersion = version;
-                _target?.Report(value);
-                ProgressChanged?.Invoke(value);
             }
         }
 
