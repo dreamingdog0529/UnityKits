@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using UnityEngine;
 
 namespace UnityKits.Pooling
@@ -13,15 +12,12 @@ namespace UnityKits.Pooling
         private readonly bool _ownsInactiveParent;
         private readonly string? _inactiveRootName;
         private readonly bool _isPoolable;
-        private readonly bool _hasAnimators;
-        private readonly List<Animator>? _animatorScratch;
         private bool _disposed;
 
         public PrefabPoolPolicy(
             T prefab,
             Transform? activeParent = null,
             Transform? inactiveParent = null,
-            bool resetAnimators = true,
             string? inactiveRootName = null
         )
         {
@@ -34,16 +30,6 @@ namespace UnityKits.Pooling
             _activeParent = activeParent;
             _inactiveRootName = inactiveRootName;
             _isPoolable = prefab is IPoolable;
-
-            if (resetAnimators)
-            {
-                var prefabAnimators = prefab.GetComponentsInChildren<Animator>(true);
-                _hasAnimators = prefabAnimators.Length > 0;
-                if (_hasAnimators)
-                {
-                    _animatorScratch = new List<Animator>(prefabAnimators.Length);
-                }
-            }
 
             if (inactiveParent != null)
             {
@@ -123,31 +109,6 @@ namespace UnityKits.Pooling
             if (_isPoolable)
             {
                 ((IPoolable)item).OnReturn();
-            }
-
-            if (_hasAnimators && _animatorScratch is not null)
-            {
-                _animatorScratch.Clear();
-                try
-                {
-                    item.GetComponentsInChildren(true, _animatorScratch);
-                    for (var i = 0; i < _animatorScratch.Count; i++)
-                    {
-                        var animator = _animatorScratch[i];
-                        if (
-                            animator != null
-                            && animator.isActiveAndEnabled
-                            && animator.runtimeAnimatorController != null
-                        )
-                        {
-                            animator.ResetControllerState(true);
-                        }
-                    }
-                }
-                finally
-                {
-                    _animatorScratch.Clear();
-                }
             }
 
             item.gameObject.SetActive(false);

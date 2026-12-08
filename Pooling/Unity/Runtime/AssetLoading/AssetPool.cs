@@ -39,7 +39,6 @@ namespace UnityKits.Pooling.AssetLoading
         private readonly string _address;
         private Transform? _activeParent;
         private Transform? _inactiveParent;
-        private bool _resetAnimators = true;
         private string? _inactiveRootName;
         private bool _hasPrefabPolicyOptions;
         private Func<T, IPooledObjectPolicy<T>>? _policyFactory;
@@ -64,13 +63,6 @@ namespace UnityKits.Pooling.AssetLoading
         public AssetPoolBuilder<T> WithInactiveParent(Transform? inactiveParent)
         {
             _inactiveParent = inactiveParent;
-            _hasPrefabPolicyOptions = true;
-            return this;
-        }
-
-        public AssetPoolBuilder<T> WithResetAnimators(bool resetAnimators = true)
-        {
-            _resetAnimators = resetAnimators;
             _hasPrefabPolicyOptions = true;
             return this;
         }
@@ -153,20 +145,12 @@ namespace UnityKits.Pooling.AssetLoading
             if (_policyFactory is not null && _hasPrefabPolicyOptions)
             {
                 throw new InvalidOperationException(
-                    "Cannot combine WithPolicyFactory with prefab policy options (WithActiveParent, WithInactiveParent, WithResetAnimators, WithInactiveRootName)."
+                    "Cannot combine WithPolicyFactory with prefab policy options (WithActiveParent, WithInactiveParent, WithInactiveRootName)."
                 );
             }
 
             var policyFactory = _policyFactory
-                ?? (
-                    prefab => new PrefabPoolPolicy<T>(
-                        prefab,
-                        _activeParent,
-                        _inactiveParent,
-                        _resetAnimators,
-                        _inactiveRootName
-                    )
-                );
+                ?? (prefab => new PrefabPoolPolicy<T>(prefab, _activeParent, _inactiveParent, _inactiveRootName));
 
             return AssetPool<T>.CreateAsyncCore(
                 _assetLoader,

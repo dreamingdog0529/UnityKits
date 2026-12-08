@@ -150,12 +150,6 @@ namespace UnityKits.Pooling.VContainer
             return this;
         }
 
-        public PrefabPoolRegistrationBuilder<T> WithResetAnimators(bool resetAnimators = true)
-        {
-            _options.ResetAnimators = resetAnimators;
-            return this;
-        }
-
         public PrefabPoolRegistrationBuilder<T> WithInactiveRootName(string inactiveRootName)
         {
             if (inactiveRootName is null)
@@ -302,8 +296,6 @@ namespace UnityKits.Pooling.VContainer
 
         public Transform? InactiveParent { get; set; }
 
-        public bool ResetAnimators { get; set; } = true;
-
         public string? InactiveRootName { get; set; }
 
         public ObjectPoolRegistrationOptions<T> PoolOptions { get; } = new();
@@ -315,7 +307,6 @@ namespace UnityKits.Pooling.VContainer
                 _prefab,
                 ActiveParent,
                 InactiveParent,
-                ResetAnimators,
                 InactiveRootName
             );
             try

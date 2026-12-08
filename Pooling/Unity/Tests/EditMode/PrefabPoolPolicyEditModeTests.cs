@@ -124,7 +124,6 @@ namespace UnityKits.Pooling.Tests
                     new PrefabPoolPolicy<PoolProbe>(
                         _prefab,
                         activeParent: activeRoot.transform,
-                        resetAnimators: false,
                         inactiveRootName: "CustomPoolRoot"
                     )
                 )
@@ -200,28 +199,6 @@ namespace UnityKits.Pooling.Tests
             Assert.That(instance.WasActiveOnReturn, Is.True);
             Assert.That(instance.gameObject.activeSelf, Is.False);
             Assert.That(instance.Events, Is.EqualTo(new[] { "OnRent:True", "OnReturn:True" }));
-        }
-
-        [TestCase(true)]
-        [TestCase(false)]
-        public void ChildAnimatorWithNullController_ReturnDoesNotThrow(bool resetAnimators)
-        {
-            var child = new GameObject("AnimatorChild");
-            child.transform.SetParent(_prefabObject.transform, false);
-            var animator = child.AddComponent<Animator>();
-            Assert.That(animator.runtimeAnimatorController, Is.Null);
-
-            using var pool = new ObjectPool<PoolProbe>(
-                new PrefabPoolPolicy<PoolProbe>(_prefab, resetAnimators: resetAnimators)
-            );
-
-            var handle = pool.Rent();
-            var instance = handle.Value;
-            Assert.That(instance.GetComponentInChildren<Animator>(true), Is.Not.Null);
-
-            Assert.DoesNotThrow(() => handle.Return());
-            Assert.That(instance.gameObject.activeSelf, Is.False);
-            Assert.That(pool.CountInactive, Is.EqualTo(1));
         }
 
         [Test]

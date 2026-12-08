@@ -15,10 +15,9 @@ namespace UnityKits.Pooling.VContainer
             T prefab,
             Transform? activeParent = null,
             Transform? inactiveParent = null,
-            bool resetAnimators = true,
             string? inactiveRootName = null
         )
-            : base(ValidateArgs(resolver, prefab), activeParent, inactiveParent, resetAnimators, inactiveRootName)
+            : base(ValidateArgs(resolver, prefab), activeParent, inactiveParent, inactiveRootName)
         {
             _resolver = resolver;
         }
