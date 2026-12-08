@@ -1,6 +1,5 @@
 {
   "dependencies": {
-    "com.annulusgames.lit-motion": "https://github.com/annulusgames/LitMotion.git?path=src/LitMotion/Assets/LitMotion#v2.0.2",
     "com.cysharp.r3": "https://github.com/Cysharp/R3.git?path=src/R3.Unity/Assets/R3.Unity",
     "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assetloading": "file:../../AssetLoading/Unity",
@@ -12,7 +11,6 @@
     "com.dreamingdog0529.graphics": "file:../../Graphics/Unity",
     "com.dreamingdog0529.input": "file:../../Input/Unity",
     "com.dreamingdog0529.inspector": "file:../../Inspector/Unity",
-    "com.dreamingdog0529.litmotionextensions": "file:../../LitMotionExtensions/Unity",
     "com.dreamingdog0529.lifecycle": "file:../../Lifecycle/Unity",
     "com.dreamingdog0529.logging": "file:../../Logging/Unity",
     "com.dreamingdog0529.masterserializer": "file:../../MasterSerializer/Unity",
@@ -24,6 +22,7 @@
     "com.dreamingdog0529.navigation": "file:../../Navigation/Unity",
     "com.dreamingdog0529.signalrouter": "file:../../SignalRouter/Unity",
     "com.dreamingdog0529.time": "file:../../Time/Unity",
+    "com.dreamingdog0529.tween": "file:../../Tween/Unity",
     "com.github-glitchenzo.nugetforunity": "https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity",
     "com.unity.addressables": "2.11.2",
     "com.unity.charactercontroller": "1.4.5",
@@ -91,7 +90,7 @@
     "com.dreamingdog0529.inspector",
     "com.dreamingdog0529.masterserializer",
     "com.dreamingdog0529.ui",
-    "com.dreamingdog0529.litmotionextensions",
+    "com.dreamingdog0529.tween",
     "com.dreamingdog0529.time",
     "com.dreamingdog0529.pooling",
     "com.dreamingdog0529.lifecycle"

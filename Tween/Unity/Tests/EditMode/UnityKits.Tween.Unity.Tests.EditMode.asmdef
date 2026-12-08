@@ -1,0 +1,62 @@
+{
+  "name": "UnityKits.Tween.Unity.Tests.EditMode",
+  "rootNamespace": "UnityKits.Tween.Unity.Tests.EditMode",
+  "references": [
+    "UnityKits.Tween",
+    "UnityKits.Tween.Time",
+    "UnityKits.Tween.UGUI",
+    "UnityKits.Tween.R3",
+    "UnityKits.Tween.VContainer",
+    "UnityKits.Tween.Debug",
+    "UnityKits.Time",
+    "UnityKits.Debug",
+    "UnityEngine.UI",
+    "R3.Unity",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "R3.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.time",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_TIME"
+    },
+    {
+      "name": "com.unity.ugui",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_UGUI"
+    },
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_R3"
+    },
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_VCONTAINER"
+    },
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

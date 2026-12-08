@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Tween.Debug",
+  "rootNamespace": "UnityKits.Tween.Debug",
+  "references": [
+    "UnityKits.Tween",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_TWEEN_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}
