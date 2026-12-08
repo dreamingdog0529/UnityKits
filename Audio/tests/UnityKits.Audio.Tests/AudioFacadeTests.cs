@@ -94,6 +94,62 @@ public sealed class AudioFacadeTests
         Assert.ThrowsAsync<ObjectDisposedException>(async () =>
             await audio.Play(audio.Channels.Se, "se/hit").StartAsync()
         );
+        Assert.DoesNotThrow(() => audio.Stop(audio.Channels.Se));
+        Assert.DoesNotThrow(() => audio.StopAll());
+        Assert.Throws<ArgumentNullException>(() => audio.Stop(null!));
+    }
+
+    [Test]
+    public void Constructor_WhenAttachChannelsThrows_DetachesBackendFromChannels()
+    {
+        var backend = new ThrowingAttachBackend();
+
+        Assert.Throws<InvalidOperationException>(() => _ = new Audio<SampleAudioChannels>(backend));
+        Assert.That(backend.CapturedChannels, Is.Not.Null);
+        Assert.DoesNotThrow(() => backend.CapturedChannels![0].Stop());
+    }
+
+    [Test]
+    public void GlobalScopes_AndNullTryFindChannel_BehaveCorrectly()
+    {
+        var backend = new FakeAudioPlaybackBackend();
+        using var audio = new Audio<SampleAudioChannels>(backend);
+
+        Assert.That(audio.TryFindChannel(null, out _), Is.False);
+        Assert.ThrowsAsync<ArgumentNullException>(async () => await audio.PlayAsync(null!));
+
+        using (audio.MuteAllScope())
+        using (audio.PauseAllScope())
+        {
+            Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyMuted, Is.True);
+            Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyPaused, Is.True);
+        }
+
+        Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyMuted, Is.False);
+        Assert.That(audio.Channels.Bgm.Battle.IsEffectivelyPaused, Is.False);
+    }
+
+    private sealed class ThrowingAttachBackend : IAudioPlaybackBackend
+    {
+        public IReadOnlyList<AudioChannel>? CapturedChannels { get; private set; }
+
+        public void AttachChannels(IReadOnlyList<AudioChannel> channels)
+        {
+            CapturedChannels = channels;
+            throw new InvalidOperationException("Attach failed.");
+        }
+
+        public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default) =>
+            default;
+
+        public void Stop(AudioChannel channel) =>
+            throw new AssertionException("Detached channel should not call Stop.");
+
+        public void StopAll() { }
+
+        public void OnChannelEffectiveStateChanged(AudioChannel channel) { }
+
+        public void Dispose() { }
     }
 
     private sealed class FakeAudioPlaybackBackend : IAudioPlaybackBackend

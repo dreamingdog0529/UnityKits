@@ -35,17 +35,59 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         {
             var rootType = (INamedTypeSymbol)target.TargetSymbol;
 
+            var valid = true;
             if (!IsPartial(rootType))
             {
                 context.ReportDiagnostic(
                     Diagnostic.Create(Diagnostics.RootNotPartial, rootType.Locations.FirstOrDefault(), rootType.Name)
                 );
-                continue;
+                valid = false;
             }
 
-            var valid = true;
+            for (var container = rootType.ContainingType; container is not null; container = container.ContainingType)
+            {
+                if (!IsPartial(container))
+                {
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.RootNotPartial,
+                            container.Locations.FirstOrDefault(),
+                            container.Name
+                        )
+                    );
+                    valid = false;
+                }
+            }
+
+            if (HasInvalidChannelShape(rootType))
+            {
+                context.ReportDiagnostic(
+                    Diagnostic.Create(
+                        Diagnostics.NestedInvalidShape,
+                        rootType.Locations.FirstOrDefault(),
+                        rootType.Name,
+                        rootType.Name
+                    )
+                );
+                valid = false;
+            }
+
             foreach (var nested in EnumerateNested(rootType))
             {
+                if (nested.TypeKind != TypeKind.Class)
+                {
+                    context.ReportDiagnostic(
+                        Diagnostic.Create(
+                            Diagnostics.NestedInvalidShape,
+                            nested.Locations.FirstOrDefault(),
+                            nested.Name,
+                            rootType.Name
+                        )
+                    );
+                    valid = false;
+                    continue;
+                }
+
                 if (!IsPartial(nested))
                 {
                     context.ReportDiagnostic(
@@ -77,15 +119,7 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
                     continue;
                 }
 
-                if (
-                    nested.IsStatic
-                    || nested.IsAbstract
-                    || (
-                        nested.BaseType is not null
-                        && nested.BaseType.SpecialType != SpecialType.System_Object
-                        && !DerivesFromChannel(nested)
-                    )
-                )
+                if (HasInvalidChannelShape(nested))
                 {
                     context.ReportDiagnostic(
                         Diagnostic.Create(
@@ -106,11 +140,22 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
 
             var source = BuildSource(rootType);
             context.AddSource(
-                $"{rootType.ToDisplayString()}.AudioChannels.g.cs",
+                $"{SanitizeHintName(rootType.ToDisplayString())}.AudioChannels.g.cs",
                 SourceText.From(source, Encoding.UTF8)
             );
         }
     }
+
+    private static bool HasInvalidChannelShape(INamedTypeSymbol type) =>
+        type.TypeKind != TypeKind.Class
+        || type.IsStatic
+        || type.IsAbstract
+        || type.TypeParameters.Length > 0
+        || (
+            type.BaseType is not null
+            && type.BaseType.SpecialType != SpecialType.System_Object
+            && !DerivesFromChannel(type)
+        );
 
     private static IEnumerable<INamedTypeSymbol> EnumerateNested(INamedTypeSymbol type)
     {
@@ -186,7 +231,11 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         var indent = hasNamespace ? 1 : 0;
         foreach (var container in containers)
         {
-            AppendLine(builder, indent, $"{Accessibility(container)} partial class {container.Name}");
+            AppendLine(
+                builder,
+                indent,
+                $"{Accessibility(container)} partial {TypeKeyword(container)} {container.Name}"
+            );
             AppendLine(builder, indent, "{");
             indent++;
         }
@@ -289,6 +338,25 @@ public sealed class AudioChannelGenerator : IIncrementalGenerator
         }
 
         return false;
+    }
+
+    private static string TypeKeyword(INamedTypeSymbol type) =>
+        type.TypeKind switch
+        {
+            TypeKind.Struct => type.IsRecord ? "record struct" : "struct",
+            _ => type.IsRecord ? "record" : "class",
+        };
+
+    private static string SanitizeHintName(string name)
+    {
+        var sb = new StringBuilder(name.Length);
+        for (var i = 0; i < name.Length; i++)
+        {
+            var ch = name[i];
+            sb.Append(char.IsLetterOrDigit(ch) || ch == '.' || ch == '_' || ch == '-' ? ch : '_');
+        }
+
+        return sb.ToString();
     }
 
     private static string Accessibility(INamedTypeSymbol type) =>

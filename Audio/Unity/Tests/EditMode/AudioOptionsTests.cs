@@ -1,11 +1,8 @@
 using System;
-using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Audio.Debug;
-using UnityKits.Debug;
 
 namespace UnityKits.Audio.Tests.EditMode
 {
@@ -78,26 +75,23 @@ namespace UnityKits.Audio.Tests.EditMode
         }
 
         [Test]
-        public void DebugAdapter_BindsSnapshotAndControlsCleanly()
+        public void UnityAudioBuilder_WhenConfigurerThrows_DisposesHostWithoutLeak()
         {
-            using var audio = UnityAudio
-                .Create<EditModeAudioChannels>(new StubClipLoader())
-                .WithPooledSourceCount(4)
-                .WithDontDestroyOnLoad(false)
-                .Configure(a =>
-                {
-                    a.Channels.General.Bgm.SetVolume(0.6f);
-                    a.Channels.General.Bgm.SetPitch(1.25f);
-                })
-                .Build();
+            var beforeCount = UnityEngine.Object.FindObjectsByType<PlaybackDriver>().Length;
 
-            Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.6f).Within(0.0001f));
-            Assert.That(audio.Channels.General.Bgm.Pitch, Is.EqualTo(1.25f).Within(0.0001f));
+            Assert.That(
+                () =>
+                    UnityAudio
+                        .Create<EditModeAudioChannels>(new StubClipLoader())
+                        .WithPooledSourceCount(2)
+                        .WithDontDestroyOnLoad(false)
+                        .Configure(_ => throw new InvalidOperationException("Simulated configure error."))
+                        .Build(),
+                Throws.TypeOf<InvalidOperationException>()
+            );
 
-            var hub = new DebugHub();
-            using var binding = audio.BindDebug(hub);
-            var snapshot = hub.CaptureSnapshot();
-            Assert.That(snapshot.Sections.Any(s => s.Name == "audio"), Is.True);
+            var afterCount = UnityEngine.Object.FindObjectsByType<PlaybackDriver>().Length;
+            Assert.That(afterCount, Is.EqualTo(beforeCount));
         }
     }
 }

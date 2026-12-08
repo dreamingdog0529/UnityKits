@@ -3,12 +3,6 @@
   "rootNamespace": "UnityKits.Audio.Tests.EditMode",
   "references": [
     "UnityKits.Audio",
-    "UnityKits.Audio.AssetLoading",
-    "UnityKits.Audio.R3",
-    "UnityKits.Audio.Debug",
-    "UnityKits.AssetLoading",
-    "UnityKits.Debug",
-    "R3.Unity",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
@@ -20,9 +14,7 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "R3.dll",
-    "Microsoft.Extensions.Logging.Abstractions.dll",
-    "System.Text.Json.dll"
+    "Microsoft.Extensions.Logging.Abstractions.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [

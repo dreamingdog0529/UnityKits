@@ -7,16 +7,17 @@ namespace UnityKits.Audio
 {
     public abstract class AudioChannel
     {
-        private const float MinVolume = 0f;
-        private const float MaxVolume = 1f;
-        private const float DefaultVolume = 1f;
-        private const float DefaultPitch = 1f;
+        private const float MinVolume = AudioDefinition.MinVolume;
+        private const float MaxVolume = AudioDefinition.MaxVolume;
+        private const float DefaultVolume = AudioDefinition.DefaultVolume;
+        private const float DefaultPitch = AudioDefinition.DefaultPitch;
+        private const int InitialVolumeScopeCapacity = 2;
 
         private readonly List<AudioChannel> _children = new();
         private readonly ReadOnlyCollection<AudioChannel> _readOnlyChildren;
 
         private IAudioPlaybackBackend? _backend;
-        private List<VolumeScopeEntry>? _volumeScopes;
+        private List<VolumeScopeHandle>? _volumeScopes;
 
         private float _volume;
         private float _effectiveVolume;
@@ -136,8 +137,7 @@ namespace UnityKits.Audio
             }
 
             _volume = clamped;
-            VolumeChanged?.Invoke(clamped);
-            PropagateEffectiveState();
+            PropagateEffectiveState(volumeChanged: true);
         }
 
         public void SetMuted(bool muted)
@@ -188,8 +188,7 @@ namespace UnityKits.Audio
             }
 
             _pitch = pitch;
-            PitchChanged?.Invoke(pitch);
-            PropagateEffectiveState();
+            PropagateEffectiveState(pitchChanged: true);
         }
 
         public void Reset()
@@ -214,27 +213,12 @@ namespace UnityKits.Audio
             var pausedChanged = _isPaused != nextPaused;
             _isPaused = nextPaused;
 
-            if (volumeChanged)
-            {
-                VolumeChanged?.Invoke(DefaultVolume);
-            }
-
-            if (pitchChanged)
-            {
-                PitchChanged?.Invoke(DefaultPitch);
-            }
-
-            if (mutedChanged)
-            {
-                IsMutedChanged?.Invoke(nextMuted);
-            }
-
-            if (pausedChanged)
-            {
-                IsPausedChanged?.Invoke(nextPaused);
-            }
-
-            PropagateEffectiveState();
+            PropagateEffectiveState(
+                volumeChanged: volumeChanged,
+                pitchChanged: pitchChanged,
+                mutedChanged: mutedChanged,
+                pausedChanged: pausedChanged
+            );
         }
 
         public IDisposable MuteScope()
@@ -277,11 +261,11 @@ namespace UnityKits.Audio
                 return NoOpDisposable.Instance;
             }
 
-            var entry = new VolumeScopeEntry(multiplier == 0f ? 0f : multiplier);
-            _volumeScopes ??= new List<VolumeScopeEntry>(2);
-            _volumeScopes.Add(entry);
+            var handle = new VolumeScopeHandle(this, multiplier == 0f ? 0f : multiplier);
+            _volumeScopes ??= new List<VolumeScopeHandle>(InitialVolumeScopeCapacity);
+            _volumeScopes.Add(handle);
             PropagateEffectiveState();
-            return new VolumeScopeHandle(this, entry);
+            return handle;
         }
 
         public void Stop() => _backend?.Stop(this);
@@ -359,25 +343,17 @@ namespace UnityKits.Audio
         private void UpdateMutedState()
         {
             var nextMuted = _explicitMuted || _muteScopeCount > 0;
-            if (_isMuted != nextMuted)
-            {
-                _isMuted = nextMuted;
-                IsMutedChanged?.Invoke(nextMuted);
-            }
-
-            PropagateEffectiveState();
+            var mutedChanged = _isMuted != nextMuted;
+            _isMuted = nextMuted;
+            PropagateEffectiveState(mutedChanged: mutedChanged);
         }
 
         private void UpdatePausedState()
         {
             var nextPaused = _explicitPaused || _pauseScopeCount > 0;
-            if (_isPaused != nextPaused)
-            {
-                _isPaused = nextPaused;
-                IsPausedChanged?.Invoke(nextPaused);
-            }
-
-            PropagateEffectiveState();
+            var pausedChanged = _isPaused != nextPaused;
+            _isPaused = nextPaused;
+            PropagateEffectiveState(pausedChanged: pausedChanged);
         }
 
         private void ReleaseMuteScope()
@@ -402,14 +378,14 @@ namespace UnityKits.Audio
             UpdatePausedState();
         }
 
-        private void ReleaseVolumeScope(VolumeScopeEntry entry)
+        private void ReleaseVolumeScope(VolumeScopeHandle handle)
         {
             if (_disposed || _volumeScopes is null)
             {
                 return;
             }
 
-            if (_volumeScopes.Remove(entry))
+            if (_volumeScopes.Remove(handle))
             {
                 PropagateEffectiveState();
             }
@@ -431,7 +407,12 @@ namespace UnityKits.Audio
             return product;
         }
 
-        private void PropagateEffectiveState()
+        private void PropagateEffectiveState(
+            bool volumeChanged = false,
+            bool pitchChanged = false,
+            bool mutedChanged = false,
+            bool pausedChanged = false
+        )
         {
             var parentEffectiveVolume = Parent is not null ? Parent._effectiveVolume : MaxVolume;
             var parentEffectivelyMuted = Parent is not null && Parent._isEffectivelyMuted;
@@ -442,7 +423,11 @@ namespace UnityKits.Audio
                 parentEffectiveVolume,
                 parentEffectivelyMuted,
                 parentEffectivelyPaused,
-                parentEffectivePitch
+                parentEffectivePitch,
+                volumeChanged,
+                pitchChanged,
+                mutedChanged,
+                pausedChanged
             );
         }
 
@@ -450,7 +435,11 @@ namespace UnityKits.Audio
             float parentEffectiveVolume,
             bool parentEffectivelyMuted,
             bool parentEffectivelyPaused,
-            float parentEffectivePitch
+            float parentEffectivePitch,
+            bool directVolumeChanged = false,
+            bool directPitchChanged = false,
+            bool directMutedChanged = false,
+            bool directPausedChanged = false
         )
         {
             var effectiveMuted = _isMuted || parentEffectivelyMuted;
@@ -458,48 +447,88 @@ namespace UnityKits.Audio
                 ? MinVolume
                 : ClampVolume(_volume * ComputeScopeVolumeMultiplier() * parentEffectiveVolume);
             var effectivePaused = _isPaused || parentEffectivelyPaused;
-            var effectivePitch = _pitch * parentEffectivePitch;
+            var effectivePitch = ClampEffectivePitch(_pitch * parentEffectivePitch);
 
             var volumeChanged = _effectiveVolume != effectiveVolume;
             var mutedChanged = _isEffectivelyMuted != effectiveMuted;
             var pausedChanged = _isEffectivelyPaused != effectivePaused;
             var pitchChanged = _effectivePitch != effectivePitch;
+            var effectiveChanged = volumeChanged || mutedChanged || pausedChanged || pitchChanged;
 
-            if (!volumeChanged && !mutedChanged && !pausedChanged && !pitchChanged)
+            if (effectiveChanged)
+            {
+                _effectiveVolume = effectiveVolume;
+                _isEffectivelyMuted = effectiveMuted;
+                _isEffectivelyPaused = effectivePaused;
+                _effectivePitch = effectivePitch;
+            }
+
+            var directVolume = _volume;
+            var directPitch = _pitch;
+            var directMuted = _isMuted;
+            var directPaused = _isPaused;
+
+            if (directVolumeChanged)
+            {
+                VolumeChanged?.Invoke(directVolume);
+            }
+
+            if (!_disposed && directPitchChanged)
+            {
+                PitchChanged?.Invoke(directPitch);
+            }
+
+            if (!_disposed && directMutedChanged)
+            {
+                IsMutedChanged?.Invoke(directMuted);
+            }
+
+            if (!_disposed && directPausedChanged)
+            {
+                IsPausedChanged?.Invoke(directPaused);
+            }
+
+            if (_disposed || !effectiveChanged)
             {
                 return;
             }
-
-            _effectiveVolume = effectiveVolume;
-            _isEffectivelyMuted = effectiveMuted;
-            _isEffectivelyPaused = effectivePaused;
-            _effectivePitch = effectivePitch;
 
             if (mutedChanged)
             {
                 IsEffectivelyMutedChanged?.Invoke(effectiveMuted);
             }
 
-            if (volumeChanged)
+            if (!_disposed && volumeChanged)
             {
                 EffectiveVolumeChanged?.Invoke(effectiveVolume);
             }
 
-            if (pausedChanged)
+            if (!_disposed && pausedChanged)
             {
                 IsEffectivelyPausedChanged?.Invoke(effectivePaused);
             }
 
-            if (pitchChanged)
+            if (!_disposed && pitchChanged)
             {
                 EffectivePitchChanged?.Invoke(effectivePitch);
+            }
+
+            if (_disposed)
+            {
+                return;
             }
 
             _backend?.OnChannelEffectiveStateChanged(this);
 
             for (var i = 0; i < _children.Count; i++)
             {
-                _children[i].PropagateFromParent(effectiveVolume, effectiveMuted, effectivePaused, effectivePitch);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _children[i]
+                    .PropagateFromParent(_effectiveVolume, _isEffectivelyMuted, _isEffectivelyPaused, _effectivePitch);
             }
         }
 
@@ -513,14 +542,14 @@ namespace UnityKits.Audio
             return volume >= MaxVolume ? MaxVolume : volume;
         }
 
-        private sealed class VolumeScopeEntry
+        private static float ClampEffectivePitch(float pitch)
         {
-            public VolumeScopeEntry(float multiplier)
+            if (float.IsPositiveInfinity(pitch))
             {
-                Multiplier = multiplier;
+                return float.MaxValue;
             }
 
-            public float Multiplier { get; }
+            return pitch <= 0f ? float.Epsilon : pitch;
         }
 
         private sealed class MuteScopeHandle : IDisposable
@@ -558,22 +587,19 @@ namespace UnityKits.Audio
         private sealed class VolumeScopeHandle : IDisposable
         {
             private AudioChannel? _channel;
-            private VolumeScopeEntry? _entry;
 
-            public VolumeScopeHandle(AudioChannel channel, VolumeScopeEntry entry)
+            public VolumeScopeHandle(AudioChannel channel, float multiplier)
             {
                 _channel = channel;
-                _entry = entry;
+                Multiplier = multiplier;
             }
+
+            public float Multiplier { get; }
 
             public void Dispose()
             {
                 var channel = Interlocked.Exchange(ref _channel, null);
-                var entry = Interlocked.Exchange(ref _entry, null);
-                if (channel is not null && entry is not null)
-                {
-                    channel.ReleaseVolumeScope(entry);
-                }
+                channel?.ReleaseVolumeScope(this);
             }
         }
 

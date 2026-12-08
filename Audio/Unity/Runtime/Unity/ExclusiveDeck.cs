@@ -73,6 +73,8 @@ namespace UnityKits.Audio
             if (
                 !_hasActivePlayback
                 || !_activeLease.HasValue
+                || _activeSource == null
+                || (!_isPaused && !_activeSource.isPlaying)
                 || !string.Equals(_currentAddress, definition.Address, StringComparison.Ordinal)
             )
             {
@@ -81,11 +83,8 @@ namespace UnityKits.Audio
 
             _requestVersion++;
             _activeDefinition = definition;
-            if (_activeSource != null)
-            {
-                _activeSource.loop = definition.Loop;
-                _activeSource.outputAudioMixerGroup = _mixerGroupResolver(_channel);
-            }
+            _activeSource.loop = definition.Loop;
+            _activeSource.outputAudioMixerGroup = _mixerGroupResolver(_channel);
 
             ApplyState();
             return true;
@@ -183,7 +182,7 @@ namespace UnityKits.Audio
                             ? ZeroFadeFactor
                             : _outgoingStartFadeFactor
                                 * Mathf.Clamp01(FullFadeFactor - (_fadeElapsedSeconds / _fadeOutSeconds));
-                    ApplyOutgoingState();
+                    ApplyOutgoingVolume();
                 }
 
                 if (_activeDefinition is not null)
@@ -192,7 +191,7 @@ namespace UnityKits.Audio
                         _fadeInSeconds <= ZeroDurationSeconds
                             ? FullFadeFactor
                             : Mathf.Clamp01(_fadeElapsedSeconds / _fadeInSeconds);
-                    ApplyActiveState();
+                    ApplyActiveVolume();
                 }
 
                 if (_fadeElapsedSeconds >= totalSeconds)
@@ -200,7 +199,7 @@ namespace UnityKits.Audio
                     _isFading = false;
                     StopOutgoing();
                     _activeFadeFactor = FullFadeFactor;
-                    ApplyActiveState();
+                    ApplyActiveVolume();
                 }
             }
 
@@ -211,12 +210,28 @@ namespace UnityKits.Audio
             )
             {
                 _hasActivePlayback = false;
+                _isFading = false;
+                StopOutgoing();
                 StopActiveSourceAndReleaseLease();
                 _activeFadeFactor = FullFadeFactor;
                 return true;
             }
 
             return false;
+        }
+
+        public void RefreshMixerGroup()
+        {
+            var group = _mixerGroupResolver(_channel);
+            if (_activeSource != null)
+            {
+                _activeSource.outputAudioMixerGroup = group;
+            }
+
+            if (_outgoingSource != null)
+            {
+                _outgoingSource.outputAudioMixerGroup = group;
+            }
         }
 
         public void ApplyState()
@@ -302,12 +317,28 @@ namespace UnityKits.Audio
             }
         }
 
+        private void ApplyActiveVolume()
+        {
+            if (_activeSource != null && _activeDefinition is not null)
+            {
+                _activeSource.volume = _channel.EffectiveVolume * _activeDefinition.Volume * _activeFadeFactor;
+            }
+        }
+
         private void ApplyOutgoingState()
         {
             if (_outgoingSource != null && _outgoingDefinition is not null)
             {
                 _outgoingSource.volume = _channel.EffectiveVolume * _outgoingDefinition.Volume * _outgoingFadeFactor;
                 _outgoingSource.pitch = _channel.EffectivePitch * _outgoingDefinition.Pitch;
+            }
+        }
+
+        private void ApplyOutgoingVolume()
+        {
+            if (_outgoingSource != null && _outgoingDefinition is not null)
+            {
+                _outgoingSource.volume = _channel.EffectiveVolume * _outgoingDefinition.Volume * _outgoingFadeFactor;
             }
         }
 

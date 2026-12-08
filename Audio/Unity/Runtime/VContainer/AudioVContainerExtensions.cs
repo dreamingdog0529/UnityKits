@@ -26,15 +26,22 @@ namespace UnityKits.Audio
                 .Register(
                     resolver =>
                     {
-                        var clipLoader = options.ResolveClipLoader(resolver);
-                        var logger = options.ResolveLogger(resolver);
-                        var audioBuilder = UnityAudio
-                            .Create<TChannels>(clipLoader)
-                            .WithOptions(options.AudioOptions)
-                            .WithLogger(logger);
+                        try
+                        {
+                            var clipLoader = options.ResolveClipLoader(resolver);
+                            var logger = options.ResolveLogger(resolver);
+                            var audioBuilder = UnityAudio
+                                .Create<TChannels>(clipLoader)
+                                .WithOptions(options.AudioOptions)
+                                .WithLogger(logger);
 
-                        options.ApplyTo(audioBuilder);
-                        return audioBuilder.Build();
+                            options.ApplyTo(audioBuilder);
+                            return audioBuilder.Build();
+                        }
+                        finally
+                        {
+                            options.Clear();
+                        }
                     },
                     Lifetime.Singleton
                 )
@@ -210,6 +217,16 @@ namespace UnityKits.Audio
                     builder.Configure(_configurers[i]);
                 }
             }
+        }
+
+        public void Clear()
+        {
+            _clipLoaderFactory = null;
+            _mixerGroups?.Clear();
+            _mixerGroups = null;
+            _configurers?.Clear();
+            _configurers = null;
+            _explicitLogger = null;
         }
     }
 }

@@ -1,5 +1,4 @@
 using System.Collections;
-using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
@@ -59,7 +58,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator PlayExclusive_StartsReplacesAndStops() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var backend = AudioTestInspect.GetBackend(_audio);
                 var bgm = _audio.Channels.General.Bgm;
@@ -86,7 +85,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator VoicePool_StealsOldestVoiceAndReleasesStolenLease() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var loader = new FakeAudioClipLoader(durationSeconds: 2f);
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();

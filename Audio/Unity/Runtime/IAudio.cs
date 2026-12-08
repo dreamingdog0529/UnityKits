@@ -12,7 +12,7 @@ namespace UnityKits.Audio
 
         IReadOnlyList<AudioChannel> AllChannels { get; }
 
-        bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel);
+        bool TryFindChannel(string? path, [NotNullWhen(true)] out AudioChannel? channel);
 
         ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default);
 

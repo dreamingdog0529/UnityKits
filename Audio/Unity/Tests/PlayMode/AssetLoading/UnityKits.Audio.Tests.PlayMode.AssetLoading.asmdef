@@ -1,0 +1,31 @@
+{
+  "name": "UnityKits.Audio.Tests.PlayMode.AssetLoading",
+  "rootNamespace": "UnityKits.Audio.Tests.AssetLoading",
+  "references": [
+    "UnityKits.Audio",
+    "UnityKits.Audio.AssetLoading",
+    "UnityKits.AssetLoading",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_AUDIO_ASSETLOADING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.assetloading",
+      "expression": "",
+      "define": "UNITYKITS_AUDIO_ASSETLOADING"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -36,7 +36,19 @@ namespace UnityKits.Audio
                 _ownedChannels[i].AttachBackend(_backend);
             }
 
-            _backend.AttachChannels(_ownedChannels);
+            try
+            {
+                _backend.AttachChannels(_ownedChannels);
+            }
+            catch
+            {
+                for (var i = 0; i < _ownedChannels.Count; i++)
+                {
+                    _ownedChannels[i].DetachBackend();
+                }
+
+                throw;
+            }
         }
 
         public TChannels Channels { get; }
@@ -47,7 +59,7 @@ namespace UnityKits.Audio
 
         internal IAudioPlaybackBackend Backend => _backend;
 
-        public bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel)
+        public bool TryFindChannel(string? path, [NotNullWhen(true)] out AudioChannel? channel)
         {
             if (string.IsNullOrEmpty(path))
             {

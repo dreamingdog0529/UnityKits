@@ -22,8 +22,11 @@ namespace UnityKits.Audio
         private readonly Dictionary<AudioChannel, AudioMixerGroup> _mixerGroups;
         private readonly Dictionary<AudioChannel, ExclusiveDeck> _decks = new();
         private readonly List<ExclusiveDeck> _deckList = new();
+        private readonly Dictionary<AudioChannel, int> _overlappingStopVersions = new();
         private readonly CancellationTokenSource _disposeCts = new();
+        private readonly CancellationToken _disposeToken;
         private IReadOnlyList<AudioChannel> _ownedChannels = Array.Empty<AudioChannel>();
+        private int _stopAllVersion;
         private int _disposed;
         private bool _hostDestroyed;
 
@@ -46,30 +49,51 @@ namespace UnityKits.Audio
                 );
             }
 
+            _disposeToken = _disposeCts.Token;
             _logger = logger ?? NullLogger.Instance;
             _mixerGroups = mixerGroups is not null
                 ? new Dictionary<AudioChannel, AudioMixerGroup>(mixerGroups)
                 : new Dictionary<AudioChannel, AudioMixerGroup>();
 
             _host = new GameObject(HostObjectName);
-            var persisted = resolvedOptions.DontDestroyOnLoad && Application.isPlaying;
-            if (persisted)
+            try
             {
-                UnityEngine.Object.DontDestroyOnLoad(_host);
-            }
+                var persisted = resolvedOptions.DontDestroyOnLoad && Application.isPlaying;
+                if (persisted)
+                {
+                    UnityEngine.Object.DontDestroyOnLoad(_host);
+                }
 
-            if (_logger.IsEnabled(LogLevel.Debug))
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(
+                        "Created audio host GameObject '{HostName}' (dontDestroyOnLoad: {DontDestroyOnLoad}).",
+                        HostObjectName,
+                        persisted
+                    );
+                }
+
+                _driver = _host.AddComponent<PlaybackDriver>();
+                _driver.Initialize(this);
+                _voicePool = new VoicePool(this, _host, resolvedOptions.PooledSourceCount, ResolveMixerGroup, _logger);
+            }
+            catch
             {
-                _logger.LogDebug(
-                    "Created audio host GameObject '{HostName}' (dontDestroyOnLoad: {DontDestroyOnLoad}).",
-                    HostObjectName,
-                    persisted
-                );
-            }
+                _disposeCts.Dispose();
+                if (_host != null)
+                {
+                    if (Application.isPlaying)
+                    {
+                        UnityEngine.Object.Destroy(_host);
+                    }
+                    else
+                    {
+                        UnityEngine.Object.DestroyImmediate(_host);
+                    }
+                }
 
-            _driver = _host.AddComponent<PlaybackDriver>();
-            _driver.Initialize(this);
-            _voicePool = new VoicePool(this, _host, resolvedOptions.PooledSourceCount, ResolveMixerGroup, _logger);
+                throw;
+            }
         }
 
         internal GameObject Host => _host;
@@ -92,6 +116,11 @@ namespace UnityKits.Audio
                 throw new ArgumentNullException(nameof(channel));
             }
 
+            if (IsDisposed || _hostDestroyed)
+            {
+                return;
+            }
+
             if (mixerGroup == null)
             {
                 _mixerGroups.Remove(channel);
@@ -100,6 +129,8 @@ namespace UnityKits.Audio
             {
                 _mixerGroups[channel] = mixerGroup;
             }
+
+            RefreshMixerGroupSubtree(channel);
         }
 
         internal AudioMixerGroup? ResolveMixerGroup(AudioChannel channel)
@@ -160,6 +191,7 @@ namespace UnityKits.Audio
             }
 
             var wasPlaying = channel.IsPlaying;
+            _overlappingStopVersions[channel] = GetOverlappingStopVersion(channel) + 1;
 
             if (_decks.TryGetValue(channel, out var deck))
             {
@@ -188,6 +220,8 @@ namespace UnityKits.Audio
             {
                 return;
             }
+
+            _stopAllVersion++;
 
             for (var i = 0; i < _deckList.Count; i++)
             {
@@ -274,6 +308,7 @@ namespace UnityKits.Audio
             }
 
             _hostDestroyed = true;
+            _stopAllVersion++;
             _logger.LogWarning("Audio host GameObject was destroyed before Audio was disposed.");
 
             for (var i = 0; i < _deckList.Count; i++)
@@ -286,8 +321,13 @@ namespace UnityKits.Audio
             for (var i = 0; i < _ownedChannels.Count; i++)
             {
                 var channel = _ownedChannels[i];
+                var wasPlaying = channel.IsPlaying;
                 channel.SetCurrentAddress(null);
                 channel.SetPlaying(false);
+                if (wasPlaying)
+                {
+                    channel.NotifyStopped();
+                }
             }
         }
 
@@ -388,9 +428,16 @@ namespace UnityKits.Audio
 
         private async ValueTask PlayOverlappingAsync(AudioDefinition definition, CancellationToken cancellationToken)
         {
+            var stopAllVersion = _stopAllVersion;
+            var channelStopVersion = GetOverlappingStopVersion(definition.Channel);
             var lease = await LoadClipLeaseAsync(definition, cancellationToken);
 
-            if (_hostDestroyed || _host == null)
+            if (
+                _hostDestroyed
+                || _host == null
+                || stopAllVersion != _stopAllVersion
+                || channelStopVersion != GetOverlappingStopVersion(definition.Channel)
+            )
             {
                 DisposeLeaseSafely(lease, definition.Address, _logger);
                 return;
@@ -432,17 +479,21 @@ namespace UnityKits.Audio
                 CancellationToken effectiveToken;
                 if (cancellationToken.CanBeCanceled)
                 {
-                    linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token, cancellationToken);
+                    linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeToken, cancellationToken);
                     effectiveToken = linkedCts.Token;
                 }
                 else
                 {
-                    effectiveToken = _disposeCts.Token;
+                    effectiveToken = _disposeToken;
                 }
 
                 lease = await _clipLoader.LoadAsync(definition.Address, effectiveToken);
             }
             catch (OperationCanceledException) when (IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(UnityAudioBackend));
+            }
+            catch (ObjectDisposedException) when (IsDisposed)
             {
                 throw new ObjectDisposedException(nameof(UnityAudioBackend));
             }
@@ -543,6 +594,25 @@ namespace UnityKits.Audio
             if (_driver != null && _driver.enabled != enabled)
             {
                 _driver.enabled = enabled;
+            }
+        }
+
+        private int GetOverlappingStopVersion(AudioChannel channel) =>
+            _overlappingStopVersions.TryGetValue(channel, out var version) ? version : 0;
+
+        private void RefreshMixerGroupSubtree(AudioChannel channel)
+        {
+            if (_decks.TryGetValue(channel, out var deck))
+            {
+                deck.RefreshMixerGroup();
+            }
+
+            _voicePool.RefreshMixerGroup(channel);
+
+            var children = channel.RawChildren;
+            for (var i = 0; i < children.Count; i++)
+            {
+                RefreshMixerGroupSubtree(children[i]);
             }
         }
 

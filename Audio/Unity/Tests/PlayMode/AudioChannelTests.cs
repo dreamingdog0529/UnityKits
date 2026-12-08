@@ -1,7 +1,7 @@
 using System;
 using System.Collections;
 using System.Linq;
-using Cysharp.Threading.Tasks;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -52,7 +52,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator PlayExclusive_AppliesEffectiveVolumePitchPauseAndDuckingScopeWhilePlaying() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var backend = AudioTestInspect.GetBackend(_audio);
                 var general = _audio.Channels.General;
@@ -92,7 +92,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator PlayOverlapping_ReflectsChannelChangesWhilePlaying_WithoutCreatingExclusiveDeck() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var backend = AudioTestInspect.GetBackend(_audio);
                 var general = _audio.Channels.General;
@@ -126,7 +126,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator Crossfade_SwitchesExclusiveOverDeckPairUsingDefinitionDurations() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var backend = AudioTestInspect.GetBackend(_audio);
                 var channel = _audio.Channels.General.Bgm;
@@ -140,7 +140,7 @@ namespace UnityKits.Audio.Tests
 
                 for (var i = 0; i < CrossfadePollIterations && backend.Driver.enabled; i++)
                 {
-                    await UniTask.Delay(CrossfadePollDelayMilliseconds);
+                    await Task.Delay(CrossfadePollDelayMilliseconds);
                 }
 
                 Assert.That(backend.Driver.enabled, Is.False);

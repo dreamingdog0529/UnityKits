@@ -1,7 +1,5 @@
 using System;
-using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 
 namespace UnityKits.Audio.Tests.EditMode
 {
@@ -56,22 +54,6 @@ namespace UnityKits.Audio.Tests.EditMode
             root.Unmute();
             Assert.That(lobby.IsEffectivelyMuted, Is.False);
             Assert.That(lobby.EffectiveVolume, Is.EqualTo(0.25f).Within(Delta));
-        }
-
-        [Test]
-        public void R3Adapter_ObserveEffectiveVolume_EmitsReactiveUpdates()
-        {
-            var root = new EditModeAudioChannels();
-            var received = new List<float>();
-            using var subscription = root.General.Bgm.Lobby.ObserveEffectiveVolume().Subscribe(v => received.Add(v));
-
-            root.General.SetVolume(0.5f);
-            root.General.Bgm.SetVolume(0.4f);
-
-            Assert.That(received, Has.Count.EqualTo(3));
-            Assert.That(received[0], Is.EqualTo(1f).Within(Delta));
-            Assert.That(received[1], Is.EqualTo(0.5f).Within(Delta));
-            Assert.That(received[2], Is.EqualTo(0.2f).Within(Delta));
         }
 
         [Test]

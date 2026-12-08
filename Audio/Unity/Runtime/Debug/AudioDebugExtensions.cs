@@ -9,8 +9,12 @@ namespace UnityKits.Audio.Debug
     {
         public const double DefaultVolumeStep = 0.05;
         public const double DefaultPitchStep = 0.05;
+        public const double MinVolume = 0.0;
+        public const double MaxVolume = 1.0;
         public const double MinPitch = 0.25;
         public const double MaxPitch = 3.0;
+        private const int GlobalControlCount = 4;
+        private const int ControlsPerChannel = 5;
 
         public static IDisposable BindDebug<TChannels>(
             this IAudio<TChannels> audio,
@@ -42,7 +46,26 @@ namespace UnityKits.Audio.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            var controls = new List<DebugControl>
+            if (double.IsNaN(volumeStep) || double.IsInfinity(volumeStep) || volumeStep <= 0.0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(volumeStep),
+                    volumeStep,
+                    "Volume step must be a finite positive number."
+                );
+            }
+
+            if (double.IsNaN(pitchStep) || double.IsInfinity(pitchStep) || pitchStep <= 0.0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(pitchStep),
+                    pitchStep,
+                    "Pitch step must be a finite positive number."
+                );
+            }
+
+            var channels = audio.AllChannels;
+            var controls = new List<DebugControl>(GlobalControlCount + (channels.Count * ControlsPerChannel))
             {
                 new DebugButton($"{controlPrefix}.stopAll", audio.StopAll, label: "Stop All Audio"),
                 new DebugToggle(
@@ -72,7 +95,6 @@ namespace UnityKits.Audio.Debug
                 ),
             };
 
-            var channels = audio.AllChannels;
             for (var i = 0; i < channels.Count; i++)
             {
                 var channel = channels[i];
@@ -81,10 +103,18 @@ namespace UnityKits.Audio.Debug
                 controls.Add(
                     new DebugSlider(
                         $"{idBase}.volume",
-                        0.0,
-                        1.0,
+                        MinVolume,
+                        MaxVolume,
                         () => channel.Volume,
-                        v => channel.SetVolume((float)v),
+                        v =>
+                        {
+                            if (double.IsNaN(v) || double.IsInfinity(v))
+                            {
+                                return;
+                            }
+
+                            channel.SetVolume((float)Math.Clamp(v, MinVolume, MaxVolume));
+                        },
                         step: volumeStep,
                         label: $"{suffix} Volume"
                     )
@@ -95,7 +125,15 @@ namespace UnityKits.Audio.Debug
                         MinPitch,
                         MaxPitch,
                         () => channel.Pitch,
-                        v => channel.SetPitch((float)v),
+                        v =>
+                        {
+                            if (double.IsNaN(v) || double.IsInfinity(v))
+                            {
+                                return;
+                            }
+
+                            channel.SetPitch((float)Math.Clamp(v, MinPitch, MaxPitch));
+                        },
                         step: pitchStep,
                         label: $"{suffix} Pitch"
                     )

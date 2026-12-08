@@ -1,5 +1,8 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
 
@@ -22,6 +25,20 @@ namespace UnityKits.Audio.Tests
     internal static class AudioTestInspect
     {
         public static UnityAudioBackend GetBackend(Audio<TestAudioChannels> audio) => (UnityAudioBackend)audio.Backend;
+
+        public static IEnumerator ToCoroutine(Func<Task> action)
+        {
+            var task = action();
+            while (!task.IsCompleted)
+            {
+                yield return null;
+            }
+
+            if (task.IsFaulted && task.Exception is not null)
+            {
+                ExceptionDispatchInfo.Capture(task.Exception.GetBaseException()).Throw();
+            }
+        }
 
         public static AudioSource? FindSourceWithClipName(GameObject host, string? clipName)
         {

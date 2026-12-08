@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Audio.R3</PackageId>
-    <Version>0.3.0</Version>
     <Description>UnityKits.Audio 向けの R3 購読アダプタ。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

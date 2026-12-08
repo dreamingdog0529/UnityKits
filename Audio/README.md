@@ -72,7 +72,7 @@ using var pause = audio.PauseAllScope();
 - **R3 (`UnityKits.Audio.R3`)**: `ObserveVolume`, `ObserveEffectiveVolume`, `ObserveIsMuted`, `ObserveIsEffectivelyMuted`, `ObserveIsPaused`, `ObserveIsEffectivelyPaused`, `ObservePitch`, `ObserveEffectivePitch`, `ObserveIsPlaying`, `ObserveCurrentAddress`, `ObservePlayed`, `ObserveStopped`（未購読コスト 0）
 - **AssetLoading (`UnityKits.Audio.AssetLoading`)**: `AssetLoadingAudioClipLoader`, `assetLoader.CreateAudio<TChannels>()`
 - **VContainer (`UnityKits.Audio.VContainer`)**: `builder.RegisterAudio<TChannels>()`（`.WithPooledSourceCount(...)`, `.WithClipLoader(...)`, `.WithMixerGroup(...)`, `.Configure(...)`）
-- **Debug (`UnityKits.Audio.Debug`)**: `audio.BindDebug(hub)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御）
+- **Debug (`UnityKits.Audio.Debug`)**: `audio.BindDebug(hub)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御、`System.Text.Json.dll` 前提）
 
 ## 導入
 
