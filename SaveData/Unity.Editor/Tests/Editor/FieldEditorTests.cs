@@ -43,7 +43,8 @@ namespace UnityKits.SaveData.Editor.Tests
   ""Numbers"": [1, 2]
 }";
 
-        private static FieldEditorModel CreateMatrixModel() => FieldEditorModel.Create(MatrixJson, typeof(FieldMatrixDoc));
+        private static FieldEditorModel CreateMatrixModel() =>
+            FieldEditorModel.Create(MatrixJson, typeof(FieldMatrixDoc));
 
         private static FieldRow Row(FieldEditorModel model, string memberName)
         {
@@ -69,7 +70,11 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(Row(model, "DecimalValue").Kind, Is.EqualTo(FieldEditorKind.Number));
             Assert.That(Row(model, "Rank").Kind, Is.EqualTo(FieldEditorKind.Enum));
             Assert.That(Row(model, "Timestamp").Kind, Is.EqualTo(FieldEditorKind.ReadOnly));
-            Assert.That(Row(model, "MaybeInt").Kind, Is.EqualTo(FieldEditorKind.ReadOnly), "nullable primitives are read-only in v1");
+            Assert.That(
+                Row(model, "MaybeInt").Kind,
+                Is.EqualTo(FieldEditorKind.ReadOnly),
+                "nullable primitives are read-only in v1"
+            );
             Assert.That(Row(model, "Numbers").Kind, Is.EqualTo(FieldEditorKind.ReadOnly));
         }
 
@@ -97,11 +102,16 @@ namespace UnityKits.SaveData.Editor.Tests
             FieldEditorModel model = FieldEditorModel.Create(json, typeof(DateLikeDoc));
 
             FieldRow row = Row(model, "SavedAt");
-            Assert.That(row.Kind, Is.EqualTo(FieldEditorKind.Text), "a date-like string in a string member stays a text row, not a date");
+            Assert.That(
+                row.Kind,
+                Is.EqualTo(FieldEditorKind.Text),
+                "a date-like string in a string member stays a text row, not a date"
+            );
             Assert.That(row.DisplayValue, Is.EqualTo("2026-07-17T00:00:00Z"));
             Assert.That(model.ToJson(), Does.Contain("\"SavedAt\": \"2026-07-17T00:00:00Z\""));
 
-            DateLikeDoc parsed = (DateLikeDoc)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(DateLikeDoc));
+            DateLikeDoc parsed = (DateLikeDoc)
+                MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(DateLikeDoc));
             Assert.That(parsed.SavedAt, Is.EqualTo("2026-07-17T00:00:00Z"));
             Assert.That(parsed.Level, Is.EqualTo(3));
         }
@@ -129,7 +139,10 @@ namespace UnityKits.SaveData.Editor.Tests
         [Test]
         public void Create_MemoryPackIgnoredMember_IsAbsent()
         {
-            string json = MemoryPackJsonConverter.ToJson(new SampleWithIgnored { BaseValue = 4 }, typeof(SampleWithIgnored));
+            string json = MemoryPackJsonConverter.ToJson(
+                new SampleWithIgnored { BaseValue = 4 },
+                typeof(SampleWithIgnored)
+            );
 
             FieldEditorModel model = FieldEditorModel.Create(json, typeof(SampleWithIgnored));
 
@@ -151,7 +164,8 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(row.DisplayValue, Is.EqualTo("9"));
 
             Assert.That(model.TrySetNumber("_secret", "5"), Is.True);
-            SampleWithPrivateIncluded updated = (SampleWithPrivateIncluded)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleWithPrivateIncluded));
+            SampleWithPrivateIncluded updated = (SampleWithPrivateIncluded)
+                MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleWithPrivateIncluded));
             Assert.That(updated.Secret, Is.EqualTo(5));
         }
 
@@ -172,7 +186,8 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(model.TrySetNumber("Hp", "42"), Is.True);
             model.SetEnum("Rank", nameof(SampleRank.Bronze));
 
-            SampleStats updated = (SampleStats)MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleStats));
+            SampleStats updated = (SampleStats)
+                MemoryPackJsonConverter.ObjectFromJson(model.ToJson(), typeof(SampleStats));
             Assert.That(updated.Hp, Is.EqualTo(42));
             Assert.That(updated.Rank, Is.EqualTo(SampleRank.Bronze));
             Assert.That(updated.Shield, Is.EqualTo(4), "untouched member must be preserved");
@@ -202,7 +217,11 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(model.TrySetNumber("IntValue", "abc"), Is.False);
             Assert.That(Row(model, "IntValue").IsValid, Is.False);
             Assert.That(model.HasInvalid, Is.True, "Apply must be blocked while input is invalid");
-            Assert.That((int)JObject.Parse(model.ToJson())["IntValue"], Is.EqualTo(3), "working copy keeps the last valid value");
+            Assert.That(
+                (int)JObject.Parse(model.ToJson())["IntValue"],
+                Is.EqualTo(3),
+                "working copy keeps the last valid value"
+            );
 
             Assert.That(model.TrySetNumber("IntValue", "7"), Is.True);
             Assert.That(Row(model, "IntValue").IsValid, Is.True);
@@ -216,6 +235,23 @@ namespace UnityKits.SaveData.Editor.Tests
 
             Assert.That(model.TrySetNumber("FloatValue", "2.5"), Is.True);
             Assert.That(model.TrySetNumber("FloatValue", "2,5"), Is.False);
+        }
+
+        [Test]
+        public void TrySetNumber_NaNAndInfinity_AreRejected()
+        {
+            FieldEditorModel model = CreateMatrixModel();
+
+            Assert.That(model.TrySetNumber("FloatValue", "NaN"), Is.False);
+            Assert.That(model.TrySetNumber("FloatValue", "Infinity"), Is.False);
+            Assert.That(model.TrySetNumber("FloatValue", "-Infinity"), Is.False);
+            Assert.That(Row(model, "FloatValue").IsValid, Is.False);
+            Assert.That(model.HasInvalid, Is.True);
+            Assert.That(
+                (float)JObject.Parse(model.ToJson())["FloatValue"],
+                Is.EqualTo(1.5f),
+                "working copy keeps the last valid value"
+            );
         }
 
         [Test]
@@ -319,9 +355,12 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That((int)result["Rank"], Is.EqualTo((int)SampleRank.Gold));
         }
 
-        private const string TwoItemsJson = "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 }," + " \"sword\": { \"ItemId\": \"sword\", \"Count\": 1 } }";
+        private const string TwoItemsJson =
+            "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 3 },"
+            + " \"sword\": { \"ItemId\": \"sword\", \"Count\": 1 } }";
 
-        private static CollectionFieldsEditor Items(string json) => new CollectionFieldsEditor(json, typeof(SampleItem), typeof(string));
+        private static CollectionFieldsEditor Items(string json) =>
+            new CollectionFieldsEditor(json, typeof(SampleItem), typeof(string));
 
         [Test]
         public void CollectionEditor_BuildsOneSubFormPerEntry_WithEntityRows()
@@ -331,7 +370,11 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(editor.EntryKeysForTests.Count, Is.EqualTo(2));
             Assert.That(editor.EntryKeysForTests, Has.Member("potion"));
             Assert.That(editor.EntryKeysForTests, Has.Member("sword"));
-            Assert.That(editor.EntryModelForTests("potion").Rows.Count, Is.EqualTo(2), "each entry exposes the entity's members");
+            Assert.That(
+                editor.EntryModelForTests("potion").Rows.Count,
+                Is.EqualTo(2),
+                "each entry exposes the entity's members"
+            );
             Assert.That(editor.Root.Q<VisualElement>(CollectionFieldsEditor.EntrySectionName("potion")), Is.Not.Null);
         }
 
@@ -440,9 +483,17 @@ namespace UnityKits.SaveData.Editor.Tests
 
             Button addButton = editor.Root.Q<Button>(CollectionFieldsEditor.AddButtonName);
             Assert.That(addButton, Is.Not.Null);
-            Assert.That(addButton.enabledSelf, Is.False, "an entity with no parameterless constructor cannot be created from the form, so adding is disabled");
+            Assert.That(
+                addButton.enabledSelf,
+                Is.False,
+                "an entity with no parameterless constructor cannot be created from the form, so adding is disabled"
+            );
             Assert.That(addButton.tooltip, Does.Contain("Cannot create a default"));
-            Assert.That(editor.EntryKeysForTests.Count, Is.EqualTo(0), "entries can still only be added through the JSON tab for such entities");
+            Assert.That(
+                editor.EntryKeysForTests.Count,
+                Is.EqualTo(0),
+                "entries can still only be added through the JSON tab for such entities"
+            );
         }
 
         [Test]

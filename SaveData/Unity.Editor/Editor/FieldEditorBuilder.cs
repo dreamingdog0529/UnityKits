@@ -23,7 +23,16 @@ namespace UnityKits.SaveData.Editor
 
     public sealed class FieldRow
     {
-        internal FieldRow(string memberName, Type memberType, FieldEditorKind kind, string displayValue, bool initialBool, IReadOnlyList<string> enumChoices, string enumValue, string? hint)
+        internal FieldRow(
+            string memberName,
+            Type memberType,
+            FieldEditorKind kind,
+            string displayValue,
+            bool initialBool,
+            IReadOnlyList<string> enumChoices,
+            string enumValue,
+            string? hint
+        )
         {
             MemberName = memberName;
             MemberType = memberType;
@@ -72,7 +81,12 @@ namespace UnityKits.SaveData.Editor
             JsonObjectContract contract = MemoryPackJsonConverter.ResolveObjectContract(documentType);
             foreach (JsonProperty property in contract.Properties)
             {
-                if (property.Ignored || !property.Readable || property.PropertyName is null || property.PropertyType is null)
+                if (
+                    property.Ignored
+                    || !property.Readable
+                    || property.PropertyName is null
+                    || property.PropertyType is null
+                )
                     continue;
                 _rows.Add(CreateRow(property));
             }
@@ -86,7 +100,12 @@ namespace UnityKits.SaveData.Editor
                 throw new ArgumentNullException(nameof(documentType));
 
             JObject root;
-            using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+            using (
+                JsonTextReader reader = new JsonTextReader(new StringReader(json))
+                {
+                    DateParseHandling = DateParseHandling.None,
+                }
+            )
                 root = JObject.Load(reader);
             return new FieldEditorModel(root, documentType);
         }
@@ -153,11 +172,29 @@ namespace UnityKits.SaveData.Editor
                 case FieldEditorKind.Toggle:
                 {
                     bool current = token is JValue boolValue && boolValue.Type == JTokenType.Boolean && (bool)boolValue;
-                    return new FieldRow(name, type, kind, current.ToString(), current, Array.Empty<string>(), string.Empty, hint: null);
+                    return new FieldRow(
+                        name,
+                        type,
+                        kind,
+                        current.ToString(),
+                        current,
+                        Array.Empty<string>(),
+                        string.Empty,
+                        hint: null
+                    );
                 }
                 case FieldEditorKind.Text:
                 case FieldEditorKind.Number:
-                    return new FieldRow(name, type, kind, TokenToText(token), initialBool: false, Array.Empty<string>(), string.Empty, hint: null);
+                    return new FieldRow(
+                        name,
+                        type,
+                        kind,
+                        TokenToText(token),
+                        initialBool: false,
+                        Array.Empty<string>(),
+                        string.Empty,
+                        hint: null
+                    );
                 case FieldEditorKind.Enum:
                 {
                     string current = EnumNameFromToken(type, token);
@@ -167,7 +204,16 @@ namespace UnityKits.SaveData.Editor
                     return new FieldRow(name, type, kind, current, initialBool: false, choices, current, hint: null);
                 }
                 default:
-                    return new FieldRow(name, type, kind, Preview(token), initialBool: false, Array.Empty<string>(), string.Empty, JsonOnlyHint);
+                    return new FieldRow(
+                        name,
+                        type,
+                        kind,
+                        Preview(token),
+                        initialBool: false,
+                        Array.Empty<string>(),
+                        string.Empty,
+                        JsonOnlyHint
+                    );
             }
         }
 
@@ -252,11 +298,19 @@ namespace UnityKits.SaveData.Editor
                         value = new JValue(u64);
                     break;
                 case TypeCode.Single:
-                    if (float.TryParse(text, NumberStyles.Float, culture, out float f32))
+                    if (
+                        float.TryParse(text, NumberStyles.Float, culture, out float f32)
+                        && !float.IsNaN(f32)
+                        && !float.IsInfinity(f32)
+                    )
                         value = new JValue(f32);
                     break;
                 case TypeCode.Double:
-                    if (double.TryParse(text, NumberStyles.Float, culture, out double f64))
+                    if (
+                        double.TryParse(text, NumberStyles.Float, culture, out double f64)
+                        && !double.IsNaN(f64)
+                        && !double.IsInfinity(f64)
+                    )
                         value = new JValue(f64);
                     break;
                 case TypeCode.Decimal:
@@ -331,9 +385,15 @@ namespace UnityKits.SaveData.Editor
         internal const string HintClassName = "savedata-field-hint";
 
         private readonly FieldEditorModel _model;
-        private readonly Dictionary<string, Action<string>> _textSetters = new Dictionary<string, Action<string>>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Action<bool>> _toggleSetters = new Dictionary<string, Action<bool>>(StringComparer.Ordinal);
-        private readonly Dictionary<string, Action<string>> _enumSetters = new Dictionary<string, Action<string>>(StringComparer.Ordinal);
+        private readonly Dictionary<string, Action<string>> _textSetters = new Dictionary<string, Action<string>>(
+            StringComparer.Ordinal
+        );
+        private readonly Dictionary<string, Action<bool>> _toggleSetters = new Dictionary<string, Action<bool>>(
+            StringComparer.Ordinal
+        );
+        private readonly Dictionary<string, Action<string>> _enumSetters = new Dictionary<string, Action<string>>(
+            StringComparer.Ordinal
+        );
 
         internal FieldEditorView(FieldEditorModel model)
         {
@@ -359,9 +419,11 @@ namespace UnityKits.SaveData.Editor
 
         internal void SetTextForTests(string memberName, string text) => RequireSetter(_textSetters, memberName)(text);
 
-        internal void SetToggleForTests(string memberName, bool value) => RequireSetter(_toggleSetters, memberName)(value);
+        internal void SetToggleForTests(string memberName, bool value) =>
+            RequireSetter(_toggleSetters, memberName)(value);
 
-        internal void SetEnumForTests(string memberName, string choice) => RequireSetter(_enumSetters, memberName)(choice);
+        internal void SetEnumForTests(string memberName, string choice) =>
+            RequireSetter(_enumSetters, memberName)(choice);
 
         private static Action<T> RequireSetter<T>(Dictionary<string, Action<T>> setters, string memberName)
         {
@@ -514,6 +576,11 @@ namespace UnityKits.SaveData.Editor
         private const int EntryIndent = 12;
         private const string DefaultNewStringKey = "newEntry";
 
+        private static readonly JsonSerializerSettings _jsonParseSettings = new JsonSerializerSettings
+        {
+            DateParseHandling = DateParseHandling.None,
+        };
+
         private readonly Type _entityType;
         private readonly Type? _keyType;
         private readonly string? _keyMemberName;
@@ -536,7 +603,12 @@ namespace UnityKits.SaveData.Editor
             _defaultEntityJson = TryBuildDefaultEntityJson(entityType);
 
             JObject dictionary;
-            using (JsonTextReader reader = new JsonTextReader(new StringReader(json)) { DateParseHandling = DateParseHandling.None })
+            using (
+                JsonTextReader reader = new JsonTextReader(new StringReader(json))
+                {
+                    DateParseHandling = DateParseHandling.None,
+                }
+            )
                 dictionary = JObject.Load(reader);
 
             Root = new VisualElement();
@@ -594,7 +666,10 @@ namespace UnityKits.SaveData.Editor
             foreach (Entry entry in _entries)
             {
                 if (entry.Model is not null)
-                    root[entry.DerivedKey] = JToken.Parse(entry.Model.ToJson());
+                    root[entry.DerivedKey] = JsonConvert.DeserializeObject<JToken>(
+                        entry.Model.ToJson(),
+                        _jsonParseSettings
+                    ) ?? JValue.CreateNull();
                 else
                     root[entry.DerivedKey] = entry.RawValue.DeepClone();
             }
@@ -620,13 +695,15 @@ namespace UnityKits.SaveData.Editor
         internal FieldEditorView EntryViewForTests(string key)
         {
             Entry entry = RequireEntry(key);
-            return entry.View ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
+            return entry.View
+                ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
         }
 
         internal FieldEditorModel EntryModelForTests(string key)
         {
             Entry entry = RequireEntry(key);
-            return entry.Model ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
+            return entry.Model
+                ?? throw new InvalidOperationException($"Collection entry '{key}' has no editable fields.");
         }
 
         internal void AddEntryForTests() => AddEntry();
@@ -676,7 +753,15 @@ namespace UnityKits.SaveData.Editor
                 Label preview = new Label(value is null ? "null" : value.ToString(Formatting.None));
                 preview.style.marginLeft = EntryIndent;
                 section.Add(preview);
-                entry = new Entry(key, model: null, view: null, value ?? JValue.CreateNull(), section, header, duplicateWarning);
+                entry = new Entry(
+                    key,
+                    model: null,
+                    view: null,
+                    value ?? JValue.CreateNull(),
+                    section,
+                    header,
+                    duplicateWarning
+                );
             }
             else
             {
@@ -700,7 +785,8 @@ namespace UnityKits.SaveData.Editor
             if (_defaultEntityJson is null)
                 return;
 
-            JObject entityJson = JObject.Parse(_defaultEntityJson);
+            JObject entityJson = JsonConvert.DeserializeObject<JObject>(_defaultEntityJson, _jsonParseSettings)
+                ?? new JObject();
             AssignUniqueKey(entityJson);
 
             Entry entry = BuildEntry(DeriveKey(entityJson), entityJson);
@@ -748,9 +834,11 @@ namespace UnityKits.SaveData.Editor
             _emptyLabel.style.display = _entries.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
-        private string DeriveKey(FieldEditorModel model) => _keyMemberName is null ? string.Empty : KeyString(model.GetMemberToken(_keyMemberName));
+        private string DeriveKey(FieldEditorModel model) =>
+            _keyMemberName is null ? string.Empty : KeyString(model.GetMemberToken(_keyMemberName));
 
-        private string DeriveKey(JObject entityJson) => _keyMemberName is null ? string.Empty : KeyString(entityJson[_keyMemberName]);
+        private string DeriveKey(JObject entityJson) =>
+            _keyMemberName is null ? string.Empty : KeyString(entityJson[_keyMemberName]);
 
         private static string KeyString(JToken? token)
         {
@@ -768,16 +856,57 @@ namespace UnityKits.SaveData.Editor
             foreach (Entry entry in _entries)
                 existing.Add(entry.DerivedKey);
 
-            if (_keyIsNumeric)
+            if (_keyIsNumeric && _keyType is not null)
             {
-                long max = -1;
-                foreach (string key in existing)
+                if (Type.GetTypeCode(_keyType) == TypeCode.UInt64)
                 {
-                    if (long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed))
-                        max = Math.Max(max, parsed);
+                    ulong max = 0;
+                    bool any = false;
+                    foreach (string key in existing)
+                    {
+                        if (
+                            ulong.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out ulong parsed)
+                            && (!any || parsed > max)
+                        )
+                        {
+                            max = parsed;
+                            any = true;
+                        }
+                    }
+
+                    ulong next = !any ? 0UL : (max < ulong.MaxValue ? max + 1UL : FindFirstUnusedUInt64(existing));
+                    entityJson[_keyMemberName] = new JValue(next);
+                    return;
                 }
 
-                entityJson[_keyMemberName] = new JValue(max + 1);
+                GetNumericKeyBounds(_keyType, out long minAllowed, out long maxAllowed);
+                long signedMax = -1;
+                bool anySigned = false;
+                foreach (string key in existing)
+                {
+                    if (
+                        long.TryParse(key, NumberStyles.Integer, CultureInfo.InvariantCulture, out long parsed)
+                        && parsed >= minAllowed
+                        && parsed <= maxAllowed
+                    )
+                    {
+                        if (!anySigned || parsed > signedMax)
+                        {
+                            signedMax = parsed;
+                            anySigned = true;
+                        }
+                    }
+                }
+
+                long nextSigned;
+                if (!anySigned || signedMax < 0)
+                    nextSigned = 0;
+                else if (signedMax < maxAllowed)
+                    nextSigned = signedMax + 1;
+                else
+                    nextSigned = FindFirstUnusedInt64(existing, minAllowed, maxAllowed);
+
+                entityJson[_keyMemberName] = new JValue(nextSigned);
                 return;
             }
 
@@ -789,6 +918,75 @@ namespace UnityKits.SaveData.Editor
                     candidate = DefaultNewStringKey + suffix++;
                 entityJson[_keyMemberName] = new JValue(candidate);
             }
+        }
+
+        private static void GetNumericKeyBounds(Type keyType, out long min, out long max)
+        {
+            switch (Type.GetTypeCode(keyType))
+            {
+                case TypeCode.SByte:
+                    min = sbyte.MinValue;
+                    max = sbyte.MaxValue;
+                    return;
+                case TypeCode.Byte:
+                    min = byte.MinValue;
+                    max = byte.MaxValue;
+                    return;
+                case TypeCode.Int16:
+                    min = short.MinValue;
+                    max = short.MaxValue;
+                    return;
+                case TypeCode.UInt16:
+                    min = ushort.MinValue;
+                    max = ushort.MaxValue;
+                    return;
+                case TypeCode.Int32:
+                    min = int.MinValue;
+                    max = int.MaxValue;
+                    return;
+                case TypeCode.UInt32:
+                    min = uint.MinValue;
+                    max = uint.MaxValue;
+                    return;
+                case TypeCode.Int64:
+                    min = long.MinValue;
+                    max = long.MaxValue;
+                    return;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(keyType), keyType, "Unsupported numeric key type.");
+            }
+        }
+
+        private static long FindFirstUnusedInt64(HashSet<string> existing, long minAllowed, long maxAllowed)
+        {
+            for (long candidate = 0; candidate <= maxAllowed; candidate++)
+            {
+                if (!existing.Contains(candidate.ToString(CultureInfo.InvariantCulture)))
+                    return candidate;
+                if (candidate == long.MaxValue)
+                    break;
+            }
+
+            for (long candidate = -1; candidate >= minAllowed; candidate--)
+            {
+                if (!existing.Contains(candidate.ToString(CultureInfo.InvariantCulture)))
+                    return candidate;
+                if (candidate == long.MinValue)
+                    break;
+            }
+
+            throw new InvalidOperationException("No unused numeric key values remain in range.");
+        }
+
+        private static ulong FindFirstUnusedUInt64(HashSet<string> existing)
+        {
+            for (ulong candidate = 0; candidate < ulong.MaxValue; candidate++)
+            {
+                if (!existing.Contains(candidate.ToString(CultureInfo.InvariantCulture)))
+                    return candidate;
+            }
+
+            throw new InvalidOperationException("No unused numeric key values remain in range.");
         }
 
         private static bool IsNumericKey(Type keyType)
@@ -811,7 +1009,8 @@ namespace UnityKits.SaveData.Editor
 
         private static string? ResolveKeyMemberJsonName(Type entityType)
         {
-            const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            const BindingFlags declaredInstance =
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
             string? memberName = null;
             foreach (PropertyInfo property in entityType.GetProperties(declaredInstance))
@@ -847,7 +1046,14 @@ namespace UnityKits.SaveData.Editor
                         return property.PropertyName ?? memberName;
                 }
             }
-            catch (Exception) { }
+            catch (InvalidOperationException)
+            {
+                // オブジェクトコントラクトに解決できない型はメンバー名をそのまま使う
+            }
+            catch (JsonException)
+            {
+                // JSON 契約解決に失敗した場合もメンバー名をそのまま使う
+            }
 
             return memberName;
         }
@@ -864,7 +1070,15 @@ namespace UnityKits.SaveData.Editor
             private readonly Label _header;
             private readonly Label _duplicateWarning;
 
-            public Entry(string originalKey, FieldEditorModel? model, FieldEditorView? view, JToken rawValue, VisualElement section, Label header, Label duplicateWarning)
+            public Entry(
+                string originalKey,
+                FieldEditorModel? model,
+                FieldEditorView? view,
+                JToken rawValue,
+                VisualElement section,
+                Label header,
+                Label duplicateWarning
+            )
             {
                 OriginalKey = originalKey;
                 DerivedKey = originalKey;

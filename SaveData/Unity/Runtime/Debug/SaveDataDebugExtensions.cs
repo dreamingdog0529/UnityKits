@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Text.Json;
 using System.Threading;
+using System.Threading.Tasks;
 using UnityKits.Debug;
 using UnityKits.SaveData.Sessions;
 
@@ -26,15 +28,21 @@ public static class SaveDataDebugExtensions
             throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
         var section = new SaveDataDebugSection(session, sectionName);
+        var actionGate = new AsyncActionGate();
         var controls = new List<DebugControl>
         {
             new DebugButton(
                 $"{controlPrefix}.commit",
-                () => _ = session.CommitAsync(),
+                () => actionGate.Run(() => session.CommitAsync()),
                 label: "Commit",
-                isInteractable: () => session.IsDirty
+                isInteractable: () => session.IsDirty && !actionGate.IsRunning
             ),
-            new DebugButton($"{controlPrefix}.reload", () => _ = session.LoadAsync(), label: "Reload"),
+            new DebugButton(
+                $"{controlPrefix}.reload",
+                () => actionGate.Run(async () => await session.LoadAsync().ConfigureAwait(false)),
+                label: "Reload",
+                isInteractable: () => !actionGate.IsRunning
+            ),
             new DebugButton(
                 $"{controlPrefix}.resetToDefaults",
                 () => session.ResetToDefaults(),
@@ -44,6 +52,37 @@ public static class SaveDataDebugExtensions
 
         var registration = hub.Register(section, controls);
         return new CompositeSubscription(section, registration);
+    }
+
+    private sealed class AsyncActionGate
+    {
+        private int _running;
+
+        public bool IsRunning => Volatile.Read(ref _running) != 0;
+
+        public void Run(Func<ValueTask> action)
+        {
+            if (Interlocked.CompareExchange(ref _running, 1, 0) != 0)
+                return;
+
+            _ = ExecuteAsync(action);
+        }
+
+        private async Task ExecuteAsync(Func<ValueTask> action)
+        {
+            try
+            {
+                await action().ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                Trace.TraceError($"[SaveDataDebug] {ex}");
+            }
+            finally
+            {
+                Interlocked.Exchange(ref _running, 0);
+            }
+        }
     }
 
     private sealed class SaveDataDebugSection : IDebugSection, IDisposable

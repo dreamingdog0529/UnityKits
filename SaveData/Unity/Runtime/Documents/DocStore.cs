@@ -8,6 +8,7 @@ public sealed class DocStore<T> : IDoc<T>
 {
     private readonly Func<T> _initialValueFactory;
     private readonly Func<bool>? _onMutated;
+    private readonly object _pendingGate = new();
     private T _current;
     private long _version;
     private long _cleanVersion;
@@ -88,9 +89,10 @@ public sealed class DocStore<T> : IDoc<T>
         if (value is null)
             throw new ArgumentNullException(nameof(value));
         Volatile.Write(ref _current, value);
-        var v = Volatile.Read(ref _version);
+        var v = Interlocked.Increment(ref _version);
         Volatile.Write(ref _cleanVersion, v);
-        _pendingChange = null;
+        lock (_pendingGate)
+            _pendingChange = null;
     }
 
     internal void MarkCleanAt(long version)
@@ -106,10 +108,14 @@ public sealed class DocStore<T> : IDoc<T>
 
     internal void FlushPendingNotifications()
     {
-        var pending = _pendingChange;
-        if (pending is null)
-            return;
-        _pendingChange = null;
+        DocChange<T>? pending;
+        lock (_pendingGate)
+        {
+            pending = _pendingChange;
+            if (pending is null)
+                return;
+            _pendingChange = null;
+        }
         Changed?.Invoke(pending.Value);
     }
 
@@ -117,10 +123,13 @@ public sealed class DocStore<T> : IDoc<T>
     {
         if (suppressed)
         {
-            if (_pendingChange is { } existing)
-                _pendingChange = new DocChange<T>(existing.Previous, change.Current);
-            else
-                _pendingChange = change;
+            lock (_pendingGate)
+            {
+                if (_pendingChange is { } existing)
+                    _pendingChange = new DocChange<T>(existing.Previous, change.Current);
+                else
+                    _pendingChange = change;
+            }
             return;
         }
 

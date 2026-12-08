@@ -26,7 +26,10 @@ namespace UnityKits.SaveData.Editor.Tests
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
 
             Assert.That(schema.Diagnostics, Is.Empty);
-            Assert.That(schema.Documents.Select(d => d.StorageKey), Is.EqualTo(new[] { "SampleProfile", "Stats", "items-v1" }));
+            Assert.That(
+                schema.Documents.Select(d => d.StorageKey),
+                Is.EqualTo(new[] { "SampleProfile", "Stats", "items-v1" })
+            );
         }
 
         [Test]
@@ -34,7 +37,10 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SampleEditorSession));
 
-            Assert.That(schema.Documents.Select(d => d.PropertyName), Is.EqualTo(new[] { "SampleProfile", "Stats", "Items" }));
+            Assert.That(
+                schema.Documents.Select(d => d.PropertyName),
+                Is.EqualTo(new[] { "SampleProfile", "Stats", "Items" })
+            );
             Assert.That(schema.Documents.Single(d => d.StorageKey == "items-v1").PropertyName, Is.EqualTo("Items"));
         }
 
@@ -77,7 +83,11 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithInheritedKeyCollection));
 
-            Assert.That(schema.Documents, Is.Empty, "a [PlayerDataKey] member inherited from a base document type must not count; only declared members are seen");
+            Assert.That(
+                schema.Documents,
+                Is.Empty,
+                "a [PlayerDataKey] member inherited from a base document type must not count; only declared members are seen"
+            );
             Assert.That(schema.Diagnostics, Has.Count.EqualTo(1));
             Assert.That(schema.Diagnostics[0], Does.Contain("SampleInheritedKeyItem").And.Contain("0"));
         }
@@ -120,16 +130,22 @@ namespace UnityKits.SaveData.Editor.Tests
             SessionSchema schema = SessionSchemaResolver.Resolve(typeof(SessionWithReservedNames));
 
             Assert.That(schema.Documents, Is.Empty);
-            Assert.That(schema.Diagnostics, Has.Count.EqualTo(2));
-            Assert.That(schema.Diagnostics[0], Does.Contain("Session"));
+            Assert.That(schema.Diagnostics, Has.Count.EqualTo(5));
+            Assert.That(schema.Diagnostics[0], Does.Contain("LastLoadedFormatVersion"));
             Assert.That(schema.Diagnostics[1], Does.Contain("IsDirty"));
+            Assert.That(schema.Diagnostics[2], Does.Contain("DocumentKeys"));
+            Assert.That(schema.Diagnostics[3], Does.Contain("ResetToDefaults"));
+            Assert.That(schema.Diagnostics[4], Does.Contain("CurrentFormatVersion"));
         }
 
         [Test]
         public void SourceGenerator_RunsInUnity_GeneratesSessionMembers()
         {
             PropertyInfo statsProperty = typeof(SampleEditorSession).GetProperty("Stats");
-            MethodInfo openAsync = typeof(SampleEditorSession).GetMethod("OpenAsync", BindingFlags.Public | BindingFlags.Static);
+            MethodInfo openAsync = typeof(SampleEditorSession).GetMethod(
+                "OpenAsync",
+                BindingFlags.Public | BindingFlags.Static
+            );
 
             Assert.That(statsProperty, Is.Not.Null, "generated IDoc property missing");
             Assert.That(typeof(IDoc<SampleStats>).IsAssignableFrom(statsProperty.PropertyType), Is.True);

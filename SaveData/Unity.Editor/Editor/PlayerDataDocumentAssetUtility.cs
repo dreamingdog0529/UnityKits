@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.SaveData.Persistence;
 using UnityKits.SaveData.Schema;
@@ -17,7 +18,11 @@ namespace UnityKits.SaveData.Editor
 
             foreach (Type type in SessionSchemaResolver.FindSessionTypes())
             {
-                if (string.Equals(type.FullName, sessionTypeName, StringComparison.Ordinal) || string.Equals(type.AssemblyQualifiedName, sessionTypeName, StringComparison.Ordinal) || string.Equals(type.Name, sessionTypeName, StringComparison.Ordinal))
+                if (
+                    string.Equals(type.FullName, sessionTypeName, StringComparison.Ordinal)
+                    || string.Equals(type.AssemblyQualifiedName, sessionTypeName, StringComparison.Ordinal)
+                    || string.Equals(type.Name, sessionTypeName, StringComparison.Ordinal)
+                )
                 {
                     return type;
                 }
@@ -26,7 +31,12 @@ namespace UnityKits.SaveData.Editor
             return null;
         }
 
-        public static bool TryResolve(PlayerDataDocumentAsset asset, out Type sessionType, out DocumentDescriptor descriptor, out string? error)
+        public static bool TryResolve(
+            PlayerDataDocumentAsset asset,
+            out Type sessionType,
+            out DocumentDescriptor descriptor,
+            out string? error
+        )
         {
             sessionType = null!;
             descriptor = null!;
@@ -36,7 +46,9 @@ namespace UnityKits.SaveData.Editor
             Type? found = FindSessionType(asset.SessionTypeName);
             if (found is null)
             {
-                error = string.IsNullOrWhiteSpace(asset.SessionTypeName) ? "Choose a save type (session)." : $"Save type '{asset.SessionTypeName}' was not found. It must be a [PlayerDataSession] class in the project.";
+                error = string.IsNullOrWhiteSpace(asset.SessionTypeName)
+                    ? "Choose a save type (session)."
+                    : $"Save type '{asset.SessionTypeName}' was not found. It must be a [PlayerDataSession] class in the project.";
                 return false;
             }
 
@@ -58,11 +70,16 @@ namespace UnityKits.SaveData.Editor
                 }
             }
 
-            error = $"Document key '{asset.StorageKey}' is not declared on {ViewerDisplayNames.ShortTypeName(sessionType)}.";
+            error =
+                $"Document key '{asset.StorageKey}' is not declared on {ViewerDisplayNames.ShortTypeName(sessionType)}.";
             return false;
         }
 
-        public static bool TryValidate(PlayerDataDocumentAsset asset, out DocumentDescriptor descriptor, out string? error)
+        public static bool TryValidate(
+            PlayerDataDocumentAsset asset,
+            out DocumentDescriptor descriptor,
+            out string? error
+        )
         {
             if (!TryResolve(asset, out _, out descriptor, out error))
                 return false;
@@ -123,7 +140,8 @@ namespace UnityKits.SaveData.Editor
             {
                 try
                 {
-                    object empty = Activator.CreateInstance(descriptor.PayloadType) ?? throw new InvalidOperationException("Could not create an empty collection payload.");
+                    object empty = Activator.CreateInstance(descriptor.PayloadType)
+                        ?? throw new InvalidOperationException("Could not create an empty collection payload.");
                     json = MemoryPackJsonConverter.ToJson(empty, descriptor.PayloadType);
                     error = null;
                     return true;
@@ -149,7 +167,7 @@ namespace UnityKits.SaveData.Editor
                 return false;
             }
 
-            if (!TryResolve(asset, out _, out DocumentDescriptor descriptor, out error))
+            if (!TryResolve(asset, out Type sessionType, out DocumentDescriptor descriptor, out error))
                 return false;
             if (!TryValidateJson(asset.Json, descriptor, out error))
                 return false;
@@ -168,7 +186,10 @@ namespace UnityKits.SaveData.Editor
             try
             {
                 Directory.CreateDirectory(directory);
-                DirectorySaveBackend backend = new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance);
+                DirectorySaveBackend backend = new DirectorySaveBackend(
+                    directory,
+                    NullLogger<DirectorySaveBackend>.Instance
+                );
                 SaveBundle? existing = backend.ReadAsync().AsTask().GetAwaiter().GetResult();
 
                 Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
@@ -176,8 +197,35 @@ namespace UnityKits.SaveData.Editor
                 if (existing is not null)
                 {
                     formatVersion = existing.FormatVersion;
+                    SessionSchema schema = SessionSchemaResolver.Resolve(sessionType);
                     foreach (KeyValuePair<string, byte[]> pair in existing.Documents)
+                    {
+                        DocumentDescriptor? existingDescriptor = null;
+                        foreach (DocumentDescriptor candidate in schema.Documents)
+                        {
+                            if (string.Equals(candidate.StorageKey, pair.Key, StringComparison.Ordinal))
+                            {
+                                existingDescriptor = candidate;
+                                break;
+                            }
+                        }
+
+                        if (existingDescriptor is not null)
+                        {
+                            try
+                            {
+                                MemoryPackSerializer.Deserialize(existingDescriptor.PayloadType, pair.Value);
+                            }
+                            catch (Exception ex)
+                            {
+                                error =
+                                    $"Export aborted: existing document '{pair.Key}' could not be deserialized as plain MemoryPack (the folder may be encrypted or compressed): {ex.Message}";
+                                return false;
+                            }
+                        }
+
                         documents[pair.Key] = pair.Value;
+                    }
                 }
 
                 documents[descriptor.StorageKey] = bytes;
@@ -213,6 +261,8 @@ namespace UnityKits.SaveData.Editor
             return keys;
         }
 
-        public static string DocumentChoiceLabel(DocumentDescriptor descriptor) => $"{descriptor.PropertyName}  ({descriptor.StorageKey})" + (descriptor.IsCollection ? "  ·  list" : string.Empty);
+        public static string DocumentChoiceLabel(DocumentDescriptor descriptor) =>
+            $"{descriptor.PropertyName}  ({descriptor.StorageKey})"
+            + (descriptor.IsCollection ? "  ·  list" : string.Empty);
     }
 }

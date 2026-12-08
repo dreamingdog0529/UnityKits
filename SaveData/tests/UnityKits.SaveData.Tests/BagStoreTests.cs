@@ -113,7 +113,10 @@ public class BagStoreTests
         foreach (var item in bag)
             enumerated.Add(item);
 
-        Assert.That(enumerated.OrderBy(item => item.ItemId), Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) }));
+        Assert.That(
+            enumerated.OrderBy(item => item.ItemId),
+            Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) })
+        );
     }
 
     [Test]
@@ -141,7 +144,10 @@ public class BagStoreTests
             while (enumerator.MoveNext())
                 enumerated.Add(enumerator.Current);
         });
-        Assert.That(enumerated.OrderBy(item => item.ItemId), Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) }));
+        Assert.That(
+            enumerated.OrderBy(item => item.ItemId),
+            Is.EqualTo(new[] { new SampleItem("a", 1), new SampleItem("b", 2) })
+        );
     }
 
     [Test]
@@ -249,7 +255,12 @@ public class BagStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var found = store.TryUpdate("sword", 3, static (amount, existing) => existing with { Count = existing.Count + amount }, out var updated);
+        var found = store.TryUpdate(
+            "sword",
+            3,
+            static (amount, existing) => existing with { Count = existing.Count + amount },
+            out var updated
+        );
 
         Assert.That(found, Is.True);
         Assert.That(updated.Count, Is.EqualTo(4));
@@ -259,7 +270,12 @@ public class BagStoreTests
     public void TryUpdate_WithState_MissingKey_ReturnsFalse()
     {
         var store = CreateStore();
-        var found = store.TryUpdate("missing", 3, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+        var found = store.TryUpdate(
+            "missing",
+            3,
+            static (amount, existing) => existing with { Count = existing.Count + amount },
+            out _
+        );
         Assert.That(found, Is.False);
     }
 
@@ -269,7 +285,12 @@ public class BagStoreTests
         var store = CreateStore();
         store.Upsert(new SampleItem("sword", 1));
 
-        var result = store.Update("sword", 3, static (amount, existing) => existing with { Count = existing.Count + amount });
+        var result = store.Update("sword", 3, static (amount, existing) =>
+            existing with
+            {
+                Count = existing.Count + amount,
+            }
+        );
 
         Assert.That(result.Count, Is.EqualTo(4));
     }
@@ -278,7 +299,9 @@ public class BagStoreTests
     public void Update_WithState_MissingKey_Throws()
     {
         var store = CreateStore();
-        Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() => store.Update("missing", 3, static (amount, existing) => existing with { Count = existing.Count + amount }));
+        Assert.Throws<System.Collections.Generic.KeyNotFoundException>(() =>
+            store.Update("missing", 3, static (amount, existing) => existing with { Count = existing.Count + amount })
+        );
     }
 
     [Test]
@@ -360,7 +383,12 @@ public class BagStoreTests
         Parallel.For(0, threads, threadIndex =>
         {
             for (var i = 0; i < perThread; i++)
-                store.TryUpdate("sword", 1, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+                store.TryUpdate(
+                    "sword",
+                    1,
+                    static (amount, existing) => existing with { Count = existing.Count + amount },
+                    out _
+                );
         });
 
         Assert.That(eventCount, Is.EqualTo(threads * perThread));
@@ -416,7 +444,12 @@ public class BagStoreTests
         {
             for (var i = 0; i < perThread; i++)
             {
-                store.TryUpdate("sword", 1, static (amount, existing) => existing with { Count = existing.Count + amount }, out _);
+                store.TryUpdate(
+                    "sword",
+                    1,
+                    static (amount, existing) => existing with { Count = existing.Count + amount },
+                    out _
+                );
             }
         });
 
@@ -580,7 +613,9 @@ public class BagStoreTests
         var directory = Path.Combine(Path.GetTempPath(), "UnityKits.SaveData.Tests_" + Guid.NewGuid().ToString("N"));
         try
         {
-            var session = new TestSaveSession(new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance));
+            var session = new TestSaveSession(
+                new DirectorySaveBackend(directory, NullLogger<DirectorySaveBackend>.Instance)
+            );
             var bag = session.AddCollection<string, MutableItem>("items", item => item.ItemId);
             bag.Upsert(new MutableItem { ItemId = "sword", Count = 1 });
             await session.CommitAsync();
@@ -628,7 +663,11 @@ public class BagStoreTests
                 foreach (var pair in store.Snapshot)
                 {
                     Assert.That(pair.Value, Is.Not.Null);
-                    Assert.That(pair.Value.ItemId, Is.EqualTo(pair.Key), "each key's value must be readable atomically while other threads write");
+                    Assert.That(
+                        pair.Value.ItemId,
+                        Is.EqualTo(pair.Key),
+                        "each key's value must be readable atomically while other threads write"
+                    );
                 }
             }
         }
@@ -674,8 +713,16 @@ public class BagStoreTests
         start.Set();
         Task.WaitAll(tasks);
 
-        Assert.That(store["sword"].Count, Is.EqualTo(threads * perThread), "no update may be lost even when updaters re-run");
-        Assert.That(updaterCalls, Is.GreaterThan(threads * perThread), "CAS contention must re-run the state-carrying updater at least once");
+        Assert.That(
+            store["sword"].Count,
+            Is.EqualTo(threads * perThread),
+            "no update may be lost even when updaters re-run"
+        );
+        Assert.That(
+            updaterCalls,
+            Is.GreaterThan(threads * perThread),
+            "CAS contention must re-run the state-carrying updater at least once"
+        );
 
         var factoryStore = CreateStore();
         const int factoryThreads = 16;
@@ -701,7 +748,11 @@ public class BagStoreTests
         factoryStart.Set();
         Task.WaitAll(factoryTasks);
 
-        Assert.That(factoryCalls, Is.GreaterThan(1), "competing threads may each run the state-carrying factory before one value wins");
+        Assert.That(
+            factoryCalls,
+            Is.GreaterThan(1),
+            "competing threads may each run the state-carrying factory before one value wins"
+        );
         Assert.That(factoryStore.Count, Is.EqualTo(1));
         var stored = factoryStore["potion"];
         Assert.That(stored, Is.EqualTo(new SampleItem("potion", 7)));
@@ -731,7 +782,11 @@ public class BagStoreTests
         Assert.That(store.Count, Is.EqualTo(1));
         Assert.That(store.Snapshot.Count, Is.EqualTo(1));
         var final = store["sword"];
-        Assert.That(writtenValues, Does.Contain(final.Count), "the stored value must be exactly one of the written values, never a mix");
+        Assert.That(
+            writtenValues,
+            Does.Contain(final.Count),
+            "the stored value must be exactly one of the written values, never a mix"
+        );
 
         store.Upsert(new SampleItem("sword", -777));
         Assert.That(store["sword"], Is.EqualTo(new SampleItem("sword", -777)));
@@ -752,6 +807,49 @@ public class BagStoreTests
         Assert.That(captured!.Value.Kind, Is.EqualTo(PlayerDataChangeKind.Removed));
         Assert.That(captured.Value.Previous, Is.EqualTo(new SampleItem("sword", 4)));
         Assert.That(captured.Value.Value, Is.Null);
+    }
+
+    [Test]
+    public void TryUpdate_ReentrantUpdateInUpdater_DoesNotCorruptPreviousNotification()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 1));
+        store.Upsert(new SampleItem("shield", 10));
+
+        var changes = new List<BagChange<string, SampleItem>>();
+        store.Changed += changes.Add;
+
+        var interfered = false;
+        var updated = store.TryUpdate(
+            "sword",
+            existing =>
+            {
+                if (!interfered)
+                {
+                    interfered = true;
+                    store.TryUpdate("shield", s => s with { Count = s.Count + 5 }, out _);
+                    store.Upsert(new SampleItem("sword", 50));
+                }
+                return existing with { Count = existing.Count + 1 };
+            },
+            out var result
+        );
+
+        Assert.That(updated, Is.True);
+        Assert.That(result, Is.EqualTo(new SampleItem("sword", 51)));
+        Assert.That(changes, Has.Count.EqualTo(3));
+
+        Assert.That(changes[0].Key, Is.EqualTo("shield"));
+        Assert.That(changes[0].Previous, Is.EqualTo(new SampleItem("shield", 10)));
+        Assert.That(changes[0].Value, Is.EqualTo(new SampleItem("shield", 15)));
+
+        Assert.That(changes[1].Key, Is.EqualTo("sword"));
+        Assert.That(changes[1].Previous, Is.EqualTo(new SampleItem("sword", 1)));
+        Assert.That(changes[1].Value, Is.EqualTo(new SampleItem("sword", 50)));
+
+        Assert.That(changes[2].Key, Is.EqualTo("sword"));
+        Assert.That(changes[2].Previous, Is.EqualTo(new SampleItem("sword", 50)));
+        Assert.That(changes[2].Value, Is.EqualTo(new SampleItem("sword", 51)));
     }
 }
 

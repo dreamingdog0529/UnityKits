@@ -9,6 +9,11 @@ namespace Sample;
 [PlayerDataCollection(typeof(InventoryItem), "Inventory")]
 public partial class GameSave { }
 
+[PlayerDataSession(AutoCommitOnDispose = true)]
+[PlayerDataSingle(typeof(PlayerProfile), "Profile", Default = nameof(PlayerProfile.NewGame))]
+[PlayerDataCollection(typeof(InventoryItem), "Inventory")]
+public partial class AutoCommitGameSave { }
+
 [MemoryPackable(GenerateType.VersionTolerant)]
 public partial class PlayerProfile
 {

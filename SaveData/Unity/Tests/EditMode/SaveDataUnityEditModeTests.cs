@@ -45,6 +45,10 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
     [PlayerDataCollection(typeof(UnityTestItem), "Items")]
     public sealed partial class UnityTestSession { }
 
+    [PlayerDataSession]
+    [PlayerDataSingle(typeof(UnityTestProfile), "Profile")]
+    public sealed partial class UnitySecondTestSession { }
+
     public sealed class SaveDataUnityEditModeTests
     {
         private string _relativeFolder = null!;
@@ -218,6 +222,87 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
 
             Assert.That(session.Profile.Value.Name, Is.EqualTo("Hero"));
             Assert.That(session.Profile.Value.Level, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void UnitySaveBackend_PathTraversalAndRootedPath_ThrowArgumentException()
+        {
+            Assert.Throws<ArgumentException>(() => UnitySaveBackend.Create("../escape"));
+            Assert.Throws<ArgumentException>(() => UnitySaveBackend.Create("sub/../../escape"));
+            Assert.Throws<ArgumentException>(() => UnitySaveBackend.Create(Path.GetTempPath()));
+        }
+
+        [Test]
+        public void PlayerDataAutoSave_InvalidIntervalOrNullSession_Throws()
+        {
+            var go = new GameObject("AutoSaveValidationTest");
+            try
+            {
+                var autoSave = go.AddComponent<PlayerDataAutoSave>();
+                Assert.Throws<ArgumentOutOfRangeException>(() => autoSave.IntervalSeconds = float.NaN);
+                Assert.Throws<ArgumentOutOfRangeException>(() => autoSave.IntervalSeconds = float.PositiveInfinity);
+                Assert.Throws<ArgumentOutOfRangeException>(() => autoSave.IntervalSeconds = float.NegativeInfinity);
+                Assert.Throws<ArgumentNullException>(() => autoSave.Bind(null!));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public async Task VContainerAdapter_TwoSessionTypes_UseIndependentBackends()
+        {
+            var builder = new ContainerBuilder();
+            builder.RegisterSaveData<UnityTestSession>().WithInMemoryBackend();
+            builder.RegisterSaveData<UnitySecondTestSession>().WithInMemoryBackend();
+
+            using var container = builder.Build();
+            var first = container.Resolve<UnityTestSession>();
+            var second = container.Resolve<UnitySecondTestSession>();
+
+            first.Profile.Replace(new UnityTestProfile { Name = "FirstOnly", Level = 10 });
+            await first.CommitAsync();
+            await second.LoadAsync();
+
+            Assert.That(second.Profile.Value.Name, Is.EqualTo("Hero"));
+            Assert.That(second.Profile.Value.Level, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task DebugAdapter_BindDebug_CommitReloadAndDisposeCleanup()
+        {
+            var hub = new DebugHub();
+            var backend = SaveBackend.InMemory();
+            var session = new UnityTestSession(backend);
+            var binding = session.BindDebug(hub, sectionName: "savedata", controlPrefix: "savedata");
+
+            session.Profile.Replace(new UnityTestProfile { Name = "CommittedHero", Level = 12 });
+            var commitResult = hub.Invoke("savedata.commit");
+            Assert.That(commitResult.IsSuccess, Is.True);
+            await Task.Delay(20);
+            Assert.That(session.IsDirty, Is.False);
+
+            session.Profile.Replace(new UnityTestProfile { Name = "UnsavedHero", Level = 99 });
+            Assert.That(session.IsDirty, Is.True);
+
+            var reloadResult = hub.Invoke("savedata.reload");
+            Assert.That(reloadResult.IsSuccess, Is.True);
+            await Task.Delay(20);
+            Assert.That(session.Profile.Value.Name, Is.EqualTo("CommittedHero"));
+            Assert.That(session.Profile.Value.Level, Is.EqualTo(12));
+
+            var resetResult = hub.Invoke("savedata.resetToDefaults");
+            Assert.That(resetResult.IsSuccess, Is.True);
+            Assert.That(session.Profile.Value.Name, Is.EqualTo("Hero"));
+            Assert.That(session.Profile.Value.Level, Is.EqualTo(1));
+
+            binding.Dispose();
+
+            Assert.That(hub.CaptureSection("savedata"), Is.Null);
+            Assert.That(hub.Invoke("savedata.commit").IsSuccess, Is.False);
+            Assert.That(hub.Invoke("savedata.reload").IsSuccess, Is.False);
+            Assert.That(hub.Invoke("savedata.resetToDefaults").IsSuccess, Is.False);
         }
     }
 }

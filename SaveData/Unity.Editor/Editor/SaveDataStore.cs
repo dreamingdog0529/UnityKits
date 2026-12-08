@@ -37,7 +37,13 @@ namespace UnityKits.SaveData.Editor
 
     public sealed class DocumentEntry
     {
-        public DocumentEntry(string storageKey, DocumentDescriptor? descriptor, byte[] bytes, DocumentState state, string? stateReason)
+        public DocumentEntry(
+            string storageKey,
+            DocumentDescriptor? descriptor,
+            byte[] bytes,
+            DocumentState state,
+            string? stateReason
+        )
         {
             StorageKey = storageKey;
             Descriptor = descriptor;
@@ -104,7 +110,11 @@ namespace UnityKits.SaveData.Editor
             SaveBundle? bundle;
             try
             {
-                bundle = new DirectorySaveBackend(location.Directory, NullLogger<DirectorySaveBackend>.Instance).ReadAsync().AsTask().GetAwaiter().GetResult();
+                bundle = new DirectorySaveBackend(location.Directory, NullLogger<DirectorySaveBackend>.Instance)
+                    .ReadAsync()
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult();
             }
             catch (Exception ex)
             {
@@ -123,7 +133,12 @@ namespace UnityKits.SaveData.Editor
             return new LoadedSave(location, bundle.FormatVersion, documents);
         }
 
-        public static LoadedSave WriteDocument(LoadedSave save, string storageKey, byte[] newBytes, SessionSchema schema)
+        public static LoadedSave WriteDocument(
+            LoadedSave save,
+            string storageKey,
+            byte[] newBytes,
+            SessionSchema schema
+        )
         {
             if (save is null)
                 throw new ArgumentNullException(nameof(save));
@@ -147,14 +162,25 @@ namespace UnityKits.SaveData.Editor
             if (target is null)
                 throw new InvalidOperationException($"Document '{storageKey}' does not exist in this save.");
             if (target.State != DocumentState.Editable)
-                throw new InvalidOperationException($"Document '{storageKey}' is not editable ({target.State}): {target.StateReason}");
+                throw new InvalidOperationException(
+                    $"Document '{storageKey}' is not editable ({target.State}): {target.StateReason}"
+                );
 
-            Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(save.Documents.Count, StringComparer.Ordinal);
+            Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(
+                save.Documents.Count,
+                StringComparer.Ordinal
+            );
             foreach (DocumentEntry entry in save.Documents)
-                documents[entry.StorageKey] = string.Equals(entry.StorageKey, storageKey, StringComparison.Ordinal) ? newBytes : entry.Bytes;
+                documents[entry.StorageKey] = string.Equals(entry.StorageKey, storageKey, StringComparison.Ordinal)
+                    ? newBytes
+                    : entry.Bytes;
 
             SaveBundle bundle = new SaveBundle(save.FormatVersion, documents);
-            new DirectorySaveBackend(save.Location.Directory, NullLogger<DirectorySaveBackend>.Instance).WriteAsync(bundle).AsTask().GetAwaiter().GetResult();
+            new DirectorySaveBackend(save.Location.Directory, NullLogger<DirectorySaveBackend>.Instance)
+                .WriteAsync(bundle)
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
 
             LoadedSave? reloaded = TryLoad(save.Location, schema, out string? reloadError);
             if (reloaded is null)
@@ -164,7 +190,10 @@ namespace UnityKits.SaveData.Editor
 
         private static void Scan(string directory, int depth, int maxDepth, List<SaveLocation> found)
         {
-            if (File.Exists(Path.Combine(directory, PointerFileName)) || File.Exists(Path.Combine(directory, ManifestFileName)))
+            if (
+                File.Exists(Path.Combine(directory, PointerFileName))
+                || File.Exists(Path.Combine(directory, ManifestFileName))
+            )
             {
                 found.Add(new SaveLocation(directory, ParseSlot(directory)));
             }
@@ -172,11 +201,40 @@ namespace UnityKits.SaveData.Editor
             if (depth >= maxDepth)
                 return;
 
-            foreach (string child in System.IO.Directory.GetDirectories(directory))
+            string[] children;
+            try
+            {
+                children = System.IO.Directory.GetDirectories(directory);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return;
+            }
+            catch (IOException)
+            {
+                return;
+            }
+
+            foreach (string child in children)
             {
                 string name = Path.GetFileName(child);
                 if (name is ".staging" or "docs" or "generations")
                     continue;
+
+                try
+                {
+                    if ((File.GetAttributes(child) & FileAttributes.ReparsePoint) != 0)
+                        continue;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    continue;
+                }
+                catch (IOException)
+                {
+                    continue;
+                }
+
                 Scan(child, depth + 1, maxDepth, found);
             }
         }
@@ -184,7 +242,10 @@ namespace UnityKits.SaveData.Editor
         private static int? ParseSlot(string directory)
         {
             string name = Path.GetFileName(directory);
-            if (name.StartsWith("slot_", StringComparison.Ordinal) && int.TryParse(name.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out int slot))
+            if (
+                name.StartsWith("slot_", StringComparison.Ordinal)
+                && int.TryParse(name.Substring(5), NumberStyles.None, CultureInfo.InvariantCulture, out int slot)
+            )
             {
                 return slot;
             }
@@ -206,7 +267,13 @@ namespace UnityKits.SaveData.Editor
 
             if (descriptor is null)
             {
-                return new DocumentEntry(storageKey, null, bytes, DocumentState.UnknownKey, "Key is not declared on the selected session type.");
+                return new DocumentEntry(
+                    storageKey,
+                    null,
+                    bytes,
+                    DocumentState.UnknownKey,
+                    "Key is not declared on the selected session type."
+                );
             }
 
             try
@@ -215,12 +282,24 @@ namespace UnityKits.SaveData.Editor
             }
             catch (Exception ex)
             {
-                return new DocumentEntry(storageKey, descriptor, bytes, DocumentState.Unreadable, $"MemoryPack deserialization failed (encrypted, obfuscated or corrupt): {ex.Message}");
+                return new DocumentEntry(
+                    storageKey,
+                    descriptor,
+                    bytes,
+                    DocumentState.Unreadable,
+                    $"MemoryPack deserialization failed (encrypted, obfuscated or corrupt): {ex.Message}"
+                );
             }
 
             if (!formatCurrent)
             {
-                return new DocumentEntry(storageKey, descriptor, bytes, DocumentState.ReadOnlyFormatVersion, $"Save FormatVersion differs from SaveSession.CurrentFormatVersion ({SaveSession.CurrentFormatVersion}); run migrations in game code first.");
+                return new DocumentEntry(
+                    storageKey,
+                    descriptor,
+                    bytes,
+                    DocumentState.ReadOnlyFormatVersion,
+                    $"Save FormatVersion differs from SaveSession.CurrentFormatVersion ({SaveSession.CurrentFormatVersion}); run migrations in game code first."
+                );
             }
 
             if (!MemoryPackJsonConverter.CanRoundTrip(bytes, descriptor.PayloadType, out string? reason))

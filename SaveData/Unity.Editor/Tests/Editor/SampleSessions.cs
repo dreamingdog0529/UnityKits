@@ -59,8 +59,11 @@ namespace UnityKits.SaveData.Editor.Tests
     [PlayerDataSingle(typeof(SamplePlainDoc))]
     public sealed class SessionWithNonMemoryPackableDocument { }
 
-    [PlayerDataSingle(typeof(SampleProfile), "Session")]
+    [PlayerDataSingle(typeof(SampleProfile), "LastLoadedFormatVersion")]
     [PlayerDataSingle(typeof(SampleStats), "IsDirty")]
+    [PlayerDataSingle(typeof(SampleProfile), "DocumentKeys")]
+    [PlayerDataSingle(typeof(SampleStats), "ResetToDefaults")]
+    [PlayerDataSingle(typeof(SampleProfile), "CurrentFormatVersion")]
     public sealed class SessionWithReservedNames { }
 
     [PlayerDataSingle(typeof(SampleWideDocV1), "Wide")]

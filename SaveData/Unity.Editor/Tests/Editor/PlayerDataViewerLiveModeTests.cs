@@ -24,7 +24,9 @@ namespace UnityKits.SaveData.Editor.Tests
             _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
             LiveSessionRegistry.ClearForTests();
-            _session = new SampleEditorSession(new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance));
+            _session = new SampleEditorSession(
+                new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance)
+            );
             _rootElement = new VisualElement();
             _panel = ViewerUI.BuildInto(_rootElement, new PlayerDataViewerController(), _root);
         }
@@ -282,7 +284,10 @@ namespace UnityKits.SaveData.Editor.Tests
                 _panel.SetViewModeForTests(json: true);
                 Assert.That(JsonField.value, Does.Contain("potion"));
 
-                _panel.SetJsonTextForTests("{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 }," + " \"elixir\": { \"ItemId\": \"elixir\", \"Count\": 1 } }");
+                _panel.SetJsonTextForTests(
+                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 },"
+                        + " \"elixir\": { \"ItemId\": \"elixir\", \"Count\": 1 } }"
+                );
                 _panel.ApplyForTests();
 
                 Assert.That(IsShown(ErrorBox), Is.False, ErrorBox.text);
@@ -324,6 +329,33 @@ namespace UnityKits.SaveData.Editor.Tests
 
                 Assert.That(IsShown(ErrorBox), Is.True);
                 Assert.That(_session.Items.Count, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void LiveCollection_SecondEntryKeyMismatch_FailsAtomicallyWithoutPartialMutation()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+                SelectLiveDocument("Items");
+                _panel.SetViewModeForTests(json: true);
+
+                _panel.SetJsonTextForTests(
+                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 99 },"
+                        + " \"sword\": { \"ItemId\": \"axe\", \"Count\": 1 } }"
+                );
+                _panel.ApplyForTests();
+
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(_session.Items.Count, Is.EqualTo(1));
+                Assert.That(
+                    _session.Items.Snapshot["potion"].Count,
+                    Is.EqualTo(3),
+                    "first valid entry must not be mutated when a later entry fails"
+                );
+                Assert.That(_session.Items.ContainsKey("sword"), Is.False);
+                Assert.That(_session.Items.ContainsKey("axe"), Is.False);
             }
         }
     }

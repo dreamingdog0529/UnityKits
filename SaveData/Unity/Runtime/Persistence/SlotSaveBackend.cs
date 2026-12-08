@@ -15,6 +15,8 @@ public sealed class SlotSaveBackend : ISaveBackend
     {
         if (rootDirectory is null)
             throw new ArgumentNullException(nameof(rootDirectory));
+        if (string.IsNullOrWhiteSpace(rootDirectory))
+            throw new ArgumentException("Root directory must not be empty or whitespace.", nameof(rootDirectory));
         if (slot < 0)
             throw new ArgumentOutOfRangeException(nameof(slot), slot, "Slot must be non-negative.");
         Slot = slot;

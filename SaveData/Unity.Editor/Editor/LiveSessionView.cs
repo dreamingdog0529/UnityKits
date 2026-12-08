@@ -43,33 +43,68 @@ namespace UnityKits.SaveData.Editor
             _session = session ?? throw new ArgumentNullException(nameof(session));
 
             Action notify = SetChangeFlag;
-            foreach (PropertyInfo property in session.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance))
+            try
             {
-                Type propertyType = property.PropertyType;
-                if (!propertyType.IsGenericType)
-                    continue;
+                foreach (
+                    PropertyInfo property in session
+                        .GetType()
+                        .GetProperties(BindingFlags.Public | BindingFlags.Instance)
+                )
+                {
+                    Type propertyType = property.PropertyType;
+                    if (!propertyType.IsGenericType)
+                        continue;
 
-                Type definition = propertyType.GetGenericTypeDefinition();
-                Type[] arguments = propertyType.GetGenericArguments();
-                Handle handle;
-                LiveDocumentDescriptor descriptor;
-                if (definition == typeof(IDoc<>))
-                {
-                    descriptor = new LiveDocumentDescriptor(property.Name, isCollection: false, arguments[0], keyType: null);
-                    handle = CreateHandle(typeof(SingleHandle<>).MakeGenericType(arguments), session, property, notify);
-                }
-                else if (definition == typeof(IBag<,>))
-                {
-                    descriptor = new LiveDocumentDescriptor(property.Name, isCollection: true, arguments[1], arguments[0]);
-                    handle = CreateHandle(typeof(CollectionHandle<,>).MakeGenericType(arguments), session, property, notify);
-                }
-                else
-                {
-                    continue;
-                }
+                    Type definition = propertyType.GetGenericTypeDefinition();
+                    Type[] arguments = propertyType.GetGenericArguments();
+                    Handle handle;
+                    LiveDocumentDescriptor descriptor;
+                    if (definition == typeof(IDoc<>))
+                    {
+                        descriptor = new LiveDocumentDescriptor(
+                            property.Name,
+                            isCollection: false,
+                            arguments[0],
+                            keyType: null
+                        );
+                        handle = CreateHandle(
+                            typeof(SingleHandle<>).MakeGenericType(arguments),
+                            session,
+                            property,
+                            notify
+                        );
+                    }
+                    else if (definition == typeof(IBag<,>))
+                    {
+                        descriptor = new LiveDocumentDescriptor(
+                            property.Name,
+                            isCollection: true,
+                            arguments[1],
+                            arguments[0]
+                        );
+                        handle = CreateCollectionHandle(
+                            typeof(CollectionHandle<,>).MakeGenericType(arguments),
+                            session,
+                            property,
+                            notify
+                        );
+                    }
+                    else
+                    {
+                        continue;
+                    }
 
-                _documents.Add(descriptor);
-                _handles.Add(property.Name, handle);
+                    _documents.Add(descriptor);
+                    _handles.Add(property.Name, handle);
+                }
+            }
+            catch
+            {
+                foreach (KeyValuePair<string, Handle> pair in _handles)
+                    pair.Value.Dispose();
+                _handles.Clear();
+                _documents.Clear();
+                throw;
             }
 
             _onSessionEvent = SetChangeFlag;
@@ -83,7 +118,8 @@ namespace UnityKits.SaveData.Editor
 
         public string GetJson(string propertyName) => GetHandle(propertyName).GetJson();
 
-        public bool CanEdit(string propertyName, out string? failureReason) => GetHandle(propertyName).CanEdit(out failureReason);
+        public bool CanEdit(string propertyName, out string? failureReason) =>
+            GetHandle(propertyName).CanEdit(out failureReason);
 
         public bool ApplyJson(string propertyName, string json, out string? error)
         {
@@ -120,6 +156,12 @@ namespace UnityKits.SaveData.Editor
                 throw new ArgumentNullException(nameof(json));
 
             CollectionHandleBase handle = GetCollection(propertyName);
+            if (!handle.CanEdit(out string? reason))
+            {
+                error = reason;
+                return false;
+            }
+
             try
             {
                 handle.ApplyEntryJson(key, json);
@@ -139,6 +181,12 @@ namespace UnityKits.SaveData.Editor
                 throw new ArgumentNullException(nameof(json));
 
             CollectionHandleBase handle = GetCollection(propertyName);
+            if (!handle.CanEdit(out string? reason))
+            {
+                error = reason;
+                return false;
+            }
+
             try
             {
                 handle.AddEntryJson(json);
@@ -179,6 +227,19 @@ namespace UnityKits.SaveData.Editor
             if (store is null)
                 throw new InvalidOperationException($"Live document property '{property.Name}' returned null.");
             return (Handle)Activator.CreateInstance(handleType, store, notify);
+        }
+
+        private static Handle CreateCollectionHandle(
+            Type handleType,
+            ISaveSession session,
+            PropertyInfo property,
+            Action notify
+        )
+        {
+            object store = property.GetValue(session);
+            if (store is null)
+                throw new InvalidOperationException($"Live document property '{property.Name}' returned null.");
+            return (Handle)Activator.CreateInstance(handleType, store, notify, session);
         }
 
         private CollectionHandleBase GetCollection(string propertyName)
@@ -262,19 +323,24 @@ namespace UnityKits.SaveData.Editor
             where TKey : notnull
             where T : class
         {
+            private static readonly Func<T, TKey>? _keySelector = BuildKeySelector();
+
             private readonly IBag<TKey, T> _bag;
             private readonly Action _notify;
+            private readonly ISaveSession _session;
             private readonly Action<BagChange<TKey, T>> _onChanged;
 
-            public CollectionHandle(IBag<TKey, T> bag, Action notify)
+            public CollectionHandle(IBag<TKey, T> bag, Action notify, ISaveSession session)
             {
                 _bag = bag;
                 _notify = notify;
+                _session = session;
                 _onChanged = OnChanged;
                 _bag.Changed += _onChanged;
             }
 
-            public override string GetJson() => MemoryPackJsonConverter.ToJson(CopySnapshot(), typeof(Dictionary<TKey, T>));
+            public override string GetJson() =>
+                MemoryPackJsonConverter.ToJson(CopySnapshot(), typeof(Dictionary<TKey, T>));
 
             public override bool CanEdit(out string? failureReason)
             {
@@ -294,12 +360,24 @@ namespace UnityKits.SaveData.Editor
 
             public override void ApplyJson(string json)
             {
-                Dictionary<TKey, T>? desired = (Dictionary<TKey, T>?)MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
+                Dictionary<TKey, T>? desired = (Dictionary<TKey, T>?)
+                    MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
                 if (desired is null)
                     throw new InvalidOperationException("The JSON must be an object with one entry per key.");
 
                 foreach (KeyValuePair<TKey, T> pair in desired)
-                    _bag.Set(pair.Key, pair.Value);
+                {
+                    if (pair.Value is null)
+                        throw new InvalidOperationException($"Collection entry '{pair.Key}' must not be null.");
+                    if (_keySelector is not null)
+                    {
+                        TKey entityKey = _keySelector(pair.Value);
+                        if (!EqualityComparer<TKey>.Default.Equals(pair.Key, entityKey))
+                            throw new InvalidOperationException(
+                                $"Entity key '{entityKey}' does not match the provided key '{pair.Key}'."
+                            );
+                    }
+                }
 
                 List<TKey> removed = new List<TKey>();
                 foreach (KeyValuePair<TKey, T> pair in _bag.Snapshot)
@@ -308,8 +386,36 @@ namespace UnityKits.SaveData.Editor
                         removed.Add(pair.Key);
                 }
 
-                foreach (TKey key in removed)
-                    _bag.Remove(key);
+                using (_session.SuppressNotifications())
+                {
+                    foreach (KeyValuePair<TKey, T> pair in desired)
+                        _bag.Set(pair.Key, pair.Value);
+
+                    foreach (TKey key in removed)
+                        _bag.Remove(key);
+                }
+            }
+
+            private static Func<T, TKey>? BuildKeySelector()
+            {
+                const BindingFlags declaredInstance =
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                foreach (PropertyInfo property in typeof(T).GetProperties(declaredInstance))
+                {
+                    if (
+                        property.IsDefined(typeof(PlayerDataKeyAttribute), inherit: false)
+                        && property.GetMethod is not null
+                    )
+                        return entity => (TKey)property.GetValue(entity);
+                }
+
+                foreach (FieldInfo field in typeof(T).GetFields(declaredInstance))
+                {
+                    if (field.IsDefined(typeof(PlayerDataKeyAttribute), inherit: false))
+                        return entity => (TKey)field.GetValue(entity);
+                }
+
+                return null;
             }
 
             public override IReadOnlyList<object> GetEntryKeys()
@@ -320,7 +426,8 @@ namespace UnityKits.SaveData.Editor
                 return keys;
             }
 
-            public override string GetEntryJson(object key) => MemoryPackJsonConverter.ToJson(_bag[(TKey)key], typeof(T));
+            public override string GetEntryJson(object key) =>
+                MemoryPackJsonConverter.ToJson(_bag[(TKey)key], typeof(T));
 
             public override void ApplyEntryJson(object key, string json)
             {

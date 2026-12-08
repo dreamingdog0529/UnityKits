@@ -32,11 +32,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
     public IReadOnlyDictionary<TKey, T> Snapshot => _items;
 
-    public IEnumerator<T> GetEnumerator()
-    {
-        var snapshot = new List<T>(_items.Values);
-        return snapshot.GetEnumerator();
-    }
+    public IEnumerator<T> GetEnumerator() => _items.Values.GetEnumerator();
 
     IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
 
@@ -96,56 +92,24 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
         if (updater is null)
             throw new ArgumentNullException(nameof(updater));
 
-        if (!_items.ContainsKey(key))
+        while (true)
         {
-            updated = null!;
-            return false;
-        }
+            if (!_items.TryGetValue(key, out var existing))
+            {
+                updated = null!;
+                return false;
+            }
 
-        T result;
-        _capturedPrevious = null;
-        try
-        {
-            result = _items.AddOrUpdate(
-                key,
-                addValueFactory: static (_, _) => throw KeyMissingSignal.Instance,
-                updateValueFactory: static (k, existing, ctx) =>
-                {
-                    var next = ctx.Updater(ctx.State, existing)
-                        ?? throw new InvalidOperationException("updater must not return null.");
-                    ctx.Self.EnsureKeyMatches(k, next);
-                    _capturedPrevious = existing;
-                    return next;
-                },
-                new UpdateContext<TState>(state, updater, this)
-            );
-        }
-        catch (KeyMissingSignal)
-        {
-            _capturedPrevious = null;
-            updated = null!;
-            return false;
-        }
+            var next = updater(state, existing) ?? throw new InvalidOperationException("updater must not return null.");
+            EnsureKeyMatches(key, next);
 
-        updated = result;
-        var previous = _capturedPrevious;
-        _capturedPrevious = null;
-        BumpAndNotify(key, PlayerDataChangeKind.Upserted, previous, updated);
-        return true;
-    }
-
-    private readonly struct UpdateContext<TState>
-    {
-        public UpdateContext(TState state, Func<TState, T, T> updater, BagStore<TKey, T> self)
-        {
-            State = state;
-            Updater = updater;
-            Self = self;
+            if (_items.TryUpdate(key, next, existing))
+            {
+                updated = next;
+                BumpAndNotify(key, PlayerDataChangeKind.Upserted, existing, next);
+                return true;
+            }
         }
-
-        public TState State { get; }
-        public Func<TState, T, T> Updater { get; }
-        public BagStore<TKey, T> Self { get; }
     }
 
     public T Update(TKey key, Func<T, T> updater)
@@ -220,7 +184,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             throw new ArgumentNullException(nameof(items));
         Volatile.Write(ref _items, items);
 
-        var v = Volatile.Read(ref _version);
+        var v = Interlocked.Increment(ref _version);
         Volatile.Write(ref _cleanVersion, v);
         lock (_pendingGate)
         {
@@ -266,31 +230,30 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             _pendingChangesSpare ??= pending;
     }
 
-    [ThreadStatic]
-    private static T? _capturedPrevious;
-
     private T SetCore(TKey key, T entity, bool validateKeyMatch)
     {
         if (validateKeyMatch)
             EnsureKeyMatches(key, entity);
 
-        _capturedPrevious = null;
-        _items.AddOrUpdate(
-            key,
-            addValueFactory: static (_, e) => e,
-            updateValueFactory: static (_, existing, e) =>
+        while (true)
+        {
+            if (_items.TryGetValue(key, out var existing))
             {
-                _capturedPrevious = existing;
-                return e;
-            },
-            entity
-        );
-
-        var previous = _capturedPrevious;
-        _capturedPrevious = null;
-
-        BumpAndNotify(key, PlayerDataChangeKind.Upserted, previous, entity);
-        return entity;
+                if (_items.TryUpdate(key, entity, existing))
+                {
+                    BumpAndNotify(key, PlayerDataChangeKind.Upserted, existing, entity);
+                    return entity;
+                }
+            }
+            else
+            {
+                if (_items.TryAdd(key, entity))
+                {
+                    BumpAndNotify(key, PlayerDataChangeKind.Upserted, null, entity);
+                    return entity;
+                }
+            }
+        }
     }
 
     private void EnsureKeyMatches(TKey key, T entity)
@@ -344,12 +307,5 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
         }
 
         Changed?.Invoke(change);
-    }
-
-    private sealed class KeyMissingSignal : Exception
-    {
-        public static readonly KeyMissingSignal Instance = new();
-
-        private KeyMissingSignal() { }
     }
 }

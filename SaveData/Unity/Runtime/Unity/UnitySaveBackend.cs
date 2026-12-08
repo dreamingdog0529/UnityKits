@@ -1,5 +1,6 @@
 using System;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -21,9 +22,25 @@ public sealed class UnitySaveBackend : ISaveBackend
     {
         if (string.IsNullOrWhiteSpace(relativeFolder))
             throw new ArgumentException("relativeFolder must be non-empty.", nameof(relativeFolder));
+        if (Path.IsPathRooted(relativeFolder))
+            throw new ArgumentException("relativeFolder must be a relative path.", nameof(relativeFolder));
+
+        var basePath = Path.GetFullPath(Application.persistentDataPath)
+            .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        var normalizedBase = basePath + Path.DirectorySeparatorChar;
+        var fullTarget = Path.GetFullPath(Path.Combine(basePath, relativeFolder));
+        var comparison =
+            RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+                ? StringComparison.OrdinalIgnoreCase
+                : StringComparison.Ordinal;
+        if (!fullTarget.StartsWith(normalizedBase, comparison))
+            throw new ArgumentException(
+                "relativeFolder must resolve within Application.persistentDataPath.",
+                nameof(relativeFolder)
+            );
 
         RelativeFolder = relativeFolder;
-        RootDirectory = Path.Combine(Application.persistentDataPath, relativeFolder);
+        RootDirectory = fullTarget;
         Slot = slot;
         _logger = logger;
         _inner = slot is int s

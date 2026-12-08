@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 using System.IO.Compression;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityKits.SaveData.Migrations;
 using UnityKits.SaveData.Persistence;
@@ -120,7 +122,7 @@ public sealed class SaveDataRegistrationBuilder<TSession>
     {
         if (validator is null)
             throw new ArgumentNullException(nameof(validator));
-        _config.Validators.Add(validator);
+        _config.Validators.Add(session => session.AddValidator(validator));
         return this;
     }
 
@@ -128,7 +130,7 @@ public sealed class SaveDataRegistrationBuilder<TSession>
     {
         if (validate is null)
             throw new ArgumentNullException(nameof(validate));
-        _config.ValidatorDelegates.Add(validate);
+        _config.Validators.Add(session => session.AddValidator(validate));
         return this;
     }
 }
@@ -140,8 +142,45 @@ internal sealed class SaveDataRegistrationConfig
     public Func<IObjectResolver, ISaveBackend>? BackendFactory;
     public readonly List<Func<ISaveBackend, ISaveBackend>> Wrappers = new();
     public readonly List<ISaveMigration> Migrations = new();
-    public readonly List<ISaveValidator> Validators = new();
-    public readonly List<Action<ISaveSession>> ValidatorDelegates = new();
+    public readonly List<Action<ISaveSession>> Validators = new();
+}
+
+internal sealed class SaveDataSessionScope<TSession> : IDisposable
+    where TSession : class, ISaveSession
+{
+    private readonly ISaveBackend _backend;
+    private int _disposed;
+
+    public SaveDataSessionScope(TSession session, ISaveBackend backend)
+    {
+        Session = session;
+        _backend = backend;
+    }
+
+    public TSession Session { get; }
+
+    public void Dispose()
+    {
+        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            return;
+
+        try
+        {
+            var disposeTask = Session.DisposeAsync();
+            if (disposeTask.IsCompletedSuccessfully)
+            {
+                disposeTask.GetAwaiter().GetResult();
+            }
+            else
+            {
+                Task.Run(async () => await disposeTask.ConfigureAwait(false)).GetAwaiter().GetResult();
+            }
+        }
+        finally
+        {
+            (_backend as IDisposable)?.Dispose();
+        }
+    }
 }
 
 public static class SaveDataVContainerExtensions
@@ -157,63 +196,60 @@ public static class SaveDataVContainerExtensions
 
         var config = new SaveDataRegistrationConfig();
 
-        builder.Register<ISaveBackend>(
+        builder.Register(
             resolver =>
             {
-                ISaveBackend backend;
-                if (config.BackendFactory is not null)
-                {
-                    backend = config.BackendFactory(resolver);
-                }
-                else
-                {
-                    ILogger<DirectorySaveBackend>? logger = null;
-                    if (
-                        resolver.TryResolve(typeof(ILogger<DirectorySaveBackend>), out var directLogger)
-                        && directLogger is ILogger<DirectorySaveBackend> typedLogger
-                    )
-                    {
-                        logger = typedLogger;
-                    }
-                    else if (
-                        resolver.TryResolve(typeof(ILoggerFactory), out var resolvedFactory)
-                        && resolvedFactory is ILoggerFactory loggerFactory
-                    )
-                    {
-                        logger = loggerFactory.CreateLogger<DirectorySaveBackend>();
-                    }
+                var backend = CreateBackend(resolver, config);
+                IEnumerable<ISaveMigration>? migrations = config.Migrations.Count > 0 ? config.Migrations : null;
+                var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
 
-                    backend = new UnitySaveBackend(config.RelativeFolder, config.Slot, logger);
-                }
+                for (var i = 0; i < config.Validators.Count; i++)
+                    config.Validators[i](session);
 
-                for (var i = 0; i < config.Wrappers.Count; i++)
-                    backend = config.Wrappers[i](backend);
-
-                return backend;
+                return new SaveDataSessionScope<TSession>(session, backend);
             },
             lifetime
         );
 
         builder
-            .Register(
-                resolver =>
-                {
-                    var backend = resolver.Resolve<ISaveBackend>();
-                    IEnumerable<ISaveMigration>? migrations = config.Migrations.Count > 0 ? config.Migrations : null;
-                    var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
-
-                    for (var i = 0; i < config.Validators.Count; i++)
-                        session.AddValidator(config.Validators[i]);
-                    for (var i = 0; i < config.ValidatorDelegates.Count; i++)
-                        session.AddValidator(config.ValidatorDelegates[i]);
-
-                    return session;
-                },
-                lifetime
-            )
+            .Register(resolver => resolver.Resolve<SaveDataSessionScope<TSession>>().Session, lifetime)
             .AsSelf()
             .AsImplementedInterfaces();
 
         return new SaveDataRegistrationBuilder<TSession>(config);
+    }
+
+    private static ISaveBackend CreateBackend(IObjectResolver resolver, SaveDataRegistrationConfig config)
+    {
+        ISaveBackend backend;
+        if (config.BackendFactory is not null)
+        {
+            backend = config.BackendFactory(resolver);
+        }
+        else
+        {
+            ILogger<DirectorySaveBackend>? logger = null;
+            if (
+                resolver.TryResolve(typeof(ILogger<DirectorySaveBackend>), out var directLogger)
+                && directLogger is ILogger<DirectorySaveBackend> typedLogger
+            )
+            {
+                logger = typedLogger;
+            }
+            else if (
+                resolver.TryResolve(typeof(ILoggerFactory), out var resolvedFactory)
+                && resolvedFactory is ILoggerFactory loggerFactory
+            )
+            {
+                logger = loggerFactory.CreateLogger<DirectorySaveBackend>();
+            }
+
+            backend = new UnitySaveBackend(config.RelativeFolder, config.Slot, logger);
+        }
+
+        for (var i = 0; i < config.Wrappers.Count; i++)
+            backend = config.Wrappers[i](backend);
+
+        return backend;
     }
 }
