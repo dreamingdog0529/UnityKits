@@ -1,5 +1,6 @@
 using System;
 using System.Threading;
+using System.Threading.Tasks;
 using UnityKits.Navigation;
 
 namespace UnityKits.Input.Navigation
@@ -84,7 +85,9 @@ namespace UnityKits.Input.Navigation
             if (screenNavigator is null)
                 throw new ArgumentNullException(nameof(screenNavigator));
 
-            return router.RegisterScreen(ct => screenNavigator.TryGoBackAsync(ct));
+            return router.RegisterScreen(ct =>
+                screenNavigator.IsTransitioning ? new ValueTask<bool>(true) : screenNavigator.TryGoBackAsync(ct)
+            );
         }
 
         public static IDisposable RegisterSceneNavigator(this BackInputRouter router, ISceneNavigator sceneNavigator)
@@ -94,7 +97,9 @@ namespace UnityKits.Input.Navigation
             if (sceneNavigator is null)
                 throw new ArgumentNullException(nameof(sceneNavigator));
 
-            return router.RegisterScene(ct => sceneNavigator.TryGoBackAsync(ct));
+            return router.RegisterScene(ct =>
+                sceneNavigator.IsTransitioning ? new ValueTask<bool>(true) : sceneNavigator.TryGoBackAsync(ct)
+            );
         }
 
         private sealed class CompositeDisposable : IDisposable
@@ -112,9 +117,21 @@ namespace UnityKits.Input.Navigation
 
             public void Dispose()
             {
-                Interlocked.Exchange(ref _a, null)?.Dispose();
-                Interlocked.Exchange(ref _b, null)?.Dispose();
-                Interlocked.Exchange(ref _c, null)?.Dispose();
+                try
+                {
+                    Interlocked.Exchange(ref _a, null)?.Dispose();
+                }
+                finally
+                {
+                    try
+                    {
+                        Interlocked.Exchange(ref _b, null)?.Dispose();
+                    }
+                    finally
+                    {
+                        Interlocked.Exchange(ref _c, null)?.Dispose();
+                    }
+                }
             }
         }
     }

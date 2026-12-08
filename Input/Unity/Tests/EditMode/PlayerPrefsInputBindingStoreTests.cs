@@ -74,7 +74,7 @@ namespace UnityKits.Input.Tests
         public void Save_ThroughService_RoundTripsBindingOverride()
         {
             var store = new PlayerPrefsInputBindingStore(TestKey);
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = -1;
@@ -88,7 +88,7 @@ namespace UnityKits.Input.Tests
             jump.ApplyBindingOverride(index, "<Keyboard>/f");
             service.Bindings.Save();
 
-            var loadedMaster = new TestInputMaster();
+            using var loadedMaster = new TestInputMaster();
             using var loadedService = new InputService(loadedMaster.Asset, new PlayerPrefsInputBindingStore(TestKey));
             loadedService.Bindings.Load();
 

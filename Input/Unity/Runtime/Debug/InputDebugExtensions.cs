@@ -33,9 +33,10 @@ namespace UnityKits.Input.Debug
                 new InputDebugSection(input, sectionName),
                 new DebugToggle(
                     $"{controlPrefix}.suppressed",
-                    () => input.IsSuppressed,
+                    () => suppressHolder.IsSuppressed,
                     value => suppressHolder.SetSuppressed(value),
-                    label: "Suppressed"
+                    label: "Suppressed",
+                    isInteractable: () => !input.IsDisposed
                 ),
                 new DebugButton(
                     $"{controlPrefix}.resetBindings",
@@ -49,7 +50,11 @@ namespace UnityKits.Input.Debug
                 )
             );
 
-            return new CombinedDisposable(registration, suppressHolder);
+            Action onDisposing = suppressHolder.Dispose;
+            if (!input.IsDisposed)
+                input.Disposing += onDisposing;
+
+            return new CombinedDisposable(registration, suppressHolder, input, onDisposing);
         }
 
         private sealed class DebugSuppressHolder : IDisposable
@@ -62,6 +67,8 @@ namespace UnityKits.Input.Debug
                 _input = input;
             }
 
+            public bool IsSuppressed => Volatile.Read(ref _scope) is not null;
+
             public void SetSuppressed(bool suppressed)
             {
                 if (_input.IsDisposed)
@@ -69,7 +76,12 @@ namespace UnityKits.Input.Debug
 
                 if (suppressed)
                 {
-                    _scope ??= _input.Suppress();
+                    if (Volatile.Read(ref _scope) is null)
+                    {
+                        var scope = _input.Suppress();
+                        if (Interlocked.CompareExchange(ref _scope, scope, null) is not null)
+                            scope.Dispose();
+                    }
                 }
                 else
                 {
@@ -89,17 +101,32 @@ namespace UnityKits.Input.Debug
         {
             private IDisposable? _first;
             private IDisposable? _second;
+            private InputService? _input;
+            private Action? _onDisposing;
 
-            public CombinedDisposable(IDisposable first, IDisposable second)
+            public CombinedDisposable(IDisposable first, IDisposable second, InputService input, Action onDisposing)
             {
                 _first = first;
                 _second = second;
+                _input = input;
+                _onDisposing = onDisposing;
             }
 
             public void Dispose()
             {
-                Interlocked.Exchange(ref _first, null)?.Dispose();
-                Interlocked.Exchange(ref _second, null)?.Dispose();
+                var input = Interlocked.Exchange(ref _input, null);
+                var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
+                if (input is not null && onDisposing is not null)
+                    input.Disposing -= onDisposing;
+
+                try
+                {
+                    Interlocked.Exchange(ref _first, null)?.Dispose();
+                }
+                finally
+                {
+                    Interlocked.Exchange(ref _second, null)?.Dispose();
+                }
             }
         }
 
@@ -117,7 +144,7 @@ namespace UnityKits.Input.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                if (_input.IsDisposed)
+                if (_input.IsDisposed || _input.Asset == null)
                 {
                     return JsonSerializer.SerializeToElement(
                         new

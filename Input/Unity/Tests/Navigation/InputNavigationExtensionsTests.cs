@@ -15,7 +15,7 @@ namespace UnityKits.Input.Navigation.Tests
         public void BindBackNavigation_ClosesScreenFirstAndDoesNotPopSceneWhenConsumed()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
             var callOrder = new List<string>();
@@ -42,7 +42,7 @@ namespace UnityKits.Input.Navigation.Tests
         public void BindBackNavigation_WhenScreenDoesNotConsume_FallsBackToSceneNavigator()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
             var callOrder = new List<string>();
@@ -69,7 +69,7 @@ namespace UnityKits.Input.Navigation.Tests
         public void BindBackNavigation_WhileInFlight_IgnoresReentrantPresses()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
             var pending = new TaskCompletionSource<bool>();
@@ -105,7 +105,7 @@ namespace UnityKits.Input.Navigation.Tests
         public void BindBackNavigation_WhenHandlerThrows_InvokesOnErrorAndIgnoresCancellation()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
             Exception? captured = null;
@@ -134,7 +134,7 @@ namespace UnityKits.Input.Navigation.Tests
         public void BindBackNavigation_Dispose_CancelsInFlightAndIgnoresSubsequentInput()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
 
             CancellationToken observedToken = default;
@@ -165,7 +165,7 @@ namespace UnityKits.Input.Navigation.Tests
         [Test]
         public void BindBackNavigation_NullArguments_ThrowArgumentNullException()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).Build();
             var screenNav = new FakeScreenNavigator(_ => new ValueTask<bool>(true));
             var sceneNav = new FakeSceneNavigator(_ => new ValueTask<bool>(true));
@@ -185,6 +185,71 @@ namespace UnityKits.Input.Navigation.Tests
             Assert.Throws<ArgumentNullException>(() => service.BindBackNavigation("UI", "Cancel", screenNav, null!));
         }
 
+        [Test]
+        public void BindBackNavigation_WhenScreenIsTransitioning_SuppressesWithoutFallbackToScene()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
+
+            var screenCalls = 0;
+            var sceneCalls = 0;
+            Exception? captured = null;
+
+            var screenNav = new FakeScreenNavigator(_ =>
+            {
+                screenCalls++;
+                throw new InvalidOperationException("transitioning");
+            })
+            {
+                IsTransitioning = true,
+            };
+            var sceneNav = new FakeSceneNavigator(_ =>
+            {
+                sceneCalls++;
+                return new ValueTask<bool>(true);
+            });
+
+            using var binding = service.BindBackNavigation("UI", "Cancel", screenNav, sceneNav, onError: ex =>
+                captured = ex
+            );
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+
+            Assert.That(captured, Is.Null);
+            Assert.That(screenCalls, Is.EqualTo(0));
+            Assert.That(sceneCalls, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void BindBackNavigation_WhenSceneIsTransitioning_SuppressesWithoutCallingTryGoBack()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
+
+            var sceneCalls = 0;
+            Exception? captured = null;
+
+            var sceneNav = new FakeSceneNavigator(_ =>
+            {
+                sceneCalls++;
+                throw new InvalidOperationException("transitioning");
+            })
+            {
+                IsTransitioning = true,
+            };
+
+            using var binding = service.BindBackNavigation("UI", "Cancel", sceneNav, onError: ex => captured = ex);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+
+            Assert.That(captured, Is.Null);
+            Assert.That(sceneCalls, Is.EqualTo(0));
+        }
+
         private sealed class FakeScreenNavigator : IScreenNavigator
         {
             private readonly Func<CancellationToken, ValueTask<bool>> _onBack;
@@ -198,7 +263,7 @@ namespace UnityKits.Input.Navigation.Tests
             public bool CanGoBack => false;
             public ScreenRoute? Current => null;
             public IReadOnlyList<ScreenRoute> Stack => Array.Empty<ScreenRoute>();
-            public bool IsTransitioning => false;
+            public bool IsTransitioning { get; set; }
 
             public event Action<bool>? IsTransitioningChanged
             {
@@ -260,7 +325,7 @@ namespace UnityKits.Input.Navigation.Tests
             public bool CanGoBack => false;
             public SceneSource? Current => null;
             public IReadOnlyList<SceneSource> Stack => Array.Empty<SceneSource>();
-            public bool IsTransitioning => false;
+            public bool IsTransitioning { get; set; }
             public float TransitionProgress => 0f;
 
             public event Action<bool>? IsTransitioningChanged

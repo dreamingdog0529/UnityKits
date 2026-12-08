@@ -1,3 +1,4 @@
+using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
@@ -28,13 +29,13 @@ namespace UnityKits.Input.OnScreenControls.Tests
         {
             if (_hostObject != null)
             {
-                Object.Destroy(_hostObject);
+                UnityEngine.Object.Destroy(_hostObject);
                 _hostObject = null;
             }
 
             if (_panelSettings != null)
             {
-                Object.Destroy(_panelSettings);
+                UnityEngine.Object.Destroy(_panelSettings);
                 _panelSettings = null;
             }
 
@@ -229,9 +230,78 @@ namespace UnityKits.Input.OnScreenControls.Tests
 
             stick.style.display = DisplayStyle.None;
             // UI Toolkit の解決スタイル更新と 16ms 監視の実行を待つ
-            yield return null;
-            yield return new WaitForSecondsRealtime(0.05f);
+            var deadline = Time.realtimeSinceStartup + 1f;
+            while (stick.IsPressed && Time.realtimeSinceStartup < deadline)
+            {
+                yield return null;
+            }
 
+            Assert.IsFalse(stick.IsPressed);
+            Assert.AreEqual(Vector2.zero, stick.Value);
+        }
+
+        [UnityTest]
+        public IEnumerator PressedChanged_WhenHandlerThrowsOnRelease_StillNotifiesValueChangedZero()
+        {
+            var stick = CreateStick(OnScreenStickMode.Fixed, movementRange: 50f, deadZone: 0f);
+            yield return null;
+
+            SendPointerDown(stick, pointerId: 1, position: new Vector2(150f, 150f));
+            SendPointerMove(stick, pointerId: 1, position: new Vector2(200f, 150f));
+            Assert.AreEqual(1f, stick.Value.x, 1e-3f);
+
+            var valueEvents = new List<Vector2>();
+            stick.ValueChanged += valueEvents.Add;
+            stick.PressedChanged += pressed =>
+            {
+                if (!pressed)
+                {
+                    throw new InvalidOperationException("boom");
+                }
+            };
+
+            Assert.Throws<InvalidOperationException>(() => stick.ResetStick());
+
+            Assert.IsFalse(stick.IsPressed);
+            Assert.AreEqual(Vector2.zero, stick.Value);
+            Assert.AreEqual(1, valueEvents.Count);
+            Assert.AreEqual(Vector2.zero, valueEvents[0]);
+        }
+
+        [UnityTest]
+        public IEnumerator SettingsChanged_WhilePressed_ReclampsOriginAndUpdatesOutput()
+        {
+            var stick = CreateStick(OnScreenStickMode.Dynamic, movementRange: 50f, deadZone: 0f);
+            stick.ClampOriginToBounds = false;
+            yield return null;
+
+            var valueEvents = new List<Vector2>();
+            stick.ValueChanged += valueEvents.Add;
+
+            // bounds (0..300) 内を押下して領域外 (380, 150) へドラッグすると未クランプ原点 (330, 150) に追従する
+            SendPointerDown(stick, pointerId: 1, position: new Vector2(250f, 150f));
+            Assert.IsTrue(stick.IsPressed);
+            SendPointerMove(stick, pointerId: 1, position: new Vector2(380f, 150f));
+            Assert.AreEqual(180f, stick.BackgroundElement.style.translate.value.x.value, 1e-2f);
+            Assert.AreEqual(1f, stick.Value.x, 1e-3f);
+
+            // 押下中に ClampOriginToBounds を有効化すると原点が (300, 150) へ再クランプされ背景位置が更新される
+            stick.ClampOriginToBounds = true;
+            Assert.AreEqual(150f, stick.BackgroundElement.style.translate.value.x.value, 1e-2f);
+            Assert.AreEqual(1f, stick.Value.x, 1e-3f);
+
+            // 押下中に MovementRange を変更すると現在ポインタ位置 (380, 150) と原点 (300, 150) から出力が再計算される
+            stick.MovementRange = 160f;
+            Assert.AreEqual(0.5f, stick.Value.x, 1e-3f);
+            Assert.GreaterOrEqual(valueEvents.Count, 1);
+            Assert.AreEqual(0.5f, valueEvents[^1].x, 1e-3f);
+
+            // 押下中に Mode を Fixed へ切り替えると固定原点 (150, 150) へ戻って出力が再計算される
+            stick.Mode = OnScreenStickMode.Fixed;
+            Assert.AreEqual(0f, stick.BackgroundElement.style.translate.value.x.value, 1e-2f);
+            Assert.AreEqual(1f, stick.Value.x, 1e-3f);
+
+            SendPointerUp(stick, pointerId: 1, position: new Vector2(380f, 150f));
             Assert.IsFalse(stick.IsPressed);
             Assert.AreEqual(Vector2.zero, stick.Value);
         }

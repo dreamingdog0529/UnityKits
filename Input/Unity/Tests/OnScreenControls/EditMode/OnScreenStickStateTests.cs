@@ -311,5 +311,47 @@ namespace UnityKits.Input.OnScreenControls.Tests
             state.Move(new Vector2(float.PositiveInfinity, 150f), DefaultBounds);
             Assert.AreEqual(Vector2.zero, state.OutputValue);
         }
+
+        [TestCase(OnScreenStickMode.Fixed)]
+        [TestCase(OnScreenStickMode.Floating)]
+        [TestCase(OnScreenStickMode.Dynamic)]
+        public void ExtremeFiniteCoordinates_NeverProduceNaNOrInfinity(OnScreenStickMode mode)
+        {
+            var settings = new OnScreenStickSettings
+            {
+                Mode = mode,
+                MovementRange = 50f,
+                DeadZone = 0.1f,
+                ClampOriginToBounds = true,
+            };
+            var state = new OnScreenStickState(settings);
+
+            state.Begin(DefaultFixedOrigin, DefaultBounds, DefaultFixedOrigin);
+            state.Move(new Vector2(1e20f, 1e20f), DefaultBounds);
+
+            Assert.IsFalse(float.IsNaN(state.OutputValue.x));
+            Assert.IsFalse(float.IsNaN(state.OutputValue.y));
+            Assert.IsFalse(float.IsInfinity(state.OutputValue.x));
+            Assert.IsFalse(float.IsInfinity(state.OutputValue.y));
+            Assert.IsFalse(float.IsNaN(state.HandleOffsetLocal.x));
+            Assert.IsFalse(float.IsNaN(state.HandleOffsetLocal.y));
+            Assert.IsFalse(float.IsNaN(state.OriginLocal.x));
+            Assert.IsFalse(float.IsNaN(state.OriginLocal.y));
+            Assert.AreEqual(1f, state.OutputValue.magnitude, 1e-4f);
+            Assert.Greater(state.OutputValue.x, 0f);
+            Assert.Less(state.OutputValue.y, 0f);
+
+            // MovementRange = 1f の場合は raw.sqrMagnitude も +Infinity にオーバーフローするが NaN にならないこと
+            settings.MovementRange = OnScreenStickSettings.MinMovementRange;
+            state.Move(new Vector2(1e20f, -1e20f), DefaultBounds);
+
+            Assert.IsFalse(float.IsNaN(state.OutputValue.x));
+            Assert.IsFalse(float.IsNaN(state.OutputValue.y));
+            Assert.IsFalse(float.IsInfinity(state.OutputValue.x));
+            Assert.IsFalse(float.IsInfinity(state.OutputValue.y));
+            Assert.AreEqual(1f, state.OutputValue.magnitude, 1e-4f);
+            Assert.Greater(state.OutputValue.x, 0f);
+            Assert.Greater(state.OutputValue.y, 0f);
+        }
     }
 }

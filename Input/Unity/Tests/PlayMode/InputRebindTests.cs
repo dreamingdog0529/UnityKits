@@ -22,7 +22,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -49,7 +49,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -72,7 +72,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -93,7 +93,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -118,7 +118,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var gamepad = InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -144,7 +144,7 @@ namespace UnityKits.Input.Tests
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -167,7 +167,7 @@ namespace UnityKits.Input.Tests
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 var jump = master.Player.Jump;
@@ -186,7 +186,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = new InputService(master.Asset, store);
                 service.SwitchMap(master.Player);
@@ -233,7 +233,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 service.SwitchMap(master.Player);
                 using var overlay = service.EnableOverlayMap(master.Overlay);
@@ -272,7 +272,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 service.SwitchMap(master.Player);
                 using var overlay = service.EnableOverlayMap(master.Overlay);
@@ -312,7 +312,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 service.SwitchMap(master.Player);
                 using var overlay = service.EnableOverlayMap(master.Overlay);
@@ -337,7 +337,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -357,7 +357,7 @@ namespace UnityKits.Input.Tests
             {
                 InputSystem.AddDevice<Keyboard>();
                 var gamepad = InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -377,7 +377,7 @@ namespace UnityKits.Input.Tests
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
                 InputSystem.AddDevice<Gamepad>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpGamepadPath);
@@ -396,7 +396,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -423,7 +423,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var service = new InputService(master.Asset, new FakeStore());
                 service.SwitchMap(master.Player);
                 var jump = master.Player.Jump;
@@ -452,7 +452,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 var store = new FakeStore();
                 using var service = InputService.FromAsset(master.Asset).WithBindingStore(store).Build();
                 var jump = master.Player.Jump;
@@ -481,7 +481,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -509,7 +509,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var jump = master.Player.Jump;
                 var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -536,7 +536,7 @@ namespace UnityKits.Input.Tests
             RunAsync(async () =>
             {
                 var keyboard = InputSystem.AddDevice<Keyboard>();
-                var master = new TestInputMaster();
+                using var master = new TestInputMaster();
                 using var service = new InputService(master.Asset, new FakeStore());
                 var move = master.Player.Move;
                 var upIndex = FindBindingIndex(move, "<Keyboard>/w");
@@ -550,6 +550,163 @@ namespace UnityKits.Input.Tests
                 var result = await task.WithTimeout(RebindTimeout);
                 Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/i")));
                 Assert.That(move.bindings[upIndex].effectivePath, Is.EqualTo("<Keyboard>/i"));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_WhenStoreSaveThrows_RollsBackOverrideDoesNotFireChangedAndClearsIsRebinding() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                var store = new FakeStore { SaveException = new InvalidOperationException("save failed") };
+                using var service = new InputService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
+
+                var defaultTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                InvalidOperationException? defaultCaught = null;
+                try
+                {
+                    await defaultTask.WithTimeout(RebindTimeout);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    defaultCaught = ex;
+                }
+
+                Assert.That(defaultCaught, Is.Not.Null);
+                Assert.That(jump.bindings[index].overridePath, Is.Null);
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+                Assert.That(changedCount, Is.EqualTo(0));
+                Assert.That(service.Bindings.IsRebinding, Is.False);
+
+                Release(keyboard.fKey);
+                InputSystem.Update();
+                await Awaitable.NextFrameAsync();
+
+                jump.ApplyBindingOverride(index, "<Keyboard>/g");
+
+                var overrideTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.hKey);
+
+                InvalidOperationException? overrideCaught = null;
+                try
+                {
+                    await overrideTask.WithTimeout(RebindTimeout);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    overrideCaught = ex;
+                }
+
+                Assert.That(overrideCaught, Is.Not.Null);
+                Assert.That(jump.bindings[index].overridePath, Is.EqualTo("<Keyboard>/g"));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/g"));
+                Assert.That(changedCount, Is.EqualTo(0));
+                Assert.That(service.Bindings.IsRebinding, Is.False);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_WithOuterSuppressScope_KeepsSuppressedAndMapsDisabledAfterCompletion() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                service.SwitchMap(master.Player);
+                using var overlay = service.EnableOverlayMap(master.Overlay);
+                using var outer = service.Suppress();
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/f")));
+                Assert.That(service.IsSuppressed, Is.True);
+                Assert.That(((InputActionMap)master.Player).enabled, Is.False);
+                Assert.That(((InputActionMap)master.Overlay).enabled, Is.False);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_UnmanagedEnabledAction_RestoresEnabledStateAfterCompletion() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                jump.Enable();
+                Assert.That(jump.enabled, Is.True);
+
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Assert.That(jump.enabled, Is.False);
+                Press(keyboard.fKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/f")));
+                Assert.That(jump.enabled, Is.True);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_WhenCompleted_ChangedHandlerSeesIsRebindingFalse() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                bool? isRebindingDuringChanged = null;
+                service.Bindings.Changed += () => isRebindingDuringChanged = service.Bindings.IsRebinding;
+
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/f")));
+                Assert.That(isRebindingDuringChanged, Is.False);
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_DuringNextFrameWait_BlocksConcurrentOperationsAndHandlesDispose() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                var service = new InputService(master.Asset, new FakeStore(), ownsAsset: false);
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var originalPath = jump.bindings[index].effectivePath;
+
+                var task = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.fKey);
+
+                // NextFrameAsync 待機中も IsRebinding は true のまま排他される
+                Assert.That(service.Bindings.IsRebinding, Is.True);
+                Assert.Throws<InvalidOperationException>(() => service.Bindings.ResetAll());
+
+                service.Dispose();
+
+                var canceled = false;
+                try
+                {
+                    await task.WithTimeout(RebindTimeout);
+                }
+                catch (OperationCanceledException)
+                {
+                    canceled = true;
+                }
+
+                Assert.That(canceled, Is.True);
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(originalPath));
             });
 
         private static IEnumerator RunAsync(Func<Task> body)
@@ -576,10 +733,17 @@ namespace UnityKits.Input.Tests
         private sealed class FakeStore : IInputBindingStore
         {
             public string? Content { get; private set; }
+            public Exception? SaveException { get; set; }
 
             public string? LoadOverridesJson() => Content;
 
-            public void SaveOverridesJson(string overridesJson) => Content = overridesJson;
+            public void SaveOverridesJson(string overridesJson)
+            {
+                if (SaveException is not null)
+                    throw SaveException;
+
+                Content = overridesJson;
+            }
 
             public void Clear() => Content = null;
         }

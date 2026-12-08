@@ -54,6 +54,7 @@ namespace UnityKits.Input
         private InputActionRebindingExtensions.RebindingOperation? _currentOperation;
         private IDisposable? _pressSubscription;
         private Action? _disposeActiveOperation;
+        private bool _isRebinding;
 
         internal InputBindings(
             InputService service,
@@ -70,7 +71,7 @@ namespace UnityKits.Input
 
         internal InputService Service => _service;
 
-        public bool IsRebinding => _currentOperation is not null;
+        public bool IsRebinding => _isRebinding;
 
         public event Action? Changed;
 
@@ -145,7 +146,7 @@ namespace UnityKits.Input
             ValidateBindingIndex(action, bindingIndex);
             ValidateRebindableBinding(action, bindingIndex);
 
-            if (_currentOperation is not null)
+            if (_isRebinding)
                 throw new InvalidOperationException("リバインドが既に実行中です。");
 
             if (cancellationToken.IsCancellationRequested)
@@ -176,8 +177,19 @@ namespace UnityKits.Input
             ValidateAction(action);
             ValidateBindingIndex(action, bindingIndex);
 
+            var previousOverridePath = action.bindings[bindingIndex].overridePath;
             action.RemoveBindingOverride(bindingIndex);
-            Save();
+            try
+            {
+                Save();
+            }
+            catch
+            {
+                if (!_service.IsDisposed && _asset != null)
+                    RestoreOverride(action, bindingIndex, previousOverridePath);
+                throw;
+            }
+
             Changed?.Invoke();
         }
 
@@ -186,8 +198,20 @@ namespace UnityKits.Input
             _service.ThrowIfDisposed();
             ThrowIfRebinding();
 
+            var previousJson = _asset.SaveBindingOverridesAsJson();
             _asset.RemoveAllBindingOverrides();
-            _store.Clear();
+            try
+            {
+                _store.Clear();
+            }
+            catch
+            {
+                if (!_service.IsDisposed && _asset != null && !string.IsNullOrWhiteSpace(previousJson))
+                    _asset.LoadBindingOverridesFromJson(previousJson);
+
+                throw;
+            }
+
             Changed?.Invoke();
         }
 
@@ -199,6 +223,7 @@ namespace UnityKits.Input
             _currentOperation?.Dispose();
             _currentOperation = null;
             _disposeActiveOperation = null;
+            _isRebinding = false;
             Changed = null;
             IsRebindingChanged = null;
         }
@@ -210,267 +235,344 @@ namespace UnityKits.Input
             CancellationToken cancellationToken
         )
         {
-            var targetBinding = action.bindings[bindingIndex];
-            var previousOverridePath = targetBinding.overridePath;
-            var previousEffectivePath = targetBinding.effectivePath;
+            _isRebinding = true;
+            var notifiedRebinding = false;
 
-            IDisposable? suppressScope = null;
-            var wasActionEnabled = false;
-            if (options.SuppressInput)
-            {
-                suppressScope = _service.Suppress();
-                // InputService 管理外で直接有効化されたアクションが渡された場合もリバインド開始が失敗しないよう一時無効化する
-                if (action.enabled)
-                {
-                    wasActionEnabled = true;
-                    action.Disable();
-                }
-            }
-            else
-            {
-                wasActionEnabled = action.enabled;
-                action.Disable();
-            }
-
-            var completion = new TaskCompletionSource<RebindResult>();
-            var syncContext = SynchronizationContext.Current;
-            var mainThreadId = Environment.CurrentManagedThreadId;
-            string? mismatchPath = null;
-            var canceledByToken = 0;
-            var canceledByDispose = 0;
-            var finished = 0;
-
-            InputActionRebindingExtensions.RebindingOperation? operation = null;
             try
             {
-                operation = action.PerformInteractiveRebinding(bindingIndex);
+                var targetBinding = action.bindings[bindingIndex];
+                var previousOverridePath = targetBinding.overridePath;
+                var previousEffectivePath = targetBinding.effectivePath;
+                var wasMapInActiveMaps = IsMapInActiveMaps(action.actionMap);
 
-                var excludedControls = options.ExcludedControls;
-                if (excludedControls is not null)
+                IDisposable? suppressScope = null;
+                var wasActionEnabled = false;
+                if (options.SuppressInput)
                 {
-                    for (var i = 0; i < excludedControls.Count; i++)
+                    suppressScope = _service.Suppress();
+                    // InputService 管理外で直接有効化されたアクションが渡された場合もリバインド開始が失敗しないよう一時無効化する
+                    if (action.enabled)
                     {
-                        var excludedControl = excludedControls[i];
-                        if (!string.IsNullOrWhiteSpace(excludedControl))
-                            operation.WithControlsExcluding(excludedControl);
+                        wasActionEnabled = true;
+                        action.Disable();
                     }
                 }
-
-                var cancelControlPath = string.IsNullOrWhiteSpace(options.CancelControlPath)
-                    ? null
-                    : options.CancelControlPath;
-
-                // PerformInteractiveRebinding が非 Button アクションへ Escape を自動設定するため、null 時に呼び出しを省略しない
-                operation.WithCancelingThrough(cancelControlPath ?? string.Empty);
-
-                options.ConfigureOperation?.Invoke(operation);
-
-                operation
-                    .OnCancel(op =>
-                    {
-                        if (Interlocked.Exchange(ref finished, 1) != 0)
-                            return;
-
-                        try
-                        {
-                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
-
-                            if (Volatile.Read(ref canceledByToken) != 0)
-                            {
-                                completion.TrySetCanceled(cancellationToken);
-                                return;
-                            }
-
-                            if (Volatile.Read(ref canceledByDispose) != 0)
-                            {
-                                completion.TrySetCanceled();
-                                return;
-                            }
-
-                            var mismatch = mismatchPath;
-                            if (mismatch is not null)
-                            {
-                                _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, mismatch, null);
-                                completion.TrySetResult(new RebindResult.DeviceMismatch(mismatch));
-                                return;
-                            }
-
-                            _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
-                            completion.TrySetResult(RebindResult.Canceled.Instance);
-                        }
-                        catch (Exception ex)
-                        {
-                            if (ReferenceEquals(_currentOperation, op))
-                                CleanupOperationResources(op, action, suppressScope, wasActionEnabled, out _);
-
-                            completion.TrySetException(ex);
-                        }
-                    })
-                    .OnComplete(op =>
-                    {
-                        if (Interlocked.Exchange(ref finished, 1) != 0)
-                            return;
-
-                        try
-                        {
-                            var newPath = action.bindings[bindingIndex].effectivePath;
-
-                            if (string.IsNullOrEmpty(newPath))
-                            {
-                                RestoreOverride(action, bindingIndex, previousOverridePath);
-                                CompleteOperation(op, action, suppressScope, wasActionEnabled);
-                                _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
-                                completion.TrySetResult(RebindResult.Canceled.Instance);
-                                return;
-                            }
-
-                            // 既存の重なりを競合と誤判定しないため、同じ入力への付け替えは競合検査へ進めない
-                            if (string.Equals(newPath, previousEffectivePath, StringComparison.OrdinalIgnoreCase))
-                            {
-                                CompleteOperation(op, action, suppressScope, wasActionEnabled);
-                                completion.TrySetResult(new RebindResult.Completed(newPath));
-                                return;
-                            }
-
-                            var selectedControl = op.selectedControl;
-                            var isAllowed = selectedControl is not null
-                                ? InputBindingRules.IsControlAllowed(_asset, targetBinding, selectedControl)
-                                : InputBindingRules.IsDeviceAllowed(_asset, targetBinding, newPath);
-                            if (!isAllowed)
-                            {
-                                RestoreOverride(action, bindingIndex, previousOverridePath);
-                                CompleteOperation(op, action, suppressScope, wasActionEnabled);
-                                _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, newPath, null);
-                                completion.TrySetResult(new RebindResult.DeviceMismatch(newPath));
-                                return;
-                            }
-
-                            var conflict = InputBindingRules.FindConflict(_asset, action, bindingIndex);
-                            if (conflict is not null)
-                            {
-                                RestoreOverride(action, bindingIndex, previousOverridePath);
-                                CompleteOperation(op, action, suppressScope, wasActionEnabled);
-                                _rebindConflictMessage(_logger, action.name, bindingIndex, conflict.Value.Path, null);
-                                completion.TrySetResult(new RebindResult.Conflicted(conflict.Value));
-                                return;
-                            }
-
-                            CompleteOperation(op, action, suppressScope, wasActionEnabled);
-                            completion.TrySetResult(new RebindResult.Completed(newPath));
-                        }
-                        catch (Exception ex)
-                        {
-                            if (!_service.IsDisposed)
-                                RestoreOverride(action, bindingIndex, previousOverridePath);
-                            if (ReferenceEquals(_currentOperation, op))
-                                CleanupOperationResources(op, action, suppressScope, wasActionEnabled, out _);
-
-                            completion.TrySetException(ex);
-                        }
-                    });
-
-                _currentOperation = operation;
-                IsRebindingChanged?.Invoke(true);
-                _disposeActiveOperation = () =>
+                else
                 {
-                    if (Volatile.Read(ref finished) != 0)
-                        return;
+                    wasActionEnabled = action.enabled;
+                    action.Disable();
+                }
 
-                    Interlocked.Exchange(ref canceledByDispose, 1);
-                    operation.Cancel();
-                };
+                var completion = new TaskCompletionSource<RebindResult>();
+                var syncContext = SynchronizationContext.Current;
+                var mainThreadId = Environment.CurrentManagedThreadId;
+                string? mismatchPath = null;
+                var canceledByToken = 0;
+                var canceledByDispose = 0;
+                var finished = 0;
 
-                _pressSubscription = InputSystem.onAnyButtonPress.Call(control =>
-                {
-                    // キャンセル操作はスキームによらず操作側が取り消すため、不一致には分類しない
-                    if (cancelControlPath is not null && InputControlPath.Matches(cancelControlPath, control))
-                        return;
-                    if (IsExcludedControl(excludedControls, control))
-                        return;
-                    if (InputBindingRules.IsControlAllowed(_asset, targetBinding, control))
-                        return;
-
-                    mismatchPath = InputBindingRules.ToBindingPath(control);
-                    operation.Cancel();
-                });
-
-                operation.Start();
-            }
-            catch
-            {
-                if (Interlocked.Exchange(ref finished, 1) == 0)
-                    CompleteOperation(operation, action, suppressScope, wasActionEnabled);
-
-                throw;
-            }
-
-            void CancelFromToken()
-            {
-                if (Volatile.Read(ref finished) != 0)
-                    return;
-
-                Interlocked.Exchange(ref canceledByToken, 1);
-                operation.Cancel();
-            }
-
-            RebindResult result;
-            using (
-                cancellationToken.Register(() =>
-                {
-                    if (Volatile.Read(ref finished) != 0)
-                        return;
-
-                    if (syncContext is not null && Environment.CurrentManagedThreadId != mainThreadId)
-                    {
-                        syncContext.Post(_ => CancelFromToken(), null);
-                    }
-                    else
-                    {
-                        CancelFromToken();
-                    }
-                })
-            )
-            {
-                result = await completion.Task;
-            }
-
-            // InputSystem の onEvent / onAfterUpdate コールバック内で呼び出し元を同期再開すると、
-            // RebindingOperation の後処理完了前かつ InputManager.OnUpdate 実行中に後続のリバインドや
-            // イベント投入が走り再入不整合を起こすため、次フレームの Update へ抜けてから結果を返す。
-            await UnityEngine.Awaitable.NextFrameAsync(CancellationToken.None);
-
-            if (result is RebindResult.Completed completed)
-            {
+                InputActionRebindingExtensions.RebindingOperation? operation = null;
                 try
                 {
-                    Save();
+                    operation = action.PerformInteractiveRebinding(bindingIndex);
+
+                    var excludedControls = options.ExcludedControls;
+                    if (excludedControls is not null)
+                    {
+                        for (var i = 0; i < excludedControls.Count; i++)
+                        {
+                            var excludedControl = excludedControls[i];
+                            if (!string.IsNullOrWhiteSpace(excludedControl))
+                                operation.WithControlsExcluding(excludedControl);
+                        }
+                    }
+
+                    var cancelControlPath = string.IsNullOrWhiteSpace(options.CancelControlPath)
+                        ? null
+                        : options.CancelControlPath;
+
+                    // PerformInteractiveRebinding が非 Button アクションへ Escape を自動設定するため、null 時に呼び出しを省略しない
+                    operation.WithCancelingThrough(cancelControlPath ?? string.Empty);
+
+                    options.ConfigureOperation?.Invoke(operation);
+
+                    operation
+                        .OnCancel(op =>
+                        {
+                            if (Interlocked.Exchange(ref finished, 1) != 0)
+                                return;
+
+                            try
+                            {
+                                CleanupOperationResources(
+                                    op,
+                                    action,
+                                    suppressScope,
+                                    wasActionEnabled,
+                                    wasMapInActiveMaps
+                                );
+
+                                if (Volatile.Read(ref canceledByToken) != 0)
+                                {
+                                    completion.TrySetCanceled(cancellationToken);
+                                    return;
+                                }
+
+                                if (Volatile.Read(ref canceledByDispose) != 0)
+                                {
+                                    completion.TrySetCanceled();
+                                    return;
+                                }
+
+                                var mismatch = mismatchPath;
+                                if (mismatch is not null)
+                                {
+                                    _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, mismatch, null);
+                                    completion.TrySetResult(new RebindResult.DeviceMismatch(mismatch));
+                                    return;
+                                }
+
+                                _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
+                                completion.TrySetResult(RebindResult.Canceled.Instance);
+                            }
+                            catch (Exception ex)
+                            {
+                                if (ReferenceEquals(_currentOperation, op))
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+
+                                completion.TrySetException(ex);
+                            }
+                        })
+                        .OnComplete(op =>
+                        {
+                            if (Interlocked.Exchange(ref finished, 1) != 0)
+                                return;
+
+                            try
+                            {
+                                var newPath = action.bindings[bindingIndex].effectivePath;
+
+                                if (string.IsNullOrEmpty(newPath))
+                                {
+                                    RestoreOverride(action, bindingIndex, previousOverridePath);
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+                                    _rebindCanceledMessage(_logger, action.name, bindingIndex, null);
+                                    completion.TrySetResult(RebindResult.Canceled.Instance);
+                                    return;
+                                }
+
+                                // 既存の重なりを競合と誤判定しないため、同じ入力への付け替えは競合検査へ進めない
+                                if (string.Equals(newPath, previousEffectivePath, StringComparison.OrdinalIgnoreCase))
+                                {
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+                                    completion.TrySetResult(new RebindResult.Completed(newPath));
+                                    return;
+                                }
+
+                                var selectedControl = op.selectedControl;
+                                var isAllowed = selectedControl is not null
+                                    ? InputBindingRules.IsControlAllowed(_asset, targetBinding, selectedControl)
+                                    : InputBindingRules.IsDeviceAllowed(_asset, targetBinding, newPath);
+                                if (!isAllowed)
+                                {
+                                    RestoreOverride(action, bindingIndex, previousOverridePath);
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+                                    _rebindDeviceMismatchMessage(_logger, action.name, bindingIndex, newPath, null);
+                                    completion.TrySetResult(new RebindResult.DeviceMismatch(newPath));
+                                    return;
+                                }
+
+                                var conflict = InputBindingRules.FindConflict(_asset, action, bindingIndex);
+                                if (conflict is not null)
+                                {
+                                    RestoreOverride(action, bindingIndex, previousOverridePath);
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+                                    _rebindConflictMessage(
+                                        _logger,
+                                        action.name,
+                                        bindingIndex,
+                                        conflict.Value.Path,
+                                        null
+                                    );
+                                    completion.TrySetResult(new RebindResult.Conflicted(conflict.Value));
+                                    return;
+                                }
+
+                                CleanupOperationResources(
+                                    op,
+                                    action,
+                                    suppressScope,
+                                    wasActionEnabled,
+                                    wasMapInActiveMaps
+                                );
+                                completion.TrySetResult(new RebindResult.Completed(newPath));
+                            }
+                            catch (Exception ex)
+                            {
+                                if (!_service.IsDisposed)
+                                    RestoreOverride(action, bindingIndex, previousOverridePath);
+                                if (ReferenceEquals(_currentOperation, op))
+                                    CleanupOperationResources(
+                                        op,
+                                        action,
+                                        suppressScope,
+                                        wasActionEnabled,
+                                        wasMapInActiveMaps
+                                    );
+
+                                completion.TrySetException(ex);
+                            }
+                        });
+
+                    _currentOperation = operation;
+                    notifiedRebinding = true;
+                    IsRebindingChanged?.Invoke(true);
+                    _disposeActiveOperation = () =>
+                    {
+                        if (Volatile.Read(ref finished) != 0)
+                            return;
+
+                        Interlocked.Exchange(ref canceledByDispose, 1);
+                        operation.Cancel();
+                    };
+
+                    _pressSubscription = InputSystem.onAnyButtonPress.Call(control =>
+                    {
+                        // キャンセル操作はスキームによらず操作側が取り消すため、不一致には分類しない
+                        if (cancelControlPath is not null && InputControlPath.Matches(cancelControlPath, control))
+                            return;
+                        if (IsExcludedControl(excludedControls, control))
+                            return;
+                        if (InputBindingRules.IsControlAllowed(_asset, targetBinding, control))
+                            return;
+
+                        mismatchPath = InputBindingRules.ToBindingPath(control);
+                        operation.Cancel();
+                    });
+
+                    operation.Start();
                 }
                 catch
                 {
-                    if (!_service.IsDisposed)
-                        RestoreOverride(action, bindingIndex, previousOverridePath);
+                    if (Interlocked.Exchange(ref finished, 1) == 0)
+                        CleanupOperationResources(
+                            operation,
+                            action,
+                            suppressScope,
+                            wasActionEnabled,
+                            wasMapInActiveMaps
+                        );
 
                     throw;
                 }
 
-                _rebindCompletedMessage(_logger, action.name, bindingIndex, completed.Path, null);
-                Changed?.Invoke();
+                void CancelFromToken()
+                {
+                    if (Volatile.Read(ref finished) != 0)
+                        return;
+
+                    Interlocked.Exchange(ref canceledByToken, 1);
+                    operation.Cancel();
+                }
+
+                RebindResult result;
+                using (
+                    cancellationToken.Register(() =>
+                    {
+                        if (Volatile.Read(ref finished) != 0)
+                            return;
+
+                        if (syncContext is not null && Environment.CurrentManagedThreadId != mainThreadId)
+                        {
+                            syncContext.Post(_ => CancelFromToken(), null);
+                        }
+                        else
+                        {
+                            CancelFromToken();
+                        }
+                    })
+                )
+                {
+                    result = await completion.Task;
+                }
+
+                // InputSystem の onEvent / onAfterUpdate コールバック内で呼び出し元を同期再開すると、
+                // RebindingOperation の後処理完了前かつ InputManager.OnUpdate 実行中に後続のリバインドや
+                // イベント投入が走り再入不整合を起こすため、次フレームの Update へ抜けてから結果を返す。
+                await UnityEngine.Awaitable.NextFrameAsync(CancellationToken.None);
+
+                if (_service.IsDisposed)
+                {
+                    if (_asset != null)
+                        RestoreOverride(action, bindingIndex, previousOverridePath);
+
+                    throw new OperationCanceledException();
+                }
+
+                if (result is RebindResult.Completed completed)
+                {
+                    try
+                    {
+                        Save();
+                    }
+                    catch
+                    {
+                        if (!_service.IsDisposed && _asset != null)
+                            RestoreOverride(action, bindingIndex, previousOverridePath);
+
+                        throw;
+                    }
+
+                    _isRebinding = false;
+                    if (notifiedRebinding)
+                    {
+                        notifiedRebinding = false;
+                        if (!_service.IsDisposed)
+                            IsRebindingChanged?.Invoke(false);
+                    }
+
+                    _rebindCompletedMessage(_logger, action.name, bindingIndex, completed.Path, null);
+                    Changed?.Invoke();
+                }
+
+                return result;
             }
-
-            return result;
-        }
-
-        private void CompleteOperation(
-            InputActionRebindingExtensions.RebindingOperation? operation,
-            InputAction action,
-            IDisposable? suppressScope,
-            bool wasActionEnabled
-        )
-        {
-            CleanupOperationResources(operation, action, suppressScope, wasActionEnabled, out var wasRebinding);
-
-            if (wasRebinding && !_service.IsDisposed)
-                IsRebindingChanged?.Invoke(false);
+            finally
+            {
+                _isRebinding = false;
+                if (notifiedRebinding && !_service.IsDisposed)
+                    IsRebindingChanged?.Invoke(false);
+            }
         }
 
         private void CleanupOperationResources(
@@ -478,15 +580,13 @@ namespace UnityKits.Input
             InputAction action,
             IDisposable? suppressScope,
             bool wasActionEnabled,
-            out bool wasRebinding
+            bool wasMapInActiveMaps
         )
         {
-            wasRebinding = false;
             if (operation is not null && ReferenceEquals(_currentOperation, operation))
             {
                 _currentOperation = null;
                 _disposeActiveOperation = null;
-                wasRebinding = true;
             }
 
             _pressSubscription?.Dispose();
@@ -495,16 +595,23 @@ namespace UnityKits.Input
             operation?.Dispose();
             suppressScope?.Dispose();
 
-            if (wasActionEnabled && ShouldReenableAction(action))
+            if (wasActionEnabled && ShouldReenableAction(action, wasMapInActiveMaps))
                 action.Enable();
         }
 
-        private bool ShouldReenableAction(InputAction action)
+        private bool ShouldReenableAction(InputAction action, bool wasMapInActiveMaps)
         {
-            if (_service.IsDisposed || _service.IsSuppressed)
+            if (_service.IsDisposed)
                 return false;
 
-            var actionMap = action.actionMap;
+            if (!wasMapInActiveMaps)
+                return true;
+
+            return !_service.IsSuppressed && IsMapInActiveMaps(action.actionMap);
+        }
+
+        private bool IsMapInActiveMaps(InputActionMap? actionMap)
+        {
             if (actionMap is null)
                 return false;
 
@@ -520,7 +627,7 @@ namespace UnityKits.Input
 
         private void ThrowIfRebinding()
         {
-            if (_currentOperation is not null)
+            if (_isRebinding)
                 throw new InvalidOperationException("リバインドの実行中は操作できません。");
         }
 

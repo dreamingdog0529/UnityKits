@@ -223,7 +223,17 @@ namespace UnityKits.Input
 
             var scope = new MapScope(this, new[] { map });
             _pushedScopes.Add(scope);
-            ApplyEffectiveMaps();
+            try
+            {
+                ApplyEffectiveMaps();
+            }
+            catch
+            {
+                if (_pushedScopes.Remove(scope) && !_disposed)
+                    TryReapplyEffectiveMaps();
+                throw;
+            }
+
             return scope;
         }
 
@@ -260,7 +270,17 @@ namespace UnityKits.Input
 
             var scope = new MapScope(this, uniqueMaps);
             _pushedScopes.Add(scope);
-            ApplyEffectiveMaps();
+            try
+            {
+                ApplyEffectiveMaps();
+            }
+            catch
+            {
+                if (_pushedScopes.Remove(scope) && !_disposed)
+                    TryReapplyEffectiveMaps();
+                throw;
+            }
+
             return scope;
         }
 
@@ -271,7 +291,17 @@ namespace UnityKits.Input
 
             var overlay = new OverlayScope(this, map);
             _overlays.Add(overlay);
-            ApplyEffectiveMaps();
+            try
+            {
+                ApplyEffectiveMaps();
+            }
+            catch
+            {
+                if (_overlays.Remove(overlay) && !_disposed)
+                    TryReapplyEffectiveMaps();
+                throw;
+            }
+
             return overlay;
         }
 
@@ -288,8 +318,23 @@ namespace UnityKits.Input
             _suppressCount++;
             if (_suppressCount == 1)
             {
-                ApplyEffectiveMaps();
-                NotifySuppressedIfChanged();
+                try
+                {
+                    ApplyEffectiveMaps();
+                    NotifySuppressedIfChanged();
+                }
+                catch
+                {
+                    if (_suppressCount > 0)
+                        _suppressCount--;
+                    if (!_disposed && _suppressCount == 0)
+                    {
+                        TryReapplyEffectiveMaps();
+                        TryNotifySuppressedIfChanged();
+                    }
+
+                    throw;
+                }
             }
 
             return scope;
@@ -332,6 +377,7 @@ namespace UnityKits.Input
 
                 InputSystem.onBeforeUpdate -= _onBeforeUpdate;
 
+                _mapStates.Clear();
                 _baseMaps.Clear();
                 _pushedScopes.Clear();
                 _overlays.Clear();
@@ -472,6 +518,30 @@ namespace UnityKits.Input
 
                 _notifiedSuppressed = current;
                 IsSuppressedChanged?.Invoke(current);
+            }
+        }
+
+        private void TryReapplyEffectiveMaps()
+        {
+            try
+            {
+                ApplyEffectiveMaps();
+            }
+            catch
+            {
+                // ロールバック時の二次例外で元の例外を隠蔽しない
+            }
+        }
+
+        private void TryNotifySuppressedIfChanged()
+        {
+            try
+            {
+                NotifySuppressedIfChanged();
+            }
+            catch
+            {
+                // ロールバック時の二次例外で元の例外を隠蔽しない
             }
         }
 
@@ -813,6 +883,9 @@ namespace UnityKits.Input
 
             internal void Attach()
             {
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
+
                 switch (_phase)
                 {
                     case SubscriptionPhase.Started:
@@ -825,6 +898,9 @@ namespace UnityKits.Input
                         _action.canceled += _callback;
                         break;
                 }
+
+                if (Volatile.Read(ref _disposed) != 0)
+                    DetachAction();
             }
 
             internal void RegisterCancellation(CancellationToken cancellationToken)

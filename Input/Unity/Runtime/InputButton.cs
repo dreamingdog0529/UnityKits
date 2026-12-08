@@ -6,7 +6,7 @@ using UnityEngine.InputSystem;
 
 namespace UnityKits.Input
 {
-    public readonly struct InputButton
+    public readonly struct InputButton : IEquatable<InputButton>
     {
         private readonly InputAction? _action;
         private readonly MapState? _mapState;
@@ -180,7 +180,8 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(router));
 
             EnsureValid();
-            _mapState!.Service.ThrowIfDisposed();
+            var service = _mapState!.Service;
+            service.ThrowIfDisposed();
 
             if (cancellationToken.IsCancellationRequested)
                 return NoOpDisposable.Instance;
@@ -189,18 +190,46 @@ namespace UnityKits.Input
                 ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
                 : new CancellationTokenSource();
 
+            IDisposable? subscription = null;
             try
             {
                 var token = cts.Token;
-                var subscription = OnPerformed(() => DispatchBack(router, onError, token), token);
-                return new BackRouterBinding(subscription, cts);
+                subscription = OnPerformed(() => DispatchBack(router, onError, token), token);
+                return new BackRouterBinding(service, subscription, cts, cancellationToken);
             }
             catch
             {
-                cts.Dispose();
+                try
+                {
+                    subscription?.Dispose();
+                }
+                finally
+                {
+                    cts.Dispose();
+                }
+
                 throw;
             }
         }
+
+        public bool Equals(InputButton other)
+        {
+            return ReferenceEquals(_action, other._action) && ReferenceEquals(_mapState, other._mapState);
+        }
+
+        public override bool Equals(object? obj)
+        {
+            return obj is InputButton other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(_action, _mapState);
+        }
+
+        public static bool operator ==(InputButton left, InputButton right) => left.Equals(right);
+
+        public static bool operator !=(InputButton left, InputButton right) => !left.Equals(right);
 
         private static async void DispatchBack(
             BackInputRouter router,
@@ -233,31 +262,81 @@ namespace UnityKits.Input
 
         private sealed class BackRouterBinding : IDisposable
         {
+            private readonly Action _onServiceDisposing;
+            private InputService? _service;
             private IDisposable? _subscription;
             private CancellationTokenSource? _cts;
+            private CancellationTokenRegistration _externalRegistration;
+            private int _disposed;
 
-            internal BackRouterBinding(IDisposable subscription, CancellationTokenSource cts)
+            internal BackRouterBinding(
+                InputService service,
+                IDisposable subscription,
+                CancellationTokenSource cts,
+                CancellationToken externalToken
+            )
             {
+                _service = service;
                 _subscription = subscription;
                 _cts = cts;
+                _onServiceDisposing = Dispose;
+
+                service.Disposing += _onServiceDisposing;
+
+                if (externalToken.CanBeCanceled)
+                {
+                    _externalRegistration = externalToken.Register(
+                        static state => ((BackRouterBinding)state!).Dispose(),
+                        this
+                    );
+                    if (Volatile.Read(ref _disposed) != 0)
+                        _externalRegistration.Dispose();
+                }
+
+                if (service.IsDisposed || externalToken.IsCancellationRequested)
+                    Dispose();
             }
 
             public void Dispose()
             {
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                    return;
+
+                var service = Interlocked.Exchange(ref _service, null);
                 var subscription = Interlocked.Exchange(ref _subscription, null);
                 var cts = Interlocked.Exchange(ref _cts, null);
 
-                subscription?.Dispose();
-
-                if (cts is not null)
+                try
+                {
+                    if (service is not null)
+                        service.Disposing -= _onServiceDisposing;
+                }
+                finally
                 {
                     try
                     {
-                        cts.Cancel();
+                        _externalRegistration.Dispose();
                     }
                     finally
                     {
-                        cts.Dispose();
+                        try
+                        {
+                            subscription?.Dispose();
+                        }
+                        finally
+                        {
+                            if (cts is not null)
+                            {
+                                try
+                                {
+                                    cts.Cancel();
+                                }
+                                finally
+                                {
+                                    cts.Dispose();
+                                }
+                            }
+                        }
                     }
                 }
             }

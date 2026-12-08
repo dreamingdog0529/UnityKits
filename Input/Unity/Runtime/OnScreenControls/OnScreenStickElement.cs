@@ -233,7 +233,7 @@ namespace UnityKits.Input.OnScreenControls
 
         private void OnPointerDown(PointerDownEvent evt)
         {
-            if (!enabledInHierarchy || _activePointerId != PointerId.invalidPointerId)
+            if (!IsInteractable() || _activePointerId != PointerId.invalidPointerId)
             {
                 return;
             }
@@ -322,12 +322,15 @@ namespace UnityKits.Input.OnScreenControls
 
         private void OnGeometryChanged(GeometryChangedEvent evt)
         {
+            var bounds = GetLocalBounds();
             if (!_state.IsPressed)
             {
-                var bounds = GetLocalBounds();
                 _state.SetOrigin(GetFixedOrigin(bounds));
                 UpdateVisuals(bounds);
+                return;
             }
+
+            RefreshPressedState(bounds);
         }
 
         private void CheckEnabledState()
@@ -354,18 +357,33 @@ namespace UnityKits.Input.OnScreenControls
             var bounds = GetLocalBounds();
             if (_state.IsPressed)
             {
-                if (_settings.Mode == OnScreenStickMode.Fixed)
-                {
-                    _state.SetOrigin(GetFixedOrigin(bounds));
-                }
-
-                _state.Move(_lastPointerLocal, bounds);
-                UpdateVisuals(bounds);
-                NotifyChanges();
+                RefreshPressedState(bounds);
                 return;
             }
 
             UpdateVisuals(bounds);
+        }
+
+        private void RefreshPressedState(Rect bounds)
+        {
+            if (_settings.Mode == OnScreenStickMode.Fixed)
+            {
+                _state.SetOrigin(GetFixedOrigin(bounds));
+            }
+            else if (_settings.ClampOriginToBounds && bounds.width > 0f && bounds.height > 0f)
+            {
+                var origin = _state.OriginLocal;
+                _state.SetOrigin(
+                    new Vector2(
+                        Mathf.Clamp(origin.x, bounds.xMin, bounds.xMax),
+                        Mathf.Clamp(origin.y, bounds.yMin, bounds.yMax)
+                    )
+                );
+            }
+
+            _state.Move(_lastPointerLocal, bounds);
+            UpdateVisuals(bounds);
+            NotifyChanges();
         }
 
         private void ResetInternal(bool releasePointer)
@@ -394,18 +412,23 @@ namespace UnityKits.Input.OnScreenControls
 
         private void NotifyChanges()
         {
-            var currentPressed = _state.IsPressed;
-            if (currentPressed != _lastNotifiedPressed)
+            try
             {
-                _lastNotifiedPressed = currentPressed;
-                PressedChanged?.Invoke(currentPressed);
+                var currentPressed = _state.IsPressed;
+                if (currentPressed != _lastNotifiedPressed)
+                {
+                    _lastNotifiedPressed = currentPressed;
+                    PressedChanged?.Invoke(currentPressed);
+                }
             }
-
-            var currentValue = _state.OutputValue;
-            if (currentValue != _lastNotifiedValue)
+            finally
             {
-                _lastNotifiedValue = currentValue;
-                ValueChanged?.Invoke(currentValue);
+                var currentValue = _state.OutputValue;
+                if (currentValue != _lastNotifiedValue)
+                {
+                    _lastNotifiedValue = currentValue;
+                    ValueChanged?.Invoke(currentValue);
+                }
             }
         }
 

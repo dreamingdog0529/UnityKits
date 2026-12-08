@@ -1,5 +1,6 @@
 using System.Reflection;
 using NUnit.Framework;
+using UnityEngine;
 
 namespace UnityKits.Input.OnScreenControls.Tests
 {
@@ -33,6 +34,8 @@ namespace UnityKits.Input.OnScreenControls.Tests
             Assert.AreEqual(OnScreenStickSettings.MinMovementRange, settings.MovementRange);
             settings.MovementRange = 0f;
             Assert.AreEqual(OnScreenStickSettings.MinMovementRange, settings.MovementRange);
+            settings.MovementRange = OnScreenStickSettings.MaxMovementRange + 5000f;
+            Assert.AreEqual(OnScreenStickSettings.MaxMovementRange, settings.MovementRange);
 
             settings.DeadZone = float.NaN;
             Assert.AreEqual(0f, settings.DeadZone);
@@ -83,6 +86,21 @@ namespace UnityKits.Input.OnScreenControls.Tests
             Assert.AreEqual(OnScreenStickSettings.MaxDeadZone, settings.DeadZone);
             Assert.AreEqual(OnScreenStickSettings.DefaultSensitivity, settings.Sensitivity);
             Assert.AreEqual(OnScreenStickSettings.DefaultResponseExponent, settings.ResponseExponent);
+        }
+
+        [Test]
+        public void FromJson_InvokesOnAfterDeserializeAndSanitizesOutOfRangeFields()
+        {
+            const string json =
+                "{\"_movementRange\":999999,\"_deadZone\":2.5,\"_sensitivity\":-3,\"_responseExponent\":99}";
+
+            var settings = JsonUtility.FromJson<OnScreenStickSettings>(json);
+
+            Assert.IsNotNull(settings);
+            Assert.AreEqual(OnScreenStickSettings.MaxMovementRange, settings.MovementRange);
+            Assert.AreEqual(OnScreenStickSettings.MaxDeadZone, settings.DeadZone);
+            Assert.AreEqual(OnScreenStickSettings.MinSensitivity, settings.Sensitivity);
+            Assert.AreEqual(OnScreenStickSettings.MaxResponseExponent, settings.ResponseExponent);
         }
     }
 }

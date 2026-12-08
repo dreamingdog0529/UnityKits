@@ -27,11 +27,19 @@ namespace UnityKits.Input.OnScreenControls
             Control = acquired.Control;
             _onValueChanged = SendValue;
 
-            Stick.ValueChanged += _onValueChanged;
-
-            if (Stick.Value != Vector2.zero)
+            try
             {
-                SendValue(Stick.Value);
+                Stick.ValueChanged += _onValueChanged;
+
+                if (Stick.Value != Vector2.zero)
+                {
+                    SendValue(Stick.Value);
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
             }
         }
 
@@ -55,12 +63,17 @@ namespace UnityKits.Input.OnScreenControls
             _disposed = true;
             Stick.ValueChanged -= _onValueChanged;
 
-            if (Device.added)
+            try
             {
-                InputSystem.QueueDeltaStateEvent(Control, Vector2.zero);
+                if (Device.added)
+                {
+                    InputSystem.QueueDeltaStateEvent(Control, Vector2.zero);
+                }
             }
-
-            OnScreenDevicePool.Release(_layoutName, Device);
+            finally
+            {
+                OnScreenDevicePool.Release(_layoutName, Device);
+            }
         }
 
         private void SendValue(Vector2 value)

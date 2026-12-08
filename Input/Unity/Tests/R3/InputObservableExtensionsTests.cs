@@ -1,11 +1,10 @@
 using System;
 using System.Collections.Generic;
-using System.Text.RegularExpressions;
+using System.Threading;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
-using UnityEngine.TestTools;
 using UnityKits.Input.Tests;
 
 namespace UnityKits.Input.R3.Tests
@@ -16,8 +15,8 @@ namespace UnityKits.Input.R3.Tests
         public void ButtonAndValueObservables_EmitEventsAndCompleteOnServiceDispose()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
-            var service = new InputService(master.Asset);
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
             var move = service.GetValue<Vector2>(master.Player.Move);
             service.SwitchMap(master.Player);
@@ -60,8 +59,8 @@ namespace UnityKits.Input.R3.Tests
         [Test]
         public void ServiceAndBindingsObservables_EmitOnChangesAndCompleteOnDispose()
         {
-            var master = new TestInputMaster();
-            var service = new InputService(master.Asset);
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
 
             var mapsChanged = 0;
             var mapsCompleted = false;
@@ -108,8 +107,8 @@ namespace UnityKits.Input.R3.Tests
         [Test]
         public void Observables_WhenSubscribedAfterDispose_CompleteImmediately()
         {
-            var master = new TestInputMaster();
-            var service = new InputService(master.Asset);
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
             service.Dispose();
 
@@ -153,41 +152,62 @@ namespace UnityKits.Input.R3.Tests
         [Test]
         public void ReplayCurrent_WhenInitialOnNextThrows_DoesNotLeakSubscription()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
 
-            var suppressedCalls = 0;
-            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: boom"));
-            var s1 = service
-                .ObserveIsSuppressed(replayCurrent: true)
-                .Subscribe(_ =>
-                {
-                    suppressedCalls++;
-                    throw new InvalidOperationException("boom");
-                });
-            s1.Dispose();
+            var previousHandler = ObservableSystem.GetUnhandledExceptionHandler();
+            ObservableSystem.RegisterUnhandledExceptionHandler(static ex => throw ex);
 
-            var rebindingCalls = 0;
-            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: boom"));
-            var s2 = service
-                .Bindings.ObserveIsRebinding(replayCurrent: true)
-                .Subscribe(_ =>
-                {
-                    rebindingCalls++;
-                    throw new InvalidOperationException("boom");
-                });
-            s2.Dispose();
+            try
+            {
+                var suppressedCalls = 0;
+                Assert.Throws<InvalidOperationException>(() =>
+                    service
+                        .ObserveIsSuppressed(replayCurrent: true)
+                        .Subscribe(
+                            new ThrowingObserver<bool>(_ =>
+                            {
+                                suppressedCalls++;
+                                throw new InvalidOperationException("boom");
+                            })
+                        )
+                );
 
-            using (service.Suppress()) { }
-            Assert.That(suppressedCalls, Is.EqualTo(1));
-            Assert.That(rebindingCalls, Is.EqualTo(1));
+                var rebindingCalls = 0;
+                Assert.Throws<InvalidOperationException>(() =>
+                    service
+                        .Bindings.ObserveIsRebinding(replayCurrent: true)
+                        .Subscribe(
+                            new ThrowingObserver<bool>(_ =>
+                            {
+                                rebindingCalls++;
+                                throw new InvalidOperationException("boom");
+                            })
+                        )
+                );
+
+                using (service.Suppress()) { }
+                using (var cts = new CancellationTokenSource())
+                {
+                    var rebindTask = service.Bindings.RebindAsync(master.Player.Jump, 0, cts.Token);
+                    cts.Cancel();
+                    _ = rebindTask;
+                }
+
+                Assert.That(suppressedCalls, Is.EqualTo(1));
+                Assert.That(rebindingCalls, Is.EqualTo(1));
+            }
+            finally
+            {
+                ObservableSystem.RegisterUnhandledExceptionHandler(previousHandler);
+            }
         }
 
         [Test]
         public void ReplayCurrentFalse_AndValueAfterDispose_BehaveAsExpected()
         {
-            var master = new TestInputMaster();
-            var service = new InputService(master.Asset);
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
             var move = service.GetValue<Vector2>(master.Player.Move);
 
             var suppressed = new List<bool>();
@@ -206,6 +226,19 @@ namespace UnityKits.Input.R3.Tests
             var valueCompleted = false;
             using var s3 = move.ObservePerformed().Subscribe(_ => { }, _ => valueCompleted = true);
             Assert.That(valueCompleted, Is.True);
+        }
+
+        private sealed class ThrowingObserver<T> : Observer<T>
+        {
+            private readonly Action<T> _onNext;
+
+            public ThrowingObserver(Action<T> onNext) => _onNext = onNext;
+
+            protected override void OnNextCore(T value) => _onNext(value);
+
+            protected override void OnErrorResumeCore(Exception error) => throw error;
+
+            protected override void OnCompletedCore(Result result) { }
         }
     }
 }

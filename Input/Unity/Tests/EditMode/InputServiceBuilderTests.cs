@@ -11,7 +11,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FromTemplate_FluentChain_LoadsBindingsAndEnablesInitialAndOverlayMaps()
         {
-            var templateMaster = new TestInputMaster();
+            using var templateMaster = new TestInputMaster();
             var savedJson = CreateJumpOverrideJson(templateMaster, "<Keyboard>/g");
             var store = new MemoryStore { Content = savedJson };
 
@@ -40,13 +40,12 @@ namespace UnityKits.Input.Tests
             }
 
             Assert.That(hasOverride, Is.True);
-            UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
         }
 
         [Test]
         public void FromTemplate_WhenBuildFails_DisposesClonedAsset()
         {
-            var templateMaster = new TestInputMaster();
+            using var templateMaster = new TestInputMaster();
             var beforeCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
 
             Assert.Throws<ArgumentException>(() =>
@@ -56,7 +55,6 @@ namespace UnityKits.Input.Tests
             var afterCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
             Assert.That(afterCount, Is.EqualTo(beforeCount));
             Assert.That(templateMaster.Asset != null, Is.True);
-            UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
         }
 
         [Test]
@@ -69,62 +67,45 @@ namespace UnityKits.Input.Tests
         [Test]
         public void WithInitialMapAndWithOverlayMap_ExternalMap_ThrowsArgumentException()
         {
-            var master = new TestInputMaster();
-            var otherMaster = new TestInputMaster();
+            using var master = new TestInputMaster();
+            using var otherMaster = new TestInputMaster();
 
-            try
-            {
-                var builder = InputService.FromAsset(master.Asset);
-                Assert.Throws<ArgumentException>(() => builder.WithInitialMap(otherMaster.Player));
-                Assert.Throws<ArgumentException>(() => builder.WithOverlayMap(otherMaster.Overlay));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(master.Asset);
-                UnityEngine.Object.DestroyImmediate(otherMaster.Asset);
-            }
+            var builder = InputService.FromAsset(master.Asset);
+            Assert.Throws<ArgumentException>(() => builder.WithInitialMap(otherMaster.Player));
+            Assert.Throws<ArgumentException>(() => builder.WithOverlayMap(otherMaster.Overlay));
         }
 
         [Test]
         public void WithInitialMap_MixedOverloads_PreservesOrderAndResolvesClonedAsset()
         {
-            var templateMaster = new TestInputMaster();
-            try
-            {
-                using var service = InputService
-                    .FromTemplate(templateMaster.Asset)
-                    .WithInitialMap("UI")
-                    .WithInitialMap(templateMaster.Player)
-                    .WithInitialMap("Camera")
-                    .Build();
+            using var templateMaster = new TestInputMaster();
+            using var service = InputService
+                .FromTemplate(templateMaster.Asset)
+                .WithInitialMap("UI")
+                .WithInitialMap(templateMaster.Player)
+                .WithInitialMap("Camera")
+                .Build();
 
-                Assert.That(service.ActiveMaps, Has.Count.EqualTo(3));
-                Assert.That(service.ActiveMaps[0].name, Is.EqualTo("UI"));
-                Assert.That(service.ActiveMaps[1].name, Is.EqualTo("Player"));
-                Assert.That(service.ActiveMaps[2].name, Is.EqualTo("Camera"));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
-            }
+            Assert.That(service.ActiveMaps, Has.Count.EqualTo(3));
+            Assert.That(service.ActiveMaps[0].name, Is.EqualTo("UI"));
+            Assert.That(service.ActiveMaps[1].name, Is.EqualTo("Player"));
+            Assert.That(service.ActiveMaps[2].name, Is.EqualTo("Camera"));
         }
 
         [Test]
         public void FromTemplate_OwnsAssetFalse_ThrowsInvalidOperationException()
         {
-            var templateMaster = new TestInputMaster();
+            using var templateMaster = new TestInputMaster();
 
             Assert.Throws<InvalidOperationException>(() =>
                 InputService.FromTemplate(templateMaster.Asset).OwnsAsset(false)
             );
-
-            UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
         }
 
         [Test]
         public void SwitchMap_ReplacesActiveBaseMap()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).Build();
 
             service.SwitchMap(master.Player);
@@ -137,7 +118,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void Suppress_FiresIsSuppressedChangedOnlyOnTransitions()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
             var events = new List<bool>();
             service.IsSuppressedChanged += value => events.Add(value);

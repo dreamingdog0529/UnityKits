@@ -13,6 +13,7 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 Unity プロジェクト側（NuGetForUnity 等）に以下の事前コンパイル DLL が配置されている必要がある。
 
 - コア必須: `Microsoft.Extensions.Logging.Abstractions.dll`
+- R3 アダプタ有効時（`UNITYKITS_INPUT_R3`）: `R3.dll`
 - Debug アダプタ有効時（`UNITYKITS_INPUT_DEBUG`）: `System.Text.Json.dll`
 
 ## アセンブリ構成

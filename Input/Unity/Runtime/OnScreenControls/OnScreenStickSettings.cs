@@ -8,6 +8,7 @@ namespace UnityKits.Input.OnScreenControls
     {
         public const float DefaultMovementRange = 50f;
         public const float MinMovementRange = 1f;
+        public const float MaxMovementRange = 10000f;
         public const float DefaultDeadZone = 0.1f;
         public const float MinDeadZone = 0f;
         public const float MaxDeadZone = 0.99f;
@@ -112,7 +113,7 @@ namespace UnityKits.Input.OnScreenControls
                 return DefaultMovementRange;
             }
 
-            return Mathf.Max(value, MinMovementRange);
+            return Mathf.Clamp(value, MinMovementRange, MaxMovementRange);
         }
 
         internal static float SanitizeDeadZone(float value)

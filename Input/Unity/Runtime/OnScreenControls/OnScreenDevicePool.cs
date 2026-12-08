@@ -34,15 +34,26 @@ namespace UnityKits.Input.OnScreenControls
                 _deviceChangeHooked = false;
             }
 
+            if (Entries.Count == 0)
+            {
+                return;
+            }
+
+            var devices = new List<InputDevice>(Entries.Count);
             foreach (var entry in Entries.Values)
             {
-                if (entry.Device.added)
-                {
-                    InputSystem.RemoveDevice(entry.Device);
-                }
+                devices.Add(entry.Device);
             }
 
             Entries.Clear();
+
+            foreach (var device in devices)
+            {
+                if (device.added)
+                {
+                    InputSystem.RemoveDevice(device);
+                }
+            }
         }
 
         public static (string LayoutName, InputDevice Device, InputControl<Vector2> Control) AcquireVector2Control(
@@ -64,8 +75,18 @@ namespace UnityKits.Input.OnScreenControls
             }
 
             var device = AcquireDevice(layoutName);
-            EnsureDeviceChangeHook();
-            var control = InputControlPath.TryFindControl(device, controlPath);
+            InputControl? control;
+            try
+            {
+                EnsureDeviceChangeHook();
+                control = InputControlPath.TryFindControl(device, controlPath);
+            }
+            catch
+            {
+                Release(layoutName, device);
+                throw;
+            }
+
             if (control is not InputControl<Vector2> vector2Control)
             {
                 Release(layoutName, device);

@@ -5,7 +5,7 @@ using UnityEngine.InputSystem;
 
 namespace UnityKits.Input
 {
-    public readonly struct InputValue<T>
+    public readonly struct InputValue<T> : IEquatable<InputValue<T>>
         where T : struct
     {
         private readonly InputAction? _action;
@@ -124,6 +124,25 @@ namespace UnityKits.Input
                 cancellationToken
             );
         }
+
+        public bool Equals(InputValue<T> other)
+        {
+            return ReferenceEquals(_action, other._action) && ReferenceEquals(_mapState, other._mapState);
+        }
+
+        public override bool Equals(object? obj)
+        {
+            return obj is InputValue<T> other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(_action, _mapState);
+        }
+
+        public static bool operator ==(InputValue<T> left, InputValue<T> right) => left.Equals(right);
+
+        public static bool operator !=(InputValue<T> left, InputValue<T> right) => !left.Equals(right);
 
         private void EnsureValid()
         {

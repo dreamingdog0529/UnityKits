@@ -29,7 +29,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void Constructor_WithoutLoggerOrStore_UsesNullDefaults()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
 
             Assert.DoesNotThrow(() =>
             {
@@ -44,7 +44,7 @@ namespace UnityKits.Input.Tests
         public void Load_WithoutSavedData_KeepsDefaultBindingsAndDoesNotFireChanged()
         {
             var store = new FakeStore();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store);
             var changedCount = 0;
             service.Bindings.Changed += () => changedCount++;
@@ -62,7 +62,7 @@ namespace UnityKits.Input.Tests
         public void SaveAndLoad_RoundTripsBindingOverrideAndFiresChanged()
         {
             var store = new FakeStore();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -72,7 +72,7 @@ namespace UnityKits.Input.Tests
 
             Assert.That(store.Json, Is.Not.Null.And.Not.Empty);
 
-            var loadedMaster = new TestInputMaster();
+            using var loadedMaster = new TestInputMaster();
             using var loadedService = new InputService(loadedMaster.Asset, store);
             var changedCount = 0;
             loadedService.Bindings.Changed += () => changedCount++;
@@ -88,7 +88,7 @@ namespace UnityKits.Input.Tests
         public void Reset_RestoresDefaultSavesAndFiresChanged()
         {
             var store = new FakeStore();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -103,7 +103,7 @@ namespace UnityKits.Input.Tests
             Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
             Assert.That(changedCount, Is.EqualTo(1));
 
-            var loadedMaster = new TestInputMaster();
+            using var loadedMaster = new TestInputMaster();
             using var loadedService = new InputService(loadedMaster.Asset, store);
             loadedService.Bindings.Load();
             Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
@@ -112,8 +112,8 @@ namespace UnityKits.Input.Tests
         [Test]
         public void Reset_ActionFromAnotherAsset_ThrowsArgumentException()
         {
-            var master = new TestInputMaster();
-            var otherMaster = new TestInputMaster();
+            using var master = new TestInputMaster();
+            using var otherMaster = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
 
             Assert.Throws<ArgumentException>(() => service.Bindings.Reset(otherMaster.Player.Jump, 0));
@@ -123,7 +123,7 @@ namespace UnityKits.Input.Tests
         public void ResetAll_RestoresAllBindingsClearsStoreAndFiresChanged()
         {
             var store = new FakeStore();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
@@ -146,7 +146,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_DetectsPathUsedByOtherAction()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -162,7 +162,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_ReturnsNullForUnusedPath()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -174,7 +174,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_IgnoresBindingInNonOverlappingGroup()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -211,7 +211,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_CompositePart_IsDetected()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -226,7 +226,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_CompositeHeading_IsIgnored()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -262,8 +262,8 @@ namespace UnityKits.Input.Tests
         [Test]
         public void FindConflict_ActionFromAnotherAsset_ThrowsArgumentException()
         {
-            var master = new TestInputMaster();
-            var otherMaster = new TestInputMaster();
+            using var master = new TestInputMaster();
+            using var otherMaster = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
 
             Assert.Throws<ArgumentException>(() => service.Bindings.FindConflict(otherMaster.Player.Jump, 0));
@@ -272,7 +272,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void IsDeviceAllowed_BindingWithoutGroup_AllowsAnyDevice()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var binding = new InputBinding { path = JumpKeyboardPath, groups = "" };
 
             Assert.That(InputBindingRules.IsDeviceAllowed(master.Asset, binding, "<Gamepad>/buttonSouth"), Is.True);
@@ -281,7 +281,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void IsDeviceAllowed_GroupWithoutScheme_AllowsAnyDevice()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var binding = new InputBinding { path = JumpKeyboardPath, groups = "NoSuchGroup" };
 
             Assert.That(InputBindingRules.IsDeviceAllowed(master.Asset, binding, "<Keyboard>/f"), Is.True);
@@ -290,7 +290,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindAsync_CompositeBinding_Throws()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var move = master.Player.Move;
             var compositeIndex = -1;
@@ -310,7 +310,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindAsync_OutOfRangeIndex_Throws()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
 
@@ -320,8 +320,8 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindAsync_ActionFromAnotherAsset_ThrowsArgumentException()
         {
-            var master = new TestInputMaster();
-            var otherMaster = new TestInputMaster();
+            using var master = new TestInputMaster();
+            using var otherMaster = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
 
             Assert.Throws<ArgumentException>(() => service.Bindings.RebindAsync(otherMaster.Player.Jump, 0));
@@ -330,7 +330,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindAsync_NullOptions_ThrowsArgumentNullException()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
 
             Assert.Throws<ArgumentNullException>(() => service.Bindings.RebindAsync(master.Player.Jump, 0, null!));
@@ -339,7 +339,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindAsync_PreCanceledToken_ThrowsOperationCanceledException()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -370,7 +370,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void RebindResult_PatternMatching_ExtractsCaseData()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var conflict = new InputBindingConflict(master.Player.Interact, 0, InteractKeyboardPath);
 
             RebindResult completed = new RebindResult.Completed(UnusedKeyboardPath);
@@ -397,7 +397,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void IsDeviceAllowed_KeyboardMouseBinding_AcceptsKeyboardAndMouseOnly()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var jump = master.Player.Jump;
             var binding = jump.bindings[FindBindingIndex(jump, JumpKeyboardPath)];
 
@@ -409,7 +409,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void IsDeviceAllowed_GamepadBinding_AcceptsGamepadOnly()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var jump = master.Player.Jump;
             var binding = jump.bindings[FindBindingIndex(jump, JumpGamepadPath)];
 
@@ -433,7 +433,7 @@ namespace UnityKits.Input.Tests
         public void Load_WithSavedData_LogsThatOverridesWereApplied()
         {
             var store = new FakeStore();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var setupService = new InputService(master.Asset, store);
             var jump = master.Player.Jump;
             var index = FindBindingIndex(jump, JumpKeyboardPath);
@@ -441,18 +441,21 @@ namespace UnityKits.Input.Tests
             setupService.Bindings.Save();
 
             var logger = new FakeLogger();
-            var loadedMaster = new TestInputMaster();
+            using var loadedMaster = new TestInputMaster();
             using var service = new InputService(loadedMaster.Asset, store, ownsAsset: false, logger);
 
             service.Bindings.Load();
 
-            Assert.That(logger.Messages, Has.Count.EqualTo(1));
+            Assert.That(loadedMaster.Player.Jump.bindings[index].effectivePath, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(logger.Entries, Has.Count.EqualTo(1));
+            Assert.That(logger.Entries[0].Level, Is.EqualTo(LogLevel.Debug));
+            Assert.That(logger.Entries[0].EventId.Name, Is.EqualTo("LoadApplied"));
         }
 
         [Test]
         public void BindingsMethods_AfterServiceDispose_ThrowObjectDisposedException()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var service = new InputService(master.Asset, new FakeStore());
             service.Dispose();
 
@@ -470,7 +473,7 @@ namespace UnityKits.Input.Tests
             var store = new FakeStore();
             store.SaveOverridesJson("{ invalid json");
             var logger = new FakeLogger();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, store, ownsAsset: false, logger);
             var changedCount = 0;
             service.Bindings.Changed += () => changedCount++;
@@ -488,7 +491,7 @@ namespace UnityKits.Input.Tests
         [Test]
         public void Rebind_CompositeBinding_ThrowsImmediatelyBeforeStartAsync()
         {
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
             var move = master.Player.Move;
             var compositeIndex = -1;
@@ -537,15 +540,72 @@ namespace UnityKits.Input.Tests
             Assert.That(calls, Is.EqualTo(11));
         }
 
+        [Test]
+        public void Reset_WhenStoreSaveThrows_RollsBackOverrideAndDoesNotFireChanged()
+        {
+            var store = new FakeStore { SaveException = new InvalidOperationException("save failed") };
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, store);
+            var jump = master.Player.Jump;
+            var index = FindBindingIndex(jump, JumpKeyboardPath);
+            jump.ApplyBindingOverride(index, UnusedKeyboardPath);
+            var changedCount = 0;
+            service.Bindings.Changed += () => changedCount++;
+
+            Assert.Throws<InvalidOperationException>(() => service.Bindings.Reset(jump, index));
+
+            Assert.That(jump.bindings[index].overridePath, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(changedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void ResetAll_WhenStoreClearThrows_RollsBackOverridesAndDoesNotFireChanged()
+        {
+            var store = new FakeStore { ClearException = new InvalidOperationException("clear failed") };
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, store);
+            var jump = master.Player.Jump;
+            var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+            var interact = master.Player.Interact;
+            var interactIndex = FindBindingIndex(interact, InteractKeyboardPath);
+            jump.ApplyBindingOverride(jumpIndex, UnusedKeyboardPath);
+            interact.ApplyBindingOverride(interactIndex, "<Keyboard>/g");
+            var changedCount = 0;
+            service.Bindings.Changed += () => changedCount++;
+
+            Assert.Throws<InvalidOperationException>(() => service.Bindings.ResetAll());
+
+            Assert.That(jump.bindings[jumpIndex].overridePath, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo(UnusedKeyboardPath));
+            Assert.That(interact.bindings[interactIndex].overridePath, Is.EqualTo("<Keyboard>/g"));
+            Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo("<Keyboard>/g"));
+            Assert.That(changedCount, Is.EqualTo(0));
+        }
+
         private sealed class FakeStore : IInputBindingStore
         {
             public string? Json { get; private set; }
+            public Exception? SaveException { get; set; }
+            public Exception? ClearException { get; set; }
 
             public string? LoadOverridesJson() => Json;
 
-            public void SaveOverridesJson(string overridesJson) => Json = overridesJson;
+            public void SaveOverridesJson(string overridesJson)
+            {
+                if (SaveException is not null)
+                    throw SaveException;
 
-            public void Clear() => Json = null;
+                Json = overridesJson;
+            }
+
+            public void Clear()
+            {
+                if (ClearException is not null)
+                    throw ClearException;
+
+                Json = null;
+            }
         }
 
         private sealed class FakeLogger : ILogger<InputService>

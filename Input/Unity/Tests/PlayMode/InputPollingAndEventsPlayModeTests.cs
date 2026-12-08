@@ -1,8 +1,12 @@
+using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.TestTools;
 
 namespace UnityKits.Input.Tests
 {
@@ -12,7 +16,7 @@ namespace UnityKits.Input.Tests
         public void PollingButton_OnDisabledAndEnabledMaps_ReflectsInputState()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
 
@@ -49,7 +53,7 @@ namespace UnityKits.Input.Tests
         public void PollingButton_WhenMapDisabledOnSameFrameAfterPress_ReturnsFalse()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
             service.SwitchMap(master.Player);
@@ -69,7 +73,7 @@ namespace UnityKits.Input.Tests
         public void PollingValue_OnDisabledAndEnabledMaps_ReadsVector2AndResumesWhileHeld()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var move = service.GetValue<Vector2>(master.Player.Move);
 
@@ -133,7 +137,7 @@ namespace UnityKits.Input.Tests
         public void DifferentialSwitch_KeepsUnchangedMapUnguarded()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
 
@@ -150,7 +154,7 @@ namespace UnityKits.Input.Tests
         public void ButtonSubscriptions_DisposeByReturnedDisposableByTokenAndByServiceDispose()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             var service = new InputService(master.Asset);
             var jump = service.GetButton(master.Player.Jump);
             service.SwitchMap(master.Player);
@@ -197,7 +201,7 @@ namespace UnityKits.Input.Tests
         public void ValueSubscriptions_ReceiveValuesSurviveMapSwitchesAndFireCanceledOnDisable()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var move = service.GetValue<Vector2>(master.Player.Move);
             service.SwitchMap(master.Player);
@@ -250,7 +254,7 @@ namespace UnityKits.Input.Tests
         public void ValueOnStarted_WithCallbackContext_ReceivesContext()
         {
             var keyboard = InputSystem.AddDevice<Keyboard>();
-            var master = new TestInputMaster();
+            using var master = new TestInputMaster();
             using var service = new InputService(master.Asset);
             var move = service.GetValue<Vector2>(master.Player.Move);
             service.SwitchMap(master.Player);
@@ -260,6 +264,204 @@ namespace UnityKits.Input.Tests
 
             Press(keyboard.wKey);
             Assert.That(contexts, Has.Count.GreaterThanOrEqualTo(1));
+        }
+
+        [Test]
+        public void Suppress_BlocksPollingAndEventsWhileActiveAndResumesAfterDispose()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var jump = service.GetButton(master.Player.Jump);
+            service.SwitchMap(master.Player);
+
+            var performedCount = 0;
+            using var sub = jump.OnPerformed(() => performedCount++);
+
+            using (service.Suppress())
+            {
+                Press(keyboard.spaceKey);
+                Assert.That(jump.IsEnabled, Is.False);
+                Assert.That(jump.IsPressed, Is.False);
+                Assert.That(jump.WasPressedThisFrame, Is.False);
+                Assert.That(jump.WasPerformedThisFrame, Is.False);
+                Assert.That(performedCount, Is.EqualTo(0));
+                Release(keyboard.spaceKey);
+            }
+
+            InputSystem.Update();
+            Press(keyboard.spaceKey);
+            Assert.That(jump.IsEnabled, Is.True);
+            Assert.That(jump.IsPressed, Is.True);
+            Assert.That(jump.WasPressedThisFrame, Is.True);
+            Assert.That(performedCount, Is.EqualTo(1));
+            Release(keyboard.spaceKey);
+        }
+
+        [Test]
+        public void BindBackRouter_ExternalTokenCancel_UnsubscribesAndCancelsInFlightHandler()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var cancel = service.GetButton(master.UI.Cancel);
+            service.SwitchMap(master.UI);
+
+            var router = new BackInputRouter();
+            var invocationCount = 0;
+            CancellationToken capturedToken = default;
+            var tcs = new TaskCompletionSource<bool>();
+            using var reg = router.RegisterScreen(async ct =>
+            {
+                invocationCount++;
+                capturedToken = ct;
+                await tcs.Task;
+                return true;
+            });
+
+            using var externalCts = new CancellationTokenSource();
+            using var binding = cancel.BindBackRouter(router, cancellationToken: externalCts.Token);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+
+            Assert.That(invocationCount, Is.EqualTo(1));
+            Assert.That(capturedToken.CanBeCanceled, Is.True);
+            Assert.That(capturedToken.IsCancellationRequested, Is.False);
+
+            externalCts.Cancel();
+            Assert.That(capturedToken.IsCancellationRequested, Is.True);
+            tcs.TrySetCanceled(capturedToken);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(invocationCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BindBackRouter_ServiceDispose_CancelsInFlightHandlerAndAllowsDoubleDispose()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            var service = new InputService(master.Asset);
+            var cancel = service.GetButton(master.UI.Cancel);
+            service.SwitchMap(master.UI);
+
+            var router = new BackInputRouter();
+            var invocationCount = 0;
+            CancellationToken capturedToken = default;
+            var tcs = new TaskCompletionSource<bool>();
+            using var reg = router.RegisterScreen(async ct =>
+            {
+                invocationCount++;
+                capturedToken = ct;
+                await tcs.Task;
+                return true;
+            });
+
+            var binding = cancel.BindBackRouter(router);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+
+            Assert.That(invocationCount, Is.EqualTo(1));
+            Assert.That(capturedToken.IsCancellationRequested, Is.False);
+
+            service.Dispose();
+            Assert.That(capturedToken.IsCancellationRequested, Is.True);
+            tcs.TrySetCanceled(capturedToken);
+
+            Assert.DoesNotThrow(() => binding.Dispose());
+            Assert.DoesNotThrow(() => binding.Dispose());
+        }
+
+        [Test]
+        public void BindBackRouter_DoubleDispose_IsIdempotentAndCancelsInFlightHandler()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var cancel = service.GetButton(master.UI.Cancel);
+            service.SwitchMap(master.UI);
+
+            var router = new BackInputRouter();
+            var invocationCount = 0;
+            CancellationToken capturedToken = default;
+            var tcs = new TaskCompletionSource<bool>();
+            using var reg = router.RegisterScreen(async ct =>
+            {
+                invocationCount++;
+                capturedToken = ct;
+                await tcs.Task;
+                return true;
+            });
+
+            var binding = cancel.BindBackRouter(router);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+
+            Assert.That(invocationCount, Is.EqualTo(1));
+            Assert.That(capturedToken.IsCancellationRequested, Is.False);
+
+            binding.Dispose();
+            Assert.That(capturedToken.IsCancellationRequested, Is.True);
+            Assert.DoesNotThrow(() => binding.Dispose());
+            tcs.TrySetCanceled(capturedToken);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(invocationCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BindBackRouter_WhenHandlerThrows_InvokesOnErrorOrLogsException()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var cancel = service.GetButton(master.UI.Cancel);
+            service.SwitchMap(master.UI);
+
+            var router = new BackInputRouter();
+            using var reg = router.RegisterScreen(() => throw new InvalidOperationException("router boom"));
+
+            Exception? caught = null;
+            using (cancel.BindBackRouter(router, onError: ex => caught = ex))
+            {
+                Press(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
+            }
+
+            Assert.That(caught, Is.TypeOf<InvalidOperationException>());
+            Assert.That(caught!.Message, Is.EqualTo("router boom"));
+
+            LogAssert.Expect(LogType.Exception, new Regex("router boom"));
+            using (cancel.BindBackRouter(router, onError: null))
+            {
+                Press(keyboard.escapeKey);
+                Release(keyboard.escapeKey);
+            }
+        }
+
+        [Test]
+        public void BindBackRouter_InvalidArgumentsDefaultButtonAndDisposedService_ThrowsExpectedExceptions()
+        {
+            using var master = new TestInputMaster();
+            var service = new InputService(master.Asset);
+            var cancel = service.GetButton(master.UI.Cancel);
+            var router = new BackInputRouter();
+
+            Assert.Throws<ArgumentNullException>(() => cancel.BindBackRouter(null!));
+            Assert.Throws<InvalidOperationException>(() => default(InputButton).BindBackRouter(router));
+
+            using var preCanceled = new CancellationTokenSource();
+            preCanceled.Cancel();
+            var noop = cancel.BindBackRouter(router, cancellationToken: preCanceled.Token);
+            Assert.DoesNotThrow(() => noop.Dispose());
+
+            service.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => cancel.BindBackRouter(router));
         }
     }
 }

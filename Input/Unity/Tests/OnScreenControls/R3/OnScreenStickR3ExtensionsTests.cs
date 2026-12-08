@@ -155,40 +155,32 @@ namespace UnityKits.Input.OnScreenControls.R3.Tests
             var stick = CreateStick();
             yield return null;
 
-            var valueCalls = 0;
-            UnityEngine.TestTools.LogAssert.Expect(
-                LogType.Exception,
-                new System.Text.RegularExpressions.Regex("InvalidOperationException: boom")
-            );
-            var s1 = stick
-                .ObserveValue(replayCurrent: true)
-                .Subscribe(_ =>
-                {
-                    valueCalls++;
-                    throw new InvalidOperationException("boom");
-                });
-            s1.Dispose();
+            var previousHandler = ObservableSystem.GetUnhandledExceptionHandler();
+            ObservableSystem.RegisterUnhandledExceptionHandler(static ex => throw ex);
 
-            var pressedCalls = 0;
-            UnityEngine.TestTools.LogAssert.Expect(
-                LogType.Exception,
-                new System.Text.RegularExpressions.Regex("InvalidOperationException: boom")
-            );
-            var s2 = stick
-                .ObserveIsPressed(replayCurrent: true)
-                .Subscribe(_ =>
-                {
-                    pressedCalls++;
-                    throw new InvalidOperationException("boom");
-                });
-            s2.Dispose();
+            try
+            {
+                var valueObserver = new ThrowingObserver<Vector2>();
+                Assert.Throws<InvalidOperationException>(() =>
+                    stick.ObserveValue(replayCurrent: true).Subscribe(valueObserver)
+                );
 
-            SendPointerDown(stick, 1, new Vector2(150f, 150f));
-            SendPointerMove(stick, 1, new Vector2(200f, 150f));
-            SendPointerUp(stick, 1, new Vector2(200f, 150f));
+                var pressedObserver = new ThrowingObserver<bool>();
+                Assert.Throws<InvalidOperationException>(() =>
+                    stick.ObserveIsPressed(replayCurrent: true).Subscribe(pressedObserver)
+                );
 
-            Assert.That(valueCalls, Is.EqualTo(1));
-            Assert.That(pressedCalls, Is.EqualTo(1));
+                SendPointerDown(stick, 1, new Vector2(150f, 150f));
+                SendPointerMove(stick, 1, new Vector2(200f, 150f));
+                SendPointerUp(stick, 1, new Vector2(200f, 150f));
+
+                Assert.That(valueObserver.CallCount, Is.EqualTo(1));
+                Assert.That(pressedObserver.CallCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                ObservableSystem.RegisterUnhandledExceptionHandler(previousHandler);
+            }
         }
 
         [UnityTest]
@@ -288,6 +280,21 @@ namespace UnityKits.Input.OnScreenControls.R3.Tests
             public bool commandKey => false;
             public bool altKey => false;
             public bool actionKey => false;
+        }
+
+        private sealed class ThrowingObserver<T> : Observer<T>
+        {
+            public int CallCount { get; private set; }
+
+            protected override void OnNextCore(T value)
+            {
+                CallCount++;
+                throw new InvalidOperationException("boom");
+            }
+
+            protected override void OnErrorResumeCore(Exception error) => throw error;
+
+            protected override void OnCompletedCore(Result result) { }
         }
     }
 }

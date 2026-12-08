@@ -42,13 +42,21 @@ namespace UnityKits.Input.VContainer
                 resolver =>
                 {
                     var logger = options.Logger;
-                    if (logger is null && resolver.TryResolve(typeof(ILogger<InputService>), out var resolvedLogger))
+                    if (
+                        !options.HasExplicitLogger
+                        && logger is null
+                        && resolver.TryResolve(typeof(ILogger<InputService>), out var resolvedLogger)
+                    )
                     {
                         logger = resolvedLogger as ILogger<InputService>;
                     }
 
                     var store = options.BindingStore;
-                    if (store is null && resolver.TryResolve(typeof(IInputBindingStore), out var resolvedStore))
+                    if (
+                        !options.HasExplicitBindingStore
+                        && store is null
+                        && resolver.TryResolve(typeof(IInputBindingStore), out var resolvedStore)
+                    )
                     {
                         store = resolvedStore as IInputBindingStore;
                     }
@@ -106,18 +114,21 @@ namespace UnityKits.Input.VContainer
         public InputRegistrationBuilder WithBindingStore(IInputBindingStore? bindingStore)
         {
             _options.BindingStore = bindingStore;
+            _options.HasExplicitBindingStore = true;
             return this;
         }
 
         public InputRegistrationBuilder WithPlayerPrefsStore(string key = PlayerPrefsInputBindingStore.DefaultKey)
         {
             _options.BindingStore = new PlayerPrefsInputBindingStore(key);
+            _options.HasExplicitBindingStore = true;
             return this;
         }
 
         public InputRegistrationBuilder WithLogger(ILogger<InputService>? logger)
         {
             _options.Logger = logger;
+            _options.HasExplicitLogger = true;
             return this;
         }
 
@@ -178,7 +189,11 @@ namespace UnityKits.Input.VContainer
 
         public IInputBindingStore? BindingStore { get; set; }
 
+        public bool HasExplicitBindingStore { get; set; }
+
         public ILogger<InputService>? Logger { get; set; }
+
+        public bool HasExplicitLogger { get; set; }
 
         public bool ShouldLoadBindings { get; set; }
 
