@@ -130,7 +130,6 @@ namespace UnityKits.Navigation
 
             var slot = new CallSlot(this);
             var entry = await ExecuteAsync(() => PushCoreAsync(route, slot, "Call", cancellationToken));
-            slot.Entry = entry;
 
             if (cancellationToken.CanBeCanceled)
             {
@@ -158,7 +157,6 @@ namespace UnityKits.Navigation
                     hasValue ? ScreenResult<TResult>.FromValue((TResult)value!) : ScreenResult<TResult>.None,
             };
             var entry = await ExecuteAsync(() => PushCoreAsync(route, slot, "Call", cancellationToken));
-            slot.Entry = entry;
 
             if (cancellationToken.CanBeCanceled)
             {
@@ -182,14 +180,29 @@ namespace UnityKits.Navigation
 
             if (_entries.Count > 0)
             {
-                await RunTransitionAsync(async () =>
+                var stackMutated = false;
+                try
                 {
-                    while (_entries.Count > 0)
+                    await RunTransitionAsync(async () =>
                     {
-                        var removed = await RemoveTopCoreAsync(CancellationToken.None);
-                        removed.Call?.DeliverOutcome();
+                        while (_entries.Count > 0)
+                        {
+                            var removed = await RemoveTopCoreAsync(CancellationToken.None);
+                            stackMutated = true;
+                            if (removed.Call is not null)
+                            {
+                                DeliverCallAfterRemoval(removed.Call);
+                            }
+                        }
+                    });
+                }
+                finally
+                {
+                    if (stackMutated)
+                    {
+                        NotifyStackChangedSafe();
                     }
-                });
+                }
             }
         }
 
@@ -248,9 +261,9 @@ namespace UnityKits.Navigation
 
         private async ValueTask RunTransitionAsync(Func<ValueTask> operation)
         {
-            SetIsTransitioning(true);
             try
             {
+                SetIsTransitioning(true);
                 await operation();
             }
             finally
@@ -261,9 +274,9 @@ namespace UnityKits.Navigation
 
         private async ValueTask<T> RunTransitionAsync<T>(Func<ValueTask<T>> operation)
         {
-            SetIsTransitioning(true);
             try
             {
+                SetIsTransitioning(true);
                 return await operation();
             }
             finally
@@ -286,6 +299,18 @@ namespace UnityKits.Navigation
             if (StackChanged is { } handler)
             {
                 handler.Invoke(CreateStackSnapshot());
+            }
+        }
+
+        private void NotifyStackChangedSafe()
+        {
+            try
+            {
+                NotifyStackChanged();
+            }
+            catch
+            {
+                // 遷移失敗時のスタック同期通知例外で元の例外を覆い隠さない
             }
         }
 
@@ -434,6 +459,10 @@ namespace UnityKits.Navigation
                 {
                     created.Teardown();
                 }
+                else
+                {
+                    NotifyStackChangedSafe();
+                }
 
                 throw;
             }
@@ -444,12 +473,14 @@ namespace UnityKits.Navigation
             var registration = GetRegistration(route, allowResultRoute: false);
             var created = await InvokeLifecycleAsync(() => registration.CreateAsync(cancellationToken));
             var committed = false;
+            var stackMutated = false;
             var previousRoute = TopEntry?.Route;
             try
             {
                 if (_entries.Count > 0)
                 {
                     var removed = await RemoveTopCoreAsync(cancellationToken);
+                    stackMutated = true;
                     if (removed.Call is not null)
                     {
                         DeliverCallAfterRemoval(removed.Call);
@@ -465,6 +496,7 @@ namespace UnityKits.Navigation
                 var entry = new ScreenEntry(registration, route, call: null) { Instance = created };
                 _entries.Add(entry);
                 committed = true;
+                stackMutated = true;
 
                 created.Screen.Bind(this, route, callControl: null);
                 await InvokeLifecycleAsync(() =>
@@ -487,6 +519,11 @@ namespace UnityKits.Navigation
                     created.Teardown();
                 }
 
+                if (stackMutated)
+                {
+                    NotifyStackChangedSafe();
+                }
+
                 throw;
             }
         }
@@ -496,12 +533,14 @@ namespace UnityKits.Navigation
             var registration = GetRegistration(route, allowResultRoute: false);
             var created = await InvokeLifecycleAsync(() => registration.CreateAsync(cancellationToken));
             var committed = false;
+            var stackMutated = false;
             var previousRoute = TopEntry?.Route;
             try
             {
                 while (_entries.Count > 0)
                 {
                     var removed = await RemoveTopCoreAsync(cancellationToken);
+                    stackMutated = true;
                     if (removed.Call is not null)
                     {
                         DeliverCallAfterRemoval(removed.Call);
@@ -511,6 +550,7 @@ namespace UnityKits.Navigation
                 var entry = new ScreenEntry(registration, route, call: null) { Instance = created };
                 _entries.Add(entry);
                 committed = true;
+                stackMutated = true;
 
                 created.Screen.Bind(this, route, callControl: null);
                 await InvokeLifecycleAsync(() =>
@@ -531,6 +571,11 @@ namespace UnityKits.Navigation
                 if (!committed)
                 {
                     created.Teardown();
+                }
+
+                if (stackMutated)
+                {
+                    NotifyStackChangedSafe();
                 }
 
                 throw;
@@ -646,7 +691,7 @@ namespace UnityKits.Navigation
             if (top.Instance is { } instance)
             {
                 var result = await InvokeLifecycleAsync(() => instance.Screen.OnBackAsync(cancellationToken));
-                if (result == BackHandling.Handled)
+                if (result == BackHandling.Handled || top.Call is { IsCompleted: true })
                     return true;
             }
 
@@ -841,10 +886,8 @@ namespace UnityKits.Navigation
 
         private void OnCallCancellationRequested(ScreenEntry entry, CallSlot slot)
         {
-            if (slot.IsCompleted)
+            if (!slot.TryMarkCallerCancellationRequested())
                 return;
-
-            slot.MarkCallerCancellationRequested();
 
             if (!_entries.Contains(entry) || !ReferenceEquals(TopEntry, entry))
             {
@@ -933,6 +976,7 @@ namespace UnityKits.Navigation
         private sealed class CallSlot : ICallControl
         {
             private readonly ScreenNavigator _navigator;
+            private int _completed;
 
             public CallSlot(ScreenNavigator navigator) => _navigator = navigator;
 
@@ -945,7 +989,7 @@ namespace UnityKits.Navigation
 
             public ScreenEntry Entry { get; set; } = null!;
 
-            public bool IsCompleted { get; private set; }
+            public bool IsCompleted => Volatile.Read(ref _completed) != 0;
 
             public bool HasValue { get; private set; }
 
@@ -955,10 +999,9 @@ namespace UnityKits.Navigation
 
             void ICallControl.Complete(object? result)
             {
-                if (IsCompleted)
+                if (Interlocked.CompareExchange(ref _completed, 1, 0) != 0)
                     throw new InvalidOperationException("This screen call has already completed.");
 
-                IsCompleted = true;
                 HasValue = true;
                 Value = result;
                 _navigator.RequestCallClose(Entry, this);
@@ -966,24 +1009,23 @@ namespace UnityKits.Navigation
 
             void ICallControl.Dismiss()
             {
-                if (IsCompleted)
+                if (Interlocked.CompareExchange(ref _completed, 1, 0) != 0)
                     throw new InvalidOperationException("This screen call has already completed.");
 
-                MarkDismissed();
+                HasValue = false;
+                Value = null;
                 _navigator.RequestCallClose(Entry, this);
             }
 
-            public void MarkCallerCancellationRequested()
+            public bool TryMarkCallerCancellationRequested()
             {
-                CallerCancellationRequested = true;
-                MarkDismissed();
-            }
+                if (Interlocked.CompareExchange(ref _completed, 1, 0) != 0)
+                    return false;
 
-            public void MarkDismissed()
-            {
-                IsCompleted = true;
+                CallerCancellationRequested = true;
                 HasValue = false;
                 Value = null;
+                return true;
             }
 
             public void DeliverOutcome() =>

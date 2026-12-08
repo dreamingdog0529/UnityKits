@@ -15,7 +15,7 @@
 | `UnityKits.Navigation` | `Unity/Runtime/` | コア（`SceneNavigator` / `ScreenNavigator` / `NavigationBackCoordinator` / Unity・Addressables シーン読み込み） | なし |
 | `UnityKits.Navigation.VContainer` | `Unity/Runtime/VContainer/` | VContainer 連携（`SceneLifetimeScope` / `ScreenLifetimeScope` / `VContainerSceneBackend` / `RegisterNavigation`） | `UNITYKITS_NAVIGATION_VCONTAINER` |
 | `UnityKits.Navigation.R3` | `Unity/Runtime/R3/` | R3 購読アダプタ（`ObserveIsTransitioning` / `ObserveTransitionProgress` / `ObserveStack` / `ObserveCurrent` / `ObserveTransitionCompleted`） | `UNITYKITS_NAVIGATION_R3` |
-| `UnityKits.Navigation.Debug` | `Unity/Runtime/Debug/` | `UnityKits.Debug` 連携（`ISceneNavigator.BindDebug` / `IScreenNavigator.BindDebug`） | `UNITYKITS_NAVIGATION_DEBUG` |
+| `UnityKits.Navigation.Debug` | `Unity/Runtime/Debug/` | `UnityKits.Debug` 連携（`ISceneNavigator.BindDebug` / `IScreenNavigator.BindDebug`、`System.Text.Json.dll` 前提） | `UNITYKITS_NAVIGATION_DEBUG` |
 
 ## 基本的な使い方（Fluent API）
 

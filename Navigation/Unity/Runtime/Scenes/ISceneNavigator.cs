@@ -95,33 +95,82 @@ namespace UnityKits.Navigation
         public SceneTransitionRequest WithArgument<TArg>(TArg argument)
             where TArg : notnull
         {
+            EnsureInitialized();
             if (argument is null)
                 throw new ArgumentNullException(nameof(argument));
 
             return new SceneTransitionRequest(_navigator, _scene, _options, argument, typeof(TArg));
         }
 
-        public SceneTransitionRequest WithPhysicsMode(ScenePhysicsMode physicsMode) =>
-            new(_navigator, _scene, _options.WithPhysicsMode(physicsMode), _argument, _argumentType);
+        public SceneTransitionRequest WithPhysicsMode(ScenePhysicsMode physicsMode)
+        {
+            EnsureInitialized();
+            return new SceneTransitionRequest(
+                _navigator,
+                _scene,
+                _options.WithPhysicsMode(physicsMode),
+                _argument,
+                _argumentType
+            );
+        }
 
-        public SceneTransitionRequest WithPriority(int? priority) =>
-            new(_navigator, _scene, _options.WithPriority(priority), _argument, _argumentType);
+        public SceneTransitionRequest WithPriority(int? priority)
+        {
+            EnsureInitialized();
+            return new SceneTransitionRequest(
+                _navigator,
+                _scene,
+                _options.WithPriority(priority),
+                _argument,
+                _argumentType
+            );
+        }
 
-        public SceneTransitionRequest WithOptions(SceneLoadOptions options) =>
-            new(_navigator, _scene, options, _argument, _argumentType);
+        public SceneTransitionRequest WithOptions(SceneLoadOptions options)
+        {
+            EnsureInitialized();
+            return new SceneTransitionRequest(_navigator, _scene, options, _argument, _argumentType);
+        }
 
-        public ValueTask PushAsync(CancellationToken cancellationToken = default) =>
-            _navigator.PushAsync(_scene, new SceneLoadRequest(_options, _argument, _argumentType), cancellationToken);
-
-        public ValueTask ReplaceAsync(CancellationToken cancellationToken = default) =>
-            _navigator.ReplaceAsync(
+        public ValueTask PushAsync(CancellationToken cancellationToken = default)
+        {
+            EnsureInitialized();
+            return _navigator.PushAsync(
                 _scene,
                 new SceneLoadRequest(_options, _argument, _argumentType),
                 cancellationToken
             );
+        }
 
-        public ValueTask ResetAsync(CancellationToken cancellationToken = default) =>
-            _navigator.ResetAsync(_scene, new SceneLoadRequest(_options, _argument, _argumentType), cancellationToken);
+        public ValueTask ReplaceAsync(CancellationToken cancellationToken = default)
+        {
+            EnsureInitialized();
+            return _navigator.ReplaceAsync(
+                _scene,
+                new SceneLoadRequest(_options, _argument, _argumentType),
+                cancellationToken
+            );
+        }
+
+        public ValueTask ResetAsync(CancellationToken cancellationToken = default)
+        {
+            EnsureInitialized();
+            return _navigator.ResetAsync(
+                _scene,
+                new SceneLoadRequest(_options, _argument, _argumentType),
+                cancellationToken
+            );
+        }
+
+        private void EnsureInitialized()
+        {
+            if (_navigator is null || _scene is null)
+            {
+                throw new InvalidOperationException(
+                    "SceneTransitionRequest is not initialized. Create it via ISceneNavigator.To(scene)."
+                );
+            }
+        }
     }
 
     public static class SceneNavigatorExtensions

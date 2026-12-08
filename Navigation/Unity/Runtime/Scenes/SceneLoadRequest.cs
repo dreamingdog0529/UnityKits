@@ -20,9 +20,7 @@ namespace UnityKits.Navigation
         public bool HasArgument => Argument is not null;
 
         public bool Equals(SceneLoadRequest other) =>
-            Options.Equals(other.Options)
-            && ReferenceEquals(Argument, other.Argument)
-            && ArgumentType == other.ArgumentType;
+            Options.Equals(other.Options) && Equals(Argument, other.Argument) && ArgumentType == other.ArgumentType;
 
         public override bool Equals(object? obj) => obj is SceneLoadRequest other && Equals(other);
 

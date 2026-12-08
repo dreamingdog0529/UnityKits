@@ -9,6 +9,10 @@ namespace UnityKits.Navigation.Tests
     [TestFixture]
     public sealed class SceneNavigatorTests
     {
+        private static readonly float[] _expectedProgressValues = { 0.4f, 1f };
+        private static readonly int[] _expectedSingleStack = { 1 };
+        private static readonly int[] _expectedDoubleSingleStack = { 1, 1 };
+
         private sealed class FakeSceneSource : SceneSource, IEquatable<FakeSceneSource>
         {
             public FakeSceneSource(string name) => Name = name;
@@ -464,6 +468,281 @@ namespace UnityKits.Navigation.Tests
             screenHandled = false;
             Assert.That(await NavigationBackCoordinator.TryGoBackAsync(screenNav, sceneNav), Is.True);
             Assert.That(sceneNav.Current?.Name, Is.EqualTo("A"));
+        }
+
+        [Test]
+        public async Task NullAndEmptyStackGuards_ThrowOrReturnFalse()
+        {
+            var backend = new FakeSceneBackend(
+                (source, _, _) => new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name))
+            );
+            using var nav = new SceneNavigator(backend);
+            var a = new FakeSceneSource("A");
+
+            Assert.Throws<ArgumentNullException>(() => new SceneNavigator((ISceneBackend)null!));
+            Assert.Throws<ArgumentNullException>(() => SceneNavigator.Create(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.PushAsync(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.PushAsync(a, (string)null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.ReplaceAsync(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.ResetAsync(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.PopToAsync(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await nav.TryPopToAsync(null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await NavigationBackCoordinator.TryGoBackAsync(null, null!)
+            );
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.ReplaceAsync(a));
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopAsync());
+            Assert.That(await nav.TryPopAsync(), Is.False);
+            Assert.That(await nav.TryPopToAsync(a), Is.False);
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopToAsync(a));
+            Assert.That(await nav.TryGoBackAsync(), Is.False);
+
+            await nav.PushAsync(a);
+            Assert.That(await nav.TryPopToAsync(a), Is.True);
+            await nav.PopToAsync(a);
+            Assert.That(nav.Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void PreCanceledToken_ThrowsWithoutInvokingBackend()
+        {
+            var backend = new FakeSceneBackend(
+                (source, _, _) => new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name))
+            );
+            using var nav = new SceneNavigator(backend);
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await nav.PushAsync(new FakeSceneSource("A"), cts.Token)
+            );
+            Assert.That(backend.Requests, Is.Empty);
+            Assert.That(nav.IsTransitioning, Is.False);
+        }
+
+        [Test]
+        public async Task Dispose_PreventsFurtherOperations_AndLateCancelUnloadDoesNotFail()
+        {
+            var pendingLoad = new TaskCompletionSource<ISceneHandle>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var unloadedSignal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeSceneBackend((_, _, _) => new ValueTask<ISceneHandle>(pendingLoad.Task));
+
+            var nav = new SceneNavigator(backend);
+            using var cts = new CancellationTokenSource();
+            var pushTask = nav.PushAsync(new FakeSceneSource("Slow"), cts.Token).AsTask();
+            cts.Cancel();
+
+            Assert.ThrowsAsync<OperationCanceledException>(async () => await pushTask);
+
+            nav.Dispose();
+            nav.Dispose();
+
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await nav.PushAsync(new FakeSceneSource("B")));
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await nav.TryPopAsync());
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await nav.TryGoBackAsync());
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await nav.TrimHistoryAsync());
+
+            var lateHandle = new RecordingSceneHandle("Slow", onUnload: () =>
+            {
+                unloadedSignal.TrySetResult(true);
+                return default;
+            });
+            pendingLoad.TrySetResult(lateHandle);
+
+            var completed = await Task.WhenAny(unloadedSignal.Task, Task.Delay(TimeSpan.FromSeconds(5)));
+            Assert.That(completed, Is.SameAs(unloadedSignal.Task));
+            Assert.That(lateHandle.IsUnloaded, Is.True);
+        }
+
+        [Test]
+        public async Task TransitionEvents_SubscriberException_DoesNotDeadlockGate()
+        {
+            var backend = new FakeSceneBackend(
+                (source, _, _) => new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name))
+            );
+            using var nav = new SceneNavigator(backend);
+            var throwOnBegin = true;
+            nav.IsTransitioningChanged += isTransitioning =>
+            {
+                if (isTransitioning && throwOnBegin)
+                {
+                    throw new InvalidOperationException("begin listener failed");
+                }
+            };
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PushAsync(new FakeSceneSource("A")));
+            Assert.That(nav.IsTransitioning, Is.False);
+            Assert.That(nav.Count, Is.EqualTo(0));
+
+            throwOnBegin = false;
+            var throwOnEnd = true;
+            nav.TransitionProgressChanged += progress =>
+            {
+                if (progress >= 1f && throwOnEnd)
+                {
+                    throw new InvalidOperationException("end listener failed");
+                }
+            };
+
+            await nav.PushAsync(new FakeSceneSource("A"));
+            Assert.That(nav.IsTransitioning, Is.False);
+            Assert.That(nav.Count, Is.EqualTo(1));
+
+            throwOnEnd = false;
+            await nav.PushAsync(new FakeSceneSource("B"));
+            Assert.That(nav.Count, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task TransitionProgress_IgnoresNaNOutOfRangeAndDecreasingValues()
+        {
+            var backend = new FakeSceneBackend(
+                (source, _, progress) =>
+                {
+                    progress?.Report(float.NaN);
+                    progress?.Report(-0.5f);
+                    progress?.Report(0.4f);
+                    progress?.Report(0.2f);
+                    progress?.Report(float.NaN);
+                    progress?.Report(1.5f);
+                    return new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name));
+                }
+            );
+            using var nav = new SceneNavigator(backend);
+            var recorded = new List<float>();
+            nav.TransitionProgressChanged += p => recorded.Add(p);
+
+            await nav.PushAsync(new FakeSceneSource("A"));
+
+            Assert.That(recorded, Is.EqualTo(_expectedProgressValues));
+            Assert.That(nav.TransitionProgress, Is.EqualTo(1f));
+        }
+
+        [Test]
+        public async Task OnEnterException_StillNotifiesStackChangedAndAllowsSubsequentTransitions()
+        {
+            var throwOnEnter = true;
+            var log = new List<string>();
+            var backend = new FakeSceneBackend(
+                (source, _, _) =>
+                {
+                    var handler = new StatefulSceneHandler(log, source.Name, onEnterExtra: () =>
+                    {
+                        if (throwOnEnter)
+                            throw new InvalidOperationException("enter boom");
+                        return default;
+                    });
+                    return new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name, handler));
+                }
+            );
+
+            using var nav = new SceneNavigator(backend);
+            var stackCounts = new List<int>();
+            nav.StackChanged += s => stackCounts.Add(s.Count);
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PushAsync(new FakeSceneSource("A")));
+            Assert.That(nav.Count, Is.EqualTo(1));
+            Assert.That(stackCounts, Is.EqualTo(_expectedSingleStack));
+            Assert.That(nav.IsTransitioning, Is.False);
+
+            throwOnEnter = false;
+            await nav.ReplaceAsync(new FakeSceneSource("B"));
+            Assert.That(nav.Current?.Name, Is.EqualTo("B"));
+            Assert.That(stackCounts, Is.EqualTo(_expectedDoubleSingleStack));
+        }
+
+        [Test]
+        public async Task UnloadFailure_PreservesEntryForReuse_AndTrimHistoryUnloadsPreserved()
+        {
+            var failUnloadOnce = true;
+            RecordingSceneHandle? handleB = null;
+            var backend = new FakeSceneBackend(
+                (source, _, _) =>
+                {
+                    if (source.Name == "B")
+                    {
+                        handleB = new RecordingSceneHandle(source.Name, onUnload: () =>
+                        {
+                            if (failUnloadOnce)
+                            {
+                                failUnloadOnce = false;
+                                throw new InvalidOperationException("unload failed");
+                            }
+
+                            return default;
+                        });
+                        return new ValueTask<ISceneHandle>(handleB);
+                    }
+
+                    return new ValueTask<ISceneHandle>(new RecordingSceneHandle(source.Name));
+                }
+            );
+
+            using var nav = new SceneNavigator(backend);
+            var a = new FakeSceneSource("A");
+            var b = new FakeSceneSource("B");
+
+            await nav.PushAsync(a);
+            await nav.PushAsync(b);
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopAsync());
+
+            // B was preserved; pushing B again reuses it without loading a new handle
+            var loadsBeforeReuse = backend.Requests.Count;
+            await nav.PushAsync(b);
+            Assert.That(backend.Requests.Count, Is.EqualTo(loadsBeforeReuse));
+
+            // Fail unload again, then TrimHistoryAsync unloads preserved entry
+            failUnloadOnce = true;
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopAsync());
+            await nav.TrimHistoryAsync();
+            Assert.That(handleB!.IsUnloaded, Is.True);
+        }
+
+        [Test]
+        public void ValueTypes_EqualityAndDefaultRequestGuard()
+        {
+            var opt1 = new SceneLoadOptions { PhysicsMode = ScenePhysicsMode.Physics2D, Priority = 10 };
+            var opt2 = default(SceneLoadOptions).WithPhysicsMode(ScenePhysicsMode.Physics2D).WithPriority(10);
+            var opt3 = opt1.WithPriority(20);
+
+            Assert.That(opt1, Is.EqualTo(opt2));
+            Assert.That(opt1 == opt2, Is.True);
+            Assert.That(opt1 != opt3, Is.True);
+            Assert.That(opt1.GetHashCode(), Is.EqualTo(opt2.GetHashCode()));
+
+            var req1 = new SceneLoadRequest(opt1, 123, typeof(int));
+            var req2 = new SceneLoadRequest(opt2, 123, typeof(int));
+            var req3 = new SceneLoadRequest(opt1, 456, typeof(int));
+
+            Assert.That(req1.HasArgument, Is.True);
+            Assert.That(req1, Is.EqualTo(req2));
+            Assert.That(req1 == req2, Is.True);
+            Assert.That(req1 != req3, Is.True);
+            Assert.That(req1.GetHashCode(), Is.EqualTo(req2.GetHashCode()));
+
+            var a = new FakeSceneSource("A");
+            var b = new FakeSceneSource("B");
+            var ev1 = new SceneTransitionEvent(NavigationMode.Push, a, b, 2);
+            var ev2 = new SceneTransitionEvent(
+                NavigationMode.Push,
+                new FakeSceneSource("A"),
+                new FakeSceneSource("B"),
+                2
+            );
+            Assert.That(ev1, Is.EqualTo(ev2));
+            Assert.That(ev1.GetHashCode(), Is.EqualTo(ev2.GetHashCode()));
+
+            SceneTransitionRequest uninitialized = default;
+            Assert.Throws<InvalidOperationException>(() => uninitialized.WithArgument("x"));
+            Assert.Throws<InvalidOperationException>(() => uninitialized.WithPhysicsMode(ScenePhysicsMode.Physics3D));
+            Assert.Throws<InvalidOperationException>(() => uninitialized.WithPriority(1));
+            Assert.Throws<InvalidOperationException>(() => uninitialized.WithOptions(opt1));
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await uninitialized.PushAsync());
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await uninitialized.ReplaceAsync());
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await uninitialized.ResetAsync());
         }
     }
 }

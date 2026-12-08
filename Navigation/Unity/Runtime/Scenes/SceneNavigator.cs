@@ -72,7 +72,7 @@ namespace UnityKits.Navigation
         private readonly List<SceneEntry> _preserved = new();
         private bool _isTransitioning;
         private float _transitionProgress;
-        private bool _disposed;
+        private int _disposed;
 
 #if UNITY_5_3_OR_NEWER
         public SceneNavigator(ILogger<SceneNavigator>? logger = null)
@@ -225,6 +225,7 @@ namespace UnityKits.Navigation
 
             await AcquireGateAsync(cancellationToken);
             var trimmed = false;
+            var succeeded = false;
             try
             {
                 while (_stack.Count >= MinimumEntriesForPop)
@@ -242,10 +243,15 @@ namespace UnityKits.Navigation
                 }
 
                 await UnloadPreservedAsync();
+                succeeded = true;
             }
             finally
             {
                 _gate.Release();
+                if (!succeeded && trimmed)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             if (trimmed)
@@ -284,11 +290,8 @@ namespace UnityKits.Navigation
 
         public void Dispose()
         {
-            if (_disposed)
-                return;
-
-            _disposed = true;
-            _gate.Dispose();
+            // SemaphoreSlim の破棄はキャンセル後の遅延解放 (ObserveLoadOnceAsync) と競合するため行わない
+            Interlocked.Exchange(ref _disposed, 1);
         }
 
         private SceneLoadRequest MergeDefaultOptions(SceneLoadRequest request)
@@ -316,7 +319,7 @@ namespace UnityKits.Navigation
             ThrowIfReentrantOperation();
 
             await AcquireGateAsync(cancellationToken);
-            BeginTransition();
+            BeginTransitionOrReleaseGate();
             var reused = TakePreserved(scene);
             SceneEntry newEntry;
             ISceneHandle loaded;
@@ -379,8 +382,11 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                EndTransition(succeeded);
-                _gate.Release();
+                FinishTransitionAndReleaseGate(succeeded);
+                if (!succeeded && committed)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             NotifyStackChanged();
@@ -405,7 +411,7 @@ namespace UnityKits.Navigation
                 throw new InvalidOperationException("Cannot replace: the stack is empty. Call ResetAsync first.");
             }
 
-            BeginTransition();
+            BeginTransitionOrReleaseGate();
 
             var newEntry = new SceneEntry(scene, request);
             var loaded = await LoadForTransitionAsync(scene, request, cancellationToken);
@@ -448,8 +454,11 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                EndTransition(succeeded);
-                _gate.Release();
+                FinishTransitionAndReleaseGate(succeeded);
+                if (!succeeded && committed)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             NotifyStackChanged();
@@ -468,11 +477,12 @@ namespace UnityKits.Navigation
             ThrowIfReentrantOperation();
 
             await AcquireGateAsync(cancellationToken);
-            BeginTransition();
+            BeginTransitionOrReleaseGate();
             var newEntry = new SceneEntry(scene, request);
             var loaded = await LoadForTransitionAsync(scene, request, cancellationToken);
 
             var committed = false;
+            var stackMutated = false;
             var succeeded = false;
             SceneSource? previousScene = null;
             try
@@ -495,12 +505,14 @@ namespace UnityKits.Navigation
                     }
 
                     _stack.RemoveAt(_stack.Count - 1);
+                    stackMutated = true;
                 }
 
                 await UnloadPreservedAsync();
 
                 _stack.Add(newEntry);
                 committed = true;
+                stackMutated = true;
                 loaded.Activate();
                 await InvokeEnterGuardedAsync(loaded.Handler, context, cancellationToken);
                 _logTransitionCompleted(_logger, nameof(NavigationMode.Reset), scene.Name, null);
@@ -518,8 +530,11 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                EndTransition(succeeded);
-                _gate.Release();
+                FinishTransitionAndReleaseGate(succeeded);
+                if (!succeeded && stackMutated)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             NotifyStackChanged();
@@ -554,7 +569,7 @@ namespace UnityKits.Navigation
                 return true;
             }
 
-            BeginTransition();
+            BeginTransitionOrReleaseGate();
 
             var outgoing = _stack[^1];
             var target = _stack[targetIndex];
@@ -565,6 +580,7 @@ namespace UnityKits.Navigation
                 loadedNow = true;
             }
 
+            var stackMutated = false;
             var succeeded = false;
             try
             {
@@ -597,6 +613,7 @@ namespace UnityKits.Navigation
                 {
                     var intermediate = _stack[i];
                     _stack.RemoveAt(i);
+                    stackMutated = true;
                     if (intermediate.LoadedHandle is { } handle)
                     {
                         try
@@ -621,8 +638,11 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                EndTransition(succeeded);
-                _gate.Release();
+                FinishTransitionAndReleaseGate(succeeded);
+                if (!succeeded && stackMutated)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             NotifyStackChanged();
@@ -646,7 +666,7 @@ namespace UnityKits.Navigation
                 return false;
             }
 
-            BeginTransition();
+            BeginTransitionOrReleaseGate();
 
             var outgoing = _stack[^1];
             var target = _stack[^HistoryPreviousOffset];
@@ -658,6 +678,7 @@ namespace UnityKits.Navigation
                 loadedNow = true;
             }
 
+            var stackMutated = false;
             var succeeded = false;
             try
             {
@@ -687,6 +708,7 @@ namespace UnityKits.Navigation
                 }
 
                 _stack.RemoveAt(_stack.Count - 1);
+                stackMutated = true;
                 targetHandle.Activate();
 
                 if (outgoing.LoadedHandle is { } outgoingHandle)
@@ -712,8 +734,11 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                EndTransition(succeeded);
-                _gate.Release();
+                FinishTransitionAndReleaseGate(succeeded);
+                if (!succeeded && stackMutated)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
 
             NotifyStackChanged();
@@ -837,17 +862,75 @@ namespace UnityKits.Navigation
             }
         }
 
-        private void BeginTransition()
+        private void BeginTransitionOrReleaseGate()
         {
-            _progressSink.Reset();
-            SetTransitionProgress(MinProgress);
-            SetIsTransitioning(true);
+            try
+            {
+                _progressSink.Reset();
+                SetTransitionProgress(MinProgress);
+                SetIsTransitioning(true);
+            }
+            catch
+            {
+                EndTransitionSafe(completed: false);
+                _gate.Release();
+                throw;
+            }
+        }
+
+        private void FinishTransitionAndReleaseGate(bool completed)
+        {
+            try
+            {
+                EndTransition(completed);
+            }
+            finally
+            {
+                _gate.Release();
+            }
         }
 
         private void EndTransition(bool completed)
         {
-            SetTransitionProgress(completed ? MaxProgress : MinProgress);
-            SetIsTransitioning(false);
+            var targetProgress = completed ? MaxProgress : MinProgress;
+            var progressChanged = _transitionProgress != targetProgress;
+            var transitioningChanged = _isTransitioning;
+            _transitionProgress = targetProgress;
+            _isTransitioning = false;
+
+            if (progressChanged)
+            {
+                try
+                {
+                    TransitionProgressChanged?.Invoke(targetProgress);
+                }
+                finally
+                {
+                    if (transitioningChanged)
+                    {
+                        IsTransitioningChanged?.Invoke(false);
+                    }
+                }
+
+                return;
+            }
+
+            if (transitioningChanged)
+            {
+                IsTransitioningChanged?.Invoke(false);
+            }
+        }
+
+        private void EndTransitionSafe(bool completed)
+        {
+            try
+            {
+                EndTransition(completed);
+            }
+            catch
+            {
+                // 遷移失敗時の後始末イベント例外で元の例外を覆い隠さない
+            }
         }
 
         private void SetIsTransitioning(bool value)
@@ -873,6 +956,18 @@ namespace UnityKits.Navigation
             if (StackChanged is { } handler)
             {
                 handler.Invoke(CreateStackSnapshot());
+            }
+        }
+
+        private void NotifyStackChangedSafe()
+        {
+            try
+            {
+                NotifyStackChanged();
+            }
+            catch
+            {
+                // 遷移失敗時のスタック同期通知例外で元の例外を覆い隠さない
             }
         }
 
@@ -917,6 +1012,8 @@ namespace UnityKits.Navigation
 
             public void Report(float value)
             {
+                if (float.IsNaN(value))
+                    return;
                 if (value < MinProgress)
                     value = MinProgress;
                 else if (value > MaxProgress)
@@ -942,17 +1039,30 @@ namespace UnityKits.Navigation
             }
             catch
             {
-                EndTransition(completed: false);
+                EndTransitionSafe(completed: false);
                 throw;
             }
 
-            _progressSink.Report(MaxProgress);
+            try
+            {
+                _progressSink.Report(MaxProgress);
+            }
+            catch
+            {
+                // 完了直前の進捗通知失敗でロード済みハンドルと遷移を壊さない
+            }
+
             return loaded;
         }
 
         private async ValueTask AcquireGateAsync(CancellationToken cancellationToken)
         {
             await _gate.WaitAsync(cancellationToken);
+            if (Volatile.Read(ref _disposed) != 0)
+            {
+                _gate.Release();
+                throw new ObjectDisposedException(nameof(SceneNavigator));
+            }
         }
 
         private async ValueTask<ISceneHandle> LoadOrThrowReleasingGateOnFailureAsync(
@@ -981,6 +1091,8 @@ namespace UnityKits.Navigation
             CancellationToken cancellationToken
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var loadTask = _backend.LoadAsync(scene, request, _progressSink, CancellationToken.None);
 
             if (!cancellationToken.CanBeCanceled)
@@ -1072,7 +1184,7 @@ namespace UnityKits.Navigation
 
         private void ThrowIfDisposed()
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed) != 0)
                 throw new ObjectDisposedException(nameof(SceneNavigator));
         }
 

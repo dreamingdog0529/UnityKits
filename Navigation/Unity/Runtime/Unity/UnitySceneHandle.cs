@@ -12,11 +12,13 @@ namespace UnityKits.Navigation.Unity
         private const int StateUnloading = 1;
         private const int StateUnloaded = 2;
 
+        private readonly object _unloadGate = new();
         private readonly Func<ValueTask> _unloadAsync;
         private readonly Func<Scene, IUnitySceneContent?>? _contentResolver;
         private IUnitySceneContent? _content;
         private bool _contentResolved;
         private int _state = StateActive;
+        private Task? _inFlightUnload;
 
         public UnitySceneHandle(
             Scene scene,
@@ -44,29 +46,58 @@ namespace UnityKits.Navigation.Unity
 
         public void Activate() => SceneManager.SetActiveScene(Scene);
 
-        public async ValueTask UnloadAsync()
+        public ValueTask UnloadAsync()
         {
-            if (Interlocked.CompareExchange(ref _state, StateUnloading, StateActive) != StateActive)
+            Task unloadTask;
+            lock (_unloadGate)
             {
-                return;
+                if (_state == StateUnloaded)
+                {
+                    return default;
+                }
+
+                if (_state == StateUnloading && _inFlightUnload is not null)
+                {
+                    unloadTask = _inFlightUnload;
+                }
+                else
+                {
+                    Volatile.Write(ref _state, StateUnloading);
+                    unloadTask = RunUnloadAsync();
+                    _inFlightUnload = unloadTask;
+                }
             }
 
-            try
-            {
-                await _unloadAsync();
-                Volatile.Write(ref _state, StateUnloaded);
-            }
-            catch
-            {
-                Volatile.Write(ref _state, StateActive);
-                throw;
-            }
+            return new ValueTask(unloadTask);
         }
 
         public ValueTask DisposeAsync() => UnloadAsync();
 
         internal UnitySceneHandle WithContentResolver(Func<Scene, IUnitySceneContent?> contentResolver) =>
             new(Scene, _unloadAsync, contentResolver);
+
+        private async Task RunUnloadAsync()
+        {
+            try
+            {
+                await _unloadAsync().ConfigureAwait(false);
+                lock (_unloadGate)
+                {
+                    Volatile.Write(ref _state, StateUnloaded);
+                    _inFlightUnload = null;
+                }
+            }
+            catch
+            {
+                lock (_unloadGate)
+                {
+                    Volatile.Write(ref _state, StateActive);
+                    _inFlightUnload = null;
+                }
+
+                throw;
+            }
+        }
 
         private IUnitySceneContent? ResolveContent()
         {

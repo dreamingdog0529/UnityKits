@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using R3;
 
 namespace UnityKits.Navigation
@@ -158,14 +159,14 @@ namespace UnityKits.Navigation
 
             protected override IDisposable SubscribeCore(Observer<T> observer)
             {
-                if (_replayCurrent)
+                if (!_replayCurrent)
                 {
-                    observer.OnNext(_getter());
+                    var direct = new DirectSubscription<T>(observer, _subscribe, _unsubscribe);
+                    return direct;
                 }
 
-                Action<T> handler = observer.OnNext;
-                _subscribe(handler);
-                return new Unsubscriber<T>(_unsubscribe, handler);
+                var sub = new ReplaySubscription<T, T>(observer, _getter, null, _subscribe, _unsubscribe);
+                return sub.Start();
             }
         }
 
@@ -194,14 +195,24 @@ namespace UnityKits.Navigation
 
             protected override IDisposable SubscribeCore(Observer<TResult> observer)
             {
-                if (_replayCurrent)
+                if (!_replayCurrent)
                 {
-                    observer.OnNext(_getter());
+                    return new DerivedDirectSubscription<TSource, TResult>(
+                        observer,
+                        _selector,
+                        _subscribe,
+                        _unsubscribe
+                    );
                 }
 
-                Action<TSource> handler = value => observer.OnNext(_selector(value));
-                _subscribe(handler);
-                return new Unsubscriber<TSource>(_unsubscribe, handler);
+                var sub = new ReplaySubscription<TSource, TResult>(
+                    observer,
+                    _getter,
+                    _selector,
+                    _subscribe,
+                    _unsubscribe
+                );
+                return sub.Start();
             }
         }
 
@@ -216,29 +227,203 @@ namespace UnityKits.Navigation
                 _unsubscribe = unsubscribe;
             }
 
-            protected override IDisposable SubscribeCore(Observer<T> observer)
-            {
-                Action<T> handler = observer.OnNext;
-                _subscribe(handler);
-                return new Unsubscriber<T>(_unsubscribe, handler);
-            }
+            protected override IDisposable SubscribeCore(Observer<T> observer) =>
+                new DirectSubscription<T>(observer, _subscribe, _unsubscribe);
         }
 
-        private sealed class Unsubscriber<T> : IDisposable
+        private sealed class DirectSubscription<T> : IDisposable
         {
+            private readonly Observer<T> _observer;
             private Action<Action<T>>? _unsubscribe;
             private Action<T>? _handler;
 
-            public Unsubscriber(Action<Action<T>> unsubscribe, Action<T> handler)
+            public DirectSubscription(Observer<T> observer, Action<Action<T>> subscribe, Action<Action<T>> unsubscribe)
             {
+                _observer = observer;
                 _unsubscribe = unsubscribe;
-                _handler = handler;
+                _handler = OnEvent;
+                subscribe(_handler);
+            }
+
+            private void OnEvent(T value)
+            {
+                if (Volatile.Read(ref _unsubscribe) is null)
+                    return;
+
+                _observer.OnNext(value);
             }
 
             public void Dispose()
             {
-                var unsubscribe = System.Threading.Interlocked.Exchange(ref _unsubscribe, null);
-                var handler = System.Threading.Interlocked.Exchange(ref _handler, null);
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                var handler = Interlocked.Exchange(ref _handler, null);
+                if (unsubscribe is not null && handler is not null)
+                {
+                    unsubscribe(handler);
+                }
+            }
+        }
+
+        private sealed class DerivedDirectSubscription<TSource, TResult> : IDisposable
+        {
+            private readonly Observer<TResult> _observer;
+            private readonly Func<TSource, TResult> _selector;
+            private Action<Action<TSource>>? _unsubscribe;
+            private Action<TSource>? _handler;
+
+            public DerivedDirectSubscription(
+                Observer<TResult> observer,
+                Func<TSource, TResult> selector,
+                Action<Action<TSource>> subscribe,
+                Action<Action<TSource>> unsubscribe
+            )
+            {
+                _observer = observer;
+                _selector = selector;
+                _unsubscribe = unsubscribe;
+                _handler = OnEvent;
+                subscribe(_handler);
+            }
+
+            private void OnEvent(TSource value)
+            {
+                if (Volatile.Read(ref _unsubscribe) is null)
+                    return;
+
+                _observer.OnNext(_selector(value));
+            }
+
+            public void Dispose()
+            {
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                var handler = Interlocked.Exchange(ref _handler, null);
+                if (unsubscribe is not null && handler is not null)
+                {
+                    unsubscribe(handler);
+                }
+            }
+        }
+
+        private sealed class ReplaySubscription<TSource, TResult> : IDisposable
+        {
+            private readonly object _gate = new();
+            private readonly Observer<TResult> _observer;
+            private readonly Func<TResult> _getter;
+            private readonly Func<TSource, TResult>? _selector;
+            private readonly Action<Action<TSource>> _subscribe;
+            private Action<Action<TSource>>? _unsubscribe;
+            private Action<TSource>? _handler;
+            private Queue<TResult>? _buffered;
+            private bool _replaying = true;
+            private bool _disposed;
+
+            public ReplaySubscription(
+                Observer<TResult> observer,
+                Func<TResult> getter,
+                Func<TSource, TResult>? selector,
+                Action<Action<TSource>> subscribe,
+                Action<Action<TSource>> unsubscribe
+            )
+            {
+                _observer = observer;
+                _getter = getter;
+                _selector = selector;
+                _subscribe = subscribe;
+                _unsubscribe = unsubscribe;
+            }
+
+            public IDisposable Start()
+            {
+                var handler = new Action<TSource>(OnEvent);
+                _handler = handler;
+                _subscribe(handler);
+
+                TResult initial;
+                try
+                {
+                    initial = _getter();
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+
+                try
+                {
+                    _observer.OnNext(initial);
+                    while (true)
+                    {
+                        TResult next;
+                        lock (_gate)
+                        {
+                            if (_disposed || _observer.IsDisposed)
+                            {
+                                _replaying = false;
+                                _buffered = null;
+                                break;
+                            }
+
+                            if (_buffered is null || _buffered.Count == 0)
+                            {
+                                _replaying = false;
+                                break;
+                            }
+
+                            next = _buffered.Dequeue();
+                        }
+
+                        _observer.OnNext(next);
+                    }
+                }
+                catch
+                {
+                    Dispose();
+                    throw;
+                }
+
+                if (_observer.IsDisposed)
+                {
+                    Dispose();
+                    return Disposable.Empty;
+                }
+
+                return this;
+            }
+
+            private void OnEvent(TSource value)
+            {
+                var mapped = _selector is not null ? _selector(value) : (TResult)(object)value!;
+                lock (_gate)
+                {
+                    if (_disposed)
+                        return;
+
+                    if (_replaying)
+                    {
+                        _buffered ??= new Queue<TResult>();
+                        _buffered.Enqueue(mapped);
+                        return;
+                    }
+                }
+
+                _observer.OnNext(mapped);
+            }
+
+            public void Dispose()
+            {
+                lock (_gate)
+                {
+                    if (_disposed)
+                        return;
+
+                    _disposed = true;
+                    _replaying = false;
+                    _buffered = null;
+                }
+
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                var handler = Interlocked.Exchange(ref _handler, null);
                 if (unsubscribe is not null && handler is not null)
                 {
                     unsubscribe(handler);

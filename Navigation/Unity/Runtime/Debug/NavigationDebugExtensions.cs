@@ -7,6 +7,8 @@ namespace UnityKits.Navigation.Debug
 {
     public static class NavigationDebugExtensions
     {
+        private const int MinimumEntriesForBack = 2;
+
         public static IDisposable BindDebug(
             this ISceneNavigator navigator,
             DebugHub hub,
@@ -23,12 +25,16 @@ namespace UnityKits.Navigation.Debug
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
+            var normalizedSection = sectionName.Trim();
+            var normalizedPrefix = controlPrefix.Trim();
+
             return hub.Scope()
-                .AddSection(sectionName, () =>
+                .AddSection(normalizedSection, () =>
                 {
                     var stack = navigator.Stack;
-                    var stackNames = new string[stack.Count];
-                    for (var i = 0; i < stack.Count; i++)
+                    var stackCount = stack.Count;
+                    var stackNames = new string[stackCount];
+                    for (var i = 0; i < stackCount; i++)
                     {
                         stackNames[i] = stack[i].Name;
                     }
@@ -36,9 +42,9 @@ namespace UnityKits.Navigation.Debug
                     return JsonSerializer.SerializeToElement(
                         new
                         {
-                            count = navigator.Count,
-                            canGoBack = navigator.CanGoBack,
-                            currentScene = navigator.Current?.Name,
+                            count = stackCount,
+                            canGoBack = stackCount >= MinimumEntriesForBack,
+                            currentScene = stackCount > 0 ? stackNames[stackCount - 1] : null,
                             stack = stackNames,
                             isTransitioning = navigator.IsTransitioning,
                             transitionProgress = navigator.TransitionProgress,
@@ -46,14 +52,14 @@ namespace UnityKits.Navigation.Debug
                     );
                 })
                 .AddButton(
-                    $"{controlPrefix}.back",
-                    () => FireAndForget(navigator.TryGoBackAsync()),
+                    $"{normalizedPrefix}.back",
+                    () => FireAndForget(navigator.TryGoBackAsync),
                     label: "Go Back",
                     isInteractable: () => !navigator.IsTransitioning
                 )
                 .AddButton(
-                    $"{controlPrefix}.pop",
-                    () => FireAndForget(navigator.TryPopAsync()),
+                    $"{normalizedPrefix}.pop",
+                    () => FireAndForget(navigator.TryPopAsync),
                     label: "Pop Scene",
                     isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
                 )
@@ -76,12 +82,16 @@ namespace UnityKits.Navigation.Debug
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
+            var normalizedSection = sectionName.Trim();
+            var normalizedPrefix = controlPrefix.Trim();
+
             return hub.Scope()
-                .AddSection(sectionName, () =>
+                .AddSection(normalizedSection, () =>
                 {
                     var stack = navigator.Stack;
-                    var stackNames = new string[stack.Count];
-                    for (var i = 0; i < stack.Count; i++)
+                    var stackCount = stack.Count;
+                    var stackNames = new string[stackCount];
+                    for (var i = 0; i < stackCount; i++)
                     {
                         stackNames[i] = stack[i].GetType().Name;
                     }
@@ -89,32 +99,43 @@ namespace UnityKits.Navigation.Debug
                     return JsonSerializer.SerializeToElement(
                         new
                         {
-                            count = navigator.Count,
-                            canGoBack = navigator.CanGoBack,
-                            currentScreen = navigator.Current?.GetType().Name,
+                            count = stackCount,
+                            canGoBack = stackCount >= MinimumEntriesForBack,
+                            currentScreen = stackCount > 0 ? stackNames[stackCount - 1] : null,
                             stack = stackNames,
                             isTransitioning = navigator.IsTransitioning,
                         }
                     );
                 })
                 .AddButton(
-                    $"{controlPrefix}.back",
-                    () => FireAndForget(navigator.TryGoBackAsync()),
+                    $"{normalizedPrefix}.back",
+                    () => FireAndForget(navigator.TryGoBackAsync),
                     label: "Screen Back",
                     isInteractable: () => !navigator.IsTransitioning
                 )
                 .AddButton(
-                    $"{controlPrefix}.pop",
-                    () => FireAndForget(navigator.TryPopAsync()),
+                    $"{normalizedPrefix}.pop",
+                    () => FireAndForget(navigator.TryPopAsync),
                     label: "Pop Screen",
                     isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
                 )
                 .Build();
         }
 
-        private static void FireAndForget(ValueTask<bool> task)
+        private static void FireAndForget(Func<System.Threading.CancellationToken, ValueTask<bool>> action)
         {
-            if (task.IsCompleted)
+            ValueTask<bool> task;
+            try
+            {
+                task = action(default);
+            }
+            catch
+            {
+                // デバッグ操作の同期例外でハブ実行を落とさない
+                return;
+            }
+
+            if (task.IsCompletedSuccessfully)
             {
                 _ = task.Result;
                 return;

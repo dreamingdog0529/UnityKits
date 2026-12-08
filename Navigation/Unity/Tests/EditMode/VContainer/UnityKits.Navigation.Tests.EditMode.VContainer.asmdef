@@ -1,0 +1,34 @@
+{
+  "name": "UnityKits.Navigation.Tests.EditMode.VContainer",
+  "rootNamespace": "UnityKits.Navigation.Tests.EditMode.VContainer",
+  "references": [
+    "UnityKits.Navigation",
+    "UnityKits.Navigation.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_NAVIGATION_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_NAVIGATION_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -10,10 +10,12 @@ namespace UnityKits.Navigation.VContainer
     public abstract class SceneLifetimeScope : LifetimeScope, IUnitySceneContent
     {
         private readonly List<Func<IObjectResolver, IAsyncDisposable>> _asyncCleanupResolvers = new();
+        private IReadOnlyList<IAsyncDisposable>? _cachedAsyncCleanups;
 
         protected sealed override void Configure(IContainerBuilder builder)
         {
             _asyncCleanupResolvers.Clear();
+            _cachedAsyncCleanups = null;
             RegisterHandler(builder);
             ConfigureScene(builder);
         }
@@ -121,8 +123,16 @@ namespace UnityKits.Navigation.VContainer
         public IScreenNavigator? ScreenNavigator =>
             Container is not null ? Container.ResolveOrDefault<AttachedScreenNavigator>()?.Navigator : null;
 
-        public IReadOnlyList<IAsyncDisposable> AsyncCleanups =>
-            Container is not null ? ResolveAsyncCleanups(Container) : Array.Empty<IAsyncDisposable>();
+        public IReadOnlyList<IAsyncDisposable> AsyncCleanups
+        {
+            get
+            {
+                if (Container is null)
+                    return Array.Empty<IAsyncDisposable>();
+
+                return _cachedAsyncCleanups ??= ResolveAsyncCleanups(Container);
+            }
+        }
 
         internal IReadOnlyList<IAsyncDisposable> ResolveAsyncCleanups(IObjectResolver resolver)
         {
