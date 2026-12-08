@@ -20,7 +20,18 @@ namespace UnityKits.Lifecycle.R3
         {
             if (_replayCurrent)
             {
-                observer.OnNext(_lifecycle.IsPaused);
+                var current = _lifecycle.IsPaused;
+                observer.OnNext(current);
+                while (!observer.IsDisposed && _lifecycle.IsPaused != current)
+                {
+                    current = _lifecycle.IsPaused;
+                    observer.OnNext(current);
+                }
+
+                if (observer.IsDisposed)
+                {
+                    return Disposable.Empty;
+                }
             }
 
             return new IsPausedSubscription(_lifecycle, observer);
@@ -46,7 +57,8 @@ namespace UnityKits.Lifecycle.R3
                     return;
                 }
 
-                var lifecycle = Interlocked.Exchange(ref _lifecycle, null);
+                var lifecycle = _lifecycle;
+                _lifecycle = null;
                 if (lifecycle is not null)
                 {
                     lifecycle.IsPausedChanged -= handler;
@@ -70,7 +82,18 @@ namespace UnityKits.Lifecycle.R3
         {
             if (_replayCurrent)
             {
-                observer.OnNext(_lifecycle.IsFocused);
+                var current = _lifecycle.IsFocused;
+                observer.OnNext(current);
+                while (!observer.IsDisposed && _lifecycle.IsFocused != current)
+                {
+                    current = _lifecycle.IsFocused;
+                    observer.OnNext(current);
+                }
+
+                if (observer.IsDisposed)
+                {
+                    return Disposable.Empty;
+                }
             }
 
             return new IsFocusedSubscription(_lifecycle, observer);
@@ -96,7 +119,8 @@ namespace UnityKits.Lifecycle.R3
                     return;
                 }
 
-                var lifecycle = Interlocked.Exchange(ref _lifecycle, null);
+                var lifecycle = _lifecycle;
+                _lifecycle = null;
                 if (lifecycle is not null)
                 {
                     lifecycle.IsFocusedChanged -= handler;
@@ -122,13 +146,20 @@ namespace UnityKits.Lifecycle.R3
         private sealed class LowMemorySubscription : IDisposable
         {
             private IAppLifecycle? _lifecycle;
+            private Observer<Unit>? _observer;
             private Action? _handler;
 
             public LowMemorySubscription(IAppLifecycle lifecycle, Observer<Unit> observer)
             {
                 _lifecycle = lifecycle;
-                _handler = () => observer.OnNext(Unit.Default);
+                _observer = observer;
+                _handler = OnLowMemory;
                 lifecycle.LowMemory += _handler;
+            }
+
+            private void OnLowMemory()
+            {
+                _observer?.OnNext(Unit.Default);
             }
 
             public void Dispose()
@@ -139,7 +170,9 @@ namespace UnityKits.Lifecycle.R3
                     return;
                 }
 
-                var lifecycle = Interlocked.Exchange(ref _lifecycle, null);
+                var lifecycle = _lifecycle;
+                _lifecycle = null;
+                _observer = null;
                 if (lifecycle is not null)
                 {
                     lifecycle.LowMemory -= handler;
@@ -168,8 +201,12 @@ namespace UnityKits.Lifecycle.R3
                     observer.OnNext(Unit.Default);
                 }
 
-                observer.OnCompleted(Result.Success);
-                return NullDisposable.Instance;
+                if (!observer.IsDisposed)
+                {
+                    observer.OnCompleted(Result.Success);
+                }
+
+                return Disposable.Empty;
             }
 
             return new QuittingSubscription(_lifecycle, observer);
@@ -178,17 +215,31 @@ namespace UnityKits.Lifecycle.R3
         private sealed class QuittingSubscription : IDisposable
         {
             private IAppLifecycle? _lifecycle;
+            private Observer<Unit>? _observer;
             private Action? _handler;
 
             public QuittingSubscription(IAppLifecycle lifecycle, Observer<Unit> observer)
             {
                 _lifecycle = lifecycle;
-                _handler = () =>
-                {
-                    observer.OnNext(Unit.Default);
-                    observer.OnCompleted(Result.Success);
-                };
+                _observer = observer;
+                _handler = OnQuitting;
                 lifecycle.Quitting += _handler;
+            }
+
+            private void OnQuitting()
+            {
+                var observer = _observer;
+                Dispose();
+                if (observer is null || observer.IsDisposed)
+                {
+                    return;
+                }
+
+                observer.OnNext(Unit.Default);
+                if (!observer.IsDisposed)
+                {
+                    observer.OnCompleted(Result.Success);
+                }
             }
 
             public void Dispose()
@@ -199,19 +250,14 @@ namespace UnityKits.Lifecycle.R3
                     return;
                 }
 
-                var lifecycle = Interlocked.Exchange(ref _lifecycle, null);
+                var lifecycle = _lifecycle;
+                _lifecycle = null;
+                _observer = null;
                 if (lifecycle is not null)
                 {
                     lifecycle.Quitting -= handler;
                 }
             }
-        }
-
-        private sealed class NullDisposable : IDisposable
-        {
-            public static readonly NullDisposable Instance = new();
-
-            public void Dispose() { }
         }
     }
 }

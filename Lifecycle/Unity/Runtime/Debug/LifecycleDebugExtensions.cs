@@ -1,12 +1,34 @@
 using System;
-using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using UnityKits.Debug;
 
 namespace UnityKits.Lifecycle.Debug
 {
+    /// <summary>
+    /// <see cref="IAppLifecycle"/> を <see cref="DebugHub"/> へ接続するための拡張メソッド群
+    /// </summary>
     public static class LifecycleDebugExtensions
     {
+        /// <summary>
+        /// <see cref="IAppLifecycle"/> のスナップショットセクションと操作コントロール群を <see cref="DebugHub"/> へ登録する拡張メソッド
+        /// </summary>
+        /// <remarks>
+        /// <paramref name="lifecycle"/> が <see cref="AppLifecycle"/> の場合はポーズ・フォーカス切替および低メモリ・終了通知の操作コントロールも登録
+        /// <see cref="AppLifecycle"/> 以外の読み取り専用 <see cref="IAppLifecycle"/> 実装ではスナップショットセクションのみ登録
+        /// 終了通知コントロール（<c>{controlPrefix}.quit</c>）は不可逆であり、実行後は終了状態へ遷移し元に戻せない点に注意
+        /// </remarks>
+        /// <param name="lifecycle">接続対象の <see cref="IAppLifecycle"/></param>
+        /// <param name="hub">登録先の <see cref="DebugHub"/></param>
+        /// <param name="sectionName">スナップショットのセクション名</param>
+        /// <param name="controlPrefix">コントロール ID の接頭辞</param>
+        /// <returns>破棄時にセクションとコントロール群の登録を解除するハンドル</returns>
+        /// <exception cref="ArgumentNullException">
+        /// <paramref name="lifecycle"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合
+        /// </exception>
+        /// <exception cref="ArgumentException">
+        /// <paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空文字または空白のみの場合
+        /// </exception>
         public static IDisposable BindDebug(
             this IAppLifecycle lifecycle,
             DebugHub hub,
@@ -15,50 +37,64 @@ namespace UnityKits.Lifecycle.Debug
         )
         {
             if (lifecycle is null)
-                throw new ArgumentNullException(nameof(lifecycle));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
-            if (string.IsNullOrWhiteSpace(sectionName))
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
-            if (string.IsNullOrWhiteSpace(controlPrefix))
-                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
-
-            var controls = new List<DebugControl>();
-            if (lifecycle is AppLifecycle mutable)
             {
-                controls.Add(
+                throw new ArgumentNullException(nameof(lifecycle));
+            }
+
+            if (hub is null)
+            {
+                throw new ArgumentNullException(nameof(hub));
+            }
+
+            if (sectionName is null)
+            {
+                throw new ArgumentNullException(nameof(sectionName));
+            }
+
+            if (string.IsNullOrWhiteSpace(sectionName))
+            {
+                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+            }
+
+            if (controlPrefix is null)
+            {
+                throw new ArgumentNullException(nameof(controlPrefix));
+            }
+
+            if (string.IsNullOrWhiteSpace(controlPrefix))
+            {
+                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+            }
+
+            DebugControl[] controls = lifecycle is AppLifecycle mutable
+                ? new DebugControl[]
+                {
                     new DebugToggle(
                         $"{controlPrefix}.paused",
                         () => mutable.IsPaused,
                         v => mutable.SetPaused(v),
                         label: "Paused"
-                    )
-                );
-                controls.Add(
+                    ),
                     new DebugToggle(
                         $"{controlPrefix}.focused",
                         () => mutable.IsFocused,
                         v => mutable.SetFocused(v),
                         label: "Focused"
-                    )
-                );
-                controls.Add(
+                    ),
                     new DebugButton(
                         $"{controlPrefix}.lowMemory",
                         () => mutable.NotifyLowMemory(),
                         label: "Notify Low Memory",
                         isInteractable: () => !mutable.IsQuitting
-                    )
-                );
-                controls.Add(
+                    ),
                     new DebugButton(
                         $"{controlPrefix}.quit",
                         () => mutable.NotifyQuitting(),
                         label: "Notify Quitting",
                         isInteractable: () => !mutable.IsQuitting
-                    )
-                );
-            }
+                    ),
+                }
+                : Array.Empty<DebugControl>();
 
             return hub.Register(new LifecycleDebugSection(lifecycle, sectionName), controls);
         }
@@ -75,16 +111,23 @@ namespace UnityKits.Lifecycle.Debug
 
             public string Name { get; }
 
-            public JsonElement CaptureSnapshot() =>
-                JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        isPaused = _lifecycle.IsPaused,
-                        isFocused = _lifecycle.IsFocused,
-                        isQuitting = _lifecycle.IsQuitting,
-                        isActive = _lifecycle.IsActive,
-                    }
-                );
+            public JsonElement CaptureSnapshot()
+            {
+                using var stream = new MemoryStream(128);
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteBoolean("isPaused", _lifecycle.IsPaused);
+                    writer.WriteBoolean("isFocused", _lifecycle.IsFocused);
+                    writer.WriteBoolean("isQuitting", _lifecycle.IsQuitting);
+                    writer.WriteBoolean("isActive", _lifecycle.IsActive);
+                    writer.WriteEndObject();
+                }
+
+                stream.Position = 0;
+                using var document = JsonDocument.Parse(stream);
+                return document.RootElement.Clone();
+            }
         }
     }
 }

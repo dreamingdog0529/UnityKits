@@ -11,6 +11,9 @@ namespace UnityKits.Lifecycle
             _lifecycle = lifecycle;
         }
 
+        internal void Detach() => _lifecycle = null;
+
+        [UnityEngine.Scripting.Preserve]
         private void OnApplicationPause(bool pauseStatus)
         {
             RelayApplicationPause(pauseStatus);

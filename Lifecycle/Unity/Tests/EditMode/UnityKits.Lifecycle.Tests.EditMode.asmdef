@@ -1,1 +1,24 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":["Editor"],"name":"UnityKits.Lifecycle.Tests.EditMode","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["nunit.framework.dll","R3.dll"],"references":["UnityKits.Lifecycle","UnityKits.Lifecycle.R3","UnityKits.Lifecycle.VContainer","R3.Unity","VContainer","UnityEngine.TestRunner","UnityEditor.TestRunner"],"rootNamespace":"UnityKits.Lifecycle.Tests","versionDefines":[{"define":"UNITYKITS_LIFECYCLE_R3","expression":"","name":"com.cysharp.r3"},{"define":"UNITYKITS_LIFECYCLE_VCONTAINER","expression":"","name":"jp.hadashikick.vcontainer"}]}
+{
+  "name": "UnityKits.Lifecycle.Tests.EditMode",
+  "rootNamespace": "UnityKits.Lifecycle.Tests",
+  "references": [
+    "UnityKits.Lifecycle",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
