@@ -46,6 +46,8 @@ namespace UnityKits.Projectiles
     public struct ProjectileExpiredEvent : IBufferElementData
     {
         public Entity ProjectileEntity;
+        public Entity SourceEntity;
+        public Entity PayloadEntity;
         public Entity Owner;
         public uint Faction;
         public int PayloadId;

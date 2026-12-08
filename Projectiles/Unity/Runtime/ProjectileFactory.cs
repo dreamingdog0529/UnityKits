@@ -9,16 +9,6 @@ namespace UnityKits.Projectiles
     {
         public static Entity Create(EntityManager entityManager, in ProjectileDesc desc, Entity prefab = default)
         {
-            Entity entity;
-            if (prefab != Entity.Null)
-            {
-                entity = entityManager.Instantiate(prefab);
-            }
-            else
-            {
-                entity = entityManager.CreateEntity();
-            }
-
             BuildComponents(
                 in desc,
                 out var transform,
@@ -29,25 +19,52 @@ namespace UnityKits.Projectiles
                 out var meta
             );
 
-            SetOrAdd(entityManager, entity, transform);
-            SetOrAdd(entityManager, entity, new LocalToWorld { Value = transform.ToMatrix() });
-            if (!entityManager.HasComponent<ProjectileTag>(entity))
+            var needsHitHistory = collision.RemainingPierces > 0;
+            Entity entity;
+            if (prefab != Entity.Null)
             {
-                entityManager.AddComponent<ProjectileTag>(entity);
+                entity = entityManager.Instantiate(prefab);
+                SetOrAdd(entityManager, entity, transform);
+                SetOrAdd(entityManager, entity, new LocalToWorld { Value = transform.ToMatrix() });
+                if (!entityManager.HasComponent<ProjectileTag>(entity))
+                {
+                    entityManager.AddComponent<ProjectileTag>(entity);
+                }
+
+                SetOrAdd(entityManager, entity, motion);
+                SetOrAdd(entityManager, entity, shape);
+                SetOrAdd(entityManager, entity, lifetime);
+                SetOrAdd(entityManager, entity, collision);
+                SetOrAdd(entityManager, entity, meta);
+                SetOrAdd(
+                    entityManager,
+                    entity,
+                    new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted }
+                );
+                entityManager.SetComponentEnabled<ProjectilePendingDestroy>(entity, false);
+
+                if (needsHitHistory && !entityManager.HasBuffer<ProjectileHitHistory>(entity))
+                {
+                    entityManager.AddBuffer<ProjectileHitHistory>(entity);
+                }
+
+                return entity;
             }
 
-            SetOrAdd(entityManager, entity, motion);
-            SetOrAdd(entityManager, entity, shape);
-            SetOrAdd(entityManager, entity, lifetime);
-            SetOrAdd(entityManager, entity, collision);
-            SetOrAdd(entityManager, entity, meta);
-            SetOrAdd(entityManager, entity, new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted });
+            var archetype = CreateArchetype(entityManager, needsHitHistory);
+            entity = entityManager.CreateEntity(archetype);
+            entityManager.SetComponentData(entity, transform);
+            entityManager.SetComponentData(entity, new LocalToWorld { Value = transform.ToMatrix() });
+            entityManager.SetComponentData(entity, motion);
+            entityManager.SetComponentData(entity, shape);
+            entityManager.SetComponentData(entity, lifetime);
+            entityManager.SetComponentData(entity, collision);
+            entityManager.SetComponentData(entity, meta);
+            entityManager.SetComponentData(
+                entity,
+                new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted }
+            );
             entityManager.SetComponentEnabled<ProjectilePendingDestroy>(entity, false);
-
-            if (!entityManager.HasBuffer<ProjectileHitHistory>(entity))
-            {
-                entityManager.AddBuffer<ProjectileHitHistory>(entity);
-            }
 
             return entity;
         }
@@ -76,8 +93,171 @@ namespace UnityKits.Projectiles
             ecb.AddComponent(entity, meta);
             ecb.AddComponent(entity, new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted });
             ecb.SetComponentEnabled<ProjectilePendingDestroy>(entity, false);
-            ecb.AddBuffer<ProjectileHitHistory>(entity);
 
+            if (collision.RemainingPierces > 0)
+            {
+                ecb.AddBuffer<ProjectileHitHistory>(entity);
+            }
+
+            return entity;
+        }
+
+        public static Entity Create(
+            EntityCommandBuffer.ParallelWriter ecb,
+            int sortKey,
+            in ProjectileDesc desc,
+            Entity prefab = default
+        )
+        {
+            var entity = prefab != Entity.Null ? ecb.Instantiate(sortKey, prefab) : ecb.CreateEntity(sortKey);
+
+            BuildComponents(
+                in desc,
+                out var transform,
+                out var motion,
+                out var shape,
+                out var lifetime,
+                out var collision,
+                out var meta
+            );
+
+            ecb.AddComponent(sortKey, entity, transform);
+            ecb.AddComponent(sortKey, entity, new LocalToWorld { Value = transform.ToMatrix() });
+            ecb.AddComponent<ProjectileTag>(sortKey, entity);
+            ecb.AddComponent(sortKey, entity, motion);
+            ecb.AddComponent(sortKey, entity, shape);
+            ecb.AddComponent(sortKey, entity, lifetime);
+            ecb.AddComponent(sortKey, entity, collision);
+            ecb.AddComponent(sortKey, entity, meta);
+            ecb.AddComponent(
+                sortKey,
+                entity,
+                new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted }
+            );
+            ecb.SetComponentEnabled<ProjectilePendingDestroy>(sortKey, entity, false);
+
+            if (collision.RemainingPierces > 0)
+            {
+                ecb.AddBuffer<ProjectileHitHistory>(sortKey, entity);
+            }
+
+            return entity;
+        }
+
+        public static Entity SpawnFromPrefab(
+            EntityManager entityManager,
+            Entity prefab,
+            float3 position,
+            quaternion rotation,
+            Entity owner = default,
+            Entity sourceEntity = default,
+            Entity payloadEntity = default,
+            bool overrideVelocity = false,
+            float3 velocityOverride = default
+        )
+        {
+            var entity = entityManager.Instantiate(prefab);
+            var safePos = ProjectileSweepKernel.SanitizeFinite(position, float3.zero);
+            var safeRot = math.all(math.isfinite(rotation.value)) ? math.normalizesafe(rotation) : quaternion.identity;
+
+            var scale = 1f;
+            if (entityManager.HasComponent<LocalTransform>(entity))
+            {
+                scale = entityManager.GetComponentData<LocalTransform>(entity).Scale;
+            }
+
+            if (entityManager.HasComponent<ProjectileShape>(entity))
+            {
+                var shape = entityManager.GetComponentData<ProjectileShape>(entity);
+                if (shape.SyncTransformScale != 0)
+                {
+                    scale = math.max(0f, shape.Radius * 2f);
+                }
+            }
+
+            var transform = LocalTransform.FromPositionRotationScale(safePos, safeRot, scale);
+            SetOrAdd(entityManager, entity, transform);
+            SetOrAdd(entityManager, entity, new LocalToWorld { Value = transform.ToMatrix() });
+
+            if (entityManager.HasComponent<ProjectileMotion>(entity))
+            {
+                var motion = entityManager.GetComponentData<ProjectileMotion>(entity);
+                if (overrideVelocity)
+                {
+                    motion.Velocity = ProjectileSweepKernel.SanitizeFinite(velocityOverride, float3.zero);
+                }
+                else
+                {
+                    var speed = math.length(motion.Velocity);
+                    motion.Velocity = math.mul(safeRot, new float3(0f, 0f, 1f)) * speed;
+                }
+
+                entityManager.SetComponentData(entity, motion);
+            }
+
+            if (entityManager.HasComponent<ProjectileMeta>(entity))
+            {
+                var meta = entityManager.GetComponentData<ProjectileMeta>(entity);
+                if (owner != Entity.Null)
+                {
+                    meta.Owner = owner;
+                }
+
+                if (sourceEntity != Entity.Null)
+                {
+                    meta.SourceEntity = sourceEntity;
+                }
+
+                if (payloadEntity != Entity.Null)
+                {
+                    meta.PayloadEntity = payloadEntity;
+                }
+
+                entityManager.SetComponentData(entity, meta);
+            }
+
+            if (entityManager.HasComponent<ProjectilePendingDestroy>(entity))
+            {
+                entityManager.SetComponentEnabled<ProjectilePendingDestroy>(entity, false);
+            }
+
+            return entity;
+        }
+
+        public static Entity SpawnFromPrefab(
+            EntityCommandBuffer ecb,
+            Entity prefab,
+            float3 position,
+            quaternion rotation,
+            float scale = 1f
+        )
+        {
+            var entity = ecb.Instantiate(prefab);
+            var safePos = ProjectileSweepKernel.SanitizeFinite(position, float3.zero);
+            var safeRot = math.all(math.isfinite(rotation.value)) ? math.normalizesafe(rotation) : quaternion.identity;
+            var safeScale = math.max(0f, ProjectileSweepKernel.SanitizeFinite(scale, 1f));
+            var transform = LocalTransform.FromPositionRotationScale(safePos, safeRot, safeScale);
+            ecb.SetComponent(entity, transform);
+            ecb.SetComponent(entity, new LocalToWorld { Value = transform.ToMatrix() });
+            return entity;
+        }
+
+        public static Entity SpawnFromPrefab(
+            EntityCommandBuffer.ParallelWriter ecb,
+            int sortKey,
+            Entity prefab,
+            float3 position,
+            quaternion rotation,
+            float scale = 1f
+        )
+        {
+            var entity = ecb.Instantiate(sortKey, prefab);
+            var safePos = ProjectileSweepKernel.SanitizeFinite(position, float3.zero);
+            var safeRot = math.all(math.isfinite(rotation.value)) ? math.normalizesafe(rotation) : quaternion.identity;
+            var safeScale = math.max(0f, ProjectileSweepKernel.SanitizeFinite(scale, 1f));
+            var transform = LocalTransform.FromPositionRotationScale(safePos, safeRot, safeScale);
+            ecb.SetComponent(sortKey, entity, transform);
+            ecb.SetComponent(sortKey, entity, new LocalToWorld { Value = transform.ToMatrix() });
             return entity;
         }
 
@@ -94,6 +274,17 @@ namespace UnityKits.Projectiles
             ecb.SetComponentEnabled<ProjectileHoming>(entity, true);
         }
 
+        public static void AddHoming(
+            EntityCommandBuffer.ParallelWriter ecb,
+            int sortKey,
+            Entity entity,
+            in ProjectileHomingDesc homing
+        )
+        {
+            ecb.AddComponent(sortKey, entity, BuildHoming(in homing));
+            ecb.SetComponentEnabled<ProjectileHoming>(sortKey, entity, true);
+        }
+
         public static void AddDetonation(
             EntityManager entityManager,
             Entity entity,
@@ -106,6 +297,16 @@ namespace UnityKits.Projectiles
         public static void AddDetonation(EntityCommandBuffer ecb, Entity entity, in ProjectileDetonationDesc detonation)
         {
             ecb.AddComponent(entity, BuildDetonation(in detonation));
+        }
+
+        public static void AddDetonation(
+            EntityCommandBuffer.ParallelWriter ecb,
+            int sortKey,
+            Entity entity,
+            in ProjectileDetonationDesc detonation
+        )
+        {
+            ecb.AddComponent(sortKey, entity, BuildDetonation(in detonation));
         }
 
         public static void EnqueueBeam(EntityManager entityManager, in ProjectileBeamRequest request)
@@ -148,12 +349,35 @@ namespace UnityKits.Projectiles
             ecb.SetComponentEnabled<ProjectilePendingDestroy>(entity, true);
         }
 
-        public static Entity EnsureSingleton(EntityManager entityManager)
+        public static void RequestDestroy(EntityCommandBuffer.ParallelWriter ecb, int sortKey, Entity entity)
+        {
+            if (entity == Entity.Null)
+            {
+                return;
+            }
+
+            ecb.SetComponent(sortKey, entity, new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Manual });
+            ecb.SetComponentEnabled<ProjectilePendingDestroy>(sortKey, entity, true);
+        }
+
+        public static bool TryGetSingletonEntity(EntityManager entityManager, out Entity singletonEntity)
         {
             using var query = entityManager.CreateEntityQuery(ComponentType.ReadOnly<ProjectileEventSingleton>());
-            if (!query.IsEmptyIgnoreFilter)
+            if (query.IsEmptyIgnoreFilter)
             {
-                return query.GetSingletonEntity();
+                singletonEntity = Entity.Null;
+                return false;
+            }
+
+            singletonEntity = query.GetSingletonEntity();
+            return true;
+        }
+
+        public static Entity EnsureSingleton(EntityManager entityManager)
+        {
+            if (TryGetSingletonEntity(entityManager, out var existing))
+            {
+                return existing;
             }
 
             var entity = entityManager.CreateEntity();
@@ -166,15 +390,49 @@ namespace UnityKits.Projectiles
             return entity;
         }
 
+        private static EntityArchetype CreateArchetype(EntityManager entityManager, bool withHitHistory)
+        {
+            if (withHitHistory)
+            {
+                return entityManager.CreateArchetype(
+                    ComponentType.ReadWrite<LocalTransform>(),
+                    ComponentType.ReadWrite<LocalToWorld>(),
+                    ComponentType.ReadWrite<ProjectileTag>(),
+                    ComponentType.ReadWrite<ProjectileMotion>(),
+                    ComponentType.ReadWrite<ProjectileShape>(),
+                    ComponentType.ReadWrite<ProjectileLifetime>(),
+                    ComponentType.ReadWrite<ProjectileCollision>(),
+                    ComponentType.ReadWrite<ProjectileMeta>(),
+                    ComponentType.ReadWrite<ProjectilePendingDestroy>(),
+                    ComponentType.ReadWrite<ProjectileHitHistory>()
+                );
+            }
+
+            return entityManager.CreateArchetype(
+                ComponentType.ReadWrite<LocalTransform>(),
+                ComponentType.ReadWrite<LocalToWorld>(),
+                ComponentType.ReadWrite<ProjectileTag>(),
+                ComponentType.ReadWrite<ProjectileMotion>(),
+                ComponentType.ReadWrite<ProjectileShape>(),
+                ComponentType.ReadWrite<ProjectileLifetime>(),
+                ComponentType.ReadWrite<ProjectileCollision>(),
+                ComponentType.ReadWrite<ProjectileMeta>(),
+                ComponentType.ReadWrite<ProjectilePendingDestroy>()
+            );
+        }
+
         private static ProjectileHoming BuildHoming(in ProjectileHomingDesc homing)
         {
             return new ProjectileHoming
             {
                 TargetEntity = homing.TargetEntity,
-                TargetPosition = homing.TargetPosition,
-                TurnRateRadians = math.max(0f, homing.TurnRateRadians),
-                ActivationDelay = math.max(0f, homing.ActivationDelay),
-                MaxLockAngleRadians = math.max(0f, homing.MaxLockAngleRadians),
+                TargetPosition = ProjectileSweepKernel.SanitizeFinite(homing.TargetPosition, float3.zero),
+                TurnRateRadians = math.max(0f, ProjectileSweepKernel.SanitizeFinite(homing.TurnRateRadians, 0f)),
+                ActivationDelay = math.max(0f, ProjectileSweepKernel.SanitizeFinite(homing.ActivationDelay, 0f)),
+                MaxLockAngleRadians = math.max(
+                    0f,
+                    ProjectileSweepKernel.SanitizeFinite(homing.MaxLockAngleRadians, 0f)
+                ),
                 LoseTargetBehavior = homing.LoseTargetBehavior,
             };
         }
@@ -191,7 +449,7 @@ namespace UnityKits.Projectiles
             return new ProjectileDetonation
             {
                 Trigger = detonation.Trigger,
-                Radius = math.max(0f, detonation.Radius),
+                Radius = math.max(0f, ProjectileSweepKernel.SanitizeFinite(detonation.Radius, 0f)),
                 Filter = filter,
                 RequireLineOfSight = detonation.RequireLineOfSight ? (byte)1 : (byte)0,
                 LineOfSightFilter = losFilter,
@@ -221,24 +479,30 @@ namespace UnityKits.Projectiles
             out ProjectileMeta meta
         )
         {
+            var position = ProjectileSweepKernel.SanitizeFinite(desc.Position, float3.zero);
+            var velocity = ProjectileSweepKernel.SanitizeFinite(desc.Velocity, float3.zero);
+            var gravity = ProjectileSweepKernel.SanitizeFinite(desc.Gravity, float3.zero);
+
             var rotation = quaternion.identity;
-            if (desc.OrientToVelocity && math.lengthsq(desc.Velocity) > 1e-8f)
+            if (desc.OrientToVelocity && math.lengthsq(velocity) > 1e-8f)
             {
-                rotation = ComputeRotation(desc.Velocity, quaternion.identity);
+                rotation = ComputeRotation(velocity, quaternion.identity);
             }
 
-            var radius = math.max(0f, desc.Radius);
-            var targetRadius = desc.TargetRadius > 0f ? desc.TargetRadius : radius;
-            var scale = desc.SyncTransformScale && radius > 1e-4f ? radius * 2f : 1f;
+            var radius = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.Radius, 0f));
+            var growthRate = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.RadiusGrowthRate, 0f));
+            var rawTargetRadius = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.TargetRadius, radius));
+            var targetRadius = growthRate > 0f ? rawTargetRadius : (rawTargetRadius > 0f ? rawTargetRadius : radius);
+            var scale = desc.SyncTransformScale ? math.max(0f, radius * 2f) : 1f;
 
-            transform = LocalTransform.FromPositionRotationScale(desc.Position, rotation, scale);
+            transform = LocalTransform.FromPositionRotationScale(position, rotation, scale);
 
             motion = new ProjectileMotion
             {
-                Velocity = desc.Velocity,
-                Gravity = desc.Gravity,
-                Drag = math.max(0f, desc.Drag),
-                MaxSpeed = math.max(0f, desc.MaxSpeed),
+                Velocity = velocity,
+                Gravity = gravity,
+                Drag = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.Drag, 0f)),
+                MaxSpeed = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.MaxSpeed, 0f)),
                 Flags = desc.OrientToVelocity ? ProjectileMotion.FlagOrientToVelocity : (byte)0,
             };
 
@@ -246,7 +510,7 @@ namespace UnityKits.Projectiles
             {
                 Radius = radius,
                 TargetRadius = targetRadius,
-                RadiusGrowthRate = math.max(0f, desc.RadiusGrowthRate),
+                RadiusGrowthRate = growthRate,
                 InitialRadius = radius,
                 SyncTransformScale = desc.SyncTransformScale ? (byte)1 : (byte)0,
             };
@@ -254,9 +518,9 @@ namespace UnityKits.Projectiles
             lifetime = new ProjectileLifetime
             {
                 ElapsedTime = 0f,
-                MaxLifetime = math.max(0f, desc.MaxLifetime),
+                MaxLifetime = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.MaxLifetime, 0f)),
                 TraveledDistance = 0f,
-                MaxDistance = math.max(0f, desc.MaxDistance),
+                MaxDistance = math.max(0f, ProjectileSweepKernel.SanitizeFinite(desc.MaxDistance, 0f)),
             };
 
             var filter = ProjectileDesc.IsEmptyFilter(in desc.CollisionFilter)
@@ -273,9 +537,13 @@ namespace UnityKits.Projectiles
                 RemainingPierces = math.max(0, desc.MaxPierces),
                 BounceCount = 0,
                 PierceCount = 0,
-                Restitution = math.clamp(desc.Restitution, 0f, 2f),
-                BounceDamping = math.clamp(desc.BounceDamping, 0f, 1f),
-                PierceSpeedRetention = math.clamp(desc.PierceSpeedRetention, 0f, 1f),
+                Restitution = math.clamp(ProjectileSweepKernel.SanitizeFinite(desc.Restitution, 0f), 0f, 1f),
+                BounceDamping = math.clamp(ProjectileSweepKernel.SanitizeFinite(desc.BounceDamping, 0f), 0f, 1f),
+                PierceSpeedRetention = math.clamp(
+                    ProjectileSweepKernel.SanitizeFinite(desc.PierceSpeedRetention, 1f),
+                    0f,
+                    1f
+                ),
             };
 
             meta = new ProjectileMeta
@@ -283,7 +551,10 @@ namespace UnityKits.Projectiles
                 Owner = desc.Owner,
                 SourceEntity = desc.SourceEntity,
                 PayloadEntity = desc.PayloadEntity,
-                IgnoreOwnerRemainingTime = math.max(0f, desc.IgnoreOwnerDuration),
+                IgnoreOwnerRemainingTime = math.max(
+                    0f,
+                    ProjectileSweepKernel.SanitizeFinite(desc.IgnoreOwnerDuration, 0f)
+                ),
                 Faction = desc.Faction,
                 PayloadId = desc.PayloadId,
             };
@@ -291,8 +562,13 @@ namespace UnityKits.Projectiles
 
         internal static quaternion ComputeRotation(float3 velocity, quaternion fallback)
         {
+            if (!ProjectileSweepKernel.IsFinite(velocity))
+            {
+                return fallback;
+            }
+
             var lenSq = math.lengthsq(velocity);
-            if (lenSq <= 1e-10f)
+            if (!(lenSq > 1e-10f))
             {
                 return fallback;
             }

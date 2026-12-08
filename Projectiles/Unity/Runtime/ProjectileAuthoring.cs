@@ -8,136 +8,112 @@ namespace UnityKits.Projectiles
     public sealed class ProjectileAuthoring : MonoBehaviour
     {
         [Header("Motion")]
-        [SerializeField]
         public float InitialSpeed = 40f;
 
-        [SerializeField]
         public Vector3 Gravity = Vector3.zero;
 
-        [SerializeField]
         public float Drag;
 
-        [SerializeField]
         public float MaxSpeed;
 
-        [SerializeField]
         public bool OrientToVelocity = true;
 
         [Header("Shape")]
-        [SerializeField]
         public float Radius = 0.05f;
 
-        [SerializeField]
         public float TargetRadius = 0.05f;
 
-        [SerializeField]
         public float RadiusGrowthRate;
 
-        [SerializeField]
         public bool SyncTransformScale;
 
         [Header("Lifetime")]
-        [SerializeField]
         public float MaxLifetime = 3f;
 
-        [SerializeField]
         public float MaxDistance;
 
         [Header("Collision")]
-        [SerializeField]
         public uint BelongsTo = ~0u;
 
-        [SerializeField]
         public uint CollidesWith = ~0u;
 
-        [SerializeField]
         public int MaxBounces;
 
-        [SerializeField]
         public float Restitution = 0.8f;
 
-        [SerializeField]
         public float BounceDamping;
 
-        [SerializeField]
         public uint BounceLayerMask;
 
-        [SerializeField]
         public int MaxPierces;
 
-        [SerializeField]
         public float PierceSpeedRetention = 1f;
 
-        [SerializeField]
         public uint PierceLayerMask;
 
         [Header("Meta")]
-        [SerializeField]
         public float IgnoreOwnerDuration = 0.1f;
 
-        [SerializeField]
         public uint Faction;
 
-        [SerializeField]
         public int PayloadId;
 
         [Header("Homing")]
-        [SerializeField]
         public bool EnableHoming;
 
-        [SerializeField]
         public float TurnRateDegrees = 180f;
 
-        [SerializeField]
         public float HomingActivationDelay;
 
-        [SerializeField]
         public float MaxLockAngleDegrees = 120f;
 
-        [SerializeField]
         public HomingLostBehavior LoseTargetBehavior = HomingLostBehavior.ContinueStraight;
 
         [Header("Detonation")]
-        [SerializeField]
         public bool EnableDetonation;
 
-        [SerializeField]
         public DetonationTrigger DetonationTrigger = DetonationTrigger.OnExpire;
 
-        [SerializeField]
         public float DetonationRadius = 5f;
 
-        [SerializeField]
         public uint DetonationCollidesWith = ~0u;
 
-        [SerializeField]
         public bool RequireLineOfSight;
 
-        [SerializeField]
         public uint LineOfSightCollidesWith = ~0u;
 
         public ProjectileDesc ToDesc(float3 position, float3 direction)
         {
-            var dir = math.normalizesafe(direction, new float3(0f, 0f, 1f));
+            var safePos = ProjectileSweepKernel.SanitizeFinite(position, float3.zero);
+            var safeDir = ProjectileSweepKernel.SanitizeFinite(direction, new float3(0f, 0f, 1f));
+            var dir = math.normalizesafe(safeDir, new float3(0f, 0f, 1f));
+            var radius = math.max(0f, ProjectileSweepKernel.SanitizeFinite(Radius, 0f));
+            var growthRate = math.max(0f, ProjectileSweepKernel.SanitizeFinite(RadiusGrowthRate, 0f));
+            var rawTarget = math.max(0f, ProjectileSweepKernel.SanitizeFinite(TargetRadius, radius));
+            var targetRadius = growthRate > 0f ? rawTarget : (rawTarget > 0f ? rawTarget : radius);
             return new ProjectileDesc
             {
-                Position = position,
-                Velocity = dir * math.max(0f, InitialSpeed),
-                Gravity = Gravity,
-                Drag = math.max(0f, Drag),
-                MaxSpeed = math.max(0f, MaxSpeed),
-                Radius = math.max(0f, Radius),
-                TargetRadius = TargetRadius > 0f ? TargetRadius : math.max(0f, Radius),
-                RadiusGrowthRate = math.max(0f, RadiusGrowthRate),
+                Position = safePos,
+                Velocity = dir * math.max(0f, ProjectileSweepKernel.SanitizeFinite(InitialSpeed, 0f)),
+                Gravity = ProjectileSweepKernel.SanitizeFinite(Gravity, float3.zero),
+                Drag = math.max(0f, ProjectileSweepKernel.SanitizeFinite(Drag, 0f)),
+                MaxSpeed = math.max(0f, ProjectileSweepKernel.SanitizeFinite(MaxSpeed, 0f)),
+                Radius = radius,
+                TargetRadius = targetRadius,
+                RadiusGrowthRate = growthRate,
                 SyncTransformScale = SyncTransformScale,
-                MaxLifetime = math.max(0f, MaxLifetime),
-                MaxDistance = math.max(0f, MaxDistance),
+                MaxLifetime = math.max(0f, ProjectileSweepKernel.SanitizeFinite(MaxLifetime, 0f)),
+                MaxDistance = math.max(0f, ProjectileSweepKernel.SanitizeFinite(MaxDistance, 0f)),
                 MaxBounces = math.max(0, MaxBounces),
-                Restitution = math.clamp(Restitution, 0f, 2f),
-                BounceDamping = math.clamp(BounceDamping, 0f, 1f),
+                Restitution = math.clamp(ProjectileSweepKernel.SanitizeFinite(Restitution, 0f), 0f, 1f),
+                BounceDamping = math.clamp(ProjectileSweepKernel.SanitizeFinite(BounceDamping, 0f), 0f, 1f),
                 BounceLayerMask = BounceLayerMask,
                 MaxPierces = math.max(0, MaxPierces),
-                PierceSpeedRetention = math.clamp(PierceSpeedRetention, 0f, 1f),
+                PierceSpeedRetention = math.clamp(
+                    ProjectileSweepKernel.SanitizeFinite(PierceSpeedRetention, 1f),
+                    0f,
+                    1f
+                ),
                 PierceLayerMask = PierceLayerMask,
                 CollisionFilter = new CollisionFilter
                 {
@@ -149,7 +125,7 @@ namespace UnityKits.Projectiles
                 Owner = Entity.Null,
                 SourceEntity = Entity.Null,
                 PayloadEntity = Entity.Null,
-                IgnoreOwnerDuration = math.max(0f, IgnoreOwnerDuration),
+                IgnoreOwnerDuration = math.max(0f, ProjectileSweepKernel.SanitizeFinite(IgnoreOwnerDuration, 0f)),
                 Faction = Faction,
                 PayloadId = PayloadId,
                 OrientToVelocity = OrientToVelocity,
@@ -182,7 +158,10 @@ namespace UnityKits.Projectiles
             AddComponent(entity, meta);
             AddComponent(entity, new ProjectilePendingDestroy { Reason = ProjectileExpireReason.Impacted });
             SetComponentEnabled<ProjectilePendingDestroy>(entity, false);
-            AddBuffer<ProjectileHitHistory>(entity);
+            if (collision.RemainingPierces > 0)
+            {
+                AddBuffer<ProjectileHitHistory>(entity);
+            }
 
             if (authoring.EnableHoming)
             {

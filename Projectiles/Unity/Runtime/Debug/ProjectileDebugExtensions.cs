@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Text.Json;
 using Unity.Entities;
 using UnityKits.Debug;
@@ -70,7 +71,12 @@ namespace UnityKits.Projectiles.Debug
             }
 
             var em = world.EntityManager;
-            var singleton = ProjectileFactory.EnsureSingleton(em);
+            em.CompleteAllTrackedJobs();
+            if (!ProjectileFactory.TryGetSingletonEntity(em, out var singleton))
+            {
+                return ProjectileTimeScale.Default;
+            }
+
             return em.GetComponentData<ProjectileTimeScale>(singleton);
         }
 
@@ -82,6 +88,7 @@ namespace UnityKits.Projectiles.Debug
             }
 
             var em = world.EntityManager;
+            em.CompleteAllTrackedJobs();
             var singleton = ProjectileFactory.EnsureSingleton(em);
             var current = em.GetComponentData<ProjectileTimeScale>(singleton);
             if (scale.HasValue)
@@ -113,6 +120,47 @@ namespace UnityKits.Projectiles.Debug
             }
         }
 
+        private static JsonElement WriteWorldNotCreatedJson()
+        {
+            var buffer = new ArrayBufferWriter<byte>(64);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean("worldCreated", false);
+                writer.WriteEndObject();
+            }
+
+            using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+            return doc.RootElement.Clone();
+        }
+
+        private static JsonElement WriteSnapshotJson(
+            int activeCount,
+            int hitCount,
+            int expiredCount,
+            int beamSegmentCount,
+            float timeScale,
+            bool paused
+        )
+        {
+            var buffer = new ArrayBufferWriter<byte>(256);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean("worldCreated", true);
+                writer.WriteNumber("activeProjectiles", activeCount);
+                writer.WriteNumber("lastStepHits", hitCount);
+                writer.WriteNumber("lastStepExpired", expiredCount);
+                writer.WriteNumber("lastStepBeamSegments", beamSegmentCount);
+                writer.WriteNumber("timeScale", timeScale);
+                writer.WriteBoolean("paused", paused);
+                writer.WriteEndObject();
+            }
+
+            using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+            return doc.RootElement.Clone();
+        }
+
         private sealed class ProjectilesDebugSection : IDebugSection
         {
             private readonly World _world;
@@ -129,15 +177,24 @@ namespace UnityKits.Projectiles.Debug
             {
                 if (!_world.IsCreated)
                 {
-                    return JsonSerializer.SerializeToElement(new { worldCreated = false });
+                    return WriteWorldNotCreatedJson();
                 }
 
                 var em = _world.EntityManager;
-                var singleton = ProjectileFactory.EnsureSingleton(em);
-                var timeScale = em.GetComponentData<ProjectileTimeScale>(singleton);
-                var hitCount = em.GetBuffer<ProjectileHitEvent>(singleton).Length;
-                var expiredCount = em.GetBuffer<ProjectileExpiredEvent>(singleton).Length;
-                var beamSegmentCount = em.GetBuffer<ProjectileBeamSegment>(singleton).Length;
+                em.CompleteAllTrackedJobs();
+
+                var timeScale = ProjectileTimeScale.Default;
+                var hitCount = 0;
+                var expiredCount = 0;
+                var beamSegmentCount = 0;
+
+                if (ProjectileFactory.TryGetSingletonEntity(em, out var singleton))
+                {
+                    timeScale = em.GetComponentData<ProjectileTimeScale>(singleton);
+                    hitCount = em.GetBuffer<ProjectileHitEvent>(singleton).Length;
+                    expiredCount = em.GetBuffer<ProjectileExpiredEvent>(singleton).Length;
+                    beamSegmentCount = em.GetBuffer<ProjectileBeamSegment>(singleton).Length;
+                }
 
                 int activeCount;
                 using (var query = em.CreateEntityQuery(ComponentType.ReadOnly<ProjectileTag>()))
@@ -145,17 +202,13 @@ namespace UnityKits.Projectiles.Debug
                     activeCount = query.CalculateEntityCount();
                 }
 
-                return JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        worldCreated = true,
-                        activeProjectiles = activeCount,
-                        lastStepHits = hitCount,
-                        lastStepExpired = expiredCount,
-                        lastStepBeamSegments = beamSegmentCount,
-                        timeScale = timeScale.Scale,
-                        paused = timeScale.IsPaused,
-                    }
+                return WriteSnapshotJson(
+                    activeCount,
+                    hitCount,
+                    expiredCount,
+                    beamSegmentCount,
+                    timeScale.Scale,
+                    timeScale.IsPaused
                 );
             }
         }
