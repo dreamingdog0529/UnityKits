@@ -92,24 +92,41 @@ namespace UnityKits.Audio
         public Audio<TChannels> Build()
         {
             var backend = new UnityAudioBackend(_clipLoader, _options, logger: _logger);
-            var audio = new Audio<TChannels>(backend);
-
-            for (var i = 0; i < _mixerBindings.Count; i++)
+            Audio<TChannels>? audio = null;
+            try
             {
-                var (selector, group) = _mixerBindings[i];
-                var channel = selector(audio.Channels);
-                if (channel is not null)
+                audio = new Audio<TChannels>(backend);
+
+                for (var i = 0; i < _mixerBindings.Count; i++)
                 {
-                    backend.SetMixerGroup(channel, group);
+                    var (selector, group) = _mixerBindings[i];
+                    var channel = selector(audio.Channels);
+                    if (channel is not null)
+                    {
+                        backend.SetMixerGroup(channel, group);
+                    }
                 }
-            }
 
-            for (var i = 0; i < _configurers.Count; i++)
+                for (var i = 0; i < _configurers.Count; i++)
+                {
+                    _configurers[i](audio);
+                }
+
+                return audio;
+            }
+            catch
             {
-                _configurers[i](audio);
-            }
+                if (audio is not null)
+                {
+                    audio.Dispose();
+                }
+                else
+                {
+                    backend.Dispose();
+                }
 
-            return audio;
+                throw;
+            }
         }
     }
 }

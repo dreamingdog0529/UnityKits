@@ -21,8 +21,8 @@ namespace UnityKits.Audio
             AudioChannel channel,
             string address,
             AudioPlaybackMode mode,
-            float volume = 1f,
-            float pitch = 1f,
+            float volume = AudioDefinition.DefaultVolume,
+            float pitch = AudioDefinition.DefaultPitch,
             bool loop = false,
             TimeSpan fadeIn = default,
             TimeSpan fadeOut = default
@@ -53,46 +53,72 @@ namespace UnityKits.Audio
 
         public AudioPlayRequest Overlapping() => WithMode(AudioPlaybackMode.Overlapping);
 
-        public AudioPlayRequest WithMode(AudioPlaybackMode mode) =>
-            new(_executor, _channel, _address, mode, _volume, _pitch, _loop, _fadeIn, _fadeOut);
+        public AudioPlayRequest WithMode(AudioPlaybackMode mode)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, mode, _volume, _pitch, _loop, _fadeIn, _fadeOut);
+        }
 
-        public AudioPlayRequest WithVolume(float volume) =>
-            new(_executor, _channel, _address, _mode, volume, _pitch, _loop, _fadeIn, _fadeOut);
+        public AudioPlayRequest WithVolume(float volume)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, volume, _pitch, _loop, _fadeIn, _fadeOut);
+        }
 
-        public AudioPlayRequest WithPitch(float pitch) =>
-            new(_executor, _channel, _address, _mode, _volume, pitch, _loop, _fadeIn, _fadeOut);
+        public AudioPlayRequest WithPitch(float pitch)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, _volume, pitch, _loop, _fadeIn, _fadeOut);
+        }
 
-        public AudioPlayRequest Loop(bool loop = true) =>
-            new(_executor, _channel, _address, _mode, _volume, _pitch, loop, _fadeIn, _fadeOut);
+        public AudioPlayRequest Loop(bool loop = true)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, _volume, _pitch, loop, _fadeIn, _fadeOut);
+        }
 
-        public AudioPlayRequest WithFadeIn(TimeSpan fadeIn) =>
-            new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, _fadeOut);
+        public AudioPlayRequest WithFadeIn(TimeSpan fadeIn)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, _fadeOut);
+        }
 
-        public AudioPlayRequest WithFadeIn(float seconds) =>
-            WithFadeIn(AudioDefinition.SecondsToTimeSpan(seconds, nameof(seconds)));
+        public AudioPlayRequest WithFadeIn(float seconds)
+        {
+            EnsureInitialized();
+            return WithFadeIn(AudioDefinition.SecondsToTimeSpan(seconds, nameof(seconds)));
+        }
 
-        public AudioPlayRequest WithFadeOut(TimeSpan fadeOut) =>
-            new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, _fadeIn, fadeOut);
+        public AudioPlayRequest WithFadeOut(TimeSpan fadeOut)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, _fadeIn, fadeOut);
+        }
 
-        public AudioPlayRequest WithFadeOut(float seconds) =>
-            WithFadeOut(AudioDefinition.SecondsToTimeSpan(seconds, nameof(seconds)));
+        public AudioPlayRequest WithFadeOut(float seconds)
+        {
+            EnsureInitialized();
+            return WithFadeOut(AudioDefinition.SecondsToTimeSpan(seconds, nameof(seconds)));
+        }
 
-        public AudioPlayRequest WithFade(TimeSpan fadeIn, TimeSpan fadeOut) =>
-            new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, fadeOut);
+        public AudioPlayRequest WithFade(TimeSpan fadeIn, TimeSpan fadeOut)
+        {
+            EnsureInitialized();
+            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, fadeOut);
+        }
 
-        public AudioPlayRequest WithFade(float fadeInSeconds, float fadeOutSeconds) =>
-            WithFade(
+        public AudioPlayRequest WithFade(float fadeInSeconds, float fadeOutSeconds)
+        {
+            EnsureInitialized();
+            return WithFade(
                 AudioDefinition.SecondsToTimeSpan(fadeInSeconds, nameof(fadeInSeconds)),
                 AudioDefinition.SecondsToTimeSpan(fadeOutSeconds, nameof(fadeOutSeconds))
             );
+        }
 
         public AudioDefinition ToDefinition()
         {
-            if (_executor is null)
-            {
-                throw new InvalidOperationException("AudioPlayRequest was not initialized.");
-            }
-
+            EnsureInitialized();
             return new AudioDefinition(_channel, _address, _mode, _volume, _loop, _fadeIn, _fadeOut, _pitch);
         }
 
@@ -100,6 +126,14 @@ namespace UnityKits.Audio
         {
             var definition = ToDefinition();
             return _executor(definition, cancellationToken);
+        }
+
+        private void EnsureInitialized()
+        {
+            if (_executor is null)
+            {
+                throw new InvalidOperationException("AudioPlayRequest was not initialized.");
+            }
         }
     }
 }

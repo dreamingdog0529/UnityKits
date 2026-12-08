@@ -242,6 +242,127 @@ public sealed class AudioChannelGeneratorTests
         Assert.That(generatedTrees, Is.Empty);
     }
 
+    [Test]
+    public void NestedAbstractAndInvalidBase_ReportsAC0003()
+    {
+        const string source = """
+            using UnityKits.Audio;
+
+            namespace Sample;
+
+            public class OtherBase { }
+
+            [AudioChannels]
+            public partial class AudioChannels
+            {
+                public abstract partial class BgmChannel { }
+                public partial class SeChannel : OtherBase { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Count(d => d.Id == "AC0003"), Is.EqualTo(2));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedNonClassAndGeneric_ReportsAC0003()
+    {
+        const string source = """
+            using UnityKits.Audio;
+
+            namespace Sample;
+
+            [AudioChannels]
+            public partial class AudioChannels
+            {
+                public enum KindChannel { A }
+                public partial struct StructChannel { }
+                public partial class GenericChannel<T> { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Count(d => d.Id == "AC0003"), Is.EqualTo(3));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedExactChannelName_ReportsAC0004()
+    {
+        const string source = """
+            using UnityKits.Audio;
+
+            namespace Sample;
+
+            [AudioChannels]
+            public partial class AudioChannels
+            {
+                public partial class Channel { }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("AC0004"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void RootInvalidShapeAndNonPartialContainer_ReportsErrors()
+    {
+        const string source = """
+            using UnityKits.Audio;
+
+            namespace Sample;
+
+            public class OuterNotPartial
+            {
+                [AudioChannels]
+                public abstract partial class BadRoot
+                {
+                    public partial class BgmChannel { }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("AC0001"));
+        Assert.That(diagnostics.Select(d => d.Id), Does.Contain("AC0003"));
+        Assert.That(generatedTrees, Is.Empty);
+    }
+
+    [Test]
+    public void NestedInPartialContainerAndGlobalNamespace_CompilesAndRuns()
+    {
+        const string source = """
+            using UnityKits.Audio;
+
+            public partial struct ContainerStruct
+            {
+                [AudioChannels]
+                public sealed partial class GlobalChannels
+                {
+                    public sealed partial class BgmChannel { }
+                }
+            }
+            """;
+
+        var (diagnostics, _, compilation) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        using var stream = new MemoryStream();
+        var emit = compilation.Emit(stream);
+        Assert.That(
+            emit.Success,
+            Is.True,
+            string.Join("\n", emit.Diagnostics.Where(d => d.Severity == DiagnosticSeverity.Error))
+        );
+    }
+
     private static void CollectDescendants(AudioChannel parent, List<AudioChannel> result)
     {
         foreach (var child in parent.Children)

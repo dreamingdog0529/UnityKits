@@ -4,10 +4,11 @@ namespace UnityKits.Audio
 {
     public sealed class AudioDefinition : IEquatable<AudioDefinition>
     {
-        private const float MinVolume = 0f;
-        private const float MaxVolume = 1f;
-        private const float DefaultVolume = 1f;
-        private const float DefaultPitch = 1f;
+        internal const float MinVolume = 0f;
+        internal const float MaxVolume = 1f;
+        internal const float DefaultVolume = 1f;
+        internal const float DefaultPitch = 1f;
+        private static readonly double _maxFadeSeconds = TimeSpan.MaxValue.TotalSeconds;
 
         public AudioDefinition(
             AudioChannel channel,
@@ -157,18 +158,16 @@ namespace UnityKits.Audio
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hash = Channel.GetHashCode();
-                hash = (hash * 397) ^ StringComparer.Ordinal.GetHashCode(Address);
-                hash = (hash * 397) ^ (int)Mode;
-                hash = (hash * 397) ^ Volume.GetHashCode();
-                hash = (hash * 397) ^ Pitch.GetHashCode();
-                hash = (hash * 397) ^ Loop.GetHashCode();
-                hash = (hash * 397) ^ FadeIn.GetHashCode();
-                hash = (hash * 397) ^ FadeOut.GetHashCode();
-                return hash;
-            }
+            var hash = new HashCode();
+            hash.Add(Channel);
+            hash.Add(Address, StringComparer.Ordinal);
+            hash.Add(Mode);
+            hash.Add(Volume);
+            hash.Add(Pitch);
+            hash.Add(Loop);
+            hash.Add(FadeIn);
+            hash.Add(FadeOut);
+            return hash.ToHashCode();
         }
 
         public static bool operator ==(AudioDefinition? left, AudioDefinition? right) =>
@@ -178,12 +177,12 @@ namespace UnityKits.Audio
 
         internal static TimeSpan SecondsToTimeSpan(float seconds, string paramName)
         {
-            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f)
+            if (float.IsNaN(seconds) || float.IsInfinity(seconds) || seconds < 0f || seconds >= _maxFadeSeconds)
             {
                 throw new ArgumentOutOfRangeException(
                     paramName,
                     seconds,
-                    "Duration in seconds must be a finite non-negative number."
+                    "Duration in seconds must be a finite non-negative number within TimeSpan range."
                 );
             }
 

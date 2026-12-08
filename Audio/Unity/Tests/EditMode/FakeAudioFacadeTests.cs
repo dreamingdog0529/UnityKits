@@ -29,8 +29,14 @@ namespace UnityKits.Audio.Tests.EditMode
 
             public int StopAllCount { get; private set; }
 
-            public bool TryFindChannel(string path, [NotNullWhen(true)] out AudioChannel? channel)
+            public bool TryFindChannel(string? path, [NotNullWhen(true)] out AudioChannel? channel)
             {
+                if (string.IsNullOrEmpty(path))
+                {
+                    channel = null;
+                    return false;
+                }
+
                 foreach (var candidate in _allChannels)
                 {
                     if (string.Equals(candidate.Path, path, StringComparison.OrdinalIgnoreCase))

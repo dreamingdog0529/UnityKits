@@ -15,8 +15,27 @@ namespace UnityKits.Audio
         {
             Channel = channel ?? throw new ArgumentNullException(nameof(channel));
             Address = address ?? throw new ArgumentNullException(nameof(address));
+            if (mode != AudioPlaybackMode.Exclusive && mode != AudioPlaybackMode.Overlapping)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(mode),
+                    mode,
+                    "Playback mode must be a defined AudioPlaybackMode value."
+                );
+            }
+
+            if (float.IsNaN(volume) || volume < AudioDefinition.MinVolume || volume > AudioDefinition.MaxVolume)
+            {
+                throw new ArgumentOutOfRangeException(nameof(volume), volume, "Volume must be within [0, 1].");
+            }
+
+            if (float.IsNaN(pitch) || float.IsInfinity(pitch) || pitch <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(nameof(pitch), pitch, "Pitch must be a finite positive number.");
+            }
+
             Mode = mode;
-            Volume = volume;
+            Volume = volume == AudioDefinition.MinVolume ? AudioDefinition.MinVolume : volume;
             Pitch = pitch;
             Loop = loop;
         }
@@ -45,16 +64,14 @@ namespace UnityKits.Audio
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var hash = Channel?.GetHashCode() ?? 0;
-                hash = (hash * 397) ^ (Address is not null ? StringComparer.Ordinal.GetHashCode(Address) : 0);
-                hash = (hash * 397) ^ (int)Mode;
-                hash = (hash * 397) ^ Volume.GetHashCode();
-                hash = (hash * 397) ^ Pitch.GetHashCode();
-                hash = (hash * 397) ^ Loop.GetHashCode();
-                return hash;
-            }
+            var hash = new HashCode();
+            hash.Add(Channel);
+            hash.Add(Address, StringComparer.Ordinal);
+            hash.Add(Mode);
+            hash.Add(Volume);
+            hash.Add(Pitch);
+            hash.Add(Loop);
+            return hash.ToHashCode();
         }
 
         public static bool operator ==(AudioPlaybackEvent left, AudioPlaybackEvent right) => left.Equals(right);

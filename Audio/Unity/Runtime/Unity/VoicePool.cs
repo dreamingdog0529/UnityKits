@@ -152,6 +152,11 @@ namespace UnityKits.Audio
 
         public void ApplyState(AudioChannel channel)
         {
+            if (!HasActiveVoices(channel))
+            {
+                return;
+            }
+
             var effectiveVolume = channel.EffectiveVolume;
             var effectivePitch = channel.EffectivePitch;
             var shouldPause = channel.IsEffectivelyPaused;
@@ -181,6 +186,24 @@ namespace UnityKits.Audio
                             voice.Source.UnPause();
                         }
                     }
+                }
+            }
+        }
+
+        public void RefreshMixerGroup(AudioChannel channel)
+        {
+            if (!HasActiveVoices(channel))
+            {
+                return;
+            }
+
+            var group = _mixerGroupResolver(channel);
+            for (var i = 0; i < _voices.Length; i++)
+            {
+                ref var voice = ref _voices[i];
+                if (voice.IsActive && ReferenceEquals(voice.Channel, channel) && voice.Source != null)
+                {
+                    voice.Source.outputAudioMixerGroup = group;
                 }
             }
         }

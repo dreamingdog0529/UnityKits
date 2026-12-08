@@ -1,9 +1,7 @@
 using System;
 using System.Collections;
-using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
 using UnityEngine.TestTools;
 
@@ -16,7 +14,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator SelfHosted_PlaysExclusiveAndStopsThroughChannelFace() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
                     .Create<TestAudioChannels>(new FakeAudioClipLoader())
@@ -35,7 +33,7 @@ namespace UnityKits.Audio.Tests
                 Assert.That(backend.Driver.enabled, Is.False);
 
                 var stoppedCount = 0;
-                using var sub = lobby.ObserveStopped().Subscribe(_ => stoppedCount++);
+                lobby.Stopped += () => stoppedCount++;
 
                 lobby.Stop();
                 Assert.That(lobby.IsPlaying, Is.False);
@@ -45,7 +43,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator SelfHosted_OverlappingPlay_NotifiesChannelPlayed_AndSupportsLoopStop() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
                     .Create<TestAudioChannels>(new FakeAudioClipLoader())
@@ -54,7 +52,7 @@ namespace UnityKits.Audio.Tests
                 var backend = AudioTestInspect.GetBackend(audio);
                 var se = audio.Channels.General.Se;
                 AudioPlaybackEvent? notified = null;
-                using var subscription = se.ObservePlayed().Subscribe(played => notified = played);
+                se.Played += played => notified = played;
 
                 await audio.PlayOverlapping(se, "se-loop").Loop().StartAsync();
 
@@ -70,7 +68,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator StopAll_StopsBothExclusiveAndOverlappingChannels() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
                     .Create<TestAudioChannels>(new FakeAudioClipLoader())
@@ -123,29 +121,39 @@ namespace UnityKits.Audio.Tests
         }
 
         [UnityTest]
-        public IEnumerator EarlyHostDestroy_LogsWarning_AndSubsequentDisposeDoesNotThrow() =>
-            UniTask.ToCoroutine(async () =>
+        public IEnumerator EarlyHostDestroy_LogsWarningNotifiesStopped_AndSubsequentDisposeDoesNotThrow()
+        {
+            var logger = new RecordingLogger<Audio<TestAudioChannels>>();
+            var audio = UnityAudio
+                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .WithDontDestroyOnLoad(false)
+                .WithLogger(logger)
+                .Build();
+
+            var stoppedCount = 0;
+            audio.Channels.General.Bgm.Stopped += () => stoppedCount++;
+
+            var playTask = audio.PlayExclusive(audio.Channels.General.Bgm, "bgm-a").Loop().StartAsync().AsTask();
+            while (!playTask.IsCompleted)
             {
-                var logger = new RecordingLogger<Audio<TestAudioChannels>>();
-                var audio = UnityAudio
-                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
-                    .WithDontDestroyOnLoad(false)
-                    .WithLogger(logger)
-                    .Build();
-                await audio.PlayExclusive(audio.Channels.General.Bgm, "bgm-a").Loop().StartAsync();
+                yield return null;
+            }
 
-                UnityEngine.Object.Destroy(AudioTestInspect.GetBackend(audio).Host);
-                await UniTask.NextFrame();
-                await UniTask.NextFrame();
+            playTask.GetAwaiter().GetResult();
 
-                Assert.That(logger.CountAt(LogLevel.Warning), Is.GreaterThanOrEqualTo(1));
-                Assert.That(audio.Channels.General.Bgm.IsPlaying, Is.False);
-                Assert.That(() => audio.Dispose(), Throws.Nothing);
-            });
+            UnityEngine.Object.Destroy(AudioTestInspect.GetBackend(audio).Host);
+            yield return null;
+            yield return null;
+
+            Assert.That(logger.CountAt(LogLevel.Warning), Is.GreaterThanOrEqualTo(1));
+            Assert.That(audio.Channels.General.Bgm.IsPlaying, Is.False);
+            Assert.That(stoppedCount, Is.EqualTo(1));
+            Assert.That(() => audio.Dispose(), Throws.Nothing);
+        }
 
         [UnityTest]
         public IEnumerator Dispose_WhenLeaseThrows_LogsWarningAndContinuesDisposal() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();
                 var audio = UnityAudio

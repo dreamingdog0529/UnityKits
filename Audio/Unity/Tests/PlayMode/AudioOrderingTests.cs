@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine.TestTools;
@@ -33,7 +32,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator FailedSwitch_PreservesCurrentExclusiveAndLogsError() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 await _audio.PlayExclusive(_audio.Channels.General.Bgm, "bgm-main").Loop().StartAsync();
                 _loader.FailOn("bgm-next");
@@ -58,7 +57,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator StaleCompletion_DoesNotOverrideNewerSwitch() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 _loader.PendOn("bgm-a");
                 var staleTask = _audio.PlayExclusive(_audio.Channels.General.Bgm, "bgm-a").Loop().StartAsync().AsTask();
@@ -74,7 +73,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator Stop_PendingLoad_DoesNotStartPlayback() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 _loader.PendOn("bgm-a");
                 var pendingTask = _audio
@@ -95,7 +94,7 @@ namespace UnityKits.Audio.Tests
 
         [UnityTest]
         public IEnumerator Dispose_DuringLoad_ThrowsObjectDisposedAndReleasesLateLease() =>
-            UniTask.ToCoroutine(async () =>
+            AudioTestInspect.ToCoroutine(async () =>
             {
                 _loader.PendOn("bgm-a");
                 var pendingTask = _audio
@@ -118,6 +117,46 @@ namespace UnityKits.Audio.Tests
                 }
 
                 Assert.That(caught, Is.TypeOf<ObjectDisposedException>());
+                Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
+            });
+
+        [UnityTest]
+        public IEnumerator Stop_PendingOverlappingLoad_DoesNotStartPlaybackAndReleasesLease() =>
+            AudioTestInspect.ToCoroutine(async () =>
+            {
+                _loader.PendOn("se-a");
+                var pendingTask = _audio
+                    .PlayOverlapping(_audio.Channels.General.Se, "se-a")
+                    .Loop()
+                    .StartAsync()
+                    .AsTask();
+                _audio.Stop(_audio.Channels.General.Se);
+
+                _loader.Complete("se-a");
+                await pendingTask;
+
+                var se = _audio.Channels.General.Se;
+                Assert.That(se.IsPlaying, Is.False);
+                Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
+            });
+
+        [UnityTest]
+        public IEnumerator StopAll_PendingOverlappingLoad_DoesNotStartPlaybackAndReleasesLease() =>
+            AudioTestInspect.ToCoroutine(async () =>
+            {
+                _loader.PendOn("se-a");
+                var pendingTask = _audio
+                    .PlayOverlapping(_audio.Channels.General.Se, "se-a")
+                    .Loop()
+                    .StartAsync()
+                    .AsTask();
+                _audio.StopAll();
+
+                _loader.Complete("se-a");
+                await pendingTask;
+
+                var se = _audio.Channels.General.Se;
+                Assert.That(se.IsPlaying, Is.False);
                 Assert.That(_loader.ReleasedCount, Is.EqualTo(1));
             });
     }

@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using R3;
 
@@ -30,31 +31,73 @@ namespace UnityKits.Audio
 
         protected override IDisposable SubscribeCore(Observer<T> observer)
         {
+            var subscription = new Subscription(_channel, _subscribe, _unsubscribe, observer, _replayCurrent);
             if (_replayCurrent)
             {
-                observer.OnNext(_getter(_channel));
+                subscription.ReplayAndDrain(_getter(_channel));
+                if (observer.IsDisposed)
+                {
+                    subscription.Dispose();
+                    return Disposable.Empty;
+                }
             }
 
-            return new Subscription(_channel, _subscribe, _unsubscribe, observer);
+            return subscription;
         }
 
         private sealed class Subscription : IDisposable
         {
             private AudioChannel? _channel;
             private Action<AudioChannel, Action<T>>? _unsubscribe;
+            private Observer<T>? _observer;
             private Action<T>? _handler;
+            private Queue<T>? _replayBuffer;
+            private bool _replaying;
 
             public Subscription(
                 AudioChannel channel,
                 Action<AudioChannel, Action<T>> subscribe,
                 Action<AudioChannel, Action<T>> unsubscribe,
-                Observer<T> observer
+                Observer<T> observer,
+                bool startReplaying
             )
             {
                 _channel = channel;
                 _unsubscribe = unsubscribe;
-                _handler = observer.OnNext;
+                _observer = observer;
+                _replaying = startReplaying;
+                _handler = OnValueChanged;
                 subscribe(channel, _handler);
+            }
+
+            public void ReplayAndDrain(T initialValue)
+            {
+                try
+                {
+                    var observer = _observer;
+                    if (observer is null || observer.IsDisposed)
+                    {
+                        return;
+                    }
+
+                    observer.OnNext(initialValue);
+
+                    while (_replayBuffer is not null && _replayBuffer.Count > 0)
+                    {
+                        observer = _observer;
+                        if (observer is null || observer.IsDisposed)
+                        {
+                            break;
+                        }
+
+                        observer.OnNext(_replayBuffer.Dequeue());
+                    }
+                }
+                finally
+                {
+                    _replaying = false;
+                    _replayBuffer = null;
+                }
             }
 
             public void Dispose()
@@ -65,12 +108,34 @@ namespace UnityKits.Audio
                     return;
                 }
 
+                _observer = null;
+                _replayBuffer = null;
+                _replaying = false;
+
                 var channel = Interlocked.Exchange(ref _channel, null);
                 var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
                 if (channel is not null && unsubscribe is not null)
                 {
                     unsubscribe(channel, handler);
                 }
+            }
+
+            private void OnValueChanged(T value)
+            {
+                var observer = _observer;
+                if (observer is null || observer.IsDisposed)
+                {
+                    return;
+                }
+
+                if (_replaying)
+                {
+                    _replayBuffer ??= new Queue<T>();
+                    _replayBuffer.Enqueue(value);
+                    return;
+                }
+
+                observer.OnNext(value);
             }
         }
     }
@@ -130,12 +195,14 @@ namespace UnityKits.Audio
         private sealed class Subscription : IDisposable
         {
             private AudioChannel? _channel;
+            private Observer<Unit>? _observer;
             private Action? _handler;
 
             public Subscription(AudioChannel channel, Observer<Unit> observer)
             {
                 _channel = channel;
-                _handler = () => observer.OnNext(Unit.Default);
+                _observer = observer;
+                _handler = OnStopped;
                 channel.Stopped += _handler;
             }
 
@@ -147,12 +214,15 @@ namespace UnityKits.Audio
                     return;
                 }
 
+                _observer = null;
                 var channel = Interlocked.Exchange(ref _channel, null);
                 if (channel is not null)
                 {
                     channel.Stopped -= handler;
                 }
             }
+
+            private void OnStopped() => _observer?.OnNext(Unit.Default);
         }
     }
 }

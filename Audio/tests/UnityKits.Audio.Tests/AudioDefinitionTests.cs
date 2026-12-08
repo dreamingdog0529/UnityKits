@@ -76,4 +76,80 @@ public sealed class AudioDefinitionTests
         Assert.That(options.DontDestroyOnLoad, Is.False);
         Assert.Throws<ArgumentOutOfRangeException>(() => options.PooledSourceCount = 0);
     }
+
+    [Test]
+    public void FadeSeconds_RejectsOverflowNonFiniteAndNegative()
+    {
+        var channels = new SampleAudioChannels();
+        var def = AudioDefinition.Exclusive(channels.Bgm, "bgm/a");
+
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.WithFadeIn(float.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.WithFadeOut(float.MaxValue));
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.WithFadeIn(float.NaN));
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.WithFadeOut(float.PositiveInfinity));
+        Assert.Throws<ArgumentOutOfRangeException>(() => def.WithFadeIn(-0.1f));
+    }
+
+    [Test]
+    public void NegativeZeroVolume_NormalizesToPositiveZero()
+    {
+        var channels = new SampleAudioChannels();
+        var a = AudioDefinition.Exclusive(channels.Bgm, "bgm/a").WithVolume(-0f);
+        var b = AudioDefinition.Exclusive(channels.Bgm, "bgm/a").WithVolume(0f);
+
+        Assert.That(BitConverter.SingleToInt32Bits(a.Volume), Is.EqualTo(BitConverter.SingleToInt32Bits(0f)));
+        Assert.That(a, Is.EqualTo(b));
+        Assert.That(a.GetHashCode(), Is.EqualTo(b.GetHashCode()));
+    }
+
+    [Test]
+    public void DefaultAudioPlayRequest_ThrowsInvalidOperationExceptionOnAllMethods()
+    {
+        var request = default(AudioPlayRequest);
+
+        Assert.Throws<InvalidOperationException>(() => request.Exclusive());
+        Assert.Throws<InvalidOperationException>(() => request.Overlapping());
+        Assert.Throws<InvalidOperationException>(() => request.WithMode(AudioPlaybackMode.Exclusive));
+        Assert.Throws<InvalidOperationException>(() => request.WithVolume(0.5f));
+        Assert.Throws<InvalidOperationException>(() => request.WithPitch(1.2f));
+        Assert.Throws<InvalidOperationException>(() => request.Loop());
+        Assert.Throws<InvalidOperationException>(() => request.WithFadeIn(TimeSpan.FromSeconds(1)));
+        Assert.Throws<InvalidOperationException>(() => request.WithFadeIn(1f));
+        Assert.Throws<InvalidOperationException>(() => request.WithFadeOut(TimeSpan.FromSeconds(1)));
+        Assert.Throws<InvalidOperationException>(() => request.WithFadeOut(1f));
+        Assert.Throws<InvalidOperationException>(() => request.WithFade(TimeSpan.Zero, TimeSpan.Zero));
+        Assert.Throws<InvalidOperationException>(() => request.WithFade(0f, 0f));
+        Assert.Throws<InvalidOperationException>(() => request.ToDefinition());
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await request.StartAsync());
+    }
+
+    [Test]
+    public void AudioPlaybackEvent_ValidatesAndSupportsValueEquality()
+    {
+        var channels = new SampleAudioChannels();
+        var a = new AudioPlaybackEvent(channels.Bgm, "bgm/a", AudioPlaybackMode.Exclusive, -0f, 1.2f, true);
+        var b = new AudioPlaybackEvent(channels.Bgm, "bgm/a", AudioPlaybackMode.Exclusive, 0f, 1.2f, true);
+        var c = new AudioPlaybackEvent(channels.Bgm, "bgm/b", AudioPlaybackMode.Exclusive, 0f, 1.2f, true);
+
+        Assert.That(a == b, Is.True);
+        Assert.That(a != c, Is.True);
+        Assert.That(a.Equals((object)b), Is.True);
+        Assert.That(a.GetHashCode(), Is.EqualTo(b.GetHashCode()));
+
+        Assert.Throws<ArgumentNullException>(() =>
+            new AudioPlaybackEvent(null!, "a", AudioPlaybackMode.Exclusive, 1f, 1f, false)
+        );
+        Assert.Throws<ArgumentNullException>(() =>
+            new AudioPlaybackEvent(channels.Bgm, null!, AudioPlaybackMode.Exclusive, 1f, 1f, false)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AudioPlaybackEvent(channels.Bgm, "a", (AudioPlaybackMode)99, 1f, 1f, false)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AudioPlaybackEvent(channels.Bgm, "a", AudioPlaybackMode.Exclusive, float.NaN, 1f, false)
+        );
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new AudioPlaybackEvent(channels.Bgm, "a", AudioPlaybackMode.Exclusive, 1f, 0f, false)
+        );
+    }
 }
