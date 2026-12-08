@@ -8,53 +8,53 @@ using System.Text.Json;
 namespace UnityKits.SignalRouter.Http
 {
     /// <summary>
-    /// Represents connection metadata written by a running <see cref="SignalHttpServer"/> for local client discovery.
+    /// ローカルクライアントの検出用に実行中の <see cref="SignalHttpServer"/> が書き込む接続メタデータ
     /// </summary>
     public sealed class SignalConnectionInfo
     {
         /// <summary>
-        /// Gets or sets the HTTP protocol version supported by the server.
+        /// サーバーがサポートする HTTP プロトコルバージョンの取得と設定
         /// </summary>
         public int ProtocolVersion { get; set; } = SignalConnectionFile.CurrentProtocolVersion;
 
         /// <summary>
-        /// Gets or sets the OS process identifier of the server process.
+        /// サーバープロセスの OS プロセス識別子の取得と設定
         /// </summary>
         public int ProcessId { get; set; }
 
         /// <summary>
-        /// Gets or sets the base loopback URL of the HTTP server.
+        /// HTTP サーバーのベースループバック URL の取得と設定
         /// </summary>
         public string Url { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the listening TCP port number of the HTTP server.
+        /// HTTP サーバーのリッスン TCP ポート番号の取得と設定
         /// </summary>
         public int Port { get; set; }
 
         /// <summary>
-        /// Gets or sets the Bearer authentication token required by the server.
+        /// サーバーが要求する Bearer 認証トークンの取得と設定
         /// </summary>
         public string Token { get; set; } = string.Empty;
 
         /// <summary>
-        /// Gets or sets the UTC timestamp when the server started.
+        /// サーバーが開始した UTC タイムスタンプの取得と設定
         /// </summary>
         public DateTimeOffset StartedAtUtc { get; set; }
     }
 
     /// <summary>
-    /// Provides atomic read, write, delete, and process liveness helpers for SignalRouter connection files.
+    /// SignalRouter 接続ファイルに対するアトミックな読み取り、書き込み、削除とプロセス生存確認のヘルパー
     /// </summary>
     public static class SignalConnectionFile
     {
         /// <summary>
-        /// The current HTTP connection protocol version.
+        /// 現在の HTTP 接続プロトコルバージョン
         /// </summary>
         public const int CurrentProtocolVersion = 1;
 
         /// <summary>
-        /// The default filename for a SignalRouter connection file.
+        /// SignalRouter 接続ファイルの既定のファイル名
         /// </summary>
         public const string DefaultFileName = "signalrouter.json";
 
@@ -65,10 +65,10 @@ namespace UnityKits.SignalRouter.Http
         };
 
         /// <summary>
-        /// Atomically writes connection metadata to the specified file path.
+        /// 指定されたファイルパスへの接続メタデータのアトミックな書き込み
         /// </summary>
-        /// <param name="path">The destination file path.</param>
-        /// <param name="info">The connection metadata to serialize.</param>
+        /// <param name="path">書き込み先のファイルパス</param>
+        /// <param name="info">シリアル化する接続メタデータ</param>
         public static void Write(string path, SignalConnectionInfo info)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -145,10 +145,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Reads and validates connection metadata from the specified file path.
+        /// 指定されたファイルパスからの接続メタデータの読み取りと検証
         /// </summary>
-        /// <param name="path">The path to the connection file.</param>
-        /// <returns>The deserialized <see cref="SignalConnectionInfo"/>.</returns>
+        /// <param name="path">接続ファイルのパス</param>
+        /// <returns>逆シリアル化された <see cref="SignalConnectionInfo"/></returns>
         public static SignalConnectionInfo Read(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -176,11 +176,11 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Attempts to read and validate connection metadata from the specified file path without throwing on common I/O or format errors.
+        /// 一般的な I/O エラーや形式エラーで例外をスローせずに、指定されたファイルパスから接続メタデータを読み取り検証する試行
         /// </summary>
-        /// <param name="path">The path to the connection file.</param>
-        /// <param name="info">When this method returns <see langword="true"/>, contains the deserialized connection info; otherwise, <see langword="null"/>.</param>
-        /// <returns><see langword="true"/> if the file was read and parsed successfully; otherwise, <see langword="false"/>.</returns>
+        /// <param name="path">接続ファイルのパス</param>
+        /// <param name="info">このメソッドが <see langword="true"/> を返す場合は逆シリアル化された接続情報、それ以外の場合は <see langword="null"/></param>
+        /// <returns>ファイルの読み取りと解析が成功した場合は <see langword="true"/>、それ以外の場合は <see langword="false"/></returns>
         public static bool TryRead(string path, out SignalConnectionInfo? info)
         {
             try
@@ -207,9 +207,9 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Deletes the connection file at the specified path if it exists, ignoring I/O and permission errors.
+        /// 指定されたパスの接続ファイルが存在する場合の削除（I/O エラーと権限エラーは無視）
         /// </summary>
-        /// <param name="path">The path to the connection file to delete.</param>
+        /// <param name="path">削除する接続ファイルのパス</param>
         public static void Delete(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -229,10 +229,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Determines whether a process with the specified identifier is currently running.
+        /// 指定された識別子のプロセスが現在実行中かどうかの判定
         /// </summary>
-        /// <param name="processId">The OS process identifier to check.</param>
-        /// <returns><see langword="true"/> if the process exists and has not exited; otherwise, <see langword="false"/>.</returns>
+        /// <param name="processId">確認する OS プロセス識別子</param>
+        /// <returns>プロセスが存在し終了していない場合は <see langword="true"/>、それ以外の場合は <see langword="false"/></returns>
         public static bool IsProcessAlive(int processId)
         {
             if (processId <= 0)

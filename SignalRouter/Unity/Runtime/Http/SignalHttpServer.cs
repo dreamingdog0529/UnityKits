@@ -17,32 +17,32 @@ using System.Diagnostics;
 namespace UnityKits.SignalRouter.Http
 {
     /// <summary>
-    /// Configures and builds a <see cref="SignalHttpServer"/> instance.
+    /// <see cref="SignalHttpServer"/> インスタンスの設定と構築
     /// </summary>
     public sealed class SignalHttpServerBuilder
     {
         /// <summary>
-        /// The default loopback bind address using an ephemeral port.
+        /// エフェメラルポートを使う既定のループバックバインドアドレス
         /// </summary>
         public const string DefaultBindAddress = "http://127.0.0.1:0/";
 
         /// <summary>
-        /// The default maximum number of queued HTTP requests waiting to be processed.
+        /// 処理待ちでキューに入る HTTP 要求の既定の最大数
         /// </summary>
         public const int DefaultMaxQueuedRequests = 64;
 
         /// <summary>
-        /// The default maximum allowed HTTP request body size in bytes.
+        /// 許容される HTTP 要求本文の既定の最大サイズ（バイト単位）
         /// </summary>
         public const int DefaultMaxRequestBodyBytes = 1024 * 1024;
 
         /// <summary>
-        /// The default maximum number of HTTP requests processed per <see cref="SignalHttpServer.ProcessPendingRequests"/> call.
+        /// <see cref="SignalHttpServer.ProcessPendingRequests"/> 呼び出しごとに処理される HTTP 要求の既定の最大数
         /// </summary>
         public const int DefaultMaxRequestsPerStep = 16;
 
         /// <summary>
-        /// The default request timeout in seconds.
+        /// 既定の要求タイムアウト（秒単位）
         /// </summary>
         public const int DefaultRequestTimeoutSeconds = 15;
 
@@ -62,10 +62,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the loopback HTTP bind address for the server.
+        /// サーバーのループバック HTTP バインドアドレスの設定
         /// </summary>
-        /// <param name="bindAddress">A loopback <c>http://</c> URI (port 0 selects an ephemeral port).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="bindAddress">ループバックの <c>http://</c> URI（ポート 0 はエフェメラルポートの選択）</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithBindAddress(string bindAddress)
         {
             SignalHttpServer.ValidateLoopbackBindAddress(bindAddress);
@@ -74,10 +74,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the file path where connection metadata is written when the server starts.
+        /// サーバー開始時に接続メタデータを書き込むファイルパスの設定
         /// </summary>
-        /// <param name="path">The connection file path, or <see langword="null"/> to disable writing a file.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="path">接続ファイルのパス、またはファイルの書き込みを無効化する <see langword="null"/></param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithConnectionFile(string? path)
         {
             _connectionFilePath = path;
@@ -85,10 +85,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the maximum number of HTTP requests allowed in the pending queue.
+        /// 保留キューに許容される HTTP 要求の最大数の設定
         /// </summary>
-        /// <param name="maxQueuedRequests">The maximum queue capacity (must be at least 1).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="maxQueuedRequests">キューの最大容量（1 以上が必須）</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithMaxQueuedRequests(int maxQueuedRequests)
         {
             if (maxQueuedRequests < 1)
@@ -101,10 +101,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the maximum allowed HTTP request body size in bytes.
+        /// 許容される HTTP 要求本文の最大サイズ（バイト単位）の設定
         /// </summary>
-        /// <param name="maxRequestBodyBytes">The maximum body size in bytes (must be at least 1).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="maxRequestBodyBytes">本文の最大サイズ（バイト単位、1 以上が必須）</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithMaxRequestBodyBytes(int maxRequestBodyBytes)
         {
             if (maxRequestBodyBytes < 1)
@@ -120,10 +120,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the default maximum number of HTTP requests processed per step.
+        /// ステップごとに処理される HTTP 要求の既定の最大数の設定
         /// </summary>
-        /// <param name="maxRequestsPerStep">The maximum requests per step (must be at least 1).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="maxRequestsPerStep">ステップごとの最大要求数（1 以上が必須）</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithMaxRequestsPerStep(int maxRequestsPerStep)
         {
             if (maxRequestsPerStep < 1)
@@ -139,10 +139,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Sets the maximum duration allowed for reading a request body and completing a request.
+        /// 要求本文の読み取りと要求の完了に許容される最大期間の設定
         /// </summary>
-        /// <param name="timeout">The positive request timeout duration.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="timeout">正の要求タイムアウト期間</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithRequestTimeout(TimeSpan timeout)
         {
             if (timeout <= TimeSpan.Zero)
@@ -155,11 +155,11 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Configures the host factory and options used by the replay endpoint.
+        /// 再生エンドポイントが使うホストファクトリとオプションの設定
         /// </summary>
-        /// <param name="hostFactory">A factory that creates a fresh <see cref="SignalHost"/> for replay, or <see langword="null"/> to disable replay.</param>
-        /// <param name="replayOptions">Optional replay execution options.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="hostFactory">再生用に新しい <see cref="SignalHost"/> を生成するファクトリ、または再生を無効化する <see langword="null"/></param>
+        /// <param name="replayOptions">任意の再生実行オプション</param>
+        /// <returns>現在のビルダーインスタンス</returns>
         public SignalHttpServerBuilder WithReplayHostFactory(
             Func<SignalHost>? hostFactory,
             SignalReplayOptions? replayOptions = null
@@ -171,9 +171,9 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Builds a configured <see cref="SignalHttpServer"/> instance.
+        /// 設定済みの <see cref="SignalHttpServer"/> インスタンスの構築
         /// </summary>
-        /// <returns>A new <see cref="SignalHttpServer"/>.</returns>
+        /// <returns>新しい <see cref="SignalHttpServer"/></returns>
         public SignalHttpServer Build() =>
             new SignalHttpServer(
                 _host,
@@ -189,7 +189,7 @@ namespace UnityKits.SignalRouter.Http
     }
 
     /// <summary>
-    /// Exposes a <see cref="SignalHost"/> over an authenticated local loopback HTTP server.
+    /// 認証付きローカルループバック HTTP サーバー越しの <see cref="SignalHost"/> の公開
     /// </summary>
     public sealed class SignalHttpServer : IDisposable
     {
@@ -321,9 +321,9 @@ namespace UnityKits.SignalRouter.Http
         private bool _disposed;
 
         /// <summary>
-        /// Initializes a new <see cref="SignalHttpServer"/> with default settings for the specified host.
+        /// 指定されたホストに対する既定の設定での新しい <see cref="SignalHttpServer"/> の初期化
         /// </summary>
-        /// <param name="host">The <see cref="SignalHost"/> to expose.</param>
+        /// <param name="host">公開する <see cref="SignalHost"/></param>
         public SignalHttpServer(SignalHost host)
             : this(
                 host,
@@ -361,38 +361,38 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Creates a new <see cref="SignalHttpServerBuilder"/> for the specified host.
+        /// 指定されたホスト用の新しい <see cref="SignalHttpServerBuilder"/> の作成
         /// </summary>
-        /// <param name="host">The <see cref="SignalHost"/> to expose.</param>
-        /// <returns>A new <see cref="SignalHttpServerBuilder"/>.</returns>
+        /// <param name="host">公開する <see cref="SignalHost"/></param>
+        /// <returns>新しい <see cref="SignalHttpServerBuilder"/></returns>
         public static SignalHttpServerBuilder Create(SignalHost host) => new SignalHttpServerBuilder(host);
 
         /// <summary>
-        /// Gets the base loopback URI the server is listening on.
+        /// サーバーがリッスンしているベースループバック URI の取得
         /// </summary>
         public Uri Endpoint =>
             _endpoint ?? throw new InvalidOperationException("The HTTP server has not been started.");
 
         /// <summary>
-        /// Gets the generated Bearer authentication token for the running server.
+        /// 実行中サーバー用に生成された Bearer 認証トークンの取得
         /// </summary>
         public string Token =>
             _started ? _token : throw new InvalidOperationException("The HTTP server has not been started.");
 
         /// <summary>
-        /// Gets the full path of the written connection file, or <see langword="null"/> if none was written.
+        /// 書き込まれた接続ファイルの完全パス、または書き込まれていない場合は <see langword="null"/> の取得
         /// </summary>
         public string? ConnectionFilePath => _writtenConnectionFile;
 
         /// <summary>
-        /// Gets a value indicating whether the server is currently running and not disposed.
+        /// サーバーが現在実行中で破棄されていないかどうかを示す値の取得
         /// </summary>
         public bool IsStarted => _started && !_disposed;
 
         /// <summary>
-        /// Starts listening for loopback HTTP requests and optionally writes the connection file.
+        /// ループバック HTTP 要求のリッスン開始と接続ファイルの書き込み（任意）
         /// </summary>
-        /// <returns>The current <see cref="SignalHttpServer"/> instance.</returns>
+        /// <returns>現在の <see cref="SignalHttpServer"/> インスタンス</returns>
         public SignalHttpServer Start()
         {
 #if NET7_0_OR_GREATER
@@ -471,10 +471,10 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Processes queued and deferred HTTP requests on the calling thread up to the configured limit.
+        /// 設定された上限まで、呼び出しスレッド上でのキュー済みおよび延期済み HTTP 要求の処理
         /// </summary>
-        /// <param name="maxCount">Optional maximum number of requests to process; defaults to the configured per-step limit.</param>
-        /// <returns>The number of requests processed during this call.</returns>
+        /// <param name="maxCount">処理する要求の任意の最大数（既定は設定されたステップごとの上限）</param>
+        /// <returns>この呼び出しで処理された要求の数</returns>
         public int ProcessPendingRequests(int? maxCount = null)
         {
 #if NET7_0_OR_GREATER
@@ -601,7 +601,7 @@ namespace UnityKits.SignalRouter.Http
         }
 
         /// <summary>
-        /// Stops the HTTP listener, cancels pending requests, deletes the connection file, and releases resources.
+        /// HTTP リスナーの停止、保留中要求のキャンセル、接続ファイルの削除とリソースの解放
         /// </summary>
         public void Dispose()
         {
