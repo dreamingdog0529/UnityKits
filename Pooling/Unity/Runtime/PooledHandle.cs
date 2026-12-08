@@ -1,5 +1,6 @@
 using System;
 using System.Diagnostics.CodeAnalysis;
+using System.Runtime.CompilerServices;
 
 namespace UnityKits.Pooling
 {
@@ -15,7 +16,11 @@ namespace UnityKits.Pooling
             _generation = generation;
         }
 
-        public bool IsValid => _slot is not null && _slot.Generation == _generation;
+        public bool IsValid
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get => _slot is not null && _slot.Generation == _generation;
+        }
 
         public T Value
         {
@@ -30,6 +35,7 @@ namespace UnityKits.Pooling
             }
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public bool TryGetValue([NotNullWhen(true)] out T? value)
         {
             if (_slot is not null && _slot.Generation == _generation)
@@ -42,11 +48,13 @@ namespace UnityKits.Pooling
             return false;
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Return()
         {
             Dispose();
         }
 
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public void Dispose()
         {
             if (_slot is not null)

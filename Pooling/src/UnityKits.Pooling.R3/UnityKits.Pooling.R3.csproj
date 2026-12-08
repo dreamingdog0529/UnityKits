@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Pooling.R3</PackageId>
-    <Version>0.2.0</Version>
     <Description>UnityKits.Pooling 向けの R3 購読アダプタ。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

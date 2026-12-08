@@ -1,1 +1,25 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_POOLING_VCONTAINER"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Pooling.VContainer","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Pooling","VContainer"],"rootNamespace":"UnityKits.Pooling.VContainer","versionDefines":[{"define":"UNITYKITS_POOLING_VCONTAINER","expression":"","name":"jp.hadashikick.vcontainer"}]}
+{
+  "name": "UnityKits.Pooling.VContainer",
+  "rootNamespace": "UnityKits.Pooling.VContainer",
+  "references": [
+    "UnityKits.Pooling",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_POOLING_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_POOLING_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

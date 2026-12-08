@@ -5,6 +5,9 @@ namespace UnityKits.Pooling
     internal sealed class DelegatePooledObjectPolicy<T> : IPooledObjectPolicy<T>
         where T : class
     {
+        private static readonly bool _canSkipPoolableCheck =
+            typeof(T).IsSealed && !typeof(IPoolable).IsAssignableFrom(typeof(T));
+
         private readonly Func<T> _factory;
         private readonly Action<T>? _onRent;
         private readonly Action<T>? _onReturn;
@@ -25,7 +28,7 @@ namespace UnityKits.Pooling
 
         public void OnRent(T item)
         {
-            if (item is IPoolable poolable)
+            if (!_canSkipPoolableCheck && item is IPoolable poolable)
             {
                 poolable.OnRent();
             }
@@ -35,7 +38,7 @@ namespace UnityKits.Pooling
 
         public void OnReturn(T item)
         {
-            if (item is IPoolable poolable)
+            if (!_canSkipPoolableCheck && item is IPoolable poolable)
             {
                 poolable.OnReturn();
             }

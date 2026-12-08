@@ -33,9 +33,9 @@ UPM で入れる。バージョンは `0.2.0`（Unity `6000.6` 以上）。
 
 ### コア（`UnityKits.Pooling`）
 
-- `ObjectPool<T>` — プール本体。`Rent` / `TryRent` / スコープ貸出 `Rent(Action<T>)` / `Rent<TResult>(Func<T, TResult>)`、`Prewarm` / `Clear` / `TrimExcess`、統計 `GetStats()`、C# イベント `StatsChanged` / `Rented` / `Returned`、`MaxActive` 上限管理を持つ
+- `ObjectPool<T>` — プール本体。`Rent` / `TryRent` / スコープ貸出 `Rent(Action<T>)` / `Rent<TResult>(Func<T, TResult>)` / 状態渡しスコープ貸出 `Rent<TState>(TState, Action<T, TState>)` / `Rent<TState, TResult>(TState, Func<T, TState, TResult>)`、`Prewarm` / `Clear` / `TrimExcess`、統計 `GetStats()`、C# イベント `StatsChanged` / `Rented` / `Returned`、`MaxActive` 上限管理を持つ
 - `ObjectPool` / `ObjectPoolBuilder<T>` — ポリシーまたはデリゲートからプールを構築するビルダー
-- `PrefabPoolPolicy<T>` — 非アクティブな親の下でプレハブを生成し、貸出時に有効化、返却時に `Animator.ResetControllerState(true)`（無効化可）と `IPoolable` フックを実行
+- `PrefabPoolPolicy<T>`（Unity / UPM 専用） — 非アクティブな親の下でプレハブを生成し、貸出時に有効化、返却時に `Animator.ResetControllerState(true)`（無効化可）と `IPoolable` フックを実行
 - `PooledHandle<T>` — 貸出ハンドル。`Return()` または `Dispose()` で返却
 - `IPooledObjectPolicy<T>` — 生成・貸出・返却・破棄の差し込み口
 - `IPoolable` — オブジェクト側で `OnRent()` / `OnReturn()` を受ける任意インターフェース
@@ -43,16 +43,18 @@ UPM で入れる。バージョンは `0.2.0`（Unity `6000.6` 以上）。
 
 ### 任意アダプタ
 
-- `PoolingR3Extensions`（`UnityKits.Pooling` / `UnityKits.Pooling.R3`） — `ObserveStats` / `ObserveCountActive` / `ObserveCountInactive` / `ObserveRented` / `ObserveReturned`
-- `VContainerPrefabPoolPolicy<T>` / `PoolingVContainerExtensions`（`UnityKits.Pooling.VContainer`） — `IObjectResolver.Instantiate` 利用のポリシーと `builder.RegisterObjectPool` / `builder.RegisterPrefabPool` の Fluent 登録ビルダー
-- `PoolingDebugExtensions`（`UnityKits.Pooling.Debug`） — `pool.BindDebug(hub, "bullets")` でライブ統計と `Clear` ボタンを登録
-- `AssetPool` / `AssetPool<T>`（`UnityKits.Pooling.AssetLoading`） — `AssetLoader` で読み込んだプレハブから `ValueTask<AssetPool<T>>` でプールを構築
+- `PoolingR3Extensions`（アセンブリ `UnityKits.Pooling.R3`、名前空間 `UnityKits.Pooling`） — `ObserveStats` / `ObserveCountActive` / `ObserveCountInactive` / `ObserveRented` / `ObserveReturned`
+- `VContainerPrefabPoolPolicy<T>` / `PoolingVContainerExtensions`（アセンブリ・名前空間 `UnityKits.Pooling.VContainer`） — `IObjectResolver.Instantiate` 利用のポリシーと `builder.RegisterObjectPool` / `builder.RegisterPrefabPool` の Fluent 登録ビルダー
+- `PoolingDebugExtensions`（アセンブリ・名前空間 `UnityKits.Pooling.Debug`） — `pool.BindDebug(hub, "bullets")` でライブ統計と `Clear` ボタンを登録
+- `AssetPool` / `AssetPool<T>`（アセンブリ・名前空間 `UnityKits.Pooling.AssetLoading`） — `AssetLoader` で読み込んだプレハブから `ValueTask<AssetPool<T>>` でプールを構築
 
 ## 使い方
 
 ### プレハブのプール
 
 ```csharp
+using UnityKits.Pooling;
+
 using var pool = ObjectPool
     .Create(new PrefabPoolPolicy<EnemyView>(enemyPrefab, activeParent: activeRoot, inactiveRootName: "EnemyPool"))
     .WithMaxCapacity(64)
@@ -71,6 +73,8 @@ if (pool.TryRent(out var handle))
 ### アセット読み込みとの連携
 
 ```csharp
+using UnityKits.Pooling.AssetLoading;
+
 using var pool = await AssetPool
     .Create<EnemyView>(assetLoader, "Prefabs/Enemy")
     .WithActiveParent(activeRoot)

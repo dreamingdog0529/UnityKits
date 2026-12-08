@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Pooling</PackageId>
-    <Version>0.2.0</Version>
     <Description>世代番号付きハンドルで二重返却を防ぐオブジェクトプール。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

@@ -23,9 +23,15 @@ namespace UnityKits.Pooling
 
         internal void AdvanceGeneration()
         {
-            Generation++;
+            unchecked
+            {
+                Generation++;
+            }
+
             if (Generation == 0)
+            {
                 Generation = InitialGeneration;
+            }
         }
     }
 }

@@ -2,8 +2,7 @@
   "name": "UnityKits.Pooling.R3",
   "rootNamespace": "UnityKits.Pooling",
   "references": [
-    "UnityKits.Pooling",
-    "R3.Unity"
+    "UnityKits.Pooling"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

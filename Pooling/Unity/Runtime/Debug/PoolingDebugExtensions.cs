@@ -1,4 +1,5 @@
 using System;
+using System.IO;
 using System.Text.Json;
 using UnityKits.Debug;
 
@@ -25,6 +26,11 @@ namespace UnityKits.Pooling.Debug
                 throw new ArgumentNullException(nameof(hub));
             }
 
+            if (poolName is null)
+            {
+                throw new ArgumentNullException(nameof(poolName));
+            }
+
             if (string.IsNullOrWhiteSpace(poolName))
             {
                 throw new ArgumentException("Pool name must not be empty or whitespace.", nameof(poolName));
@@ -46,7 +52,13 @@ namespace UnityKits.Pooling.Debug
                 new PoolDebugSection<T>(pool, poolName, effectiveSection),
                 new DebugButton(
                     $"{effectivePrefix}.clear",
-                    () => pool.Clear(),
+                    () =>
+                    {
+                        if (!pool.IsDisposed)
+                        {
+                            pool.Clear();
+                        }
+                    },
                     label: $"Clear {poolName}",
                     isInteractable: () => !pool.IsDisposed && pool.CountInactive > 0
                 )
@@ -58,11 +70,13 @@ namespace UnityKits.Pooling.Debug
         {
             private readonly ObjectPool<T> _pool;
             private readonly string _poolName;
+            private readonly string _itemTypeName;
 
             public PoolDebugSection(ObjectPool<T> pool, string poolName, string sectionName)
             {
                 _pool = pool;
                 _poolName = poolName;
+                _itemTypeName = typeof(T).Name;
                 Name = sectionName;
             }
 
@@ -71,22 +85,37 @@ namespace UnityKits.Pooling.Debug
             public JsonElement CaptureSnapshot()
             {
                 var stats = _pool.GetStats();
-                return JsonSerializer.SerializeToElement(
-                    new
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("poolName", _poolName);
+                    writer.WriteString("itemType", _itemTypeName);
+                    writer.WriteNumber("countActive", stats.CountActive);
+                    writer.WriteNumber("countInactive", stats.CountInactive);
+                    writer.WriteNumber("countAll", stats.CountAll);
+                    writer.WriteNumber("maxCapacity", stats.MaxCapacity);
+
+                    if (stats.MaxActive == ObjectPool<T>.UnboundedMaxActive)
                     {
-                        poolName = _poolName,
-                        itemType = typeof(T).Name,
-                        countActive = stats.CountActive,
-                        countInactive = stats.CountInactive,
-                        countAll = stats.CountAll,
-                        maxCapacity = stats.MaxCapacity,
-                        maxActive = stats.MaxActive == ObjectPool<T>.UnboundedMaxActive ? (int?)null : stats.MaxActive,
-                        peakActive = stats.PeakActive,
-                        totalRented = stats.TotalRented,
-                        totalCreated = stats.TotalCreated,
-                        totalDestroyed = stats.TotalDestroyed,
+                        writer.WriteNull("maxActive");
                     }
-                );
+                    else
+                    {
+                        writer.WriteNumber("maxActive", stats.MaxActive);
+                    }
+
+                    writer.WriteNumber("peakActive", stats.PeakActive);
+                    writer.WriteNumber("totalRented", stats.TotalRented);
+                    writer.WriteNumber("totalCreated", stats.TotalCreated);
+                    writer.WriteNumber("totalDestroyed", stats.TotalDestroyed);
+                    writer.WriteBoolean("isDisposed", _pool.IsDisposed);
+                    writer.WriteEndObject();
+                }
+
+                stream.Position = 0;
+                using var document = JsonDocument.Parse(stream);
+                return document.RootElement.Clone();
             }
         }
     }

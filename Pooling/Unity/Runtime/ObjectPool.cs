@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 
 namespace UnityKits.Pooling
 {
@@ -135,6 +136,28 @@ namespace UnityKits.Pooling
             return func(handle.Value);
         }
 
+        public void Rent<TState>(TState state, Action<T, TState> action)
+        {
+            if (action is null)
+            {
+                throw new ArgumentNullException(nameof(action));
+            }
+
+            using var handle = Rent();
+            action(handle.Value, state);
+        }
+
+        public TResult Rent<TState, TResult>(TState state, Func<T, TState, TResult> func)
+        {
+            if (func is null)
+            {
+                throw new ArgumentNullException(nameof(func));
+            }
+
+            using var handle = Rent();
+            return func(handle.Value, state);
+        }
+
         public void Prewarm(int count)
         {
             if (count < 0)
@@ -146,15 +169,20 @@ namespace UnityKits.Pooling
 
             var target = Math.Min(count, MaxCapacity);
             var created = false;
-            while (_inactive.Count < target)
+            try
             {
-                _inactive.Push(new PoolSlot<T>(this, CreateItem()));
-                created = true;
+                while (_inactive.Count < target)
+                {
+                    _inactive.Push(new PoolSlot<T>(this, CreateItem()));
+                    created = true;
+                }
             }
-
-            if (created)
+            finally
             {
-                NotifyStatsChanged();
+                if (created)
+                {
+                    NotifyStatsChanged();
+                }
             }
         }
 
@@ -162,9 +190,17 @@ namespace UnityKits.Pooling
         {
             ThrowIfDisposed();
 
-            if (ClearCore() > 0)
+            var destroyed = 0;
+            try
             {
-                NotifyStatsChanged();
+                ClearCore(ref destroyed);
+            }
+            finally
+            {
+                if (destroyed > 0)
+                {
+                    NotifyStatsChanged();
+                }
             }
         }
 
@@ -182,14 +218,25 @@ namespace UnityKits.Pooling
             ThrowIfDisposed();
 
             var destroyed = 0;
+            List<Exception>? exceptions = null;
             try
             {
                 while (_inactive.Count > maxInactive)
                 {
                     var slot = _inactive.Pop();
-                    DestroySlot(slot);
                     destroyed++;
+                    try
+                    {
+                        DestroySlot(slot);
+                    }
+                    catch (Exception ex)
+                    {
+                        exceptions ??= new List<Exception>();
+                        exceptions.Add(ex);
+                    }
                 }
+
+                ThrowIfAny(exceptions);
             }
             finally
             {
@@ -211,18 +258,23 @@ namespace UnityKits.Pooling
             var destroyed = 0;
             try
             {
-                destroyed = ClearCore();
+                ClearCore(ref destroyed);
             }
             finally
             {
-                if (_policy is IDisposable disposablePolicy)
+                try
                 {
-                    disposablePolicy.Dispose();
+                    if (_policy is IDisposable disposablePolicy)
+                    {
+                        disposablePolicy.Dispose();
+                    }
                 }
-
-                if (destroyed > 0)
+                finally
                 {
-                    NotifyStatsChanged();
+                    if (destroyed > 0)
+                    {
+                        NotifyStatsChanged();
+                    }
                 }
             }
         }
@@ -240,26 +292,37 @@ namespace UnityKits.Pooling
 
             try
             {
-                _policy.OnReturn(item);
+                try
+                {
+                    _policy.OnReturn(item);
+                }
+                catch
+                {
+                    DestroySlot(slot);
+                    throw;
+                }
+
+                if (!_disposed && _inactive.Count < MaxCapacity)
+                {
+                    _inactive.Push(slot);
+                    Returned?.Invoke(item);
+                }
+                else
+                {
+                    try
+                    {
+                        Returned?.Invoke(item);
+                    }
+                    finally
+                    {
+                        DestroySlot(slot);
+                    }
+                }
             }
-            catch
+            finally
             {
-                DestroySlot(slot);
                 NotifyStatsChanged();
-                throw;
             }
-
-            if (!_disposed && _inactive.Count < MaxCapacity)
-            {
-                _inactive.Push(slot);
-            }
-            else
-            {
-                DestroySlot(slot);
-            }
-
-            Returned?.Invoke(item);
-            NotifyStatsChanged();
         }
 
         private PooledHandle<T> RentCore()
@@ -274,18 +337,41 @@ namespace UnityKits.Pooling
                 slot = new PoolSlot<T>(this, CreateItem());
             }
 
+            _countActive++;
             try
             {
                 _policy.OnRent(slot.Item);
             }
             catch
             {
-                DestroySlot(slot);
-                NotifyStatsChanged();
+                _countActive--;
+                try
+                {
+                    DestroySlot(slot);
+                }
+                finally
+                {
+                    NotifyStatsChanged();
+                }
+
                 throw;
             }
 
-            _countActive++;
+            if (_disposed)
+            {
+                _countActive--;
+                try
+                {
+                    DestroySlot(slot);
+                }
+                finally
+                {
+                    NotifyStatsChanged();
+                }
+
+                throw new ObjectDisposedException(nameof(ObjectPool<T>));
+            }
+
             _totalRented++;
             if (_countActive > _peakActive)
             {
@@ -293,23 +379,105 @@ namespace UnityKits.Pooling
             }
 
             var item = slot.Item;
-            var handle = new PooledHandle<T>(slot, slot.Generation);
-            Rented?.Invoke(item);
-            NotifyStatsChanged();
+            var generation = slot.Generation;
+            var handle = new PooledHandle<T>(slot, generation);
+            try
+            {
+                Rented?.Invoke(item);
+                NotifyStatsChanged();
+            }
+            catch
+            {
+                RollbackRentedSlot(slot, generation);
+                throw;
+            }
+
             return handle;
         }
 
-        private int ClearCore()
+        private void RollbackRentedSlot(PoolSlot<T> slot, uint generation)
         {
-            var destroyed = 0;
+            if (slot.Generation != generation)
+            {
+                return;
+            }
+
+            slot.AdvanceGeneration();
+            _countActive--;
+            var item = slot.Item;
+
+            try
+            {
+                _policy.OnReturn(item);
+            }
+            catch
+            {
+                try
+                {
+                    DestroySlot(slot);
+                }
+                catch
+                {
+                    // Preserve the original exception from Rented/StatsChanged.
+                }
+
+                TryNotifyStatsChanged();
+                return;
+            }
+
+            if (!_disposed && _inactive.Count < MaxCapacity)
+            {
+                _inactive.Push(slot);
+            }
+            else
+            {
+                try
+                {
+                    DestroySlot(slot);
+                }
+                catch
+                {
+                    // Preserve the original exception from Rented/StatsChanged.
+                }
+            }
+
+            TryNotifyStatsChanged();
+        }
+
+        private void ClearCore(ref int destroyed)
+        {
+            List<Exception>? exceptions = null;
             while (_inactive.Count > 0)
             {
                 var slot = _inactive.Pop();
-                DestroySlot(slot);
                 destroyed++;
+                try
+                {
+                    DestroySlot(slot);
+                }
+                catch (Exception ex)
+                {
+                    exceptions ??= new List<Exception>();
+                    exceptions.Add(ex);
+                }
             }
 
-            return destroyed;
+            ThrowIfAny(exceptions);
+        }
+
+        private static void ThrowIfAny(List<Exception>? exceptions)
+        {
+            if (exceptions is null || exceptions.Count == 0)
+            {
+                return;
+            }
+
+            if (exceptions.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            }
+
+            throw new AggregateException(exceptions);
         }
 
         private T CreateItem()
@@ -335,6 +503,18 @@ namespace UnityKits.Pooling
         private void NotifyStatsChanged()
         {
             StatsChanged?.Invoke(GetStats());
+        }
+
+        private void TryNotifyStatsChanged()
+        {
+            try
+            {
+                NotifyStatsChanged();
+            }
+            catch
+            {
+                // Preserve the original exception during rollback.
+            }
         }
 
         private void ThrowIfDisposed()

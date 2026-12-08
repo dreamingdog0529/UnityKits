@@ -1,1 +1,27 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_POOLING_ASSETLOADING"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Pooling.AssetLoading","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["Microsoft.Extensions.Logging.Abstractions.dll"],"references":["UnityKits.Pooling","UnityKits.AssetLoading"],"rootNamespace":"UnityKits.Pooling.AssetLoading","versionDefines":[{"define":"UNITYKITS_POOLING_ASSETLOADING","expression":"","name":"com.dreamingdog0529.assetloading"}]}
+{
+  "name": "UnityKits.Pooling.AssetLoading",
+  "rootNamespace": "UnityKits.Pooling.AssetLoading",
+  "references": [
+    "UnityKits.Pooling",
+    "UnityKits.AssetLoading"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_POOLING_ASSETLOADING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.assetloading",
+      "expression": "",
+      "define": "UNITYKITS_POOLING_ASSETLOADING"
+    }
+  ],
+  "noEngineReferences": false
+}

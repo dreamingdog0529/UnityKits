@@ -1,12 +1,14 @@
 using System;
 using System.Collections.Generic;
 using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityKits.AssetLoading;
 using UnityKits.Pooling.AssetLoading;
+using UnityKits.Pooling.Tests;
 
-namespace UnityKits.Pooling.Tests
+namespace UnityKits.Pooling.AssetLoading.Tests.EditMode
 {
     public sealed class AssetPoolEditModeTests
     {
@@ -98,7 +100,55 @@ namespace UnityKits.Pooling.Tests
         }
 
         [Test]
-        public void FluentBuilder_CreatesConfiguredAssetPoolAndSupportsTryRentAndTrimExcess()
+        public void Builder_WithInactiveRootName_NullOrWhitespaceThrows()
+        {
+            Assert.Throws<ArgumentNullException>(() =>
+                _ = AssetPool.Create<PoolProbe>(_loader, "probe").WithInactiveRootName(null!)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                _ = AssetPool.Create<PoolProbe>(_loader, "probe").WithInactiveRootName("")
+            );
+            Assert.Throws<ArgumentException>(() =>
+                _ = AssetPool.Create<PoolProbe>(_loader, "probe").WithInactiveRootName("   ")
+            );
+        }
+
+        [Test]
+        public void Builder_WithPolicyFactoryCombinedWithPrefabOptions_ThrowsInvalidOperationExceptionWithoutLoading()
+        {
+            Assert.Throws<InvalidOperationException>(() =>
+                _ = AssetPool
+                    .Create<PoolProbe>(_loader, "probe")
+                    .WithActiveParent(null)
+                    .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                    .BuildAsync()
+            );
+            Assert.Throws<InvalidOperationException>(() =>
+                _ = AssetPool
+                    .Create<PoolProbe>(_loader, "probe")
+                    .WithInactiveParent(null)
+                    .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                    .BuildAsync()
+            );
+            Assert.Throws<InvalidOperationException>(() =>
+                _ = AssetPool
+                    .Create<PoolProbe>(_loader, "probe")
+                    .WithResetAnimators(false)
+                    .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                    .BuildAsync()
+            );
+            Assert.Throws<InvalidOperationException>(() =>
+                _ = AssetPool
+                    .Create<PoolProbe>(_loader, "probe")
+                    .WithInactiveRootName("CustomRoot")
+                    .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
+                    .BuildAsync()
+            );
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FluentBuilder_CreatesConfiguredAssetPoolAndExposesStats()
         {
             var pool = AssetPool
                 .Create<PoolProbe>(_loader, "probe")
@@ -114,17 +164,45 @@ namespace UnityKits.Pooling.Tests
                 Assert.That(pool.CountInactive, Is.EqualTo(3));
                 Assert.That(pool.MaxCapacity, Is.EqualTo(4));
                 Assert.That(pool.MaxActive, Is.EqualTo(1));
+                Assert.That(pool.TotalCreated, Is.EqualTo(3));
+                Assert.That(pool.TotalRented, Is.EqualTo(0));
+                Assert.That(pool.TotalDestroyed, Is.EqualTo(0));
+                Assert.That(pool.PeakActive, Is.EqualTo(0));
                 Assert.That(pool.Pool, Is.Not.Null);
 
                 Assert.That(pool.TryRent(out var first), Is.True);
                 Assert.That(pool.TryRent(out var second), Is.False);
                 Assert.That(second.IsValid, Is.False);
+                Assert.That(pool.PeakActive, Is.EqualTo(1));
+                Assert.That(pool.TotalRented, Is.EqualTo(1));
 
                 first.Return();
                 pool.TrimExcess(1);
                 Assert.That(pool.CountInactive, Is.EqualTo(1));
+                Assert.That(pool.TotalDestroyed, Is.EqualTo(2));
             }
 
+            Assert.That(pool.IsDisposed, Is.True);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void IsDisposed_ReflectsInnerPoolDisposalAndStillReleasesLeaseOnOuterDispose()
+        {
+            var pool = AssetPool
+                .Create<PoolProbe>(_loader, "probe")
+                .WithPrewarm(1)
+                .BuildAsync()
+                .GetAwaiter()
+                .GetResult();
+
+            Assert.That(pool.IsDisposed, Is.False);
+
+            pool.Pool.Dispose();
+            Assert.That(pool.IsDisposed, Is.True);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+
+            pool.Dispose();
             Assert.That(pool.IsDisposed, Is.True);
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
@@ -196,6 +274,16 @@ namespace UnityKits.Pooling.Tests
                 prefab,
                 _backend.Events
             ));
+
+            Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void CreateAsync_PolicyFactoryReturnsNull_ReleasesLeaseAndThrows()
+        {
+            var task = AssetPool<PoolProbe>.CreateAsync(_loader, "probe", _ => null!);
 
             Assert.Throws<InvalidOperationException>(() => task.GetAwaiter().GetResult());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -279,6 +367,64 @@ namespace UnityKits.Pooling.Tests
             Assert.That(_backend.Events, Is.EqualTo(new[] { "OnDestroy", "Release" }));
             Assert.That(_backend.ReleaseCount, Is.EqualTo(1));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        private sealed class FakeComponentAssetBackend : IAssetBackend
+        {
+            public List<string> Events { get; } = new();
+
+            public int ReleaseCount { get; private set; }
+
+            public Type? ComponentToAttach { get; set; }
+
+            public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
+                where T : class
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                var asset = CreateAsset<T>(address);
+                var released = false;
+                return new ValueTask<LoadedAsset<T>>(new LoadedAsset<T>(asset, () =>
+                    {
+                        if (released)
+                        {
+                            return;
+                        }
+
+                        released = true;
+                        ReleaseCount++;
+                        Events.Add("Release");
+                        if (asset is UnityEngine.Object unityObject && unityObject != null)
+                        {
+                            UnityEngine.Object.DestroyImmediate(unityObject);
+                        }
+                    }));
+            }
+
+            private T CreateAsset<T>(string address)
+                where T : class
+            {
+                if (typeof(T) == typeof(GameObject))
+                {
+                    var gameObject = new GameObject(address);
+                    if (ComponentToAttach != null)
+                    {
+                        gameObject.AddComponent(ComponentToAttach);
+                    }
+
+                    return (T)(object)gameObject;
+                }
+
+                if (typeof(Component).IsAssignableFrom(typeof(T)))
+                {
+                    var gameObject = new GameObject(address);
+                    return (T)(object)gameObject.AddComponent(typeof(T));
+                }
+
+                var scriptableObject = ScriptableObject.CreateInstance(typeof(T));
+                scriptableObject.name = address;
+                return (T)(object)scriptableObject;
+            }
         }
 
         private sealed class RecordingProbePolicy : IPooledObjectPolicy<PoolProbe>, IDisposable

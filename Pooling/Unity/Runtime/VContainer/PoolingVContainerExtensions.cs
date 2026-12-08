@@ -24,6 +24,14 @@ namespace UnityKits.Pooling.VContainer
                 throw new ArgumentNullException(nameof(policy));
             }
 
+            if (lifetime != Lifetime.Singleton)
+            {
+                throw new ArgumentException(
+                    "RegisterObjectPool with a pre-created policy instance only supports Lifetime.Singleton. Use the policyFactory overload for Scoped or Transient lifetimes.",
+                    nameof(lifetime)
+                );
+            }
+
             return builder.RegisterObjectPool(_ => policy, lifetime);
         }
 
@@ -150,6 +158,11 @@ namespace UnityKits.Pooling.VContainer
 
         public PrefabPoolRegistrationBuilder<T> WithInactiveRootName(string inactiveRootName)
         {
+            if (inactiveRootName is null)
+            {
+                throw new ArgumentNullException(nameof(inactiveRootName));
+            }
+
             if (string.IsNullOrWhiteSpace(inactiveRootName))
             {
                 throw new ArgumentException(
@@ -305,7 +318,15 @@ namespace UnityKits.Pooling.VContainer
                 ResetAnimators,
                 InactiveRootName
             );
-            return PoolOptions.CreatePool(policy);
+            try
+            {
+                return PoolOptions.CreatePool(policy);
+            }
+            catch
+            {
+                policy.Dispose();
+                throw;
+            }
         }
     }
 }

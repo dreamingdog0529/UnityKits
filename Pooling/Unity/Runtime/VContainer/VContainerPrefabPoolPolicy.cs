@@ -18,14 +18,29 @@ namespace UnityKits.Pooling.VContainer
             bool resetAnimators = true,
             string? inactiveRootName = null
         )
-            : base(prefab, activeParent, inactiveParent, resetAnimators, inactiveRootName)
+            : base(ValidateArgs(resolver, prefab), activeParent, inactiveParent, resetAnimators, inactiveRootName)
         {
-            _resolver = resolver ?? throw new ArgumentNullException(nameof(resolver));
+            _resolver = resolver;
         }
 
         protected override T InstantiatePrefab(T prefab, Transform parent)
         {
             return _resolver.Instantiate(prefab, parent);
+        }
+
+        private static T ValidateArgs(IObjectResolver resolver, T prefab)
+        {
+            if (resolver is null)
+            {
+                throw new ArgumentNullException(nameof(resolver));
+            }
+
+            if (prefab == null)
+            {
+                throw new ArgumentNullException(nameof(prefab));
+            }
+
+            return prefab;
         }
     }
 }

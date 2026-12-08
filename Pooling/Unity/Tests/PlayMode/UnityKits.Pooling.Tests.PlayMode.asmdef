@@ -1,1 +1,23 @@
-{"allowUnsafeCode":false,"autoReferenced":false,"defineConstraints":["UNITY_INCLUDE_TESTS"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Pooling.Tests.PlayMode","noEngineReferences":false,"overrideReferences":true,"precompiledReferences":["nunit.framework.dll","Microsoft.Extensions.Logging.Abstractions.dll"],"references":["UnityKits.Pooling","UnityKits.Pooling.AssetLoading","UnityKits.Pooling.VContainer","UnityKits.AssetLoading","UnityKits.Pooling.Tests.Shared","UniTask","VContainer","UnityEngine.TestRunner","UnityEditor.TestRunner"],"rootNamespace":"UnityKits.Pooling.Tests","versionDefines":[]}
+{
+  "name": "UnityKits.Pooling.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Pooling.Tests",
+  "references": [
+    "UnityKits.Pooling",
+    "UnityKits.Pooling.Tests.Shared",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

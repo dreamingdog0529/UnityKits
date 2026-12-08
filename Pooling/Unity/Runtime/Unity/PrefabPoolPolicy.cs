@@ -9,8 +9,10 @@ namespace UnityKits.Pooling
     {
         private readonly T _prefab;
         private readonly Transform? _activeParent;
-        private readonly Transform _inactiveParent;
+        private Transform _inactiveParent;
         private readonly bool _ownsInactiveParent;
+        private readonly string? _inactiveRootName;
+        private readonly bool _isPoolable;
         private readonly bool _hasAnimators;
         private readonly List<Animator>? _animatorScratch;
         private bool _disposed;
@@ -30,6 +32,8 @@ namespace UnityKits.Pooling
 
             _prefab = prefab;
             _activeParent = activeParent;
+            _inactiveRootName = inactiveRootName;
+            _isPoolable = prefab is IPoolable;
 
             if (resetAnimators)
             {
@@ -43,7 +47,7 @@ namespace UnityKits.Pooling
 
             if (inactiveParent != null)
             {
-                if (inactiveParent.gameObject.activeInHierarchy)
+                if (inactiveParent.gameObject.activeSelf || inactiveParent.gameObject.activeInHierarchy)
                 {
                     throw new ArgumentException(
                         "The inactive parent must be inactive in the hierarchy.",
@@ -55,16 +59,35 @@ namespace UnityKits.Pooling
             }
             else
             {
-                var rootName = string.IsNullOrWhiteSpace(inactiveRootName) ? $"Pool_{prefab.name}" : inactiveRootName;
-                var root = new GameObject(rootName);
-                root.SetActive(false);
-                _inactiveParent = root.transform;
+                _inactiveParent = CreateInactiveRoot(prefab, inactiveRootName);
                 _ownsInactiveParent = true;
             }
         }
 
         public T Create()
         {
+            if (_disposed)
+            {
+                throw new ObjectDisposedException(nameof(PrefabPoolPolicy<T>));
+            }
+
+            if (_prefab == null)
+            {
+                throw new InvalidOperationException("The prefab reference has been destroyed.");
+            }
+
+            if (_inactiveParent == null)
+            {
+                if (_ownsInactiveParent)
+                {
+                    _inactiveParent = CreateInactiveRoot(_prefab, _inactiveRootName);
+                }
+                else
+                {
+                    throw new InvalidOperationException("The externally owned inactive parent has been destroyed.");
+                }
+            }
+
             var instance = InstantiatePrefab(_prefab, _inactiveParent);
             if (instance == null)
             {
@@ -77,35 +100,54 @@ namespace UnityKits.Pooling
 
         public virtual void OnRent(T item)
         {
-            item.transform.SetParent(_activeParent, false);
-            item.gameObject.SetActive(true);
-            if (item is IPoolable poolable)
+            if (item == null)
             {
-                poolable.OnRent();
+                throw new InvalidOperationException("The pooled instance has been destroyed.");
+            }
+
+            item.transform.SetParent(_activeParent != null ? _activeParent : null, false);
+            item.gameObject.SetActive(true);
+            if (_isPoolable)
+            {
+                ((IPoolable)item).OnRent();
             }
         }
 
         public virtual void OnReturn(T item)
         {
-            if (item is IPoolable poolable)
+            if (item == null)
             {
-                poolable.OnReturn();
+                return;
+            }
+
+            if (_isPoolable)
+            {
+                ((IPoolable)item).OnReturn();
             }
 
             if (_hasAnimators && _animatorScratch is not null)
             {
                 _animatorScratch.Clear();
-                item.GetComponentsInChildren(true, _animatorScratch);
-                for (var i = 0; i < _animatorScratch.Count; i++)
+                try
                 {
-                    var animator = _animatorScratch[i];
-                    if (animator.runtimeAnimatorController != null)
+                    item.GetComponentsInChildren(true, _animatorScratch);
+                    for (var i = 0; i < _animatorScratch.Count; i++)
                     {
-                        animator.ResetControllerState(true);
+                        var animator = _animatorScratch[i];
+                        if (
+                            animator != null
+                            && animator.isActiveAndEnabled
+                            && animator.runtimeAnimatorController != null
+                        )
+                        {
+                            animator.ResetControllerState(true);
+                        }
                     }
                 }
-
-                _animatorScratch.Clear();
+                finally
+                {
+                    _animatorScratch.Clear();
+                }
             }
 
             item.gameObject.SetActive(false);
@@ -125,6 +167,12 @@ namespace UnityKits.Pooling
 
         public void Dispose()
         {
+            Dispose(true);
+            GC.SuppressFinalize(this);
+        }
+
+        protected virtual void Dispose(bool disposing)
+        {
             if (_disposed)
             {
                 return;
@@ -132,7 +180,7 @@ namespace UnityKits.Pooling
 
             _disposed = true;
 
-            if (_ownsInactiveParent && _inactiveParent != null)
+            if (disposing && _ownsInactiveParent && _inactiveParent != null)
             {
                 DestroyGameObject(_inactiveParent.gameObject);
             }
@@ -141,6 +189,14 @@ namespace UnityKits.Pooling
         protected virtual T InstantiatePrefab(T prefab, Transform parent)
         {
             return UnityEngine.Object.Instantiate(prefab, parent);
+        }
+
+        private static Transform CreateInactiveRoot(T prefab, string? inactiveRootName)
+        {
+            var rootName = string.IsNullOrWhiteSpace(inactiveRootName) ? $"Pool_{prefab.name}" : inactiveRootName;
+            var root = new GameObject(rootName);
+            root.SetActive(false);
+            return root.transform;
         }
 
         private static void DestroyGameObject(GameObject gameObject)
