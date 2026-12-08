@@ -26,7 +26,7 @@ namespace UnityKits.SignalRouter.Unity
         private bool _enableHttpServer;
         private Action<SignalHttpServerBuilder>? _configureHttpServer;
         private int _maxCommandsPerFrame = DefaultMaxCommandsPerFrame;
-        private int _maxHttpRequestsPerFrame = DefaultMaxHttpRequestsPerFrame;
+        private int? _maxHttpRequestsPerFrame;
 
         internal UnitySignalHostBuilder() { }
 
@@ -137,7 +137,7 @@ namespace UnityKits.SignalRouter.Unity
         private readonly bool _enableHttpServer;
         private readonly Action<SignalHttpServerBuilder>? _configureHttpServer;
         private readonly int _maxCommandsPerFrame;
-        private readonly int _maxHttpRequestsPerFrame;
+        private readonly int? _maxHttpRequestsPerFrame;
         private SignalHttpServer? _httpServer;
         private bool _started;
         private bool _disposed;
@@ -153,7 +153,7 @@ namespace UnityKits.SignalRouter.Unity
                 false,
                 null,
                 UnitySignalHostBuilder.DefaultMaxCommandsPerFrame,
-                UnitySignalHostBuilder.DefaultMaxHttpRequestsPerFrame
+                null
             ) { }
 
         internal UnitySignalHost(
@@ -163,7 +163,7 @@ namespace UnityKits.SignalRouter.Unity
             bool enableHttpServer,
             Action<SignalHttpServerBuilder>? configureHttpServer,
             int maxCommandsPerFrame,
-            int maxHttpRequestsPerFrame
+            int? maxHttpRequestsPerFrame
         )
         {
             _enableHttpServer = enableHttpServer;
@@ -204,8 +204,9 @@ namespace UnityKits.SignalRouter.Unity
         /// <summary>
         /// Returns whether development-only features such as the HTTP server are permitted in the current Unity runtime.
         /// </summary>
-        /// <returns><see langword="true"/> in the Unity Editor or a debug build; otherwise, <see langword="false"/>.</returns>
-        public static bool IsDevelopmentAllowed() => Application.isEditor || UnityEngine.Debug.isDebugBuild;
+        /// <returns><see langword="true"/> in the Unity Editor or a debug build when <see cref="System.Net.HttpListener"/> is supported; otherwise, <see langword="false"/>.</returns>
+        public static bool IsDevelopmentAllowed() =>
+            (Application.isEditor || UnityEngine.Debug.isDebugBuild) && System.Net.HttpListener.IsSupported;
 
         /// <summary>
         /// Starts the Unity signal host and its optional HTTP server.
@@ -272,10 +273,17 @@ namespace UnityKits.SignalRouter.Unity
 
             if (_httpServer is not null)
             {
-                var remainingHttpBudget = _maxHttpRequestsPerFrame - httpProcessed;
-                if (remainingHttpBudget > 0)
+                if (_maxHttpRequestsPerFrame.HasValue)
                 {
-                    processed += _httpServer.ProcessPendingRequests(remainingHttpBudget);
+                    var remainingHttpBudget = _maxHttpRequestsPerFrame.Value - httpProcessed;
+                    if (remainingHttpBudget > 0)
+                    {
+                        processed += _httpServer.ProcessPendingRequests(remainingHttpBudget);
+                    }
+                }
+                else
+                {
+                    processed += _httpServer.ProcessPendingRequests();
                 }
             }
 

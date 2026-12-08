@@ -276,12 +276,24 @@ internal sealed class SignalRouterCli
                     var enabledOnly = false;
                     for (var i = 1; i < rest.Length; i++)
                     {
-                        if (rest[i] == "--kind" && i + 1 < rest.Length)
+                        if (rest[i] == "--kind")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --kind.";
+                                return false;
+                            }
+
                             kindFilter = rest[++i];
                         }
-                        else if (rest[i] == "--prefix" && i + 1 < rest.Length)
+                        else if (rest[i] == "--prefix")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --prefix.";
+                                return false;
+                            }
+
                             prefixFilter = rest[++i];
                         }
                         else if (rest[i] == "--enabled-only")
@@ -343,8 +355,14 @@ internal sealed class SignalRouterCli
                     Dictionary<string, SignalValue>? args = null;
                     for (var i = 3; i < rest.Length; i++)
                     {
-                        if (rest[i] == "--arg" && i + 1 < rest.Length)
+                        if (rest[i] == "--arg")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --arg.";
+                                return false;
+                            }
+
                             var pair = rest[++i];
                             var eq = pair.IndexOf('=', StringComparison.Ordinal);
                             if (eq <= 0)
@@ -380,13 +398,25 @@ internal sealed class SignalRouterCli
 
                     for (var i = 2; i < rest.Length; i++)
                     {
-                        if (rest[i] == "--value" && i + 1 < rest.Length)
+                        if (rest[i] == "--value")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --value.";
+                                return false;
+                            }
+
                             hasExpectedValue = true;
                             expectedValue = SignalValue.Parse(rest[++i]);
                         }
-                        else if (rest[i] == "--enabled" && i + 1 < rest.Length)
+                        else if (rest[i] == "--enabled")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --enabled.";
+                                return false;
+                            }
+
                             var rawBool = rest[++i];
                             if (!bool.TryParse(rawBool, out var parsedBool))
                             {
@@ -396,8 +426,14 @@ internal sealed class SignalRouterCli
 
                             expectedEnabled = parsedBool;
                         }
-                        else if (rest[i] == "--timeout" && i + 1 < rest.Length)
+                        else if (rest[i] == "--timeout")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --timeout.";
+                                return false;
+                            }
+
                             var rawTimeout = rest[++i];
                             if (
                                 !int.TryParse(
@@ -429,11 +465,28 @@ internal sealed class SignalRouterCli
                         TimeoutMs = timeoutMs,
                     };
                     return true;
-                case "record" when rest.Length == 2 && rest[1] == "start":
-                    command = new ParsedCommand(CommandKind.RecordStart);
-                    return true;
-                case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--id":
-                    command = new ParsedCommand(CommandKind.RecordStart) { RecordingId = rest[3] };
+                case "record" when rest.Length >= 2 && rest[1] == "start":
+                    string? startRecordingId = null;
+                    for (var i = 2; i < rest.Length; i++)
+                    {
+                        if (rest[i] == "--id")
+                        {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --id.";
+                                return false;
+                            }
+
+                            startRecordingId = rest[++i];
+                        }
+                        else
+                        {
+                            error = "Unknown record start argument: " + rest[i];
+                            return false;
+                        }
+                    }
+
+                    command = new ParsedCommand(CommandKind.RecordStart) { RecordingId = startRecordingId };
                     return true;
                 case "record" when rest.Length == 2 && rest[1] == "stop":
                     command = new ParsedCommand(CommandKind.RecordStop);
@@ -445,8 +498,14 @@ internal sealed class SignalRouterCli
                     string? recordingId = null;
                     for (var i = 1; i < rest.Length; i++)
                     {
-                        if (rest[i] == "--id" && i + 1 < rest.Length)
+                        if (rest[i] == "--id")
                         {
+                            if (i + 1 >= rest.Length)
+                            {
+                                error = "Missing value for option --id.";
+                                return false;
+                            }
+
                             recordingId = rest[++i];
                         }
                         else
@@ -541,6 +600,20 @@ internal sealed class SignalRouterCli
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(token))
         {
             throw new CliException("The connection file at " + path + " lacks a url or token.");
+        }
+
+        if (
+            urlOverride is null
+            && (
+                !Uri.TryCreate(url, UriKind.Absolute, out var uri)
+                || !uri.IsLoopback
+                || !string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase)
+            )
+        )
+        {
+            throw new CliException(
+                "The connection file at " + path + " specifies a non-loopback or non-HTTP URL: " + url
+            );
         }
 
         return (url, token);

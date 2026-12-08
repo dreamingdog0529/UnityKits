@@ -62,6 +62,7 @@ namespace UnityKits.SignalRouter.Debug.Tests.EditMode
                 Assert.That(active.GetProperty("lastRecordingId").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
                 unityHost.ProcessFrame();
+                Assert.That(cmd.IsCompleted, Is.True);
                 Assert.That(cmd.Result.IsSuccess, Is.True);
                 host.StopRecording();
 

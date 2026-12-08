@@ -505,5 +505,73 @@ namespace UnityKits.SignalRouter.Tests
                 }
             }
         }
+
+        [Test]
+        public void FileSignalRecordingStore_RejectsReservedWindowsDeviceNamesAndForbiddenCharacters()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-store-win-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new FileSignalRecordingStore(tempDir);
+                var now = DateTimeOffset.UtcNow;
+                var emptySnapshot = new SignalStateSnapshot(0, now, Array.Empty<SignalNodeSnapshot>());
+
+                var invalidIds = new[]
+                {
+                    "CON",
+                    "con",
+                    "PRN",
+                    "AUX",
+                    "nul",
+                    "NUL",
+                    "COM1",
+                    "com9",
+                    "LPT1",
+                    "LPT9.log",
+                    "con.txt",
+                    "a<b",
+                    "a>b",
+                    "a\"b",
+                    "a|b",
+                    "a?b",
+                    "a*b",
+                };
+
+                foreach (var badId in invalidIds)
+                {
+                    var recording = new SignalRecording(
+                        badId,
+                        now,
+                        now,
+                        emptySnapshot,
+                        Array.Empty<SignalRecordingStep>(),
+                        emptySnapshot
+                    );
+
+                    Assert.That(
+                        (Action)(() => store.Save(recording)),
+                        Throws.TypeOf<ArgumentException>(),
+                        $"Save should reject '{badId}'."
+                    );
+                    Assert.That(
+                        (Action)(() => store.TryLoad(badId, out _)),
+                        Throws.TypeOf<ArgumentException>(),
+                        $"TryLoad should reject '{badId}'."
+                    );
+                    Assert.That(
+                        (Action)(() => store.Delete(badId)),
+                        Throws.TypeOf<ArgumentException>(),
+                        $"Delete should reject '{badId}'."
+                    );
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
     }
 }

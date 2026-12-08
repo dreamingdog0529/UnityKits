@@ -441,6 +441,34 @@ namespace UnityKits.SignalRouter
 
         private static readonly char[] _invalidFileNameChars = Path.GetInvalidFileNameChars();
 
+        private static readonly HashSet<string> _reservedWindowsDeviceNames = new HashSet<string>(
+            StringComparer.OrdinalIgnoreCase
+        )
+        {
+            "CON",
+            "PRN",
+            "AUX",
+            "NUL",
+            "COM1",
+            "COM2",
+            "COM3",
+            "COM4",
+            "COM5",
+            "COM6",
+            "COM7",
+            "COM8",
+            "COM9",
+            "LPT1",
+            "LPT2",
+            "LPT3",
+            "LPT4",
+            "LPT5",
+            "LPT6",
+            "LPT7",
+            "LPT8",
+            "LPT9",
+        };
+
         private readonly string _rootDirectory;
         private readonly string _rootPrefix;
 
@@ -563,25 +591,6 @@ namespace UnityKits.SignalRouter
             return fullPath;
         }
 
-        private bool TryResolvePath(string id, out string path)
-        {
-            if (!IsValidId(id))
-            {
-                path = string.Empty;
-                return false;
-            }
-
-            var fullPath = Path.GetFullPath(Path.Combine(_rootDirectory, id + FileExtension));
-            if (!IsWithinRootDirectory(fullPath))
-            {
-                path = string.Empty;
-                return false;
-            }
-
-            path = fullPath;
-            return true;
-        }
-
         private bool IsWithinRootDirectory(string fullPath) =>
             fullPath.StartsWith(_rootPrefix, StringComparison.Ordinal);
 
@@ -622,11 +631,24 @@ namespace UnityKits.SignalRouter
                     || ch == '/'
                     || ch == '\\'
                     || ch == ':'
+                    || ch == '<'
+                    || ch == '>'
+                    || ch == '"'
+                    || ch == '|'
+                    || ch == '?'
+                    || ch == '*'
                     || Array.IndexOf(_invalidFileNameChars, ch) >= 0
                 )
                 {
                     return false;
                 }
+            }
+
+            var dotIndex = id.IndexOf('.');
+            var baseName = dotIndex >= 0 ? id.Substring(0, dotIndex) : id;
+            if (_reservedWindowsDeviceNames.Contains(baseName))
+            {
+                return false;
             }
 
             return true;

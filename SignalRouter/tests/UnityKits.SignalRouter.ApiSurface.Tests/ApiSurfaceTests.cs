@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -79,6 +80,31 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
                 }
 
                 foreach (
+                    var field in type.GetFields(
+                            BindingFlags.Public
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .OrderBy(f => f.Name, StringComparer.Ordinal)
+                )
+                {
+                    if (field.IsLiteral && !field.IsInitOnly)
+                    {
+                        sb.Append("  const ")
+                            .Append(field.Name)
+                            .Append(" : ")
+                            .Append(FormatType(field.FieldType))
+                            .Append(" = ")
+                            .AppendLine(FormatConstantValue(field.GetRawConstantValue()));
+                    }
+                    else
+                    {
+                        sb.Append("  field ").Append(field.Name).Append(" : ").AppendLine(FormatType(field.FieldType));
+                    }
+                }
+
+                foreach (
                     var prop in type.GetProperties(
                             BindingFlags.Public
                                 | BindingFlags.Instance
@@ -133,10 +159,42 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
                         .Append(") : ")
                         .AppendLine(FormatType(method.ReturnType));
                 }
+
+                foreach (
+                    var op in type.GetMethods(
+                            BindingFlags.Public
+                                | BindingFlags.Instance
+                                | BindingFlags.Static
+                                | BindingFlags.DeclaredOnly
+                        )
+                        .Where(m => m.IsSpecialName && m.Name.StartsWith("op_", StringComparison.Ordinal))
+                        .OrderBy(m => m.Name, StringComparer.Ordinal)
+                        .ThenBy(m => FormatParameters(m.GetParameters()), StringComparer.Ordinal)
+                )
+                {
+                    sb.Append("  operator ")
+                        .Append(op.Name)
+                        .Append('(')
+                        .Append(FormatParameters(op.GetParameters()))
+                        .Append(") : ")
+                        .AppendLine(FormatType(op.ReturnType));
+                }
             }
 
             return sb.ToString();
         }
+
+        private static string FormatConstantValue(object? value) =>
+            value switch
+            {
+                null => "null",
+                string s => "\""
+                    + s.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal)
+                    + "\"",
+                bool b => b ? "true" : "false",
+                IFormattable formattable => formattable.ToString(null, CultureInfo.InvariantCulture),
+                _ => value.ToString() ?? string.Empty,
+            };
 
         private static string KindOf(Type type)
         {

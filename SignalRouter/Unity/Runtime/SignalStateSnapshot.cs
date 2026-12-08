@@ -6,6 +6,7 @@ using System.Security.Cryptography;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using System.Threading;
 
 namespace UnityKits.SignalRouter
 {
@@ -19,6 +20,8 @@ namespace UnityKits.SignalRouter
             Indented = false,
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
+
+        private readonly Lazy<(string Json, string Digest)> _canonical;
 
         /// <summary>
         /// Initializes a new <see cref="SignalStateSnapshot"/> and computes its canonical JSON and SHA-256 digest.
@@ -79,7 +82,10 @@ namespace UnityKits.SignalRouter
             }
 
             States = new ReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>>(sortedStates);
-            (CanonicalJson, Digest) = ComputeCanonicalRepresentation(Nodes, States);
+            _canonical = new Lazy<(string Json, string Digest)>(
+                () => ComputeCanonicalRepresentation(Nodes, States),
+                LazyThreadSafetyMode.ExecutionAndPublication
+            );
         }
 
         /// <summary>Gets the host revision at which this snapshot was captured.</summary>
@@ -95,22 +101,36 @@ namespace UnityKits.SignalRouter
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> States { get; }
 
         /// <summary>Gets the canonical JSON representation used to compute <see cref="Digest"/>.</summary>
-        public string CanonicalJson { get; }
+        public string CanonicalJson => _canonical.Value.Json;
 
         /// <summary>Gets the SHA-256 content digest of <see cref="CanonicalJson"/> prefixed with <c>sha256:</c>.</summary>
-        public string Digest { get; }
+        public string Digest => _canonical.Value.Digest;
 
         /// <summary>Attempts to find a node snapshot by its identifier.</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (!string.IsNullOrEmpty(id))
             {
-                for (var i = 0; i < Nodes.Count; i++)
+                var low = 0;
+                var high = Nodes.Count - 1;
+                while (low <= high)
                 {
-                    if (string.Equals(Nodes[i].Id, id, StringComparison.Ordinal))
+                    var mid = low + ((high - low) >> 1);
+                    var candidate = Nodes[mid];
+                    var comparison = string.CompareOrdinal(candidate.Id, id);
+                    if (comparison == 0)
                     {
-                        node = Nodes[i];
+                        node = candidate;
                         return true;
+                    }
+
+                    if (comparison < 0)
+                    {
+                        low = mid + 1;
+                    }
+                    else
+                    {
+                        high = mid - 1;
                     }
                 }
             }

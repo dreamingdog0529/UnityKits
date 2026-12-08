@@ -23,6 +23,8 @@ sealed class UnityKits.SignalRouter.Http.SignalCommandResponseDto
   ctor()
 
 static class UnityKits.SignalRouter.Http.SignalConnectionFile
+  const CurrentProtocolVersion : System.Int32 = 1
+  const DefaultFileName : System.String = "signalrouter.json"
   method Delete(System.String path) : System.Void
   method IsProcessAlive(System.Int32 processId) : System.Boolean
   method Read(System.String path) : UnityKits.SignalRouter.Http.SignalConnectionInfo
@@ -79,6 +81,15 @@ sealed class UnityKits.SignalRouter.Http.SignalHttpResponse
   ctor(System.Net.HttpStatusCode statusCode, System.String body)
 
 static class UnityKits.SignalRouter.Http.SignalHttpRoutes
+  const Commands : System.String = "/v1/commands"
+  const Nodes : System.String = "/v1/nodes"
+  const RecordingStart : System.String = "/v1/recordings/start"
+  const RecordingStop : System.String = "/v1/recordings/stop"
+  const Recordings : System.String = "/v1/recordings"
+  const Replay : System.String = "/v1/replay"
+  const Snapshot : System.String = "/v1/snapshot"
+  const Status : System.String = "/v1/status"
+  const Wait : System.String = "/v1/wait"
   method CancelCommandById(System.String commandId) : System.String
   method CommandById(System.String commandId) : System.String
   method NodeById(System.String nodeId) : System.String
@@ -95,6 +106,11 @@ sealed class UnityKits.SignalRouter.Http.SignalHttpServer
   method Start() : UnityKits.SignalRouter.Http.SignalHttpServer
 
 sealed class UnityKits.SignalRouter.Http.SignalHttpServerBuilder
+  const DefaultBindAddress : System.String = "http://127.0.0.1:0/"
+  const DefaultMaxQueuedRequests : System.Int32 = 64
+  const DefaultMaxRequestBodyBytes : System.Int32 = 1048576
+  const DefaultMaxRequestsPerStep : System.Int32 = 16
+  const DefaultRequestTimeoutSeconds : System.Int32 = 15
   method Build() : UnityKits.SignalRouter.Http.SignalHttpServer
   method WithBindAddress(System.String bindAddress) : UnityKits.SignalRouter.Http.SignalHttpServerBuilder
   method WithConnectionFile(System.String path) : UnityKits.SignalRouter.Http.SignalHttpServerBuilder

@@ -25,6 +25,7 @@ namespace UnityKits.SignalRouter.R3.Tests.EditMode
             using var btn = host.RegisterButton("test.btn", () => { }, "Test");
             var cmd = host.InvokeAsync("test.btn");
             unityHost.ProcessFrame();
+            Assert.That(cmd.IsCompleted, Is.True);
             Assert.That(cmd.Result.IsSuccess, Is.True);
 
             sub2.Dispose();
@@ -54,12 +55,14 @@ namespace UnityKits.SignalRouter.R3.Tests.EditMode
 
             var first = host.InvokeAsync("cmd.btn");
             unityHost.ProcessFrame();
+            Assert.That(first.IsCompleted, Is.True);
             Assert.That(first.Result.IsSuccess, Is.True);
             Assert.That(completedIds, Is.EqualTo(new[] { first.Result.CommandId }));
 
             sub.Dispose();
             var second = host.InvokeAsync("cmd.btn");
             unityHost.ProcessFrame();
+            Assert.That(second.IsCompleted, Is.True);
             Assert.That(second.Result.IsSuccess, Is.True);
             Assert.That(completedIds.Count, Is.EqualTo(1));
 

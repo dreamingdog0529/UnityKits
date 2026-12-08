@@ -5,8 +5,6 @@ using R3;
 namespace UnityKits.SignalRouter
 {
     // ホスト側に Subject や ReactiveProperty を常駐させない。購読中のみ C# イベントへ接続する。
-    // NOTE: SignalHost.Disposed イベントが追加・公開された後は、購読時に併せて登録し、
-    // ホスト破棄時に observer.OnCompleted() を通知して Subscription を自動解除する。
     internal sealed class HostEventObservable<T> : Observable<T>
     {
         private readonly SignalHost _host;
@@ -32,8 +30,21 @@ namespace UnityKits.SignalRouter
 
         protected override IDisposable SubscribeCore(Observer<T> observer)
         {
+            if (_host.IsDisposed)
+            {
+                observer.OnCompleted();
+                return Disposable.Empty;
+            }
+
             // replayCurrent: true 時の同期再入によるイベント取りこぼしを防ぐため、先にイベント購読を登録する。
             var subscription = new Subscription(_host, observer, _subscribe, _unsubscribe);
+
+            // 購読登録とホスト破棄が競合した場合は即座に解除・完了通知を行う。
+            if (_host.IsDisposed)
+            {
+                subscription.OnHostDisposed();
+                return Disposable.Empty;
+            }
 
             if (_replayCurrent && _getCurrent is not null)
             {
@@ -60,6 +71,7 @@ namespace UnityKits.SignalRouter
 
         private sealed class Subscription : IDisposable
         {
+            private readonly Action _onHostDisposed;
             private SignalHost? _host;
             private Action<SignalHost, Action<T>>? _unsubscribe;
             private Action<T>? _handler;
@@ -76,11 +88,12 @@ namespace UnityKits.SignalRouter
                 _observer = observer;
                 _unsubscribe = unsubscribe;
                 _handler = observer.OnNext;
+                _onHostDisposed = OnHostDisposed;
                 subscribe(host, _handler);
-                host.Disposed += OnHostDisposed;
+                host.Disposed += _onHostDisposed;
             }
 
-            private void OnHostDisposed()
+            internal void OnHostDisposed()
             {
                 var observer = Interlocked.Exchange(ref _observer, null);
                 Dispose();
@@ -103,7 +116,7 @@ namespace UnityKits.SignalRouter
                 var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
                 if (host is not null)
                 {
-                    host.Disposed -= OnHostDisposed;
+                    host.Disposed -= _onHostDisposed;
                     unsubscribe?.Invoke(host, handler);
                 }
             }

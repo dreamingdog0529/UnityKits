@@ -120,12 +120,31 @@ namespace UnityKits.SignalRouter
             }
 
             _disposed = true;
+            List<Exception>? exceptions = null;
             for (var i = _registrations.Count - 1; i >= 0; i--)
             {
-                _registrations[i].Dispose();
+                try
+                {
+                    _registrations[i].Dispose();
+                }
+                catch (Exception exception)
+                {
+                    exceptions ??= new List<Exception>();
+                    exceptions.Add(exception);
+                }
             }
 
             _registrations.Clear();
+
+            if (exceptions is not null)
+            {
+                if (exceptions.Count == 1)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                }
+
+                throw new AggregateException(exceptions);
+            }
         }
 
         private void ThrowIfDisposed()

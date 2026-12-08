@@ -4,7 +4,7 @@ using VContainer.Unity;
 
 namespace UnityKits.SignalRouter
 {
-    internal sealed class SignalRouterEntryPoint : IStartable, ITickable, ILateTickable, IDisposable
+    internal sealed class SignalRouterEntryPoint : IStartable, ITickable, ILateTickable
     {
         private readonly UnitySignalHost _unityHost;
 
@@ -36,7 +36,5 @@ namespace UnityKits.SignalRouter
                 _unityHost.ProcessFrame();
             }
         }
-
-        public void Dispose() => _unityHost.Dispose();
     }
 }
