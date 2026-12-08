@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.LowLevel;
 using UnityEngine.PlayerLoop;
@@ -7,7 +8,7 @@ using UnityEngine.PlayerLoop;
 namespace UnityKits.Time
 {
     // MonoBehaviour ドライバではなく PlayerLoop の Update 先頭へ差し込む。隠し GameObject や DefaultExecutionOrder に依存せず、すべての MonoBehaviour.Update より前に全チャネルを更新するため。
-    internal static class TimePlayerLoopDriver
+    internal static partial class TimePlayerLoopDriver
     {
         private const float MinDeltaTime = 0f;
 
@@ -34,10 +35,21 @@ namespace UnityKits.Time
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnSubsystemRegistration()
+        [OnExitingPlayMode]
+        private static void ResetOnPlayModeTransition()
         {
             ClearAll();
-            _hooksRegistered = false;
+        }
+
+        [OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            ClearAll();
+            if (_hooksRegistered)
+            {
+                Application.quitting -= ClearAll;
+                _hooksRegistered = false;
+            }
         }
 
         private static void EnsureLifecycleHooks()
@@ -49,20 +61,7 @@ namespace UnityKits.Time
 
             _hooksRegistered = true;
             Application.quitting += ClearAll;
-#if UNITY_EDITOR
-            UnityEditor.EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
-#endif
         }
-
-#if UNITY_EDITOR
-        private static void OnPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
-        {
-            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
-            {
-                ClearAll();
-            }
-        }
-#endif
 
         private static void Detach(LoopEntry entry)
         {

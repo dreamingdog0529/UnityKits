@@ -23,8 +23,7 @@ using IDebugSection = UnityKits.Debug.IDebugSection;
 
 namespace UnityKits
 {
-    [InitializeOnLoad]
-    public static class UiCaptureRunner
+    public static partial class UiCaptureRunner
     {
         private const string SessionActiveKey = "UnityKits.UiCapture.Active";
         private const string SessionDoneKey = "UnityKits.UiCapture.Done";
@@ -51,9 +50,22 @@ namespace UnityKits
         private static int _waitUntilFrame;
         private static bool _jobsBuilt;
 
-        static UiCaptureRunner()
+        [Unity.Scripting.LifecycleManagement.OnCodeLoaded]
+        private static void OnCodeLoaded()
         {
             EditorApplication.update += Update;
+        }
+
+        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        private static void OnCodeUnloading()
+        {
+            EditorApplication.update -= Update;
+            Jobs.Clear();
+            _jobIndex = -1;
+            _waitUntilFrame = 0;
+            _jobsBuilt = false;
+            _defaultTheme = null;
+            _themeResolved = false;
         }
 
         public static void Run()
@@ -620,7 +632,7 @@ namespace UnityKits
                 : base("LogViewer", resolution, fontDefinition) { }
 
             protected override VisualElement ScanRoot =>
-                _host != null ? _host.GetComponent<UIDocument>()?.rootVisualElement : null;
+                _host != null && _host.TryGetComponent<UIDocument>(out var doc) ? doc.rootVisualElement : null;
 
             protected override void SetupPanel(PanelSettings settings)
             {
@@ -772,7 +784,7 @@ namespace UnityKits
                 : base("DebugPanel", resolution, fontDefinition) { }
 
             protected override VisualElement ScanRoot =>
-                _host != null ? _host.GetComponent<UIDocument>()?.rootVisualElement : null;
+                _host != null && _host.TryGetComponent<UIDocument>(out var doc) ? doc.rootVisualElement : null;
 
             protected override void SetupPanel(PanelSettings settings)
             {

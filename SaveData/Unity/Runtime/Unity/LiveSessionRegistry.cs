@@ -2,7 +2,8 @@ using System;
 using System.Collections.Generic;
 using UnityKits.SaveData.Sessions;
 #if UNITY_EDITOR
-using UnityEditor;
+using Unity.Scripting.LifecycleManagement;
+using UnityEngine;
 #endif
 
 namespace UnityKits.SaveData.Unity;
@@ -19,7 +20,7 @@ public readonly struct LiveSessionEntry
     }
 }
 
-public static class LiveSessionRegistry
+public static partial class LiveSessionRegistry
 {
 #if UNITY_EDITOR
     private static readonly object _gate = new();
@@ -75,14 +76,21 @@ public static class LiveSessionRegistry
 #if UNITY_EDITOR
     internal static void ClearForTests() => Clear();
 
-    [InitializeOnLoadMethod]
-    private static void HookPlayModeCleanup()
+    [OnExitingPlayMode]
+    private static void OnExitingPlayMode()
     {
-        EditorApplication.playModeStateChanged += state =>
+        Clear();
+    }
+
+    [OnCodeUnloading]
+    private static void OnCodeUnloading()
+    {
+        lock (_gate)
         {
-            if (state == PlayModeStateChange.ExitingPlayMode)
-                Clear();
-        };
+            _registrations.Clear();
+        }
+
+        Changed = null;
     }
 
     private static void Clear()

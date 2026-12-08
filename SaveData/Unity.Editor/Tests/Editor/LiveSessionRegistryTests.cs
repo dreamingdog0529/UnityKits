@@ -21,7 +21,9 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             _root = Path.Combine(Path.GetTempPath(), "PlayerDataEditorTests", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(_root);
-            _session = new SampleEditorSession(new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance));
+            _session = new SampleEditorSession(
+                new DirectorySaveBackend(_root, NullLogger<DirectorySaveBackend>.Instance)
+            );
 
             LiveSessionRegistry.ClearForTests();
             _changedCount = 0;
@@ -123,90 +125,40 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(LiveSessionRegistry.Entries.Count, Is.EqualTo(1));
             int changesBefore = _changedCount;
 
-            RaisePlayModeStateChanged(UnityEditor.PlayModeStateChange.ExitingPlayMode);
+            InvokeExitingPlayModeLifecycleCallback();
 
-            Assert.That(LiveSessionRegistry.Entries, Is.Empty, "leaving play mode must drop every entry so stale entries cannot survive with domain reload disabled");
+            Assert.That(
+                LiveSessionRegistry.Entries,
+                Is.Empty,
+                "leaving play mode must drop every entry so stale entries cannot survive with domain reload disabled"
+            );
             Assert.That(_changedCount, Is.EqualTo(changesBefore + 1));
         }
 
-        private static void RaisePlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        private static void InvokeExitingPlayModeLifecycleCallback()
         {
-            System.Reflection.MethodInfo hook = typeof(LiveSessionRegistry).GetMethod("HookPlayModeCleanup", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic);
-            Assert.That(hook, Is.Not.Null, "LiveSessionRegistry must hook play-mode cleanup at load time.");
-            hook.Invoke(null, null);
+            System.Reflection.MethodInfo[] methods = typeof(LiveSessionRegistry).GetMethods(
+                System.Reflection.BindingFlags.Static
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.NonPublic
+            );
 
-            bool raised = false;
-            foreach (Delegate handler in EnumeratePlayModeStateHandlers())
+            System.Reflection.MethodInfo callback = null;
+            for (int i = 0; i < methods.Length; i++)
             {
-                handler.DynamicInvoke(state);
-                raised = true;
-            }
-
-            Assert.That(raised, Is.True, "LiveSessionRegistry must subscribe to EditorApplication.playModeStateChanged.");
-        }
-
-        private static List<Delegate> EnumeratePlayModeStateHandlers()
-        {
-            var handlers = new List<Delegate>();
-            foreach (System.Reflection.FieldInfo field in typeof(UnityEditor.EditorApplication).GetFields(System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
-            {
-                object value;
-                try
+                if (System.Attribute.IsDefined(methods[i], typeof(UnityEngine.OnExitingPlayModeAttribute)))
                 {
-                    value = field.GetValue(null);
-                }
-                catch
-                {
-                    continue;
-                }
-
-                CollectRegistryHandlersDeep(value, handlers, 0);
-            }
-
-            return handlers;
-        }
-
-        private static void CollectRegistryHandlersDeep(object value, List<Delegate> handlers, int depth)
-        {
-            if (value == null || depth > 8)
-                return;
-
-            if (value is Delegate candidate)
-            {
-                foreach (Delegate handler in candidate.GetInvocationList())
-                {
-                    string declaringName = handler.Method.DeclaringType?.FullName ?? string.Empty;
-                    if (declaringName.Contains("LiveSessionRegistry"))
-                        handlers.Add(handler);
-                }
-
-                return;
-            }
-
-            if (value is System.Collections.IEnumerable collection)
-            {
-                foreach (object item in collection)
-                    CollectRegistryHandlersDeep(item, handlers, depth + 1);
-                return;
-            }
-
-            if (value.GetType().FullName?.StartsWith("UnityEditor.") == true)
-            {
-                foreach (System.Reflection.FieldInfo inner in value.GetType().GetFields(System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic))
-                {
-                    object innerValue;
-                    try
-                    {
-                        innerValue = inner.GetValue(value);
-                    }
-                    catch
-                    {
-                        continue;
-                    }
-
-                    CollectRegistryHandlersDeep(innerValue, handlers, depth + 1);
+                    callback = methods[i];
+                    break;
                 }
             }
+
+            Assert.That(
+                callback,
+                Is.Not.Null,
+                "LiveSessionRegistry must declare an [OnExitingPlayMode] cleanup callback."
+            );
+            callback.Invoke(null, null);
         }
 
         [Test]

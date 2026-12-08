@@ -6,7 +6,7 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.Firebase.Core.App
 {
-    public sealed class FirebaseAppBackend : IFirebaseBackend
+    public sealed partial class FirebaseAppBackend : IFirebaseBackend
     {
         private readonly AppOptions? _options;
         private readonly string? _appName;
@@ -35,6 +35,13 @@ namespace UnityKits.Firebase.Core.App
         public static FirebaseAppBackend Default { get; } = new();
 
         public FirebaseApp? AppInstance { get; private set; }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        [UnityEngine.OnExitingPlayMode]
+        private static void ResetDefault()
+        {
+            Default.AppInstance = null;
+        }
 
         public static FirebaseCoreBuilder CreateCore(
             AppOptions? options = null,

@@ -1,11 +1,12 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace UnityKits.Input.OnScreenControls
 {
-    internal static class OnScreenDevicePool
+    internal static partial class OnScreenDevicePool
     {
         private sealed class Entry
         {
@@ -23,6 +24,8 @@ namespace UnityKits.Input.OnScreenControls
         private static bool _deviceChangeHooked;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnExitingPlayMode]
+        [OnCodeUnloading]
         private static void ResetStaticState()
         {
             if (_deviceChangeHooked)

@@ -6,7 +6,7 @@ using Unity.Physics;
 
 namespace UnityKits.Movement
 {
-    public static class MotorColliderCache
+    public static partial class MotorColliderCache
     {
         private readonly struct CacheKey : IEquatable<CacheKey>
         {
@@ -78,6 +78,23 @@ namespace UnityKits.Movement
             {
                 s_QuittingHookRegistered = true;
                 UnityEngine.Application.quitting += Clear;
+            }
+        }
+
+        [UnityEngine.OnExitingPlayMode]
+        private static void CleanupOnExitingPlayMode()
+        {
+            Clear();
+        }
+
+        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            Clear();
+            if (s_QuittingHookRegistered)
+            {
+                UnityEngine.Application.quitting -= Clear;
+                s_QuittingHookRegistered = false;
             }
         }
 
