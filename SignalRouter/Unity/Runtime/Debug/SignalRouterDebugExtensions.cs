@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json;
 using UnityKits.Debug;
 
 namespace UnityKits.SignalRouter.Debug
@@ -8,6 +9,11 @@ namespace UnityKits.SignalRouter.Debug
     /// </summary>
     public static class SignalRouterDebugExtensions
     {
+        private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        };
+
         /// <summary>
         /// <see cref="SignalHost"/> のライブ診断セクションの <see cref="DebugHub"/> へのバインド
         /// </summary>
@@ -18,22 +24,33 @@ namespace UnityKits.SignalRouter.Debug
         public static IDisposable BindDebug(this SignalHost host, DebugHub hub, string sectionName = "signalRouter")
         {
             if (host is null)
+            {
                 throw new ArgumentNullException(nameof(host));
+            }
+
             if (hub is null)
+            {
                 throw new ArgumentNullException(nameof(hub));
+            }
+
             if (string.IsNullOrWhiteSpace(sectionName))
+            {
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+            }
 
             return hub.Scope()
-                .AddSection(sectionName, () =>
-                    new SignalRouterDebugState(
-                        host.Revision,
-                        host.NodeCount,
-                        host.PendingCommandCount,
-                        host.IsRecording,
-                        host.CurrentRecordingId,
-                        host.LastRecordingId
-                    )
+                .AddSection(
+                    sectionName,
+                    () =>
+                        new SignalRouterDebugState(
+                            host.Revision,
+                            host.NodeCount,
+                            host.PendingCommandCount,
+                            host.IsRecording,
+                            host.CurrentRecordingId,
+                            host.LastRecordingId
+                        ),
+                    _jsonOptions
                 )
                 .Build();
         }

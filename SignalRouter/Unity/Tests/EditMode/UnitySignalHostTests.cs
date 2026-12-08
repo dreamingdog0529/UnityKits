@@ -265,8 +265,13 @@ namespace UnityKits.SignalRouter.Unity.Tests
                 "LateUpdate",
                 BindingFlags.Instance | BindingFlags.NonPublic
             );
+            var onDestroyMethod = typeof(SignalHostBehaviour).GetMethod(
+                "OnDestroy",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
             Assert.That(updateMethod, Is.Not.Null);
             Assert.That(lateUpdateMethod, Is.Not.Null);
+            Assert.That(onDestroyMethod, Is.Not.Null);
 
             var go = new GameObject("SignalHostBehaviourTests");
             var unityHost = UnitySignalHost.Create().Build();
@@ -299,6 +304,7 @@ namespace UnityKits.SignalRouter.Unity.Tests
                 Assert.That(lateTask.IsCompleted, Is.True);
                 Assert.That(clicks, Is.EqualTo(2));
 
+                onDestroyMethod!.Invoke(behaviour, null);
                 UnityEngine.Object.DestroyImmediate(go);
                 go = null!;
 
