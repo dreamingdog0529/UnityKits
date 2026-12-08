@@ -9,16 +9,18 @@ using System.Threading.Tasks;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class CompressedSaveBackend : ISaveBackend
+public sealed class CompressedSaveBackend : ISaveBackend, IDisposable
 {
     private const byte FormatTag = 0x01;
     private const int HeaderSize = 1 + 4;
     private const int MaxUncompressedLength = 512 * 1024 * 1024;
     private const int MaxInitialCompressionBufferSize = 64 * 1024;
+    private const int DecompressChunkSize = 8192;
 
     private readonly ISaveBackend _inner;
     private readonly CompressionLevel _compressionLevel;
     private Dictionary<string, byte[]>? _writeScratch;
+    private bool _disposed;
 
     public CompressedSaveBackend(ISaveBackend inner)
         : this(inner, CompressionLevel.Fastest) { }
@@ -26,9 +28,17 @@ public sealed class CompressedSaveBackend : ISaveBackend
     public CompressedSaveBackend(ISaveBackend inner, CompressionLevel compressionLevel)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
-        if (compressionLevel is < CompressionLevel.Optimal or > CompressionLevel.NoCompression)
+        if (!Enum.IsDefined(typeof(CompressionLevel), compressionLevel))
             throw new ArgumentOutOfRangeException(nameof(compressionLevel));
         _compressionLevel = compressionLevel;
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+            return;
+        _disposed = true;
+        (_inner as IDisposable)?.Dispose();
     }
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
@@ -111,39 +121,49 @@ public sealed class CompressedSaveBackend : ISaveBackend
                 $"Compressed document '{documentKey}' claims an uncompressed length of {uncompressedLength} bytes, which exceeds the {MaxUncompressedLength}-byte safety cap."
             );
 
-        var result = new byte[uncompressedLength];
         if (uncompressedLength == 0)
         {
             if (payload.Length != HeaderSize)
                 throw new InvalidDataException(
                     $"Compressed document '{documentKey}' has uncompressed length 0 but carries {payload.Length - HeaderSize} trailing bytes."
                 );
-            return result;
+            return Array.Empty<byte>();
         }
 
         using var input = new MemoryStream(payload, HeaderSize, payload.Length - HeaderSize, writable: false);
         using var deflate = new DeflateStream(input, CompressionMode.Decompress);
-        var totalRead = 0;
-        while (totalRead < result.Length)
+        var initialCapacity = Math.Min((int)uncompressedLength, MaxInitialCompressionBufferSize);
+        using var output = new PooledWriteStream(initialCapacity);
+        var chunk = ArrayPool<byte>.Shared.Rent(DecompressChunkSize);
+        try
         {
-            var n = deflate.Read(result, totalRead, result.Length - totalRead);
-            if (n == 0)
-                break;
-            totalRead += n;
+            long totalRead = 0;
+            int n;
+            while ((n = deflate.Read(chunk, 0, chunk.Length)) > 0)
+            {
+                totalRead += n;
+                if (totalRead > MaxUncompressedLength)
+                    throw new InvalidDataException(
+                        $"Compressed document '{documentKey}' inflated past the {MaxUncompressedLength}-byte safety cap."
+                    );
+                if (totalRead > uncompressedLength)
+                    throw new InvalidDataException(
+                        $"Compressed document '{documentKey}' produced more than the declared {uncompressedLength} uncompressed bytes."
+                    );
+                output.Write(chunk, 0, n);
+            }
+
+            if (totalRead != uncompressedLength)
+                throw new InvalidDataException(
+                    $"Compressed document '{documentKey}' inflated to {totalRead} bytes, expected {uncompressedLength}."
+                );
+
+            return output.ToArray();
         }
-
-        if (totalRead != result.Length)
-            throw new InvalidDataException(
-                $"Compressed document '{documentKey}' inflated to {totalRead} bytes, expected {result.Length}."
-            );
-
-        Span<byte> overflow = stackalloc byte[1];
-        if (deflate.Read(overflow) != 0)
-            throw new InvalidDataException(
-                $"Compressed document '{documentKey}' produced more than the declared {result.Length} uncompressed bytes."
-            );
-
-        return result;
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(chunk, clearArray: false);
+        }
     }
 
     private static int InitialCompressionBufferSize(int plaintextLength)
@@ -222,7 +242,7 @@ public sealed class CompressedSaveBackend : ISaveBackend
         {
             if (!_disposed)
             {
-                ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+                ArrayPool<byte>.Shared.Return(_buffer, clearArray: false);
                 _buffer = Array.Empty<byte>();
                 _length = 0;
                 _disposed = true;
@@ -240,7 +260,7 @@ public sealed class CompressedSaveBackend : ISaveBackend
             var newCapacity = Math.Max(required, _buffer.Length * 2);
             var newBuffer = ArrayPool<byte>.Shared.Rent(newCapacity);
             Buffer.BlockCopy(_buffer, 0, newBuffer, 0, _length);
-            ArrayPool<byte>.Shared.Return(_buffer, clearArray: true);
+            ArrayPool<byte>.Shared.Return(_buffer, clearArray: false);
             _buffer = newBuffer;
         }
 

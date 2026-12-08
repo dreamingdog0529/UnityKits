@@ -12,7 +12,13 @@ namespace UnityKits.SaveData.Editor
 {
     public sealed class DocumentDescriptor
     {
-        public DocumentDescriptor(string storageKey, Type documentType, Type payloadType, Type? keyType, string propertyName)
+        public DocumentDescriptor(
+            string storageKey,
+            Type documentType,
+            Type payloadType,
+            Type? keyType,
+            string propertyName
+        )
         {
             StorageKey = storageKey;
             DocumentType = documentType;
@@ -36,7 +42,11 @@ namespace UnityKits.SaveData.Editor
 
     public sealed class SessionSchema
     {
-        public SessionSchema(Type sessionType, IReadOnlyList<DocumentDescriptor> documents, IReadOnlyList<string> diagnostics)
+        public SessionSchema(
+            Type sessionType,
+            IReadOnlyList<DocumentDescriptor> documents,
+            IReadOnlyList<string> diagnostics
+        )
         {
             SessionType = sessionType;
             Documents = documents;
@@ -52,7 +62,27 @@ namespace UnityKits.SaveData.Editor
 
     public static class SessionSchemaResolver
     {
-        private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(StringComparer.Ordinal) { "IsDirty", "IsLoaded", "Loaded", "Committed", "DirtyChanged", "LoadAsync", "CommitAsync", "SuppressNotifications", "AddValidator", "DisposeAsync", "OpenAsync" };
+        private static readonly HashSet<string> _reservedPropertyNames = new HashSet<string>(StringComparer.Ordinal)
+        {
+            "IsDirty",
+            "IsLoaded",
+            "LastLoadedFormatVersion",
+            "DocumentKeys",
+            "GetDirtyDocumentKeys",
+            "ResetToDefaults",
+            "Loaded",
+            "Committed",
+            "DirtyChanged",
+            "LoadAsync",
+            "CommitAsync",
+            "SuppressNotifications",
+            "AddValidator",
+            "DisposeAsync",
+            "OpenAsync",
+            "AddDocument",
+            "AddCollection",
+            "CurrentFormatVersion",
+        };
 
         public static List<Type> FindSessionTypes()
         {
@@ -71,7 +101,7 @@ namespace UnityKits.SaveData.Editor
             List<DocumentDescriptor> documents = new List<DocumentDescriptor>();
             List<string> diagnostics = new List<string>();
             HashSet<string> seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
-            HashSet<string> seenFieldNames = new HashSet<string>(StringComparer.Ordinal) { "_session" };
+            HashSet<string> seenFieldNames = new HashSet<string>(StringComparer.Ordinal);
             HashSet<string> seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
 
             foreach (Attribute attribute in sessionType.GetCustomAttributes(inherit: false))
@@ -100,7 +130,9 @@ namespace UnityKits.SaveData.Editor
 
                 if (documentType is not { IsClass: true, IsAbstract: false } || documentType.ContainsGenericParameters)
                 {
-                    diagnostics.Add($"'{documentType?.Name ?? "?"}' cannot be used as a document; it must be a concrete, closed class type.");
+                    diagnostics.Add(
+                        $"'{documentType?.Name ?? "?"}' cannot be used as a document; it must be a concrete, closed class type."
+                    );
                     continue;
                 }
 
@@ -120,13 +152,17 @@ namespace UnityKits.SaveData.Editor
 
                 if (_reservedPropertyNames.Contains(propertyName) || !seenFieldNames.Add(ToFieldName(propertyName)))
                 {
-                    diagnostics.Add($"Property name '{propertyName}' collides with a member the generator always emits.");
+                    diagnostics.Add(
+                        $"Property name '{propertyName}' collides with a member the generator always emits."
+                    );
                     continue;
                 }
 
                 if (!HasVersionTolerantMemoryPackable(documentType))
                 {
-                    diagnostics.Add($"Document type '{documentType.Name}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)].");
+                    diagnostics.Add(
+                        $"Document type '{documentType.Name}' is not annotated with [MemoryPackable(GenerateType.VersionTolerant)]."
+                    );
                     continue;
                 }
 
@@ -136,7 +172,9 @@ namespace UnityKits.SaveData.Editor
                 {
                     if (!TryGetKeyType(documentType, out Type? keyType, out int keyMemberCount))
                     {
-                        diagnostics.Add($"Type '{documentType.Name}' is used as an IBag entity but has {keyMemberCount} member(s) marked [PlayerDataKey]; exactly one is required.");
+                        diagnostics.Add(
+                            $"Type '{documentType.Name}' is used as an IBag entity but has {keyMemberCount} member(s) marked [PlayerDataKey]; exactly one is required."
+                        );
                         continue;
                     }
 
@@ -158,7 +196,9 @@ namespace UnityKits.SaveData.Editor
                         continue;
                     }
 
-                    documents.Add(new DocumentDescriptor(storageKey, documentType, documentType, keyType: null, propertyName));
+                    documents.Add(
+                        new DocumentDescriptor(storageKey, documentType, documentType, keyType: null, propertyName)
+                    );
                 }
             }
 
@@ -167,13 +207,16 @@ namespace UnityKits.SaveData.Editor
 
         private static bool HasVersionTolerantMemoryPackable(Type documentType)
         {
-            MemoryPackableAttribute? attribute = documentType.GetCustomAttribute<MemoryPackableAttribute>(inherit: false);
+            MemoryPackableAttribute? attribute = documentType.GetCustomAttribute<MemoryPackableAttribute>(
+                inherit: false
+            );
             return attribute is not null && attribute.GenerateType == GenerateType.VersionTolerant;
         }
 
         private static bool TryGetKeyType(Type documentType, out Type? keyType, out int keyMemberCount)
         {
-            const BindingFlags declaredInstance = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            const BindingFlags declaredInstance =
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
             keyType = null;
             keyMemberCount = 0;
@@ -205,7 +248,8 @@ namespace UnityKits.SaveData.Editor
             return true;
         }
 
-        private static string ToFieldName(string propertyName) => "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
+        private static string ToFieldName(string propertyName) =>
+            "_" + char.ToLowerInvariant(propertyName[0]) + propertyName.Substring(1);
 
         private static bool IsValidIdentifier(string name)
         {

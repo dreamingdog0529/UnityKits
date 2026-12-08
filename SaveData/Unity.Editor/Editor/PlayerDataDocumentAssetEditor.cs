@@ -29,6 +29,7 @@ namespace UnityKits.SaveData.Editor
         private FieldEditorView? _fieldsView;
         private DocumentDescriptor? _descriptor;
         private bool _suppressCallbacks;
+        private bool _jsonEditedLast;
 
         public override VisualElement CreateInspectorGUI()
         {
@@ -92,10 +93,13 @@ namespace UnityKits.SaveData.Editor
                     _sessionDropdown.choices = sessions;
                 }
 
-                _sessionDropdown.SetValueWithoutNotify(string.IsNullOrEmpty(session) && sessions.Count > 0 ? string.Empty : session);
+                _sessionDropdown.SetValueWithoutNotify(
+                    string.IsNullOrEmpty(session) && sessions.Count > 0 ? string.Empty : session
+                );
 
                 RefreshDocumentChoices();
                 _jsonField.SetValueWithoutNotify(Asset.Json);
+                _jsonEditedLast = false;
                 RebuildFields();
                 RefreshStatus();
             }
@@ -158,7 +162,12 @@ namespace UnityKits.SaveData.Editor
             _descriptor = descriptor;
             if (descriptor.IsCollection)
             {
-                _fieldsSection.Add(new HelpBox("This document is a list. Edit the whole payload as JSON below (Fields supports single documents).", HelpBoxMessageType.Info));
+                _fieldsSection.Add(
+                    new HelpBox(
+                        "This document is a list. Edit the whole payload as JSON below (Fields supports single documents).",
+                        HelpBoxMessageType.Info
+                    )
+                );
                 return;
             }
 
@@ -172,7 +181,9 @@ namespace UnityKits.SaveData.Editor
             }
             catch (Exception ex)
             {
-                _fieldsSection.Add(new HelpBox($"Fields unavailable ({ex.Message}). Edit JSON below.", HelpBoxMessageType.Warning));
+                _fieldsSection.Add(
+                    new HelpBox($"Fields unavailable ({ex.Message}). Edit JSON below.", HelpBoxMessageType.Warning)
+                );
             }
         }
 
@@ -182,7 +193,8 @@ namespace UnityKits.SaveData.Editor
             {
                 string kind = descriptor.IsCollection ? "list" : "item";
                 _status.messageType = HelpBoxMessageType.Info;
-                _status.text = $"{descriptor.PropertyName}  ·  {kind}  ·  OK — Apply writes into this asset; Export writes a save folder.";
+                _status.text =
+                    $"{descriptor.PropertyName}  ·  {kind}  ·  OK — Apply writes into this asset; Export writes a save folder.";
             }
             else
             {
@@ -205,7 +217,10 @@ namespace UnityKits.SaveData.Editor
             if (keys.Count > 0)
             {
                 Asset.StorageKey = keys[0];
-                if (PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _) && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _))
+                if (
+                    PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _)
+                    && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _)
+                )
                 {
                     Asset.Json = json;
                 }
@@ -221,14 +236,20 @@ namespace UnityKits.SaveData.Editor
 
             string label = evt.newValue ?? string.Empty;
             string key = label;
-            if (_documentDropdown.userData is Dictionary<string, string> map && map.TryGetValue(label, out string? mapped))
+            if (
+                _documentDropdown.userData is Dictionary<string, string> map
+                && map.TryGetValue(label, out string? mapped)
+            )
             {
                 key = mapped;
             }
 
             Undo.RecordObject(Asset, "Change PlayerData document");
             Asset.StorageKey = key;
-            if (PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _) && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _))
+            if (
+                PlayerDataDocumentAssetUtility.TryResolve(Asset, out _, out DocumentDescriptor descriptor, out _)
+                && PlayerDataDocumentAssetUtility.TryCreateDefaultJson(descriptor, out string json, out _)
+            )
             {
                 Asset.Json = json;
             }
@@ -242,15 +263,28 @@ namespace UnityKits.SaveData.Editor
             if (_fieldsModel is null || _fieldsModel.HasInvalid)
                 return;
 
+            _jsonEditedLast = false;
             _jsonField.SetValueWithoutNotify(_fieldsModel.ToJson());
         }
 
-        private void OnJsonEdited() { }
+        private void OnJsonEdited()
+        {
+            if (_suppressCallbacks)
+                return;
+
+            _jsonEditedLast = true;
+        }
 
         private void OnApply()
         {
             string json = _jsonField.value;
-            if (_fieldsModel is not null && !_fieldsModel.HasInvalid && _descriptor is not null && !_descriptor.IsCollection)
+            if (
+                !_jsonEditedLast
+                && _fieldsModel is not null
+                && !_fieldsModel.HasInvalid
+                && _descriptor is not null
+                && !_descriptor.IsCollection
+            )
             {
                 if (_fieldsModel.IsDirty)
                     json = _fieldsModel.ToJson();

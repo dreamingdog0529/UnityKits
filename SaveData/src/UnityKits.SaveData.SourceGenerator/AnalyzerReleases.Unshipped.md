@@ -11,3 +11,6 @@ PD0009 | UnityKits.PlayerData.SourceGenerator | Error | 同じセッションの
 PD0010 | UnityKits.PlayerData.SourceGenerator | Error | ドキュメントのプロパティ名が、生成されるセッションのメンバーとぶつかっています
 PD0011 | UnityKits.PlayerData.SourceGenerator | Error | ドキュメントのエンティティの型が正しくありません
 PD0012 | UnityKits.PlayerData.SourceGenerator | Error | セッションのクラスは partial にしてください
+PD0013 | UnityKits.PlayerData.SourceGenerator | Error | セッションのクラスはトップレベルかつ非ジェネリックにしてください
+PD0014 | UnityKits.PlayerData.SourceGenerator | Error | [PlayerDataKey] メンバーは非静的・読み取り可能・アクセス可能・非 Nullable である必要があります
+PD0015 | UnityKits.PlayerData.SourceGenerator | Error | ドキュメントのストレージキーを空にすることはできません

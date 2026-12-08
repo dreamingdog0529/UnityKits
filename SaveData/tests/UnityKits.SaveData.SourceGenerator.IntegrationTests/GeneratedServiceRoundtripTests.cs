@@ -20,7 +20,10 @@ public class GeneratedServiceRoundtripTests
     [SetUp]
     public void SetUp()
     {
-        _directory = Path.Combine(Path.GetTempPath(), "UnityKits.SaveData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N"));
+        _directory = Path.Combine(
+            Path.GetTempPath(),
+            "UnityKits.SaveData.SG.IntegrationTests_" + Guid.NewGuid().ToString("N")
+        );
     }
 
     [TearDown]
@@ -39,7 +42,9 @@ public class GeneratedServiceRoundtripTests
         writer.Inventory.Upsert(new InventoryItem { ItemId = "shield", Count = 2 });
         await writer.CommitAsync();
 
-        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
+        var reader = await GameSave.OpenAsync(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
 
         Assert.That(reader.IsLoaded, Is.True);
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(42));
@@ -52,7 +57,9 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public void GeneratedSession_ImplementsISaveSession()
     {
-        GameSave session = new GameSave(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
+        GameSave session = new GameSave(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
         Assert.That(session.IsDirty, Is.False);
     }
 
@@ -68,7 +75,9 @@ public class GeneratedServiceRoundtripTests
     [Test]
     public async Task GeneratedSession_OpenAsync_NoSave_UsesDefaultsAndIsLoaded()
     {
-        var save = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
+        var save = await GameSave.OpenAsync(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
 
         Assert.That(save.IsLoaded, Is.True);
         Assert.That(save.IsDirty, Is.False);
@@ -114,7 +123,9 @@ public class GeneratedServiceRoundtripTests
         writer.Inventory.Upsert(new InventoryItem { ItemId = "potion", Count = 5 });
         await writer.CommitAsync();
 
-        var reader = await GameSave.OpenAsync(new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance));
+        var reader = await GameSave.OpenAsync(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
         Assert.That(reader.Inventory["potion"].Count, Is.EqualTo(5));
         Assert.That(reader.Profile.Value.Level, Is.EqualTo(1)); // 既定のファクトリの値です
     }
@@ -131,5 +142,26 @@ public class GeneratedServiceRoundtripTests
 
         await save.CommitAsync();
         Assert.That(flags, Is.EqualTo(_expected2));
+    }
+
+    [Test]
+    public async Task GeneratedSession_AutoCommitOnDispose_CommitsDirtyChangesOnDispose()
+    {
+        await using (
+            var save = new AutoCommitGameSave(
+                new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+            )
+        )
+        {
+            save.Profile.Update(_ => new PlayerProfile { Level = 77, Name = "AutoCommitted" });
+            save.Inventory.Upsert(new InventoryItem { ItemId = "ring", Count = 3 });
+        }
+
+        await using var reader = await AutoCommitGameSave.OpenAsync(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
+        Assert.That(reader.Profile.Value.Level, Is.EqualTo(77));
+        Assert.That(reader.Profile.Value.Name, Is.EqualTo("AutoCommitted"));
+        Assert.That(reader.Inventory["ring"].Count, Is.EqualTo(3));
     }
 }

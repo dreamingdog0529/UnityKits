@@ -61,7 +61,11 @@ namespace UnityKits.SaveData.Editor
 
         internal static string JsonViewPrefsKey => "PlayerData.Viewer.JsonView." + PlayerSettings.productGUID;
 
-        internal static ViewerPanel BuildInto(VisualElement root, PlayerDataViewerController controller, string initialRootPath)
+        internal static ViewerPanel BuildInto(
+            VisualElement root,
+            PlayerDataViewerController controller,
+            string initialRootPath
+        )
         {
             return new ViewerPanel(root, controller, initialRootPath);
         }
@@ -88,8 +92,11 @@ namespace UnityKits.SaveData.Editor
         private readonly Button _revertButton;
         private readonly HelpBox _errorBox;
         private readonly VisualElement _emptyState;
-        private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems = new List<TreeViewItemData<SaveTreeNode>>();
-        private readonly Dictionary<string, LiveSessionView> _liveViews = new Dictionary<string, LiveSessionView>(StringComparer.Ordinal);
+        private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems =
+            new List<TreeViewItemData<SaveTreeNode>>();
+        private readonly Dictionary<string, LiveSessionView> _liveViews = new Dictionary<string, LiveSessionView>(
+            StringComparer.Ordinal
+        );
         private readonly Action _registryChangedHandler;
         private readonly Action<PlayModeStateChange> _playModeChangedHandler;
         private bool _disposed;
@@ -117,7 +124,9 @@ namespace UnityKits.SaveData.Editor
 
             string[] styleGuids = AssetDatabase.FindAssets("PlayerDataViewerWindow t:StyleSheet");
             if (styleGuids.Length > 0)
-                root.styleSheets.Add(AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(styleGuids[0])));
+                root.styleSheets.Add(
+                    AssetDatabase.LoadAssetAtPath<StyleSheet>(AssetDatabase.GUIDToAssetPath(styleGuids[0]))
+                );
             else
                 Debug.LogWarning("PlayerDataViewerWindow.uss was not found; the split divider will render unstyled.");
 
@@ -380,20 +389,32 @@ namespace UnityKits.SaveData.Editor
 
         private void UpdateRootMenu()
         {
-            bool isDefault = string.Equals(NormalizePathForComparison(_rootPath), NormalizePathForComparison(Application.persistentDataPath), StringComparison.Ordinal);
+            bool isDefault = string.Equals(
+                NormalizePathForComparison(_rootPath),
+                NormalizePathForComparison(Application.persistentDataPath),
+                StringComparison.Ordinal
+            );
 
             _rootMenu.text = isDefault ? ViewerDisplayNames.DefaultRootLabel : _rootPath;
             _rootMenu.tooltip = _rootPath;
 
             _rootMenu.menu.MenuItems().Clear();
-            _rootMenu.menu.AppendAction(ViewerDisplayNames.DefaultRootLabel, _ => SetRoot(Application.persistentDataPath, persist: true), isDefault ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal);
+            _rootMenu.menu.AppendAction(
+                ViewerDisplayNames.DefaultRootLabel,
+                _ => SetRoot(Application.persistentDataPath, persist: true),
+                isDefault ? DropdownMenuAction.Status.Checked : DropdownMenuAction.Status.Normal
+            );
             if (!isDefault)
             {
                 // 有効なカスタムパスはバックスラッシュで表示する。DropdownMenu が項目名の中の '/' をサブメニューの区切りとして扱うため
                 _rootMenu.menu.AppendAction(_rootPath.Replace('/', '\\'), _ => { }, DropdownMenuAction.Status.Checked);
             }
 
-            _rootMenu.menu.AppendAction(ViewerDisplayNames.ChooseFolderLabel, _ => OnChooseFolder(), DropdownMenuAction.Status.Normal);
+            _rootMenu.menu.AppendAction(
+                ViewerDisplayNames.ChooseFolderLabel,
+                _ => OnChooseFolder(),
+                DropdownMenuAction.Status.Normal
+            );
         }
 
         private static string NormalizePathForComparison(string path) => path.Replace('\\', '/').TrimEnd('/');
@@ -422,7 +443,11 @@ namespace UnityKits.SaveData.Editor
             }
         }
 
-        private static bool TryFindSameDocument(IEnumerable<TreeViewItemData<SaveTreeNode>> items, SaveTreeNode previous, out SaveTreeNode match)
+        private static bool TryFindSameDocument(
+            IEnumerable<TreeViewItemData<SaveTreeNode>> items,
+            SaveTreeNode previous,
+            out SaveTreeNode match
+        )
         {
             foreach (TreeViewItemData<SaveTreeNode> item in items)
             {
@@ -444,9 +469,14 @@ namespace UnityKits.SaveData.Editor
         private static bool IsSameDocument(SaveTreeNode left, SaveTreeNode right)
         {
             if (left.Kind == SaveTreeNodeKind.Document)
-                return left.Location is not null && right.Location is not null && string.Equals(left.Location.Directory, right.Location.Directory, StringComparison.Ordinal) && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal);
+                return left.Location is not null
+                    && right.Location is not null
+                    && string.Equals(left.Location.Directory, right.Location.Directory, StringComparison.Ordinal)
+                    && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal);
 
-            return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal) && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal) && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
+            return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal)
+                && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal)
+                && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
         }
 
         private IReadOnlyList<SaveTreeLiveSession> CollectLiveSessions()
@@ -546,7 +576,11 @@ namespace UnityKits.SaveData.Editor
                 _selectedNode = node;
                 PopulateDetail();
             }
-            else if (node.Kind == SaveTreeNodeKind.LiveDocument && node.SessionName is not null && node.PropertyName is not null)
+            else if (
+                node.Kind == SaveTreeNodeKind.LiveDocument
+                && node.SessionName is not null
+                && node.PropertyName is not null
+            )
             {
                 _selectedNode = node;
                 PopulateDetail();
@@ -570,7 +604,8 @@ namespace UnityKits.SaveData.Editor
             DocumentView? view = _controller.GetDocumentView(node.StorageKey!);
             if (view is null)
             {
-                string error = _controller.LoadError ?? $"Document '{node.StorageKey}' no longer exists. Refresh the tree.";
+                string error = _controller.LoadError
+                    ?? $"Document '{node.StorageKey}' no longer exists. Refresh the tree.";
                 ClearDetail();
                 ShowError(error);
                 return;
@@ -578,7 +613,11 @@ namespace UnityKits.SaveData.Editor
 
             DocumentEntry entry = view.Entry;
             ShowDetailContent();
-            _detailHeader.text = ViewerDisplayNames.DocumentDisplayName(entry.StorageKey, entry.Descriptor?.PropertyName, entry.Descriptor?.DocumentType.Name);
+            _detailHeader.text = ViewerDisplayNames.DocumentDisplayName(
+                entry.StorageKey,
+                entry.Descriptor?.PropertyName,
+                entry.Descriptor?.DocumentType.Name
+            );
             string stateReason = ViewerDisplayNames.StateDescription(entry.State);
             if (string.IsNullOrEmpty(stateReason))
                 stateReason = entry.StateReason ?? string.Empty;
@@ -640,7 +679,10 @@ namespace UnityKits.SaveData.Editor
 
             ShowDetailContent();
             _detailHeader.text = $"{descriptor.PropertyName} ({node.SessionName})";
-            SetStatusBadge(editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip, editBlockReason ?? jsonError ?? string.Empty);
+            SetStatusBadge(
+                editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip,
+                editBlockReason ?? jsonError ?? string.Empty
+            );
             _detailPathLabel.text = SaveTreeModel.PlayingNowLabel;
 
             _editable = editable;
@@ -685,7 +727,8 @@ namespace UnityKits.SaveData.Editor
             if (entry.Descriptor is null)
                 return string.IsNullOrEmpty(stateReason) ? "Not part of the selected save type." : stateReason;
             if (view.Json is null)
-                return view.JsonError ?? (string.IsNullOrEmpty(stateReason) ? "The stored values cannot be shown." : stateReason);
+                return view.JsonError
+                    ?? (string.IsNullOrEmpty(stateReason) ? "The stored values cannot be shown." : stateReason);
             if (entry.State == DocumentState.ReadOnlyRoundTrip)
                 return string.IsNullOrEmpty(stateReason) ? entry.StateReason ?? "View only" : stateReason;
             return null;
@@ -744,7 +787,9 @@ namespace UnityKits.SaveData.Editor
 
             try
             {
-                _fields = _isCollection ? new CollectionFieldsEditor(json, surfaceType, _keyType) : (IFieldsEditor)new FieldEditorView(FieldEditorModel.Create(json, surfaceType));
+                _fields = _isCollection
+                    ? new CollectionFieldsEditor(json, surfaceType, _keyType)
+                    : (IFieldsEditor)new FieldEditorView(FieldEditorModel.Create(json, surfaceType));
             }
             catch (Exception ex)
             {
@@ -840,16 +885,33 @@ namespace UnityKits.SaveData.Editor
                 return false;
 
             if (!_jsonViewActive && _fields is not null)
-                return _fields.HasInvalid || !string.Equals(CanonicalJson(_fields.ToJson()), CanonicalJson(_originalJson), StringComparison.Ordinal);
+                return _fields.HasInvalid
+                    || !string.Equals(
+                        CanonicalJson(_fields.ToJson()),
+                        CanonicalJson(_originalJson),
+                        StringComparison.Ordinal
+                    );
 
-            return !string.Equals(CanonicalJson(_jsonField.value), CanonicalJson(_originalJson), StringComparison.Ordinal);
+            return !string.Equals(
+                CanonicalJson(_jsonField.value),
+                CanonicalJson(_originalJson),
+                StringComparison.Ordinal
+            );
         }
+
+        private static readonly Newtonsoft.Json.JsonSerializerSettings _jsonParseSettings =
+            new Newtonsoft.Json.JsonSerializerSettings { DateParseHandling = Newtonsoft.Json.DateParseHandling.None };
 
         private static string CanonicalJson(string json)
         {
             try
             {
-                return Newtonsoft.Json.Linq.JToken.Parse(json).ToString(Newtonsoft.Json.Formatting.None);
+                Newtonsoft.Json.Linq.JToken? token =
+                    Newtonsoft.Json.JsonConvert.DeserializeObject<Newtonsoft.Json.Linq.JToken>(
+                        json,
+                        _jsonParseSettings
+                    );
+                return token is not null ? token.ToString(Newtonsoft.Json.Formatting.None) : json;
             }
             catch (Newtonsoft.Json.JsonException)
             {
@@ -920,13 +982,17 @@ namespace UnityKits.SaveData.Editor
             string? directory = RevealableDirectory(node);
             if (!string.IsNullOrEmpty(directory))
             {
-                evt.menu.AppendAction(ViewerDisplayNames.RevealLabel(Application.platform), _ => EditorUtility.RevealInFinder(directory));
+                evt.menu.AppendAction(ViewerDisplayNames.RevealLabel(Application.platform), _ =>
+                    EditorUtility.RevealInFinder(directory)
+                );
             }
 
             string? filePath = DocumentFilePath(node);
             if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
             {
-                evt.menu.AppendAction(ViewerDisplayNames.OpenFileLabel, _ => EditorUtility.OpenWithDefaultApp(filePath));
+                evt.menu.AppendAction(ViewerDisplayNames.OpenFileLabel, _ =>
+                    EditorUtility.OpenWithDefaultApp(filePath)
+                );
             }
         }
 
@@ -934,7 +1000,12 @@ namespace UnityKits.SaveData.Editor
 
         internal static string? DocumentFilePath(SaveTreeNode node)
         {
-            if (node is null || node.Kind != SaveTreeNodeKind.Document || node.Location is null || string.IsNullOrEmpty(node.StorageKey))
+            if (
+                node is null
+                || node.Kind != SaveTreeNodeKind.Document
+                || node.Location is null
+                || string.IsNullOrEmpty(node.StorageKey)
+            )
                 return null;
 
             return DirectorySaveBackend.DocumentFilePath(node.Location.Directory, node.StorageKey!);
@@ -987,7 +1058,11 @@ namespace UnityKits.SaveData.Editor
 
         private static void BindTreeDot(VisualElement dot, SaveTreeNode node)
         {
-            if (node.Kind == SaveTreeNodeKind.Document && node.State.HasValue && node.State.Value != DocumentState.Editable)
+            if (
+                node.Kind == SaveTreeNodeKind.Document
+                && node.State.HasValue
+                && node.State.Value != DocumentState.Editable
+            )
             {
                 DocumentState state = node.State.Value;
                 dot.style.display = DisplayStyle.Flex;

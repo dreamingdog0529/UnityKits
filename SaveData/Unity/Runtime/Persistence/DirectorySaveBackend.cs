@@ -5,6 +5,7 @@ using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -18,9 +19,12 @@ public sealed class DirectorySaveBackend : ISaveBackend
     private const string PointerFileName = "current.bin";
     private const string GenerationsDirectoryName = "generations";
     private const long MaxManifestBytes = 16 * 1024 * 1024;
+    private const long MaxDocumentBytes = 512L * 1024 * 1024;
     private const int MaxStackKeys = 64;
 
     private readonly string _root;
+    private readonly string _fullRoot;
+    private readonly SemaphoreSlim _gate;
     private readonly ILogger<DirectorySaveBackend> _logger;
 
     private static readonly Action<ILogger, long, Exception?> _generationReadFailed = LoggerMessage.Define<long>(
@@ -33,32 +37,40 @@ public sealed class DirectorySaveBackend : ISaveBackend
         new EventId(2, "LegacyReadFailed"),
         "Failed to read legacy save data."
     );
+    private static readonly Action<ILogger, Exception?> _cleanupFailed = LoggerMessage.Define(
+        LogLevel.Warning,
+        new EventId(3, "CleanupFailed"),
+        "Failed to clean up old save generations."
+    );
 
-    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(StringComparer.Ordinal);
+    private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(
+        RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
+            ? StringComparer.OrdinalIgnoreCase
+            : StringComparer.Ordinal
+    );
 
     public DirectorySaveBackend(string rootDirectory, ILogger<DirectorySaveBackend>? logger = null)
     {
         _root = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
         _logger = logger ?? NullLogger<DirectorySaveBackend>.Instance;
+        _fullRoot = NormalizeRootPath(Path.GetFullPath(_root));
+        _gate = _rootGates.GetOrAdd(_fullRoot, static _ => new SemaphoreSlim(1, 1));
     }
 
     public string RootDirectory => _root;
 
     internal ILogger<DirectorySaveBackend> Logger => _logger;
 
-    private SemaphoreSlim Gate => _rootGates.GetOrAdd(Path.GetFullPath(_root), static _ => new SemaphoreSlim(1, 1));
-
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        var gate = Gate;
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             return await ReadCoreAsync(cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            gate.Release();
+            _gate.Release();
         }
     }
 
@@ -67,16 +79,23 @@ public sealed class DirectorySaveBackend : ISaveBackend
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
 
-        var gate = Gate;
-        await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
             await WriteCoreAsync(bundle, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            gate.Release();
+            _gate.Release();
         }
+    }
+
+    private static string NormalizeRootPath(string fullPath)
+    {
+        var root = Path.GetPathRoot(fullPath);
+        if (string.Equals(fullPath, root, StringComparison.Ordinal))
+            return fullPath;
+        return fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
     public static string DocumentFilePath(string rootDirectory, string key)
@@ -194,6 +213,8 @@ public sealed class DirectorySaveBackend : ISaveBackend
     {
         var offset = 0;
         var formatVersion = ReadInt32(data, ref offset);
+        if (formatVersion < 0)
+            throw new InvalidDataException("Manifest format version is negative.");
         var count = ReadInt32(data, ref offset);
         if (count < 0)
             throw new InvalidDataException("Manifest key count is negative.");
@@ -201,17 +222,25 @@ public sealed class DirectorySaveBackend : ISaveBackend
             throw new InvalidDataException("Manifest key count exceeds remaining manifest bytes.");
 
         var keys = count == 0 ? Array.Empty<string>() : new string[count];
+        var seenKeys = count > 1 ? new HashSet<string>(count, StringComparer.Ordinal) : null;
         for (var i = 0; i < count; i++)
         {
             var byteCount = ReadInt32(data, ref offset);
-            if (byteCount < 0)
-                throw new InvalidDataException("Manifest key length is negative.");
+            if (byteCount <= 0)
+                throw new InvalidDataException("Manifest key length must be positive.");
             if (byteCount > data.Length - offset)
                 throw new EndOfStreamException("Manifest is truncated in the middle of a key.");
 
-            keys[i] = Encoding.UTF8.GetString(data.Slice(offset, byteCount));
+            var key = Encoding.UTF8.GetString(data.Slice(offset, byteCount));
+            if (seenKeys is not null && !seenKeys.Add(key))
+                throw new InvalidDataException($"Manifest contains duplicate key '{key}'.");
+
+            keys[i] = key;
             offset += byteCount;
         }
+
+        if (offset != data.Length)
+            throw new InvalidDataException($"Manifest contains {data.Length - offset} trailing bytes.");
 
         return (formatVersion, keys);
     }
@@ -280,30 +309,51 @@ public sealed class DirectorySaveBackend : ISaveBackend
 
         var count = bundle.Documents.Count;
         var keys = new string[count];
-        var writeTasks = new Task[count + 1];
+        var writeTasks = new Task[count];
         var index = 0;
-        foreach (var pair in bundle.Documents)
+        try
         {
-            keys[index] = pair.Key;
-            writeTasks[index] = WriteAllBytesAsync(
-                    Path.Combine(generationDocs, ToFileName(pair.Key)),
-                    pair.Value,
+            foreach (var pair in bundle.Documents)
+            {
+                keys[index] = pair.Key;
+                writeTasks[index] = WriteAllBytesAsync(
+                        Path.Combine(generationDocs, ToFileName(pair.Key)),
+                        pair.Value,
+                        cancellationToken
+                    )
+                    .AsTask();
+                index++;
+            }
+
+            await Task.WhenAll(writeTasks).ConfigureAwait(false);
+
+            await WriteAllBytesAsync(
+                    Path.Combine(generationDir, "manifest.bin"),
+                    BuildManifest(bundle.FormatVersion, keys),
                     cancellationToken
                 )
-                .AsTask();
-            index++;
+                .ConfigureAwait(false);
+
+            SwitchPointer(next);
         }
+        catch
+        {
+            try
+            {
+                if (Directory.Exists(generationDir))
+                    Directory.Delete(generationDir, recursive: true);
+            }
+            catch (IOException ex)
+            {
+                _cleanupFailed(_logger, ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _cleanupFailed(_logger, ex);
+            }
 
-        writeTasks[count] = WriteAllBytesAsync(
-                Path.Combine(generationDir, "manifest.bin"),
-                BuildManifest(bundle.FormatVersion, keys),
-                cancellationToken
-            )
-            .AsTask();
-
-        await Task.WhenAll(writeTasks).ConfigureAwait(false);
-
-        SwitchPointer(next);
+            throw;
+        }
 
         CleanupOldGenerations(keepFrom: next - 1);
     }
@@ -313,20 +363,47 @@ public sealed class DirectorySaveBackend : ISaveBackend
         var pointerPath = Path.Combine(_root, PointerFileName);
         var tempPath = Path.Combine(_root, "current." + Guid.NewGuid().ToString("N") + ".tmp");
 
-        Span<byte> bytes = stackalloc byte[sizeof(long)];
-        BinaryPrimitives.WriteInt64LittleEndian(bytes, generation);
-        using (
-            var stream = new FileStream(tempPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, bufferSize: 1)
-        )
+        try
         {
-            stream.Write(bytes);
-            stream.Flush(flushToDisk: true);
-        }
+            Span<byte> bytes = stackalloc byte[sizeof(long)];
+            BinaryPrimitives.WriteInt64LittleEndian(bytes, generation);
+            using (
+                var stream = new FileStream(
+                    tempPath,
+                    FileMode.CreateNew,
+                    FileAccess.Write,
+                    FileShare.None,
+                    bufferSize: 1
+                )
+            )
+            {
+                stream.Write(bytes);
+                stream.Flush(flushToDisk: true);
+            }
 
-        if (File.Exists(pointerPath))
-            File.Replace(tempPath, pointerPath, destinationBackupFileName: null);
-        else
-            File.Move(tempPath, pointerPath);
+            if (File.Exists(pointerPath))
+                File.Replace(tempPath, pointerPath, destinationBackupFileName: null);
+            else
+                File.Move(tempPath, pointerPath);
+        }
+        catch
+        {
+            try
+            {
+                if (File.Exists(tempPath))
+                    File.Delete(tempPath);
+            }
+            catch (IOException ex)
+            {
+                _cleanupFailed(_logger, ex);
+            }
+            catch (UnauthorizedAccessException ex)
+            {
+                _cleanupFailed(_logger, ex);
+            }
+
+            throw;
+        }
     }
 
     private long? TryReadPointer()
@@ -335,12 +412,19 @@ public sealed class DirectorySaveBackend : ISaveBackend
         if (!File.Exists(pointerPath))
             return null;
 
-        var bytes = File.ReadAllBytes(pointerPath);
-        if (bytes.Length != sizeof(long))
-            return null;
+        try
+        {
+            var bytes = File.ReadAllBytes(pointerPath);
+            if (bytes.Length != sizeof(long))
+                return null;
 
-        var generation = BinaryPrimitives.ReadInt64LittleEndian(bytes);
-        return generation >= 1 ? generation : null;
+            var generation = BinaryPrimitives.ReadInt64LittleEndian(bytes);
+            return generation >= 1 ? generation : null;
+        }
+        catch (IOException)
+        {
+            return null;
+        }
     }
 
     private string GenerationDirectory(long generation) =>
@@ -396,8 +480,14 @@ public sealed class DirectorySaveBackend : ISaveBackend
             foreach (var temp in Directory.GetFiles(_root, "current.*.tmp"))
                 File.Delete(temp);
         }
-        catch (IOException) { }
-        catch (UnauthorizedAccessException) { }
+        catch (IOException ex)
+        {
+            _cleanupFailed(_logger, ex);
+        }
+        catch (UnauthorizedAccessException ex)
+        {
+            _cleanupFailed(_logger, ex);
+        }
     }
 
     private async ValueTask<SaveBundle> ReadBundleFromDirectoryAsync(
@@ -508,7 +598,13 @@ public sealed class DirectorySaveBackend : ISaveBackend
             bufferSize: 4096,
             useAsync: true
         );
-        var length = (int)stream.Length;
+        var fileLength = stream.Length;
+        if (fileLength > MaxDocumentBytes)
+            throw new InvalidDataException(
+                $"Document file '{path}' is {fileLength} bytes, which exceeds the {MaxDocumentBytes}-byte limit."
+            );
+
+        var length = (int)fileLength;
         var buffer = new byte[length];
         var totalRead = 0;
         while (totalRead < length)

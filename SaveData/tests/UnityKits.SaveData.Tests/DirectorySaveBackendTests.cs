@@ -12,6 +12,8 @@ namespace UnityKits.SaveData.Tests;
 public class DirectorySaveBackendTests
 {
     private static readonly string[] _expected = new[] { "keep" };
+    private static readonly string[] _docKeys = new[] { "doc" };
+    private static readonly string[] _emptyKeys = new[] { string.Empty };
     private string _directory = null!;
 
     [SetUp]
@@ -55,7 +57,9 @@ public class DirectorySaveBackendTests
     [Test]
     public void Constructor_NullRoot_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new DirectorySaveBackend(null!, NullLogger<DirectorySaveBackend>.Instance));
+        Assert.Throws<ArgumentNullException>(() =>
+            new DirectorySaveBackend(null!, NullLogger<DirectorySaveBackend>.Instance)
+        );
     }
 
     [Test]
@@ -84,7 +88,12 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_RemovesOrphanedDocumentFiles()
     {
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["keep"] = new byte[] { 1 }, ["drop"] = new byte[] { 2 } }));
+        await backend.WriteAsync(
+            new SaveBundle(
+                1,
+                new Dictionary<string, byte[]> { ["keep"] = new byte[] { 1 }, ["drop"] = new byte[] { 2 } }
+            )
+        );
 
         await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["keep"] = new byte[] { 9 } }));
 
@@ -100,7 +109,16 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_EscapesPathSeparatorsInKeys()
     {
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player/profile"] = new byte[] { 1, 2, 3 }, ["nested\\key"] = new byte[] { 4 } }));
+        await backend.WriteAsync(
+            new SaveBundle(
+                1,
+                new Dictionary<string, byte[]>
+                {
+                    ["player/profile"] = new byte[] { 1, 2, 3 },
+                    ["nested\\key"] = new byte[] { 4 },
+                }
+            )
+        );
 
         var docsDir = Path.GetDirectoryName(DirectorySaveBackend.DocumentFilePath(_directory, "player/profile"))!;
         Assert.That(Directory.GetDirectories(docsDir), Is.Empty);
@@ -122,7 +140,12 @@ public class DirectorySaveBackendTests
     public async Task ReadAsync_ManifestListsMissingDocumentFile_Throws()
     {
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player"] = new byte[] { 1 }, ["items"] = new byte[] { 2 } }));
+        await backend.WriteAsync(
+            new SaveBundle(
+                1,
+                new Dictionary<string, byte[]> { ["player"] = new byte[] { 1 }, ["items"] = new byte[] { 2 } }
+            )
+        );
 
         File.Delete(DirectorySaveBackend.DocumentFilePath(_directory, "items"));
 
@@ -143,7 +166,9 @@ public class DirectorySaveBackendTests
     public async Task WriteAsync_OverwriteExisting_ReplacesContents()
     {
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 1, 1 } }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 1, 1 } })
+        );
         await backend.WriteAsync(new SaveBundle(3, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 9, 9 } }));
 
         var result = await backend.ReadAsync();
@@ -290,7 +315,11 @@ public class DirectorySaveBackendTests
     }
 
     [Test]
-    [System.Diagnostics.CodeAnalysis.SuppressMessage("Interoperability", "CA1416", Justification = "The test returns early on Windows and only reaches File.SetUnixFileMode on Unix platforms.")]
+    [System.Diagnostics.CodeAnalysis.SuppressMessage(
+        "Interoperability",
+        "CA1416",
+        Justification = "The test returns early on Windows and only reaches File.SetUnixFileMode on Unix platforms."
+    )]
     public async Task WriteAsync_CleanupFailure_DoesNotFailWrite()
     {
         if (OperatingSystem.IsWindows())
@@ -309,17 +338,38 @@ public class DirectorySaveBackendTests
                 lockedDirectories.Add(directory);
             lockedDirectories.Add(firstGeneration);
             foreach (var directory in lockedDirectories)
-                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                File.SetUnixFileMode(
+                    directory,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupExecute
+                        | UnixFileMode.OtherRead
+                        | UnixFileMode.OtherExecute
+                );
 
             await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 3 } }));
 
             var result = await backend.ReadAsync();
-            Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 3 }), "cleanup of the old generation fails, but the write itself must succeed");
+            Assert.That(
+                result!.Documents["doc"],
+                Is.EqualTo(new byte[] { 3 }),
+                "cleanup of the old generation fails, but the write itself must succeed"
+            );
         }
         finally
         {
             foreach (var directory in lockedDirectories)
-                File.SetUnixFileMode(directory, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute | UnixFileMode.GroupRead | UnixFileMode.GroupExecute | UnixFileMode.OtherRead | UnixFileMode.OtherExecute);
+                File.SetUnixFileMode(
+                    directory,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupExecute
+                        | UnixFileMode.OtherRead
+                        | UnixFileMode.OtherExecute
+                );
         }
     }
 
@@ -339,7 +389,11 @@ public class DirectorySaveBackendTests
         var paths = new HashSet<string>();
         foreach (var key in documents.Keys)
             paths.Add(DirectorySaveBackend.DocumentFilePath(_directory, key));
-        Assert.That(paths, Has.Count.EqualTo(documents.Count), "keys containing surrogate pairs must escape to a unique file name per key");
+        Assert.That(
+            paths,
+            Has.Count.EqualTo(documents.Count),
+            "keys containing surrogate pairs must escape to a unique file name per key"
+        );
 
         var result = await backend.ReadAsync();
         Assert.That(result!.Documents.Count, Is.EqualTo(documents.Count));
@@ -359,7 +413,10 @@ public class DirectorySaveBackendTests
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(hugeLength.AsSpan(4, 4), 1);
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(hugeLength.AsSpan(8, 4), int.MaxValue);
         await File.WriteAllBytesAsync(manifestPath, hugeLength);
-        Assert.CatchAsync<IOException>(async () => await backend.ReadAsync(), "a key length beyond the remaining bytes must fail instead of reading past the buffer");
+        Assert.CatchAsync<IOException>(
+            async () => await backend.ReadAsync(),
+            "a key length beyond the remaining bytes must fail instead of reading past the buffer"
+        );
 
         var negativeLength = new byte[12];
         System.Buffers.Binary.BinaryPrimitives.WriteInt32LittleEndian(negativeLength.AsSpan(0, 4), 1);
@@ -377,7 +434,10 @@ public class DirectorySaveBackendTests
             stream.SetLength(16L * 1024 * 1024 + 1);
 
         var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
-        Assert.ThrowsAsync<InvalidDataException>(async () => await backend.ReadAsync(), "a manifest past the size cap must be rejected from its length alone");
+        Assert.ThrowsAsync<InvalidDataException>(
+            async () => await backend.ReadAsync(),
+            "a manifest past the size cap must be rejected from its length alone"
+        );
     }
 
     [Test]
@@ -394,9 +454,47 @@ public class DirectorySaveBackendTests
         documents.Remove("other");
 
         var result = await backend.ReadAsync();
-        Assert.That(result!.Documents.Count, Is.EqualTo(2), "later edits to the caller's dictionary must not leak into the save");
-        Assert.That(result.Documents["doc"], Is.EqualTo(new byte[] { 1, 2, 3 }), "later edits to the caller's array must not leak into the save");
+        Assert.That(
+            result!.Documents.Count,
+            Is.EqualTo(2),
+            "later edits to the caller's dictionary must not leak into the save"
+        );
+        Assert.That(
+            result.Documents["doc"],
+            Is.EqualTo(new byte[] { 1, 2, 3 }),
+            "later edits to the caller's array must not leak into the save"
+        );
         Assert.That(result.Documents["other"], Is.EqualTo(new byte[] { 9 }));
+    }
+
+    [Test]
+    public async Task ReadAsync_CurrentGenerationManifestNegativeFormatVersion_FallsBackToPreviousGeneration()
+    {
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
+
+        var manifestPath = Path.Combine(_directory, "generations", "gen-2", "manifest.bin");
+        await File.WriteAllBytesAsync(manifestPath, DirectorySaveBackend.BuildManifest(-1, _docKeys));
+
+        var result = await backend.ReadAsync();
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 1 }));
+    }
+
+    [Test]
+    public async Task ReadAsync_CurrentGenerationManifestEmptyKey_FallsBackToPreviousGeneration()
+    {
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1 } }));
+        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 2 } }));
+
+        var manifestPath = Path.Combine(_directory, "generations", "gen-2", "manifest.bin");
+        await File.WriteAllBytesAsync(manifestPath, DirectorySaveBackend.BuildManifest(1, _emptyKeys));
+
+        var result = await backend.ReadAsync();
+        Assert.That(result, Is.Not.Null);
+        Assert.That(result!.Documents["doc"], Is.EqualTo(new byte[] { 1 }));
     }
 
     private sealed class CaptureLogger : ILogger<DirectorySaveBackend>
@@ -408,7 +506,13 @@ public class DirectorySaveBackendTests
 
         public bool IsEnabled(LogLevel logLevel) => true;
 
-        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) => Entries.Add((logLevel, formatter(state, exception), exception));
+        public void Log<TState>(
+            LogLevel logLevel,
+            EventId eventId,
+            TState state,
+            Exception? exception,
+            Func<TState, Exception?, string> formatter
+        ) => Entries.Add((logLevel, formatter(state, exception), exception));
 
         private sealed class NullScope : IDisposable
         {

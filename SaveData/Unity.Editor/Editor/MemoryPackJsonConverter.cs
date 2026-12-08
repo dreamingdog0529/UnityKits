@@ -18,6 +18,7 @@ namespace UnityKits.SaveData.Editor
             DateParseHandling = DateParseHandling.None,
             MissingMemberHandling = MissingMemberHandling.Error,
             ObjectCreationHandling = ObjectCreationHandling.Replace,
+            MaxDepth = 64,
         };
 
         public static string ToJson(byte[] bytes, Type documentType)
@@ -33,12 +34,7 @@ namespace UnityKits.SaveData.Editor
 
         public static byte[] FromJson(string json, Type documentType)
         {
-            if (json is null)
-                throw new ArgumentNullException(nameof(json));
-            if (documentType is null)
-                throw new ArgumentNullException(nameof(documentType));
-
-            object? value = JsonConvert.DeserializeObject(json, documentType, _settings);
+            object value = ObjectFromJson(json, documentType);
             return MemoryPackSerializer.Serialize(documentType, value);
         }
 
@@ -61,7 +57,9 @@ namespace UnityKits.SaveData.Editor
 
             object? value = JsonConvert.DeserializeObject(json, documentType, _settings);
             if (value is null)
-                throw new JsonSerializationException($"JSON deserialized to null for document type '{documentType.Name}'.");
+                throw new JsonSerializationException(
+                    $"JSON deserialized to null for document type '{documentType.Name}'."
+                );
             return value;
         }
 
@@ -77,7 +75,8 @@ namespace UnityKits.SaveData.Editor
                     return true;
                 }
 
-                failureReason = "Re-serialized bytes differ from the stored payload; JSON cannot represent this document losslessly (e.g. the payload was written by a newer schema).";
+                failureReason =
+                    "Re-serialized bytes differ from the stored payload; JSON cannot represent this document losslessly (e.g. the payload was written by a newer schema).";
                 return false;
             }
             catch (Exception ex)
@@ -94,7 +93,9 @@ namespace UnityKits.SaveData.Editor
 
             if (_resolver.ResolveContract(documentType) is JsonObjectContract contract)
                 return contract;
-            throw new InvalidOperationException($"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only.");
+            throw new InvalidOperationException(
+                $"Type '{documentType.Name}' does not resolve to an object contract; per-field editing applies to document objects only."
+            );
         }
 
         private sealed class MemoryPackContractResolver : DefaultContractResolver
@@ -106,7 +107,10 @@ namespace UnityKits.SaveData.Editor
                 const BindingFlags nonPublicInstance = BindingFlags.Instance | BindingFlags.NonPublic;
                 foreach (PropertyInfo property in objectType.GetProperties(nonPublicInstance))
                 {
-                    if (property.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true) && !members.Contains(property))
+                    if (
+                        property.IsDefined(typeof(MemoryPackIncludeAttribute), inherit: true)
+                        && !members.Contains(property)
+                    )
                         members.Add(property);
                 }
 

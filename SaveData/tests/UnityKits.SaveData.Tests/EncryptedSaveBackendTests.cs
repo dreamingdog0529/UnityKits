@@ -443,4 +443,112 @@ public class EncryptedSaveBackendTests
         var raw = await File.ReadAllBytesAsync(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
         Assert.That(raw[0], Is.EqualTo((byte)0x01));
     }
+
+    [Test]
+    public async Task ReadAsync_TamperedIv_ThrowsSaveTamperDetectedException()
+    {
+        using var writer = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        raw[1] ^= 0xFF; // IV 先頭バイト
+        await File.WriteAllBytesAsync(path, raw);
+
+        using var reader = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_TamperedCiphertextBody_ThrowsSaveTamperDetectedException()
+    {
+        using var writer = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var raw = await File.ReadAllBytesAsync(path);
+        raw[1 + 16] ^= 0xFF; // 暗号文ボディ先頭バイト
+        await File.WriteAllBytesAsync(path, raw);
+
+        using var reader = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_ZeroBytePayload_ThrowsSaveTamperDetectedException()
+    {
+        var inner = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        await inner.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = Array.Empty<byte>() }));
+
+        using var reader = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task ReadAsync_KeyAndPassphraseModeMismatch_ThrowsSaveTamperDetectedException()
+    {
+        var keyDir = Path.Combine(_directory, "key-written");
+        using (
+            var writer = new EncryptedSaveBackend(
+                new DirectorySaveBackend(keyDir, NullLogger<DirectorySaveBackend>.Instance),
+                _key
+            )
+        )
+            await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        using (
+            var reader = new EncryptedSaveBackend(
+                new DirectorySaveBackend(keyDir, NullLogger<DirectorySaveBackend>.Instance),
+                "passphrase"
+            )
+        )
+            Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+
+        var passDir = Path.Combine(_directory, "passphrase-written");
+        using (
+            var writer = new EncryptedSaveBackend(
+                new DirectorySaveBackend(passDir, NullLogger<DirectorySaveBackend>.Instance),
+                "passphrase"
+            )
+        )
+            await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(32) }));
+
+        using (
+            var reader = new EncryptedSaveBackend(
+                new DirectorySaveBackend(passDir, NullLogger<DirectorySaveBackend>.Instance),
+                _key
+            )
+        )
+            Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public void ReadAndWriteAsync_AfterDispose_ThrowObjectDisposedException()
+    {
+        var backend = new EncryptedSaveBackend(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance),
+            _key
+        );
+        backend.Dispose();
+
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await backend.ReadAsync());
+        Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = MakePlaintext(8) }))
+        );
+    }
 }

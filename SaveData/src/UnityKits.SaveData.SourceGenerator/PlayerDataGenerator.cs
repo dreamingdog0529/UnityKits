@@ -1,8 +1,11 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
+using System.Globalization;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -41,213 +44,314 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         "CurrentFormatVersion",
     };
 
+    private static readonly HashSet<string> _shortNames = new(StringComparer.Ordinal)
+    {
+        "IDoc",
+        "IBag",
+        "ISaveBackend",
+        "ISaveMigration",
+        "IEnumerable",
+        "ValueTask",
+        "CancellationToken",
+        "SaveSession",
+    };
+
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var sessionTargets = context.SyntaxProvider.ForAttributeWithMetadataName(
+        var sessionModels = context.SyntaxProvider.ForAttributeWithMetadataName(
             SessionAttributeMetadataName,
             predicate: static (node, _) => node is ClassDeclarationSyntax,
-            transform: static (ctx, _) => ctx
+            transform: static (ctx, cancellationToken) => BuildSessionModel(ctx, cancellationToken)
         );
 
-        context.RegisterSourceOutput(sessionTargets.Collect(), static (spc, sessions) => Emit(spc, sessions));
+        context.RegisterSourceOutput(sessionModels, static (spc, model) => Emit(spc, model));
     }
 
-    private static void Emit(SourceProductionContext context, ImmutableArray<GeneratorAttributeSyntaxContext> sessions)
+    private static SessionModel BuildSessionModel(
+        GeneratorAttributeSyntaxContext sessionCtx,
+        CancellationToken cancellationToken
+    )
     {
-        foreach (var sessionCtx in sessions)
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var sessionType = (INamedTypeSymbol)sessionCtx.TargetSymbol;
+        var compilation = sessionCtx.SemanticModel.Compilation;
+        var diagnostics = new List<DiagnosticData>();
+
+        if (
+            sessionCtx.TargetNode is not ClassDeclarationSyntax classSyntax
+            || !classSyntax.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
+        )
         {
-            var sessionType = (INamedTypeSymbol)sessionCtx.TargetSymbol;
+            diagnostics.Add(
+                CreateDiagnostic(
+                    DiagnosticKind.SessionClassNotPartial,
+                    sessionType.Locations.FirstOrDefault(),
+                    sessionType.Name
+                )
+            );
+            return SessionModel.Invalid(new EquatableArray<DiagnosticData>(diagnostics.ToArray()));
+        }
+
+        if (sessionType.ContainingType is not null || sessionType.TypeParameters.Length > 0)
+        {
+            diagnostics.Add(
+                CreateDiagnostic(
+                    DiagnosticKind.SessionClassNestedOrGeneric,
+                    sessionType.Locations.FirstOrDefault(),
+                    sessionType.Name
+                )
+            );
+            return SessionModel.Invalid(new EquatableArray<DiagnosticData>(diagnostics.ToArray()));
+        }
+
+        var autoCommit = GetAutoCommitOnDispose(sessionCtx.Attributes);
+        var documents = new List<DocumentModel>();
+        var seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
+        var seenFieldNames = new HashSet<string>(StringComparer.Ordinal);
+        var seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
+        var useShortNames = true;
+
+        foreach (var attribute in sessionType.GetAttributes())
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+
+            var metadataName = attribute.AttributeClass?.ToDisplayString();
+            var isCollection = metadataName == CollectionAttributeMetadataName;
+            if (!isCollection && metadataName != SingleAttributeMetadataName)
+                continue;
+
+            var location = GetAttributeLocation(attribute) ?? sessionType.Locations.FirstOrDefault();
 
             if (
-                sessionCtx.TargetNode is not ClassDeclarationSyntax classSyntax
-                || !classSyntax.Modifiers.Any(m => m.IsKind(SyntaxKind.PartialKeyword))
+                attribute.ConstructorArguments.Length < 1
+                || attribute.ConstructorArguments[0].Value is not ITypeSymbol entityTypeRaw
+                || !IsValidEntityType(entityTypeRaw)
             )
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Diagnostics.SessionClassNotPartial,
-                        sessionType.Locations.FirstOrDefault(),
-                        sessionType.Name
+                diagnostics.Add(
+                    CreateDiagnostic(
+                        DiagnosticKind.InvalidEntityType,
+                        location,
+                        attribute.ConstructorArguments.Length > 0
+                            ? attribute.ConstructorArguments[0].Value?.ToString() ?? "?"
+                            : "?"
                     )
                 );
                 continue;
             }
 
-            if (sessionType.ContainingType is not null || sessionType.TypeParameters.Length > 0)
+            var entityType = (INamedTypeSymbol)entityTypeRaw;
+
+            var rawPropertyName =
+                attribute.ConstructorArguments.Length > 1 ? attribute.ConstructorArguments[1].Value as string : null;
+            var propertyName = string.IsNullOrEmpty(rawPropertyName) ? entityType.Name : rawPropertyName!;
+
+            if (
+                !SyntaxFacts.IsValidIdentifier(propertyName)
+                || SyntaxFacts.GetKeywordKind(propertyName) != SyntaxKind.None
+            )
             {
-                context.ReportDiagnostic(
-                    Diagnostic.Create(
-                        Diagnostics.SessionClassNestedOrGeneric,
-                        sessionType.Locations.FirstOrDefault(),
-                        sessionType.Name
+                diagnostics.Add(
+                    CreateDiagnostic(
+                        DiagnosticKind.InvalidPropertyNameIdentifier,
+                        location,
+                        sessionType.Name,
+                        propertyName
                     )
                 );
                 continue;
             }
 
-            var autoCommit = GetAutoCommitOnDispose(sessionCtx.Attributes);
-            var documents = new List<DocumentInfo>();
-            var seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
-            var seenFieldNames = new HashSet<string>(StringComparer.Ordinal);
-            var seenStorageKeys = new HashSet<string>(StringComparer.Ordinal);
-
-            foreach (var attribute in sessionType.GetAttributes())
+            if (!seenPropertyNames.Add(propertyName))
             {
-                var metadataName = attribute.AttributeClass?.ToDisplayString();
-                var isCollection = metadataName == CollectionAttributeMetadataName;
-                if (!isCollection && metadataName != SingleAttributeMetadataName)
-                    continue;
+                diagnostics.Add(
+                    CreateDiagnostic(DiagnosticKind.DuplicatePropertyName, location, sessionType.Name, propertyName)
+                );
+                continue;
+            }
 
-                var location = GetAttributeLocation(attribute) ?? sessionType.Locations.FirstOrDefault();
+            if (
+                _reservedPropertyNames.Contains(propertyName)
+                || string.Equals(propertyName, sessionType.Name, StringComparison.Ordinal)
+                || _shortNames.Contains(propertyName)
+                || !seenFieldNames.Add(ToFieldName(propertyName))
+            )
+            {
+                diagnostics.Add(
+                    CreateDiagnostic(DiagnosticKind.ReservedPropertyName, location, sessionType.Name, propertyName)
+                );
+                continue;
+            }
 
-                if (
-                    attribute.ConstructorArguments.Length < 1
-                    || attribute.ConstructorArguments[0].Value is not ITypeSymbol entityTypeRaw
-                    || !IsValidEntityType(entityTypeRaw)
-                )
+            if (!HasVersionTolerantMemoryPackable(entityType))
+            {
+                diagnostics.Add(
+                    CreateDiagnostic(
+                        DiagnosticKind.MissingVersionTolerantMemoryPackable,
+                        entityType.Locations.FirstOrDefault() ?? location,
+                        entityType.Name
+                    )
+                );
+                continue;
+            }
+
+            var storageKey = GetNamedArgument(attribute, "Key") ?? propertyName;
+            if (string.IsNullOrWhiteSpace(storageKey))
+            {
+                diagnostics.Add(
+                    CreateDiagnostic(DiagnosticKind.EmptyDocumentKey, location, sessionType.Name, propertyName)
+                );
+                continue;
+            }
+
+            if (isCollection)
+            {
+                var keyResult = TryGetKeyMember(
+                    compilation,
+                    sessionType,
+                    entityType,
+                    out var keyMember,
+                    out var keyType,
+                    out var keyCount
+                );
+                if (keyResult == KeyMemberValidationResult.InvalidCount)
                 {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Diagnostics.InvalidEntityType,
-                            location,
-                            attribute.ConstructorArguments.Length > 0
-                                ? attribute.ConstructorArguments[0].Value?.ToString() ?? "?"
-                                : "?"
-                        )
-                    );
-                    continue;
-                }
-
-                var entityType = (INamedTypeSymbol)entityTypeRaw;
-
-                var rawPropertyName =
-                    attribute.ConstructorArguments.Length > 1
-                        ? attribute.ConstructorArguments[1].Value as string
-                        : null;
-                var propertyName = string.IsNullOrEmpty(rawPropertyName) ? entityType.Name : rawPropertyName!;
-
-                if (!SyntaxFacts.IsValidIdentifier(propertyName))
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Diagnostics.InvalidPropertyNameIdentifier,
-                            location,
-                            sessionType.Name,
-                            propertyName
-                        )
-                    );
-                    continue;
-                }
-
-                if (!seenPropertyNames.Add(propertyName))
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(Diagnostics.DuplicatePropertyName, location, sessionType.Name, propertyName)
-                    );
-                    continue;
-                }
-
-                if (_reservedPropertyNames.Contains(propertyName) || !seenFieldNames.Add(ToFieldName(propertyName)))
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(Diagnostics.ReservedPropertyName, location, sessionType.Name, propertyName)
-                    );
-                    continue;
-                }
-
-                if (!HasVersionTolerantMemoryPackable(entityType))
-                {
-                    context.ReportDiagnostic(
-                        Diagnostic.Create(
-                            Diagnostics.MissingVersionTolerantMemoryPackable,
+                    diagnostics.Add(
+                        CreateDiagnostic(
+                            DiagnosticKind.InvalidPlayerDataKeyCount,
                             entityType.Locations.FirstOrDefault() ?? location,
+                            entityType.Name,
+                            keyCount.ToString(CultureInfo.InvariantCulture)
+                        )
+                    );
+                    continue;
+                }
+
+                if (keyResult == KeyMemberValidationResult.InvalidMember)
+                {
+                    diagnostics.Add(
+                        CreateDiagnostic(
+                            DiagnosticKind.InvalidPlayerDataKeyMember,
+                            keyMember.Locations.FirstOrDefault() ?? entityType.Locations.FirstOrDefault() ?? location,
+                            keyMember.Name,
                             entityType.Name
                         )
                     );
                     continue;
                 }
 
-                var storageKey = GetNamedArgument(attribute, "Key") ?? propertyName;
-
-                if (isCollection)
+                if (!seenStorageKeys.Add(storageKey))
                 {
-                    if (!TryGetKeyMember(entityType, out var keyMember, out var keyType))
-                    {
-                        var count = CountKeyMembers(entityType);
-                        context.ReportDiagnostic(
-                            Diagnostic.Create(
-                                Diagnostics.InvalidPlayerDataKeyCount,
-                                entityType.Locations.FirstOrDefault() ?? location,
-                                entityType.Name,
-                                count
-                            )
-                        );
-                        continue;
-                    }
-
-                    if (!seenStorageKeys.Add(storageKey))
-                    {
-                        context.ReportDiagnostic(
-                            Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey)
-                        );
-                        continue;
-                    }
-
-                    documents.Add(DocumentInfo.Collection(propertyName, entityType, keyType, keyMember, storageKey));
+                    diagnostics.Add(
+                        CreateDiagnostic(DiagnosticKind.DuplicateDocumentKey, location, sessionType.Name, storageKey)
+                    );
+                    continue;
                 }
-                else
-                {
-                    if (!TryResolveDefaultFactory(entityType, attribute, out var defaultExpr))
-                    {
-                        context.ReportDiagnostic(
-                            Diagnostic.Create(
-                                Diagnostics.MissingDefaultFactory,
-                                location,
-                                propertyName,
-                                entityType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
-                            )
-                        );
-                        continue;
-                    }
 
-                    if (!seenStorageKeys.Add(storageKey))
-                    {
-                        context.ReportDiagnostic(
-                            Diagnostic.Create(Diagnostics.DuplicateDocumentKey, location, sessionType.Name, storageKey)
-                        );
-                        continue;
-                    }
+                if (_shortNames.Contains(entityType.Name) || _shortNames.Contains(keyType.Name))
+                    useShortNames = false;
 
-                    documents.Add(DocumentInfo.Single(propertyName, entityType, storageKey, defaultExpr));
-                }
+                documents.Add(
+                    DocumentModel.Collection(
+                        propertyName,
+                        entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        keyType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        keyMember.Name,
+                        storageKey
+                    )
+                );
             }
+            else
+            {
+                if (!TryResolveDefaultFactory(compilation, sessionType, entityType, attribute, out var defaultExpr))
+                {
+                    diagnostics.Add(
+                        CreateDiagnostic(
+                            DiagnosticKind.MissingDefaultFactory,
+                            location,
+                            propertyName,
+                            entityType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
+                        )
+                    );
+                    continue;
+                }
 
-            var source = GenerateSession(sessionType, documents, autoCommit);
-            context.AddSource($"{sessionType.Name}.PlayerDataSession.g.cs", SourceText.From(source, Encoding.UTF8));
+                if (!seenStorageKeys.Add(storageKey))
+                {
+                    diagnostics.Add(
+                        CreateDiagnostic(DiagnosticKind.DuplicateDocumentKey, location, sessionType.Name, storageKey)
+                    );
+                    continue;
+                }
+
+                if (_shortNames.Contains(entityType.Name))
+                    useShortNames = false;
+
+                documents.Add(
+                    DocumentModel.Single(
+                        propertyName,
+                        entityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                        storageKey,
+                        defaultExpr
+                    )
+                );
+            }
         }
+
+        var sessionNs = sessionType.ContainingNamespace.IsGlobalNamespace
+            ? null
+            : sessionType.ContainingNamespace.ToDisplayString();
+
+        var accessibility = sessionType.DeclaredAccessibility switch
+        {
+            Accessibility.Public => "public ",
+            Accessibility.Internal => "internal ",
+            Accessibility.ProtectedAndInternal => "private protected ",
+            Accessibility.ProtectedOrInternal => "protected internal ",
+            Accessibility.Protected => "protected ",
+            Accessibility.Private => "private ",
+            _ => "",
+        };
+
+        return new SessionModel(
+            ShouldEmit: true,
+            HintName: GetHintName(sessionNs, sessionType.Name),
+            Namespace: sessionNs,
+            SessionName: sessionType.Name,
+            AccessibilityKeyword: accessibility,
+            AutoCommitOnDispose: autoCommit,
+            UseShortNames: useShortNames,
+            Documents: new EquatableArray<DocumentModel>(documents.ToArray()),
+            Diagnostics: new EquatableArray<DiagnosticData>(diagnostics.ToArray())
+        );
     }
 
-    private static string GenerateSession(INamedTypeSymbol session, List<DocumentInfo> documents, bool autoCommit)
+    private static void Emit(SourceProductionContext context, SessionModel model)
     {
-        var sessionNs = session.ContainingNamespace.IsGlobalNamespace
-            ? null
-            : session.ContainingNamespace.ToDisplayString();
+        foreach (var diag in model.Diagnostics)
+        {
+            var descriptor = GetDescriptor(diag.Kind);
+            var location = diag.Location?.ToLocation() ?? Location.None;
+            object[] args = new object[diag.Args.Length];
+            for (var i = 0; i < diag.Args.Length; i++)
+                args[i] = diag.Args[i];
+            context.ReportDiagnostic(Diagnostic.Create(descriptor, location, args));
+        }
+
+        if (!model.ShouldEmit)
+            return;
+
+        var source = GenerateSession(model);
+        context.AddSource(model.HintName, SourceText.From(source, Encoding.UTF8));
+    }
+
+    private static string GenerateSession(SessionModel model)
+    {
+        var sessionNs = model.Namespace;
         var indent = sessionNs is null ? "" : "    ";
 
-        var shortNames = new HashSet<string>(StringComparer.Ordinal)
-        {
-            "IDoc",
-            "IBag",
-            "ISaveBackend",
-            "ISaveMigration",
-            "IEnumerable",
-            "ValueTask",
-            "CancellationToken",
-            "SaveSession",
-        };
-        var useShortNames = documents.All(d =>
-            !shortNames.Contains(d.EntityType.Name) && (d.KeyType is null || !shortNames.Contains(d.KeyType.Name))
-        );
+        var useShortNames = model.UseShortNames;
         var docName = useShortNames ? "IDoc" : "global::UnityKits.SaveData.Documents.IDoc";
         var bagName = useShortNames ? "IBag" : "global::UnityKits.SaveData.Documents.IBag";
         var backendName = useShortNames ? "ISaveBackend" : "global::UnityKits.SaveData.Persistence.ISaveBackend";
@@ -261,7 +365,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         var props = new List<string>();
         var ctorBody = new List<string>();
 
-        foreach (var doc in documents)
+        foreach (var doc in model.Documents)
         {
             var propName = doc.PropertyName;
             var fieldName = ToFieldName(propName);
@@ -269,9 +373,9 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
 
             if (doc.IsCollection)
             {
-                var keyRef = doc.KeyType!.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                var typeRef = doc.EntityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-                var keyAccess = FormatKeyAccess(doc.KeyMember!);
+                var keyRef = doc.KeyTypeFullyQualified!;
+                var typeRef = doc.EntityTypeFullyQualified;
+                var keyAccess = "." + doc.KeyMemberName!;
                 fields.Add($"private readonly {bagName}<{keyRef}, {typeRef}> {fieldName};");
                 props.Add($"public {bagName}<{keyRef}, {typeRef}> {propName} => {fieldName};");
                 ctorBody.Add(
@@ -280,23 +384,12 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             }
             else
             {
-                var typeRef = doc.EntityType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
+                var typeRef = doc.EntityTypeFullyQualified;
                 fields.Add($"private readonly {docName}<{typeRef}> {fieldName};");
                 props.Add($"public {docName}<{typeRef}> {propName} => {fieldName};");
                 ctorBody.Add($"{fieldName} = AddDocument({keyLiteral}, {doc.DefaultFactoryExpression});");
             }
         }
-
-        var accessibility = session.DeclaredAccessibility switch
-        {
-            Accessibility.Public => "public ",
-            Accessibility.Internal => "internal ",
-            Accessibility.ProtectedAndInternal => "private protected ",
-            Accessibility.ProtectedOrInternal => "protected internal ",
-            Accessibility.Protected => "protected ",
-            Accessibility.Private => "private ",
-            _ => "",
-        };
 
         var sb = new StringBuilder();
         sb.AppendLine("// <auto-generated/>");
@@ -318,7 +411,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine("{");
         }
 
-        sb.AppendLine($"{indent}{accessibility}partial class {session.Name} : {baseName}");
+        sb.AppendLine($"{indent}{model.AccessibilityKeyword}partial class {model.SessionName} : {baseName}");
         sb.AppendLine($"{indent}{{");
         foreach (var f in fields)
             sb.AppendLine($"{indent}    {f}");
@@ -329,7 +422,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         if (props.Count > 0)
             sb.AppendLine();
         sb.AppendLine(
-            $"{indent}    public {session.Name}({backendName} backend, {enumerableName}<{migrationName}>? migrations = null) : base(backend, migrations)"
+            $"{indent}    public {model.SessionName}({backendName} backend, {enumerableName}<{migrationName}>? migrations = null) : base(backend, migrations)"
         );
         sb.AppendLine($"{indent}    {{");
         foreach (var line in ctorBody)
@@ -337,14 +430,14 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         sb.AppendLine($"{indent}    }}");
         sb.AppendLine();
         sb.AppendLine(
-            $"{indent}    public static async {valueTaskName}<{session.Name}> OpenAsync({backendName} backend, {cancellationName} cancellationToken = default, {enumerableName}<{migrationName}>? migrations = null)"
+            $"{indent}    public static async {valueTaskName}<{model.SessionName}> OpenAsync({backendName} backend, {cancellationName} cancellationToken = default, {enumerableName}<{migrationName}>? migrations = null)"
         );
         sb.AppendLine($"{indent}    {{");
-        sb.AppendLine($"{indent}        var session = new {session.Name}(backend, migrations);");
+        sb.AppendLine($"{indent}        var session = new {model.SessionName}(backend, migrations);");
         sb.AppendLine($"{indent}        await session.LoadAsync(cancellationToken).ConfigureAwait(false);");
         sb.AppendLine($"{indent}        return session;");
         sb.AppendLine($"{indent}    }}");
-        if (autoCommit)
+        if (model.AutoCommitOnDispose)
         {
             sb.AppendLine();
             sb.AppendLine($"{indent}    /// <summary>");
@@ -354,8 +447,15 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine($"{indent}    /// </summary>");
             sb.AppendLine($"{indent}    public override async {valueTaskName} DisposeAsync()");
             sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        if (IsDirty)");
-            sb.AppendLine($"{indent}            await CommitAsync().ConfigureAwait(false);");
+            sb.AppendLine($"{indent}        try");
+            sb.AppendLine($"{indent}        {{");
+            sb.AppendLine($"{indent}            if (IsDirty)");
+            sb.AppendLine($"{indent}                await CommitAsync().ConfigureAwait(false);");
+            sb.AppendLine($"{indent}        }}");
+            sb.AppendLine($"{indent}        finally");
+            sb.AppendLine($"{indent}        {{");
+            sb.AppendLine($"{indent}            await base.DisposeAsync().ConfigureAwait(false);");
+            sb.AppendLine($"{indent}        }}");
             sb.AppendLine($"{indent}    }}");
         }
 
@@ -367,6 +467,11 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
+    private static string GetHintName(string? sessionNamespace, string sessionName) =>
+        sessionNamespace is null
+            ? $"{sessionName}.PlayerDataSession.g.cs"
+            : $"{sessionNamespace}.{sessionName}.PlayerDataSession.g.cs";
+
     private static bool IsValidEntityType(ITypeSymbol type) =>
         type is INamedTypeSymbol { TypeKind: TypeKind.Class, IsAbstract: false, IsUnboundGenericType: false };
 
@@ -377,6 +482,8 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         attribute.ApplicationSyntaxReference?.GetSyntax().GetLocation();
 
     private static bool TryResolveDefaultFactory(
+        Compilation compilation,
+        INamedTypeSymbol sessionType,
         INamedTypeSymbol docType,
         AttributeData attribute,
         out string expression
@@ -393,6 +500,9 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 .OfType<IMethodSymbol>()
                 .FirstOrDefault(m =>
                     m.IsStatic
+                    && !m.IsGenericMethod
+                    && m.DeclaredAccessibility == Accessibility.Public
+                    && compilation.IsSymbolAccessibleWithin(m, sessionType)
                     && m.Parameters.Length == 0
                     && SymbolEqualityComparer.Default.Equals(m.ReturnType, docType)
                 );
@@ -403,7 +513,9 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         }
 
         var ctor = docType.InstanceConstructors.FirstOrDefault(c =>
-            c.Parameters.Length == 0 && c.DeclaredAccessibility == Accessibility.Public
+            c.Parameters.Length == 0
+            && c.DeclaredAccessibility == Accessibility.Public
+            && compilation.IsSymbolAccessibleWithin(c, sessionType)
         );
         if (ctor is not null)
         {
@@ -414,7 +526,14 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool TryGetKeyMember(INamedTypeSymbol entityType, out ISymbol keyMember, out ITypeSymbol keyType)
+    private static KeyMemberValidationResult TryGetKeyMember(
+        Compilation compilation,
+        INamedTypeSymbol sessionType,
+        INamedTypeSymbol entityType,
+        out ISymbol keyMember,
+        out ITypeSymbol keyType,
+        out int count
+    )
     {
         keyMember = null!;
         keyType = null!;
@@ -424,31 +543,46 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             .Where(m => HasAttribute(m, KeyAttributeMetadataName))
             .ToList();
 
-        if (keyMembers.Count != 1)
-            return false;
+        count = keyMembers.Count;
+        if (count != 1)
+            return KeyMemberValidationResult.InvalidCount;
+
         keyMember = keyMembers[0];
-        keyType = keyMember switch
+        if (keyMember.IsStatic)
+            return KeyMemberValidationResult.InvalidMember;
+
+        switch (keyMember)
         {
-            IPropertySymbol p => p.Type,
-            IFieldSymbol f => f.Type,
-            _ => throw new InvalidOperationException("unreachable"),
-        };
-        return true;
+            case IPropertySymbol p:
+                if (
+                    p.GetMethod is null
+                    || !compilation.IsSymbolAccessibleWithin(p, sessionType)
+                    || !compilation.IsSymbolAccessibleWithin(p.GetMethod, sessionType)
+                )
+                    return KeyMemberValidationResult.InvalidMember;
+                keyType = p.Type;
+                break;
+
+            case IFieldSymbol f:
+                if (!compilation.IsSymbolAccessibleWithin(f, sessionType))
+                    return KeyMemberValidationResult.InvalidMember;
+                keyType = f.Type;
+                break;
+
+            default:
+                return KeyMemberValidationResult.InvalidMember;
+        }
+
+        if (
+            keyType.NullableAnnotation == NullableAnnotation.Annotated
+            || keyType is INamedTypeSymbol { OriginalDefinition.SpecialType: SpecialType.System_Nullable_T }
+        )
+        {
+            return KeyMemberValidationResult.InvalidMember;
+        }
+
+        return KeyMemberValidationResult.Valid;
     }
-
-    private static int CountKeyMembers(INamedTypeSymbol entityType) =>
-        entityType
-            .GetMembers()
-            .Where(m => m is IPropertySymbol or IFieldSymbol)
-            .Count(m => HasAttribute(m, KeyAttributeMetadataName));
-
-    private static string FormatKeyAccess(ISymbol keyMember) =>
-        keyMember switch
-        {
-            IPropertySymbol p => "." + p.Name,
-            IFieldSymbol f => "." + f.Name,
-            _ => throw new InvalidOperationException("unreachable"),
-        };
 
     private static bool HasAttribute(ISymbol symbol, string metadataName) =>
         symbol.GetAttributes().Any(a => a.AttributeClass?.ToDisplayString() == metadataName);
@@ -459,7 +593,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             .FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == MemoryPackableAttributeMetadataName);
         if (attribute is null)
             return false;
-        if (attribute.ConstructorArguments.Length != 1)
+        if (attribute.ConstructorArguments.Length < 1)
             return false;
 
         var arg = attribute.ConstructorArguments[0];
@@ -489,69 +623,184 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         return arg.Value.Value as string;
     }
 
-    private static string ToLiteral(string value) =>
-        Microsoft.CodeAnalysis.CSharp.SyntaxFactory.Literal(value).ToString();
+    private static string ToLiteral(string value) => SyntaxFactory.Literal(value).ToString();
 
-    private sealed class DocumentInfo
-    {
-        private DocumentInfo(
-            string propertyName,
-            INamedTypeSymbol entityType,
-            string storageKey,
-            bool isCollection,
-            ITypeSymbol? keyType,
-            ISymbol? keyMember,
-            string? defaultFactoryExpression
-        )
+    private static DiagnosticData CreateDiagnostic(DiagnosticKind kind, Location? location, params string[] args) =>
+        new(kind, DiagnosticLocation.From(location), new EquatableArray<string>(args));
+
+    private static DiagnosticDescriptor GetDescriptor(DiagnosticKind kind) =>
+        kind switch
         {
-            PropertyName = propertyName;
-            EntityType = entityType;
-            StorageKey = storageKey;
-            IsCollection = isCollection;
-            KeyType = keyType;
-            KeyMember = keyMember;
-            DefaultFactoryExpression = defaultFactoryExpression;
+            DiagnosticKind.MissingVersionTolerantMemoryPackable => Diagnostics.MissingVersionTolerantMemoryPackable,
+            DiagnosticKind.InvalidPlayerDataKeyCount => Diagnostics.InvalidPlayerDataKeyCount,
+            DiagnosticKind.MissingDefaultFactory => Diagnostics.MissingDefaultFactory,
+            DiagnosticKind.DuplicateDocumentKey => Diagnostics.DuplicateDocumentKey,
+            DiagnosticKind.InvalidPropertyNameIdentifier => Diagnostics.InvalidPropertyNameIdentifier,
+            DiagnosticKind.DuplicatePropertyName => Diagnostics.DuplicatePropertyName,
+            DiagnosticKind.ReservedPropertyName => Diagnostics.ReservedPropertyName,
+            DiagnosticKind.InvalidEntityType => Diagnostics.InvalidEntityType,
+            DiagnosticKind.SessionClassNotPartial => Diagnostics.SessionClassNotPartial,
+            DiagnosticKind.SessionClassNestedOrGeneric => Diagnostics.SessionClassNestedOrGeneric,
+            DiagnosticKind.InvalidPlayerDataKeyMember => Diagnostics.InvalidPlayerDataKeyMember,
+            DiagnosticKind.EmptyDocumentKey => Diagnostics.EmptyDocumentKey,
+            _ => throw new ArgumentOutOfRangeException(nameof(kind), kind, null),
+        };
+
+    private enum KeyMemberValidationResult
+    {
+        Valid,
+        InvalidCount,
+        InvalidMember,
+    }
+
+    private enum DiagnosticKind
+    {
+        MissingVersionTolerantMemoryPackable,
+        InvalidPlayerDataKeyCount,
+        MissingDefaultFactory,
+        DuplicateDocumentKey,
+        InvalidPropertyNameIdentifier,
+        DuplicatePropertyName,
+        ReservedPropertyName,
+        InvalidEntityType,
+        SessionClassNotPartial,
+        SessionClassNestedOrGeneric,
+        InvalidPlayerDataKeyMember,
+        EmptyDocumentKey,
+    }
+
+    private readonly record struct DiagnosticLocation(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
+    {
+        public static DiagnosticLocation? From(Location? location)
+        {
+            if (location is null || !location.IsInSource)
+                return null;
+            var lineSpan = location.GetLineSpan();
+            return new DiagnosticLocation(lineSpan.Path ?? string.Empty, location.SourceSpan, lineSpan.Span);
         }
 
-        public string PropertyName { get; }
-        public INamedTypeSymbol EntityType { get; }
-        public string StorageKey { get; }
-        public bool IsCollection { get; }
-        public ITypeSymbol? KeyType { get; }
-        public ISymbol? KeyMember { get; }
-        public string? DefaultFactoryExpression { get; }
+        public Location ToLocation() => Location.Create(FilePath, TextSpan, LineSpan);
+    }
 
-        public static DocumentInfo Single(
+    private readonly record struct DiagnosticData(
+        DiagnosticKind Kind,
+        DiagnosticLocation? Location,
+        EquatableArray<string> Args
+    );
+
+    private sealed record DocumentModel(
+        string PropertyName,
+        string EntityTypeFullyQualified,
+        string StorageKey,
+        bool IsCollection,
+        string? KeyTypeFullyQualified,
+        string? KeyMemberName,
+        string? DefaultFactoryExpression
+    )
+    {
+        public static DocumentModel Single(
             string propertyName,
-            INamedTypeSymbol entityType,
+            string entityTypeFullyQualified,
             string storageKey,
             string defaultFactoryExpression
         ) =>
             new(
                 propertyName,
-                entityType,
+                entityTypeFullyQualified,
                 storageKey,
-                isCollection: false,
-                keyType: null,
-                keyMember: null,
+                IsCollection: false,
+                KeyTypeFullyQualified: null,
+                KeyMemberName: null,
                 defaultFactoryExpression
             );
 
-        public static DocumentInfo Collection(
+        public static DocumentModel Collection(
             string propertyName,
-            INamedTypeSymbol entityType,
-            ITypeSymbol keyType,
-            ISymbol keyMember,
+            string entityTypeFullyQualified,
+            string keyTypeFullyQualified,
+            string keyMemberName,
             string storageKey
         ) =>
             new(
                 propertyName,
-                entityType,
+                entityTypeFullyQualified,
                 storageKey,
-                isCollection: true,
-                keyType,
-                keyMember,
-                defaultFactoryExpression: null
+                IsCollection: true,
+                keyTypeFullyQualified,
+                keyMemberName,
+                DefaultFactoryExpression: null
             );
+    }
+
+    private sealed record SessionModel(
+        bool ShouldEmit,
+        string HintName,
+        string? Namespace,
+        string SessionName,
+        string AccessibilityKeyword,
+        bool AutoCommitOnDispose,
+        bool UseShortNames,
+        EquatableArray<DocumentModel> Documents,
+        EquatableArray<DiagnosticData> Diagnostics
+    )
+    {
+        public static SessionModel Invalid(EquatableArray<DiagnosticData> diagnostics) =>
+            new(
+                ShouldEmit: false,
+                HintName: string.Empty,
+                Namespace: null,
+                SessionName: string.Empty,
+                AccessibilityKeyword: string.Empty,
+                AutoCommitOnDispose: false,
+                UseShortNames: true,
+                Documents: default,
+                Diagnostics: diagnostics
+            );
+    }
+
+    private readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnumerable<T>
+        where T : IEquatable<T>
+    {
+        private readonly T[]? _array;
+
+        public EquatableArray(T[]? array) => _array = array;
+
+        public int Length => _array?.Length ?? 0;
+
+        public T this[int index] => (_array ?? Array.Empty<T>())[index];
+
+        public bool Equals(EquatableArray<T> other)
+        {
+            var left = _array ?? Array.Empty<T>();
+            var right = other._array ?? Array.Empty<T>();
+            if (ReferenceEquals(left, right))
+                return true;
+            if (left.Length != right.Length)
+                return false;
+            for (var i = 0; i < left.Length; i++)
+            {
+                if (!left[i].Equals(right[i]))
+                    return false;
+            }
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            var array = _array ?? Array.Empty<T>();
+            unchecked
+            {
+                var hash = 17;
+                for (var i = 0; i < array.Length; i++)
+                    hash = hash * 31 + array[i].GetHashCode();
+                return hash;
+            }
+        }
+
+        public IEnumerator<T> GetEnumerator() => ((IEnumerable<T>)(_array ?? Array.Empty<T>())).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
     }
 }

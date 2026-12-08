@@ -48,7 +48,9 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var generated = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal));
+        var generated = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)
+        );
         Assert.That(generated, Is.Not.Null);
         var text = generated!.GetText().ToString();
         Assert.That(text, Does.Contain("namespace Sample"));
@@ -91,7 +93,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.Contain("IDoc<global::Sample.PlayerProfile> PlayerProfile"));
         Assert.That(text, Does.Contain("AddDocument(\"PlayerProfile\""));
     }
@@ -122,7 +127,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.Contain("\"custom_key\""));
         Assert.That(text, Does.Not.Contain("AddDocument(\"Profile\""));
     }
@@ -179,7 +187,9 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("PD0002"));
-        var session = generatedTrees.SingleOrDefault(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal));
+        var session = generatedTrees.SingleOrDefault(t =>
+            t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)
+        );
         if (session is not null)
             Assert.That(session.GetText().ToString(), Does.Not.Contain("InventoryItem"));
     }
@@ -216,7 +226,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        Assert.That(generatedTrees.Count(t => t.FilePath.EndsWith("PlayerDataSession.g.cs", StringComparison.Ordinal)), Is.EqualTo(2));
+        Assert.That(
+            generatedTrees.Count(t => t.FilePath.EndsWith("PlayerDataSession.g.cs", StringComparison.Ordinal)),
+            Is.EqualTo(2)
+        );
     }
 
     [Test]
@@ -252,7 +265,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.Contain("partial class GameSave : SaveSession"));
         Assert.That(text, Does.Contain("public GameSave(ISaveBackend backend"));
         Assert.That(text, Does.Contain("OpenAsync"));
@@ -451,7 +467,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics.Select(d => d.Id), Does.Contain("PD0011"));
-        var session = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var session = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(session, Does.Not.Contain("Level"));
     }
 
@@ -578,7 +597,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.Contain("\"bag\""));
         Assert.That(text, Does.Contain("IBag<string, global::Sample.InventoryItem> Inventory"));
     }
@@ -610,7 +632,10 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.Contain("PlayerProfile.Create()"));
     }
 
@@ -641,25 +666,272 @@ public class PlayerDataGeneratorTests
         var (diagnostics, generatedTrees) = RunGenerator(source);
 
         Assert.That(diagnostics, Is.Empty);
-        var text = generatedTrees.Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)).GetText().ToString();
+        var text = generatedTrees
+            .Single(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal))
+            .GetText()
+            .ToString();
         Assert.That(text, Does.StartWith("// <auto-generated/>"));
         Assert.That(text, Does.Contain("#nullable enable"));
         Assert.That(text, Does.Not.Contain("global::UnityKits.SaveData"));
-        Assert.That(text.IndexOf("Profile =>", StringComparison.Ordinal), Is.LessThan(text.IndexOf("OpenAsync", StringComparison.Ordinal)));
+        Assert.That(
+            text.IndexOf("Profile =>", StringComparison.Ordinal),
+            Is.LessThan(text.IndexOf("OpenAsync", StringComparison.Ordinal))
+        );
         Assert.That(text, Does.Contain("AutoCommitOnDispose"));
         Assert.That(text, Does.Contain("public override async ValueTask DisposeAsync()"));
     }
 
-    private static (System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics, System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees) RunGenerator(string additionalSource)
+    [Test]
+    public void Session_GeneratedCode_HasNoCompileErrors()
     {
-        var references = Basic.Reference.Assemblies.Net90.References.All.Append(MetadataReference.CreateFromFile(typeof(UnityKits.SaveData.Schema.PlayerDataSingleAttribute).Assembly.Location)).Append(MetadataReference.CreateFromFile(typeof(MemoryPack.MemoryPackableAttribute).Assembly.Location));
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
 
-        var compilation = CSharpCompilation.Create(assemblyName: "UnityKits.SaveData.SourceGenerator.Tests.Compilation", syntaxTrees: [CSharpSyntaxTree.ParseText(additionalSource)], references: references, options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary));
+            namespace Sample;
+
+            [PlayerDataSession(AutoCommitOnDispose = true)]
+            [PlayerDataSingle(typeof(PlayerProfile), "Profile", Default = "NewGame")]
+            [PlayerDataCollection(typeof(InventoryItem), "Inventory")]
+            public partial class GameSave
+            {
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class PlayerProfile
+            {
+                [MemoryPackOrder(0)] public int Level { get; set; }
+                public static PlayerProfile NewGame() => new() { Level = 1 };
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class InventoryItem
+            {
+                [PlayerDataKey]
+                [MemoryPackOrder(0)] public string ItemId { get; set; } = "";
+                [MemoryPackOrder(1)] public int Count { get; set; }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(generatedTrees, Is.Not.Empty);
+        var compileErrors = outputCompilation
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.That(compileErrors, Is.Empty);
+    }
+
+    [Test]
+    public void Single_VersionTolerantWithTwoArguments_Succeeds()
+    {
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
+
+            namespace Sample;
+
+            [PlayerDataSession]
+            [PlayerDataSingle(typeof(PlayerProfile), "Profile")]
+            public partial class GameSave
+            {
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant, SerializeLayout.Explicit)]
+            public partial class PlayerProfile
+            {
+                [MemoryPackOrder(0)] public int Level { get; set; }
+            }
+            """;
+
+        var (diagnostics, generatedTrees) = RunGenerator(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(
+            generatedTrees.SingleOrDefault(t =>
+                t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)
+            ),
+            Is.Not.Null
+        );
+    }
+
+    [Test]
+    public void Collection_InvalidKeyMember_StaticPrivateNullable_ReportsPD0014()
+    {
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
+
+            namespace Sample;
+
+            [PlayerDataSession]
+            [PlayerDataCollection(typeof(StaticKeyItem), "StaticItems")]
+            [PlayerDataCollection(typeof(PrivateKeyItem), "PrivateItems")]
+            [PlayerDataCollection(typeof(NullableRefKeyItem), "NullableRefItems")]
+            [PlayerDataCollection(typeof(NullableValueKeyItem), "NullableValueItems")]
+            public partial class GameSave
+            {
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class StaticKeyItem
+            {
+                [PlayerDataKey]
+                public static string ItemId { get; set; } = "";
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class PrivateKeyItem
+            {
+                [PlayerDataKey]
+                [MemoryPackOrder(0)] private string ItemId { get; set; } = "";
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class NullableRefKeyItem
+            {
+                [PlayerDataKey]
+                [MemoryPackOrder(0)] public string? ItemId { get; set; }
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class NullableValueKeyItem
+            {
+                [PlayerDataKey]
+                [MemoryPackOrder(0)] public int? ItemId { get; set; }
+            }
+            """;
+
+        var (diagnostics, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Count(d => d.Id == "PD0014"), Is.EqualTo(4));
+    }
+
+    [Test]
+    public void Document_EmptyStorageKey_ReportsPD0015()
+    {
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
+
+            namespace Sample;
+
+            [PlayerDataSession]
+            [PlayerDataSingle(typeof(PlayerProfile), "Profile", Key = "")]
+            [PlayerDataCollection(typeof(InventoryItem), "Inventory", Key = "")]
+            public partial class GameSave
+            {
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class PlayerProfile
+            {
+                [MemoryPackOrder(0)] public int Level { get; set; }
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class InventoryItem
+            {
+                [PlayerDataKey]
+                [MemoryPackOrder(0)] public string ItemId { get; set; } = "";
+            }
+            """;
+
+        var (diagnostics, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Count(d => d.Id == "PD0015"), Is.EqualTo(2));
+    }
+
+    [Test]
+    public void MultipleSessions_SameNameDifferentNamespaces_DoNotCollideHintNames()
+    {
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
+
+            namespace Alpha
+            {
+                [PlayerDataSession]
+                [PlayerDataSingle(typeof(Shared.PlayerProfile), "Profile")]
+                public partial class GameSave
+                {
+                }
+            }
+
+            namespace Beta
+            {
+                [PlayerDataSession]
+                [PlayerDataSingle(typeof(Shared.PlayerProfile), "Profile")]
+                public partial class GameSave
+                {
+                }
+            }
+
+            namespace Shared
+            {
+                [MemoryPackable(GenerateType.VersionTolerant)]
+                public partial class PlayerProfile
+                {
+                    [MemoryPackOrder(0)] public int Level { get; set; }
+                }
+            }
+            """;
+
+        var (diagnostics, generatedTrees, outputCompilation) = RunGeneratorWithCompilation(source);
+
+        Assert.That(diagnostics, Is.Empty);
+        Assert.That(
+            generatedTrees.Count(t => t.FilePath.EndsWith("GameSave.PlayerDataSession.g.cs", StringComparison.Ordinal)),
+            Is.EqualTo(2)
+        );
+        var compileErrors = outputCompilation
+            .GetDiagnostics()
+            .Where(d => d.Severity == DiagnosticSeverity.Error)
+            .ToArray();
+        Assert.That(compileErrors, Is.Empty);
+    }
+
+    private static (
+        System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics,
+        System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees
+    ) RunGenerator(string additionalSource)
+    {
+        var (diagnostics, generatedTrees, _) = RunGeneratorWithCompilation(additionalSource);
+        return (diagnostics, generatedTrees);
+    }
+
+    private static (
+        System.Collections.Immutable.ImmutableArray<Diagnostic> Diagnostics,
+        System.Collections.Immutable.ImmutableArray<SyntaxTree> GeneratedTrees,
+        Compilation OutputCompilation
+    ) RunGeneratorWithCompilation(string additionalSource)
+    {
+        var references = Basic
+            .Reference.Assemblies.Net90.References.All.Append(
+                MetadataReference.CreateFromFile(
+                    typeof(UnityKits.SaveData.Schema.PlayerDataSingleAttribute).Assembly.Location
+                )
+            )
+            .Append(MetadataReference.CreateFromFile(typeof(MemoryPack.MemoryPackableAttribute).Assembly.Location));
+
+        var compilation = CSharpCompilation.Create(
+            assemblyName: "UnityKits.SaveData.SourceGenerator.Tests.Compilation",
+            syntaxTrees: [CSharpSyntaxTree.ParseText(additionalSource)],
+            references: references,
+            options: new CSharpCompilationOptions(OutputKind.DynamicallyLinkedLibrary)
+        );
 
         GeneratorDriver driver = CSharpGeneratorDriver.Create(new PlayerDataGenerator());
-        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out _, out _);
+        driver = driver.RunGeneratorsAndUpdateCompilation(compilation, out var outputCompilation, out _);
 
         var runResult = driver.GetRunResult();
-        return (runResult.Diagnostics, runResult.GeneratedTrees);
+        return (runResult.Diagnostics, runResult.GeneratedTrees, outputCompilation);
     }
 }

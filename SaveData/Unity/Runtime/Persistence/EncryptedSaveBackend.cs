@@ -17,9 +17,10 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private const byte FormatTagPassphrase = 0x02;
     private const int SaltSize = 16;
     private const int IvSize = 16;
+    private const int MinBlockSize = 16;
     private const int TagSize = 32;
-    private const int MinKeyPayloadSize = 1 + IvSize + TagSize;
-    private const int MinPassphrasePayloadSize = 1 + SaltSize + IvSize + TagSize;
+    private const int MinKeyPayloadSize = 1 + IvSize + MinBlockSize + TagSize;
+    private const int MinPassphrasePayloadSize = 1 + SaltSize + IvSize + MinBlockSize + TagSize;
     private const int Pbkdf2Iterations = 210_000; // OWASP 2023 PBKDF2-HMAC-SHA256
     private const int MaxStackKeyBytes = 256;
 
@@ -40,6 +41,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private readonly IncrementalHash? _hmac;
     private Dictionary<string, byte[]>? _writeScratch;
     private readonly byte[] _ivScratch = new byte[IvSize];
+    private bool _disposed;
 
     public EncryptedSaveBackend(ISaveBackend inner, byte[] key)
     {
@@ -66,25 +68,63 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
     public void Dispose()
     {
-        _aes?.Dispose();
-        _hmac?.Dispose();
+        lock (_cryptoGate)
+        {
+            if (_disposed)
+                return;
+            _disposed = true;
+
+            _aes?.Dispose();
+            _hmac?.Dispose();
+
+            ZeroMemoryIfNotNull(_aesKey);
+            ZeroMemoryIfNotNull(_hmacKey);
+            ZeroMemoryIfNotNull(_derivedAesKey);
+            ZeroMemoryIfNotNull(_derivedHmacKey);
+            ZeroMemoryIfNotNull(_derivedSalt);
+            _derivedAesKey = null;
+            _derivedHmacKey = null;
+            _derivedSalt = null;
+        }
+
+        (_inner as IDisposable)?.Dispose();
+    }
+
+    private void ThrowIfDisposed()
+    {
+        if (_disposed)
+            throw new ObjectDisposedException(nameof(EncryptedSaveBackend));
+    }
+
+    private static void ZeroMemoryIfNotNull(byte[]? buffer)
+    {
+        if (buffer is not null)
+            CryptographicOperations.ZeroMemory(buffer);
     }
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
+
         var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
         if (bundle is null)
             return null;
 
         var documents = new Dictionary<string, byte[]>(bundle.Documents.Count);
         foreach (var pair in bundle.Documents)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            if (_passphrase is not null)
+                await EnsureDerivedKeysForPayloadAsync(pair.Value, cancellationToken).ConfigureAwait(false);
             documents[pair.Key] = Unprotect(bundle.FormatVersion, pair.Key, pair.Value);
+        }
 
         return new SaveBundle(bundle.FormatVersion, documents);
     }
 
     public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
+        ThrowIfDisposed();
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
 
@@ -95,19 +135,34 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         (byte[] AesKey, byte[] HmacKey)? bundleKeys = null;
         if (_passphrase is not null)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             bundleSalt = new byte[SaltSize];
             RandomNumberGenerator.Fill(bundleSalt);
-            bundleKeys = DeriveKeysFromPassphrase(bundleSalt);
+#if !UNITY_WEBGL || UNITY_EDITOR
+            var derived = await Task.Run(() => DeriveKeysFromPassphrase(bundleSalt), cancellationToken)
+                .ConfigureAwait(false);
+#else
+            var derived = DeriveKeysFromPassphrase(bundleSalt);
+#endif
+            bundleKeys = derived;
             lock (_cryptoGate)
             {
+                if (_disposed)
+                {
+                    ZeroMemoryIfNotNull(derived.AesKey);
+                    ZeroMemoryIfNotNull(derived.HmacKey);
+                    throw new ObjectDisposedException(nameof(EncryptedSaveBackend));
+                }
+
                 _derivedSalt = (byte[])bundleSalt.Clone();
-                _derivedAesKey = bundleKeys.Value.AesKey;
-                _derivedHmacKey = bundleKeys.Value.HmacKey;
+                _derivedAesKey = derived.AesKey;
+                _derivedHmacKey = derived.HmacKey;
             }
         }
 
         foreach (var pair in bundle.Documents)
         {
+            cancellationToken.ThrowIfCancellationRequested();
             documents[pair.Key] =
                 bundleSalt is not null && bundleKeys is not null
                     ? ProtectCore(
@@ -130,6 +185,41 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         Volatile.Write(ref _writeScratch, documents);
     }
 
+    private async ValueTask EnsureDerivedKeysForPayloadAsync(byte[]? payload, CancellationToken cancellationToken)
+    {
+        if (payload is null || payload.Length < MinPassphrasePayloadSize || payload[0] != FormatTagPassphrase)
+            return;
+
+        byte[] saltCopy;
+        lock (_cryptoGate)
+        {
+            ThrowIfDisposed();
+            if (_derivedSalt is not null && payload.AsSpan(1, SaltSize).SequenceEqual(_derivedSalt))
+                return;
+            saltCopy = payload.AsSpan(1, SaltSize).ToArray();
+        }
+
+#if !UNITY_WEBGL || UNITY_EDITOR
+        var derived = await Task.Run(() => DeriveKeysFromPassphrase(saltCopy), cancellationToken).ConfigureAwait(false);
+#else
+        var derived = DeriveKeysFromPassphrase(saltCopy);
+#endif
+
+        lock (_cryptoGate)
+        {
+            if (_disposed)
+            {
+                ZeroMemoryIfNotNull(derived.AesKey);
+                ZeroMemoryIfNotNull(derived.HmacKey);
+                throw new ObjectDisposedException(nameof(EncryptedSaveBackend));
+            }
+
+            _derivedSalt = saltCopy;
+            _derivedAesKey = derived.AesKey;
+            _derivedHmacKey = derived.HmacKey;
+        }
+    }
+
     internal byte[] Protect(int formatVersion, string documentKey, byte[] plaintext)
     {
         if (_passphrase is not null)
@@ -145,6 +235,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
     internal byte[] Unprotect(int formatVersion, string documentKey, byte[] payload)
     {
+        ThrowIfDisposed();
         if (payload is null)
             throw new ArgumentNullException(nameof(payload));
         if (payload.Length == 0)
@@ -171,15 +262,18 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         var ciphertextOffset = 1 + IvSize;
         var ciphertextLength = ivAndCiphertextLength - IvSize;
 
+        Span<byte> expectedTag = stackalloc byte[TagSize];
         lock (_cryptoGate)
         {
-            var expectedTag = ComputeMac(
+            ThrowIfDisposed();
+            ComputeMac(
                 FormatTagKey,
                 formatVersion,
                 documentKey,
-                null,
+                ReadOnlySpan<byte>.Empty,
                 payload.AsSpan(1, ivAndCiphertextLength),
-                _hmacKey!
+                _hmacKey!,
+                expectedTag
             );
             if (
                 !CryptographicOperations.FixedTimeEquals(
@@ -219,21 +313,24 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
                 $"Encrypted document '{documentKey}' payload is too short ({payload.Length} bytes, minimum {MinPassphrasePayloadSize})."
             );
 
-        var salt = payload.AsSpan(1, SaltSize).ToArray();
+        var salt = payload.AsSpan(1, SaltSize);
         var ivAndCiphertextLength = payload.Length - 1 - SaltSize - TagSize;
         var ciphertextOffset = 1 + SaltSize + IvSize;
         var ciphertextLength = ivAndCiphertextLength - IvSize;
 
+        Span<byte> expectedTag = stackalloc byte[TagSize];
         lock (_cryptoGate)
         {
+            ThrowIfDisposed();
             var (aesKey, hmacKey) = GetDerivedKeys(salt);
-            var expectedTag = ComputeMac(
+            ComputeMac(
                 FormatTagPassphrase,
                 formatVersion,
                 documentKey,
                 salt,
                 payload.AsSpan(1 + SaltSize, ivAndCiphertextLength),
-                hmacKey
+                hmacKey,
+                expectedTag
             );
             if (
                 !CryptographicOperations.FixedTimeEquals(
@@ -273,6 +370,9 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         byte[] hmacKey
     )
     {
+        if (plaintext is null)
+            throw new ArgumentNullException(nameof(plaintext));
+
         var headerSize = 1 + (salt?.Length ?? 0);
         var ciphertextLength = (plaintext.Length / 16 + 1) * 16;
         var payload = new byte[headerSize + IvSize + ciphertextLength + TagSize];
@@ -284,6 +384,7 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         var ciphertextOffset = headerSize + IvSize;
         lock (_cryptoGate)
         {
+            ThrowIfDisposed();
             payload.AsSpan(headerSize, IvSize).CopyTo(_ivScratch);
             var aes = salt is null ? _aes! : CreateAes(aesKey);
             try
@@ -304,8 +405,15 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
                 }
 
                 var ivAndCiphertext = payload.AsSpan(headerSize, IvSize + ciphertextLength);
-                var tag = ComputeMac(formatTag, formatVersion, documentKey, salt, ivAndCiphertext, hmacKey);
-                tag.CopyTo(payload.AsSpan(headerSize + IvSize + ciphertextLength));
+                ComputeMac(
+                    formatTag,
+                    formatVersion,
+                    documentKey,
+                    salt is null ? ReadOnlySpan<byte>.Empty : salt,
+                    ivAndCiphertext,
+                    hmacKey,
+                    payload.AsSpan(headerSize + IvSize + ciphertextLength, TagSize)
+                );
             }
             finally
             {
@@ -320,16 +428,24 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     {
         using var pbkdf2 = new Rfc2898DeriveBytes(_passphrase!, salt, Pbkdf2Iterations, HashAlgorithmName.SHA256);
         var ikm = pbkdf2.GetBytes(32);
-        return DeriveKeys(ikm);
+        try
+        {
+            return DeriveKeys(ikm);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(ikm);
+        }
     }
 
-    private (byte[] AesKey, byte[] HmacKey) GetDerivedKeys(byte[] salt)
+    private (byte[] AesKey, byte[] HmacKey) GetDerivedKeys(ReadOnlySpan<byte> salt)
     {
-        if (_derivedSalt is not null && salt.AsSpan().SequenceEqual(_derivedSalt))
+        if (_derivedSalt is not null && salt.SequenceEqual(_derivedSalt))
             return (_derivedAesKey!, _derivedHmacKey!);
 
-        var keys = DeriveKeysFromPassphrase(salt);
-        _derivedSalt = (byte[])salt.Clone();
+        var saltCopy = salt.ToArray();
+        var keys = DeriveKeysFromPassphrase(saltCopy);
+        _derivedSalt = saltCopy;
         _derivedAesKey = keys.AesKey;
         _derivedHmacKey = keys.HmacKey;
         return keys;
@@ -349,29 +465,34 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
         return (CreateAes(aesKey), IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, hmacKey));
     }
 
-    private byte[] ComputeMac(
+    private void ComputeMac(
         byte formatTag,
         int formatVersion,
         string documentKey,
-        byte[]? salt,
+        ReadOnlySpan<byte> salt,
         ReadOnlySpan<byte> ivAndCiphertext,
-        byte[] hmacKey
+        byte[] hmacKey,
+        Span<byte> destination
     )
     {
         if (_hmac is not null && ReferenceEquals(hmacKey, _hmacKey))
-            return ComputeMacWith(_hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext);
+        {
+            ComputeMacWith(_hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext, destination);
+            return;
+        }
 
         using var hmac = IncrementalHash.CreateHMAC(HashAlgorithmName.SHA256, hmacKey);
-        return ComputeMacWith(hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext);
+        ComputeMacWith(hmac, formatTag, formatVersion, documentKey, salt, ivAndCiphertext, destination);
     }
 
-    private static byte[] ComputeMacWith(
+    private static void ComputeMacWith(
         IncrementalHash hmac,
         byte formatTag,
         int formatVersion,
         string documentKey,
-        byte[]? salt,
-        ReadOnlySpan<byte> ivAndCiphertext
+        ReadOnlySpan<byte> salt,
+        ReadOnlySpan<byte> ivAndCiphertext,
+        Span<byte> destination
     )
     {
         var maxKeyByteCount = Encoding.UTF8.GetMaxByteCount(documentKey.Length);
@@ -391,10 +512,11 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
 
             hmac.AppendData(header);
             hmac.AppendData(keyBuffer.Slice(0, keyByteLength));
-            if (salt is not null)
+            if (!salt.IsEmpty)
                 hmac.AppendData(salt);
             hmac.AppendData(ivAndCiphertext);
-            return hmac.GetHashAndReset();
+            if (!hmac.TryGetHashAndReset(destination, out var bytesWritten) || bytesWritten != TagSize)
+                throw new CryptographicException("Failed to compute HMAC-SHA256 tag.");
         }
         finally
         {
@@ -406,9 +528,16 @@ public sealed class EncryptedSaveBackend : ISaveBackend, IDisposable
     private static (byte[] AesKey, byte[] HmacKey) DeriveKeys(byte[] ikm)
     {
         var prk = Hmac(new byte[32], ikm);
-        var aesKey = Hmac(prk, ExpandBlockInput(_aesInfo));
-        var hmacKey = Hmac(prk, ExpandBlockInput(_hmacInfo));
-        return (aesKey, hmacKey);
+        try
+        {
+            var aesKey = Hmac(prk, ExpandBlockInput(_aesInfo));
+            var hmacKey = Hmac(prk, ExpandBlockInput(_hmacInfo));
+            return (aesKey, hmacKey);
+        }
+        finally
+        {
+            CryptographicOperations.ZeroMemory(prk);
+        }
     }
 
     private static byte[] ExpandBlockInput(byte[] info)

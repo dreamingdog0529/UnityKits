@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using R3;
 using UnityKits.SaveData.Documents;
@@ -17,24 +18,65 @@ internal sealed class SaveSessionIsDirtyObservable : Observable<bool>
         _replayCurrent = replayCurrent;
     }
 
-    protected override IDisposable SubscribeCore(Observer<bool> observer)
-    {
-        if (_replayCurrent)
-            observer.OnNext(_session.IsDirty);
-
-        return new Subscription(_session, observer);
-    }
+    protected override IDisposable SubscribeCore(Observer<bool> observer) =>
+        new Subscription(_session, observer, _replayCurrent);
 
     private sealed class Subscription : IDisposable
     {
+        private readonly Observer<bool> _observer;
+        private readonly object _gate = new();
         private ISaveSession? _session;
         private Action<bool>? _handler;
+        private Queue<bool>? _pending;
+        private bool _initializing;
 
-        public Subscription(ISaveSession session, Observer<bool> observer)
+        public Subscription(ISaveSession session, Observer<bool> observer, bool replayCurrent)
         {
             _session = session;
-            _handler = observer.OnNext;
+            _observer = observer;
+            _handler = OnDirtyChanged;
+
+            if (!replayCurrent)
+            {
+                session.DirtyChanged += _handler;
+                return;
+            }
+
+            _initializing = true;
             session.DirtyChanged += _handler;
+
+            var initial = session.IsDirty;
+            observer.OnNext(initial);
+
+            var lastEmitted = initial;
+            while (true)
+            {
+                Queue<bool>? batch;
+                lock (_gate)
+                {
+                    if (_pending is null || _pending.Count == 0)
+                    {
+                        _initializing = false;
+                        _pending = null;
+                        break;
+                    }
+
+                    batch = _pending;
+                    _pending = null;
+                }
+
+                while (batch.Count > 0)
+                {
+                    if (Volatile.Read(ref _handler) is null)
+                        return;
+                    var next = batch.Dequeue();
+                    if (next != lastEmitted)
+                    {
+                        lastEmitted = next;
+                        _observer.OnNext(next);
+                    }
+                }
+            }
         }
 
         public void Dispose()
@@ -46,6 +88,21 @@ internal sealed class SaveSessionIsDirtyObservable : Observable<bool>
             var session = Interlocked.Exchange(ref _session, null);
             if (session is not null)
                 session.DirtyChanged -= handler;
+        }
+
+        private void OnDirtyChanged(bool isDirty)
+        {
+            lock (_gate)
+            {
+                if (_initializing)
+                {
+                    _pending ??= new Queue<bool>();
+                    _pending.Enqueue(isDirty);
+                    return;
+                }
+            }
+
+            _observer.OnNext(isDirty);
         }
     }
 }
@@ -136,26 +193,65 @@ internal sealed class DocValueObservable<T> : Observable<T>
         _replayCurrent = replayCurrent;
     }
 
-    protected override IDisposable SubscribeCore(Observer<T> observer)
-    {
-        if (_replayCurrent)
-            observer.OnNext(_doc.Value);
-
-        return new Subscription(_doc, observer);
-    }
+    protected override IDisposable SubscribeCore(Observer<T> observer) =>
+        new Subscription(_doc, observer, _replayCurrent);
 
     private sealed class Subscription : IDisposable
     {
         private readonly Observer<T> _observer;
+        private readonly object _gate = new();
         private IDoc<T>? _doc;
         private Action<DocChange<T>>? _handler;
+        private Queue<T>? _pending;
+        private bool _initializing;
 
-        public Subscription(IDoc<T> doc, Observer<T> observer)
+        public Subscription(IDoc<T> doc, Observer<T> observer, bool replayCurrent)
         {
             _doc = doc;
             _observer = observer;
             _handler = OnChanged;
+
+            if (!replayCurrent)
+            {
+                doc.Changed += _handler;
+                return;
+            }
+
+            _initializing = true;
             doc.Changed += _handler;
+
+            var initial = doc.Value;
+            observer.OnNext(initial);
+
+            var lastEmitted = initial;
+            while (true)
+            {
+                Queue<T>? batch;
+                lock (_gate)
+                {
+                    if (_pending is null || _pending.Count == 0)
+                    {
+                        _initializing = false;
+                        _pending = null;
+                        break;
+                    }
+
+                    batch = _pending;
+                    _pending = null;
+                }
+
+                while (batch.Count > 0)
+                {
+                    if (Volatile.Read(ref _handler) is null)
+                        return;
+                    var next = batch.Dequeue();
+                    if (!ReferenceEquals(next, lastEmitted))
+                    {
+                        lastEmitted = next;
+                        _observer.OnNext(next);
+                    }
+                }
+            }
         }
 
         public void Dispose()
@@ -169,7 +265,20 @@ internal sealed class DocValueObservable<T> : Observable<T>
                 doc.Changed -= handler;
         }
 
-        private void OnChanged(DocChange<T> change) => _observer.OnNext(change.Current);
+        private void OnChanged(DocChange<T> change)
+        {
+            lock (_gate)
+            {
+                if (_initializing)
+                {
+                    _pending ??= new Queue<T>();
+                    _pending.Enqueue(change.Current);
+                    return;
+                }
+            }
+
+            _observer.OnNext(change.Current);
+        }
     }
 }
 
@@ -185,24 +294,65 @@ internal sealed class DocChangedObservable<T> : Observable<DocChange<T>>
         _replayCurrent = replayCurrent;
     }
 
-    protected override IDisposable SubscribeCore(Observer<DocChange<T>> observer)
-    {
-        if (_replayCurrent)
-            observer.OnNext(new DocChange<T>(null, _doc.Value));
-
-        return new Subscription(_doc, observer);
-    }
+    protected override IDisposable SubscribeCore(Observer<DocChange<T>> observer) =>
+        new Subscription(_doc, observer, _replayCurrent);
 
     private sealed class Subscription : IDisposable
     {
+        private readonly Observer<DocChange<T>> _observer;
+        private readonly object _gate = new();
         private IDoc<T>? _doc;
         private Action<DocChange<T>>? _handler;
+        private Queue<DocChange<T>>? _pending;
+        private bool _initializing;
 
-        public Subscription(IDoc<T> doc, Observer<DocChange<T>> observer)
+        public Subscription(IDoc<T> doc, Observer<DocChange<T>> observer, bool replayCurrent)
         {
             _doc = doc;
-            _handler = observer.OnNext;
+            _observer = observer;
+            _handler = OnChanged;
+
+            if (!replayCurrent)
+            {
+                doc.Changed += _handler;
+                return;
+            }
+
+            _initializing = true;
             doc.Changed += _handler;
+
+            var initial = doc.Value;
+            observer.OnNext(new DocChange<T>(null, initial));
+
+            var lastEmitted = initial;
+            while (true)
+            {
+                Queue<DocChange<T>>? batch;
+                lock (_gate)
+                {
+                    if (_pending is null || _pending.Count == 0)
+                    {
+                        _initializing = false;
+                        _pending = null;
+                        break;
+                    }
+
+                    batch = _pending;
+                    _pending = null;
+                }
+
+                while (batch.Count > 0)
+                {
+                    if (Volatile.Read(ref _handler) is null)
+                        return;
+                    var next = batch.Dequeue();
+                    if (!ReferenceEquals(next.Current, lastEmitted))
+                    {
+                        lastEmitted = next.Current;
+                        _observer.OnNext(next);
+                    }
+                }
+            }
         }
 
         public void Dispose()
@@ -214,6 +364,21 @@ internal sealed class DocChangedObservable<T> : Observable<DocChange<T>>
             var doc = Interlocked.Exchange(ref _doc, null);
             if (doc is not null)
                 doc.Changed -= handler;
+        }
+
+        private void OnChanged(DocChange<T> change)
+        {
+            lock (_gate)
+            {
+                if (_initializing)
+                {
+                    _pending ??= new Queue<DocChange<T>>();
+                    _pending.Enqueue(change);
+                    return;
+                }
+            }
+
+            _observer.OnNext(change);
         }
     }
 }
@@ -267,26 +432,65 @@ internal sealed class BagCountObservable<TKey, T> : Observable<int>
         _replayCurrent = replayCurrent;
     }
 
-    protected override IDisposable SubscribeCore(Observer<int> observer)
-    {
-        if (_replayCurrent)
-            observer.OnNext(_bag.Count);
-
-        return new Subscription(_bag, observer);
-    }
+    protected override IDisposable SubscribeCore(Observer<int> observer) =>
+        new Subscription(_bag, observer, _replayCurrent);
 
     private sealed class Subscription : IDisposable
     {
         private readonly Observer<int> _observer;
+        private readonly object _gate = new();
         private IBag<TKey, T>? _bag;
         private Action<BagChange<TKey, T>>? _handler;
+        private Queue<int>? _pending;
+        private bool _initializing;
 
-        public Subscription(IBag<TKey, T> bag, Observer<int> observer)
+        public Subscription(IBag<TKey, T> bag, Observer<int> observer, bool replayCurrent)
         {
             _bag = bag;
             _observer = observer;
             _handler = OnChanged;
+
+            if (!replayCurrent)
+            {
+                bag.Changed += _handler;
+                return;
+            }
+
+            _initializing = true;
             bag.Changed += _handler;
+
+            var initial = bag.Count;
+            observer.OnNext(initial);
+
+            var lastEmitted = initial;
+            while (true)
+            {
+                Queue<int>? batch;
+                lock (_gate)
+                {
+                    if (_pending is null || _pending.Count == 0)
+                    {
+                        _initializing = false;
+                        _pending = null;
+                        break;
+                    }
+
+                    batch = _pending;
+                    _pending = null;
+                }
+
+                while (batch.Count > 0)
+                {
+                    if (Volatile.Read(ref _handler) is null)
+                        return;
+                    var next = batch.Dequeue();
+                    if (next != lastEmitted)
+                    {
+                        lastEmitted = next;
+                        _observer.OnNext(next);
+                    }
+                }
+            }
         }
 
         public void Dispose()
@@ -300,11 +504,27 @@ internal sealed class BagCountObservable<TKey, T> : Observable<int>
                 bag.Changed -= handler;
         }
 
-        private void OnChanged(BagChange<TKey, T> _)
+        private void OnChanged(BagChange<TKey, T> change)
         {
+            if (change.Kind == PlayerDataChangeKind.Upserted && change.Previous is not null)
+                return;
+
             var bag = Volatile.Read(ref _bag);
-            if (bag is not null)
-                _observer.OnNext(bag.Count);
+            if (bag is null)
+                return;
+
+            var count = bag.Count;
+            lock (_gate)
+            {
+                if (_initializing)
+                {
+                    _pending ??= new Queue<int>();
+                    _pending.Enqueue(count);
+                    return;
+                }
+            }
+
+            _observer.OnNext(count);
         }
     }
 }

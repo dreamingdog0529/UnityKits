@@ -15,6 +15,8 @@ public class PlayerDataStoreR3ExtensionsTests
     private static readonly bool[] _expectedDirtyCycle = new[] { true, false };
     private static readonly bool[] _expectedDirtyWithReplay = new[] { false, true, false };
     private static readonly int[] _expectedCounts = new[] { 0, 1, 2, 1, 0 };
+    private static readonly int[] _expectedOverwriteCounts = new[] { 0, 1, 2 };
+    private static readonly int[] _expectedSingleCount = new[] { 1 };
 
     [Test]
     public void ObserveValue_DefaultReplay_EmitsCurrentThenUpdates()
@@ -103,6 +105,40 @@ public class PlayerDataStoreR3ExtensionsTests
         collection.Clear();
 
         Assert.That(counts, Is.EqualTo(_expectedCounts));
+    }
+
+    [Test]
+    public void ObserveCount_Bag_ExistingKeyOverwrite_DoesNotEmit()
+    {
+        var collection = new BagStore<string, SampleData>(d => d.Id);
+        var counts = new List<int>();
+        using var subscription = collection.ObserveCount().Subscribe(counts.Add);
+
+        collection.Upsert(new SampleData("a", 1));
+        collection.Upsert(new SampleData("a", 2));
+        collection.Upsert(new SampleData("b", 3));
+
+        Assert.That(counts, Is.EqualTo(_expectedOverwriteCounts));
+    }
+
+    [Test]
+    public void ObserveCount_Bag_ReplayFalse_AndDispose_StopsReceiving()
+    {
+        var collection = new BagStore<string, SampleData>(d => d.Id);
+        var counts = new List<int>();
+        var subscription = collection.ObserveCount(replayCurrent: false).Subscribe(counts.Add);
+
+        Assert.That(counts, Is.Empty);
+
+        collection.Upsert(new SampleData("a", 1));
+        Assert.That(counts, Is.EqualTo(_expectedSingleCount));
+
+        subscription.Dispose();
+        subscription.Dispose();
+        collection.Upsert(new SampleData("b", 2));
+        collection.Remove("a");
+
+        Assert.That(counts, Is.EqualTo(_expectedSingleCount));
     }
 
     [Test]

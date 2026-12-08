@@ -28,13 +28,28 @@ public class SlotSaveBackendTests
     [Test]
     public void Constructor_NullRoot_Throws()
     {
-        Assert.Throws<ArgumentNullException>(() => new SlotSaveBackend(null!, 0, NullLogger<DirectorySaveBackend>.Instance));
+        Assert.Throws<ArgumentNullException>(() =>
+            new SlotSaveBackend(null!, 0, NullLogger<DirectorySaveBackend>.Instance)
+        );
+    }
+
+    [Test]
+    public void Constructor_WhitespaceOrEmptyRoot_ThrowsArgumentException()
+    {
+        Assert.Throws<ArgumentException>(() =>
+            new SlotSaveBackend(string.Empty, 0, NullLogger<DirectorySaveBackend>.Instance)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            new SlotSaveBackend("   ", 0, NullLogger<DirectorySaveBackend>.Instance)
+        );
     }
 
     [Test]
     public void Constructor_NegativeSlot_Throws()
     {
-        Assert.Throws<ArgumentOutOfRangeException>(() => new SlotSaveBackend(_directory, -1, NullLogger<DirectorySaveBackend>.Instance));
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            new SlotSaveBackend(_directory, -1, NullLogger<DirectorySaveBackend>.Instance)
+        );
     }
 
     [Test]
@@ -48,10 +63,15 @@ public class SlotSaveBackendTests
     public async Task WriteAsync_UsesSlotSubdirectory()
     {
         var backend = new SlotSaveBackend(_directory, 2, NullLogger<DirectorySaveBackend>.Instance);
-        await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 2, 3 } }));
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = new byte[] { 1, 2, 3 } })
+        );
 
         Assert.That(File.Exists(Path.Combine(_directory, "slot_2", "current.bin")), Is.True);
-        Assert.That(File.Exists(DirectorySaveBackend.DocumentFilePath(Path.Combine(_directory, "slot_2"), "doc")), Is.True);
+        Assert.That(
+            File.Exists(DirectorySaveBackend.DocumentFilePath(Path.Combine(_directory, "slot_2"), "doc")),
+            Is.True
+        );
         Assert.That(File.Exists(Path.Combine(_directory, "manifest.bin")), Is.False);
     }
 
@@ -66,7 +86,9 @@ public class SlotSaveBackendTests
     public async Task RoundTrip_PreservesPayload()
     {
         var writer = new SlotSaveBackend(_directory, 1, NullLogger<DirectorySaveBackend>.Instance);
-        await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["player"] = new byte[] { 10, 20, 30 } }));
+        await writer.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]> { ["player"] = new byte[] { 10, 20, 30 } })
+        );
 
         var reader = new SlotSaveBackend(_directory, 1, NullLogger<DirectorySaveBackend>.Instance);
         var result = await reader.ReadAsync();

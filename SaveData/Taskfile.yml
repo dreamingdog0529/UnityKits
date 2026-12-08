@@ -68,3 +68,5 @@ tasks:
       - mkdir -p ../.local-feed
       - dotnet build ./src/UnityKits.SaveData/UnityKits.SaveData.csproj -c Release
       - dotnet build ./src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj -c Release
+      - dotnet build ./src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj -c Release
+      - cp ./src/UnityKits.SaveData.SourceGenerator/bin/Release/netstandard2.0/UnityKits.SaveData.SourceGenerator.dll ./Unity/Analyzers/UnityKits.SaveData.SourceGenerator.dll
