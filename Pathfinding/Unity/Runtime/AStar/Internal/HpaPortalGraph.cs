@@ -1,6 +1,5 @@
 using System;
 using System.Collections.Generic;
-using Unity.Collections;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.Internal;
 
@@ -41,6 +40,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
         private readonly List<PortalNode> _nodes = new();
         private readonly List<List<PortalEdge>> _adjacency = new();
+        private readonly Queue<int> _freePortalIds = new();
         private readonly Dictionary<(int3 Chunk, LocomotionMode Mode), List<int>> _chunkPortals = new();
         private readonly Dictionary<(int3 Voxel, LocomotionMode Mode), int> _voxelToPortal = new();
 
@@ -50,14 +50,18 @@ namespace UnityKits.Pathfinding.AStar.Internal
         private readonly Dictionary<int, float> _gScoreScratch = new(64);
         private readonly Dictionary<int, int> _parentScratch = new(64);
         private readonly HashSet<int> _closedScratch = new(64);
+        private readonly int[] _componentIdsScratch = new int[VoxelGridCoord.VoxelsPerChunk];
+        private readonly int[] _bfsQueueScratch = new int[VoxelGridCoord.VoxelsPerChunk];
         internal readonly HashSet<int3> ChannelScratch = new(32);
 
-        public int PortalCount => _nodes.Count;
+        public int PortalCount => _nodes.Count - _freePortalIds.Count;
+        internal int AllocatedPortalSlots => _nodes.Count;
 
         public void Clear()
         {
             _nodes.Clear();
             _adjacency.Clear();
+            _freePortalIds.Clear();
             _chunkPortals.Clear();
             _voxelToPortal.Clear();
         }
@@ -135,10 +139,14 @@ namespace UnityKits.Pathfinding.AStar.Internal
                         {
                             var id = list[i];
                             var node = _nodes[id];
-                            node.Active = false;
-                            _nodes[id] = node;
-                            _voxelToPortal.Remove((node.VoxelCoord, mode));
-                            _adjacency[id].Clear();
+                            if (node.Active)
+                            {
+                                node.Active = false;
+                                _nodes[id] = node;
+                                _voxelToPortal.Remove((node.VoxelCoord, mode));
+                                _adjacency[id].Clear();
+                                _freePortalIds.Enqueue(id);
+                            }
                         }
 
                         list.Clear();
@@ -206,7 +214,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             }
 
             var reqClearance = TraversalRules.ComputeRequiredClearance(in profile, volume.VoxelSize);
-            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var hScale = DirectAStarSolver.ComputeHeuristicScale(volume.VoxelSize, in profile);
             var goalPortalSet = _goalPortalSetScratch;
             goalPortalSet.Clear();
             for (var i = 0; i < goalPortals.Count; i++)
@@ -466,21 +474,34 @@ namespace UnityKits.Pathfinding.AStar.Internal
                 return;
             }
 
-            var id = _nodes.Count;
-            _nodes.Add(
-                new PortalNode
-                {
-                    Id = id,
-                    ChunkCoord = chunkCoord,
-                    VoxelCoord = voxelCoord,
-                    Mode = mode,
-                    FaceIndex = faceIndex,
-                    Clearance = clearance,
-                    AreaId = areaId,
-                    Active = true,
-                }
-            );
-            _adjacency.Add(new List<PortalEdge>(8));
+            int id;
+            var newNode = new PortalNode
+            {
+                Id = 0,
+                ChunkCoord = chunkCoord,
+                VoxelCoord = voxelCoord,
+                Mode = mode,
+                FaceIndex = faceIndex,
+                Clearance = clearance,
+                AreaId = areaId,
+                Active = true,
+            };
+
+            if (_freePortalIds.Count > 0)
+            {
+                id = _freePortalIds.Dequeue();
+                newNode.Id = id;
+                _nodes[id] = newNode;
+                _adjacency[id].Clear();
+            }
+            else
+            {
+                id = _nodes.Count;
+                newNode.Id = id;
+                _nodes.Add(newNode);
+                _adjacency.Add(new List<PortalEdge>(8));
+            }
+
             _voxelToPortal[(voxelCoord, mode)] = id;
 
             if (!_chunkPortals.TryGetValue((chunkCoord, mode), out var list))
@@ -502,41 +523,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     continue;
                 }
 
-                var neighborVoxel = node.VoxelCoord + FaceDirs[node.FaceIndex];
-                if (_voxelToPortal.TryGetValue((neighborVoxel, node.Mode), out var targetId))
-                {
-                    AddUndirectedEdge(node.Id, targetId, ro.VoxelSize, isInterChunk: true);
-                }
-                else
-                {
-                    // Fallback: connect to nearest active portal on opposite face in neighbor chunk
-                    var neighborChunk = node.ChunkCoord + FaceDirs[node.FaceIndex];
-                    if (_chunkPortals.TryGetValue((neighborChunk, node.Mode), out var nList) && nList.Count > 0)
-                    {
-                        var bestId = -1;
-                        var bestDist = float.MaxValue;
-                        for (var k = 0; k < nList.Count; k++)
-                        {
-                            var cand = _nodes[nList[k]];
-                            if (!cand.Active)
-                            {
-                                continue;
-                            }
-
-                            var d = math.length((float3)(cand.VoxelCoord - node.VoxelCoord));
-                            if (d <= 8f && d < bestDist)
-                            {
-                                bestDist = d;
-                                bestId = cand.Id;
-                            }
-                        }
-
-                        if (bestId >= 0)
-                        {
-                            AddUndirectedEdge(node.Id, bestId, bestDist * ro.VoxelSize, isInterChunk: true);
-                        }
-                    }
-                }
+                ConnectInterChunkEdgeForPortal(in ro, in node);
             }
         }
 
@@ -558,10 +545,68 @@ namespace UnityKits.Pathfinding.AStar.Internal
                         continue;
                     }
 
-                    var neighborVoxel = node.VoxelCoord + FaceDirs[node.FaceIndex];
-                    if (_voxelToPortal.TryGetValue((neighborVoxel, mode), out var targetId))
+                    ConnectInterChunkEdgeForPortal(in ro, in node);
+                }
+            }
+        }
+
+        private void ConnectInterChunkEdgeForPortal(in VoxelVolumeReadOnly ro, in PortalNode node)
+        {
+            var neighborVoxel = node.VoxelCoord + FaceDirs[node.FaceIndex];
+            if (_voxelToPortal.TryGetValue((neighborVoxel, node.Mode), out var targetId))
+            {
+                var targetNode = _nodes[targetId];
+                SampleEdgeAreas(
+                    in ro,
+                    node.VoxelCoord,
+                    targetNode.VoxelCoord,
+                    out var areaMask,
+                    out var nonDefaultRatio
+                );
+                AddUndirectedEdge(node.Id, targetId, ro.VoxelSize, isInterChunk: true, areaMask, nonDefaultRatio);
+            }
+            else
+            {
+                // Fallback: connect to nearest active portal on opposite face in neighbor chunk
+                var neighborChunk = node.ChunkCoord + FaceDirs[node.FaceIndex];
+                if (_chunkPortals.TryGetValue((neighborChunk, node.Mode), out var nList) && nList.Count > 0)
+                {
+                    var bestId = -1;
+                    var bestDist = float.MaxValue;
+                    for (var k = 0; k < nList.Count; k++)
                     {
-                        AddUndirectedEdge(node.Id, targetId, ro.VoxelSize, isInterChunk: true);
+                        var cand = _nodes[nList[k]];
+                        if (!cand.Active)
+                        {
+                            continue;
+                        }
+
+                        var d = math.length((float3)(cand.VoxelCoord - node.VoxelCoord));
+                        if (d <= 8f && d < bestDist)
+                        {
+                            bestDist = d;
+                            bestId = cand.Id;
+                        }
+                    }
+
+                    if (bestId >= 0)
+                    {
+                        var bestNode = _nodes[bestId];
+                        SampleEdgeAreas(
+                            in ro,
+                            node.VoxelCoord,
+                            bestNode.VoxelCoord,
+                            out var areaMask,
+                            out var nonDefaultRatio
+                        );
+                        AddUndirectedEdge(
+                            node.Id,
+                            bestId,
+                            bestDist * ro.VoxelSize,
+                            isInterChunk: true,
+                            areaMask,
+                            nonDefaultRatio
+                        );
                     }
                 }
             }
@@ -569,6 +614,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
         private void BuildIntraChunkEdges(in VoxelVolumeReadOnly ro, int3 chunkCoord)
         {
+            var chunkOrigin = chunkCoord * VoxelGridCoord.ChunkSize;
             for (var m = 0; m < 3; m++)
             {
                 var mode = (LocomotionMode)m;
@@ -577,12 +623,53 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     continue;
                 }
 
-                // Connect all pairs of active portals within the same chunk using Euclidean cost estimate
-                // (verified against uniform/non-solid connectivity).
+                Array.Clear(_componentIdsScratch, 0, _componentIdsScratch.Length);
+                var baseProfile = mode switch
+                {
+                    LocomotionMode.Ground => AgentProfile.Ground(radius: 0.1f, height: ro.VoxelSize),
+                    LocomotionMode.Surface => AgentProfile.Surface(radius: 0.1f),
+                    _ => AgentProfile.Air(radius: 0.1f, preferredWallClearance: 0f),
+                };
+
+                var nextCompId = 0;
+                for (var i = 0; i < portals.Count; i++)
+                {
+                    var p = _nodes[portals[i]];
+                    if (!p.Active)
+                    {
+                        continue;
+                    }
+
+                    var local = p.VoxelCoord - chunkOrigin;
+                    if (!IsLocalInChunk(local))
+                    {
+                        continue;
+                    }
+
+                    var flat = LocalToFlat(local);
+                    if (_componentIdsScratch[flat] == 0)
+                    {
+                        FloodFillChunkComponent(in ro, chunkOrigin, local, in baseProfile, ++nextCompId);
+                    }
+                }
+
+                // Connect pairs of active portals within the same chunk only if they share a connected component.
                 for (var i = 0; i < portals.Count; i++)
                 {
                     var a = _nodes[portals[i]];
                     if (!a.Active)
+                    {
+                        continue;
+                    }
+
+                    var localA = a.VoxelCoord - chunkOrigin;
+                    if (!IsLocalInChunk(localA))
+                    {
+                        continue;
+                    }
+
+                    var compA = _componentIdsScratch[LocalToFlat(localA)];
+                    if (compA == 0)
                     {
                         continue;
                     }
@@ -595,6 +682,12 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             continue;
                         }
 
+                        var localB = b.VoxelCoord - chunkOrigin;
+                        if (!IsLocalInChunk(localB) || _componentIdsScratch[LocalToFlat(localB)] != compA)
+                        {
+                            continue;
+                        }
+
                         var dist = math.max(1f, math.length((float3)(b.VoxelCoord - a.VoxelCoord))) * ro.VoxelSize;
                         SampleEdgeAreas(in ro, a.VoxelCoord, b.VoxelCoord, out var areaMask, out var nonDefaultRatio);
                         AddUndirectedEdge(a.Id, b.Id, dist, isInterChunk: false, areaMask, nonDefaultRatio);
@@ -602,6 +695,157 @@ namespace UnityKits.Pathfinding.AStar.Internal
                 }
             }
         }
+
+        private void FloodFillChunkComponent(
+            in VoxelVolumeReadOnly ro,
+            int3 chunkOrigin,
+            int3 startLocal,
+            in AgentProfile profile,
+            int compId
+        )
+        {
+            var startFlat = LocalToFlat(startLocal);
+            _componentIdsScratch[startFlat] = compId;
+            var head = 0;
+            var tail = 0;
+            _bfsQueueScratch[tail++] = startFlat;
+
+            while (head < tail)
+            {
+                var currFlat = _bfsQueueScratch[head++];
+                var lx = currFlat & 15;
+                var ly = (currFlat >> 4) & 15;
+                var lz = (currFlat >> 8) & 15;
+                var currLocal = new int3(lx, ly, lz);
+                var currVoxel = chunkOrigin + currLocal;
+
+                switch (profile.Mode)
+                {
+                    case LocomotionMode.Air:
+                        for (var f = 0; f < 6; f++)
+                        {
+                            var nextLocal = currLocal + FaceDirs[f];
+                            if (!IsLocalInChunk(nextLocal))
+                            {
+                                continue;
+                            }
+
+                            var nextFlat = LocalToFlat(nextLocal);
+                            if (_componentIdsScratch[nextFlat] != 0)
+                            {
+                                continue;
+                            }
+
+                            var nextCell = ro.GetCell(chunkOrigin + nextLocal);
+                            if (TraversalRules.IsAirPassable(in nextCell, in profile, ro.VoxelSize))
+                            {
+                                _componentIdsScratch[nextFlat] = compId;
+                                _bfsQueueScratch[tail++] = nextFlat;
+                            }
+                        }
+
+                        break;
+
+                    case LocomotionMode.Ground:
+                        for (var dz = -1; dz <= 1; dz++)
+                        {
+                            for (var dx = -1; dx <= 1; dx++)
+                            {
+                                if (dx == 0 && dz == 0)
+                                {
+                                    continue;
+                                }
+
+                                if (
+                                    !TraversalRules.TryFindGroundNeighbor(
+                                        in ro,
+                                        currVoxel,
+                                        dx,
+                                        dz,
+                                        in profile,
+                                        out var nextVoxel,
+                                        out _
+                                    )
+                                )
+                                {
+                                    continue;
+                                }
+
+                                var nextLocal = nextVoxel - chunkOrigin;
+                                if (!IsLocalInChunk(nextLocal))
+                                {
+                                    continue;
+                                }
+
+                                var nextFlat = LocalToFlat(nextLocal);
+                                if (_componentIdsScratch[nextFlat] == 0)
+                                {
+                                    _componentIdsScratch[nextFlat] = compId;
+                                    _bfsQueueScratch[tail++] = nextFlat;
+                                }
+                            }
+                        }
+
+                        break;
+
+                    case LocomotionMode.Surface:
+                    {
+                        var fromCell = ro.GetCell(currVoxel);
+                        for (var dz = -1; dz <= 1; dz++)
+                        {
+                            for (var dy = -1; dy <= 1; dy++)
+                            {
+                                for (var dx = -1; dx <= 1; dx++)
+                                {
+                                    var manhattan = math.abs(dx) + math.abs(dy) + math.abs(dz);
+                                    if (manhattan == 0 || manhattan == 3)
+                                    {
+                                        continue;
+                                    }
+
+                                    var delta = new int3(dx, dy, dz);
+                                    var nextLocal = currLocal + delta;
+                                    if (!IsLocalInChunk(nextLocal))
+                                    {
+                                        continue;
+                                    }
+
+                                    var nextFlat = LocalToFlat(nextLocal);
+                                    if (_componentIdsScratch[nextFlat] != 0)
+                                    {
+                                        continue;
+                                    }
+
+                                    if (
+                                        TraversalRules.CanStepSurface(
+                                            in ro,
+                                            currVoxel,
+                                            in fromCell,
+                                            delta,
+                                            in profile,
+                                            out _
+                                        )
+                                    )
+                                    {
+                                        _componentIdsScratch[nextFlat] = compId;
+                                        _bfsQueueScratch[tail++] = nextFlat;
+                                    }
+                                }
+                            }
+                        }
+
+                        break;
+                    }
+                }
+            }
+        }
+
+        private static bool IsLocalInChunk(int3 local) =>
+            (uint)local.x < VoxelGridCoord.ChunkSize
+            && (uint)local.y < VoxelGridCoord.ChunkSize
+            && (uint)local.z < VoxelGridCoord.ChunkSize;
+
+        private static int LocalToFlat(int3 local) => (local.z << 8) | (local.y << 4) | local.x;
 
         private static void SampleEdgeAreas(
             in VoxelVolumeReadOnly ro,
@@ -642,6 +886,12 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
         private static float EvaluateEdgeCost(in PortalEdge edge, in AgentProfile profile)
         {
+            var defaultAreaRatio = 1f - edge.NonDefaultAreaRatio;
+            if ((profile.AreaMask & 1u) == 0u && defaultAreaRatio > 0f)
+            {
+                return float.PositiveInfinity;
+            }
+
             var forbiddenMask = edge.TouchedAreaMask & ~profile.AreaMask;
             if (forbiddenMask != 0u && edge.NonDefaultAreaRatio >= 0.95f)
             {

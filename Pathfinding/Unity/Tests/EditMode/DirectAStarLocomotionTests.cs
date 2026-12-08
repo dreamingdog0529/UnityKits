@@ -268,5 +268,174 @@ namespace UnityKits.Pathfinding.Tests
 
             Assert.That(status, Is.EqualTo(PathStatus.BudgetExceeded));
         }
+
+        [Test]
+        public void DirectAStar_NaNStartOrGoal_ReturnsUnreachable()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var validPos = new float3(2.25f, 0.75f, 2.25f);
+            var nanPos = new float3(float.NaN, 0.75f, 2.25f);
+            var infPos = new float3(2.25f, float.PositiveInfinity, 2.25f);
+
+            using var world = new PathfindingWorld(volume);
+            var waypoints = new System.Collections.Generic.List<PathWaypoint>();
+
+            Assert.That(
+                world.FindPathImmediate(nanPos, validPos, in ground, waypoints),
+                Is.EqualTo(PathStatus.Unreachable)
+            );
+            Assert.That(
+                world.FindPathImmediate(validPos, nanPos, in ground, waypoints),
+                Is.EqualTo(PathStatus.Unreachable)
+            );
+            Assert.That(
+                world.FindPathImmediate(infPos, validPos, in ground, waypoints),
+                Is.EqualTo(PathStatus.Unreachable)
+            );
+            Assert.That(
+                world.FindPathImmediate(validPos, infPos, in ground, waypoints),
+                Is.EqualTo(PathStatus.Unreachable)
+            );
+            Assert.That(waypoints, Is.Empty);
+
+            // Also verify DirectAStarSolver directly
+            var ro = volume.AsReadOnly();
+            var openHeap = new NativeList<AStarHeapNode>(32, Allocator.Temp);
+            var records = new NativeHashMap<long, AStarNodeRecord>(64, Allocator.Temp);
+            var rawPath = new NativeList<int3>(32, Allocator.Temp);
+            var outWaypoints = new NativeList<PathWaypoint>(32, Allocator.Temp);
+            try
+            {
+                var statusStartNaN = DirectAStarSolver.Solve(
+                    in ro,
+                    nanPos,
+                    validPos,
+                    in ground,
+                    1024,
+                    ref openHeap,
+                    ref records,
+                    ref rawPath,
+                    ref outWaypoints,
+                    out _
+                );
+                var statusGoalNaN = DirectAStarSolver.Solve(
+                    in ro,
+                    validPos,
+                    nanPos,
+                    in ground,
+                    1024,
+                    ref openHeap,
+                    ref records,
+                    ref rawPath,
+                    ref outWaypoints,
+                    out _
+                );
+                Assert.That(statusStartNaN, Is.EqualTo(PathStatus.Unreachable));
+                Assert.That(statusGoalNaN, Is.EqualTo(PathStatus.Unreachable));
+            }
+            finally
+            {
+                openHeap.Dispose();
+                records.Dispose();
+                rawPath.Dispose();
+                outWaypoints.Dispose();
+            }
+        }
+
+        [Test]
+        public void Ground_DropWithOverheadWallBlockingHeadroom_PreventsWallPenetration()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // High ledge x=0..6 at y=3 (agent stands at y=4, height=1.5m=3 voxels -> occupies y=4,5,6)
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(6, 3, 15), VoxelOccupancy.SolidStatic);
+            // Low floor x=7..15 at y=0 (agent stands at y=1, occupies y=1,2,3)
+            volume.SetStaticBox(new int3(7, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            // Hanging wall at x=7, y=5..6 across all z=0..15:
+            // y=1..4 at x=7 are open, so only the agent's head at y=5..6 collides during the drop!
+            volume.SetStaticBox(new int3(7, 5, 0), new int3(7, 6, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.5f, maxStepHeight: 0.5f, maxDropHeight: 2.0f);
+
+            var status = RunBurstAStar(volume, new int3(3, 4, 7), new int3(12, 1, 7), in profile, out _);
+            Assert.That(
+                status,
+                Is.EqualTo(PathStatus.Unreachable),
+                "TryGroundAtY must block drop when overhead wall intersects agent head height"
+            );
+        }
+
+        [Test]
+        public void Air_LowVerticalCostMultiplier_FindsOptimalVerticalDetourAroundExpensiveBand()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Paint a horizontal expensive band (Area 1) at y=5..6, x=4..11 across all z=0..15
+            volume.SetStaticBox(new int3(4, 5, 0), new int3(11, 6, 15), VoxelOccupancy.Empty, areaId: 1);
+            volume.RebuildAllDerivedFields();
+
+            // Area 1 costs 4x; vertical movement costs only 0.2x -> flying vertically around y=5..6 is strictly cheaper
+            var areaCosts = default(AreaCostTable).WithMultiplier(1, 4.0f);
+            var air = AgentProfile.Air(
+                radius: 0.2f,
+                preferredWallClearance: 0f,
+                verticalCostMultiplier: 0.2f,
+                areaCosts: areaCosts,
+                smoothing: PathSmoothingMode.None
+            );
+
+            var status = RunBurstAStar(volume, new int3(2, 5, 8), new int3(13, 5, 8), in air, out var path);
+            Assert.That(status, Is.EqualTo(PathStatus.Complete));
+
+            var detouredVertically = false;
+            foreach (var wp in path)
+            {
+                var vy = volume.AsReadOnly().WorldToVoxel(wp.Position.ToFloat3()).y;
+                if (vy < 5 || vy > 6)
+                {
+                    detouredVertically = true;
+                    break;
+                }
+            }
+
+            Assert.That(
+                detouredVertically,
+                Is.True,
+                "Air A* with VerticalCostMultiplier=0.2f should use admissible heuristic and take cheaper vertical detour"
+            );
+        }
+
+        [Test]
+        public void Air_3DDiagonalEdgeBlocked_PreventsCornerPenetration()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Keep the 3 face neighbors of (5,5,5) toward (6,6,6) empty, but block all 3 edge-diagonal neighbors
+            volume.SetStaticVoxel(new int3(6, 6, 5), VoxelOccupancy.SolidStatic);
+            volume.SetStaticVoxel(new int3(6, 5, 6), VoxelOccupancy.SolidStatic);
+            volume.SetStaticVoxel(new int3(5, 6, 6), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var ro = volume.AsReadOnly();
+            var air = AgentProfile.Air(radius: 0.2f, preferredWallClearance: 0f, smoothing: PathSmoothingMode.None);
+
+            // Direct 3D diagonal step (1,1,1) must be rejected when edge-diagonal voxels are solid
+            Assert.That(
+                TraversalRules.CanStepAir(in ro, new int3(5, 5, 5), new int3(1, 1, 1), in air, out _),
+                Is.False,
+                "3D diagonal step must not penetrate through solid edge-diagonal neighbors"
+            );
+
+            // Full A* still reaches (6,6,6) by stepping through valid open neighbors (not a single 3D diagonal jump)
+            var status = RunBurstAStar(volume, new int3(5, 5, 5), new int3(6, 6, 6), in air, out var path);
+            Assert.That(status, Is.EqualTo(PathStatus.Complete));
+            Assert.That(
+                path.Length,
+                Is.GreaterThan(2),
+                "Path must route through open face/edge neighbors instead of cutting directly across blocked 3D edge"
+            );
+        }
     }
 }

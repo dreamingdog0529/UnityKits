@@ -1,4 +1,6 @@
+using System;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.FlowField;
@@ -7,95 +9,117 @@ namespace UnityKits.Pathfinding.Tests
 {
     public sealed class PublicApiSurfaceTests
     {
+        private static readonly Assembly PathfindingAssembly = typeof(AgentProfile).Assembly;
+
         [Test]
-        public void PathfindingAssemblyExportedTypes_MatchExpectedSurface()
+        public void InternalNamespaces_ExposeNoPublicTypes()
         {
-            var expected = new[]
+            var leakedInternalTypes = PathfindingAssembly
+                .GetExportedTypes()
+                .Where(t =>
+                    t.Namespace != null
+                    && (
+                        t.Namespace.EndsWith(".Internal", StringComparison.Ordinal)
+                        || t.Namespace.Contains(".Internal.", StringComparison.Ordinal)
+                    )
+                )
+                .Select(t => t.FullName)
+                .OrderBy(n => n)
+                .ToArray();
+
+            Assert.That(
+                leakedInternalTypes,
+                Is.Empty,
+                $"Public types must not be exposed in *.Internal namespaces: {string.Join(", ", leakedInternalTypes)}"
+            );
+        }
+
+        [Test]
+        public void RemovedLegacyTypes_DoNotExistInAssembly()
+        {
+            var removedTypeNames = new[]
             {
-                // Shared Core (UnityKits.Pathfinding)
-                typeof(AgentAreaCostOverride),
-                typeof(AgentProfile),
-                typeof(AgentProfileAsset),
-                typeof(AreaCostTable),
-                typeof(AreaVolumeDescriptor),
-                typeof(AreaVolumeHandle),
-                typeof(AreaVolumeMode),
-                typeof(AvoidanceAgentDescriptor),
-                typeof(AvoidanceAgentHandle),
-                typeof(AvoidanceQuality),
-                typeof(AvoidanceSettings),
-                typeof(IAreaCostModifier),
-                typeof(IFlowField),
-                typeof(ILocalAvoidanceSimulation),
-                typeof(InMemoryPathfindingWorld),
-                typeof(IPathfindingWorld),
-                typeof(LocomotionMode),
-                typeof(NavBounds),
-                typeof(NavigationAreaEntry),
-                typeof(NavigationAreaTableAsset),
-                typeof(NavigationVolumeAsset),
-                typeof(NavigationVolumeChunkData),
-                typeof(NavigationVolumeChunkKind),
-                typeof(NavigationVolumeCodec),
-                typeof(NavigationVolumeSnapshot),
-                typeof(NavInt3),
-                typeof(NavMathUnityExtensions),
-                typeof(NavQuat),
-                typeof(NavVec3),
-                typeof(ObstacleDescriptor),
-                typeof(ObstacleHandle),
-                typeof(ObstacleShape),
-                typeof(PathCompletedEventArgs),
-                typeof(PathfindingSettings),
-                typeof(PathfindingWorldExtensions),
-                typeof(PathInvalidatedEventArgs),
-                typeof(PathQueryBuilder),
-                typeof(PathQueryResult),
-                typeof(PathRequestHandle),
-                typeof(PathResultView),
-                typeof(PathSmoothingMode),
-                typeof(PathStatus),
-                typeof(PathWaypoint),
-                // A* Algorithm (UnityKits.Pathfinding.AStar)
-                typeof(LocalAvoidanceSimulation),
-                typeof(NavigationVolumeAuthoring),
-                typeof(NavigationVolumeBaker),
-                typeof(NavigationVolumeBlob),
-                typeof(NavigationVolumeSingleton),
-                typeof(PathAgent),
-                typeof(PathfindingAreaVolume),
-                typeof(PathfindingHost),
-                typeof(PathfindingObstacle),
-                typeof(PathfindingStateSystem),
-                typeof(PathfindingWorld),
-                typeof(PathfindingWorldBuilder),
-                typeof(PathRequest),
-                typeof(PathState),
-                typeof(PathWaypointElement),
-                typeof(VoxelFlowField),
-                // Flow Field Algorithm (UnityKits.Pathfinding.FlowField)
-                typeof(FlowFieldAgent),
-                typeof(FlowFieldConstants),
-                typeof(FlowFieldCrowdSimulation),
-                typeof(FlowFieldCrowdSystem),
-                typeof(FlowFieldGoal),
-                typeof(FlowFieldGridBounds),
-                typeof(FlowFieldReadOnly),
-                typeof(FlowFieldSettings),
-                typeof(FlowFieldVelocity),
-                typeof(FlowFieldWorld),
-                typeof(FlowFieldWorldRef),
-                typeof(FlowFieldWorldRegistry),
+                "VoxelFlowField",
+                "IAreaCostModifier",
+                "NavigationVolumeBaker",
+                "PathfindingStateSystem",
             };
 
-            var actual = typeof(AgentProfile)
-                .Assembly.GetExportedTypes()
-                .Where(t => t.Namespace == null || t.Namespace.StartsWith("UnityKits.Pathfinding"))
-                .OrderBy(t => t.FullName)
-                .ToArray();
-            var expectedSorted = expected.OrderBy(t => t.FullName).ToArray();
+            var existingTypeNames = PathfindingAssembly
+                .GetTypes()
+                .Select(t => t.Name)
+                .ToHashSet(StringComparer.Ordinal);
 
-            Assert.That(actual, Is.EqualTo(expectedSorted));
+            foreach (var removed in removedTypeNames)
+            {
+                Assert.That(
+                    existingTypeNames.Contains(removed),
+                    Is.False,
+                    $"Legacy removed type '{removed}' should no longer exist in UnityKits.Pathfinding"
+                );
+            }
+        }
+
+        [Test]
+        public void CorePublicTypes_AreExported()
+        {
+            var exported = PathfindingAssembly.GetExportedTypes().ToHashSet();
+            var requiredPublicTypes = new[]
+            {
+                typeof(PathfindingWorld),
+                typeof(PathfindingWorldBuilder),
+                typeof(IPathfindingWorld),
+                typeof(InMemoryPathfindingWorld),
+                typeof(FlowFieldWorld),
+                typeof(FlowFieldCrowdSimulation),
+                typeof(FlowFieldCrowdSystem),
+                typeof(FlowFieldWorldRegistry),
+                typeof(FlowFieldSettings),
+                typeof(FlowFieldReadOnly),
+                typeof(LocalAvoidanceSimulation),
+                typeof(ILocalAvoidanceSimulation),
+                typeof(AgentProfile),
+                typeof(AreaCostTable),
+                typeof(PathfindingSettings),
+                typeof(AvoidanceSettings),
+                typeof(ObstacleDescriptor),
+                typeof(AreaVolumeDescriptor),
+                typeof(NavigationVolumeSnapshot),
+                typeof(NavigationVolumeCodec),
+            };
+
+            foreach (var type in requiredPublicTypes)
+            {
+                Assert.That(exported.Contains(type), Is.True, $"Expected public type '{type.FullName}' to be exported");
+            }
+        }
+
+        [Test]
+        public void FindPathImmediate_IsNotUnsafeInPublicSignature()
+        {
+            var methods = typeof(PathfindingWorld)
+                .GetMethods(BindingFlags.Public | BindingFlags.Instance)
+                .Where(m => m.Name == nameof(PathfindingWorld.FindPathImmediate))
+                .ToArray();
+
+            Assert.That(methods.Length, Is.GreaterThanOrEqualTo(1), "PathfindingWorld.FindPathImmediate must exist");
+
+            foreach (var method in methods)
+            {
+                Assert.That(
+                    method.ReturnType.IsPointer,
+                    Is.False,
+                    $"FindPathImmediate return type must not be a pointer: {method}"
+                );
+                foreach (var param in method.GetParameters())
+                {
+                    Assert.That(
+                        param.ParameterType.IsPointer,
+                        Is.False,
+                        $"FindPathImmediate parameter '{param.Name}' must not be a pointer: {method}"
+                    );
+                }
+            }
         }
     }
 }

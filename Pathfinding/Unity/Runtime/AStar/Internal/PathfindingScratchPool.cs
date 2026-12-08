@@ -3,34 +3,65 @@ using Unity.Collections;
 using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs.LowLevel.Unsafe;
 using Unity.Mathematics;
-using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.AStar.Internal
 {
     internal unsafe struct ThreadScratchSlot
     {
+        private const int MaxRetainedHeapCapacity = 4096;
+        private const int MaxRetainedRecordsCapacity = 8192;
+        private const int MaxRetainedPathCapacity = 1024;
+        private const int DefaultPathCapacity = 256;
+
         public UnsafeList<AStarHeapNode> OpenHeap;
         public UnsafeHashMap<long, AStarNodeRecord> Records;
         public UnsafeList<int3> RawPath;
         public UnsafeList<int3> SmoothTemp;
         public UnsafeList<PathWaypoint> OutWaypoints;
+        private int _initialCapacity;
 
         public void Initialize(int initialCapacity)
         {
-            OpenHeap = new UnsafeList<AStarHeapNode>(initialCapacity, Allocator.Persistent);
-            Records = new UnsafeHashMap<long, AStarNodeRecord>(initialCapacity * 2, Allocator.Persistent);
-            RawPath = new UnsafeList<int3>(256, Allocator.Persistent);
-            SmoothTemp = new UnsafeList<int3>(256, Allocator.Persistent);
-            OutWaypoints = new UnsafeList<PathWaypoint>(256, Allocator.Persistent);
+            _initialCapacity = math.max(16, initialCapacity);
+            OpenHeap = new UnsafeList<AStarHeapNode>(_initialCapacity, Allocator.Persistent);
+            Records = new UnsafeHashMap<long, AStarNodeRecord>(_initialCapacity * 2, Allocator.Persistent);
+            RawPath = new UnsafeList<int3>(DefaultPathCapacity, Allocator.Persistent);
+            SmoothTemp = new UnsafeList<int3>(DefaultPathCapacity, Allocator.Persistent);
+            OutWaypoints = new UnsafeList<PathWaypoint>(DefaultPathCapacity, Allocator.Persistent);
         }
 
         public void Clear()
         {
             OpenHeap.Clear();
+            if (OpenHeap.Capacity > MaxRetainedHeapCapacity)
+            {
+                OpenHeap.SetCapacity(_initialCapacity);
+            }
+
             Records.Clear();
+            if (Records.Capacity > MaxRetainedRecordsCapacity)
+            {
+                Records.Dispose();
+                Records = new UnsafeHashMap<long, AStarNodeRecord>(_initialCapacity * 2, Allocator.Persistent);
+            }
+
             RawPath.Clear();
+            if (RawPath.Capacity > MaxRetainedPathCapacity)
+            {
+                RawPath.SetCapacity(DefaultPathCapacity);
+            }
+
             SmoothTemp.Clear();
+            if (SmoothTemp.Capacity > MaxRetainedPathCapacity)
+            {
+                SmoothTemp.SetCapacity(DefaultPathCapacity);
+            }
+
             OutWaypoints.Clear();
+            if (OutWaypoints.Capacity > MaxRetainedPathCapacity)
+            {
+                OutWaypoints.SetCapacity(DefaultPathCapacity);
+            }
         }
 
         public void Dispose()
@@ -71,13 +102,23 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
         public PathfindingScratchPool(int initialCapacity = 512)
         {
-            var threadCount = math.max(1, JobsUtility.ThreadIndexCount);
+            var threadCount = math.max(JobsUtility.MaxJobThreadCount, math.max(JobsUtility.ThreadIndexCount, 128));
             _slots = new NativeArray<ThreadScratchSlot>(threadCount, Allocator.Persistent);
-            for (var i = 0; i < threadCount; i++)
+            try
             {
-                var slot = default(ThreadScratchSlot);
-                slot.Initialize(initialCapacity);
-                _slots[i] = slot;
+                unsafe
+                {
+                    var ptr = (ThreadScratchSlot*)_slots.GetUnsafePtr();
+                    for (var i = 0; i < threadCount; i++)
+                    {
+                        ptr[i].Initialize(initialCapacity);
+                    }
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
             }
         }
 
@@ -91,11 +132,13 @@ namespace UnityKits.Pathfinding.AStar.Internal
             _disposed = true;
             if (_slots.IsCreated)
             {
-                for (var i = 0; i < _slots.Length; i++)
+                unsafe
                 {
-                    var slot = _slots[i];
-                    slot.Dispose();
-                    _slots[i] = slot;
+                    var ptr = (ThreadScratchSlot*)_slots.GetUnsafePtr();
+                    for (var i = 0; i < _slots.Length; i++)
+                    {
+                        ptr[i].Dispose();
+                    }
                 }
 
                 _slots.Dispose();

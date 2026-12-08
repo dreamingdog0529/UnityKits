@@ -13,7 +13,6 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
-    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
     <Compile Include="..\..\Unity\Runtime\Internal\VoxelPrimitives.cs" Link="Internal\VoxelPrimitives.cs" />
   </ItemGroup>
 </Project>

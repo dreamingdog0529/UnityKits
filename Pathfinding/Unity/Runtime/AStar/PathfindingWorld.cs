@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
@@ -21,7 +22,15 @@ namespace UnityKits.Pathfinding.AStar
             public int WaypointCount;
             public bool InUse;
             public bool Cancelled;
+            public bool SuppressCompletedEvent;
             public int TouchedChunkCount;
+        }
+
+        private sealed class AreaVolumePriorityComparer : IComparer<int>
+        {
+            public AreaVolumeSlot[] Slots = Array.Empty<AreaVolumeSlot>();
+
+            public int Compare(int a, int b) => Slots[a].Descriptor.Priority.CompareTo(Slots[b].Descriptor.Priority);
         }
 
         private sealed class AsyncPendingContinuation
@@ -68,6 +77,7 @@ namespace UnityKits.Pathfinding.AStar
         private ILogger<PathfindingWorld>? _logger;
         private RequestSlot[] _requestSlots;
         private readonly Dictionary<int, AsyncPendingContinuation> _asyncContinuations = new();
+        private readonly ConcurrentQueue<PathRequestHandle> _pendingAsyncCancellations = new();
         private PathWaypoint[] _resultWaypoints;
         private TouchedChunkRecord[] _touchedChunks;
         private readonly Queue<int> _freeRequestSlots;
@@ -84,6 +94,7 @@ namespace UnityKits.Pathfinding.AStar
         private AreaVolumeSlot[] _areaVolumeSlots;
         private readonly Queue<int> _freeAreaVolumeSlots;
         private readonly List<int> _overlappingAreaScratch;
+        private readonly AreaVolumePriorityComparer _areaPriorityComparer = new();
         private readonly Queue<int3> _dirtyChunkQueue;
         private readonly Dictionary<int3, bool> _dirtyChunkRequiresDerived;
         private readonly List<int3> _dirtyScratchList;
@@ -99,6 +110,8 @@ namespace UnityKits.Pathfinding.AStar
         internal PathfindingSettings Settings => _settings;
         internal int AreaOnlyRebuildCount => _areaOnlyRebuildCount;
         internal int FullDerivedRebuildCount => _fullDerivedRebuildCount;
+        internal int HpaSolveCount { get; private set; }
+        internal int DirectSolveCount { get; private set; }
 
         public uint WorldVersion => _volume.WorldVersion;
         public LocalAvoidanceSimulation Avoidance => _avoidance;
@@ -134,12 +147,8 @@ namespace UnityKits.Pathfinding.AStar
         internal PathfindingWorld(VoxelVolumeData volume, PathfindingSettings? settings = null)
         {
             _volume = volume ?? throw new ArgumentNullException(nameof(volume));
-            _settings = settings ?? new PathfindingSettings();
-            _settings.Validate();
+            _settings = (settings?.Clone() ?? new PathfindingSettings()).Validate();
 
-            _scratchPool = new PathfindingScratchPool();
-            _portalGraph = new HpaPortalGraph();
-            _avoidance = new LocalAvoidanceSimulation(_settings.Avoidance);
             _requestSlots = new RequestSlot[InitialRequestSlotCapacity];
             _resultWaypoints = new PathWaypoint[InitialRequestSlotCapacity * _settings.MaxWaypointsPerPath];
             _touchedChunks = new TouchedChunkRecord[InitialRequestSlotCapacity * MaxTouchedChunksPerPath];
@@ -150,13 +159,6 @@ namespace UnityKits.Pathfinding.AStar
             }
 
             _pendingQueue = new Queue<PendingQuery>(InitialRequestSlotCapacity);
-            _activeBatchQueries = new NativeList<PendingQuery>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
-            _batchWaypointBuffer = new NativeArray<PathWaypoint>(
-                _settings.MaxQueriesPerFrame * _settings.MaxWaypointsPerPath,
-                Allocator.Persistent
-            );
-            _batchResults = new NativeArray<BatchQueryResult>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
-
             _obstacleSlots = new ObstacleSlot[InitialObstacleCapacity];
             _freeObstacleSlots = new Queue<int>(InitialObstacleCapacity);
             for (var i = 0; i < InitialObstacleCapacity; i++)
@@ -177,6 +179,41 @@ namespace UnityKits.Pathfinding.AStar
             _dirtyScratchList = new List<int3>(64);
             _dirtyDerivedList = new List<int3>(64);
             _activeCompletedSlots = new List<int>(InitialRequestSlotCapacity);
+
+            try
+            {
+                _scratchPool = new PathfindingScratchPool();
+                _portalGraph = new HpaPortalGraph();
+                _avoidance = new LocalAvoidanceSimulation(_settings.Avoidance);
+                _activeBatchQueries = new NativeList<PendingQuery>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
+                _batchWaypointBuffer = new NativeArray<PathWaypoint>(
+                    _settings.MaxQueriesPerFrame * _settings.MaxWaypointsPerPath,
+                    Allocator.Persistent
+                );
+                _batchResults = new NativeArray<BatchQueryResult>(_settings.MaxQueriesPerFrame, Allocator.Persistent);
+            }
+            catch
+            {
+                if (_activeBatchQueries.IsCreated)
+                {
+                    _activeBatchQueries.Dispose();
+                }
+
+                if (_batchWaypointBuffer.IsCreated)
+                {
+                    _batchWaypointBuffer.Dispose();
+                }
+
+                if (_batchResults.IsCreated)
+                {
+                    _batchResults.Dispose();
+                }
+
+                _avoidance?.Dispose();
+                _portalGraph?.Dispose();
+                _scratchPool?.Dispose();
+                throw;
+            }
         }
 
         public void Construct(ILogger<PathfindingWorld>? logger) => _logger = logger;
@@ -184,7 +221,15 @@ namespace UnityKits.Pathfinding.AStar
         public PathRequestHandle RequestPath(NavVec3 start, NavVec3 goal, in AgentProfile profile) =>
             RequestPath(start.ToFloat3(), goal.ToFloat3(), in profile);
 
-        public PathRequestHandle RequestPath(float3 start, float3 goal, in AgentProfile profile)
+        public PathRequestHandle RequestPath(float3 start, float3 goal, in AgentProfile profile) =>
+            RequestPathInternal(start, goal, in profile, suppressCompletedEvent: false);
+
+        private PathRequestHandle RequestPathInternal(
+            float3 start,
+            float3 goal,
+            in AgentProfile profile,
+            bool suppressCompletedEvent
+        )
         {
             ThrowIfDisposed();
             var slotIndex = AllocateRequestSlot();
@@ -196,6 +241,7 @@ namespace UnityKits.Pathfinding.AStar
                 WaypointCount = 0,
                 InUse = true,
                 Cancelled = false,
+                SuppressCompletedEvent = suppressCompletedEvent,
                 TouchedChunkCount = 0,
             };
 
@@ -233,13 +279,14 @@ namespace UnityKits.Pathfinding.AStar
                 return new ValueTask<PathQueryResult>(Task.FromCanceled<PathQueryResult>(cancellationToken));
             }
 
-            var handle = RequestPath(start, goal, in profile);
+            var handle = RequestPathInternal(start, goal, in profile, suppressCompletedEvent: true);
             var tcs = new TaskCompletionSource<PathQueryResult>(TaskCreationOptions.RunContinuationsAsynchronously);
             var cont = new AsyncPendingContinuation { Generation = handle._generation, Tcs = tcs };
             if (cancellationToken.CanBeCanceled)
             {
                 cont.CancellationRegistration = cancellationToken.Register(() =>
                 {
+                    _pendingAsyncCancellations.Enqueue(handle);
                     tcs.TrySetCanceled(cancellationToken);
                 });
             }
@@ -251,6 +298,11 @@ namespace UnityKits.Pathfinding.AStar
         public bool CancelRequest(PathRequestHandle handle)
         {
             ThrowIfDisposed();
+            return CancelRequestInternal(handle, setCancelledResult: true);
+        }
+
+        private bool CancelRequestInternal(PathRequestHandle handle, bool setCancelledResult)
+        {
             if (!IsValidRequest(handle))
             {
                 return false;
@@ -260,17 +312,29 @@ namespace UnityKits.Pathfinding.AStar
             {
                 _asyncContinuations.Remove(handle._index);
                 cont.CancellationRegistration.Dispose();
-                cont.Tcs.TrySetResult(PathQueryResult.EmptyCancelled);
+                if (setCancelledResult)
+                {
+                    cont.Tcs.TrySetResult(PathQueryResult.EmptyCancelled);
+                }
             }
 
             ref var slot = ref _requestSlots[handle._index];
             slot.Cancelled = true;
             slot.Status = PathStatus.Cancelled;
             slot.InUse = false;
+            slot.SuppressCompletedEvent = false;
             slot.WaypointCount = 0;
             slot.TouchedChunkCount = 0;
             _freeRequestSlots.Enqueue(handle._index);
             return true;
+        }
+
+        private void DrainPendingAsyncCancellations()
+        {
+            while (_pendingAsyncCancellations.TryDequeue(out var handle))
+            {
+                CancelRequestInternal(handle, setCancelledResult: false);
+            }
         }
 
         public bool TryGetResult(PathRequestHandle handle, out PathResultView result)
@@ -305,6 +369,7 @@ namespace UnityKits.Pathfinding.AStar
             ref var slot = ref _requestSlots[handle._index];
             slot.InUse = false;
             slot.Cancelled = true;
+            slot.SuppressCompletedEvent = false;
             slot.WaypointCount = 0;
             slot.TouchedChunkCount = 0;
             _freeRequestSlots.Enqueue(handle._index);
@@ -317,7 +382,7 @@ namespace UnityKits.Pathfinding.AStar
             List<PathWaypoint> destination
         ) => FindPathImmediate(start.ToFloat3(), goal.ToFloat3(), in profile, destination);
 
-        public unsafe PathStatus FindPathImmediate(
+        public PathStatus FindPathImmediate(
             float3 start,
             float3 goal,
             in AgentProfile profile,
@@ -333,6 +398,11 @@ namespace UnityKits.Pathfinding.AStar
             CompleteActiveBatchIfNeeded();
             destination.Clear();
 
+            if (!math.all(math.isfinite(start)) || !math.all(math.isfinite(goal)))
+            {
+                return PathStatus.Unreachable;
+            }
+
             var ro = _volume.AsReadOnly();
             var startChunk = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(start));
             var goalChunk = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(goal));
@@ -341,6 +411,7 @@ namespace UnityKits.Pathfinding.AStar
             if (_settings.UseHpaStar && chunkDist > _settings.HpaChunkDistanceThreshold)
             {
                 EnsurePortalGraphBuilt();
+                HpaSolveCount++;
                 return HpaAStarSolver.SolveWithChannel(
                     in ro,
                     _portalGraph,
@@ -353,38 +424,38 @@ namespace UnityKits.Pathfinding.AStar
                 );
             }
 
-            var scratchPtr = (ThreadScratchSlot*)
-                Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(_scratchPool.Slots);
-            ref var scratch = ref *scratchPtr;
-
-            var status = BatchPathfindingJob.SolveWithScratch(
-                in ro,
-                start,
-                goal,
-                in profile,
-                _settings.MaxNodeExpansions,
-                ref scratch,
-                out _
-            );
-
-            var count = math.min(scratch.OutWaypoints.Length, _settings.MaxWaypointsPerPath);
-            for (var i = 0; i < count; i++)
+            DirectSolveCount++;
+            PathStatus status;
+            unsafe
             {
-                destination.Add(scratch.OutWaypoints[i]);
+                var scratchPtr = (ThreadScratchSlot*)
+                    Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafePtr(_scratchPool.Slots);
+                ref var scratch = ref *scratchPtr;
+
+                status = BatchPathfindingJob.SolveWithScratch(
+                    in ro,
+                    start,
+                    goal,
+                    in profile,
+                    _settings.MaxNodeExpansions,
+                    ref scratch,
+                    out _
+                );
+
+                var totalWaypoints = scratch.OutWaypoints.Length;
+                var count = math.min(totalWaypoints, _settings.MaxWaypointsPerPath);
+                if (status == PathStatus.Complete && totalWaypoints > _settings.MaxWaypointsPerPath)
+                {
+                    status = PathStatus.Partial;
+                }
+
+                for (var i = 0; i < count; i++)
+                {
+                    destination.Add(scratch.OutWaypoints[i]);
+                }
             }
 
             return status;
-        }
-
-        public IFlowField CreateFlowField(NavVec3 goal, in AgentProfile profile, int maxRangeVoxels = 24) =>
-            CreateFlowField(goal.ToFloat3(), in profile, maxRangeVoxels);
-
-        public VoxelFlowField CreateFlowField(float3 goal, in AgentProfile profile, int maxRangeVoxels = 24)
-        {
-            ThrowIfDisposed();
-            CompleteActiveBatchIfNeeded();
-            var ro = _volume.AsReadOnly();
-            return new VoxelFlowField(in ro, goal, in profile, maxRangeVoxels);
         }
 
         public ObstacleHandle AddObstacle(in ObstacleDescriptor descriptor)
@@ -504,7 +575,6 @@ namespace UnityKits.Pathfinding.AStar
                 return;
             }
 
-            CompleteActiveBatchIfNeeded();
             var ro = _volume.AsReadOnly();
             _avoidance.Step(deltaTime, in ro);
         }
@@ -512,6 +582,9 @@ namespace UnityKits.Pathfinding.AStar
         public void Tick()
         {
             ThrowIfDisposed();
+
+            // 0. Drain thread-safe async cancellations before collecting or dispatching
+            DrainPendingAsyncCancellations();
 
             // 1. Collect previous frame's async batch
             if (_hasActiveBatch)
@@ -571,6 +644,34 @@ namespace UnityKits.Pathfinding.AStar
                     _resultWaypoints[dstBase + w] = _batchWaypointBuffer[srcBase + w];
                 }
 
+                if (slot.SuppressCompletedEvent)
+                {
+                    if (
+                        _asyncContinuations.TryGetValue(res.SlotIndex, out var cont)
+                        && cont.Generation == res.Generation
+                    )
+                    {
+                        _asyncContinuations.Remove(res.SlotIndex);
+                        cont.CancellationRegistration.Dispose();
+                        if (!cont.Tcs.Task.IsCompleted)
+                        {
+                            var copy =
+                                res.WaypointCount > 0
+                                    ? new PathWaypoint[res.WaypointCount]
+                                    : Array.Empty<PathWaypoint>();
+                            if (res.WaypointCount > 0)
+                            {
+                                Array.Copy(_resultWaypoints, dstBase, copy, 0, res.WaypointCount);
+                            }
+
+                            cont.Tcs.TrySetResult(new PathQueryResult(res.Status, copy));
+                        }
+                    }
+
+                    ReleaseHandle(new PathRequestHandle(res.SlotIndex, res.Generation));
+                    continue;
+                }
+
                 RecordTouchedChunks(res.SlotIndex, dstBase, res.WaypointCount, in ro);
                 if (!_activeCompletedSlots.Contains(res.SlotIndex))
                 {
@@ -584,25 +685,6 @@ namespace UnityKits.Pathfinding.AStar
                         res.WaypointCount
                     )
                 );
-
-                if (_asyncContinuations.TryGetValue(res.SlotIndex, out var cont) && cont.Generation == res.Generation)
-                {
-                    _asyncContinuations.Remove(res.SlotIndex);
-                    cont.CancellationRegistration.Dispose();
-                    if (!cont.Tcs.Task.IsCompleted)
-                    {
-                        var copy =
-                            res.WaypointCount > 0 ? new PathWaypoint[res.WaypointCount] : Array.Empty<PathWaypoint>();
-                        if (res.WaypointCount > 0)
-                        {
-                            Array.Copy(_resultWaypoints, dstBase, copy, 0, res.WaypointCount);
-                        }
-
-                        cont.Tcs.TrySetResult(new PathQueryResult(res.Status, copy));
-                    }
-
-                    ReleaseHandle(new PathRequestHandle(res.SlotIndex, res.Generation));
-                }
             }
 
             _activeBatchQueries.Clear();
@@ -752,7 +834,11 @@ namespace UnityKits.Pathfinding.AStar
             {
                 var chunkCoord = _dirtyScratchList[i];
                 _volume.RestoreDynamicChunkFromStatic(chunkCoord);
-                RasterizeObstaclesAndAreasIntoChunk(chunkCoord);
+                var rasterizedBlocking = RasterizeObstaclesAndAreasIntoChunk(chunkCoord);
+                if (rasterizedBlocking && !_dirtyDerivedList.Contains(chunkCoord))
+                {
+                    _dirtyDerivedList.Add(chunkCoord);
+                }
             }
 
             // Pass B: Local SurfaceMask & Clearance rebuild only for geometry-dirty chunks; AreaOnly chunks skip Pass B
@@ -804,7 +890,7 @@ namespace UnityKits.Pathfinding.AStar
             NotifyInvalidatedPaths();
         }
 
-        private void RasterizeObstaclesAndAreasIntoChunk(int3 chunkCoord)
+        private bool RasterizeObstaclesAndAreasIntoChunk(int3 chunkCoord)
         {
             var chunkMinWorld = _volume.Origin + (float3)(chunkCoord * VoxelGridCoord.ChunkSize) * _volume.VoxelSize;
             var chunkSizeWorld = new float3(VoxelGridCoord.ChunkSize * _volume.VoxelSize);
@@ -831,12 +917,13 @@ namespace UnityKits.Pathfinding.AStar
 
             if (!hasObstacleOverlap && _overlappingAreaScratch.Count == 0)
             {
-                return;
+                return false;
             }
 
             var dynIdx = _volume.EnsureDynamicAllocated(chunkCoord);
             var dynBase = dynIdx * VoxelGridCoord.VoxelsPerChunk;
             var vOrigin = chunkCoord * VoxelGridCoord.ChunkSize;
+            var rasterizedBlockingObstacle = false;
 
             if (hasObstacleOverlap)
             {
@@ -883,6 +970,7 @@ namespace UnityKits.Pathfinding.AStar
                                         desc.AreaId,
                                         0
                                     );
+                                    rasterizedBlockingObstacle = true;
                                 }
                                 else
                                 {
@@ -908,9 +996,8 @@ namespace UnityKits.Pathfinding.AStar
             if (_overlappingAreaScratch.Count > 0)
             {
                 // Apply overlapping area volumes in ascending Priority order so higher Priority wins deterministically
-                _overlappingAreaScratch.Sort(
-                    (a, b) => _areaVolumeSlots[a].Descriptor.Priority.CompareTo(_areaVolumeSlots[b].Descriptor.Priority)
-                );
+                _areaPriorityComparer.Slots = _areaVolumeSlots;
+                _overlappingAreaScratch.Sort(_areaPriorityComparer);
 
                 for (var ai = 0; ai < _overlappingAreaScratch.Count; ai++)
                 {
@@ -958,6 +1045,8 @@ namespace UnityKits.Pathfinding.AStar
                     }
                 }
             }
+
+            return rasterizedBlockingObstacle;
         }
 
         private void NotifyInvalidatedPaths()
@@ -1135,41 +1224,48 @@ namespace UnityKits.Pathfinding.AStar
                 return;
             }
 
-            if (_hasActiveBatch)
-            {
-                _activeBatchHandle.Complete();
-                _hasActiveBatch = false;
-            }
-
             _disposed = true;
-            foreach (var cont in _asyncContinuations.Values)
+            try
             {
-                cont.CancellationRegistration.Dispose();
-                cont.Tcs.TrySetResult(PathQueryResult.EmptyCancelled);
+                if (_hasActiveBatch)
+                {
+                    _hasActiveBatch = false;
+                    _activeBatchHandle.Complete();
+                }
             }
-
-            _asyncContinuations.Clear();
-            _logger?.LogDebug("Disposing PathfindingWorld");
-
-            if (_activeBatchQueries.IsCreated)
+            finally
             {
-                _activeBatchQueries.Dispose();
-            }
+                while (_pendingAsyncCancellations.TryDequeue(out _)) { }
 
-            if (_batchWaypointBuffer.IsCreated)
-            {
-                _batchWaypointBuffer.Dispose();
-            }
+                foreach (var cont in _asyncContinuations.Values)
+                {
+                    cont.CancellationRegistration.Dispose();
+                    cont.Tcs.TrySetResult(PathQueryResult.EmptyCancelled);
+                }
 
-            if (_batchResults.IsCreated)
-            {
-                _batchResults.Dispose();
-            }
+                _asyncContinuations.Clear();
+                _logger?.LogDebug("Disposing PathfindingWorld");
 
-            _avoidance.Dispose();
-            _portalGraph.Dispose();
-            _scratchPool.Dispose();
-            _volume.Dispose();
+                if (_activeBatchQueries.IsCreated)
+                {
+                    _activeBatchQueries.Dispose();
+                }
+
+                if (_batchWaypointBuffer.IsCreated)
+                {
+                    _batchWaypointBuffer.Dispose();
+                }
+
+                if (_batchResults.IsCreated)
+                {
+                    _batchResults.Dispose();
+                }
+
+                _avoidance.Dispose();
+                _portalGraph.Dispose();
+                _scratchPool.Dispose();
+                _volume.Dispose();
+            }
         }
     }
 }

@@ -37,6 +37,7 @@ namespace UnityKits.Pathfinding.VContainer
 
             var registration = builder.RegisterInstance(host);
             builder.RegisterBuildCallback(resolver => resolver.InjectPathfindingHost(host));
+            builder.Register(_ => host.World, Lifetime.Transient).AsSelf().As<IPathfindingWorld>();
             return registration;
         }
 
@@ -57,6 +58,11 @@ namespace UnityKits.Pathfinding.VContainer
 
         internal static ILogger<PathfindingWorld>? ResolveLogger(IObjectResolver resolver)
         {
+            if (resolver is null)
+            {
+                throw new ArgumentNullException(nameof(resolver));
+            }
+
             if (
                 resolver.TryResolve(typeof(ILogger<PathfindingWorld>), out var resolved)
                 && resolved is ILogger<PathfindingWorld> typed
@@ -80,7 +86,7 @@ namespace UnityKits.Pathfinding.VContainer
 
         internal PathfindingRegistrationBuilder(PathfindingRegistrationOptions options)
         {
-            _options = options;
+            _options = options ?? throw new ArgumentNullException(nameof(options));
         }
 
         public PathfindingRegistrationBuilder WithSettings(PathfindingSettings settings)
@@ -113,11 +119,18 @@ namespace UnityKits.Pathfinding.VContainer
 
         public PathfindingSettings? Settings { get; set; }
 
-        public PathfindingWorld CreateWorld(IObjectResolver resolver) =>
-            PathfindingWorld
+        public PathfindingWorld CreateWorld(IObjectResolver resolver)
+        {
+            if (resolver is null)
+            {
+                throw new ArgumentNullException(nameof(resolver));
+            }
+
+            return PathfindingWorld
                 .FromAsset(_asset)
                 .WithSettings(Settings)
                 .WithLogger(PathfindingVContainerExtensions.ResolveLogger(resolver))
                 .Build();
+        }
     }
 }

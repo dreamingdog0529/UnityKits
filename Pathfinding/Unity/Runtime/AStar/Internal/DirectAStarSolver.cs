@@ -22,6 +22,22 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
     internal static class DirectAStarSolver
     {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        internal static float ComputeHeuristicScale(float voxelSize, in AgentProfile profile)
+        {
+            var hScale = voxelSize * profile.MinAreaCostMultiplier;
+            if (profile.Mode == LocomotionMode.Air)
+            {
+                hScale *= math.min(1f, profile.VerticalCostMultiplier);
+            }
+            else if (profile.Mode == LocomotionMode.Surface)
+            {
+                hScale *= math.min(1f, profile.WallCostMultiplier);
+            }
+
+            return hScale;
+        }
+
         public static PathStatus Solve(
             in VoxelVolumeReadOnly volume,
             float3 startWorld,
@@ -40,6 +56,11 @@ namespace UnityKits.Pathfinding.AStar.Internal
             rawPath.Clear();
             outWaypoints.Clear();
             expandedNodes = 0;
+
+            if (!math.all(math.isfinite(startWorld)) || !math.all(math.isfinite(goalWorld)))
+            {
+                return PathStatus.Unreachable;
+            }
 
             var startVoxelRaw = volume.WorldToVoxel(startWorld);
             var goalVoxelRaw = volume.WorldToVoxel(goalWorld);
@@ -63,7 +84,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
             var startKey = VoxelMathUnity.PackKey(startVoxel);
             var goalKey = VoxelMathUnity.PackKey(goalVoxel);
-            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var hScale = ComputeHeuristicScale(volume.VoxelSize, in profile);
             var startH = Heuristic(startVoxel, goalVoxel, hScale);
 
             records.Add(
@@ -130,6 +151,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref openHeap,
                             ref records
@@ -142,6 +164,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref openHeap,
                             ref records
@@ -154,6 +177,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref openHeap,
                             ref records
@@ -171,6 +195,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref NativeList<AStarHeapNode> openHeap,
             ref NativeHashMap<long, AStarNodeRecord> records
@@ -198,7 +223,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentG + stepCost,
                             goal,
-                            volume.VoxelSize * profile.MinAreaCostMultiplier,
+                            hScale,
                             ref openHeap,
                             ref records
                         );
@@ -213,6 +238,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref NativeList<AStarHeapNode> openHeap,
             ref NativeHashMap<long, AStarNodeRecord> records
@@ -250,7 +276,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentG + stepCost,
                             goal,
-                            volume.VoxelSize * profile.MinAreaCostMultiplier,
+                            hScale,
                             ref openHeap,
                             ref records
                         );
@@ -265,6 +291,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref NativeList<AStarHeapNode> openHeap,
             ref NativeHashMap<long, AStarNodeRecord> records
@@ -294,15 +321,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                         continue;
                     }
 
-                    RelaxNeighbor(
-                        nextCoord,
-                        currentKey,
-                        currentG + stepCost,
-                        goal,
-                        volume.VoxelSize * profile.MinAreaCostMultiplier,
-                        ref openHeap,
-                        ref records
-                    );
+                    RelaxNeighbor(nextCoord, currentKey, currentG + stepCost, goal, hScale, ref openHeap, ref records);
                 }
             }
         }

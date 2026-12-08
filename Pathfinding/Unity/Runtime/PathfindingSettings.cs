@@ -18,31 +18,31 @@ namespace UnityKits.Pathfinding
         public float CellSize
         {
             get => _cellSize;
-            set => _cellSize = Math.Clamp(value, 0.25f, 32f);
+            set => _cellSize = SanitizeRange(value, 0.25f, 32f, 2.0f);
         }
 
         public float StaticObstacleTimeHorizon
         {
             get => _staticObstacleTimeHorizon;
-            set => _staticObstacleTimeHorizon = Math.Clamp(value, 0.1f, 5f);
+            set => _staticObstacleTimeHorizon = SanitizeRange(value, 0.1f, 5f, 0.6f);
         }
 
         public float PriorityWeightScale
         {
             get => _priorityWeightScale;
-            set => _priorityWeightScale = Math.Clamp(value, 0f, 1f);
+            set => _priorityWeightScale = SanitizeRange(value, 0f, 1f, 0.5f);
         }
 
         public float LodTimeSliceDistance
         {
             get => _lodTimeSliceDistance;
-            set => _lodTimeSliceDistance = MathF.Max(1f, value);
+            set => _lodTimeSliceDistance = SanitizeMin(value, 1f, 30.0f);
         }
 
         public float LodSeparationDistance
         {
             get => _lodSeparationDistance;
-            set => _lodSeparationDistance = MathF.Max(_lodTimeSliceDistance, value);
+            set => _lodSeparationDistance = SanitizeMin(value, _lodTimeSliceDistance, 80.0f);
         }
 
         public int TimeSliceIntervalFrames
@@ -54,7 +54,7 @@ namespace UnityKits.Pathfinding
         public float VelocitySmoothing
         {
             get => _velocitySmoothing;
-            set => _velocitySmoothing = Math.Clamp(value, 0f, 1f);
+            set => _velocitySmoothing = SanitizeRange(value, 0f, 1f, 0.25f);
         }
 
         public int InitialCapacity
@@ -144,6 +144,12 @@ namespace UnityKits.Pathfinding
                 InitialCapacity = InitialCapacity,
                 EnableStaticBoundaryConstraints = EnableStaticBoundaryConstraints,
             };
+
+        private static float SanitizeRange(float value, float min, float max, float fallback) =>
+            float.IsFinite(value) ? Math.Clamp(value, min, max) : fallback;
+
+        private static float SanitizeMin(float value, float min, float fallback) =>
+            float.IsFinite(value) ? MathF.Max(min, value) : MathF.Max(min, fallback);
     }
 
     [Serializable]

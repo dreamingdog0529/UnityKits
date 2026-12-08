@@ -13,6 +13,209 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public const byte SolidBit = 1 << 7;
     }
 
+    internal static class FlowFieldStepValidation
+    {
+        /// <summary>
+        /// Ground 3D ステップアップ／ドロップ時に床スラブや天井を突き抜ける上下階ワープを防止するため、
+        /// 低い側のセル列の上空 (lowY + 1 .. highY) に固体ボクセルが無いことを検証する。
+        /// </summary>
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool HasVerticalClearanceForStep(
+            in NativeArray<byte> surfaceMasks,
+            in FlowFieldGridBounds bounds,
+            int3 fromCell,
+            int3 toCell
+        )
+        {
+            int colX;
+            int colZ;
+            int lowY;
+            int highY;
+            if (fromCell.y < toCell.y)
+            {
+                // Stepping up: verify headroom above source cell up to target elevation.
+                colX = fromCell.x;
+                colZ = fromCell.z;
+                lowY = fromCell.y;
+                highY = toCell.y;
+            }
+            else
+            {
+                // Dropping down: verify vertical air column above landing cell up to source elevation.
+                colX = toCell.x;
+                colZ = toCell.z;
+                lowY = toCell.y;
+                highY = fromCell.y;
+            }
+
+            for (var y = lowY + 1; y <= highY; y++)
+            {
+                if (y >= bounds.Dimensions.y)
+                {
+                    return false;
+                }
+
+                var idx = bounds.CellToIndex(new int3(colX, y, colZ));
+                if ((surfaceMasks[idx] & SurfaceMaskFlags.SolidBit) != 0)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+    }
+
+    internal struct PreparedObstacle
+    {
+        public ObstacleShape Shape;
+        public float3 Center;
+        public float3x3 InvRotation;
+        public float3 HalfExtents;
+        public float RadiusSq;
+        public float HalfSegment;
+        public byte AreaId;
+        public byte IsBlocking;
+
+        public static bool TryCreate(in ObstacleDescriptor desc, out PreparedObstacle prepared)
+        {
+            var center = desc.Center.ToFloat3();
+            if (!math.all(math.isfinite(center)))
+            {
+                prepared = default;
+                return false;
+            }
+
+            var rawQ = new float4(desc.Rotation.X, desc.Rotation.Y, desc.Rotation.Z, desc.Rotation.W);
+            var q =
+                math.all(math.isfinite(rawQ)) && math.lengthsq(rawQ) > 1e-8f
+                    ? math.normalize(new quaternion(rawQ))
+                    : quaternion.identity;
+
+            var halfExtents = desc.HalfExtents.ToFloat3();
+            if (!math.all(math.isfinite(halfExtents)))
+            {
+                halfExtents = float3.zero;
+            }
+            else
+            {
+                halfExtents = math.max(float3.zero, halfExtents);
+            }
+
+            var radius = math.isfinite(desc.Radius) ? math.max(0f, desc.Radius) : 0f;
+            var height = math.isfinite(desc.Height) ? math.max(0f, desc.Height) : 0f;
+
+            prepared = new PreparedObstacle
+            {
+                Shape = desc.Shape,
+                Center = center,
+                InvRotation = new float3x3(math.conjugate(q)),
+                HalfExtents = halfExtents,
+                RadiusSq = radius * radius,
+                HalfSegment = math.max(0f, height * 0.5f - radius),
+                AreaId = desc.AreaId,
+                IsBlocking = desc.IsBlocking ? (byte)1 : (byte)0,
+            };
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ContainsPoint(float3 worldPoint)
+        {
+            var local = math.mul(InvRotation, worldPoint - Center);
+            switch (Shape)
+            {
+                case ObstacleShape.Sphere:
+                    return math.lengthsq(local) <= RadiusSq;
+                case ObstacleShape.Capsule:
+                {
+                    var clampedY = math.clamp(local.y, -HalfSegment, HalfSegment);
+                    var diff = new float3(local.x, local.y - clampedY, local.z);
+                    return math.lengthsq(diff) <= RadiusSq;
+                }
+                default:
+                    return math.abs(local.x) <= HalfExtents.x
+                        && math.abs(local.y) <= HalfExtents.y
+                        && math.abs(local.z) <= HalfExtents.z;
+            }
+        }
+    }
+
+    internal struct PreparedAreaVolume
+    {
+        public ObstacleShape Shape;
+        public float3 Center;
+        public float3x3 InvRotation;
+        public float3 HalfExtents;
+        public float RadiusSq;
+        public float HalfSegment;
+        public byte AreaId;
+        public int Priority;
+
+        public static bool TryCreate(in AreaVolumeDescriptor desc, out PreparedAreaVolume prepared)
+        {
+            var center = desc.Center.ToFloat3();
+            if (!math.all(math.isfinite(center)))
+            {
+                prepared = default;
+                return false;
+            }
+
+            var rawQ = new float4(desc.Rotation.X, desc.Rotation.Y, desc.Rotation.Z, desc.Rotation.W);
+            var q =
+                math.all(math.isfinite(rawQ)) && math.lengthsq(rawQ) > 1e-8f
+                    ? math.normalize(new quaternion(rawQ))
+                    : quaternion.identity;
+
+            var halfExtents = desc.HalfExtents.ToFloat3();
+            if (!math.all(math.isfinite(halfExtents)))
+            {
+                halfExtents = float3.zero;
+            }
+            else
+            {
+                halfExtents = math.max(float3.zero, halfExtents);
+            }
+
+            var radius = math.isfinite(desc.Radius) ? math.max(0f, desc.Radius) : 0f;
+            var height = math.isfinite(desc.Height) ? math.max(0f, desc.Height) : 0f;
+
+            prepared = new PreparedAreaVolume
+            {
+                Shape = desc.Shape,
+                Center = center,
+                InvRotation = new float3x3(math.conjugate(q)),
+                HalfExtents = halfExtents,
+                RadiusSq = radius * radius,
+                HalfSegment = math.max(0f, height * 0.5f - radius),
+                AreaId = desc.AreaId,
+                Priority = desc.Priority,
+            };
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly bool ContainsPoint(float3 worldPoint)
+        {
+            var local = math.mul(InvRotation, worldPoint - Center);
+            switch (Shape)
+            {
+                case ObstacleShape.Sphere:
+                    return math.lengthsq(local) <= RadiusSq;
+                case ObstacleShape.Capsule:
+                {
+                    var clampedY = math.clamp(local.y, -HalfSegment, HalfSegment);
+                    var diff = new float3(local.x, local.y - clampedY, local.z);
+                    return math.lengthsq(diff) <= RadiusSq;
+                }
+                default:
+                    return math.abs(local.x) <= HalfExtents.x
+                        && math.abs(local.y) <= HalfExtents.y
+                        && math.abs(local.z) <= HalfExtents.z;
+            }
+        }
+    }
+
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     internal struct BuildCostFieldFromVolumeJob : IJobParallelFor
     {
@@ -106,6 +309,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public NativeArray<float> Heights;
 
         public FlowFieldGridBounds Bounds;
+        public float MaxSlopeRatio;
 
         [WriteOnly]
         public NativeArray<byte> BaseCostField;
@@ -120,19 +324,31 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         {
             var cell = Bounds.IndexToCell(index);
             var h = Heights[index];
-            var maxSlope = 0f;
+            if (!math.isfinite(h))
+            {
+                BaseCostField[index] = FlowFieldConstants.ImpassableCost;
+                SurfaceNormals[index] = new float3(0f, 1f, 0f);
+                SurfaceMasks[index] = SurfaceMaskFlags.SolidBit;
+                return;
+            }
 
-            var hL = cell.x > 0 ? Heights[Bounds.CellToIndex(new int3(cell.x - 1, cell.y, cell.z))] : h;
-            var hR =
+            var rawL = cell.x > 0 ? Heights[Bounds.CellToIndex(new int3(cell.x - 1, cell.y, cell.z))] : h;
+            var rawR =
                 cell.x < Bounds.Dimensions.x - 1
                     ? Heights[Bounds.CellToIndex(new int3(cell.x + 1, cell.y, cell.z))]
                     : h;
-            var hD = cell.z > 0 ? Heights[Bounds.CellToIndex(new int3(cell.x, cell.y, cell.z - 1))] : h;
-            var hU =
+            var rawD = cell.z > 0 ? Heights[Bounds.CellToIndex(new int3(cell.x, cell.y, cell.z - 1))] : h;
+            var rawU =
                 cell.z < Bounds.Dimensions.z - 1
                     ? Heights[Bounds.CellToIndex(new int3(cell.x, cell.y, cell.z + 1))]
                     : h;
 
+            var hL = math.isfinite(rawL) ? rawL : h;
+            var hR = math.isfinite(rawR) ? rawR : h;
+            var hD = math.isfinite(rawD) ? rawD : h;
+            var hU = math.isfinite(rawU) ? rawU : h;
+
+            var maxSlope = 0f;
             maxSlope = math.max(maxSlope, math.abs(hR - h) * Bounds.InvCellSize);
             maxSlope = math.max(maxSlope, math.abs(hL - h) * Bounds.InvCellSize);
             maxSlope = math.max(maxSlope, math.abs(hU - h) * Bounds.InvCellSize);
@@ -143,15 +359,16 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             SurfaceNormals[index] = math.normalizesafe(new float3(-dx, 1f, -dz), new float3(0f, 1f, 0f));
             SurfaceMasks[index] = VoxelCell.SurfaceNegY;
 
-            if (maxSlope >= 1.0f)
+            var slopeLimit = math.isfinite(MaxSlopeRatio) && MaxSlopeRatio > 1e-4f ? MaxSlopeRatio : 1.0f;
+            if (!math.isfinite(maxSlope) || maxSlope >= slopeLimit)
             {
                 BaseCostField[index] = FlowFieldConstants.ImpassableCost;
             }
-            else if (maxSlope >= 0.6f)
+            else if (maxSlope >= slopeLimit * 0.6f)
             {
                 BaseCostField[index] = FlowFieldConstants.BaseCost + 8;
             }
-            else if (maxSlope >= 0.3f)
+            else if (maxSlope >= slopeLimit * 0.3f)
             {
                 BaseCostField[index] = FlowFieldConstants.BaseCost + 3;
             }
@@ -169,10 +386,10 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public NativeArray<byte> BaseCostField;
 
         [ReadOnly]
-        public NativeArray<ObstacleDescriptor> Obstacles;
+        public NativeArray<PreparedObstacle> Obstacles;
 
         [ReadOnly]
-        public NativeArray<AreaVolumeDescriptor> AreaVolumes;
+        public NativeArray<PreparedAreaVolume> AreaVolumes;
 
         public FlowFieldGridBounds Bounds;
         public AgentProfile Profile;
@@ -190,7 +407,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var cell = Bounds.IndexToCell(index);
-            var worldPos = Bounds.CellToWorldCenter(cell).ToNavVec3();
+            var worldPos = Bounds.CellToWorldCenter(cell);
 
             // Dynamic blocking obstacles take highest priority.
             for (var i = 0; i < Obstacles.Length; i++)
@@ -201,15 +418,23 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                     continue;
                 }
 
-                if (obs.IsBlocking || !Profile.AllowsArea(obs.AreaId))
+                if (obs.IsBlocking != 0 || !Profile.AllowsArea(obs.AreaId))
                 {
                     CostField[index] = FlowFieldConstants.ImpassableCost;
                     return;
                 }
 
                 var mult = Profile.GetAreaCostMultiplier(obs.AreaId);
-                var scaled = (int)math.round(cost * mult);
-                cost = (byte)math.clamp(scaled, FlowFieldConstants.BaseCost, FlowFieldConstants.MaxTraversableCost);
+                if (math.isfinite(mult) && mult > 0f)
+                {
+                    var scaledF = math.round(cost * mult);
+                    if (math.isfinite(scaledF))
+                    {
+                        var clamped = (int)
+                            math.clamp(scaledF, FlowFieldConstants.BaseCost, FlowFieldConstants.MaxTraversableCost);
+                        cost = (byte)clamped;
+                    }
+                }
             }
 
             // Highest-priority overlapping area volume overrides terrain cost.
@@ -237,8 +462,16 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 }
 
                 var mult = Profile.GetAreaCostMultiplier(bestAreaId);
-                var scaled = (int)math.round(cost * mult);
-                cost = (byte)math.clamp(scaled, FlowFieldConstants.BaseCost, FlowFieldConstants.MaxTraversableCost);
+                if (math.isfinite(mult) && mult > 0f)
+                {
+                    var scaledF = math.round(cost * mult);
+                    if (math.isfinite(scaledF))
+                    {
+                        var clamped = (int)
+                            math.clamp(scaledF, FlowFieldConstants.BaseCost, FlowFieldConstants.MaxTraversableCost);
+                        cost = (byte)clamped;
+                    }
+                }
             }
 
             CostField[index] = cost;
@@ -322,15 +555,12 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var currentBucket = 0;
+            var bucketMask = bucketCount - 1;
             while (queuedCount > 0)
             {
                 while (BucketHeads[currentBucket] == -1)
                 {
-                    currentBucket++;
-                    if (currentBucket >= bucketCount)
-                    {
-                        currentBucket = 0;
-                    }
+                    currentBucket = (currentBucket + 1) & bucketMask;
                 }
 
                 var currentIdx = PopBucketHead(currentBucket, ref queuedCount);
@@ -395,7 +625,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         var cellCost = CostField[nextIdx];
                         if (cellCost != FlowFieldConstants.ImpassableCost)
                         {
-                            Relax(nextIdx, currentCost + (uint)(cellCost * baseScale), owner, ref queuedCount);
+                            Relax(nextIdx, currentCost, (uint)(cellCost * baseScale), owner, ref queuedCount);
                         }
 
                         continue;
@@ -415,15 +645,29 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             continue;
                         }
 
-                        var nextIdx = Bounds.CellToIndex(new int3(nx, ny, nz));
+                        var nextCell = new int3(nx, ny, nz);
+                        var nextIdx = Bounds.CellToIndex(nextCell);
                         var cellCost = CostField[nextIdx];
                         if (cellCost == FlowFieldConstants.ImpassableCost)
                         {
                             continue;
                         }
 
+                        if (
+                            dy != 0
+                            && !FlowFieldStepValidation.HasVerticalClearanceForStep(
+                                in SurfaceMasks,
+                                in Bounds,
+                                nextCell,
+                                current
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
                         var scale = dy == 0 ? baseScale : baseScale + math.abs(dy) * 4;
-                        Relax(nextIdx, currentCost + (uint)(cellCost * scale), owner, ref queuedCount);
+                        Relax(nextIdx, currentCost, (uint)(cellCost * scale), owner, ref queuedCount);
                     }
                 }
             }
@@ -490,7 +734,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             manhattan == 2
                                 ? FlowFieldConstants.Diagonal2DCostScale
                                 : FlowFieldConstants.StraightCostScale;
-                        Relax(nextIdx, currentCost + (uint)(cellCost * scale), owner, ref queuedCount);
+                        Relax(nextIdx, currentCost, (uint)(cellCost * scale), owner, ref queuedCount);
                     }
                 }
             }
@@ -498,6 +742,8 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
         private void ExpandAir(int3 current, uint currentCost, int owner, ref int queuedCount)
         {
+            var maxStepCost = (uint)(BucketHeads.Length - 1);
+
             for (var dz = -1; dz <= 1; dz++)
             {
                 for (var dy = -1; dy <= 1; dy++)
@@ -525,31 +771,58 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
                         if (manhattan > 1)
                         {
-                            if (
-                                dx != 0
-                                && CostField[Bounds.CellToIndex(current + new int3(dx, 0, 0))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dx != 0)
                             {
-                                continue;
+                                var fx = Bounds.CellToIndex(current + new int3(dx, 0, 0));
+                                if (
+                                    CostField[fx] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fx] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
 
-                            if (
-                                dy != 0
-                                && CostField[Bounds.CellToIndex(current + new int3(0, dy, 0))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dy != 0)
                             {
-                                continue;
+                                var fy = Bounds.CellToIndex(current + new int3(0, dy, 0));
+                                if (
+                                    CostField[fy] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fy] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
 
-                            if (
-                                dz != 0
-                                && CostField[Bounds.CellToIndex(current + new int3(0, 0, dz))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dz != 0)
                             {
-                                continue;
+                                var fz = Bounds.CellToIndex(current + new int3(0, 0, dz));
+                                if (
+                                    CostField[fz] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fz] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
+                            }
+
+                            if (manhattan == 3)
+                            {
+                                var eXY = Bounds.CellToIndex(current + new int3(dx, dy, 0));
+                                var eXZ = Bounds.CellToIndex(current + new int3(dx, 0, dz));
+                                var eYZ = Bounds.CellToIndex(current + new int3(0, dy, dz));
+                                if (
+                                    CostField[eXY] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eXY] & SurfaceMaskFlags.SolidBit) != 0
+                                    || CostField[eXZ] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eXZ] & SurfaceMaskFlags.SolidBit) != 0
+                                    || CostField[eYZ] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eYZ] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
                         }
 
@@ -560,19 +833,35 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             _ => FlowFieldConstants.Diagonal3DCostScale,
                         };
 
-                        var stepCost =
-                            dy != 0
-                                ? (uint)math.max(1, (int)math.round(cellCost * scale * VerticalCostMultiplier))
-                                : (uint)(cellCost * scale);
-                        Relax(nextIdx, currentCost + stepCost, owner, ref queuedCount);
+                        uint stepCost;
+                        if (dy != 0)
+                        {
+                            var scaled = math.round(cellCost * (float)scale * VerticalCostMultiplier);
+                            stepCost =
+                                math.isfinite(scaled) && scaled > 0f ? (uint)math.min(scaled, (float)maxStepCost) : 1u;
+                        }
+                        else
+                        {
+                            stepCost = (uint)(cellCost * scale);
+                        }
+
+                        Relax(nextIdx, currentCost, stepCost, owner, ref queuedCount);
                     }
                 }
             }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private void Relax(int nextIdx, uint newCost, int owner, ref int queuedCount)
+        private void Relax(int nextIdx, uint currentCost, uint stepCost, int owner, ref int queuedCount)
         {
+            var bucketMask = (uint)(BucketHeads.Length - 1);
+            var clampedStep = math.clamp(stepCost, 1u, bucketMask);
+            if (clampedStep >= FlowFieldConstants.UnreachableCost - currentCost)
+            {
+                return;
+            }
+
+            var newCost = currentCost + clampedStep;
             if (newCost >= IntegrationField[nextIdx])
             {
                 return;
@@ -580,7 +869,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
             IntegrationField[nextIdx] = newCost;
             GoalOwners[nextIdx] = owner;
-            var bucket = (int)(newCost % (uint)BucketHeads.Length);
+            var bucket = (int)(newCost & bucketMask);
             PushOrUpdateBucket(nextIdx, bucket, ref queuedCount);
         }
 
@@ -806,13 +1095,29 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             continue;
                         }
 
-                        var nIdx = Bounds.CellToIndex(new int3(nx, ny, nz));
+                        var neighbor = new int3(nx, ny, nz);
+                        var nIdx = Bounds.CellToIndex(neighbor);
                         var nCost = IntegrationField[nIdx];
-                        if (nCost < bestCost)
+                        if (nCost >= bestCost)
                         {
-                            bestCost = nCost;
-                            bestDelta = new int3(dx, dy, dz);
+                            continue;
                         }
+
+                        if (
+                            dy != 0
+                            && !FlowFieldStepValidation.HasVerticalClearanceForStep(
+                                in SurfaceMasks,
+                                in Bounds,
+                                cell,
+                                neighbor
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        bestCost = nCost;
+                        bestDelta = new int3(dx, dy, dz);
                     }
                 }
             }
@@ -908,31 +1213,58 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
                         if (manhattan > 1)
                         {
-                            if (
-                                dx != 0
-                                && CostField[Bounds.CellToIndex(cell + new int3(dx, 0, 0))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dx != 0)
                             {
-                                continue;
+                                var fx = Bounds.CellToIndex(cell + new int3(dx, 0, 0));
+                                if (
+                                    CostField[fx] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fx] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
 
-                            if (
-                                dy != 0
-                                && CostField[Bounds.CellToIndex(cell + new int3(0, dy, 0))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dy != 0)
                             {
-                                continue;
+                                var fy = Bounds.CellToIndex(cell + new int3(0, dy, 0));
+                                if (
+                                    CostField[fy] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fy] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
 
-                            if (
-                                dz != 0
-                                && CostField[Bounds.CellToIndex(cell + new int3(0, 0, dz))]
-                                    == FlowFieldConstants.ImpassableCost
-                            )
+                            if (dz != 0)
                             {
-                                continue;
+                                var fz = Bounds.CellToIndex(cell + new int3(0, 0, dz));
+                                if (
+                                    CostField[fz] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[fz] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
+                            }
+
+                            if (manhattan == 3)
+                            {
+                                var eXY = Bounds.CellToIndex(cell + new int3(dx, dy, 0));
+                                var eXZ = Bounds.CellToIndex(cell + new int3(dx, 0, dz));
+                                var eYZ = Bounds.CellToIndex(cell + new int3(0, dy, dz));
+                                if (
+                                    CostField[eXY] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eXY] & SurfaceMaskFlags.SolidBit) != 0
+                                    || CostField[eXZ] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eXZ] & SurfaceMaskFlags.SolidBit) != 0
+                                    || CostField[eYZ] == FlowFieldConstants.ImpassableCost
+                                    || (SurfaceMasks[eYZ] & SurfaceMaskFlags.SolidBit) != 0
+                                )
+                                {
+                                    continue;
+                                }
                             }
                         }
 

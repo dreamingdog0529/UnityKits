@@ -170,11 +170,14 @@ namespace UnityKits.Pathfinding.Internal
 
     internal static class NormalEncoding
     {
+        private const uint GridSteps = 14u;
+        private const uint GridWidth = 15u;
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte Encode(NavVec3 normal)
         {
             var lenSq = normal.LengthSquared;
-            if (lenSq < 1e-8f)
+            if (lenSq < 1e-8f || !float.IsFinite(lenSq))
             {
                 return 0;
             }
@@ -196,16 +199,22 @@ namespace UnityKits.Pathfinding.Internal
                 py = nextY;
             }
 
-            var qx = (uint)Math.Clamp((int)MathF.Round((px * 0.5f + 0.5f) * 14f), 0, 14);
-            var qy = (uint)Math.Clamp((int)MathF.Round((py * 0.5f + 0.5f) * 14f), 0, 14);
-            return (byte)(qx | (qy << 4));
+            var qx = (uint)Math.Clamp((int)MathF.Round((px * 0.5f + 0.5f) * GridSteps), 0, (int)GridSteps);
+            var qy = (uint)Math.Clamp((int)MathF.Round((py * 0.5f + 0.5f) * GridSteps), 0, (int)GridSteps);
+            return (byte)(qy * GridWidth + qx + 1u);
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static NavVec3 DecodeNav(byte encoded)
         {
-            var qx = Math.Min(encoded & 0x0Fu, 14u) / 14f;
-            var qy = Math.Min((encoded >> 4) & 0x0Fu, 14u) / 14f;
+            if (encoded == 0)
+            {
+                return NavVec3.Zero;
+            }
+
+            var index = (uint)(encoded - 1);
+            var qx = Math.Min(index % GridWidth, GridSteps) / (float)GridSteps;
+            var qy = Math.Min(index / GridWidth, GridSteps) / (float)GridSteps;
             var px = qx * 2f - 1f;
             var py = qy * 2f - 1f;
             var nx = px;

@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Text.Json;
 using UnityKits.Debug;
 
@@ -30,6 +31,61 @@ namespace UnityKits.Pathfinding.Debug
             return hub.Register(new PathfindingDebugSection(world, sectionName));
         }
 
+        private static JsonElement WriteDisposedJson()
+        {
+            var buffer = new ArrayBufferWriter<byte>(64);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean("disposed", true);
+                writer.WriteEndObject();
+            }
+
+            using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+            return doc.RootElement.Clone();
+        }
+
+        private static JsonElement WriteErrorJson(string errorMessage)
+        {
+            var buffer = new ArrayBufferWriter<byte>(128);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteBoolean("disposed", false);
+                writer.WriteString("error", errorMessage);
+                writer.WriteEndObject();
+            }
+
+            using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+            return doc.RootElement.Clone();
+        }
+
+        private static JsonElement WriteSnapshotJson(
+            uint worldVersion,
+            int pendingRequestCount,
+            int activeChunkCount,
+            int allocatedDynamicChunkCount,
+            int dirtyChunkCount,
+            int avoidanceAgentCount
+        )
+        {
+            var buffer = new ArrayBufferWriter<byte>(256);
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("worldVersion", worldVersion);
+                writer.WriteNumber("pendingRequestCount", pendingRequestCount);
+                writer.WriteNumber("activeChunkCount", activeChunkCount);
+                writer.WriteNumber("allocatedDynamicChunkCount", allocatedDynamicChunkCount);
+                writer.WriteNumber("dirtyChunkCount", dirtyChunkCount);
+                writer.WriteNumber("avoidanceAgentCount", avoidanceAgentCount);
+                writer.WriteEndObject();
+            }
+
+            using var doc = JsonDocument.Parse(buffer.WrittenMemory);
+            return doc.RootElement.Clone();
+        }
+
         private sealed class PathfindingDebugSection : IDebugSection
         {
             private readonly IPathfindingWorld _world;
@@ -42,18 +98,36 @@ namespace UnityKits.Pathfinding.Debug
 
             public string Name { get; }
 
-            public JsonElement CaptureSnapshot() =>
-                JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        worldVersion = _world.WorldVersion,
-                        pendingRequestCount = _world.PendingRequestCount,
-                        activeChunkCount = _world.ActiveChunkCount,
-                        allocatedDynamicChunkCount = _world.AllocatedDynamicChunkCount,
-                        dirtyChunkCount = _world.DirtyChunkCount,
-                        avoidanceAgentCount = _world.Avoidance.ActiveAgentCount,
-                    }
-                );
+            public JsonElement CaptureSnapshot()
+            {
+                try
+                {
+                    var worldVersion = _world.WorldVersion;
+                    var pendingRequestCount = _world.PendingRequestCount;
+                    var activeChunkCount = _world.ActiveChunkCount;
+                    var allocatedDynamicChunkCount = _world.AllocatedDynamicChunkCount;
+                    var dirtyChunkCount = _world.DirtyChunkCount;
+                    var avoidance = _world.Avoidance;
+                    var avoidanceAgentCount = avoidance is not null ? avoidance.ActiveAgentCount : 0;
+
+                    return WriteSnapshotJson(
+                        worldVersion,
+                        pendingRequestCount,
+                        activeChunkCount,
+                        allocatedDynamicChunkCount,
+                        dirtyChunkCount,
+                        avoidanceAgentCount
+                    );
+                }
+                catch (ObjectDisposedException)
+                {
+                    return WriteDisposedJson();
+                }
+                catch (Exception ex)
+                {
+                    return WriteErrorJson(ex.Message);
+                }
+            }
         }
     }
 }

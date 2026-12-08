@@ -1,4 +1,6 @@
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
@@ -134,6 +136,127 @@ namespace UnityKits.Pathfinding.Tests
             world.RemoveObstacle(h);
             world.Tick();
             Assert.That(world.AllocatedDynamicChunkCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AreaVolumeUpdateInSameChunkAsBlockingObstacle_PreservesSurfaceMaskAndClearance()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var world = new PathfindingWorld(volume);
+
+            // 1. Place blocking dynamic obstacle in chunk (0,0,0) around voxel (8, 1..3, 7) -> world (4.25, 1.25, 3.75)
+            var obs = ObstacleDescriptor.Box(new NavVec3(4.25f, 1.25f, 3.75f), new NavVec3(0.5f, 1.0f, 1.5f));
+            world.AddObstacle(in obs);
+            world.Tick();
+
+            var obsVoxel = new int3(8, 1, 7);
+            var adjVoxel = new int3(6, 1, 7);
+            var obsCellBefore = volume.GetDynamicCell(obsVoxel);
+            var adjCellBefore = volume.GetDynamicCell(adjVoxel);
+            Assert.That(obsCellBefore.IsSolid, Is.True);
+            Assert.That(adjCellBefore.IsEmpty, Is.True);
+            Assert.That(adjCellBefore.SurfaceMask, Is.Not.EqualTo(0));
+            Assert.That(adjCellBefore.Clearance, Is.GreaterThan(0));
+
+            // 2. Add and update an AreaVolume in the exact same chunk (area-only dirty update)
+            var area = AreaVolumeDescriptor.Box(
+                new NavVec3(2.0f, 1.0f, 3.75f),
+                new NavVec3(1.5f, 1.0f, 1.5f),
+                areaId: 2,
+                priority: 1
+            );
+            var areaHandle = world.AddAreaVolume(in area);
+            world.Tick();
+
+            world.UpdateAreaVolume(
+                areaHandle,
+                AreaVolumeDescriptor.Box(
+                    new NavVec3(4.25f, 1.0f, 3.75f),
+                    new NavVec3(2.5f, 1.0f, 2.5f),
+                    areaId: 3,
+                    priority: 2
+                )
+            );
+            world.Tick();
+
+            // 3. Obstacle solidity, adjacent SurfaceMask, and Clearance must remain completely intact (C-5 regression)
+            var obsCellAfter = volume.GetDynamicCell(obsVoxel);
+            var adjCellAfter = volume.GetDynamicCell(adjVoxel);
+            Assert.That(obsCellAfter.IsSolid, Is.True, "Blocking obstacle must remain solid after AreaVolume update");
+            Assert.That(
+                adjCellAfter.SurfaceMask,
+                Is.EqualTo(adjCellBefore.SurfaceMask),
+                "SurfaceMask adjacent to blocking obstacle must not be corrupted by AreaVolume update"
+            );
+            Assert.That(
+                adjCellAfter.Clearance,
+                Is.EqualTo(adjCellBefore.Clearance),
+                "Clearance adjacent to blocking obstacle must not be corrupted by AreaVolume update"
+            );
+
+            // Ground path must still detour around the blocking obstacle
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var path = new List<PathWaypoint>();
+            Assert.That(
+                world.FindPathImmediate(
+                    new float3(1.25f, 0.75f, 3.75f),
+                    new float3(6.75f, 0.75f, 3.75f),
+                    in ground,
+                    path
+                ),
+                Is.EqualTo(PathStatus.Complete)
+            );
+            Assert.That(MaxAbsOffsetZ(path, 3.75f), Is.GreaterThan(1.0f));
+        }
+
+        [Test]
+        public void FindPathAsync_CancelledBeforeCompletion_DoesNotFirePathCompletedAndReleasesSlot()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var world = new PathfindingWorld(volume);
+            var completedCount = 0;
+            world.PathCompleted += _ => completedCount++;
+
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var start = new NavVec3(1.25f, 0.75f, 3.75f);
+            var goal = new NavVec3(6.75f, 0.75f, 3.75f);
+
+            using (var cts = new CancellationTokenSource())
+            {
+                var task = world.FindPathAsync(start, goal, in ground, cts.Token);
+                cts.Cancel();
+                world.Tick();
+                world.Tick();
+
+                Assert.That(task.IsCanceled, Is.True, "Cancelled FindPathAsync task should transition to Canceled");
+                Assert.That(completedCount, Is.EqualTo(0), "PathCompleted must not fire for cancelled async request");
+            }
+
+            // Issue many cancelled requests (> initial 256 slot capacity) and verify slots are released without leaking
+            for (var i = 0; i < 300; i++)
+            {
+                using var cts = new CancellationTokenSource();
+                var t = world.FindPathAsync(start, goal, in ground, cts.Token);
+                cts.Cancel();
+                world.Tick();
+                Assert.That(t.IsCanceled, Is.True);
+            }
+
+            Assert.That(completedCount, Is.EqualTo(0), "PathCompleted must never fire for cancelled async requests");
+            Assert.That(world.PendingRequestCount, Is.EqualTo(0));
+
+            // Subsequent non-cancelled request still succeeds cleanly using reused slots
+            var validTask = world.FindPathAsync(start, goal, in ground);
+            world.Tick();
+            world.Tick();
+            Assert.That(validTask.IsCompletedSuccessfully, Is.True);
+            Assert.That(validTask.Result.Status, Is.EqualTo(PathStatus.Complete));
         }
 
         private static float MaxAbsOffsetZ(List<PathWaypoint> path, float referenceZ)

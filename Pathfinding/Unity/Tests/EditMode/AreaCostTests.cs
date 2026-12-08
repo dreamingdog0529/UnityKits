@@ -139,8 +139,9 @@ namespace UnityKits.Pathfinding.Tests
             var goal = ro.VoxelCenterToWorld(new int3(17, 1, 7));
             var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(mudArea, 30f);
 
-            using var world = new PathfindingWorld(volume);
-            using var flow = world.CreateFlowField(goal, in profile, maxRangeVoxels: 20);
+            using var flow = new UnityKits.Pathfinding.FlowField.FlowFieldWorld(volume, in profile);
+            flow.SetGoal(goal);
+            flow.Rebuild();
 
             var beforeMud = ro.VoxelCenterToWorld(new int3(7, 1, 7));
             var ok = flow.TrySampleDirection(beforeMud, out var dir);

@@ -63,20 +63,30 @@ namespace UnityKits.Pathfinding.AStar
 
         public LocalAvoidanceSimulation(AvoidanceSettings? settings = null)
         {
-            _settings = (settings ?? new AvoidanceSettings()).Validate();
+            _settings = (settings?.Clone() ?? new AvoidanceSettings()).Validate();
 
             var cap = _settings.InitialCapacity;
-            _agents = new NativeList<AvoidanceAgentState>(cap, Allocator.Persistent);
-            _generations = new NativeList<uint>(cap, Allocator.Persistent);
-            _outputVelocities = new NativeList<float3>(cap, Allocator.Persistent);
+            var cellMapCap = math.ceilpow2(math.max(16, cap * 2));
             _freeSlots = new Queue<int>(cap);
 
-            _spatialEntries = new NativeArray<SpatialEntry>(cap, Allocator.Persistent);
-            _reorderedAgents = new NativeArray<AvoidanceAgentState>(cap, Allocator.Persistent);
-            _sortedToOriginal = new NativeArray<int>(cap, Allocator.Persistent);
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(cap, Allocator.Persistent);
-            _dummyChunkMap = new NativeParallelHashMap<int3, ChunkSlot>(1, Allocator.Persistent);
-            _dummyVoxels = new NativeArray<VoxelCell>(1, Allocator.Persistent);
+            try
+            {
+                _agents = new NativeList<AvoidanceAgentState>(cap, Allocator.Persistent);
+                _generations = new NativeList<uint>(cap, Allocator.Persistent);
+                _outputVelocities = new NativeList<float3>(cap, Allocator.Persistent);
+
+                _spatialEntries = new NativeArray<SpatialEntry>(cap, Allocator.Persistent);
+                _reorderedAgents = new NativeArray<AvoidanceAgentState>(cap, Allocator.Persistent);
+                _sortedToOriginal = new NativeArray<int>(cap, Allocator.Persistent);
+                _cellRanges = new NativeParallelHashMap<ulong, int2>(cellMapCap, Allocator.Persistent);
+                _dummyChunkMap = new NativeParallelHashMap<int3, ChunkSlot>(1, Allocator.Persistent);
+                _dummyVoxels = new NativeArray<VoxelCell>(1, Allocator.Persistent);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public AvoidanceAgentHandle AddAgent(in AvoidanceAgentDescriptor descriptor)
@@ -214,6 +224,11 @@ namespace UnityKits.Pathfinding.AStar
         public void Step(float deltaTime)
         {
             ThrowIfDisposed();
+            if (!float.IsFinite(deltaTime) || deltaTime <= 0f)
+            {
+                return;
+            }
+
             var dummyVolume = new VoxelVolumeReadOnly
             {
                 ChunkMap = _dummyChunkMap.AsReadOnly(),
@@ -230,13 +245,18 @@ namespace UnityKits.Pathfinding.AStar
         internal void Step(float deltaTime, in VoxelVolumeReadOnly volume)
         {
             ThrowIfDisposed();
+            if (!float.IsFinite(deltaTime) || deltaTime <= 0f)
+            {
+                return;
+            }
+
             StepInternal(deltaTime, hasVolume: true, in volume);
         }
 
         private void StepInternal(float deltaTime, bool hasVolume, in VoxelVolumeReadOnly volume)
         {
             var count = _agents.Length;
-            if (count == 0 || _activeAgentCount == 0)
+            if (count == 0 || _activeAgentCount == 0 || !float.IsFinite(deltaTime) || deltaTime <= 0f)
             {
                 return;
             }
@@ -307,12 +327,14 @@ namespace UnityKits.Pathfinding.AStar
 
         private void EnsureScratchCapacity(int required)
         {
-            if (_spatialEntries.Length >= required)
+            var requiredCellCap = math.ceilpow2(math.max(16, required * 2));
+            if (_spatialEntries.Length >= required && _cellRanges.Capacity >= requiredCellCap)
             {
                 return;
             }
 
             var newCap = math.max(required, _spatialEntries.Length * 2);
+            var newCellCap = math.ceilpow2(math.max(16, newCap * 2));
             _spatialEntries.Dispose();
             _reorderedAgents.Dispose();
             _sortedToOriginal.Dispose();
@@ -321,7 +343,7 @@ namespace UnityKits.Pathfinding.AStar
             _spatialEntries = new NativeArray<SpatialEntry>(newCap, Allocator.Persistent);
             _reorderedAgents = new NativeArray<AvoidanceAgentState>(newCap, Allocator.Persistent);
             _sortedToOriginal = new NativeArray<int>(newCap, Allocator.Persistent);
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(newCap, Allocator.Persistent);
+            _cellRanges = new NativeParallelHashMap<ulong, int2>(newCellCap, Allocator.Persistent);
         }
 
         private bool IsValid(AvoidanceAgentHandle handle) =>

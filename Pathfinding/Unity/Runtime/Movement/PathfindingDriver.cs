@@ -50,11 +50,41 @@ namespace UnityKits.Pathfinding.Movement
         private float3 _desiredSafeVelocity;
         private AgentProfile _activeProfile;
         private bool _hasCustomProfile;
+        private bool _subscribed;
+        private PathfindingWorld _subscribedWorld;
+        private bool _hasPendingRequest;
 
         public PathfindingHost Host
         {
             get => _host;
-            set => _host = value;
+            set
+            {
+                if (ReferenceEquals(_host, value))
+                {
+                    return;
+                }
+
+                if (_host != null && _host.HasWorld)
+                {
+                    ReleaseActiveHandle();
+                    Unsubscribe(_host.World);
+                    UnregisterAvoidance();
+                }
+                else
+                {
+                    Unsubscribe(_subscribedWorld);
+                    _activeHandle = PathRequestHandle.Invalid;
+                    _avoidanceHandle = AvoidanceAgentHandle.Invalid;
+                }
+
+                _host = value;
+
+                if (isActiveAndEnabled && _host != null && _host.HasWorld)
+                {
+                    Subscribe(_host.World);
+                    EnsureAvoidanceRegistered();
+                }
+            }
         }
 
         public CharacterMotor Motor
@@ -66,7 +96,23 @@ namespace UnityKits.Pathfinding.Movement
         public bool UseAvoidance
         {
             get => _useAvoidance;
-            set => _useAvoidance = value;
+            set
+            {
+                if (_useAvoidance == value)
+                {
+                    return;
+                }
+
+                _useAvoidance = value;
+                if (!_useAvoidance)
+                {
+                    UnregisterAvoidance();
+                }
+                else if (isActiveAndEnabled && _host != null && _host.HasWorld)
+                {
+                    EnsureAvoidanceRegistered();
+                }
+            }
         }
 
         public byte AvoidancePriority
@@ -160,10 +206,16 @@ namespace UnityKits.Pathfinding.Movement
 
         private void OnDisable()
         {
+            ReleaseActiveHandle();
             if (_host != null && _host.HasWorld)
             {
                 Unsubscribe(_host.World);
                 UnregisterAvoidance();
+            }
+            else
+            {
+                Unsubscribe(_subscribedWorld);
+                _avoidanceHandle = AvoidanceAgentHandle.Invalid;
             }
 
             Stop();
@@ -204,13 +256,13 @@ namespace UnityKits.Pathfinding.Movement
                 }
 
                 if (
-                    _offPathDistance > 0f
+                    !_hasPendingRequest
+                    && _offPathDistance > 0f
                     && _waypointIndex > 0
                     && ComputeOffPathDistance(currentPos) > _offPathDistance
                 )
                 {
                     RequestPathToDestination();
-                    return;
                 }
 
                 _currentSurfaceNormal = wp.SurfaceNormal.ToFloat3();
@@ -241,6 +293,7 @@ namespace UnityKits.Pathfinding.Movement
                 return;
             }
 
+            ReleaseActiveHandle();
             _motor.MoveWorld(Vector3.zero);
             _desiredSafeVelocity = float3.zero;
             SyncAvoidanceState(float3.zero);
@@ -346,6 +399,7 @@ namespace UnityKits.Pathfinding.Movement
             var profile = ResolveProfile();
             var start = _motor != null ? (float3)_motor.Position : (float3)transform.position;
             _activeHandle = world.RequestPath(start, _destination, in profile);
+            _hasPendingRequest = true;
             SetNavigating(true);
         }
 
@@ -356,14 +410,12 @@ namespace UnityKits.Pathfinding.Movement
                 return;
             }
 
+            _hasPendingRequest = false;
             _waypoints.Clear();
             _waypointIndex = 0;
 
-            if (
-                args.Status == PathStatus.Complete
-                && _host.World.TryGetResult(args.Handle, out var view)
-                && view.Count > 0
-            )
+            var isReachable = args.Status == PathStatus.Complete || args.Status == PathStatus.Partial;
+            if (isReachable && _host.World.TryGetResult(args.Handle, out var view) && view.Count > 0)
             {
                 for (var i = 0; i < view.Count; i++)
                 {
@@ -372,11 +424,13 @@ namespace UnityKits.Pathfinding.Movement
             }
             else
             {
+                ReleaseActiveHandle();
                 if (_motor != null)
                 {
                     _motor.MoveWorld(Vector3.zero);
                 }
 
+                _hasDestination = false;
                 SetNavigating(false);
             }
         }
@@ -394,23 +448,63 @@ namespace UnityKits.Pathfinding.Movement
             if (_activeHandle.IsValid && _host != null && _host.HasWorld)
             {
                 _host.World.CancelRequest(_activeHandle);
+                _host.World.ReleaseHandle(_activeHandle);
             }
 
             _activeHandle = PathRequestHandle.Invalid;
+            _hasPendingRequest = false;
+        }
+
+        private void ReleaseActiveHandle()
+        {
+            if (_activeHandle.IsValid && _host != null && _host.HasWorld)
+            {
+                _host.World.ReleaseHandle(_activeHandle);
+            }
+
+            _activeHandle = PathRequestHandle.Invalid;
+            _hasPendingRequest = false;
         }
 
         private void Subscribe(PathfindingWorld world)
         {
-            world.PathCompleted -= OnPathCompleted;
+            if (world == null)
+            {
+                return;
+            }
+
+            if (_subscribed && ReferenceEquals(_subscribedWorld, world))
+            {
+                return;
+            }
+
+            if (_subscribed && _subscribedWorld != null)
+            {
+                Unsubscribe(_subscribedWorld);
+            }
+
             world.PathCompleted += OnPathCompleted;
-            world.PathInvalidated -= OnPathInvalidated;
             world.PathInvalidated += OnPathInvalidated;
+            _subscribedWorld = world;
+            _subscribed = true;
         }
 
         private void Unsubscribe(PathfindingWorld world)
         {
-            world.PathCompleted -= OnPathCompleted;
-            world.PathInvalidated -= OnPathInvalidated;
+            if (!_subscribed)
+            {
+                return;
+            }
+
+            var target = world ?? _subscribedWorld;
+            if (target != null)
+            {
+                target.PathCompleted -= OnPathCompleted;
+                target.PathInvalidated -= OnPathInvalidated;
+            }
+
+            _subscribedWorld = null;
+            _subscribed = false;
         }
 
         private void SetNavigating(bool value)

@@ -147,36 +147,9 @@ namespace UnityKits.Pathfinding
             public void Dispose() => _agents.Clear();
         }
 
-        private sealed class InMemoryFlowField : IFlowField
-        {
-            public InMemoryFlowField(NavVec3 goalWorld, LocomotionMode mode)
-            {
-                GoalWorld = goalWorld;
-                Mode = mode;
-            }
-
-            public NavVec3 GoalWorld { get; }
-            public LocomotionMode Mode { get; }
-            public int CoveredVoxelCount => 1;
-
-            public bool TrySampleDirection(NavVec3 worldPosition, out NavVec3 direction)
-            {
-                direction = NavVec3.NormalizeSafe(GoalWorld - worldPosition, NavVec3.Zero);
-                return true;
-            }
-
-            public bool TrySampleCost(NavVec3 worldPosition, out float cost)
-            {
-                cost = NavVec3.Distance(worldPosition, GoalWorld);
-                return true;
-            }
-
-            public void Dispose() { }
-        }
-
         private readonly PathfindingSettings _settings;
         private readonly InMemoryAvoidance _avoidance;
-        private readonly Queue<PendingEntry> _pending = new();
+        private readonly LinkedList<PendingEntry> _pending = new();
         private readonly Dictionary<PathRequestHandle, CompletedEntry> _completed = new();
         private readonly Dictionary<ObstacleHandle, ObstacleDescriptor> _obstacles = new();
         private readonly Dictionary<AreaVolumeHandle, AreaVolumeDescriptor> _areaVolumes = new();
@@ -207,7 +180,7 @@ namespace UnityKits.Pathfinding
         {
             ThrowIfDisposed();
             var handle = new PathRequestHandle(_nextIndex++, _nextGen++);
-            _pending.Enqueue(
+            _pending.AddLast(
                 new PendingEntry
                 {
                     Handle = handle,
@@ -251,14 +224,27 @@ namespace UnityKits.Pathfinding
                 });
             }
 
-            _pending.Enqueue(entry);
+            _pending.AddLast(entry);
             return new ValueTask<PathQueryResult>(tcs.Task);
         }
 
         public bool CancelRequest(PathRequestHandle handle)
         {
             ThrowIfDisposed();
-            return _completed.Remove(handle);
+            var removed = _completed.Remove(handle);
+            for (var node = _pending.First; node is not null; node = node.Next)
+            {
+                if (node.Value.Handle == handle)
+                {
+                    var entry = node.Value;
+                    _pending.Remove(node);
+                    entry.CancellationRegistration.Dispose();
+                    entry.Tcs?.TrySetResult(PathQueryResult.EmptyCancelled);
+                    return true;
+                }
+            }
+
+            return removed;
         }
 
         public bool TryGetResult(PathRequestHandle handle, out PathResultView result)
@@ -307,12 +293,6 @@ namespace UnityKits.Pathfinding
             destination.Add(new PathWaypoint(start, NavVec3.Up, ResolveAreaId(start)));
             destination.Add(new PathWaypoint(goal, NavVec3.Up, areaId));
             return PathStatus.Complete;
-        }
-
-        public IFlowField CreateFlowField(NavVec3 goal, in AgentProfile profile, int maxRangeVoxels = 24)
-        {
-            ThrowIfDisposed();
-            return new InMemoryFlowField(goal, profile.Mode);
         }
 
         public ObstacleHandle AddObstacle(in ObstacleDescriptor descriptor)
@@ -402,7 +382,8 @@ namespace UnityKits.Pathfinding
             var processed = 0;
             while (_pending.Count > 0 && processed < _settings.MaxQueriesPerFrame)
             {
-                var entry = _pending.Dequeue();
+                var entry = _pending.First!.Value;
+                _pending.RemoveFirst();
                 processed++;
                 entry.CancellationRegistration.Dispose();
 
@@ -413,9 +394,15 @@ namespace UnityKits.Pathfinding
 
                 var status = FindPathImmediate(entry.Start, entry.Goal, in entry.Profile, scratch);
                 var waypoints = scratch.ToArray();
-                _completed[entry.Handle] = new CompletedEntry { Status = status, Waypoints = waypoints };
-                PathCompleted?.Invoke(new PathCompletedEventArgs(entry.Handle, status, waypoints.Length));
-                entry.Tcs?.TrySetResult(new PathQueryResult(status, waypoints));
+                if (entry.Tcs is not null)
+                {
+                    entry.Tcs.TrySetResult(new PathQueryResult(status, waypoints));
+                }
+                else
+                {
+                    _completed[entry.Handle] = new CompletedEntry { Status = status, Waypoints = waypoints };
+                    PathCompleted?.Invoke(new PathCompletedEventArgs(entry.Handle, status, waypoints.Length));
+                }
             }
         }
 
@@ -429,7 +416,8 @@ namespace UnityKits.Pathfinding
             _disposed = true;
             while (_pending.Count > 0)
             {
-                var entry = _pending.Dequeue();
+                var entry = _pending.First!.Value;
+                _pending.RemoveFirst();
                 entry.CancellationRegistration.Dispose();
                 entry.Tcs?.TrySetResult(PathQueryResult.EmptyCancelled);
             }

@@ -89,6 +89,16 @@ namespace UnityKits.Pathfinding.FlowField
                 throw new ArgumentNullException(nameof(crowd));
             }
 
+            if (field.IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(FlowFieldWorld));
+            }
+
+            if (crowd.IsDisposed)
+            {
+                throw new ObjectDisposedException(nameof(FlowFieldCrowdSimulation));
+            }
+
             lock (Sync)
             {
                 var id = _nextId++;
@@ -105,15 +115,80 @@ namespace UnityKits.Pathfinding.FlowField
             }
         }
 
+        internal static void UnregisterByInstance(FlowFieldWorld world)
+        {
+            if (world is null)
+            {
+                return;
+            }
+
+            lock (Sync)
+            {
+                List<int>? toRemove = null;
+                foreach (var kvp in Entries)
+                {
+                    if (ReferenceEquals(kvp.Value.Field, world))
+                    {
+                        toRemove ??= new List<int>();
+                        toRemove.Add(kvp.Key);
+                    }
+                }
+
+                if (toRemove is not null)
+                {
+                    for (var i = 0; i < toRemove.Count; i++)
+                    {
+                        Entries.Remove(toRemove[i]);
+                    }
+                }
+            }
+        }
+
+        internal static void UnregisterByInstance(FlowFieldCrowdSimulation crowd)
+        {
+            if (crowd is null)
+            {
+                return;
+            }
+
+            lock (Sync)
+            {
+                List<int>? toRemove = null;
+                foreach (var kvp in Entries)
+                {
+                    if (ReferenceEquals(kvp.Value.Crowd, crowd))
+                    {
+                        toRemove ??= new List<int>();
+                        toRemove.Add(kvp.Key);
+                    }
+                }
+
+                if (toRemove is not null)
+                {
+                    for (var i = 0; i < toRemove.Count; i++)
+                    {
+                        Entries.Remove(toRemove[i]);
+                    }
+                }
+            }
+        }
+
         internal static bool TryGet(int worldId, out FlowFieldWorld field, out FlowFieldCrowdSimulation crowd)
         {
             lock (Sync)
             {
                 if (Entries.TryGetValue(worldId, out var entry))
                 {
-                    field = entry.Field;
-                    crowd = entry.Crowd;
-                    return true;
+                    if (entry.Field.IsDisposed || entry.Crowd.IsDisposed)
+                    {
+                        Entries.Remove(worldId);
+                    }
+                    else
+                    {
+                        field = entry.Field;
+                        crowd = entry.Crowd;
+                        return true;
+                    }
                 }
             }
 
@@ -127,13 +202,15 @@ namespace UnityKits.Pathfinding.FlowField
     {
         private EntityQuery _agentQuery;
         private EntityQuery _goalQuery;
+        private bool _hasEverSyncedGoals;
 
         public void OnCreate(ref SystemState state)
         {
             _agentQuery = SystemAPI.QueryBuilder().WithAll<LocalTransform, FlowFieldAgent, FlowFieldVelocity>().Build();
             _goalQuery = SystemAPI.QueryBuilder().WithAll<LocalTransform, FlowFieldGoal>().Build();
+            _hasEverSyncedGoals = false;
 
-            state.RequireForUpdate<FlowFieldAgent>();
+            state.RequireForUpdate(_agentQuery);
             state.RequireForUpdate<FlowFieldWorldRef>();
         }
 
@@ -153,6 +230,7 @@ namespace UnityKits.Pathfinding.FlowField
             var goalCount = _goalQuery.CalculateEntityCount();
             if (goalCount > 0)
             {
+                _hasEverSyncedGoals = true;
                 var goalBuffer = new NativeList<float3>(goalCount, Allocator.Temp);
                 try
                 {
@@ -168,11 +246,20 @@ namespace UnityKits.Pathfinding.FlowField
                     {
                         field.SetGoals(goalBuffer.AsArray().AsReadOnlySpan());
                     }
+                    else
+                    {
+                        field.ClearGoals();
+                    }
                 }
                 finally
                 {
                     goalBuffer.Dispose();
                 }
+            }
+            else if (_hasEverSyncedGoals)
+            {
+                field.ClearGoals();
+                _hasEverSyncedGoals = false;
             }
 
             // 2. Sync ECS agents into SoA crowd simulation.

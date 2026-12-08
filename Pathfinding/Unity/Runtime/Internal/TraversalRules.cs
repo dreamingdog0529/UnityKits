@@ -131,14 +131,22 @@ namespace UnityKits.Pathfinding.Internal
                 return false;
             }
 
-            // If only the floor face is adjacent, enforce explicit slope angle limit on QuantizedNormal.
-            if (cell.SurfaceMask == VoxelCell.SurfaceNegY && cell.QuantizedNormal != 0)
+            // Enforce slope angle limit on QuantizedNormal whenever a floor face is adjacent.
+            // If adjacent to walls/ceiling and QuantizedNormal is purely the voxel mask synthesis,
+            // skip rejecting flat floor voxels whose synthesized normal tilts toward the wall.
+            if ((cell.SurfaceMask & VoxelCell.SurfaceNegY) != 0 && cell.QuantizedNormal != 0)
             {
-                var n = VoxelMathUnity.DecodeNormal(cell.QuantizedNormal);
-                var cosLimit = math.cos(math.radians(profile.MaxSlopeAngleDegrees));
-                if (n.y < cosLimit - 1e-3f)
+                var isMaskSynthesizedWithWall =
+                    cell.SurfaceMask != VoxelCell.SurfaceNegY
+                    && cell.QuantizedNormal == VoxelMathUnity.EncodeNormal(ComputeNormalFromMask(cell.SurfaceMask));
+                if (!isMaskSynthesizedWithWall)
                 {
-                    return false;
+                    var n = VoxelMathUnity.DecodeNormal(cell.QuantizedNormal);
+                    var cosLimit = math.cos(math.radians(profile.MaxSlopeAngleDegrees));
+                    if (n.y < cosLimit - 1e-3f)
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -153,23 +161,26 @@ namespace UnityKits.Pathfinding.Internal
                 }
             }
 
-            // Horizontal clearance check when radius exceeds single voxel
+            // Horizontal clearance check across full agent height when radius exceeds single voxel
             var reqClearance = ComputeRequiredClearance(in profile, volume.VoxelSize);
             if (reqClearance > 1)
             {
                 var r = reqClearance - 1;
-                for (var dz = -r; dz <= r; dz++)
+                for (var h = 0; h < reqHeight; h++)
                 {
-                    for (var dx = -r; dx <= r; dx++)
+                    for (var dz = -r; dz <= r; dz++)
                     {
-                        if (dx == 0 && dz == 0)
+                        for (var dx = -r; dx <= r; dx++)
                         {
-                            continue;
-                        }
+                            if (dx == 0 && dz == 0)
+                            {
+                                continue;
+                            }
 
-                        if (!volume.GetCell(coord + new int3(dx, 0, dz)).IsEmpty)
-                        {
-                            return false;
+                            if (!volume.GetCell(coord + new int3(dx, h, dz)).IsEmpty)
+                            {
+                                return false;
+                            }
                         }
                     }
                 }
@@ -216,6 +227,18 @@ namespace UnityKits.Pathfinding.Internal
                 if (delta.z != 0 && volume.GetCell(from + new int3(0, 0, delta.z)).IsSolid)
                 {
                     return false;
+                }
+
+                if (manhattan == 3)
+                {
+                    if (
+                        volume.GetCell(from + new int3(delta.x, delta.y, 0)).IsSolid
+                        || volume.GetCell(from + new int3(delta.x, 0, delta.z)).IsSolid
+                        || volume.GetCell(from + new int3(0, delta.y, delta.z)).IsSolid
+                    )
+                    {
+                        return false;
+                    }
                 }
             }
 
@@ -398,10 +421,11 @@ namespace UnityKits.Pathfinding.Internal
                 return false;
             }
 
-            // When stepping down, also ensure the top of the drop cell at from.y is clear
+            // When stepping down, ensure headroom at the drop column up to from.y + reqHeight - 1 is clear
             if (dy < 0)
             {
-                for (var y = targetCoord.y + reqHeight; y <= from.y; y++)
+                var maxY = from.y + reqHeight - 1;
+                for (var y = targetCoord.y + reqHeight; y <= maxY; y++)
                 {
                     if (!volume.GetCell(new int3(targetCoord.x, y, targetCoord.z)).IsEmpty)
                     {

@@ -1,7 +1,6 @@
 using System.Runtime.CompilerServices;
 using Unity.Collections;
 using Unity.Mathematics;
-using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.AStar.Internal
 {

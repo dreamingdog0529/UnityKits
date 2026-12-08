@@ -71,18 +71,18 @@ namespace UnityKits.Pathfinding.AStar.Internal
             in AgentProfile profile
         )
         {
-            var maxCost = 0f;
+            var minCost = float.MaxValue;
             for (var i = fromIndex; i <= toIndex; i++)
             {
                 var c = volume.GetCell(rawVoxels[i]);
                 var m = profile.GetAreaCostMultiplier(c.AreaId);
-                if (m > maxCost)
+                if (m < minCost)
                 {
-                    maxCost = m;
+                    minCost = m;
                 }
             }
 
-            return maxCost;
+            return minCost == float.MaxValue ? 0f : minCost;
         }
 
         private static void SmoothAir(
@@ -134,6 +134,13 @@ namespace UnityKits.Pathfinding.AStar.Internal
             }
         }
 
+        internal static int ComputeAirCurveSubSamples(float3 a, float3 pCurr, float3 b, float voxelSize)
+        {
+            var curveLength = math.distance(a, pCurr) + math.distance(pCurr, b);
+            var stepSize = math.max(1e-3f, voxelSize * 0.5f);
+            return math.clamp((int)math.ceil(curveLength / stepSize), 3, 32);
+        }
+
         private static void AppendCurvedAirWaypoints(
             in VoxelVolumeReadOnly volume,
             in NativeList<int3> controlVoxels,
@@ -180,7 +187,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                 var a = pCurr - (vIn / lenIn) * trim;
                 var b = pCurr + (vOut / lenOut) * trim;
 
-                const int subSamples = 3;
+                var subSamples = ComputeAirCurveSubSamples(a, pCurr, b, volume.VoxelSize);
                 var allClear = true;
                 for (var s = 0; s <= subSamples; s++)
                 {
@@ -350,6 +357,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             );
             var tMax = tDelta * 0.5f;
 
+            const float tieEps = 1e-5f;
             var maxSteps = absDelta.x + absDelta.y + absDelta.z + 1;
             for (var i = 0; i < maxSteps; i++)
             {
@@ -367,17 +375,74 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     return true;
                 }
 
-                if (tMax.x <= tMax.y && tMax.x <= tMax.z)
+                var minT = math.min(tMax.x, math.min(tMax.y, tMax.z));
+                var advX = current.x != end.x && tMax.x <= minT + tieEps;
+                var advY = current.y != end.y && tMax.y <= minT + tieEps;
+                var advZ = current.z != end.z && tMax.z <= minT + tieEps;
+
+                var advCount = (advX ? 1 : 0) + (advY ? 1 : 0) + (advZ ? 1 : 0);
+                if (advCount == 0)
+                {
+                    if (
+                        current.x != end.x
+                        && (current.y == end.y || tMax.x <= tMax.y)
+                        && (current.z == end.z || tMax.x <= tMax.z)
+                    )
+                    {
+                        advX = true;
+                    }
+                    else if (current.y != end.y && (current.z == end.z || tMax.y <= tMax.z))
+                    {
+                        advY = true;
+                    }
+                    else
+                    {
+                        advZ = true;
+                    }
+                }
+                else if (advCount > 1)
+                {
+                    if (advX && volume.GetCell(current + new int3(step.x, 0, 0)).IsSolid)
+                    {
+                        return false;
+                    }
+
+                    if (advY && volume.GetCell(current + new int3(0, step.y, 0)).IsSolid)
+                    {
+                        return false;
+                    }
+
+                    if (advZ && volume.GetCell(current + new int3(0, 0, step.z)).IsSolid)
+                    {
+                        return false;
+                    }
+
+                    if (advCount == 3)
+                    {
+                        if (
+                            volume.GetCell(current + new int3(step.x, step.y, 0)).IsSolid
+                            || volume.GetCell(current + new int3(step.x, 0, step.z)).IsSolid
+                            || volume.GetCell(current + new int3(0, step.y, step.z)).IsSolid
+                        )
+                        {
+                            return false;
+                        }
+                    }
+                }
+
+                if (advX)
                 {
                     current.x += step.x;
                     tMax.x += tDelta.x;
                 }
-                else if (tMax.y <= tMax.z)
+
+                if (advY)
                 {
                     current.y += step.y;
                     tMax.y += tDelta.y;
                 }
-                else
+
+                if (advZ)
                 {
                     current.z += step.z;
                     tMax.z += tDelta.z;
@@ -387,7 +452,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             return false;
         }
 
-        private static bool HasLineOfSightGround(
+        internal static bool HasLineOfSightGround(
             in VoxelVolumeReadOnly volume,
             int3 start,
             int3 end,
@@ -397,15 +462,48 @@ namespace UnityKits.Pathfinding.AStar.Internal
         {
             var maxStep = TraversalRules.ComputeMaxStepVoxels(in profile, volume.VoxelSize);
             var maxDrop = TraversalRules.ComputeMaxDropVoxels(in profile, volume.VoxelSize);
+            var reqHeight = TraversalRules.ComputeRequiredHeightVoxels(in profile, volume.VoxelSize);
 
             var delta = end - start;
             var steps = math.max(math.abs(delta.x), math.abs(delta.z));
-            if (steps <= 1)
+            if (steps == 0)
             {
-                return true;
+                return start.y == end.y;
             }
 
-            var prevY = start.y;
+            if (steps == 1)
+            {
+                var yDiff = delta.y;
+                if (yDiff > maxStep || -yDiff > maxDrop)
+                {
+                    return false;
+                }
+
+                if (delta.x != 0 && delta.z != 0)
+                {
+                    if (
+                        volume.GetCell(start + new int3(delta.x, 0, 0)).IsSolid
+                        || volume.GetCell(start + new int3(0, 0, delta.z)).IsSolid
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                var endCell = volume.GetCell(end);
+                if (
+                    !profile.AllowsArea(endCell.AreaId)
+                    || profile.GetAreaCostMultiplier(endCell.AreaId) > maxAllowedAreaCost + 1e-4f
+                    || !TraversalRules.IsGroundPassable(in volume, end, in endCell, in profile)
+                )
+                {
+                    return false;
+                }
+
+                return HasGroundVerticalClearance(in volume, start, end, reqHeight);
+            }
+
+            var prev = start;
             for (var i = 1; i <= steps; i++)
             {
                 var t = i / (float)steps;
@@ -457,19 +555,53 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     return false;
                 }
 
-                var yDiff = bestY - prevY;
+                var yDiff = bestY - prev.y;
                 if (yDiff > maxStep || -yDiff > maxDrop)
                 {
                     return false;
                 }
 
-                prevY = bestY;
+                var curr = new int3(x, bestY, z);
+                if (!HasGroundVerticalClearance(in volume, prev, curr, reqHeight))
+                {
+                    return false;
+                }
+
+                prev = curr;
+            }
+
+            return prev.y == end.y;
+        }
+
+        private static bool HasGroundVerticalClearance(in VoxelVolumeReadOnly volume, int3 from, int3 to, int reqHeight)
+        {
+            var yDiff = to.y - from.y;
+            if (yDiff > 0)
+            {
+                for (var dy = 1; dy <= yDiff; dy++)
+                {
+                    if (!volume.GetCell(from + new int3(0, reqHeight - 1 + dy, 0)).IsEmpty)
+                    {
+                        return false;
+                    }
+                }
+            }
+            else if (yDiff < 0)
+            {
+                var topY = from.y + reqHeight - 1;
+                for (var y = to.y + 1; y <= topY; y++)
+                {
+                    if (!volume.GetCell(new int3(to.x, y, to.z)).IsEmpty)
+                    {
+                        return false;
+                    }
+                }
             }
 
             return true;
         }
 
-        private static bool HasLineOfSightSurface(
+        internal static bool HasLineOfSightSurface(
             in VoxelVolumeReadOnly volume,
             int3 start,
             int3 end,

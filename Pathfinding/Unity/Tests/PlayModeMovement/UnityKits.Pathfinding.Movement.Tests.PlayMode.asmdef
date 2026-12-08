@@ -5,7 +5,11 @@
     "UnityKits.Pathfinding",
     "UnityKits.Pathfinding.Movement",
     "UnityKits.Movement",
+    "Unity.Collections",
+    "Unity.Entities",
     "Unity.Mathematics",
+    "Unity.Physics",
+    "Unity.Transforms",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
