@@ -20,9 +20,16 @@ namespace UnityKits.Projectiles
     [BurstCompile]
     public partial struct ProjectileBeginStepSystem : ISystem
     {
+        private BufferLookup<ProjectileHitEvent> _hitBufferLookup;
+        private BufferLookup<ProjectileExpiredEvent> _expiredBufferLookup;
+        private BufferLookup<ProjectileBeamSegment> _segmentBufferLookup;
+
         public void OnCreate(ref SystemState state)
         {
             ProjectileFactory.EnsureSingleton(state.EntityManager);
+            _hitBufferLookup = state.GetBufferLookup<ProjectileHitEvent>(false);
+            _expiredBufferLookup = state.GetBufferLookup<ProjectileExpiredEvent>(false);
+            _segmentBufferLookup = state.GetBufferLookup<ProjectileBeamSegment>(false);
             state.RequireForUpdate<ProjectileEventSingleton>();
         }
 
@@ -30,9 +37,34 @@ namespace UnityKits.Projectiles
         public void OnUpdate(ref SystemState state)
         {
             var singletonEntity = SystemAPI.GetSingletonEntity<ProjectileEventSingleton>();
-            state.EntityManager.GetBuffer<ProjectileHitEvent>(singletonEntity).Clear();
-            state.EntityManager.GetBuffer<ProjectileExpiredEvent>(singletonEntity).Clear();
-            state.EntityManager.GetBuffer<ProjectileBeamSegment>(singletonEntity).Clear();
+            _hitBufferLookup.Update(ref state);
+            _expiredBufferLookup.Update(ref state);
+            _segmentBufferLookup.Update(ref state);
+
+            var clearJob = new ClearEventBuffersJob
+            {
+                SingletonEntity = singletonEntity,
+                HitBufferLookup = _hitBufferLookup,
+                ExpiredBufferLookup = _expiredBufferLookup,
+                SegmentBufferLookup = _segmentBufferLookup,
+            };
+            state.Dependency = clearJob.Schedule(state.Dependency);
+        }
+
+        [BurstCompile]
+        private struct ClearEventBuffersJob : IJob
+        {
+            public Entity SingletonEntity;
+            public BufferLookup<ProjectileHitEvent> HitBufferLookup;
+            public BufferLookup<ProjectileExpiredEvent> ExpiredBufferLookup;
+            public BufferLookup<ProjectileBeamSegment> SegmentBufferLookup;
+
+            public void Execute()
+            {
+                HitBufferLookup[SingletonEntity].Clear();
+                ExpiredBufferLookup[SingletonEntity].Clear();
+                SegmentBufferLookup[SingletonEntity].Clear();
+            }
         }
     }
 
@@ -49,6 +81,7 @@ namespace UnityKits.Projectiles
         {
             _transformLookup = state.GetComponentLookup<LocalTransform>(true);
             state.RequireForUpdate<ProjectileEventSingleton>();
+            state.RequireForUpdate<ProjectileTag>();
         }
 
         [BurstCompile]
@@ -56,8 +89,9 @@ namespace UnityKits.Projectiles
         {
             var singletonEntity = SystemAPI.GetSingletonEntity<ProjectileEventSingleton>();
             var timeScale = SystemAPI.GetComponent<ProjectileTimeScale>(singletonEntity);
-            var dt = timeScale.IsPaused ? 0f : SystemAPI.Time.DeltaTime * math.max(0f, timeScale.Scale);
-            if (dt <= 0f)
+            var safeScale = math.max(0f, ProjectileSweepKernel.SanitizeFinite(timeScale.Scale, 0f));
+            var dt = timeScale.IsPaused ? 0f : SystemAPI.Time.DeltaTime * safeScale;
+            if (!ProjectileSweepKernel.IsFinite(dt) || !(dt > 0f))
             {
                 return;
             }
@@ -79,6 +113,15 @@ namespace UnityKits.Projectiles
 
             public void Execute(ref ProjectileShape shape, ref LocalTransform transform)
             {
+                if (
+                    !ProjectileSweepKernel.IsFinite(shape.Radius)
+                    || !ProjectileSweepKernel.IsFinite(shape.TargetRadius)
+                    || !ProjectileSweepKernel.IsFinite(shape.RadiusGrowthRate)
+                )
+                {
+                    return;
+                }
+
                 if (shape.RadiusGrowthRate > 0f)
                 {
                     var diff = shape.TargetRadius - shape.Radius;
@@ -93,9 +136,10 @@ namespace UnityKits.Projectiles
                     }
                 }
 
-                if (shape.SyncTransformScale != 0 && shape.Radius > ProjectileSweepKernel.RaycastRadiusThreshold)
+                shape.Radius = math.max(0f, shape.Radius);
+                if (shape.SyncTransformScale != 0)
                 {
-                    transform.Scale = shape.Radius * 2f;
+                    transform.Scale = math.max(0f, shape.Radius * 2f);
                 }
             }
         }
@@ -118,6 +162,19 @@ namespace UnityKits.Projectiles
                 EnabledRefRW<ProjectileHoming> homingEnabled
             )
             {
+                if (
+                    !ProjectileSweepKernel.IsFinite(transform.Position)
+                    || !ProjectileSweepKernel.IsFinite(motion.Velocity)
+                    || !ProjectileSweepKernel.IsFinite(homing.TargetPosition)
+                    || !ProjectileSweepKernel.IsFinite(homing.TurnRateRadians)
+                    || !ProjectileSweepKernel.IsFinite(homing.ActivationDelay)
+                    || !ProjectileSweepKernel.IsFinite(homing.MaxLockAngleRadians)
+                )
+                {
+                    homingEnabled.ValueRW = false;
+                    return;
+                }
+
                 if (lifetime.ElapsedTime < homing.ActivationDelay)
                 {
                     return;
@@ -127,6 +184,12 @@ namespace UnityKits.Projectiles
                 {
                     if (TransformLookup.TryGetComponent(homing.TargetEntity, out var targetTransform))
                     {
+                        if (!ProjectileSweepKernel.IsFinite(targetTransform.Position))
+                        {
+                            homingEnabled.ValueRW = false;
+                            return;
+                        }
+
                         homing.TargetPosition = targetTransform.Position;
                     }
                     else
@@ -142,7 +205,7 @@ namespace UnityKits.Projectiles
 
                 var toTarget = homing.TargetPosition - transform.Position;
                 var toTargetLenSq = math.lengthsq(toTarget);
-                if (toTargetLenSq <= 1e-6f)
+                if (!(toTargetLenSq > 1e-6f))
                 {
                     if (homing.TargetEntity == Entity.Null)
                     {
@@ -153,7 +216,7 @@ namespace UnityKits.Projectiles
                 }
 
                 var speedSq = math.lengthsq(motion.Velocity);
-                if (speedSq <= ProjectileSweepKernel.MinDirectionLengthSq)
+                if (!(speedSq > ProjectileSweepKernel.MinDirectionLengthSq))
                 {
                     return;
                 }
@@ -188,11 +251,17 @@ namespace UnityKits.Projectiles
     [BurstCompile]
     public partial struct ProjectileStepAndSweepSystem : ISystem
     {
+        private BufferLookup<ProjectileHitEvent> _hitBufferLookup;
+        private BufferLookup<ProjectileExpiredEvent> _expiredBufferLookup;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
+            _hitBufferLookup = state.GetBufferLookup<ProjectileHitEvent>(false);
+            _expiredBufferLookup = state.GetBufferLookup<ProjectileExpiredEvent>(false);
             state.RequireForUpdate<ProjectileEventSingleton>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<ProjectileTag>();
         }
 
         [BurstCompile]
@@ -200,37 +269,51 @@ namespace UnityKits.Projectiles
         {
             var singletonEntity = SystemAPI.GetSingletonEntity<ProjectileEventSingleton>();
             var timeScale = SystemAPI.GetComponent<ProjectileTimeScale>(singletonEntity);
-            var dt = timeScale.IsPaused ? 0f : SystemAPI.Time.DeltaTime * math.max(0f, timeScale.Scale);
+            var safeScale = math.max(0f, ProjectileSweepKernel.SanitizeFinite(timeScale.Scale, 0f));
+            var dt = timeScale.IsPaused ? 0f : SystemAPI.Time.DeltaTime * safeScale;
 
             var hitQueue = new NativeQueue<ProjectileHitEvent>(Allocator.TempJob);
             var expiredQueue = new NativeQueue<ProjectileExpiredEvent>(Allocator.TempJob);
 
             var manualExpiredJob = new EmitManualExpiredJob { ExpiredWriter = expiredQueue.AsParallelWriter() };
-            state.Dependency = manualExpiredJob.ScheduleParallel(state.Dependency);
+            var handle = manualExpiredJob.ScheduleParallel(state.Dependency);
 
-            if (dt > 0f)
+            if (ProjectileSweepKernel.IsFinite(dt) && dt > 0f)
             {
                 var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
-                var stepJob = new StepAndSweepJob
+                var noHistoryJob = new StepAndSweepNoHistoryJob
                 {
                     DeltaTime = dt,
                     CollisionWorld = physicsWorld.CollisionWorld,
                     HitWriter = hitQueue.AsParallelWriter(),
                     ExpiredWriter = expiredQueue.AsParallelWriter(),
                 };
-                state.Dependency = stepJob.ScheduleParallel(state.Dependency);
+                var withHistoryJob = new StepAndSweepWithHistoryJob
+                {
+                    DeltaTime = dt,
+                    CollisionWorld = physicsWorld.CollisionWorld,
+                    HitWriter = hitQueue.AsParallelWriter(),
+                    ExpiredWriter = expiredQueue.AsParallelWriter(),
+                };
+                var h1 = noHistoryJob.ScheduleParallel(handle);
+                var h2 = withHistoryJob.ScheduleParallel(handle);
+                handle = JobHandle.CombineDependencies(h1, h2);
             }
 
+            _hitBufferLookup.Update(ref state);
+            _expiredBufferLookup.Update(ref state);
             var flushJob = new FlushEventsJob
             {
+                SingletonEntity = singletonEntity,
                 HitQueue = hitQueue,
                 ExpiredQueue = expiredQueue,
-                HitBuffer = SystemAPI.GetBuffer<ProjectileHitEvent>(singletonEntity),
-                ExpiredBuffer = SystemAPI.GetBuffer<ProjectileExpiredEvent>(singletonEntity),
+                HitBufferLookup = _hitBufferLookup,
+                ExpiredBufferLookup = _expiredBufferLookup,
             };
-            state.Dependency = flushJob.Schedule(state.Dependency);
-            state.Dependency = hitQueue.Dispose(state.Dependency);
-            state.Dependency = expiredQueue.Dispose(state.Dependency);
+            handle = flushJob.Schedule(handle);
+            handle = hitQueue.Dispose(handle);
+            handle = expiredQueue.Dispose(handle);
+            state.Dependency = handle;
         }
 
         [BurstCompile]
@@ -251,6 +334,8 @@ namespace UnityKits.Projectiles
                     new ProjectileExpiredEvent
                     {
                         ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
                         Owner = meta.Owner,
                         Faction = meta.Faction,
                         PayloadId = meta.PayloadId,
@@ -265,7 +350,54 @@ namespace UnityKits.Projectiles
         [BurstCompile]
         [WithAll(typeof(ProjectileTag))]
         [WithDisabled(typeof(ProjectilePendingDestroy))]
-        private unsafe partial struct StepAndSweepJob : IJobEntity
+        [WithNone(typeof(ProjectileHitHistory))]
+        private partial struct StepAndSweepNoHistoryJob : IJobEntity
+        {
+            public float DeltaTime;
+
+            [ReadOnly]
+            public CollisionWorld CollisionWorld;
+
+            public NativeQueue<ProjectileHitEvent>.ParallelWriter HitWriter;
+            public NativeQueue<ProjectileExpiredEvent>.ParallelWriter ExpiredWriter;
+
+            public void Execute(
+                Entity entity,
+                ref LocalTransform transform,
+                ref ProjectileMotion motion,
+                in ProjectileShape shape,
+                ref ProjectileLifetime lifetime,
+                ref ProjectileCollision collision,
+                ref ProjectileMeta meta,
+                ref ProjectilePendingDestroy pendingDestroy,
+                EnabledRefRW<ProjectilePendingDestroy> pendingDestroyEnabled
+            )
+            {
+                DynamicBuffer<ProjectileHitHistory> unusedHistory = default;
+                ExecuteStep(
+                    DeltaTime,
+                    in CollisionWorld,
+                    ref HitWriter,
+                    ref ExpiredWriter,
+                    entity,
+                    ref transform,
+                    ref motion,
+                    in shape,
+                    ref lifetime,
+                    ref collision,
+                    ref meta,
+                    ref pendingDestroy,
+                    ref pendingDestroyEnabled,
+                    false,
+                    ref unusedHistory
+                );
+            }
+        }
+
+        [BurstCompile]
+        [WithAll(typeof(ProjectileTag))]
+        [WithDisabled(typeof(ProjectilePendingDestroy))]
+        private partial struct StepAndSweepWithHistoryJob : IJobEntity
         {
             public float DeltaTime;
 
@@ -288,178 +420,210 @@ namespace UnityKits.Projectiles
                 DynamicBuffer<ProjectileHitHistory> hitHistory
             )
             {
-                var ignoreOwner = meta.IgnoreOwnerRemainingTime > 0f ? meta.Owner : Entity.Null;
-                if (meta.IgnoreOwnerRemainingTime > 0f)
+                ExecuteStep(
+                    DeltaTime,
+                    in CollisionWorld,
+                    ref HitWriter,
+                    ref ExpiredWriter,
+                    entity,
+                    ref transform,
+                    ref motion,
+                    in shape,
+                    ref lifetime,
+                    ref collision,
+                    ref meta,
+                    ref pendingDestroy,
+                    ref pendingDestroyEnabled,
+                    true,
+                    ref hitHistory
+                );
+            }
+        }
+
+        private static void ExecuteStep(
+            float deltaTime,
+            in CollisionWorld collisionWorld,
+            ref NativeQueue<ProjectileHitEvent>.ParallelWriter hitWriter,
+            ref NativeQueue<ProjectileExpiredEvent>.ParallelWriter expiredWriter,
+            Entity entity,
+            ref LocalTransform transform,
+            ref ProjectileMotion motion,
+            in ProjectileShape shape,
+            ref ProjectileLifetime lifetime,
+            ref ProjectileCollision collision,
+            ref ProjectileMeta meta,
+            ref ProjectilePendingDestroy pendingDestroy,
+            ref EnabledRefRW<ProjectilePendingDestroy> pendingDestroyEnabled,
+            bool hasHitHistory,
+            ref DynamicBuffer<ProjectileHitHistory> hitHistory
+        )
+        {
+            if (
+                !ProjectileSweepKernel.IsFinite(transform.Position)
+                || !ProjectileSweepKernel.IsFinite(motion.Velocity)
+                || !ProjectileSweepKernel.IsFinite(motion.Gravity)
+                || !ProjectileSweepKernel.IsFinite(motion.Drag)
+                || !ProjectileSweepKernel.IsFinite(motion.MaxSpeed)
+                || !ProjectileSweepKernel.IsFinite(shape.Radius)
+                || !ProjectileSweepKernel.IsFinite(deltaTime)
+            )
+            {
+                var safePos = ProjectileSweepKernel.SanitizeFinite(transform.Position, float3.zero);
+                var safeVel = ProjectileSweepKernel.SanitizeFinite(motion.Velocity, float3.zero);
+                expiredWriter.Enqueue(
+                    new ProjectileExpiredEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        Position = safePos,
+                        LastVelocity = safeVel,
+                        Reason = ProjectileExpireReason.Manual,
+                    }
+                );
+                pendingDestroy.Reason = ProjectileExpireReason.Manual;
+                pendingDestroy.HasDetonationOrigin = 0;
+                pendingDestroy.DetonationOrigin = float3.zero;
+                pendingDestroyEnabled.ValueRW = true;
+                return;
+            }
+
+            var ignoreOwner = meta.IgnoreOwnerRemainingTime > 0f ? meta.Owner : Entity.Null;
+            if (meta.IgnoreOwnerRemainingTime > 0f)
+            {
+                meta.IgnoreOwnerRemainingTime = math.max(0f, meta.IgnoreOwnerRemainingTime - deltaTime);
+            }
+
+            motion.Velocity = ProjectileSweepKernel.IntegrateVelocity(
+                motion.Velocity,
+                motion.Gravity,
+                motion.Drag,
+                motion.MaxSpeed,
+                deltaTime
+            );
+
+            if (!ProjectileSweepKernel.IsFinite(motion.Velocity))
+            {
+                motion.Velocity = float3.zero;
+                expiredWriter.Enqueue(
+                    new ProjectileExpiredEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        Position = transform.Position,
+                        LastVelocity = float3.zero,
+                        Reason = ProjectileExpireReason.Manual,
+                    }
+                );
+                pendingDestroy.Reason = ProjectileExpireReason.Manual;
+                pendingDestroy.HasDetonationOrigin = 0;
+                pendingDestroy.DetonationOrigin = float3.zero;
+                pendingDestroyEnabled.ValueRW = true;
+                return;
+            }
+
+            var currentPos = transform.Position;
+            var remainingDt = deltaTime;
+            var hitDistanceLimit = false;
+
+            for (var substep = 0; substep < ProjectileSweepKernel.MaxSubstepsPerStep && remainingDt > 1e-6f; substep++)
+            {
+                var speedSq = math.lengthsq(motion.Velocity);
+                if (!(speedSq > ProjectileSweepKernel.MinDirectionLengthSq))
                 {
-                    meta.IgnoreOwnerRemainingTime = math.max(0f, meta.IgnoreOwnerRemainingTime - DeltaTime);
+                    lifetime.ElapsedTime += remainingDt;
+                    remainingDt = 0f;
+                    break;
                 }
 
-                motion.Velocity = ProjectileSweepKernel.IntegrateVelocity(
-                    motion.Velocity,
-                    motion.Gravity,
-                    motion.Drag,
-                    motion.MaxSpeed,
-                    DeltaTime
-                );
+                var speed = math.sqrt(speedSq);
+                var dir = motion.Velocity / speed;
+                var moveDistance = speed * remainingDt;
 
-                var currentPos = transform.Position;
-                var remainingDt = DeltaTime;
-                var hitDistanceLimit = false;
+                if (lifetime.MaxDistance > 0f)
+                {
+                    var remainingMaxDist = math.max(0f, lifetime.MaxDistance - lifetime.TraveledDistance);
+                    if (moveDistance >= remainingMaxDist)
+                    {
+                        moveDistance = remainingMaxDist;
+                        hitDistanceLimit = true;
+                    }
+                }
 
-                for (
-                    var substep = 0;
-                    substep < ProjectileSweepKernel.MaxSubstepsPerStep && remainingDt > 1e-6f;
-                    substep++
+                if (!(moveDistance > 1e-6f))
+                {
+                    lifetime.ElapsedTime += remainingDt;
+                    remainingDt = 0f;
+                    break;
+                }
+
+                var ignoredEntities =
+                    hasHitHistory && hitHistory.Length > 0 ? hitHistory.Reinterpret<Entity>().AsNativeArray() : default;
+                if (
+                    !ProjectileSweepKernel.SweepClosest(
+                        in collisionWorld,
+                        currentPos,
+                        dir,
+                        moveDistance,
+                        shape.Radius,
+                        in collision.Filter,
+                        collision.QueryInteraction,
+                        ignoreOwner,
+                        ignoredEntities,
+                        out var sweepHit
+                    )
                 )
                 {
-                    var speedSq = math.lengthsq(motion.Velocity);
-                    if (speedSq <= ProjectileSweepKernel.MinDirectionLengthSq)
+                    currentPos += dir * moveDistance;
+                    lifetime.TraveledDistance += moveDistance;
+                    var dtStep = hitDistanceLimit ? math.min(remainingDt, moveDistance / speed) : remainingDt;
+                    lifetime.ElapsedTime += dtStep;
+                    remainingDt = 0f;
+                    break;
+                }
+
+                var traveledInSubstep = moveDistance * sweepHit.Fraction;
+                var hitCenter = currentPos + dir * traveledInSubstep;
+                var dtUsed = math.min(remainingDt, traveledInSubstep / speed);
+                lifetime.TraveledDistance += traveledInSubstep;
+                lifetime.ElapsedTime += dtUsed;
+                remainingDt -= dtUsed;
+
+                var incomingVelocity = motion.Velocity;
+                var outcome = ProjectileSweepKernel.ResolveHitOutcome(
+                    sweepHit.BelongsTo,
+                    collision.RemainingPierces,
+                    collision.PierceLayerMask,
+                    collision.RemainingBounces,
+                    collision.BounceLayerMask
+                );
+
+                if (outcome == ProjectileHitOutcome.Pierced)
+                {
+                    collision.RemainingPierces--;
+                    if (collision.PierceCount < ushort.MaxValue)
                     {
-                        lifetime.ElapsedTime += remainingDt;
-                        remainingDt = 0f;
-                        break;
-                    }
-
-                    var speed = math.sqrt(speedSq);
-                    var dir = motion.Velocity / speed;
-                    var moveDistance = speed * remainingDt;
-
-                    if (lifetime.MaxDistance > 0f)
-                    {
-                        var remainingMaxDist = math.max(0f, lifetime.MaxDistance - lifetime.TraveledDistance);
-                        if (moveDistance >= remainingMaxDist)
-                        {
-                            moveDistance = remainingMaxDist;
-                            hitDistanceLimit = true;
-                        }
-                    }
-
-                    if (moveDistance <= 1e-6f)
-                    {
-                        lifetime.ElapsedTime += remainingDt;
-                        remainingDt = 0f;
-                        break;
-                    }
-
-                    var ignoredPtr = hitHistory.Length > 0 ? (Entity*)hitHistory.GetUnsafeReadOnlyPtr() : null;
-                    if (
-                        !ProjectileSweepKernel.SweepClosest(
-                            in CollisionWorld,
-                            currentPos,
-                            dir,
-                            moveDistance,
-                            shape.Radius,
-                            in collision.Filter,
-                            collision.QueryInteraction,
-                            ignoreOwner,
-                            ignoredPtr,
-                            hitHistory.Length,
-                            out var sweepHit
-                        )
-                    )
-                    {
-                        currentPos += dir * moveDistance;
-                        lifetime.TraveledDistance += moveDistance;
-                        lifetime.ElapsedTime += remainingDt;
-                        remainingDt = 0f;
-                        break;
-                    }
-
-                    var traveledInSubstep = moveDistance * sweepHit.Fraction;
-                    var hitCenter = currentPos + dir * traveledInSubstep;
-                    var dtUsed = remainingDt * sweepHit.Fraction;
-                    lifetime.TraveledDistance += traveledInSubstep;
-                    lifetime.ElapsedTime += dtUsed;
-                    remainingDt -= dtUsed;
-
-                    var incomingVelocity = motion.Velocity;
-                    var outcome = ProjectileSweepKernel.ResolveHitOutcome(
-                        sweepHit.BelongsTo,
-                        collision.RemainingPierces,
-                        collision.PierceLayerMask,
-                        collision.RemainingBounces,
-                        collision.BounceLayerMask
-                    );
-
-                    if (outcome == ProjectileHitOutcome.Pierced)
-                    {
-                        collision.RemainingPierces--;
                         collision.PierceCount++;
+                    }
+
+                    if (hasHitHistory)
+                    {
                         hitHistory.Add(new ProjectileHitHistory { Entity = sweepHit.Entity });
-
-                        HitWriter.Enqueue(
-                            new ProjectileHitEvent
-                            {
-                                ProjectileEntity = entity,
-                                SourceEntity = meta.SourceEntity,
-                                PayloadEntity = meta.PayloadEntity,
-                                Owner = meta.Owner,
-                                Faction = meta.Faction,
-                                PayloadId = meta.PayloadId,
-                                HitEntity = sweepHit.Entity,
-                                ColliderKey = sweepHit.ColliderKey,
-                                Position = sweepHit.Position,
-                                Normal = sweepHit.Normal,
-                                IncomingVelocity = incomingVelocity,
-                                Distance = lifetime.TraveledDistance,
-                                Outcome = ProjectileHitOutcome.Pierced,
-                                BounceIndex = collision.BounceCount,
-                                PierceIndex = collision.PierceCount,
-                            }
-                        );
-
-                        motion.Velocity *= collision.PierceSpeedRetention;
+                        currentPos = hitCenter;
+                    }
+                    else
+                    {
                         currentPos = hitCenter + dir * ProjectileSweepKernel.SkinOffset;
-                        hitDistanceLimit = false;
-                        continue;
                     }
 
-                    if (outcome == ProjectileHitOutcome.Bounced)
-                    {
-                        collision.RemainingBounces--;
-                        collision.BounceCount++;
-                        hitHistory.Clear();
-
-                        HitWriter.Enqueue(
-                            new ProjectileHitEvent
-                            {
-                                ProjectileEntity = entity,
-                                SourceEntity = meta.SourceEntity,
-                                PayloadEntity = meta.PayloadEntity,
-                                Owner = meta.Owner,
-                                Faction = meta.Faction,
-                                PayloadId = meta.PayloadId,
-                                HitEntity = sweepHit.Entity,
-                                ColliderKey = sweepHit.ColliderKey,
-                                Position = sweepHit.Position,
-                                Normal = sweepHit.Normal,
-                                IncomingVelocity = incomingVelocity,
-                                Distance = lifetime.TraveledDistance,
-                                Outcome = ProjectileHitOutcome.Bounced,
-                                BounceIndex = collision.BounceCount,
-                                PierceIndex = collision.PierceCount,
-                            }
-                        );
-
-                        motion.Velocity = ProjectileSweepKernel.ComputeBounceVelocity(
-                            incomingVelocity,
-                            sweepHit.Normal,
-                            collision.Restitution,
-                            collision.BounceDamping
-                        );
-                        currentPos = hitCenter + sweepHit.Normal * ProjectileSweepKernel.SkinOffset;
-                        hitDistanceLimit = false;
-                        continue;
-                    }
-
-                    // Impacted
-                    transform.Position = hitCenter;
-                    if (motion.OrientToVelocity)
-                    {
-                        transform.Rotation = ProjectileFactory.ComputeRotation(motion.Velocity, transform.Rotation);
-                    }
-
-                    HitWriter.Enqueue(
+                    hitWriter.Enqueue(
                         new ProjectileHitEvent
                         {
                             ProjectileEntity = entity,
@@ -474,93 +638,190 @@ namespace UnityKits.Projectiles
                             Normal = sweepHit.Normal,
                             IncomingVelocity = incomingVelocity,
                             Distance = lifetime.TraveledDistance,
-                            Outcome = ProjectileHitOutcome.Impacted,
+                            Outcome = ProjectileHitOutcome.Pierced,
                             BounceIndex = collision.BounceCount,
                             PierceIndex = collision.PierceCount,
                         }
                     );
 
-                    ExpiredWriter.Enqueue(
-                        new ProjectileExpiredEvent
+                    motion.Velocity *= collision.PierceSpeedRetention;
+                    hitDistanceLimit = false;
+                    continue;
+                }
+
+                if (outcome == ProjectileHitOutcome.Bounced)
+                {
+                    collision.RemainingBounces--;
+                    if (collision.BounceCount < ushort.MaxValue)
+                    {
+                        collision.BounceCount++;
+                    }
+
+                    if (hasHitHistory)
+                    {
+                        hitHistory.Clear();
+                    }
+
+                    hitWriter.Enqueue(
+                        new ProjectileHitEvent
                         {
                             ProjectileEntity = entity,
+                            SourceEntity = meta.SourceEntity,
+                            PayloadEntity = meta.PayloadEntity,
                             Owner = meta.Owner,
                             Faction = meta.Faction,
                             PayloadId = meta.PayloadId,
-                            Position = hitCenter,
-                            LastVelocity = incomingVelocity,
-                            Reason = ProjectileExpireReason.Impacted,
+                            HitEntity = sweepHit.Entity,
+                            ColliderKey = sweepHit.ColliderKey,
+                            Position = sweepHit.Position,
+                            Normal = sweepHit.Normal,
+                            IncomingVelocity = incomingVelocity,
+                            Distance = lifetime.TraveledDistance,
+                            Outcome = ProjectileHitOutcome.Bounced,
+                            BounceIndex = collision.BounceCount,
+                            PierceIndex = collision.PierceCount,
                         }
                     );
 
-                    pendingDestroy.Reason = ProjectileExpireReason.Impacted;
-                    pendingDestroyEnabled.ValueRW = true;
-                    return;
+                    motion.Velocity = ProjectileSweepKernel.ComputeBounceVelocity(
+                        incomingVelocity,
+                        sweepHit.Normal,
+                        collision.Restitution,
+                        collision.BounceDamping
+                    );
+                    currentPos = hitCenter + sweepHit.Normal * ProjectileSweepKernel.SkinOffset;
+                    hitDistanceLimit = false;
+                    continue;
                 }
 
-                transform.Position = currentPos;
+                // Impacted
+                transform.Position = hitCenter;
                 if (motion.OrientToVelocity)
                 {
                     transform.Rotation = ProjectileFactory.ComputeRotation(motion.Velocity, transform.Rotation);
                 }
 
-                if (hitDistanceLimit)
-                {
-                    ExpiredWriter.Enqueue(
-                        new ProjectileExpiredEvent
-                        {
-                            ProjectileEntity = entity,
-                            Owner = meta.Owner,
-                            Faction = meta.Faction,
-                            PayloadId = meta.PayloadId,
-                            Position = currentPos,
-                            LastVelocity = motion.Velocity,
-                            Reason = ProjectileExpireReason.DistanceExpired,
-                        }
-                    );
-                    pendingDestroy.Reason = ProjectileExpireReason.DistanceExpired;
-                    pendingDestroyEnabled.ValueRW = true;
-                    return;
-                }
+                hitWriter.Enqueue(
+                    new ProjectileHitEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        HitEntity = sweepHit.Entity,
+                        ColliderKey = sweepHit.ColliderKey,
+                        Position = sweepHit.Position,
+                        Normal = sweepHit.Normal,
+                        IncomingVelocity = incomingVelocity,
+                        Distance = lifetime.TraveledDistance,
+                        Outcome = ProjectileHitOutcome.Impacted,
+                        BounceIndex = collision.BounceCount,
+                        PierceIndex = collision.PierceCount,
+                    }
+                );
 
-                if (lifetime.MaxLifetime > 0f && lifetime.ElapsedTime >= lifetime.MaxLifetime)
-                {
-                    ExpiredWriter.Enqueue(
-                        new ProjectileExpiredEvent
-                        {
-                            ProjectileEntity = entity,
-                            Owner = meta.Owner,
-                            Faction = meta.Faction,
-                            PayloadId = meta.PayloadId,
-                            Position = currentPos,
-                            LastVelocity = motion.Velocity,
-                            Reason = ProjectileExpireReason.LifetimeExpired,
-                        }
-                    );
-                    pendingDestroy.Reason = ProjectileExpireReason.LifetimeExpired;
-                    pendingDestroyEnabled.ValueRW = true;
-                }
+                expiredWriter.Enqueue(
+                    new ProjectileExpiredEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        Position = hitCenter,
+                        LastVelocity = incomingVelocity,
+                        Reason = ProjectileExpireReason.Impacted,
+                    }
+                );
+
+                pendingDestroy.Reason = ProjectileExpireReason.Impacted;
+                pendingDestroy.DetonationOrigin = hitCenter + sweepHit.Normal * ProjectileSweepKernel.SkinOffset;
+                pendingDestroy.HasDetonationOrigin = 1;
+                pendingDestroyEnabled.ValueRW = true;
+                return;
+            }
+
+            if (remainingDt > 0f)
+            {
+                lifetime.ElapsedTime += remainingDt;
+            }
+
+            transform.Position = currentPos;
+            if (motion.OrientToVelocity)
+            {
+                transform.Rotation = ProjectileFactory.ComputeRotation(motion.Velocity, transform.Rotation);
+            }
+
+            if (hitDistanceLimit)
+            {
+                expiredWriter.Enqueue(
+                    new ProjectileExpiredEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        Position = currentPos,
+                        LastVelocity = motion.Velocity,
+                        Reason = ProjectileExpireReason.DistanceExpired,
+                    }
+                );
+                pendingDestroy.Reason = ProjectileExpireReason.DistanceExpired;
+                pendingDestroy.DetonationOrigin = currentPos;
+                pendingDestroy.HasDetonationOrigin = 1;
+                pendingDestroyEnabled.ValueRW = true;
+                return;
+            }
+
+            if (lifetime.MaxLifetime > 0f && lifetime.ElapsedTime >= lifetime.MaxLifetime)
+            {
+                expiredWriter.Enqueue(
+                    new ProjectileExpiredEvent
+                    {
+                        ProjectileEntity = entity,
+                        SourceEntity = meta.SourceEntity,
+                        PayloadEntity = meta.PayloadEntity,
+                        Owner = meta.Owner,
+                        Faction = meta.Faction,
+                        PayloadId = meta.PayloadId,
+                        Position = currentPos,
+                        LastVelocity = motion.Velocity,
+                        Reason = ProjectileExpireReason.LifetimeExpired,
+                    }
+                );
+                pendingDestroy.Reason = ProjectileExpireReason.LifetimeExpired;
+                pendingDestroy.DetonationOrigin = currentPos;
+                pendingDestroy.HasDetonationOrigin = 1;
+                pendingDestroyEnabled.ValueRW = true;
             }
         }
 
         [BurstCompile]
         private struct FlushEventsJob : IJob
         {
+            public Entity SingletonEntity;
             public NativeQueue<ProjectileHitEvent> HitQueue;
             public NativeQueue<ProjectileExpiredEvent> ExpiredQueue;
-            public DynamicBuffer<ProjectileHitEvent> HitBuffer;
-            public DynamicBuffer<ProjectileExpiredEvent> ExpiredBuffer;
+            public BufferLookup<ProjectileHitEvent> HitBufferLookup;
+            public BufferLookup<ProjectileExpiredEvent> ExpiredBufferLookup;
 
             public void Execute()
             {
+                var hitBuffer = HitBufferLookup[SingletonEntity];
                 while (HitQueue.TryDequeue(out var hit))
                 {
-                    HitBuffer.Add(hit);
+                    hitBuffer.Add(hit);
                 }
 
+                var expiredBuffer = ExpiredBufferLookup[SingletonEntity];
                 while (ExpiredQueue.TryDequeue(out var expired))
                 {
-                    ExpiredBuffer.Add(expired);
+                    expiredBuffer.Add(expired);
                 }
             }
         }
@@ -572,9 +833,16 @@ namespace UnityKits.Projectiles
     [BurstCompile]
     public partial struct ProjectileBeamResolveSystem : ISystem
     {
+        private BufferLookup<ProjectileBeamRequest> _requestBufferLookup;
+        private BufferLookup<ProjectileHitEvent> _hitBufferLookup;
+        private BufferLookup<ProjectileBeamSegment> _segmentBufferLookup;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
+            _requestBufferLookup = state.GetBufferLookup<ProjectileBeamRequest>(false);
+            _hitBufferLookup = state.GetBufferLookup<ProjectileHitEvent>(false);
+            _segmentBufferLookup = state.GetBufferLookup<ProjectileBeamSegment>(false);
             state.RequireForUpdate<ProjectileEventSingleton>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
@@ -583,42 +851,61 @@ namespace UnityKits.Projectiles
         public void OnUpdate(ref SystemState state)
         {
             var singletonEntity = SystemAPI.GetSingletonEntity<ProjectileEventSingleton>();
-            var requests = SystemAPI.GetBuffer<ProjectileBeamRequest>(singletonEntity);
-            if (requests.Length == 0)
-            {
-                return;
-            }
-
             var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            _requestBufferLookup.Update(ref state);
+            _hitBufferLookup.Update(ref state);
+            _segmentBufferLookup.Update(ref state);
+
             var job = new ResolveBeamsJob
             {
+                SingletonEntity = singletonEntity,
                 CollisionWorld = physicsWorld.CollisionWorld,
-                Requests = requests,
-                HitBuffer = SystemAPI.GetBuffer<ProjectileHitEvent>(singletonEntity),
-                SegmentBuffer = SystemAPI.GetBuffer<ProjectileBeamSegment>(singletonEntity),
+                RequestBufferLookup = _requestBufferLookup,
+                HitBufferLookup = _hitBufferLookup,
+                SegmentBufferLookup = _segmentBufferLookup,
             };
             state.Dependency = job.Schedule(state.Dependency);
         }
 
         [BurstCompile]
-        private unsafe struct ResolveBeamsJob : IJob
+        private struct ResolveBeamsJob : IJob
         {
+            public Entity SingletonEntity;
+
             [ReadOnly]
             public CollisionWorld CollisionWorld;
 
-            public DynamicBuffer<ProjectileBeamRequest> Requests;
-            public DynamicBuffer<ProjectileHitEvent> HitBuffer;
-            public DynamicBuffer<ProjectileBeamSegment> SegmentBuffer;
+            public BufferLookup<ProjectileBeamRequest> RequestBufferLookup;
+            public BufferLookup<ProjectileHitEvent> HitBufferLookup;
+            public BufferLookup<ProjectileBeamSegment> SegmentBufferLookup;
 
             public void Execute()
             {
+                var requests = RequestBufferLookup[SingletonEntity];
+                if (requests.Length == 0)
+                {
+                    return;
+                }
+
+                var hitBuffer = HitBufferLookup[SingletonEntity];
+                var segmentBuffer = SegmentBufferLookup[SingletonEntity];
                 var ignored = new NativeList<Entity>(8, Allocator.Temp);
 
-                for (var r = 0; r < Requests.Length; r++)
+                for (var r = 0; r < requests.Length; r++)
                 {
-                    var req = Requests[r];
+                    var req = requests[r];
+                    if (
+                        !ProjectileSweepKernel.IsFinite(req.Origin)
+                        || !ProjectileSweepKernel.IsFinite(req.Direction)
+                        || !ProjectileSweepKernel.IsFinite(req.MaxDistance)
+                        || !ProjectileSweepKernel.IsFinite(req.Radius)
+                    )
+                    {
+                        continue;
+                    }
+
                     var dirLenSq = math.lengthsq(req.Direction);
-                    if (dirLenSq <= ProjectileSweepKernel.MinDirectionLengthSq || req.MaxDistance <= 1e-6f)
+                    if (!(dirLenSq > ProjectileSweepKernel.MinDirectionLengthSq) || !(req.MaxDistance > 1e-6f))
                     {
                         continue;
                     }
@@ -636,13 +923,16 @@ namespace UnityKits.Projectiles
                     ushort bounceCount = 0;
                     ushort pierceCount = 0;
                     var segmentIndex = 0;
-                    var maxIterations = math.clamp(remainingBounces + remainingPierces + 1, 1, 64);
+                    var maxIterations = math.clamp(
+                        math.min(remainingBounces, 64) + math.min(remainingPierces, 64) + 1,
+                        1,
+                        64
+                    );
 
                     ignored.Clear();
 
                     for (var iter = 0; iter < maxIterations && remainingDist > 1e-5f; iter++)
                     {
-                        var ignoredPtr = ignored.Length > 0 ? (Entity*)ignored.GetUnsafeReadOnlyPtr() : null;
                         if (
                             !ProjectileSweepKernel.SweepClosest(
                                 in CollisionWorld,
@@ -653,14 +943,13 @@ namespace UnityKits.Projectiles
                                 in filter,
                                 req.QueryInteraction,
                                 req.Owner,
-                                ignoredPtr,
-                                ignored.Length,
+                                ignored.AsArray(),
                                 out var sweepHit
                             )
                         )
                         {
                             var endPos = currentPos + dir * remainingDist;
-                            SegmentBuffer.Add(
+                            segmentBuffer.Add(
                                 new ProjectileBeamSegment
                                 {
                                     RequestId = req.RequestId,
@@ -687,13 +976,13 @@ namespace UnityKits.Projectiles
                             req.BounceLayerMask
                         );
 
-                        SegmentBuffer.Add(
+                        segmentBuffer.Add(
                             new ProjectileBeamSegment
                             {
                                 RequestId = req.RequestId,
                                 SegmentIndex = segmentIndex++,
                                 Start = currentPos,
-                                End = sweepHit.Position,
+                                End = hitCenter,
                                 DidHit = 1,
                                 HitNormal = sweepHit.Normal,
                             }
@@ -702,10 +991,14 @@ namespace UnityKits.Projectiles
                         if (outcome == ProjectileHitOutcome.Pierced)
                         {
                             remainingPierces--;
-                            pierceCount++;
+                            if (pierceCount < ushort.MaxValue)
+                            {
+                                pierceCount++;
+                            }
+
                             ignored.Add(sweepHit.Entity);
 
-                            HitBuffer.Add(
+                            hitBuffer.Add(
                                 new ProjectileHitEvent
                                 {
                                     ProjectileEntity = Entity.Null,
@@ -726,17 +1019,21 @@ namespace UnityKits.Projectiles
                                 }
                             );
 
-                            currentPos = hitCenter + dir * ProjectileSweepKernel.SkinOffset;
+                            currentPos = hitCenter;
                             continue;
                         }
 
                         if (outcome == ProjectileHitOutcome.Bounced)
                         {
                             remainingBounces--;
-                            bounceCount++;
+                            if (bounceCount < ushort.MaxValue)
+                            {
+                                bounceCount++;
+                            }
+
                             ignored.Clear();
 
-                            HitBuffer.Add(
+                            hitBuffer.Add(
                                 new ProjectileHitEvent
                                 {
                                     ProjectileEntity = Entity.Null,
@@ -762,7 +1059,7 @@ namespace UnityKits.Projectiles
                             continue;
                         }
 
-                        HitBuffer.Add(
+                        hitBuffer.Add(
                             new ProjectileHitEvent
                             {
                                 ProjectileEntity = Entity.Null,
@@ -787,7 +1084,7 @@ namespace UnityKits.Projectiles
                 }
 
                 ignored.Dispose();
-                Requests.Clear();
+                requests.Clear();
             }
         }
     }
@@ -798,11 +1095,15 @@ namespace UnityKits.Projectiles
     [BurstCompile]
     public partial struct ProjectileDetonationAndFlushSystem : ISystem
     {
+        private BufferLookup<ProjectileHitEvent> _hitBufferLookup;
+
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
+            _hitBufferLookup = state.GetBufferLookup<ProjectileHitEvent>(false);
             state.RequireForUpdate<ProjectileEventSingleton>();
             state.RequireForUpdate<PhysicsWorldSingleton>();
+            state.RequireForUpdate<ProjectileDetonation>();
         }
 
         [BurstCompile]
@@ -810,24 +1111,35 @@ namespace UnityKits.Projectiles
         {
             var singletonEntity = SystemAPI.GetSingletonEntity<ProjectileEventSingleton>();
             var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
+            var hitQueue = new NativeQueue<ProjectileHitEvent>(Allocator.TempJob);
 
             var job = new DetonationJob
             {
                 CollisionWorld = physicsWorld.CollisionWorld,
-                HitBuffer = SystemAPI.GetBuffer<ProjectileHitEvent>(singletonEntity),
+                HitWriter = hitQueue.AsParallelWriter(),
             };
-            state.Dependency = job.Schedule(state.Dependency);
+            var handle = job.ScheduleParallel(state.Dependency);
+
+            _hitBufferLookup.Update(ref state);
+            var flushJob = new FlushDetonationHitsJob
+            {
+                SingletonEntity = singletonEntity,
+                HitQueue = hitQueue,
+                HitBufferLookup = _hitBufferLookup,
+            };
+            handle = flushJob.Schedule(handle);
+            handle = hitQueue.Dispose(handle);
+            state.Dependency = handle;
         }
 
         [BurstCompile]
-        [WithAll(typeof(ProjectileTag))]
-        [WithPresent(typeof(ProjectilePendingDestroy))]
+        [WithAll(typeof(ProjectileTag), typeof(ProjectilePendingDestroy))]
         private partial struct DetonationJob : IJobEntity
         {
             [ReadOnly]
             public CollisionWorld CollisionWorld;
 
-            public DynamicBuffer<ProjectileHitEvent> HitBuffer;
+            public NativeQueue<ProjectileHitEvent>.ParallelWriter HitWriter;
 
             public void Execute(
                 Entity entity,
@@ -836,26 +1148,25 @@ namespace UnityKits.Projectiles
                 in ProjectileMeta meta,
                 in ProjectileCollision collision,
                 in ProjectileDetonation detonation,
-                in ProjectilePendingDestroy pending,
-                EnabledRefRO<ProjectilePendingDestroy> pendingEnabled
+                in ProjectilePendingDestroy pending
             )
             {
-                if (!pendingEnabled.ValueRO)
-                {
-                    return;
-                }
-
                 if (!ProjectileSweepKernel.ShouldDetonate(detonation.Trigger, pending.Reason))
                 {
                     return;
                 }
 
-                if (detonation.Radius <= 1e-5f)
+                if (!ProjectileSweepKernel.IsFinite(detonation.Radius) || !(detonation.Radius > 1e-5f))
                 {
                     return;
                 }
 
-                var center = transform.Position;
+                var center = pending.HasDetonationOrigin != 0 ? pending.DetonationOrigin : transform.Position;
+                if (!ProjectileSweepKernel.IsFinite(center))
+                {
+                    return;
+                }
+
                 var overlapHits = new NativeList<DistanceHit>(16, Allocator.Temp);
                 ProjectileSweepKernel.OverlapSphereUnique(
                     in CollisionWorld,
@@ -882,7 +1193,7 @@ namespace UnityKits.Projectiles
                         continue;
                     }
 
-                    HitBuffer.Add(
+                    HitWriter.Enqueue(
                         new ProjectileHitEvent
                         {
                             ProjectileEntity = entity,
@@ -907,6 +1218,23 @@ namespace UnityKits.Projectiles
                 overlapHits.Dispose();
             }
         }
+
+        [BurstCompile]
+        private struct FlushDetonationHitsJob : IJob
+        {
+            public Entity SingletonEntity;
+            public NativeQueue<ProjectileHitEvent> HitQueue;
+            public BufferLookup<ProjectileHitEvent> HitBufferLookup;
+
+            public void Execute()
+            {
+                var hitBuffer = HitBufferLookup[SingletonEntity];
+                while (HitQueue.TryDequeue(out var hit))
+                {
+                    hitBuffer.Add(hit);
+                }
+            }
+        }
     }
 
     [UpdateInGroup(typeof(ProjectileSystemGroup))]
@@ -914,24 +1242,32 @@ namespace UnityKits.Projectiles
     [BurstCompile]
     public partial struct ProjectileCleanupSystem : ISystem
     {
-        private EntityQuery _cleanupQuery;
-
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
-            _cleanupQuery = new EntityQueryBuilder(Allocator.Temp)
-                .WithAll<ProjectileTag, ProjectilePendingDestroy>()
-                .Build(ref state);
             state.RequireForUpdate<ProjectileEventSingleton>();
+            state.RequireForUpdate<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>();
+            state.RequireForUpdate<ProjectileTag>();
         }
 
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            state.Dependency.Complete();
-            if (!_cleanupQuery.IsEmpty)
+            var ecbSingleton = SystemAPI.GetSingleton<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>();
+            var ecb = ecbSingleton.CreateCommandBuffer(state.WorldUnmanaged).AsParallelWriter();
+            var cleanupJob = new CleanupProjectilesJob { Ecb = ecb };
+            state.Dependency = cleanupJob.ScheduleParallel(state.Dependency);
+        }
+
+        [BurstCompile]
+        [WithAll(typeof(ProjectileTag), typeof(ProjectilePendingDestroy))]
+        private partial struct CleanupProjectilesJob : IJobEntity
+        {
+            public EntityCommandBuffer.ParallelWriter Ecb;
+
+            public void Execute([ChunkIndexInQuery] int chunkIndex, Entity entity)
             {
-                state.EntityManager.DestroyEntity(_cleanupQuery);
+                Ecb.DestroyEntity(chunkIndex, entity);
             }
         }
     }

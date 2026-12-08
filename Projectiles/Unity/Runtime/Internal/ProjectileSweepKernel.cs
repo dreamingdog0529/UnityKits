@@ -7,7 +7,7 @@ using Unity.Physics;
 namespace UnityKits.Projectiles
 {
     [BurstCompile]
-    internal static unsafe class ProjectileSweepKernel
+    internal static class ProjectileSweepKernel
     {
         public const float RaycastRadiusThreshold = 1e-4f;
         public const float MinDirectionLengthSq = 1e-10f;
@@ -23,6 +23,26 @@ namespace UnityKits.Projectiles
             public float3 Normal;
             public float Fraction;
             public uint BelongsTo;
+        }
+
+        public static bool IsFinite(float value)
+        {
+            return math.isfinite(value);
+        }
+
+        public static bool IsFinite(float3 value)
+        {
+            return math.all(math.isfinite(value));
+        }
+
+        public static float SanitizeFinite(float value, float fallback)
+        {
+            return math.isfinite(value) ? value : fallback;
+        }
+
+        public static float3 SanitizeFinite(float3 value, float3 fallback)
+        {
+            return math.all(math.isfinite(value)) ? value : fallback;
         }
 
         public static float3 IntegrateVelocity(float3 velocity, float3 gravity, float drag, float maxSpeed, float dt)
@@ -77,24 +97,38 @@ namespace UnityKits.Projectiles
         {
             var n = math.normalizesafe(normal, math.up());
             var normalSpeed = math.dot(velocity, n);
+            var tangentFactor = math.clamp(1f - bounceDamping, 0f, 1f);
+            var safeRestitution = math.clamp(SanitizeFinite(restitution, 0f), 0f, 1f);
+            if (normalSpeed >= 0f)
+            {
+                // 既に法線方向へ離脱している（初期重なりや法線反転）場合は壁内側へ反転させない
+                var normalComp = normalSpeed * n;
+                var tangentComp = velocity - normalComp;
+                return tangentComp * tangentFactor + normalComp;
+            }
+
             var normalComponent = normalSpeed * n;
             var tangentComponent = velocity - normalComponent;
-            var tangentFactor = math.clamp(1f - bounceDamping, 0f, 1f);
-            return tangentComponent * tangentFactor - normalComponent * restitution;
+            return tangentComponent * tangentFactor - normalComponent * safeRestitution;
         }
 
         public static float3 RotateDirectionTowards(float3 currentDir, float3 targetDir, float maxRadians)
         {
+            if (!IsFinite(currentDir) || !IsFinite(targetDir) || !IsFinite(maxRadians))
+            {
+                return IsFinite(currentDir) ? currentDir : new float3(0f, 0f, 1f);
+            }
+
             var cosAngle = math.clamp(math.dot(currentDir, targetDir), -1f, 1f);
             var angle = math.acos(cosAngle);
-            if (angle <= 1e-5f || maxRadians >= angle)
+            if (!(angle > 1e-5f) || maxRadians >= angle)
             {
                 return targetDir;
             }
 
             var axis = math.cross(currentDir, targetDir);
             var axisLenSq = math.lengthsq(axis);
-            if (axisLenSq <= 1e-10f)
+            if (!(axisLenSq > 1e-10f))
             {
                 // ほぼ真逆の方向：直交ベクトルを軸にする
                 var fallback = math.abs(currentDir.y) < 0.9f ? new float3(0f, 1f, 0f) : new float3(1f, 0f, 0f);
@@ -132,13 +166,18 @@ namespace UnityKits.Projectiles
             in CollisionFilter filter,
             QueryInteraction queryInteraction,
             Entity ignoreOwner,
-            Entity* ignoredEntities,
-            int ignoredCount,
+            NativeArray<Entity> ignoredEntities,
             out SweepHitResult result
         )
         {
             result = default;
-            if (distance <= 1e-6f)
+            if (
+                !IsFinite(origin)
+                || !IsFinite(direction)
+                || !IsFinite(distance)
+                || !IsFinite(radius)
+                || !(distance > 1e-6f)
+            )
             {
                 return false;
             }
@@ -151,7 +190,7 @@ namespace UnityKits.Projectiles
                     End = origin + direction * distance,
                     Filter = filter,
                 };
-                var collector = new ClosestRayCollector(ignoreOwner, ignoredEntities, ignoredCount);
+                var collector = new ClosestRayCollector(ignoreOwner, ignoredEntities, queryInteraction);
                 collisionWorld.CastRay(input, ref collector);
                 if (!collector.HasHit)
                 {
@@ -173,7 +212,7 @@ namespace UnityKits.Projectiles
             }
             else
             {
-                var collector = new ClosestSphereCollector(ignoreOwner, ignoredEntities, ignoredCount);
+                var collector = new ClosestSphereCollector(ignoreOwner, ignoredEntities);
                 collisionWorld.SphereCastCustom(
                     origin,
                     radius,
@@ -212,7 +251,7 @@ namespace UnityKits.Projectiles
         )
         {
             results.Clear();
-            if (radius <= 1e-5f)
+            if (!IsFinite(center) || !IsFinite(radius) || !(radius > 1e-5f))
             {
                 return;
             }
@@ -230,9 +269,14 @@ namespace UnityKits.Projectiles
             in CollisionFilter losFilter
         )
         {
+            if (!IsFinite(origin) || !IsFinite(targetPoint))
+            {
+                return false;
+            }
+
             var delta = targetPoint - origin;
             var distSq = math.lengthsq(delta);
-            if (distSq <= 1e-8f)
+            if (!(distSq > 1e-8f))
             {
                 return true;
             }
@@ -244,7 +288,7 @@ namespace UnityKits.Projectiles
                 Filter = losFilter,
             };
 
-            var collector = new ClosestRayCollector(Entity.Null, null, 0);
+            var collector = new ClosestRayCollector(Entity.Null, default, QueryInteraction.IgnoreTriggers);
             collisionWorld.CastRay(input, ref collector);
             if (!collector.HasHit)
             {
@@ -270,14 +314,20 @@ namespace UnityKits.Projectiles
             return body.Collider.Value.GetCollisionFilter(key).BelongsTo;
         }
 
-        private static bool IsIgnored(Entity candidate, Entity ignoreOwner, Entity* ignoredEntities, int ignoredCount)
+        private static bool IsIgnored(Entity candidate, Entity ignoreOwner, NativeArray<Entity> ignoredEntities)
         {
             if (ignoreOwner != Entity.Null && candidate == ignoreOwner)
             {
                 return true;
             }
 
-            for (var i = 0; i < ignoredCount; i++)
+            if (!ignoredEntities.IsCreated)
+            {
+                return false;
+            }
+
+            var count = ignoredEntities.Length;
+            for (var i = 0; i < count; i++)
             {
                 if (ignoredEntities[i] == candidate)
                 {
@@ -291,8 +341,8 @@ namespace UnityKits.Projectiles
         private struct ClosestRayCollector : ICollector<RaycastHit>
         {
             private readonly Entity _ignoreOwner;
-            private readonly Entity* _ignoredEntities;
-            private readonly int _ignoredCount;
+            private readonly NativeArray<Entity> _ignoredEntities;
+            private readonly QueryInteraction _queryInteraction;
 
             public bool EarlyOutOnFirstHit => false;
             public float MaxFraction { get; private set; }
@@ -300,11 +350,15 @@ namespace UnityKits.Projectiles
             public RaycastHit Hit;
             public bool HasHit => NumHits > 0;
 
-            public ClosestRayCollector(Entity ignoreOwner, Entity* ignoredEntities, int ignoredCount)
+            public ClosestRayCollector(
+                Entity ignoreOwner,
+                NativeArray<Entity> ignoredEntities,
+                QueryInteraction queryInteraction
+            )
             {
                 _ignoreOwner = ignoreOwner;
                 _ignoredEntities = ignoredEntities;
-                _ignoredCount = ignoredCount;
+                _queryInteraction = queryInteraction;
                 MaxFraction = 1f;
                 NumHits = 0;
                 Hit = default;
@@ -312,12 +366,20 @@ namespace UnityKits.Projectiles
 
             public bool AddHit(RaycastHit hit)
             {
-                if (IsIgnored(hit.Entity, _ignoreOwner, _ignoredEntities, _ignoredCount))
+                if (
+                    _queryInteraction == QueryInteraction.IgnoreTriggers
+                    && hit.Material.CollisionResponse == CollisionResponsePolicy.RaiseTriggerEvents
+                )
                 {
                     return false;
                 }
 
-                if (hit.Fraction < MaxFraction)
+                if (IsIgnored(hit.Entity, _ignoreOwner, _ignoredEntities))
+                {
+                    return false;
+                }
+
+                if (NumHits == 0 ? hit.Fraction <= MaxFraction : hit.Fraction < MaxFraction)
                 {
                     MaxFraction = hit.Fraction;
                     Hit = hit;
@@ -332,8 +394,7 @@ namespace UnityKits.Projectiles
         private struct ClosestSphereCollector : ICollector<ColliderCastHit>
         {
             private readonly Entity _ignoreOwner;
-            private readonly Entity* _ignoredEntities;
-            private readonly int _ignoredCount;
+            private readonly NativeArray<Entity> _ignoredEntities;
 
             public bool EarlyOutOnFirstHit => false;
             public float MaxFraction { get; private set; }
@@ -341,11 +402,10 @@ namespace UnityKits.Projectiles
             public ColliderCastHit Hit;
             public bool HasHit => NumHits > 0;
 
-            public ClosestSphereCollector(Entity ignoreOwner, Entity* ignoredEntities, int ignoredCount)
+            public ClosestSphereCollector(Entity ignoreOwner, NativeArray<Entity> ignoredEntities)
             {
                 _ignoreOwner = ignoreOwner;
                 _ignoredEntities = ignoredEntities;
-                _ignoredCount = ignoredCount;
                 MaxFraction = 1f;
                 NumHits = 0;
                 Hit = default;
@@ -353,12 +413,12 @@ namespace UnityKits.Projectiles
 
             public bool AddHit(ColliderCastHit hit)
             {
-                if (IsIgnored(hit.Entity, _ignoreOwner, _ignoredEntities, _ignoredCount))
+                if (IsIgnored(hit.Entity, _ignoreOwner, _ignoredEntities))
                 {
                     return false;
                 }
 
-                if (hit.Fraction < MaxFraction)
+                if (NumHits == 0 ? hit.Fraction <= MaxFraction : hit.Fraction < MaxFraction)
                 {
                     MaxFraction = hit.Fraction;
                     Hit = hit;

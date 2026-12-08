@@ -29,10 +29,12 @@ namespace UnityKits.Projectiles.Tests
             var afterPhysicsGroup = World.GetOrCreateSystemManaged<AfterPhysicsSystemGroup>();
             var projectileGroup = World.GetOrCreateSystemManaged<ProjectileSystemGroup>();
             var consumptionGroup = World.GetOrCreateSystemManaged<ProjectileEventConsumptionSystemGroup>();
+            var endFixedEcb = World.GetOrCreateSystemManaged<EndFixedStepSimulationEntityCommandBufferSystem>();
 
             simGroup.AddSystemToUpdateList(fixedGroup);
             fixedGroup.AddSystemToUpdateList(physicsGroup);
             fixedGroup.AddSystemToUpdateList(afterPhysicsGroup);
+            fixedGroup.AddSystemToUpdateList(endFixedEcb);
             physicsGroup.AddSystemToUpdateList(physicsInitGroup);
             physicsInitGroup.AddSystemToUpdateList(World.GetOrCreateSystem<BuildPhysicsWorld>());
 
@@ -46,6 +48,7 @@ namespace UnityKits.Projectiles.Tests
             projectileGroup.AddSystemToUpdateList(World.GetOrCreateSystem<ProjectileCleanupSystem>());
 
             projectileGroup.SortSystems();
+            fixedGroup.SortSystems();
             SingletonEntity = ProjectileFactory.EnsureSingleton(EntityManager);
         }
 
@@ -94,16 +97,18 @@ namespace UnityKits.Projectiles.Tests
         {
             var buildHandle = World.GetExistingSystem<BuildPhysicsWorld>();
             buildHandle.Update(World.Unmanaged);
-            EntityManager.CompleteAllTrackedJobs();
         }
 
         public void Step(float dt)
         {
             _elapsedTime += dt;
             World.SetTime(new TimeData(_elapsedTime, dt));
+            // 本番と同じ非同期ジョブ依存連鎖（BuildPhysicsWorld -> ProjectileSystemGroup -> EndFixedStepECB）で実行
             RebuildCollisionWorld();
             var projectileGroup = World.GetExistingSystemManaged<ProjectileSystemGroup>();
             projectileGroup.Update();
+            var endFixedEcb = World.GetExistingSystemManaged<EndFixedStepSimulationEntityCommandBufferSystem>();
+            endFixedEcb.Update();
             EntityManager.CompleteAllTrackedJobs();
         }
 

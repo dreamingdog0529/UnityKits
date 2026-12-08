@@ -124,5 +124,7 @@ namespace UnityKits.Projectiles
     public struct ProjectilePendingDestroy : IComponentData, IEnableableComponent
     {
         public ProjectileExpireReason Reason;
+        public byte HasDetonationOrigin;
+        public float3 DetonationOrigin;
     }
 }

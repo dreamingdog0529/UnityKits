@@ -6,7 +6,6 @@
         "UnityKits.Debug",
         "Unity.Collections",
         "Unity.Entities",
-        "Unity.Mathematics",
         "Unity.Physics"
     ],
     "includePlatforms": [],
