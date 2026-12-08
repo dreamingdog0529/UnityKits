@@ -17,7 +17,7 @@ Unity / C# 向けの自作ライブラリをまとめたリポジトリ。
 | UnityKits.Debug | 動的ハブ・リモート HTTP 制御・各パッケージ標準アダプタによるライブ観測基盤 | [README](Debug/README.md) |
 | UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](Firebase.Crashlytics/README.md) |
 | UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](Firebase.Core/README.md) |
-| UnityKits.LitMotionExtensions | LitMotion 向け拡張を担うパッケージ | [README](LitMotionExtensions/README.md) |
+| UnityKits.Tween | Transform・UI Toolkit・マテリアル・任意プロパティの補間アニメーションを担うパッケージ | [README](Tween/README.md) |
 | UnityKits.Logging | ログの出力側を担うパッケージ | [README](Logging/README.md) |
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](AssetLoading/README.md) |
 | UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインド、オンスクリーン操作を統合するパッケージ | [README](Input/README.md) |

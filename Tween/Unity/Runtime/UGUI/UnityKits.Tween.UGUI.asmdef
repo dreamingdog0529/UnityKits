@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Tween.UGUI",
+  "rootNamespace": "UnityKits.Tween",
+  "references": [
+    "UnityKits.Tween",
+    "UnityEngine.UI"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_TWEEN_UGUI"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.ugui",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_UGUI"
+    }
+  ],
+  "noEngineReferences": false
+}

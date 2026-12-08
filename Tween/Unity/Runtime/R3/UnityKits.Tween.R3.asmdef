@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Tween.R3",
+  "rootNamespace": "UnityKits.Tween",
+  "references": [
+    "UnityKits.Tween",
+    "R3.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_TWEEN_R3"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_R3"
+    }
+  ],
+  "noEngineReferences": false
+}

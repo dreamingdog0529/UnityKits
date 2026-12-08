@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Tween.VContainer",
+  "rootNamespace": "UnityKits.Tween",
+  "references": [
+    "UnityKits.Tween",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_TWEEN_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -1,0 +1,19 @@
+{
+  "name": "com.dreamingdog0529.tween",
+  "version": "0.1.0",
+  "displayName": "UnityKits Tween",
+  "description": "Transform・UI Toolkit・マテリアル・任意プロパティを短く安全に補間アニメーションさせるトゥイーンパッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "tween",
+    "animation",
+    "easing",
+    "uitoolkit"
+  ],
+  "dependencies": {}
+}

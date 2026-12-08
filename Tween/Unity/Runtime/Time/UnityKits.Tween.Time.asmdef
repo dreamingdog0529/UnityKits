@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Tween.Time",
+  "rootNamespace": "UnityKits.Tween",
+  "references": [
+    "UnityKits.Tween",
+    "UnityKits.Time"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_TWEEN_TIME"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.time",
+      "expression": "",
+      "define": "UNITYKITS_TWEEN_TIME"
+    }
+  ],
+  "noEngineReferences": false
+}
