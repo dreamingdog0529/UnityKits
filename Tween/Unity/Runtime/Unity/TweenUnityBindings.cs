@@ -206,10 +206,13 @@ namespace UnityKits.Tween
             {
                 TargetBindingKind.TransformLocalPositionX => ((Transform)common.Target!).localPosition.x,
                 TargetBindingKind.TransformLocalPositionY => ((Transform)common.Target!).localPosition.y,
+                TargetBindingKind.TransformLocalPositionZ => ((Transform)common.Target!).localPosition.z,
                 TargetBindingKind.TransformPositionX => ((Transform)common.Target!).position.x,
                 TargetBindingKind.TransformPositionY => ((Transform)common.Target!).position.y,
+                TargetBindingKind.TransformPositionZ => ((Transform)common.Target!).position.z,
                 TargetBindingKind.TransformLocalScaleX => ((Transform)common.Target!).localScale.x,
                 TargetBindingKind.TransformLocalScaleY => ((Transform)common.Target!).localScale.y,
+                TargetBindingKind.TransformLocalScaleZ => ((Transform)common.Target!).localScale.z,
                 TargetBindingKind.RectTransformAnchoredPositionX => ((RectTransform)common.Target!).anchoredPosition.x,
                 TargetBindingKind.RectTransformAnchoredPositionY => ((RectTransform)common.Target!).anchoredPosition.y,
                 TargetBindingKind.CanvasGroupAlpha => ((CanvasGroup)common.Target!).alpha,
@@ -250,6 +253,14 @@ namespace UnityKits.Tween
                     t.localPosition = p;
                     break;
                 }
+                case TargetBindingKind.TransformLocalPositionZ:
+                {
+                    var t = (Transform)common.Target!;
+                    var p = t.localPosition;
+                    p.z = value;
+                    t.localPosition = p;
+                    break;
+                }
                 case TargetBindingKind.TransformPositionX:
                 {
                     var t = (Transform)common.Target!;
@@ -266,6 +277,14 @@ namespace UnityKits.Tween
                     t.position = p;
                     break;
                 }
+                case TargetBindingKind.TransformPositionZ:
+                {
+                    var t = (Transform)common.Target!;
+                    var p = t.position;
+                    p.z = value;
+                    t.position = p;
+                    break;
+                }
                 case TargetBindingKind.TransformLocalScaleX:
                 {
                     var t = (Transform)common.Target!;
@@ -279,6 +298,14 @@ namespace UnityKits.Tween
                     var t = (Transform)common.Target!;
                     var s = t.localScale;
                     s.y = value;
+                    t.localScale = s;
+                    break;
+                }
+                case TargetBindingKind.TransformLocalScaleZ:
+                {
+                    var t = (Transform)common.Target!;
+                    var s = t.localScale;
+                    s.z = value;
                     t.localScale = s;
                     break;
                 }

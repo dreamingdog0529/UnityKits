@@ -289,24 +289,55 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
             {
                 using var runner = new TweenRunner();
                 goTransform.transform.localPosition = Vector3.zero;
+                goTransform.transform.localScale = Vector3.one;
                 var rt = goRect.GetComponent<RectTransform>();
                 rt.anchoredPosition = Vector2.zero;
 
                 var hx = goTransform.transform.TweenLocalPositionX(10f, 1f, runner).ReplacePrevious();
                 var hy = goTransform.transform.TweenLocalPositionY(20f, 1f, runner).ReplacePrevious();
+                var hz = goTransform.transform.TweenLocalPositionZ(30f, 1f, runner).ReplacePrevious();
+                var sx = goTransform.transform.TweenLocalScaleX(3f, 1f, runner).ReplacePrevious();
+                var sy = goTransform.transform.TweenLocalScaleY(5f, 1f, runner).ReplacePrevious();
+                var sz = goTransform.transform.TweenLocalScaleZ(7f, 1f, runner).ReplacePrevious();
                 var ax = rt.TweenAnchoredPositionX(30f, 1f, runner).ReplacePrevious();
                 var ay = rt.TweenAnchoredPositionY(40f, 1f, runner).ReplacePrevious();
 
                 Assert.That(hx.IsActive, Is.True);
                 Assert.That(hy.IsActive, Is.True);
+                Assert.That(hz.IsActive, Is.True);
+                Assert.That(sx.IsActive, Is.True);
+                Assert.That(sy.IsActive, Is.True);
+                Assert.That(sz.IsActive, Is.True);
                 Assert.That(ax.IsActive, Is.True);
                 Assert.That(ay.IsActive, Is.True);
 
                 runner.Tick(0.5f);
                 Assert.That(goTransform.transform.localPosition.x, Is.EqualTo(5f).Within(1e-3f));
                 Assert.That(goTransform.transform.localPosition.y, Is.EqualTo(10f).Within(1e-3f));
+                Assert.That(goTransform.transform.localPosition.z, Is.EqualTo(15f).Within(1e-3f));
+                Assert.That(goTransform.transform.localScale.x, Is.EqualTo(2f).Within(1e-3f));
+                Assert.That(goTransform.transform.localScale.y, Is.EqualTo(3f).Within(1e-3f));
+                Assert.That(goTransform.transform.localScale.z, Is.EqualTo(4f).Within(1e-3f));
                 Assert.That(rt.anchoredPosition.x, Is.EqualTo(15f).Within(1e-3f));
                 Assert.That(rt.anchoredPosition.y, Is.EqualTo(20f).Within(1e-3f));
+
+                // World PositionZ also interpolates independently
+                var goWorld = new GameObject("TweenWorldZTest");
+                try
+                {
+                    goWorld.transform.position = Vector3.zero;
+                    var wx = goWorld.transform.TweenPositionX(4f, 1f, runner).ReplacePrevious();
+                    var wz = goWorld.transform.TweenPositionZ(8f, 1f, runner).ReplacePrevious();
+                    Assert.That(wx.IsActive, Is.True);
+                    Assert.That(wz.IsActive, Is.True);
+                    runner.Tick(0.5f);
+                    Assert.That(goWorld.transform.position.x, Is.EqualTo(2f).Within(1e-3f));
+                    Assert.That(goWorld.transform.position.z, Is.EqualTo(4f).Within(1e-3f));
+                }
+                finally
+                {
+                    UnityEngine.Object.DestroyImmediate(goWorld);
+                }
             }
             finally
             {

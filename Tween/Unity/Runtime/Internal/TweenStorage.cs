@@ -16,10 +16,10 @@ namespace UnityKits.Tween.Internal
 #if UNITY_5_3_OR_NEWER
         Vector2 = 10,
         Vector3 = 11,
-        Quaternion = 12,
-        Color = 13,
-        Rect = 14,
-        Vector4 = 15,
+        Vector4 = 12,
+        Quaternion = 13,
+        Color = 14,
+        Rect = 15,
 #endif
     }
 
@@ -41,6 +41,9 @@ namespace UnityKits.Tween.Internal
         TransformLocalScale = 19,
         TransformLocalScaleX = 20,
         TransformLocalScaleY = 21,
+        TransformPositionZ = 22,
+        TransformLocalPositionZ = 23,
+        TransformLocalScaleZ = 24,
         RectTransformAnchoredPosition = 30,
         RectTransformAnchoredPositionX = 31,
         RectTransformAnchoredPositionY = 32,
