@@ -80,10 +80,27 @@ namespace UnityKits.MasterSerializer.Addressables
             var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(true);
             if (completed == cancelTcs.Task)
             {
+                ObserveUnobservedException(task);
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
             return await task.ConfigureAwait(true);
+        }
+
+        private static void ObserveUnobservedException(Task task)
+        {
+            if (task.IsCompleted)
+            {
+                _ = task.Exception;
+                return;
+            }
+
+            _ = task.ContinueWith(
+                static t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
         }
     }
 }

@@ -44,10 +44,16 @@ db = await provider.ReloadAsync(cancellationToken);
 ### VContainer / R3 / Debug 連携
 
 ```csharp
+using R3;
+using UnityKits.Debug;
+using UnityKits.MasterSerializer;
+using UnityKits.MasterSerializer.Addressables;
+using UnityKits.MasterSerializer.Debug;
+using VContainer;
+
 // VContainer
 builder.RegisterMasterData(bytes => new MemoryDatabase(bytes))
-    .WithAddress("MasterData")
-    .WithLoader<AddressablesMasterDataBinaryLoader>();
+    .WithAddressables("MasterData");
 
 // R3
 provider.ObserveDatabase()

@@ -140,6 +140,17 @@ namespace UnityKits.MasterSerializer.Editor
                 throw new InvalidOperationException("Schema Manifest Path is not configured.");
             }
 
+            targetPath = targetPath.Trim();
+            if (
+                targetPath.IndexOfAny(Path.GetInvalidPathChars()) >= 0
+                || string.IsNullOrWhiteSpace(Path.GetFileName(targetPath))
+            )
+            {
+                throw new ArgumentException($"Schema manifest path '{targetPath}' is invalid.", nameof(outputPath));
+            }
+
+            _ = Path.GetFullPath(targetPath);
+
             var schemas = new List<MasterSchema>();
             foreach (var registry in _registryProvider.GetRegistries())
             {

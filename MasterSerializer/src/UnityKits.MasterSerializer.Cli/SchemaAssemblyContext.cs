@@ -70,13 +70,17 @@ internal sealed class SchemaAssemblyContext : IDisposable
         var builderType = types.FirstOrDefault(t => !t.IsAbstract && typeof(DatabaseBuilderBase).IsAssignableFrom(t));
         if (builderType == null)
         {
-            throw new InvalidOperationException($"No concrete DatabaseBuilderBase implementation was found in '{_assembly.GetName().Name}'.");
+            throw new InvalidOperationException(
+                $"No concrete DatabaseBuilderBase implementation was found in '{_assembly.GetName().Name}'."
+            );
         }
 
         var resolver = ResolveFormatterResolver(types);
         var createBuilder = CreateBuilderFactory(builderType, resolver);
 
-        var createBuilderMethod = typeof(MasterRegistry).GetMethod(nameof(MasterRegistry.CreateBuilder), BindingFlags.Public | BindingFlags.Static)!.MakeGenericMethod(builderType);
+        var createBuilderMethod = typeof(MasterRegistry)
+            .GetMethod(nameof(MasterRegistry.CreateBuilder), BindingFlags.Public | BindingFlags.Static)!
+            .MakeGenericMethod(builderType);
         var registryBuilder = createBuilderMethod.Invoke(null, new object[] { @namespace })!;
         var registryBuilderType = registryBuilder.GetType();
         var addMethodDef = registryBuilderType.GetMethod("Add", BindingFlags.Public | BindingFlags.Instance)!;
@@ -85,7 +89,11 @@ internal sealed class SchemaAssemblyContext : IDisposable
         foreach (var type in types)
         {
             var defProp = type.GetProperty("Definition", BindingFlags.Public | BindingFlags.Static);
-            if (defProp == null || !defProp.PropertyType.IsGenericType || defProp.PropertyType.GetGenericTypeDefinition() != typeof(MasterTableDefinition<>))
+            if (
+                defProp == null
+                || !defProp.PropertyType.IsGenericType
+                || defProp.PropertyType.GetGenericTypeDefinition() != typeof(MasterTableDefinition<>)
+            )
             {
                 continue;
             }
@@ -100,7 +108,9 @@ internal sealed class SchemaAssemblyContext : IDisposable
             var appendMethod = FindAppendMethod(builderType, rowType);
             if (appendMethod == null)
             {
-                throw new InvalidOperationException($"DatabaseBuilder '{builderType.FullName}' does not have an Append method accepting rows of type '{rowType.FullName}'.");
+                throw new InvalidOperationException(
+                    $"DatabaseBuilder '{builderType.FullName}' does not have an Append method accepting rows of type '{rowType.FullName}'."
+                );
             }
 
             var appendDelegate = BuildAppendDelegate(builderType, rowType, appendMethod);
@@ -111,7 +121,9 @@ internal sealed class SchemaAssemblyContext : IDisposable
 
         if (discoveredCount == 0)
         {
-            throw new InvalidOperationException($"No MasterTableDefinition<T> tables were found in '{_assembly.GetName().Name}'.");
+            throw new InvalidOperationException(
+                $"No MasterTableDefinition<T> tables were found in '{_assembly.GetName().Name}'."
+            );
         }
 
         var buildMethod = registryBuilderType.GetMethod("Build", BindingFlags.Public | BindingFlags.Instance)!;
@@ -135,7 +147,11 @@ internal sealed class SchemaAssemblyContext : IDisposable
 
     static IFormatterResolver? ResolveFormatterResolver(Type[] types)
     {
-        var resolverType = types.FirstOrDefault(t => !t.IsAbstract && typeof(IFormatterResolver).IsAssignableFrom(t) && t.Name.Contains("MasterMemoryResolver", StringComparison.Ordinal));
+        var resolverType = types.FirstOrDefault(t =>
+            !t.IsAbstract
+            && typeof(IFormatterResolver).IsAssignableFrom(t)
+            && t.Name.Contains("MasterMemoryResolver", StringComparison.Ordinal)
+        );
         if (resolverType == null)
         {
             return null;
@@ -200,7 +216,9 @@ internal sealed class SchemaAssemblyContext : IDisposable
 
     static Delegate BuildAppendDelegate(Type builderType, Type rowType, MethodInfo appendMethod)
     {
-        var helper = typeof(SchemaAssemblyContext).GetMethod(nameof(CreateTypedAppendDelegate), BindingFlags.NonPublic | BindingFlags.Static)!.MakeGenericMethod(builderType, rowType);
+        var helper = typeof(SchemaAssemblyContext)
+            .GetMethod(nameof(CreateTypedAppendDelegate), BindingFlags.NonPublic | BindingFlags.Static)!
+            .MakeGenericMethod(builderType, rowType);
         return (Delegate)helper.Invoke(null, new object[] { appendMethod })!;
     }
 
@@ -212,7 +230,15 @@ internal sealed class SchemaAssemblyContext : IDisposable
 
     sealed class IsolatedLoadContext : AssemblyLoadContext
     {
-        static readonly HashSet<string> _sharedAssemblyNames = new(StringComparer.OrdinalIgnoreCase) { "UnityKits.MasterSerializer", "MasterMemory", "MasterMemory.Annotations", "MessagePack", "MessagePack.Annotations", "Microsoft.Extensions.Logging.Abstractions" };
+        static readonly HashSet<string> _sharedAssemblyNames = new(StringComparer.OrdinalIgnoreCase)
+        {
+            "UnityKits.MasterSerializer",
+            "MasterMemory",
+            "MasterMemory.Annotations",
+            "MessagePack",
+            "MessagePack.Annotations",
+            "Microsoft.Extensions.Logging.Abstractions",
+        };
 
         readonly AssemblyDependencyResolver _resolver;
 

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
 using UnityKits.Debug;
@@ -42,10 +43,22 @@ namespace UnityKits.MasterSerializer.Debug
                     () => _ = ReloadSafelyAsync(provider),
                     label: "Reload Master Data"
                 ),
-                new DebugButton($"{controlPrefix}.unload", () => provider.Unload(), label: "Unload Master Data"),
+                new DebugButton($"{controlPrefix}.unload", () => UnloadSafely(provider), label: "Unload Master Data"),
             };
 
             return hub.Register(new MasterDataDebugSection(provider, sectionName), controls);
+        }
+
+        private static void UnloadSafely(IMasterDataProvider provider)
+        {
+            try
+            {
+                provider.Unload();
+            }
+            catch (ObjectDisposedException)
+            {
+                // 破棄済みプロバイダに対するデバッグボタン操作では例外を握りつぶす。
+            }
         }
 
         private static async Task ReloadSafelyAsync(IMasterDataProvider provider)
@@ -74,17 +87,41 @@ namespace UnityKits.MasterSerializer.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                return JsonSerializer.SerializeToElement(
-                    new
+                using var stream = new MemoryStream();
+                using (var writer = new Utf8JsonWriter(stream))
+                {
+                    writer.WriteStartObject();
+                    writer.WriteString("key", _provider.Key);
+                    writer.WriteBoolean("isLoaded", _provider.IsLoaded);
+                    writer.WriteNumber("lastByteCount", _provider.LastByteCount);
+                    writer.WriteNumber("loadCount", _provider.LoadCount);
+
+                    var lastLoadedAtUtc = _provider.LastLoadedAtUtc;
+                    if (lastLoadedAtUtc.HasValue)
                     {
-                        key = _provider.Key,
-                        isLoaded = _provider.IsLoaded,
-                        lastByteCount = _provider.LastByteCount,
-                        loadCount = _provider.LoadCount,
-                        lastLoadedAtUtc = _provider.LastLoadedAtUtc?.ToString("O"),
-                        lastError = _provider.LastError?.Message,
+                        writer.WriteString("lastLoadedAtUtc", lastLoadedAtUtc.Value.ToString("O"));
                     }
-                );
+                    else
+                    {
+                        writer.WriteNull("lastLoadedAtUtc");
+                    }
+
+                    var lastError = _provider.LastError;
+                    if (lastError != null)
+                    {
+                        writer.WriteString("lastError", lastError.Message);
+                    }
+                    else
+                    {
+                        writer.WriteNull("lastError");
+                    }
+
+                    writer.WriteEndObject();
+                }
+
+                stream.Position = 0;
+                using var document = JsonDocument.Parse(stream);
+                return document.RootElement.Clone();
             }
         }
     }

@@ -4,12 +4,20 @@ using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using UnityKits.MasterSerializer.Schema;
 
 namespace UnityKits.MasterSerializer.GoogleSheets;
 
 public sealed class GoogleSheetsWorkspace : IDisposable
 {
-    static readonly Action<ILogger, string, string, Exception?> _logNamespaceEnsured = LoggerMessage.Define<string, string>(LogLevel.Information, new EventId(1, "NamespaceEnsured"), "Ensured Google Sheets namespace '{Namespace}' (spreadsheetId={SpreadsheetId}).");
+    static readonly Action<ILogger, string, string, Exception?> _logNamespaceEnsured = LoggerMessage.Define<
+        string,
+        string
+    >(
+        LogLevel.Information,
+        new EventId(1, "NamespaceEnsured"),
+        "Ensured Google Sheets namespace '{Namespace}' (spreadsheetId={SpreadsheetId})."
+    );
 
     readonly GoogleWorkspaceOptions _options;
     readonly IDriveService _driveService;
@@ -19,7 +27,13 @@ public sealed class GoogleSheetsWorkspace : IDisposable
     readonly bool _ownsServices;
     bool _disposed;
 
-    internal GoogleSheetsWorkspace(GoogleWorkspaceOptions options, IDriveService driveService, ISheetsService sheetsService, ILogger<GoogleSheetsWorkspace>? logger = null, bool ownsServices = false)
+    internal GoogleSheetsWorkspace(
+        GoogleWorkspaceOptions options,
+        IDriveService driveService,
+        ISheetsService sheetsService,
+        ILogger<GoogleSheetsWorkspace>? logger = null,
+        bool ownsServices = false
+    )
     {
         _options = options ?? throw new ArgumentNullException(nameof(options));
         _driveService = driveService ?? throw new ArgumentNullException(nameof(driveService));
@@ -29,7 +43,12 @@ public sealed class GoogleSheetsWorkspace : IDisposable
         _ownsServices = ownsServices;
     }
 
-    public static async Task<GoogleSheetsWorkspace> CreateAsync(GoogleAuthOptions auth, GoogleWorkspaceOptions options, ILogger<GoogleSheetsWorkspace>? logger = null, CancellationToken cancellationToken = default)
+    public static async Task<GoogleSheetsWorkspace> CreateAsync(
+        GoogleAuthOptions auth,
+        GoogleWorkspaceOptions options,
+        ILogger<GoogleSheetsWorkspace>? logger = null,
+        CancellationToken cancellationToken = default
+    )
     {
         if (auth == null)
         {
@@ -42,20 +61,23 @@ public sealed class GoogleSheetsWorkspace : IDisposable
         }
 
         var authenticator = new GoogleAuthenticator(auth);
-        var driveService = await authenticator.CreateDriveServiceAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            var sheetsService = await authenticator.CreateSheetsServiceAsync(cancellationToken).ConfigureAwait(false);
-            return new GoogleSheetsWorkspace(options, new GoogleDriveService(driveService), new GoogleSheetsServiceAdapter(sheetsService, ownsService: true), logger, ownsServices: true);
-        }
-        catch
-        {
-            driveService.Dispose();
-            throw;
-        }
+        var (driveService, sheetsService) = await authenticator
+            .CreateWorkspaceServicesAsync(cancellationToken)
+            .ConfigureAwait(false);
+        return new GoogleSheetsWorkspace(
+            options,
+            new GoogleDriveService(driveService),
+            new GoogleSheetsServiceAdapter(sheetsService, ownsService: true),
+            logger,
+            ownsServices: true
+        );
     }
 
-    public async Task<GoogleSheetsNamespaceInfo> EnsureNamespaceAsync(string @namespace, string? existingSpreadsheetId = null, CancellationToken cancellationToken = default)
+    public async Task<GoogleSheetsNamespaceInfo> EnsureNamespaceAsync(
+        string @namespace,
+        string? existingSpreadsheetId = null,
+        CancellationToken cancellationToken = default
+    )
     {
         ThrowIfDisposed();
         if (string.IsNullOrWhiteSpace(@namespace))
@@ -66,18 +88,34 @@ public sealed class GoogleSheetsWorkspace : IDisposable
         string spreadsheetId;
         if (!string.IsNullOrWhiteSpace(existingSpreadsheetId))
         {
-            (spreadsheetId, _, _) = await _layout.MigrateExistingSpreadsheetAsync(_options.RootFolderId, _options.Version, @namespace, existingSpreadsheetId!, cancellationToken).ConfigureAwait(false);
+            (spreadsheetId, _, _) = await _layout
+                .MigrateExistingSpreadsheetAsync(
+                    _options.RootFolderId,
+                    _options.Version,
+                    @namespace,
+                    existingSpreadsheetId!,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
         else
         {
-            (spreadsheetId, _) = await _layout.EnsureNamespaceSpreadsheetAsync(_options.RootFolderId, _options.Version, previousVersion: null, @namespace, cancellationToken).ConfigureAwait(false);
+            (spreadsheetId, _) = await _layout
+                .EnsureNamespaceSpreadsheetAsync(
+                    _options.RootFolderId,
+                    _options.Version,
+                    previousVersion: null,
+                    @namespace,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
         }
 
         _logNamespaceEnsured(_logger, @namespace, spreadsheetId, null);
         return CreateNamespaceInfo(@namespace, spreadsheetId);
     }
 
-    public GoogleSheetsTableStore OpenStore(string spreadsheetId)
+    public GoogleSheetsTableStore OpenStore(string spreadsheetId, IReadOnlyList<MasterSchema>? relatedSchemas = null)
     {
         ThrowIfDisposed();
         if (string.IsNullOrWhiteSpace(spreadsheetId))
@@ -85,10 +123,20 @@ public sealed class GoogleSheetsWorkspace : IDisposable
             throw new ArgumentException("Spreadsheet id must not be empty.", nameof(spreadsheetId));
         }
 
-        return new GoogleSheetsTableStore(_sheetsService, spreadsheetId, _options.TemplateOptions, ownsService: false);
+        return new GoogleSheetsTableStore(
+            _sheetsService,
+            spreadsheetId,
+            _options.TemplateOptions,
+            ownsService: false,
+            relatedSchemas: GoogleSheetsTableStore.BuildRelatedSchemasMap(relatedSchemas)
+        );
     }
 
-    public async Task<IReadOnlyList<GoogleSheetsNamespaceInfo>> MigrateVersionAsync(string fromVersion, IReadOnlyList<string> namespaces, CancellationToken cancellationToken = default)
+    public async Task<IReadOnlyList<GoogleSheetsNamespaceInfo>> MigrateVersionAsync(
+        string fromVersion,
+        IReadOnlyList<string> namespaces,
+        CancellationToken cancellationToken = default
+    )
     {
         ThrowIfDisposed();
         if (string.IsNullOrWhiteSpace(fromVersion))
@@ -110,7 +158,15 @@ public sealed class GoogleSheetsWorkspace : IDisposable
                 throw new ArgumentException("Namespaces must not contain empty entries.", nameof(namespaces));
             }
 
-            var (spreadsheetId, _) = await _layout.EnsureNamespaceSpreadsheetAsync(_options.RootFolderId, _options.Version, fromVersion, ns, cancellationToken).ConfigureAwait(false);
+            var (spreadsheetId, _) = await _layout
+                .EnsureNamespaceSpreadsheetAsync(
+                    _options.RootFolderId,
+                    _options.Version,
+                    fromVersion,
+                    ns,
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
             _logNamespaceEnsured(_logger, ns, spreadsheetId, null);
             results.Add(CreateNamespaceInfo(ns, spreadsheetId));
         }
@@ -133,7 +189,8 @@ public sealed class GoogleSheetsWorkspace : IDisposable
         }
     }
 
-    static GoogleSheetsNamespaceInfo CreateNamespaceInfo(string @namespace, string spreadsheetId) => new(@namespace, spreadsheetId, $"https://docs.google.com/spreadsheets/d/{spreadsheetId}");
+    static GoogleSheetsNamespaceInfo CreateNamespaceInfo(string @namespace, string spreadsheetId) =>
+        new(@namespace, spreadsheetId, $"https://docs.google.com/spreadsheets/d/{spreadsheetId}");
 
     void ThrowIfDisposed()
     {

@@ -3,8 +3,6 @@
   "rootNamespace": "UnityKits.MasterSerializer.Unity.Tests.PlayMode",
   "references": [
     "UnityKits.MasterSerializer",
-    "UnityKits.MasterSerializer.R3",
-    "R3.Unity",
     "UnityEngine.TestRunner"
   ],
   "includePlatforms": [],
@@ -12,19 +10,12 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll",
-    "R3.dll"
+    "nunit.framework.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS"
   ],
-  "versionDefines": [
-    {
-      "name": "com.cysharp.r3",
-      "expression": "",
-      "define": "UNITYKITS_MASTERSERIALIZER_R3"
-    }
-  ],
+  "versionDefines": [],
   "noEngineReferences": false
 }

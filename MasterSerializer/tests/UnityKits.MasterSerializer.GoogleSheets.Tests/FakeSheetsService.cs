@@ -78,7 +78,13 @@ internal sealed class FakeSheetsService : ISheetsService
             }
             else if (req.DeleteSheet != null)
             {
-                sheets.RemoveAll(s => s.Properties.SheetId == req.DeleteSheet.SheetId);
+                var removed = sheets.FirstOrDefault(s => s.Properties.SheetId == req.DeleteSheet.SheetId);
+                if (removed != null)
+                {
+                    _values.Remove((spreadsheetId, removed.Properties.Title));
+                    sheets.Remove(removed);
+                }
+
                 replies.Add(new Response());
             }
             else if (req.UpdateSheetProperties != null)
@@ -88,7 +94,18 @@ internal sealed class FakeSheetsService : ISheetsService
                 );
                 if (target != null && !string.IsNullOrEmpty(req.UpdateSheetProperties.Properties.Title))
                 {
-                    target.Properties.Title = req.UpdateSheetProperties.Properties.Title;
+                    var oldTitle = target.Properties.Title;
+                    var newTitle = req.UpdateSheetProperties.Properties.Title;
+                    if (!string.Equals(oldTitle, newTitle, StringComparison.Ordinal))
+                    {
+                        if (_values.TryGetValue((spreadsheetId, oldTitle), out var existingValues))
+                        {
+                            _values.Remove((spreadsheetId, oldTitle));
+                            _values[(spreadsheetId, newTitle)] = existingValues;
+                        }
+
+                        target.Properties.Title = newTitle;
+                    }
                 }
 
                 replies.Add(new Response());
@@ -170,6 +187,11 @@ internal sealed class FakeSheetsService : ISheetsService
     {
         var bang = range.IndexOf('!');
         var part = bang >= 0 ? range.Substring(0, bang) : range;
-        return part.Trim('\'');
+        if (part.Length >= 2 && part[0] == '\'' && part[^1] == '\'')
+        {
+            return part.Substring(1, part.Length - 2).Replace("''", "'", StringComparison.Ordinal);
+        }
+
+        return part;
     }
 }

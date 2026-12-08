@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Collections.Immutable;
 using System.Globalization;
@@ -16,8 +17,8 @@ namespace UnityKits.MasterSerializer.SourceGenerator;
 public sealed class MasterSerializerGenerator : IIncrementalGenerator
 {
     const string MemoryTableAttributeMetadataName = "MasterMemory.MemoryTableAttribute";
-    const string MasterMemoryGeneratorOptionsAttributeMetadataName = "MasterMemory.MasterMemoryGeneratorOptionsAttribute";
     const string MessagePackObjectAttributeMetadataName = "MessagePack.MessagePackObjectAttribute";
+    const string IgnoreMemberAttributeName = "MessagePack.IgnoreMemberAttribute";
     const string PrimaryKeyAttributeName = "MasterMemory.PrimaryKeyAttribute";
     const string DescriptionAttributeName = "UnityKits.MasterSerializer.MasterDescriptionAttribute";
     const string RequiredAttributeName = "UnityKits.MasterSerializer.MasterRequiredAttribute";
@@ -27,94 +28,210 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
     const string ReferenceAttributeName = "UnityKits.MasterSerializer.MasterReferenceAttribute";
     const int RegexTimeoutMilliseconds = 250;
 
-    static readonly SymbolDisplayFormat _fullyQualifiedWithNullabilityFormat = SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier);
+    static readonly SymbolDisplayFormat _fullyQualifiedWithNullabilityFormat =
+        SymbolDisplayFormat.FullyQualifiedFormat.WithMiscellaneousOptions(
+            SymbolDisplayFormat.FullyQualifiedFormat.MiscellaneousOptions
+                | SymbolDisplayMiscellaneousOptions.IncludeNullableReferenceTypeModifier
+        );
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var targets = context.SyntaxProvider.ForAttributeWithMetadataName(MemoryTableAttributeMetadataName, predicate: static (node, _) => node is TypeDeclarationSyntax, transform: static (ctx, _) => ctx);
+        var configuredTablesNamespace = context.CompilationProvider.Select(
+            static (compilation, _) => ResolveConfiguredTablesNamespace(compilation)
+        );
 
-        context.RegisterSourceOutput(targets, Emit);
+        var targets = context
+            .SyntaxProvider.ForAttributeWithMetadataName(
+                MemoryTableAttributeMetadataName,
+                predicate: static (node, _) => node is TypeDeclarationSyntax,
+                transform: static (ctx, _) => ExtractTableModel(ctx)
+            )
+            .Where(static result => result is not null);
+
+        context.RegisterSourceOutput(targets.Combine(configuredTablesNamespace), static (spc, pair) =>
+            Emit(spc, pair.Left!, pair.Right)
+        );
     }
 
-    static void Emit(SourceProductionContext context, GeneratorAttributeSyntaxContext ctx)
+    static TableGenerationResult? ExtractTableModel(GeneratorAttributeSyntaxContext ctx)
     {
         if (ctx.TargetSymbol is not INamedTypeSymbol type)
         {
-            return;
+            return null;
+        }
+
+        var diagnostics = ImmutableArray.CreateBuilder<DiagnosticInfo>();
+        var typeLocation = LocationInfo.From(type.Locations.FirstOrDefault());
+
+        if (IsGenericOrInGenericType(type))
+        {
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.GenericTypeNotSupported, typeLocation, type.Name));
+            return new TableGenerationResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         }
 
         if (!IsDeclaredPartial(type))
         {
-            context.ReportDiagnostic(Diagnostic.Create(Diagnostics.TypeMustBePartial, type.Locations.FirstOrDefault(), type.Name));
-            return;
+            diagnostics.Add(DiagnosticInfo.Create(Diagnostics.TypeMustBePartial, typeLocation, type.Name));
+            return new TableGenerationResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         }
 
-        var properties = type.GetMembers().OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public && !p.IsStatic && p.GetMethod != null && p.Parameters.Length == 0).ToImmutableArray();
+        var properties = GetSerializableProperties(type);
 
         var primaryKeys = properties.Where(p => HasAttribute(p, PrimaryKeyAttributeName)).ToImmutableArray();
         if (primaryKeys.Length != 1)
         {
-            context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidPrimaryKey, type.Locations.FirstOrDefault(), type.Name, primaryKeys.Length));
-            return;
+            diagnostics.Add(
+                DiagnosticInfo.Create(
+                    Diagnostics.InvalidPrimaryKey,
+                    typeLocation,
+                    type.Name,
+                    primaryKeys.Length.ToString(CultureInfo.InvariantCulture)
+                )
+            );
+            return new TableGenerationResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         }
 
         var primaryKeyName = primaryKeys[0].Name;
         var hasErrors = false;
-        var columnInfos = new List<ColumnInfo>(properties.Length);
+        var columnInfos = new List<ExtractedColumn>(properties.Length);
 
         for (var i = 0; i < properties.Length; i++)
         {
             var prop = properties[i];
-            var location = prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault();
+            var location = LocationInfo.From(prop.Locations.FirstOrDefault() ?? type.Locations.FirstOrDefault());
 
             if (!TryMapColumnType(prop.Type, out var valueType, out var underlyingType, out var isNullable))
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.UnsupportedColumnType, location, prop.Name, type.Name, prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.UnsupportedColumnType,
+                        location,
+                        prop.Name,
+                        type.Name,
+                        prop.Type.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)
+                    )
+                );
                 hasErrors = true;
                 continue;
             }
 
-            if (!TryExtractConstraints(context, prop, type, location, valueType, underlyingType, out var constraints))
+            if (
+                !TryExtractConstraints(
+                    diagnostics,
+                    prop,
+                    type,
+                    location,
+                    valueType,
+                    underlyingType,
+                    out var constraints
+                )
+            )
             {
                 hasErrors = true;
                 continue;
             }
 
-            string[]? enumValues = null;
+            EquatableArray<string>? enumValues = null;
             if (valueType == "Enum")
             {
-                enumValues = underlyingType.GetMembers().OfType<IFieldSymbol>().Where(f => f.IsStatic && f.HasConstantValue).Select(f => f.Name).ToArray();
+                var members = underlyingType
+                    .GetMembers()
+                    .OfType<IFieldSymbol>()
+                    .Where(f => f.IsStatic && f.HasConstantValue)
+                    .Select(f => f.Name)
+                    .ToImmutableArray();
+                enumValues = new EquatableArray<string>(members);
             }
 
             GetDescription(prop, out var description, out var example, out var hint);
-            columnInfos.Add(new ColumnInfo(prop, i, valueType, underlyingType, isNullable, prop.Name == primaryKeyName, constraints, enumValues, description, example, hint));
+            var model = new ColumnModel(
+                Name: prop.Name,
+                Index: i,
+                ValueType: valueType,
+                PropertyTypeRef: prop.Type.ToDisplayString(_fullyQualifiedWithNullabilityFormat),
+                UnderlyingTypeRef: underlyingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat),
+                IsNullable: isNullable,
+                IsPrimaryKey: prop.Name == primaryKeyName,
+                Constraints: constraints,
+                EnumValues: enumValues,
+                Description: description,
+                Example: example,
+                Hint: hint
+            );
+            columnInfos.Add(new ExtractedColumn(prop, model));
         }
 
         if (hasErrors)
         {
-            return;
+            return new TableGenerationResult(null, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
         }
 
         var tableName = GetMemoryTableName(ctx.Attributes) ?? type.Name;
         var ns = type.ContainingNamespace.IsGlobalNamespace ? null : type.ContainingNamespace.ToDisplayString();
-        var tableNamespace = ResolveTablesNamespace(ctx.SemanticModel.Compilation, ns);
         var typeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var helperName = type.Name + "Table";
+        var hintName = BuildHintName(type);
+        var helperAccessibility = type.DeclaredAccessibility == Accessibility.Internal ? "internal" : "public";
+        var creationExpr = BuildObjectCreationExpression(type, columnInfos);
+        var emitMessagePackObject =
+            type.ContainingType == null && !HasAttribute(type, MessagePackObjectAttributeMetadataName);
+        var messagePackObjectSource = emitMessagePackObject ? BuildMessagePackObjectSource(type, ns) : null;
+
+        var columnsBuilder = ImmutableArray.CreateBuilder<ColumnModel>(columnInfos.Count);
+        for (var i = 0; i < columnInfos.Count; i++)
+        {
+            columnsBuilder.Add(columnInfos[i].Model);
+        }
+
+        var tableModel = new TableModel(
+            TableName: tableName,
+            TypeName: type.Name,
+            ContainingNamespace: ns,
+            TypeRef: typeRef,
+            HintName: hintName,
+            AccessibilityKeyword: helperAccessibility,
+            PrimaryKeyName: primaryKeyName,
+            CreationExpression: creationExpr,
+            EmitMessagePackObject: emitMessagePackObject,
+            MessagePackObjectSource: messagePackObjectSource,
+            Columns: new EquatableArray<ColumnModel>(columnsBuilder.ToImmutable())
+        );
+
+        return new TableGenerationResult(tableModel, new EquatableArray<DiagnosticInfo>(diagnostics.ToImmutable()));
+    }
+
+    static void Emit(SourceProductionContext context, TableGenerationResult result, string? configuredTablesNamespace)
+    {
+        for (var i = 0; i < result.Diagnostics.Length; i++)
+        {
+            context.ReportDiagnostic(result.Diagnostics[i].ToDiagnostic());
+        }
+
+        var model = result.Model;
+        if (model == null)
+        {
+            return;
+        }
+
+        var tableNamespace = configuredTablesNamespace
+            ?? (string.IsNullOrEmpty(model.ContainingNamespace) ? "Tables" : model.ContainingNamespace + ".Tables");
+        var helperName = model.TypeName + "Table";
 
         var regexFields = new StringBuilder();
         var columnInits = new StringBuilder();
         var parseBody = new StringBuilder();
 
-        for (var i = 0; i < columnInfos.Count; i++)
+        for (var i = 0; i < model.Columns.Length; i++)
         {
-            var col = columnInfos[i];
+            var col = model.Columns[i];
             if (col.Constraints.Pattern != null)
             {
-                regexFields.AppendLine($"    private static readonly global::System.Text.RegularExpressions.Regex _pattern{i} = new({ToLiteral(col.Constraints.Pattern)}, global::System.Text.RegularExpressions.RegexOptions.Compiled, global::System.TimeSpan.FromMilliseconds({RegexTimeoutMilliseconds}));");
+                regexFields.AppendLine(
+                    $"    private static readonly global::System.Text.RegularExpressions.Regex _pattern{i} = new({ToLiteral(col.Constraints.Pattern)}, global::System.Text.RegularExpressions.RegexOptions.Compiled, global::System.TimeSpan.FromMilliseconds({RegexTimeoutMilliseconds}));"
+                );
             }
 
             columnInits.Append(BuildColumnInitializer(col));
-            if (i < columnInfos.Count - 1)
+            if (i < model.Columns.Length - 1)
             {
                 columnInits.AppendLine(",");
             }
@@ -126,29 +243,27 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             AppendColumnParser(parseBody, col);
         }
 
-        var creationExpr = BuildObjectCreationExpression(type, columnInfos);
-        var helperAccessibility = type.DeclaredAccessibility == Accessibility.Internal ? "internal" : "public";
         var regexSection = regexFields.Length > 0 ? "\n" + regexFields.ToString() : string.Empty;
 
         // Emit as a non-static sealed partial class in MasterMemory's Tables namespace so it merges with
         // MasterMemory.SourceGenerator's generated {Record}Table without shadowing or CS0104 ambiguity.
         var body = $$"""
-            {{helperAccessibility}} sealed partial class {{helperName}}
+            {{model.AccessibilityKeyword}} sealed partial class {{helperName}}
             {
-                public const string TableName = {{ToLiteral(tableName)}};
+                public const string TableName = {{ToLiteral(model.TableName)}};
             {{regexSection}}
                 public static global::UnityKits.MasterSerializer.Schema.MasterSchema Schema { get; } = new(
                     TableName,
-                    {{ToLiteral(primaryKeyName)}},
+                    {{ToLiteral(model.PrimaryKeyName)}},
                     new global::UnityKits.MasterSerializer.Schema.MasterColumn[]
                     {
             {{columnInits}}        });
 
-                public static global::UnityKits.MasterSerializer.MasterTableDefinition<{{typeRef}}> Definition { get; } = new(Schema, TryParseRow);
+                public static global::UnityKits.MasterSerializer.MasterTableDefinition<{{model.TypeRef}}> Definition { get; } = new(Schema, TryParseRow);
 
                 public static bool TryParseRow(
                     in global::UnityKits.MasterSerializer.TableRow row,
-                    out {{typeRef}} value,
+                    out {{model.TypeRef}} value,
                     global::System.Collections.Generic.ICollection<global::UnityKits.MasterSerializer.ValidationProblem> problems)
                 {
                     if (problems is null)
@@ -163,22 +278,25 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                         return false;
                     }
 
-                    value = {{creationExpr}};
+                    value = {{model.CreationExpression}};
                     return true;
                 }
             }
             """;
 
         var source = Wrap(tableNamespace, body);
-        context.AddSource($"{BuildHintName(type)}.MasterSerializer.g.cs", SourceText.From(source, Encoding.UTF8));
+        context.AddSource($"{model.HintName}.MasterSerializer.g.cs", SourceText.From(source, Encoding.UTF8));
 
-        if (type.ContainingType == null && !HasAttribute(type, MessagePackObjectAttributeMetadataName))
+        if (model.EmitMessagePackObject && model.MessagePackObjectSource != null)
         {
-            context.AddSource($"{BuildHintName(type)}.MasterSerializer.MessagePack.g.cs", SourceText.From(BuildMessagePackObjectSource(type, ns), Encoding.UTF8));
+            context.AddSource(
+                $"{model.HintName}.MasterSerializer.MessagePack.g.cs",
+                SourceText.From(model.MessagePackObjectSource, Encoding.UTF8)
+            );
         }
     }
 
-    static string ResolveTablesNamespace(Compilation compilation, string? recordNamespace)
+    static string? ResolveConfiguredTablesNamespace(Compilation compilation)
     {
         foreach (var attr in compilation.Assembly.GetAttributes())
         {
@@ -190,7 +308,11 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
 
             foreach (var named in attr.NamedArguments)
             {
-                if (named.Key == "Namespace" && named.Value.Value is string configuredNs && !string.IsNullOrWhiteSpace(configuredNs))
+                if (
+                    named.Key == "Namespace"
+                    && named.Value.Value is string configuredNs
+                    && !string.IsNullOrWhiteSpace(configuredNs)
+                )
                 {
                     return configuredNs + ".Tables";
                 }
@@ -198,11 +320,19 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
 
             // MasterMemoryGeneratorOptionsAttribute is emitted by MasterMemory.SourceGenerator in parallel,
             // so its symbol may be unresolved in this generator pass; read the string literal from syntax directly.
-            if (attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax && attrSyntax.ArgumentList != null)
+            if (
+                attr.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax attrSyntax
+                && attrSyntax.ArgumentList != null
+            )
             {
                 foreach (var arg in attrSyntax.ArgumentList.Arguments)
                 {
-                    if (arg.NameEquals?.Name.Identifier.ValueText == "Namespace" && arg.Expression is LiteralExpressionSyntax literal && literal.Token.Value is string syntaxNs && !string.IsNullOrWhiteSpace(syntaxNs))
+                    if (
+                        arg.NameEquals?.Name.Identifier.ValueText == "Namespace"
+                        && arg.Expression is LiteralExpressionSyntax literal
+                        && literal.Token.Value is string syntaxNs
+                        && !string.IsNullOrWhiteSpace(syntaxNs)
+                    )
                     {
                         return syntaxNs + ".Tables";
                     }
@@ -210,7 +340,71 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             }
         }
 
-        return string.IsNullOrEmpty(recordNamespace) ? "Tables" : recordNamespace + ".Tables";
+        return null;
+    }
+
+    static bool IsGenericOrInGenericType(INamedTypeSymbol type)
+    {
+        for (var current = type; current != null; current = current.ContainingType)
+        {
+            if (current.IsGenericType || current.TypeParameters.Length > 0)
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    static ImmutableArray<IPropertySymbol> GetSerializableProperties(INamedTypeSymbol type)
+    {
+        var candidateCtors = type
+            .InstanceConstructors.Where(c =>
+                !c.IsStatic
+                && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+                && c.Parameters.Length > 0
+                && !(c.Parameters.Length == 1 && SymbolEqualityComparer.Default.Equals(c.Parameters[0].Type, type))
+            )
+            .ToList();
+
+        return type.GetMembers()
+            .OfType<IPropertySymbol>()
+            .Where(p =>
+                p.DeclaredAccessibility == Accessibility.Public
+                && !p.IsStatic
+                && p.GetMethod != null
+                && p.Parameters.Length == 0
+                && !HasAttribute(p, IgnoreMemberAttributeName)
+                && IsWritableOrCtorInitialized(p, candidateCtors)
+            )
+            .ToImmutableArray();
+    }
+
+    static bool IsWritableOrCtorInitialized(IPropertySymbol property, List<IMethodSymbol> candidateCtors)
+    {
+        if (
+            property.SetMethod != null
+            && property.SetMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+        )
+        {
+            return true;
+        }
+
+        foreach (var ctor in candidateCtors)
+        {
+            foreach (var param in ctor.Parameters)
+            {
+                if (
+                    string.Equals(property.Name, param.Name, StringComparison.OrdinalIgnoreCase)
+                    && SymbolEqualityComparer.Default.Equals(property.Type, param.Type)
+                )
+                {
+                    return true;
+                }
+            }
+        }
+
+        return false;
     }
 
     static bool IsDeclaredPartial(INamedTypeSymbol type)
@@ -226,7 +420,12 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         return false;
     }
 
-    static bool TryMapColumnType(ITypeSymbol type, out string valueType, out ITypeSymbol underlyingType, out bool isNullable)
+    static bool TryMapColumnType(
+        ITypeSymbol type,
+        out string valueType,
+        out ITypeSymbol underlyingType,
+        out bool isNullable
+    )
     {
         if (type is INamedTypeSymbol named && named.OriginalDefinition.SpecialType == SpecialType.System_Nullable_T)
         {
@@ -300,13 +499,21 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         }
     }
 
-    static bool TryExtractConstraints(SourceProductionContext context, IPropertySymbol prop, INamedTypeSymbol ownerType, Location? location, string valueType, ITypeSymbol underlyingType, out ConstraintsInfo result)
+    static bool TryExtractConstraints(
+        ImmutableArray<DiagnosticInfo>.Builder diagnostics,
+        IPropertySymbol prop,
+        INamedTypeSymbol ownerType,
+        LocationInfo? location,
+        string valueType,
+        ITypeSymbol underlyingType,
+        out ConstraintsModel result
+    )
     {
         var ok = true;
         var isRequired = HasAttribute(prop, RequiredAttributeName);
         double? minValue = null;
         double? maxValue = null;
-        string[]? choices = null;
+        EquatableArray<string>? choices = null;
         string? pattern = null;
         string? referenceTable = null;
         string? referenceColumn = null;
@@ -316,14 +523,40 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         {
             if (!IsNumericValueType(valueType))
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeTargetType, location, prop.Name, ownerType.Name, "[MasterRange] can only be applied to numeric properties."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeTargetType,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterRange] can only be applied to numeric properties."
+                    )
+                );
                 ok = false;
             }
-            else if (rangeAttr.ConstructorArguments.Length >= 2 && TryGetDouble(rangeAttr.ConstructorArguments[0].Value, out var min) && TryGetDouble(rangeAttr.ConstructorArguments[1].Value, out var max))
+            else if (
+                rangeAttr.ConstructorArguments.Length >= 2
+                && TryGetDouble(rangeAttr.ConstructorArguments[0].Value, out var min)
+                && TryGetDouble(rangeAttr.ConstructorArguments[1].Value, out var max)
+            )
             {
-                if (double.IsNaN(min) || double.IsNaN(max) || double.IsInfinity(min) || double.IsInfinity(max) || min > max)
+                if (
+                    double.IsNaN(min)
+                    || double.IsNaN(max)
+                    || double.IsInfinity(min)
+                    || double.IsInfinity(max)
+                    || min > max
+                )
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, $"[MasterRange] requires finite bounds with Min <= Max (got Min={min.ToString(CultureInfo.InvariantCulture)}, Max={max.ToString(CultureInfo.InvariantCulture)})."));
+                    diagnostics.Add(
+                        DiagnosticInfo.Create(
+                            Diagnostics.InvalidAttributeArgument,
+                            location,
+                            prop.Name,
+                            ownerType.Name,
+                            $"[MasterRange] requires finite bounds with Min <= Max (got Min={min.ToString(CultureInfo.InvariantCulture)}, Max={max.ToString(CultureInfo.InvariantCulture)})."
+                        )
+                    );
                     ok = false;
                 }
                 else
@@ -334,7 +567,15 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             }
             else
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, "[MasterRange] arguments are invalid."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeArgument,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterRange] arguments are invalid."
+                    )
+                );
                 ok = false;
             }
         }
@@ -344,25 +585,52 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         {
             if (valueType != "String")
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeTargetType, location, prop.Name, ownerType.Name, "[MasterChoices] can only be applied to string properties."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeTargetType,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterChoices] can only be applied to string properties."
+                    )
+                );
                 ok = false;
             }
-            else if (choicesAttr.ConstructorArguments.Length > 0 && choicesAttr.ConstructorArguments[0].Kind == TypedConstantKind.Array)
+            else if (
+                choicesAttr.ConstructorArguments.Length > 0
+                && choicesAttr.ConstructorArguments[0].Kind == TypedConstantKind.Array
+            )
             {
                 var values = choicesAttr.ConstructorArguments[0].Values;
                 if (values.Length == 0 || values.Any(v => v.Value is not string s || string.IsNullOrWhiteSpace(s)))
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, "[MasterChoices] must specify at least one non-empty choice."));
+                    diagnostics.Add(
+                        DiagnosticInfo.Create(
+                            Diagnostics.InvalidAttributeArgument,
+                            location,
+                            prop.Name,
+                            ownerType.Name,
+                            "[MasterChoices] must specify at least one non-empty choice."
+                        )
+                    );
                     ok = false;
                 }
                 else
                 {
-                    choices = values.Select(v => (string)v.Value!).ToArray();
+                    choices = new EquatableArray<string>(values.Select(v => (string)v.Value!).ToImmutableArray());
                 }
             }
             else
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, "[MasterChoices] arguments are invalid."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeArgument,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterChoices] arguments are invalid."
+                    )
+                );
                 ok = false;
             }
         }
@@ -372,10 +640,22 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         {
             if (valueType != "String")
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeTargetType, location, prop.Name, ownerType.Name, "[MasterPattern] can only be applied to string properties."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeTargetType,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterPattern] can only be applied to string properties."
+                    )
+                );
                 ok = false;
             }
-            else if (patternAttr.ConstructorArguments.Length > 0 && patternAttr.ConstructorArguments[0].Value is string rawPattern && !string.IsNullOrEmpty(rawPattern))
+            else if (
+                patternAttr.ConstructorArguments.Length > 0
+                && patternAttr.ConstructorArguments[0].Value is string rawPattern
+                && !string.IsNullOrEmpty(rawPattern)
+            )
             {
                 try
                 {
@@ -384,13 +664,29 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 }
                 catch (ArgumentException ex)
                 {
-                    context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, $"[MasterPattern] regular expression is invalid: {ex.Message}"));
+                    diagnostics.Add(
+                        DiagnosticInfo.Create(
+                            Diagnostics.InvalidAttributeArgument,
+                            location,
+                            prop.Name,
+                            ownerType.Name,
+                            $"[MasterPattern] regular expression is invalid: {ex.Message}"
+                        )
+                    );
                     ok = false;
                 }
             }
             else
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeArgument, location, prop.Name, ownerType.Name, "[MasterPattern] requires a non-empty regular expression."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeArgument,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterPattern] requires a non-empty regular expression."
+                    )
+                );
                 ok = false;
             }
         }
@@ -400,26 +696,61 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         {
             if (valueType is "StringArray" or "Int32Array")
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidAttributeTargetType, location, prop.Name, ownerType.Name, "[MasterReference] cannot be applied to array properties."));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.InvalidAttributeTargetType,
+                        location,
+                        prop.Name,
+                        ownerType.Name,
+                        "[MasterReference] cannot be applied to array properties."
+                    )
+                );
                 ok = false;
             }
-            else if (!TryValidateMasterReference(referenceAttr, underlyingType, out referenceTable, out referenceColumn, out var refError))
+            else if (
+                !TryValidateMasterReference(
+                    referenceAttr,
+                    underlyingType,
+                    out referenceTable,
+                    out referenceColumn,
+                    out var refError
+                )
+            )
             {
-                context.ReportDiagnostic(Diagnostic.Create(Diagnostics.InvalidReference, location, prop.Name, ownerType.Name, refError!));
+                diagnostics.Add(
+                    DiagnosticInfo.Create(Diagnostics.InvalidReference, location, prop.Name, ownerType.Name, refError!)
+                );
                 ok = false;
             }
         }
 
-        result = new ConstraintsInfo(isRequired, minValue, maxValue, choices, pattern, referenceTable, referenceColumn);
+        result = new ConstraintsModel(
+            isRequired,
+            minValue,
+            maxValue,
+            choices,
+            pattern,
+            referenceTable,
+            referenceColumn
+        );
         return ok;
     }
 
-    static bool TryValidateMasterReference(AttributeData referenceAttr, ITypeSymbol sourceUnderlyingType, out string? targetTableName, out string? targetColumnName, out string? errorMessage)
+    static bool TryValidateMasterReference(
+        AttributeData referenceAttr,
+        ITypeSymbol sourceUnderlyingType,
+        out string? targetTableName,
+        out string? targetColumnName,
+        out string? errorMessage
+    )
     {
         targetTableName = null;
         targetColumnName = null;
 
-        if (referenceAttr.ConstructorArguments.Length == 0 || referenceAttr.ConstructorArguments[0].Value is not INamedTypeSymbol targetType)
+        if (
+            referenceAttr.ConstructorArguments.Length == 0
+            || referenceAttr.ConstructorArguments[0].Value is not INamedTypeSymbol targetType
+        )
         {
             errorMessage = "[MasterReference] requires a valid target table type.";
             return false;
@@ -427,20 +758,27 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
 
         if (GetAttribute(targetType, MemoryTableAttributeMetadataName) == null)
         {
-            errorMessage = $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must be marked with [MemoryTable].";
+            errorMessage =
+                $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must be marked with [MemoryTable].";
             return false;
         }
 
-        var specifiedColumn = referenceAttr.ConstructorArguments.Length >= 2 ? referenceAttr.ConstructorArguments[1].Value as string : null;
-        var targetProps = targetType.GetMembers().OfType<IPropertySymbol>().Where(p => p.DeclaredAccessibility == Accessibility.Public && !p.IsStatic && p.GetMethod != null && p.Parameters.Length == 0).ToList();
+        var specifiedColumn =
+            referenceAttr.ConstructorArguments.Length >= 2
+                ? referenceAttr.ConstructorArguments[1].Value as string
+                : null;
+        var targetProps = GetSerializableProperties(targetType);
 
         IPropertySymbol targetProp;
         if (!string.IsNullOrEmpty(specifiedColumn))
         {
-            var found = targetProps.FirstOrDefault(p => string.Equals(p.Name, specifiedColumn, StringComparison.Ordinal));
+            var found = targetProps.FirstOrDefault(p =>
+                string.Equals(p.Name, specifiedColumn, StringComparison.Ordinal)
+            );
             if (found == null)
             {
-                errorMessage = $"[MasterReference] target column '{specifiedColumn}' was not found on '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
+                errorMessage =
+                    $"[MasterReference] target column '{specifiedColumn}' was not found on '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
                 return false;
             }
 
@@ -452,7 +790,8 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             var pks = targetProps.Where(p => HasAttribute(p, PrimaryKeyAttributeName)).ToList();
             if (pks.Count != 1)
             {
-                errorMessage = $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must declare exactly one [PrimaryKey] property (found {pks.Count}).";
+                errorMessage =
+                    $"[MasterReference] target '{targetType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' must declare exactly one [PrimaryKey] property (found {pks.Count}).";
                 return false;
             }
 
@@ -462,7 +801,8 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         var targetUnderlying = UnwrapNullable(targetProp.Type);
         if (!SymbolEqualityComparer.Default.Equals(targetUnderlying, sourceUnderlyingType))
         {
-            errorMessage = $"[MasterReference] target column '{targetProp.Name}' type '{targetUnderlying.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' does not match property type '{sourceUnderlyingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
+            errorMessage =
+                $"[MasterReference] target column '{targetProp.Name}' type '{targetUnderlying.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}' does not match property type '{sourceUnderlyingType.ToDisplayString(SymbolDisplayFormat.MinimallyQualifiedFormat)}'.";
             return false;
         }
 
@@ -471,17 +811,19 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         return true;
     }
 
-    static string BuildColumnInitializer(ColumnInfo col)
+    static string BuildColumnInitializer(ColumnModel col)
     {
         var constraintsExpr = BuildConstraintsExpression(col.Constraints);
-        var enumValuesExpr = col.EnumValues == null ? "null" : $"new string[] {{ {string.Join(", ", col.EnumValues.Select(ToLiteral))} }}";
+        var enumValuesExpr = !col.EnumValues.HasValue
+            ? "null"
+            : $"new string[] {{ {string.Join(", ", col.EnumValues.Value.Select(ToLiteral))} }}";
         var descriptionExpr = col.Description == null ? "null" : ToLiteral(col.Description);
         var exampleExpr = col.Example == null ? "null" : ToLiteral(col.Example);
         var hintExpr = col.Hint == null ? "null" : ToLiteral(col.Hint);
 
         return $$"""
                         new global::UnityKits.MasterSerializer.Schema.MasterColumn(
-                            name: {{ToLiteral(col.Property.Name)}},
+                            name: {{ToLiteral(col.Name)}},
                             valueType: global::UnityKits.MasterSerializer.Schema.MasterValueType.{{col.ValueType}},
                             isPrimaryKey: {{(col.IsPrimaryKey ? "true" : "false")}},
                             isNullable: {{(col.IsNullable ? "true" : "false")}},
@@ -493,7 +835,7 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             """;
     }
 
-    static string BuildConstraintsExpression(ConstraintsInfo c)
+    static string BuildConstraintsExpression(ConstraintsModel c)
     {
         if (!c.HasAny)
         {
@@ -516,9 +858,9 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             args.Add($"MaxValue: {FormatDouble(c.MaxValue.Value)}");
         }
 
-        if (c.Choices != null)
+        if (c.Choices.HasValue)
         {
-            args.Add($"Choices: new string[] {{ {string.Join(", ", c.Choices.Select(ToLiteral))} }}");
+            args.Add($"Choices: new string[] {{ {string.Join(", ", c.Choices.Value.Select(ToLiteral))} }}");
         }
 
         if (c.Pattern != null)
@@ -539,12 +881,12 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         return $"new global::UnityKits.MasterSerializer.Schema.MasterFieldConstraints({string.Join(", ", args)})";
     }
 
-    static void AppendColumnParser(StringBuilder sb, ColumnInfo col)
+    static void AppendColumnParser(StringBuilder sb, ColumnModel col)
     {
         var i = col.Index;
-        var propTypeRef = col.Property.Type.ToDisplayString(_fullyQualifiedWithNullabilityFormat);
-        var underlyingRef = col.UnderlyingType.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var colNameLit = ToLiteral(col.Property.Name);
+        var propTypeRef = col.PropertyTypeRef;
+        var underlyingRef = col.UnderlyingTypeRef;
+        var colNameLit = ToLiteral(col.Name);
         var defaultInit = GetDefaultInitializer(col);
 
         sb.AppendLine($"        {propTypeRef} __v{i} = {defaultInit};");
@@ -554,7 +896,9 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         sb.AppendLine($"            {{");
         if (col.Constraints.IsRequired)
         {
-            sb.AppendLine($"                problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Required\", $\"Column '{{ {colNameLit} }}' is required.\"));".Replace("$\"Column '{{ ", "\"Column '").Replace(" }}' is required.\"", "' is required.\""));
+            sb.AppendLine(
+                $"                problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Required\", {ToLiteral($"Column '{col.Name}' is required.")}));"
+            );
         }
         else if (col.IsNullable)
         {
@@ -574,7 +918,9 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         }
         else
         {
-            sb.AppendLine($"                problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", \"Column '{EscapeForInterpolated(col.Property.Name)}' expects {col.ValueType} but cell is blank.\"));");
+            sb.AppendLine(
+                $"                problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", {ToLiteral($"Column '{col.Name}' expects {col.ValueType} but cell is blank.")}));"
+            );
         }
 
         sb.AppendLine($"            }}");
@@ -589,9 +935,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Int32":
-                sb.AppendLine($"                if (!int.TryParse(__raw, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!int.TryParse(__raw, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Int32.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Int32.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -601,9 +951,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Int64":
-                sb.AppendLine($"                if (!long.TryParse(__raw, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!long.TryParse(__raw, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Int64.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Int64.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -613,9 +967,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Single":
-                sb.AppendLine($"                if (!float.TryParse(__raw, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!float.TryParse(__raw, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed) || float.IsNaN(__parsed) || float.IsInfinity(__parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Single.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Single.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -625,9 +983,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Double":
-                sb.AppendLine($"                if (!double.TryParse(__raw, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!double.TryParse(__raw, global::System.Globalization.NumberStyles.Float | global::System.Globalization.NumberStyles.AllowThousands, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed) || double.IsNaN(__parsed) || double.IsInfinity(__parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Double.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Double.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -637,9 +999,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Decimal":
-                sb.AppendLine($"                if (!decimal.TryParse(__raw, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!decimal.TryParse(__raw, global::System.Globalization.NumberStyles.Number, global::System.Globalization.CultureInfo.InvariantCulture, out var __parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Decimal.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Decimal.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -663,14 +1029,20 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Boolean.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Boolean.\"));"
+                );
                 sb.AppendLine($"                }}");
                 break;
 
             case "DateTime":
-                sb.AppendLine($"                if (!global::System.DateTime.TryParse(__raw, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AssumeUniversal | global::System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var __parsed))");
+                sb.AppendLine(
+                    $"                if (!global::System.DateTime.TryParse(__raw, global::System.Globalization.CultureInfo.InvariantCulture, global::System.Globalization.DateTimeStyles.AssumeUniversal | global::System.Globalization.DateTimeStyles.AllowWhiteSpaces, out var __parsed))"
+                );
                 sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as DateTime.\"));");
+                sb.AppendLine(
+                    $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as DateTime.\"));"
+                );
                 sb.AppendLine($"                }}");
                 sb.AppendLine($"                else");
                 sb.AppendLine($"                {{");
@@ -679,14 +1051,35 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 break;
 
             case "Enum":
-                sb.AppendLine($"                if (!global::System.Enum.TryParse<{underlyingRef}>(__raw, ignoreCase: true, out var __parsed) || !global::System.Enum.IsDefined(typeof({underlyingRef}), __parsed))");
-                sb.AppendLine($"                {{");
-                sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse '{{__raw}}' as Enum.\"));");
-                sb.AppendLine($"                }}");
-                sb.AppendLine($"                else");
-                sb.AppendLine($"                {{");
-                sb.AppendLine($"                    __v{i} = __parsed;");
-                sb.AppendLine($"                }}");
+                if (col.EnumValues is { Length: > 0 } enumValues)
+                {
+                    for (var e = 0; e < enumValues.Length; e++)
+                    {
+                        var memberName = enumValues[e];
+                        var prefix = e == 0 ? "if" : "else if";
+                        var memberAccess = EscapeIdentifier(memberName);
+                        sb.AppendLine(
+                            $"                {prefix} (string.Equals(__raw, {ToLiteral(memberName)}, global::System.StringComparison.OrdinalIgnoreCase))"
+                        );
+                        sb.AppendLine($"                {{");
+                        sb.AppendLine($"                    __v{i} = {underlyingRef}.{memberAccess};");
+                        sb.AppendLine($"                }}");
+                    }
+
+                    sb.AppendLine($"                else");
+                    sb.AppendLine($"                {{");
+                    sb.AppendLine(
+                        $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Enum.\"));"
+                    );
+                    sb.AppendLine($"                }}");
+                }
+                else
+                {
+                    sb.AppendLine(
+                        $"                problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse '{{__raw}}' as Enum.\"));"
+                    );
+                }
+
                 break;
 
             case "StringArray":
@@ -706,9 +1099,13 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 sb.AppendLine($"                for (var __k = 0; __k < __parts.Length; __k++)");
                 sb.AppendLine($"                {{");
                 sb.AppendLine($"                    var __part = __parts[__k].Trim();");
-                sb.AppendLine($"                    if (!int.TryParse(__part, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out __arr[__k]))");
+                sb.AppendLine(
+                    $"                    if (!int.TryParse(__part, global::System.Globalization.NumberStyles.Integer, global::System.Globalization.CultureInfo.InvariantCulture, out __arr[__k]))"
+                );
                 sb.AppendLine($"                    {{");
-                sb.AppendLine($"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' could not parse element '{{__part}}' as Int32.\"));");
+                sb.AppendLine(
+                    $"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"TypeMismatch\", $\"Column '{EscapeForInterpolated(col.Name)}' could not parse element '{{__part}}' as Int32.\"));"
+                );
                 sb.AppendLine($"                        __arrOk = false;");
                 sb.AppendLine($"                        break;");
                 sb.AppendLine($"                    }}");
@@ -724,7 +1121,7 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         sb.AppendLine($"        }}");
     }
 
-    static void AppendRangeCheck(StringBuilder sb, ColumnInfo col, string valueExpr, string doubleExpr)
+    static void AppendRangeCheck(StringBuilder sb, ColumnModel col, string valueExpr, string doubleExpr)
     {
         if (!col.Constraints.MinValue.HasValue && !col.Constraints.MaxValue.HasValue)
         {
@@ -733,27 +1130,38 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
 
         var min = col.Constraints.MinValue ?? double.NegativeInfinity;
         var max = col.Constraints.MaxValue ?? double.PositiveInfinity;
-        var colNameLit = ToLiteral(col.Property.Name);
+        var colNameLit = ToLiteral(col.Name);
         var minStr = min.ToString(CultureInfo.InvariantCulture);
         var maxStr = max.ToString(CultureInfo.InvariantCulture);
 
-        sb.AppendLine($"                    if ({doubleExpr} < {FormatDouble(min)} || {doubleExpr} > {FormatDouble(max)})");
+        sb.AppendLine(
+            $"                    if (!({doubleExpr} >= {FormatDouble(min)} && {doubleExpr} <= {FormatDouble(max)}))"
+        );
         sb.AppendLine($"                    {{");
-        sb.AppendLine($"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Range\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' value {{{valueExpr}.ToString(global::System.Globalization.CultureInfo.InvariantCulture)}} is outside [{minStr}, {maxStr}].\"));");
+        sb.AppendLine(
+            $"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Range\", $\"Column '{EscapeForInterpolated(col.Name)}' value {{{valueExpr}.ToString(global::System.Globalization.CultureInfo.InvariantCulture)}} is outside [{minStr}, {maxStr}].\"));"
+        );
         sb.AppendLine($"                    }}");
     }
 
-    static void AppendStringConstraintChecks(StringBuilder sb, ColumnInfo col, string textVar)
+    static void AppendStringConstraintChecks(StringBuilder sb, ColumnModel col, string textVar)
     {
-        var colNameLit = ToLiteral(col.Property.Name);
+        var colNameLit = ToLiteral(col.Name);
 
-        if (col.Constraints.Choices != null)
+        if (col.Constraints.Choices.HasValue)
         {
-            var conditions = string.Join(" && ", col.Constraints.Choices.Select(choice => $"!string.Equals({textVar}, {ToLiteral(choice)}, global::System.StringComparison.OrdinalIgnoreCase)"));
-            var joinedChoices = EscapeForInterpolated(string.Join(", ", col.Constraints.Choices));
+            var conditions = string.Join(
+                " && ",
+                col.Constraints.Choices.Value.Select(choice =>
+                    $"!string.Equals({textVar}, {ToLiteral(choice)}, global::System.StringComparison.OrdinalIgnoreCase)"
+                )
+            );
+            var joinedChoices = EscapeForInterpolated(string.Join(", ", col.Constraints.Choices.Value));
             sb.AppendLine($"                if ({conditions})");
             sb.AppendLine($"                {{");
-            sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Choices\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' value '{{{textVar}}}' is not one of: {joinedChoices}.\"));");
+            sb.AppendLine(
+                $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Choices\", $\"Column '{EscapeForInterpolated(col.Name)}' value '{{{textVar}}}' is not one of: {joinedChoices}.\"));"
+            );
             sb.AppendLine($"                }}");
         }
 
@@ -764,25 +1172,36 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             sb.AppendLine($"                {{");
             sb.AppendLine($"                    if (!_pattern{col.Index}.IsMatch({textVar}))");
             sb.AppendLine($"                    {{");
-            sb.AppendLine($"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Pattern\", $\"Column '{EscapeForInterpolated(col.Property.Name)}' value '{{{textVar}}}' does not match pattern '{patternEsc}'.\"));");
+            sb.AppendLine(
+                $"                        problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Pattern\", $\"Column '{EscapeForInterpolated(col.Name)}' value '{{{textVar}}}' does not match pattern '{patternEsc}'.\"));"
+            );
             sb.AppendLine($"                    }}");
             sb.AppendLine($"                }}");
             sb.AppendLine($"                catch (global::System.Text.RegularExpressions.RegexMatchTimeoutException)");
             sb.AppendLine($"                {{");
-            sb.AppendLine($"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Pattern\", \"Column '{EscapeForInterpolated(col.Property.Name)}' pattern '{patternEsc}' timed out.\"));");
+            sb.AppendLine(
+                $"                    problems.Add(new global::UnityKits.MasterSerializer.ValidationProblem(TableName, row.RowNumber, {colNameLit}, \"Pattern\", {ToLiteral($"Column '{col.Name}' pattern '{col.Constraints.Pattern}' timed out.")}));"
+            );
             sb.AppendLine($"                }}");
         }
     }
 
-    static string BuildObjectCreationExpression(INamedTypeSymbol type, List<ColumnInfo> columns)
+    static string BuildObjectCreationExpression(INamedTypeSymbol type, List<ExtractedColumn> columns)
     {
         var typeRef = type.ToDisplayString(SymbolDisplayFormat.FullyQualifiedFormat);
-        var hasParameterlessCtor = type.InstanceConstructors.Any(c => !c.IsStatic && c.Parameters.Length == 0 && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal);
-        var allWritable = columns.All(c => c.Property.SetMethod != null && c.Property.SetMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal);
+        var hasParameterlessCtor = type.InstanceConstructors.Any(c =>
+            !c.IsStatic
+            && c.Parameters.Length == 0
+            && c.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+        );
+        var allWritable = columns.All(c =>
+            c.Property.SetMethod != null
+            && c.Property.SetMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+        );
 
         if (hasParameterlessCtor && allWritable)
         {
-            var inits = string.Join(", ", columns.Select(c => $"{c.Property.Name} = __v{c.Index}"));
+            var inits = string.Join(", ", columns.Select(c => $"{c.Property.Name} = __v{c.Model.Index}"));
             return $"new {typeRef} {{ {inits} }}";
         }
 
@@ -810,14 +1229,17 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             var matchedAll = true;
             foreach (var param in ctor.Parameters)
             {
-                var match = columns.FirstOrDefault(c => string.Equals(c.Property.Name, param.Name, StringComparison.OrdinalIgnoreCase) && SymbolEqualityComparer.Default.Equals(c.Property.Type, param.Type));
+                var match = columns.FirstOrDefault(c =>
+                    string.Equals(c.Property.Name, param.Name, StringComparison.OrdinalIgnoreCase)
+                    && SymbolEqualityComparer.Default.Equals(c.Property.Type, param.Type)
+                );
                 if (match == null)
                 {
                     matchedAll = false;
                     break;
                 }
 
-                argIndices.Add(match.Index);
+                argIndices.Add(match.Model.Index);
             }
 
             if (matchedAll && (bestCtor == null || ctor.Parameters.Length > bestCtor.Parameters.Length))
@@ -831,21 +1253,27 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         {
             var usedSet = new HashSet<int>(bestArgIndices);
             var ctorArgs = string.Join(", ", bestArgIndices.Select(idx => $"__v{idx}"));
-            var remaining = columns.Where(c => !usedSet.Contains(c.Index) && c.Property.SetMethod != null && c.Property.SetMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal).ToList();
+            var remaining = columns
+                .Where(c =>
+                    !usedSet.Contains(c.Model.Index)
+                    && c.Property.SetMethod != null
+                    && c.Property.SetMethod.DeclaredAccessibility is Accessibility.Public or Accessibility.Internal
+                )
+                .ToList();
             if (remaining.Count == 0)
             {
                 return $"new {typeRef}({ctorArgs})";
             }
 
-            var extraInits = string.Join(", ", remaining.Select(c => $"{c.Property.Name} = __v{c.Index}"));
+            var extraInits = string.Join(", ", remaining.Select(c => $"{c.Property.Name} = __v{c.Model.Index}"));
             return $"new {typeRef}({ctorArgs}) {{ {extraInits} }}";
         }
 
-        var fallbackInits = string.Join(", ", columns.Select(c => $"{c.Property.Name} = __v{c.Index}"));
+        var fallbackInits = string.Join(", ", columns.Select(c => $"{c.Property.Name} = __v{c.Model.Index}"));
         return $"new {typeRef} {{ {fallbackInits} }}";
     }
 
-    static string GetDefaultInitializer(ColumnInfo col)
+    static string GetDefaultInitializer(ColumnModel col)
     {
         if (col.IsNullable)
         {
@@ -869,6 +1297,7 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
             Accessibility.Internal => "internal",
             _ => "public",
         };
+        var readonlyModifier = type.IsReadOnly ? "readonly " : string.Empty;
         var kind = type.IsRecord
             ? (type.TypeKind == TypeKind.Struct ? "record struct" : "record")
             : type.TypeKind switch
@@ -876,14 +1305,18 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
                 TypeKind.Struct => "struct",
                 _ => "class",
             };
-        var typeParameters = type.TypeParameters.Length == 0 ? string.Empty : "<" + string.Join(", ", type.TypeParameters.Select(tp => tp.Name)) + ">";
-        var body = $"[global::MessagePack.MessagePackObject(keyAsPropertyName: true)]\n{accessibility} partial {kind} {type.Name}{typeParameters}\n{{\n}}";
+        var body =
+            $"[global::MessagePack.MessagePackObject(keyAsPropertyName: true)]\n{accessibility} {readonlyModifier}partial {kind} {type.Name}\n{{\n}}";
         return Wrap(ns, body);
     }
 
     static string BuildHintName(INamedTypeSymbol type)
     {
-        var qualified = type.ToDisplayString(new SymbolDisplayFormat(typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces));
+        var qualified = type.ToDisplayString(
+            new SymbolDisplayFormat(
+                typeQualificationStyle: SymbolDisplayTypeQualificationStyle.NameAndContainingTypesAndNamespaces
+            )
+        );
         var sb = new StringBuilder(qualified.Length);
         foreach (var c in qualified)
         {
@@ -893,7 +1326,8 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         return sb.ToString();
     }
 
-    static bool IsNumericValueType(string valueType) => valueType is "Int32" or "Int64" or "Single" or "Double" or "Decimal";
+    static bool IsNumericValueType(string valueType) =>
+        valueType is "Int32" or "Int64" or "Single" or "Double" or "Decimal";
 
     static bool TryGetDouble(object? value, out double result)
     {
@@ -965,14 +1399,20 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
         }
     }
 
-    static AttributeData? GetAttribute(ISymbol symbol, string metadataName) => symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == metadataName);
+    static AttributeData? GetAttribute(ISymbol symbol, string metadataName) =>
+        symbol.GetAttributes().FirstOrDefault(a => a.AttributeClass?.ToDisplayString() == metadataName);
 
     static bool HasAttribute(ISymbol symbol, string metadataName) => GetAttribute(symbol, metadataName) != null;
 
     static string ResolveMemoryTableName(INamedTypeSymbol type)
     {
         var attr = GetAttribute(type, MemoryTableAttributeMetadataName);
-        if (attr != null && attr.ConstructorArguments.Length > 0 && attr.ConstructorArguments[0].Value is string name && !string.IsNullOrWhiteSpace(name))
+        if (
+            attr != null
+            && attr.ConstructorArguments.Length > 0
+            && attr.ConstructorArguments[0].Value is string name
+            && !string.IsNullOrWhiteSpace(name)
+        )
         {
             return name;
         }
@@ -1038,12 +1478,186 @@ public sealed class MasterSerializerGenerator : IIncrementalGenerator
 
     static string ToLiteral(string value) => SyntaxFactory.Literal(value).ToString();
 
-    static string EscapeForInterpolated(string value) => value.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("{", "{{").Replace("}", "}}");
+    static string EscapeIdentifier(string name) =>
+        SyntaxFacts.GetKeywordKind(name) != SyntaxKind.None ? "@" + name : name;
 
-    sealed record ConstraintsInfo(bool IsRequired, double? MinValue, double? MaxValue, string[]? Choices, string? Pattern, string? ReferenceTable, string? ReferenceColumn)
+    static string EscapeForInterpolated(string value) =>
+        value
+            .Replace("\\", "\\\\")
+            .Replace("\"", "\\\"")
+            .Replace("\r", "\\r")
+            .Replace("\n", "\\n")
+            .Replace("{", "{{")
+            .Replace("}", "}}");
+
+    sealed class ExtractedColumn
     {
-        public bool HasAny => IsRequired || MinValue.HasValue || MaxValue.HasValue || Choices != null || Pattern != null || ReferenceTable != null || ReferenceColumn != null;
+        public ExtractedColumn(IPropertySymbol property, ColumnModel model)
+        {
+            Property = property;
+            Model = model;
+        }
+
+        public IPropertySymbol Property { get; }
+
+        public ColumnModel Model { get; }
     }
 
-    sealed record ColumnInfo(IPropertySymbol Property, int Index, string ValueType, ITypeSymbol UnderlyingType, bool IsNullable, bool IsPrimaryKey, ConstraintsInfo Constraints, string[]? EnumValues, string? Description, string? Example, string? Hint);
+    sealed record LocationInfo(string FilePath, TextSpan TextSpan, LinePositionSpan LineSpan)
+    {
+        public static LocationInfo? From(Location? location)
+        {
+            if (location == null || location.SourceTree == null)
+            {
+                return null;
+            }
+
+            return new LocationInfo(location.SourceTree.FilePath, location.SourceSpan, location.GetLineSpan().Span);
+        }
+
+        public Location ToLocation() => Location.Create(FilePath, TextSpan, LineSpan);
+    }
+
+    sealed record DiagnosticInfo(
+        DiagnosticDescriptor Descriptor,
+        LocationInfo? Location,
+        EquatableArray<string> MessageArgs
+    )
+    {
+        public static DiagnosticInfo Create(
+            DiagnosticDescriptor descriptor,
+            LocationInfo? location,
+            params string[] messageArgs
+        ) => new(descriptor, location, new EquatableArray<string>(messageArgs.ToImmutableArray()));
+
+        public Diagnostic ToDiagnostic()
+        {
+            var args = new object[MessageArgs.Length];
+            for (var i = 0; i < MessageArgs.Length; i++)
+            {
+                args[i] = MessageArgs[i];
+            }
+
+            return Diagnostic.Create(Descriptor, Location?.ToLocation(), args);
+        }
+    }
+
+    sealed record ConstraintsModel(
+        bool IsRequired,
+        double? MinValue,
+        double? MaxValue,
+        EquatableArray<string>? Choices,
+        string? Pattern,
+        string? ReferenceTable,
+        string? ReferenceColumn
+    )
+    {
+        public bool HasAny =>
+            IsRequired
+            || MinValue.HasValue
+            || MaxValue.HasValue
+            || Choices.HasValue
+            || Pattern != null
+            || ReferenceTable != null
+            || ReferenceColumn != null;
+    }
+
+    sealed record ColumnModel(
+        string Name,
+        int Index,
+        string ValueType,
+        string PropertyTypeRef,
+        string UnderlyingTypeRef,
+        bool IsNullable,
+        bool IsPrimaryKey,
+        ConstraintsModel Constraints,
+        EquatableArray<string>? EnumValues,
+        string? Description,
+        string? Example,
+        string? Hint
+    );
+
+    sealed record TableModel(
+        string TableName,
+        string TypeName,
+        string? ContainingNamespace,
+        string TypeRef,
+        string HintName,
+        string AccessibilityKeyword,
+        string PrimaryKeyName,
+        string CreationExpression,
+        bool EmitMessagePackObject,
+        string? MessagePackObjectSource,
+        EquatableArray<ColumnModel> Columns
+    );
+
+    sealed record TableGenerationResult(TableModel? Model, EquatableArray<DiagnosticInfo> Diagnostics);
+
+    readonly struct EquatableArray<T> : IEquatable<EquatableArray<T>>, IEnumerable<T>
+        where T : IEquatable<T>
+    {
+        readonly ImmutableArray<T> _array;
+
+        public EquatableArray(ImmutableArray<T> array)
+        {
+            _array = array.IsDefault ? ImmutableArray<T>.Empty : array;
+        }
+
+        public int Length => _array.IsDefault ? 0 : _array.Length;
+
+        public T this[int index] => _array[index];
+
+        public ImmutableArray<T>.Enumerator GetEnumerator() =>
+            (_array.IsDefault ? ImmutableArray<T>.Empty : _array).GetEnumerator();
+
+        IEnumerator<T> IEnumerable<T>.GetEnumerator() =>
+            ((IEnumerable<T>)(_array.IsDefault ? ImmutableArray<T>.Empty : _array)).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() =>
+            ((IEnumerable)(_array.IsDefault ? ImmutableArray<T>.Empty : _array)).GetEnumerator();
+
+        public bool Equals(EquatableArray<T> other)
+        {
+            var left = _array.IsDefault ? ImmutableArray<T>.Empty : _array;
+            var right = other._array.IsDefault ? ImmutableArray<T>.Empty : other._array;
+            if (left.Length != right.Length)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < left.Length; i++)
+            {
+                if (!EqualityComparer<T>.Default.Equals(left[i], right[i]))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        public override bool Equals(object? obj) => obj is EquatableArray<T> other && Equals(other);
+
+        public override int GetHashCode()
+        {
+            if (_array.IsDefaultOrEmpty)
+            {
+                return 0;
+            }
+            unchecked
+            {
+                var hash = 17;
+                for (var i = 0; i < _array.Length; i++)
+                {
+                    hash = (hash * 31) + EqualityComparer<T>.Default.GetHashCode(_array[i]);
+                }
+
+                return hash;
+            }
+        }
+
+        public static bool operator ==(EquatableArray<T> left, EquatableArray<T> right) => left.Equals(right);
+
+        public static bool operator !=(EquatableArray<T> left, EquatableArray<T> right) => !left.Equals(right);
+    }
 }

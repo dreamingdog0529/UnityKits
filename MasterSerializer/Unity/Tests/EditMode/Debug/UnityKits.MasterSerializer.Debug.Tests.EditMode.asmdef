@@ -1,0 +1,34 @@
+{
+  "name": "UnityKits.MasterSerializer.Debug.Tests.EditMode",
+  "rootNamespace": "UnityKits.MasterSerializer.Debug.Tests.EditMode",
+  "references": [
+    "UnityKits.MasterSerializer",
+    "UnityKits.MasterSerializer.Debug",
+    "UnityKits.Debug",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll",
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_MASTERSERIALIZER_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_MASTERSERIALIZER_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

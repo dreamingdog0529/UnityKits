@@ -1,10 +1,13 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using MessagePack.Resolvers;
 using NUnit.Framework;
 using UnityKits.MasterSerializer.Csv.Tests.Tables;
+using UnityKits.MasterSerializer.Schema;
 
 namespace UnityKits.MasterSerializer.Csv.Tests;
 
@@ -144,5 +147,76 @@ public class CsvTableStoreTests
         );
         Assert.That(db.SampleMasterTable.FindById(1).Name, Is.EqualTo("Alpha"));
         Assert.That(db.SampleMasterTable.FindById(2).Value, Is.EqualTo(20));
+    }
+
+    [TestCase("../evil")]
+    [TestCase("/tmp/evil")]
+    [TestCase("a/b")]
+    [TestCase(@"a\b")]
+    [TestCase("..")]
+    [TestCase("")]
+    [TestCase("   ")]
+    public void GetTablePath_PathTraversalOrInvalidTableName_ThrowsArgumentException(string tableName)
+    {
+        var store = new CsvTableStore(_tempDir);
+        Assert.Throws<ArgumentException>(() => store.GetTablePath(tableName));
+    }
+
+    [TestCase("Name,Id,Value\nAlpha,1,10\n")]
+    [TestCase("Id,Name,Value,Extra\n1,Alpha,10,x\n")]
+    [TestCase("Id,Value\n1,10\n")]
+    public void SyncTemplate_AppendMissing_WhenNotTrailingMissingColumns_ThrowsInvalidOperationException(string csv)
+    {
+        var store = new CsvTableStore(_tempDir);
+        File.WriteAllText(store.GetTablePath(SampleMasterTable.TableName), csv);
+
+        Assert.ThrowsAsync<InvalidOperationException>(() =>
+            store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.AppendMissing)
+        );
+    }
+
+    [Test]
+    public void ReadTableAsync_MissingFileAndCanceledToken_ThrowExpectedExceptions()
+    {
+        var store = new CsvTableStore(_tempDir);
+        Assert.ThrowsAsync<FileNotFoundException>(() => store.ReadTableAsync(SampleMasterTable.Schema));
+
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+        Assert.ThrowsAsync<OperationCanceledException>(() =>
+            store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.CreateOnly, cts.Token)
+        );
+        Assert.ThrowsAsync<OperationCanceledException>(() => store.ReadTableAsync(SampleMasterTable.Schema, cts.Token));
+    }
+
+    [Test]
+    public async Task ReadTableAsync_PreservesPhysicalRowNumbersAfterBlankLinesAndHandlesSingleColumnAndBom()
+    {
+        var store = new CsvTableStore(_tempDir);
+        var path = store.GetTablePath(SampleMasterTable.TableName);
+
+        // UTF-8 with BOM + blank line before row 4
+        var utf8Bom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: true);
+        File.WriteAllText(path, "Id,Name,Value\n1,Alpha,10\n\n2,Bravo,20\n", utf8Bom);
+
+        var table = await store.ReadTableAsync(SampleMasterTable.Schema);
+        Assert.That(table.Headers, Is.EqualTo(_expectedHeaders));
+        Assert.That(table.Rows, Has.Count.EqualTo(2));
+        Assert.That(table.Rows[0].RowNumber, Is.EqualTo(2));
+        Assert.That(table.Rows[1].RowNumber, Is.EqualTo(4));
+
+        // Single-column table with blank/whitespace values
+        var singleColSchema = new MasterSchema(
+            "single_col",
+            "Id",
+            new[] { new MasterColumn("Id", MasterValueType.String, isPrimaryKey: true) }
+        );
+        File.WriteAllText(store.GetTablePath("single_col"), "Id\nA\n\nB\n");
+        var singleTable = await store.ReadTableAsync(singleColSchema);
+        Assert.That(singleTable.Rows, Has.Count.EqualTo(2));
+        Assert.That(singleTable.Rows[0].RowNumber, Is.EqualTo(2));
+        Assert.That(singleTable.Rows[0][0].RawText, Is.EqualTo("A"));
+        Assert.That(singleTable.Rows[1].RowNumber, Is.EqualTo(4));
+        Assert.That(singleTable.Rows[1][0].RawText, Is.EqualTo("B"));
     }
 }

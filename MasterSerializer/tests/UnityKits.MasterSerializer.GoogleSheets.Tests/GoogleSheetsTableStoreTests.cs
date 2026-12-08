@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.MasterSerializer.GoogleSheets.Tests.Tables;
+using UnityKits.MasterSerializer.Schema;
 
 namespace UnityKits.MasterSerializer.GoogleSheets.Tests;
 
@@ -152,5 +153,130 @@ public class GoogleSheetsTableStoreTests
         Assert.That(drive.Disposed, Is.True);
         Assert.That(sheets.Disposed, Is.True);
         Assert.Throws<ObjectDisposedException>(() => workspace.OpenStore(ensured.SpreadsheetId));
+    }
+
+    [Test]
+    public async Task ReadTableAsync_PreservesExtraColumnsWithoutClampingAndHandlesOutOfRangeOADateAndEmptySheets()
+    {
+        var fake = new FakeSheetsService();
+        fake.SeedSpreadsheet("ss1", EventMasterTable.TableName);
+        fake.SeedSheetValues(
+            "ss1",
+            EventMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "StartAt", "ExtraCol" },
+                new List<object> { 1, 99999999d, "extra-val" },
+            }
+        );
+
+        using var store = new GoogleSheetsTableStore(fake, "ss1");
+        var table = await store.ReadTableAsync(EventMasterTable.Schema);
+
+        var diff = SchemaHeaderDiff.Compare(table, EventMasterTable.Schema);
+        Assert.That(diff.Kind, Is.EqualTo(HeaderDiffKind.ExtraColumns));
+        Assert.That(table.Headers, Has.Count.EqualTo(3));
+        Assert.That(table.Rows[0][1].RawText, Is.EqualTo("99999999"));
+        Assert.That(table.Rows[0][2].RawText, Is.EqualTo("extra-val"));
+
+        // Empty sheet
+        fake.SeedSpreadsheet("ss2", EventMasterTable.TableName);
+        using var emptyStore = new GoogleSheetsTableStore(fake, "ss2");
+        var emptyTable = await emptyStore.ReadTableAsync(EventMasterTable.Schema);
+        Assert.That(emptyTable.Headers, Is.Empty);
+        Assert.That(emptyTable.Rows, Is.Empty);
+
+        // Header-only sheet
+        fake.SeedSheetValues(
+            "ss2",
+            EventMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "StartAt" },
+            }
+        );
+        var headerOnly = await emptyStore.ReadTableAsync(EventMasterTable.Schema);
+        Assert.That(headerOnly.Headers, Has.Count.EqualTo(2));
+        Assert.That(headerOnly.Rows, Is.Empty);
+    }
+
+    [Test]
+    public async Task SyncTemplateAsync_WithRelatedSchemas_GeneratesReferenceValidationAndConditionalFormatting()
+    {
+        var parentSchema = new MasterSchema(
+            "ParentMaster",
+            "Id",
+            new[] { new MasterColumn("Id", MasterValueType.Int32, isPrimaryKey: true) }
+        );
+        var childSchema = new MasterSchema(
+            "ChildMaster",
+            "Id",
+            new[]
+            {
+                new MasterColumn("Id", MasterValueType.Int32, isPrimaryKey: true),
+                new MasterColumn(
+                    "ParentId",
+                    MasterValueType.Int32,
+                    constraints: new MasterFieldConstraints(ReferenceTable: "ParentMaster")
+                ),
+            }
+        );
+
+        var fake = new FakeSheetsService();
+        fake.SeedSpreadsheet("ss1");
+        var relatedMap = GoogleSheetsTableStore.BuildRelatedSchemasMap(new[] { parentSchema, childSchema });
+        using var store = new GoogleSheetsTableStore(fake, "ss1", relatedSchemas: relatedMap);
+
+        var result = await store.SyncTemplateAsync(childSchema, TemplateSyncMode.CreateOnly);
+        Assert.That(result.Action, Is.EqualTo(TemplateSyncAction.Created));
+
+        var allRequests = fake.RecordedBatchUpdates.SelectMany(b => b.Requests).ToList();
+        var oneOfRange = allRequests
+            .Where(r => r.SetDataValidation != null)
+            .Select(r => r.SetDataValidation.Rule.Condition)
+            .FirstOrDefault(c => c.Type == "ONE_OF_RANGE");
+        Assert.That(oneOfRange, Is.Not.Null);
+        Assert.That(oneOfRange!.Values[0].UserEnteredValue, Does.Contain("='ParentMaster'!A2:A101"));
+
+        var refFormat = allRequests
+            .Where(r => r.AddConditionalFormatRule != null)
+            .Select(r => r.AddConditionalFormatRule.Rule.BooleanRule.Condition.Values[0].UserEnteredValue)
+            .FirstOrDefault(f => f.Contains("COUNTIF('ParentMaster'!", StringComparison.Ordinal));
+        Assert.That(refFormat, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task SyncTemplateAsync_TwoPhaseRebuildOnSingleSheet_CreatesTempBeforeDeletingOld()
+    {
+        var fake = new FakeSheetsService();
+        fake.SeedSpreadsheet("ss1", SampleMasterTable.TableName);
+        fake.SeedSheetValues(
+            "ss1",
+            SampleMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Name", "Type", "Cost" },
+                new List<object> { "7", "Goblin", "Unit", "5" },
+            }
+        );
+
+        using var store = new GoogleSheetsTableStore(fake, "ss1");
+        var result = await store.SyncTemplateAsync(SampleMasterTable.Schema, TemplateSyncMode.Rebuild);
+
+        Assert.That(result.Action, Is.EqualTo(TemplateSyncAction.Rebuilt));
+        var flatRequests = fake.RecordedBatchUpdates.SelectMany(b => b.Requests).ToList();
+        var addIndex = flatRequests.FindIndex(r => r.AddSheet != null);
+        var deleteIndex = flatRequests.FindIndex(r => r.DeleteSheet != null);
+        var renameIndex = flatRequests.FindIndex(r =>
+            r.UpdateSheetProperties?.Properties?.Title == SampleMasterTable.TableName
+        );
+        Assert.That(addIndex, Is.GreaterThanOrEqualTo(0));
+        Assert.That(deleteIndex, Is.GreaterThan(addIndex));
+        Assert.That(renameIndex, Is.GreaterThan(deleteIndex));
+
+        var table = await store.ReadTableAsync(SampleMasterTable.Schema);
+        Assert.That(table.Rows, Has.Count.EqualTo(1));
+        Assert.That(table.Rows[0][0].RawText, Is.EqualTo("7"));
+        Assert.That(table.Rows[0][1].RawText, Is.EqualTo("Goblin"));
     }
 }

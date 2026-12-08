@@ -141,6 +141,81 @@ public class CliApplicationTests
             _tempDir
         );
         Assert.That(missingSchemaCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+
+        // Option value missing (next token starts with '--')
+        var (flagAsValueCode, _, flagAsValueErr) = await RunAsync(
+            "schema",
+            "export",
+            "--out",
+            "--assembly",
+            typeof(SampleMaster).Assembly.Location
+        );
+        Assert.That(flagAsValueCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+        Assert.That(flagAsValueErr, Does.Contain("requires a value"));
+
+        // Trailing option without value
+        var (trailingOptCode, _, _) = await RunAsync("csv", "sync", "--schema");
+        Assert.That(trailingOptCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+
+        // Invalid --source on build
+        var (badSourceCode, _, _) = await RunAsync(
+            "build",
+            "--assembly",
+            typeof(SampleMaster).Assembly.Location,
+            "--source",
+            "invalid",
+            "--out",
+            Path.Combine(_tempDir, "out.bytes")
+        );
+        Assert.That(badSourceCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
+    }
+
+    [Test]
+    public async Task Help_PrintsBuildNamespaceAndTokenDirOptions()
+    {
+        var (code, stdout, stderr) = await RunAsync("--help");
+
+        Assert.That(code, Is.EqualTo(CliApplication.ExitSuccess));
+        Assert.That(stderr, Is.Empty);
+        Assert.That(stdout, Does.Contain("build"));
+        Assert.That(stdout, Does.Contain("--namespace"));
+        Assert.That(stdout, Does.Contain("--token-dir"));
+    }
+
+    [Test]
+    public async Task CsvValidateAndDiff_MissingCsvFilesAndEmptyManifest_ReturnExpectedExitCodes()
+    {
+        var manifestPath = Path.Combine(_tempDir, "schema.json");
+        var emptyDir = Path.Combine(_tempDir, "empty-csv");
+        Directory.CreateDirectory(emptyDir);
+        File.WriteAllText(manifestPath, MasterSchemaManifest.Serialize(new[] { SampleMasterTable.Schema }));
+
+        var (validateCode, _, validateErr) = await RunAsync(
+            "csv",
+            "validate",
+            "--schema",
+            manifestPath,
+            "--dir",
+            emptyDir
+        );
+        Assert.That(validateCode, Is.EqualTo(CliApplication.ExitValidationOrDiffError));
+        Assert.That(validateErr, Does.Contain("Missing CSV file"));
+
+        var (diffCode, _, diffErr) = await RunAsync("csv", "diff", "--schema", manifestPath, "--dir", emptyDir);
+        Assert.That(diffCode, Is.EqualTo(CliApplication.ExitValidationOrDiffError));
+        Assert.That(diffErr, Does.Contain("Missing file"));
+
+        var emptyManifestPath = Path.Combine(_tempDir, "empty-manifest.json");
+        File.WriteAllText(emptyManifestPath, MasterSchemaManifest.Serialize(Array.Empty<MasterSchema>()));
+        var (emptyManifestCode, _, _) = await RunAsync(
+            "csv",
+            "validate",
+            "--schema",
+            emptyManifestPath,
+            "--dir",
+            emptyDir
+        );
+        Assert.That(emptyManifestCode, Is.EqualTo(CliApplication.ExitConfigurationOrAuthError));
     }
 
     static async Task<(int ExitCode, string Stdout, string Stderr)> RunAsync(params string[] args)

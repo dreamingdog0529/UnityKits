@@ -10,11 +10,17 @@ internal static class SheetFormulaBuilder
 {
     const int AlphabetLength = 26;
 
+    public static string QuoteSheetTitle(string sheetTitle) => $"'{sheetTitle.Replace("'", "''")}'";
+
     public static string ToColumnLetters(int columnIndex)
     {
         if (columnIndex < 0)
         {
-            throw new ArgumentOutOfRangeException(nameof(columnIndex), columnIndex, "Column index must not be negative.");
+            throw new ArgumentOutOfRangeException(
+                nameof(columnIndex),
+                columnIndex,
+                "Column index must not be negative."
+            );
         }
 
         var letters = new List<char>();
@@ -31,7 +37,14 @@ internal static class SheetFormulaBuilder
 
     // Use cell="" instead of ISBLANK because pasted whitespace becomes an empty string where ISBLANK returns FALSE.
     // Guard non-blank checks with cell<>"" because empty cells evaluate as 0 in numeric comparisons.
-    public static string? BuildViolationFormula(MasterColumn column, int columnIndex, int startDataRowIndex, int endDataRowIndex, int primaryKeyColumnIndex, IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null)
+    public static string? BuildViolationFormula(
+        MasterColumn column,
+        int columnIndex,
+        int startDataRowIndex,
+        int endDataRowIndex,
+        int primaryKeyColumnIndex,
+        IReadOnlyDictionary<string, MasterSchema>? schemasByTableName = null
+    )
     {
         var columnLetters = ToColumnLetters(columnIndex);
         var startRowNumber = startDataRowIndex + 1;
@@ -41,7 +54,8 @@ internal static class SheetFormulaBuilder
         string? requiredViolation = null;
         if (constraints.IsRequired)
         {
-            requiredViolation = $"AND({cellReference}=\"\",${ToColumnLetters(primaryKeyColumnIndex)}{startRowNumber}<>\"\")";
+            requiredViolation =
+                $"AND({cellReference}=\"\",${ToColumnLetters(primaryKeyColumnIndex)}{startRowNumber}<>\"\")";
         }
 
         var coreExpressions = new List<string>();
@@ -55,39 +69,65 @@ internal static class SheetFormulaBuilder
         }
         else if (column.ValueType == MasterValueType.Enum && column.EnumValues is { Count: > 0 })
         {
-            coreExpressions.Add($"OR({string.Join(",", column.EnumValues.Select(v => $"{cellReference}=\"{EscapeFormulaString(v)}\""))})");
+            coreExpressions.Add(
+                $"OR({string.Join(",", column.EnumValues.Select(v => $"{cellReference}=\"{EscapeFormulaString(v)}\""))})"
+            );
         }
 
-        if (constraints.MinValue.HasValue || constraints.MaxValue.HasValue)
+        if (constraints.MinValue.HasValue && constraints.MaxValue.HasValue)
         {
-            var min = constraints.MinValue ?? double.NegativeInfinity;
-            var max = constraints.MaxValue ?? double.PositiveInfinity;
-            coreExpressions.Add($"AND({cellReference}>={min.ToString(CultureInfo.InvariantCulture)},{cellReference}<={max.ToString(CultureInfo.InvariantCulture)})");
+            var min = constraints.MinValue.Value.ToString(CultureInfo.InvariantCulture);
+            var max = constraints.MaxValue.Value.ToString(CultureInfo.InvariantCulture);
+            coreExpressions.Add($"AND({cellReference}>={min},{cellReference}<={max})");
+        }
+        else if (constraints.MinValue.HasValue)
+        {
+            var min = constraints.MinValue.Value.ToString(CultureInfo.InvariantCulture);
+            coreExpressions.Add($"{cellReference}>={min}");
+        }
+        else if (constraints.MaxValue.HasValue)
+        {
+            var max = constraints.MaxValue.Value.ToString(CultureInfo.InvariantCulture);
+            coreExpressions.Add($"{cellReference}<={max}");
         }
 
         if (constraints.Choices is { Count: > 0 })
         {
-            coreExpressions.Add($"OR({string.Join(",", constraints.Choices.Select(choice => $"{cellReference}=\"{EscapeFormulaString(choice)}\""))})");
+            coreExpressions.Add(
+                $"OR({string.Join(",", constraints.Choices.Select(choice => $"{cellReference}=\"{EscapeFormulaString(choice)}\""))})"
+            );
         }
 
         if (!string.IsNullOrEmpty(constraints.Pattern))
         {
-            coreExpressions.Add($"REGEXMATCH(TO_TEXT({cellReference}),\"{EscapeFormulaString(constraints.Pattern!)}\")");
+            coreExpressions.Add(
+                $"REGEXMATCH(TO_TEXT({cellReference}),\"{EscapeFormulaString(constraints.Pattern!)}\")"
+            );
         }
 
         if (column.IsPrimaryKey)
         {
-            coreExpressions.Add($"COUNTIF(${columnLetters}${startRowNumber}:${columnLetters}${endDataRowIndex},{cellReference})=1");
+            coreExpressions.Add(
+                $"COUNTIF(${columnLetters}${startRowNumber}:${columnLetters}${endDataRowIndex},{cellReference})=1"
+            );
         }
 
-        if (!string.IsNullOrEmpty(constraints.ReferenceTable) && schemasByTableName != null && schemasByTableName.TryGetValue(constraints.ReferenceTable!, out var referencedSchema))
+        if (
+            !string.IsNullOrEmpty(constraints.ReferenceTable)
+            && schemasByTableName != null
+            && schemasByTableName.TryGetValue(constraints.ReferenceTable!, out var referencedSchema)
+        )
         {
-            var targetColumnName = string.IsNullOrEmpty(constraints.ReferenceColumn) ? referencedSchema.PrimaryKeyColumn : constraints.ReferenceColumn!;
+            var targetColumnName = string.IsNullOrEmpty(constraints.ReferenceColumn)
+                ? referencedSchema.PrimaryKeyColumn
+                : constraints.ReferenceColumn!;
             var targetColumnIndex = referencedSchema.IndexOfColumn(targetColumnName);
             if (targetColumnIndex >= 0)
             {
                 var referencedColumnLetters = ToColumnLetters(targetColumnIndex);
-                coreExpressions.Add($"COUNTIF('{referencedSchema.TableName}'!${referencedColumnLetters}${startRowNumber}:${referencedColumnLetters}${endDataRowIndex},{cellReference})>0");
+                coreExpressions.Add(
+                    $"COUNTIF({QuoteSheetTitle(referencedSchema.TableName)}!${referencedColumnLetters}${startRowNumber}:${referencedColumnLetters}${endDataRowIndex},{cellReference})>0"
+                );
             }
         }
 

@@ -37,10 +37,7 @@ internal static class MasterReferenceValidator
                     continue;
                 }
 
-                if (
-                    !schemasByTableName.TryGetValue(targetTableName!, out var referencedSchema)
-                    || !tablesByTableName.TryGetValue(targetTableName!, out var referencedTable)
-                )
+                if (!schemasByTableName.TryGetValue(targetTableName!, out var referencedSchema))
                 {
                     problems.Add(
                         new ValidationProblem(
@@ -51,6 +48,12 @@ internal static class MasterReferenceValidator
                             $"Referenced table '{targetTableName}' is not registered."
                         )
                     );
+                    continue;
+                }
+
+                if (!tablesByTableName.TryGetValue(targetTableName!, out var referencedTable))
+                {
+                    // Referenced table is registered, but skipped due to header mismatch.
                     continue;
                 }
 

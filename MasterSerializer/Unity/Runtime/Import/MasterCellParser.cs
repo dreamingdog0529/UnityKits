@@ -9,6 +9,7 @@ namespace UnityKits.MasterSerializer;
 internal static class MasterCellParser
 {
     const int RegexTimeoutMilliseconds = 250;
+    const int MaxRegexCacheSize = 256;
     const char ArraySeparator = ',';
 
     static readonly TimeSpan _regexTimeout = TimeSpan.FromMilliseconds(RegexTimeoutMilliseconds);
@@ -89,6 +90,8 @@ internal static class MasterCellParser
                         CultureInfo.InvariantCulture,
                         out var singleVal
                     )
+                    || float.IsNaN(singleVal)
+                    || float.IsInfinity(singleVal)
                 )
                 {
                     errorCode = "TypeMismatch";
@@ -107,6 +110,8 @@ internal static class MasterCellParser
                         CultureInfo.InvariantCulture,
                         out var doubleVal
                     )
+                    || double.IsNaN(doubleVal)
+                    || double.IsInfinity(doubleVal)
                 )
                 {
                     errorCode = "TypeMismatch";
@@ -204,7 +209,7 @@ internal static class MasterCellParser
         {
             var min = constraints.MinValue ?? double.NegativeInfinity;
             var max = constraints.MaxValue ?? double.PositiveInfinity;
-            if (numericValue.Value < min || numericValue.Value > max)
+            if (!(numericValue.Value >= min && numericValue.Value <= max))
             {
                 errorCode = "Range";
                 errorMessage =
@@ -239,11 +244,7 @@ internal static class MasterCellParser
             bool matched;
             try
             {
-                var regex = _regexCache.GetOrAdd(constraints.Pattern, static p => new Regex(
-                    p,
-                    RegexOptions.Compiled,
-                    _regexTimeout
-                ));
+                var regex = GetOrCreateRegex(constraints.Pattern);
                 matched = regex.IsMatch(text);
             }
             catch (RegexMatchTimeoutException)
@@ -356,6 +357,22 @@ internal static class MasterCellParser
                 normalized = text;
                 return true;
         }
+    }
+
+    static Regex GetOrCreateRegex(string pattern)
+    {
+        if (_regexCache.TryGetValue(pattern, out var cached))
+        {
+            return cached;
+        }
+
+        var created = new Regex(pattern, RegexOptions.Compiled, _regexTimeout);
+        if (_regexCache.Count < MaxRegexCacheSize)
+        {
+            _regexCache.TryAdd(pattern, created);
+        }
+
+        return created;
     }
 
     static bool TryParseBoolean(string text, out bool value)

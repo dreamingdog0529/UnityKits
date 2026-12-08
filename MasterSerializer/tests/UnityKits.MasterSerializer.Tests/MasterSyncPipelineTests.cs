@@ -199,6 +199,81 @@ public class MasterSyncPipelineTests
         Assert.That(results[0].Action, Is.EqualTo(TemplateSyncAction.Created));
     }
 
+    [Test]
+    public async Task ValidateAsync_HeaderMismatchTable_IsNotPassedToReferenceValidator()
+    {
+        var store = new InMemoryTableStore();
+        store.Seed(
+            RefParentMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Code" },
+                new List<object> { "100", "P-100" },
+            }
+        );
+        // Child table has wrong headers; should report header error only and not spurious Reference errors
+        store.Seed(
+            RefChildMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "WrongCol1", "WrongCol2", "WrongCol3" },
+                new List<object> { "1", "999", "NO-SUCH" },
+            }
+        );
+
+        var pipeline = new MasterSyncPipeline(store);
+        var report = await pipeline.ValidateAsync(new[] { RefParentMasterTable.Schema, RefChildMasterTable.Schema });
+
+        Assert.That(report.IsValid, Is.False);
+        Assert.That(
+            report.Problems,
+            Has.Some.Matches<ValidationProblem>(p =>
+                p.TableName == RefChildMasterTable.TableName && p.ColumnName == "(header)"
+            )
+        );
+        Assert.That(
+            report.Problems,
+            Has.None.Matches<ValidationProblem>(p =>
+                p.TableName == RefChildMasterTable.TableName && p.Code == "Reference"
+            )
+        );
+    }
+
+    [Test]
+    public void ValidateAsync_DuplicateTableName_ThrowsArgumentException()
+    {
+        var store = new InMemoryTableStore();
+        store.Seed(
+            SampleMasterTable.TableName,
+            new List<IList<object>>
+            {
+                new List<object> { "Id", "Name", "Value" },
+                new List<object> { "1", "Alpha", "10" },
+            }
+        );
+
+        var pipeline = new MasterSyncPipeline(store);
+        Assert.ThrowsAsync<ArgumentException>(() =>
+            pipeline.ValidateAsync(new[] { SampleMasterTable.Schema, SampleMasterTable.Schema })
+        );
+
+        var reg1 = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Ns1")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
+        var reg2 = MasterRegistry
+            .CreateBuilder<DatabaseBuilder>("Ns2")
+            .Add(SampleMasterTable.Definition, static (b, rows) => b.Append(rows))
+            .Build();
+
+        var multiPipeline = new MasterSyncPipeline();
+        Assert.ThrowsAsync<ArgumentException>(() =>
+            multiPipeline.ValidateAsync(
+                new[] { new MasterNamespaceSource(store, reg1), new MasterNamespaceSource(store, reg2) }
+            )
+        );
+    }
+
     sealed class InMemoryTableStore : IMasterTableStore
     {
         readonly Dictionary<string, TableData> _tables = new(StringComparer.Ordinal);

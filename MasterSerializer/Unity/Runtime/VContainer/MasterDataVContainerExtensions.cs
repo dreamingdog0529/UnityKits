@@ -1,6 +1,9 @@
 using System;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using UnityEngine;
+using UnityKits.MasterSerializer.Addressables;
 using UnityKits.MasterSerializer.Unity;
 using VContainer;
 
@@ -41,8 +44,7 @@ namespace UnityKits.MasterSerializer
                 throw new ArgumentNullException(nameof(settings));
             }
 
-            _config.Key = settings.Key;
-            return this;
+            return WithKey(settings.Key);
         }
 
         public MasterDataRegistrationBuilder<TDatabase> WithLoader(IMasterDataBinaryLoader loader)
@@ -50,6 +52,18 @@ namespace UnityKits.MasterSerializer
             _config.Loader = loader ?? throw new ArgumentNullException(nameof(loader));
             _config.LoaderType = null;
             return this;
+        }
+
+        public MasterDataRegistrationBuilder<TDatabase> WithLoader(
+            Func<string, CancellationToken, ValueTask<byte[]>> loader
+        )
+        {
+            if (loader == null)
+            {
+                throw new ArgumentNullException(nameof(loader));
+            }
+
+            return WithLoader(new DelegateMasterDataBinaryLoader(loader));
         }
 
         public MasterDataRegistrationBuilder<TDatabase> WithLoader<TLoader>()
@@ -60,6 +74,15 @@ namespace UnityKits.MasterSerializer
             _config.LoaderType = typeof(TLoader);
             return this;
         }
+
+        public MasterDataRegistrationBuilder<TDatabase> WithAddressables() =>
+            WithLoader<AddressablesMasterDataBinaryLoader>();
+
+        public MasterDataRegistrationBuilder<TDatabase> WithAddressables(string address) =>
+            WithAddress(address).WithLoader<AddressablesMasterDataBinaryLoader>();
+
+        public MasterDataRegistrationBuilder<TDatabase> WithAddressables(MasterDataRuntimeSettings settings) =>
+            WithRuntimeSettings(settings).WithLoader<AddressablesMasterDataBinaryLoader>();
 
         public MasterDataRegistrationBuilder<TDatabase> WithBytes(byte[] bytes)
         {
