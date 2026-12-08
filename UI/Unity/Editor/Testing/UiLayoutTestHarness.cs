@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Reflection;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -39,7 +40,7 @@ namespace UnityKits.UI.Testing
         private static FontDefinition? _cachedOsFont;
         private static bool _osFontResolved;
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void ResetCachedFontOnCodeUnloading()
         {
             _cachedOsFont = null;

@@ -63,7 +63,7 @@ namespace UnityKits.Lifecycle
             }
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         [OnExitingPlayMode]
         [OnCodeUnloading]
         private static void ResetActiveBridges()

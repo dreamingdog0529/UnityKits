@@ -6,6 +6,7 @@ using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Physics.Extensions;
 using Unity.Physics.Systems;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 using UnityEngine;
 using DotsBoxCollider = Unity.Physics.BoxCollider;
@@ -122,8 +123,9 @@ namespace UnityKits.Movement.Tests
         }
     }
 
-    internal sealed class DotsKinematicBodyProxy : MonoBehaviour
+    internal sealed partial class DotsKinematicBodyProxy : MonoBehaviour
     {
+        [AutoStaticsCleanup]
         private static readonly List<DotsKinematicBodyProxy> s_Active = new List<DotsKinematicBodyProxy>(8);
 
         public Vector3 LinearVelocity;
@@ -133,12 +135,6 @@ namespace UnityKits.Movement.Tests
         private Entity _entity;
 
         public Entity Entity => _entity;
-
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatic()
-        {
-            s_Active.Clear();
-        }
 
         public void Bind(World world, Entity entity)
         {
@@ -255,7 +251,7 @@ namespace UnityKits.Movement.Tests
         private readonly List<BlobAssetReference<DotsCollider>> _blobs = new List<BlobAssetReference<DotsCollider>>();
         private World _world;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         private static void RegisterCleanup()
         {
             DisposeAllPendingBlobs();
@@ -272,7 +268,7 @@ namespace UnityKits.Movement.Tests
             DisposeAllPendingBlobs();
         }
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
             DisposeAllPendingBlobs();

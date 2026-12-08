@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Scripting.LifecycleManagement;
 
 namespace UnityKits.Movement
 {
@@ -70,8 +71,8 @@ namespace UnityKits.Movement
         private static readonly object s_Lock = new object();
         private static bool s_QuittingHookRegistered;
 
-        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetOnSubsystemRegistration()
+        [UnityEngine.OnEnteringPlayMode]
+        private static void ResetOnEnteringPlayMode()
         {
             Clear();
             if (!s_QuittingHookRegistered)
@@ -87,7 +88,7 @@ namespace UnityKits.Movement
             Clear();
         }
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
             Clear();

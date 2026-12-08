@@ -13,7 +13,7 @@ namespace UnityKits.Navigation.VContainer
         private readonly Queue<Waiter> _waiters = new();
         private bool _isHeld;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         [OnExitingPlayMode]
         private static void ResetShared()
         {

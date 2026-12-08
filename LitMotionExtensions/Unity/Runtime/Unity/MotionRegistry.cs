@@ -83,7 +83,7 @@ namespace UnityKits.LitMotionExtensions
         private readonly List<MotionHandle> _waitScratch = new();
 
         /// <summary>
-        /// 既定の共有レジストリ。プレイモード開始時の <see cref="RuntimeInitializeLoadType.SubsystemRegistration"/> で初期化される。
+        /// 既定の共有レジストリ。プレイモード遷移時の <see cref="OnEnteringPlayModeAttribute"/> / <see cref="OnExitingPlayModeAttribute"/> で初期化される。
         /// </summary>
         public static MotionRegistry Default { get; } = new();
 
@@ -365,9 +365,9 @@ namespace UnityKits.LitMotionExtensions
             _inner.Dispose();
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         [OnExitingPlayMode]
-        private static void ResetDefaultOnSubsystemRegistration()
+        private static void ResetDefaultOnPlayModeTransition()
         {
             Default.Clear();
         }

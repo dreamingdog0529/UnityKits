@@ -3,6 +3,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Firebase;
 using Microsoft.Extensions.Logging;
+using UnityEngine;
 
 namespace UnityKits.Firebase.Core.App
 {
@@ -36,8 +37,8 @@ namespace UnityKits.Firebase.Core.App
 
         public FirebaseApp? AppInstance { get; private set; }
 
-        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
-        [UnityEngine.OnExitingPlayMode]
+        [OnEnteringPlayMode]
+        [OnExitingPlayMode]
         private static void ResetDefault()
         {
             Default.AppInstance = null;

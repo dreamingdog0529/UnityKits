@@ -34,7 +34,7 @@ namespace UnityKits.Time
             return entry;
         }
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         [OnExitingPlayMode]
         private static void ResetOnPlayModeTransition()
         {

@@ -6,6 +6,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Physics.Systems;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 
 namespace UnityKits.Movement
@@ -462,7 +463,7 @@ namespace UnityKits.Movement
     [UpdateInGroup(typeof(AfterPhysicsSystemGroup))]
     internal partial class MovementDynamicPushSystem : SystemBase
     {
-        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
+        [AutoStaticsCleanup]
         internal static System.Action<EntityManager, Entity, Entity, float3, float> CollisionHandler;
 
         private struct PushCandidate
