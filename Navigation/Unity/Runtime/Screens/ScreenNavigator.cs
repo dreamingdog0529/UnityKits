@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -29,7 +30,9 @@ namespace UnityKits.Navigation
         private readonly Dictionary<Type, ScreenRegistration> _registrations;
         private readonly ILogger<ScreenNavigator> _logger;
         private readonly List<ScreenEntry> _entries = new();
-        private readonly Queue<Func<ValueTask>> _pendingCallCloses = new();
+        private readonly Queue<PendingCallClose> _pendingCallCloses = new();
+        private int _stackVersion;
+        private int _notifiedStackVersion;
         private bool _isTransitioning;
         private bool _inLifecycleCallback;
         private bool _drainingPendingCloses;
@@ -133,7 +136,10 @@ namespace UnityKits.Navigation
 
             if (cancellationToken.CanBeCanceled)
             {
-                using var registration = cancellationToken.Register(() => OnCallCancellationRequested(entry, slot));
+                using var registration = cancellationToken.Register(
+                    () => OnCallCancellationRequested(entry, slot, cancellationToken),
+                    useSynchronizationContext: true
+                );
                 await slot.Completion.Task;
                 return;
             }
@@ -160,7 +166,10 @@ namespace UnityKits.Navigation
 
             if (cancellationToken.CanBeCanceled)
             {
-                using var registration = cancellationToken.Register(() => OnCallCancellationRequested(entry, slot));
+                using var registration = cancellationToken.Register(
+                    () => OnCallCancellationRequested(entry, slot, cancellationToken),
+                    useSynchronizationContext: true
+                );
                 return (ScreenResult<TResult>)(await slot.Completion.Task)!;
             }
 
@@ -176,34 +185,82 @@ namespace UnityKits.Navigation
                 return;
 
             _disposed = true;
-            _pendingCallCloses.Clear();
+            List<PendingCallClose>? abandonedCloses = null;
+            while (_pendingCallCloses.Count > 0)
+            {
+                var pending = _pendingCallCloses.Dequeue();
+                if (!_entries.Contains(pending.Entry))
+                {
+                    (abandonedCloses ??= new List<PendingCallClose>()).Add(pending);
+                }
+            }
 
+            if (abandonedCloses is not null)
+            {
+                foreach (var pending in abandonedCloses)
+                {
+                    DeliverCallAfterRemoval(pending.Slot);
+                }
+            }
+
+            List<Exception>? exceptions = null;
             if (_entries.Count > 0)
             {
-                var stackMutated = false;
+                var initialStackVersion = _stackVersion;
+                SetIsTransitioningSafe(true);
                 try
                 {
-                    await RunTransitionAsync(async () =>
+                    while (_entries.Count > 0)
                     {
-                        while (_entries.Count > 0)
+                        var entry = _entries[^1];
+                        try
                         {
                             var removed = await RemoveTopCoreAsync(CancellationToken.None);
-                            stackMutated = true;
                             if (removed.Call is not null)
                             {
                                 DeliverCallAfterRemoval(removed.Call);
                             }
                         }
-                    });
+                        catch (Exception exception)
+                        {
+                            (exceptions ??= new List<Exception>()).Add(exception);
+                            if (_entries.Count > 0 && ReferenceEquals(_entries[^1], entry))
+                            {
+                                RemoveEntryAt(_entries.Count - 1);
+                                try
+                                {
+                                    await ReleaseInstanceAsync(entry, CancellationToken.None);
+                                }
+                                catch (Exception releaseException)
+                                {
+                                    exceptions.Add(releaseException);
+                                }
+                            }
+
+                            if (entry.Call is not null)
+                            {
+                                DeliverCallAfterRemoval(entry.Call);
+                            }
+                        }
+                    }
                 }
                 finally
                 {
-                    if (stackMutated)
+                    SetIsTransitioningSafe(false);
+                    if (_stackVersion != initialStackVersion)
                     {
-                        NotifyStackChangedSafe();
+                        NotifyStackChangedIfMutatedSafe();
                     }
+
+                    ClearEventHandlers();
                 }
             }
+            else
+            {
+                ClearEventHandlers();
+            }
+
+            ThrowCapturedExceptions(exceptions);
         }
 
         private static Dictionary<Type, ScreenRegistration> BuildRegistrationMap(
@@ -244,44 +301,112 @@ namespace UnityKits.Navigation
             return false;
         }
 
+        private static void ThrowCapturedExceptions(List<Exception>? exceptions)
+        {
+            if (exceptions is null || exceptions.Count == 0)
+                return;
+
+            if (exceptions.Count == 1)
+            {
+                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+            }
+
+            throw new AggregateException(exceptions);
+        }
+
+        private void AddEntry(ScreenEntry entry)
+        {
+            _entries.Add(entry);
+            _stackVersion++;
+        }
+
+        private void RemoveEntryAt(int index)
+        {
+            _entries.RemoveAt(index);
+            _stackVersion++;
+        }
+
+        private void ClearEventHandlers()
+        {
+            IsTransitioningChanged = null;
+            StackChanged = null;
+            TransitionCompleted = null;
+        }
+
         private async ValueTask ExecuteAsync(Func<ValueTask> operation)
         {
             EnsureCanStartOperation();
-            await RunTransitionAsync(operation);
-            await DrainPendingClosesAsync();
+            try
+            {
+                await RunTransitionAsync(operation);
+            }
+            finally
+            {
+                if (!_disposed && _pendingCallCloses.Count > 0)
+                {
+                    await DrainPendingClosesAsync();
+                }
+            }
         }
 
         private async ValueTask<T> ExecuteAsync<T>(Func<ValueTask<T>> operation)
         {
             EnsureCanStartOperation();
-            var result = await RunTransitionAsync(operation);
-            await DrainPendingClosesAsync();
-            return result;
+            try
+            {
+                return await RunTransitionAsync(operation);
+            }
+            finally
+            {
+                if (!_disposed && _pendingCallCloses.Count > 0)
+                {
+                    await DrainPendingClosesAsync();
+                }
+            }
         }
 
         private async ValueTask RunTransitionAsync(Func<ValueTask> operation)
         {
+            var succeeded = false;
             try
             {
                 SetIsTransitioning(true);
                 await operation();
+                succeeded = true;
             }
             finally
             {
-                SetIsTransitioning(false);
+                if (succeeded)
+                {
+                    SetIsTransitioning(false);
+                }
+                else
+                {
+                    SetIsTransitioningSafe(false);
+                }
             }
         }
 
         private async ValueTask<T> RunTransitionAsync<T>(Func<ValueTask<T>> operation)
         {
+            var succeeded = false;
             try
             {
                 SetIsTransitioning(true);
-                return await operation();
+                var result = await operation();
+                succeeded = true;
+                return result;
             }
             finally
             {
-                SetIsTransitioning(false);
+                if (succeeded)
+                {
+                    SetIsTransitioning(false);
+                }
+                else
+                {
+                    SetIsTransitioningSafe(false);
+                }
             }
         }
 
@@ -294,8 +419,18 @@ namespace UnityKits.Navigation
             IsTransitioningChanged?.Invoke(value);
         }
 
+        private void SetIsTransitioningSafe(bool value)
+        {
+            try
+            {
+                SetIsTransitioning(value);
+            }
+            catch { }
+        }
+
         private void NotifyStackChanged()
         {
+            _notifiedStackVersion = _stackVersion;
             if (StackChanged is { } handler)
             {
                 handler.Invoke(CreateStackSnapshot());
@@ -311,6 +446,14 @@ namespace UnityKits.Navigation
             catch
             {
                 // 遷移失敗時のスタック同期通知例外で元の例外を覆い隠さない
+            }
+        }
+
+        private void NotifyStackChangedIfMutatedSafe()
+        {
+            if (_stackVersion != _notifiedStackVersion)
+            {
+                NotifyStackChangedSafe();
             }
         }
 
@@ -343,8 +486,17 @@ namespace UnityKits.Navigation
             {
                 while (_pendingCallCloses.Count > 0 && !_disposed)
                 {
-                    var closeOperation = _pendingCallCloses.Dequeue();
-                    await RunTransitionAsync(closeOperation);
+                    var pending = _pendingCallCloses.Dequeue();
+                    try
+                    {
+                        await RunTransitionAsync(() =>
+                            CloseCallCoreAsync(pending.Entry, pending.Slot, CancellationToken.None)
+                        );
+                    }
+                    catch (Exception exception)
+                    {
+                        pending.Slot.TrySetException(exception);
+                    }
                 }
             }
             finally
@@ -435,7 +587,7 @@ namespace UnityKits.Navigation
                     call.Entry = entry;
                 }
 
-                _entries.Add(entry);
+                AddEntry(entry);
                 committed = true;
 
                 created.Screen.Bind(this, route, call);
@@ -461,7 +613,7 @@ namespace UnityKits.Navigation
                 }
                 else
                 {
-                    NotifyStackChangedSafe();
+                    NotifyStackChangedIfMutatedSafe();
                 }
 
                 throw;
@@ -473,14 +625,13 @@ namespace UnityKits.Navigation
             var registration = GetRegistration(route, allowResultRoute: false);
             var created = await InvokeLifecycleAsync(() => registration.CreateAsync(cancellationToken));
             var committed = false;
-            var stackMutated = false;
+            var initialStackVersion = _stackVersion;
             var previousRoute = TopEntry?.Route;
             try
             {
                 if (_entries.Count > 0)
                 {
                     var removed = await RemoveTopCoreAsync(cancellationToken);
-                    stackMutated = true;
                     if (removed.Call is not null)
                     {
                         DeliverCallAfterRemoval(removed.Call);
@@ -494,9 +645,8 @@ namespace UnityKits.Navigation
                 }
 
                 var entry = new ScreenEntry(registration, route, call: null) { Instance = created };
-                _entries.Add(entry);
+                AddEntry(entry);
                 committed = true;
-                stackMutated = true;
 
                 created.Screen.Bind(this, route, callControl: null);
                 await InvokeLifecycleAsync(() =>
@@ -519,9 +669,9 @@ namespace UnityKits.Navigation
                     created.Teardown();
                 }
 
-                if (stackMutated)
+                if (_stackVersion != initialStackVersion)
                 {
-                    NotifyStackChangedSafe();
+                    NotifyStackChangedIfMutatedSafe();
                 }
 
                 throw;
@@ -533,14 +683,13 @@ namespace UnityKits.Navigation
             var registration = GetRegistration(route, allowResultRoute: false);
             var created = await InvokeLifecycleAsync(() => registration.CreateAsync(cancellationToken));
             var committed = false;
-            var stackMutated = false;
+            var initialStackVersion = _stackVersion;
             var previousRoute = TopEntry?.Route;
             try
             {
                 while (_entries.Count > 0)
                 {
                     var removed = await RemoveTopCoreAsync(cancellationToken);
-                    stackMutated = true;
                     if (removed.Call is not null)
                     {
                         DeliverCallAfterRemoval(removed.Call);
@@ -548,9 +697,8 @@ namespace UnityKits.Navigation
                 }
 
                 var entry = new ScreenEntry(registration, route, call: null) { Instance = created };
-                _entries.Add(entry);
+                AddEntry(entry);
                 committed = true;
-                stackMutated = true;
 
                 created.Screen.Bind(this, route, callControl: null);
                 await InvokeLifecycleAsync(() =>
@@ -573,9 +721,9 @@ namespace UnityKits.Navigation
                     created.Teardown();
                 }
 
-                if (stackMutated)
+                if (_stackVersion != initialStackVersion)
                 {
-                    NotifyStackChangedSafe();
+                    NotifyStackChangedIfMutatedSafe();
                 }
 
                 throw;
@@ -587,17 +735,36 @@ namespace UnityKits.Navigation
             if (_entries.Count < MinimumEntriesForPop)
                 return false;
 
-            var removed = await RemoveTopCoreAsync(cancellationToken);
-            await RevealTopAsync(cancellationToken);
-            if (removed.Call is not null)
+            var initialStackVersion = _stackVersion;
+            ScreenEntry? removed = null;
+            try
             {
-                DeliverCallAfterRemoval(removed.Call);
-            }
+                removed = await RemoveTopCoreAsync(cancellationToken);
+                await RevealTopAsync(cancellationToken);
+                if (removed.Call is not null)
+                {
+                    DeliverCallAfterRemoval(removed.Call);
+                }
 
-            _logTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
-            NotifyStackChanged();
-            NotifyTransitionCompleted(NavigationMode.Back, removed.Route, TopEntry?.Route);
-            return true;
+                _logTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
+                NotifyStackChanged();
+                NotifyTransitionCompleted(NavigationMode.Back, removed.Route, TopEntry?.Route);
+                return true;
+            }
+            catch
+            {
+                if (removed?.Call is not null)
+                {
+                    DeliverCallAfterRemoval(removed.Call);
+                }
+
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
+
+                throw;
+            }
         }
 
         private async ValueTask<bool> PopToCoreAsync<TRoute>(CancellationToken cancellationToken)
@@ -619,21 +786,34 @@ namespace UnityKits.Navigation
             if (targetIndex == _entries.Count - 1)
                 return true;
 
+            var initialStackVersion = _stackVersion;
             var outgoingRoute = TopEntry?.Route;
-            while (_entries.Count - 1 > targetIndex)
+            try
             {
-                var removed = await RemoveTopCoreAsync(cancellationToken);
-                if (removed.Call is not null)
+                while (_entries.Count - 1 > targetIndex)
                 {
-                    DeliverCallAfterRemoval(removed.Call);
+                    var removed = await RemoveTopCoreAsync(cancellationToken);
+                    if (removed.Call is not null)
+                    {
+                        DeliverCallAfterRemoval(removed.Call);
+                    }
                 }
-            }
 
-            await RevealTopAsync(cancellationToken);
-            _logTransitionCompleted(_logger, "PopTo", typeof(TRoute).Name, null);
-            NotifyStackChanged();
-            NotifyTransitionCompleted(NavigationMode.Back, outgoingRoute, TopEntry?.Route);
-            return true;
+                await RevealTopAsync(cancellationToken);
+                _logTransitionCompleted(_logger, "PopTo", typeof(TRoute).Name, null);
+                NotifyStackChanged();
+                NotifyTransitionCompleted(NavigationMode.Back, outgoingRoute, TopEntry?.Route);
+                return true;
+            }
+            catch
+            {
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
+
+                throw;
+            }
         }
 
         private async ValueTask ClearAllCoreAsync(CancellationToken cancellationToken)
@@ -641,44 +821,138 @@ namespace UnityKits.Navigation
             if (_entries.Count == 0)
                 return;
 
+            var initialStackVersion = _stackVersion;
             var outgoingRoute = TopEntry?.Route;
-            while (_entries.Count > 0)
+            List<Exception>? exceptions = null;
+            try
             {
-                var removed = await RemoveTopCoreAsync(cancellationToken);
-                if (removed.Call is not null)
+                while (_entries.Count > 0)
                 {
-                    DeliverCallAfterRemoval(removed.Call);
-                }
-            }
+                    var entry = _entries[^1];
+                    try
+                    {
+                        var removed = await RemoveTopCoreAsync(cancellationToken);
+                        if (removed.Call is not null)
+                        {
+                            DeliverCallAfterRemoval(removed.Call);
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        (exceptions ??= new List<Exception>()).Add(exception);
+                        if (_entries.Count > 0 && ReferenceEquals(_entries[^1], entry))
+                        {
+                            RemoveEntryAt(_entries.Count - 1);
+                            try
+                            {
+                                await ReleaseInstanceAsync(entry, cancellationToken);
+                            }
+                            catch (Exception releaseException)
+                            {
+                                exceptions.Add(releaseException);
+                            }
+                        }
 
-            NotifyStackChanged();
-            NotifyTransitionCompleted(NavigationMode.Reset, outgoingRoute, null);
+                        if (entry.Call is not null)
+                        {
+                            DeliverCallAfterRemoval(entry.Call);
+                        }
+                    }
+                }
+
+                if (exceptions is not null)
+                {
+                    if (_stackVersion != initialStackVersion)
+                    {
+                        NotifyStackChangedIfMutatedSafe();
+                    }
+
+                    ThrowCapturedExceptions(exceptions);
+                }
+
+                NotifyStackChanged();
+                NotifyTransitionCompleted(NavigationMode.Reset, outgoingRoute, null);
+            }
+            catch
+            {
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
+
+                throw;
+            }
         }
 
         private async ValueTask ClearHistoryCoreAsync(CancellationToken cancellationToken)
         {
-            var trimmed = false;
-            while (_entries.Count >= MinimumEntriesForPop)
+            var initialStackVersion = _stackVersion;
+            List<Exception>? exceptions = null;
+            try
             {
-                var entry = _entries[0];
-                if (entry.IsShown)
+                while (_entries.Count >= MinimumEntriesForPop)
                 {
-                    await HideEntryAsync(entry, cancellationToken);
+                    var entry = _entries[0];
+                    try
+                    {
+                        if (entry.IsShown)
+                        {
+                            await HideEntryAsync(entry, cancellationToken);
+                        }
+
+                        RemoveEntryAt(0);
+                        await ReleaseInstanceAsync(entry, cancellationToken);
+                        if (entry.Call is not null)
+                        {
+                            DeliverCallAfterRemoval(entry.Call);
+                        }
+                    }
+                    catch (Exception exception)
+                    {
+                        (exceptions ??= new List<Exception>()).Add(exception);
+                        if (_entries.Count > 0 && ReferenceEquals(_entries[0], entry))
+                        {
+                            RemoveEntryAt(0);
+                            try
+                            {
+                                await ReleaseInstanceAsync(entry, cancellationToken);
+                            }
+                            catch (Exception releaseException)
+                            {
+                                exceptions.Add(releaseException);
+                            }
+                        }
+
+                        if (entry.Call is not null)
+                        {
+                            DeliverCallAfterRemoval(entry.Call);
+                        }
+                    }
                 }
 
-                _entries.RemoveAt(0);
-                await ReleaseInstanceAsync(entry, cancellationToken);
-                if (entry.Call is not null)
+                if (exceptions is not null)
                 {
-                    DeliverCallAfterRemoval(entry.Call);
+                    if (_stackVersion != initialStackVersion)
+                    {
+                        NotifyStackChangedIfMutatedSafe();
+                    }
+
+                    ThrowCapturedExceptions(exceptions);
                 }
 
-                trimmed = true;
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChanged();
+                }
             }
-
-            if (trimmed)
+            catch
             {
-                NotifyStackChanged();
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
+
+                throw;
             }
         }
 
@@ -688,27 +962,40 @@ namespace UnityKits.Navigation
             if (top is null)
                 return false;
 
-            if (top.Instance is { } instance)
+            var initialStackVersion = _stackVersion;
+            try
             {
-                var result = await InvokeLifecycleAsync(() => instance.Screen.OnBackAsync(cancellationToken));
-                if (result == BackHandling.Handled || top.Call is { IsCompleted: true })
+                if (top.Instance is { } instance)
+                {
+                    var result = await InvokeLifecycleAsync(() => instance.Screen.OnBackAsync(cancellationToken));
+                    if (result == BackHandling.Handled || top.Call is { IsCompleted: true })
+                        return true;
+                }
+
+                if (await PopCoreAsync(cancellationToken))
                     return true;
+
+                if (top.Call is not null)
+                {
+                    var removed = await RemoveTopCoreAsync(cancellationToken);
+                    DeliverCallAfterRemoval(removed.Call!);
+                    _logTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
+                    NotifyStackChanged();
+                    NotifyTransitionCompleted(NavigationMode.Back, removed.Route, null);
+                    return true;
+                }
+
+                return false;
             }
-
-            if (await PopCoreAsync(cancellationToken))
-                return true;
-
-            if (top.Call is not null)
+            catch
             {
-                var removed = await RemoveTopCoreAsync(cancellationToken);
-                DeliverCallAfterRemoval(removed.Call!);
-                _logTransitionCompleted(_logger, "Pop", removed.Route.GetType().Name, null);
-                NotifyStackChanged();
-                NotifyTransitionCompleted(NavigationMode.Back, removed.Route, null);
-                return true;
-            }
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
 
-            return false;
+                throw;
+            }
         }
 
         private async ValueTask<ScreenEntry> RemoveTopCoreAsync(CancellationToken cancellationToken)
@@ -725,8 +1012,21 @@ namespace UnityKits.Navigation
                 await HideEntryAsync(top, cancellationToken);
             }
 
-            _entries.RemoveAt(_entries.Count - 1);
-            await ReleaseInstanceAsync(top, cancellationToken);
+            RemoveEntryAt(_entries.Count - 1);
+            try
+            {
+                await ReleaseInstanceAsync(top, cancellationToken);
+            }
+            catch
+            {
+                if (top.Call is not null)
+                {
+                    DeliverCallAfterRemoval(top.Call);
+                }
+
+                throw;
+            }
+
             return top;
         }
 
@@ -879,19 +1179,25 @@ namespace UnityKits.Navigation
         private static void DeliverCallAfterRemoval(CallSlot slot)
         {
             if (slot.CallerCancellationRequested)
-                slot.CancelWait();
+                slot.CancelWait(slot.CallerCancellationToken);
             else
                 slot.DeliverOutcome();
         }
 
-        private void OnCallCancellationRequested(ScreenEntry entry, CallSlot slot)
+        private void OnCallCancellationRequested(ScreenEntry entry, CallSlot slot, CancellationToken cancellationToken)
         {
-            if (!slot.TryMarkCallerCancellationRequested())
+            if (_disposed)
+            {
+                slot.CancelWait(cancellationToken);
+                return;
+            }
+
+            if (!slot.TryMarkCallerCancellationRequested(cancellationToken))
                 return;
 
             if (!_entries.Contains(entry) || !ReferenceEquals(TopEntry, entry))
             {
-                slot.CancelWait();
+                slot.CancelWait(cancellationToken);
                 return;
             }
 
@@ -907,7 +1213,7 @@ namespace UnityKits.Navigation
 
             if (_isTransitioning || _inLifecycleCallback)
             {
-                _pendingCallCloses.Enqueue(() => CloseCallCoreAsync(entry, slot, CancellationToken.None));
+                _pendingCallCloses.Enqueue(new PendingCallClose(entry, slot));
                 return;
             }
 
@@ -932,21 +1238,47 @@ namespace UnityKits.Navigation
             CancellationToken cancellationToken
         )
         {
+            var initialStackVersion = _stackVersion;
             var removed = false;
-            if (_entries.Contains(entry) && ReferenceEquals(TopEntry, entry))
+            try
             {
-                await RemoveTopCoreAsync(cancellationToken);
-                await RevealTopAsync(cancellationToken);
-                removed = true;
+                if (_entries.Contains(entry) && ReferenceEquals(TopEntry, entry))
+                {
+                    await RemoveTopCoreAsync(cancellationToken);
+                    removed = true;
+                    await RevealTopAsync(cancellationToken);
+                }
+
+                DeliverCallAfterRemoval(slot);
+                _logCallClosed(_logger, entry.Route.GetType().Name, null);
+                if (removed)
+                {
+                    NotifyStackChanged();
+                    NotifyTransitionCompleted(NavigationMode.Back, entry.Route, TopEntry?.Route);
+                }
+            }
+            catch
+            {
+                if (_stackVersion != initialStackVersion)
+                {
+                    NotifyStackChangedIfMutatedSafe();
+                }
+
+                throw;
+            }
+        }
+
+        private readonly struct PendingCallClose
+        {
+            public PendingCallClose(ScreenEntry entry, CallSlot slot)
+            {
+                Entry = entry;
+                Slot = slot;
             }
 
-            DeliverCallAfterRemoval(slot);
-            _logCallClosed(_logger, entry.Route.GetType().Name, null);
-            if (removed)
-            {
-                NotifyStackChanged();
-                NotifyTransitionCompleted(NavigationMode.Back, entry.Route, TopEntry?.Route);
-            }
+            public ScreenEntry Entry { get; }
+
+            public CallSlot Slot { get; }
         }
 
         private sealed class ScreenEntry
@@ -987,6 +1319,8 @@ namespace UnityKits.Navigation
 
             public bool CallerCancellationRequested { get; private set; }
 
+            public CancellationToken CallerCancellationToken { get; private set; }
+
             public ScreenEntry Entry { get; set; } = null!;
 
             public bool IsCompleted => Volatile.Read(ref _completed) != 0;
@@ -1004,7 +1338,17 @@ namespace UnityKits.Navigation
 
                 HasValue = true;
                 Value = result;
-                _navigator.RequestCallClose(Entry, this);
+                try
+                {
+                    _navigator.RequestCallClose(Entry, this);
+                }
+                catch
+                {
+                    HasValue = false;
+                    Value = null;
+                    Interlocked.Exchange(ref _completed, 0);
+                    throw;
+                }
             }
 
             void ICallControl.Dismiss()
@@ -1014,15 +1358,24 @@ namespace UnityKits.Navigation
 
                 HasValue = false;
                 Value = null;
-                _navigator.RequestCallClose(Entry, this);
+                try
+                {
+                    _navigator.RequestCallClose(Entry, this);
+                }
+                catch
+                {
+                    Interlocked.Exchange(ref _completed, 0);
+                    throw;
+                }
             }
 
-            public bool TryMarkCallerCancellationRequested()
+            public bool TryMarkCallerCancellationRequested(CancellationToken cancellationToken)
             {
                 if (Interlocked.CompareExchange(ref _completed, 1, 0) != 0)
                     return false;
 
                 CallerCancellationRequested = true;
+                CallerCancellationToken = cancellationToken;
                 HasValue = false;
                 Value = null;
                 return true;
@@ -1031,7 +1384,8 @@ namespace UnityKits.Navigation
             public void DeliverOutcome() =>
                 Completion.TrySetResult(OutcomeFactory is not null ? OutcomeFactory(HasValue, Value) : Value);
 
-            public void CancelWait() => Completion.TrySetCanceled();
+            public void CancelWait(CancellationToken cancellationToken = default) =>
+                Completion.TrySetCanceled(cancellationToken);
 
             public void TrySetException(Exception exception) => Completion.TrySetException(exception);
         }

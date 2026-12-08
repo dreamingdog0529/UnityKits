@@ -8,10 +8,23 @@ namespace UnityKits.Navigation
 
         public int? Priority { get; init; }
 
-        public SceneLoadOptions WithPhysicsMode(ScenePhysicsMode physicsMode) =>
-            new() { PhysicsMode = physicsMode, Priority = Priority };
+        internal bool HasExplicitPhysicsMode { get; init; }
 
-        public SceneLoadOptions WithPriority(int? priority) => new() { PhysicsMode = PhysicsMode, Priority = priority };
+        public SceneLoadOptions WithPhysicsMode(ScenePhysicsMode physicsMode) =>
+            new()
+            {
+                PhysicsMode = physicsMode,
+                Priority = Priority,
+                HasExplicitPhysicsMode = true,
+            };
+
+        public SceneLoadOptions WithPriority(int? priority) =>
+            new()
+            {
+                PhysicsMode = PhysicsMode,
+                Priority = priority,
+                HasExplicitPhysicsMode = HasExplicitPhysicsMode,
+            };
 
         public bool Equals(SceneLoadOptions other) => PhysicsMode == other.PhysicsMode && Priority == other.Priority;
 

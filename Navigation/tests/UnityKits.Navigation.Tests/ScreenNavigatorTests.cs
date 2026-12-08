@@ -506,5 +506,635 @@ namespace UnityKits.Navigation.Tests
             Assert.That(teardownCalled, Is.True);
             nav2.DisposeAsync().AsTask().GetAwaiter().GetResult();
         }
+
+        private sealed class ThrowingPresentation : IScreenPresentation
+        {
+            private readonly Func<bool> _shouldThrowOnShow;
+
+            public ThrowingPresentation(Func<bool> shouldThrowOnShow) => _shouldThrowOnShow = shouldThrowOnShow;
+
+            public ValueTask ShowAsync(CancellationToken cancellationToken = default)
+            {
+                if (_shouldThrowOnShow())
+                    throw new InvalidOperationException("show boom");
+
+                return default;
+            }
+
+            public ValueTask HideAsync(CancellationToken cancellationToken = default) => default;
+
+            public void SetInputBlocked(bool isBlocked) { }
+        }
+
+        private sealed class ConfigurableHomeScreen : Screen<HomeRoute>
+        {
+            private readonly Func<ScreenEnterContext, bool>? _throwOnEnter;
+            private readonly Func<bool>? _throwOnExit;
+
+            public ConfigurableHomeScreen(
+                Func<ScreenEnterContext, bool>? throwOnEnter = null,
+                Func<bool>? throwOnExit = null
+            )
+            {
+                _throwOnEnter = throwOnEnter;
+                _throwOnExit = throwOnExit;
+            }
+
+            public override ValueTask OnEnterAsync(
+                HomeRoute route,
+                ScreenEnterContext context,
+                CancellationToken cancellationToken
+            )
+            {
+                if (_throwOnEnter is not null && _throwOnEnter(context))
+                    throw new InvalidOperationException("enter boom");
+
+                return default;
+            }
+
+            public override ValueTask OnExitAsync(CancellationToken cancellationToken)
+            {
+                if (_throwOnExit is not null && _throwOnExit())
+                    throw new InvalidOperationException("home exit boom");
+
+                return default;
+            }
+        }
+
+        private sealed class ReleaseConfirmScreen : Screen<ConfirmRoute, bool>
+        {
+            private readonly bool _throwOnExit;
+
+            public ReleaseConfirmScreen(bool throwOnExit = false) => _throwOnExit = throwOnExit;
+
+            public override LowerScreenPolicy LowerScreenPolicy => LowerScreenPolicy.Release;
+
+            public override ValueTask OnExitAsync(CancellationToken cancellationToken)
+            {
+                if (_throwOnExit)
+                    throw new InvalidOperationException("confirm exit boom");
+
+                return default;
+            }
+        }
+
+        private sealed class KeepVisibleConfirmScreen : Screen<ConfirmRoute, bool>
+        {
+            private readonly bool _throwOnExit;
+            private readonly bool? _completeValueInBack;
+
+            public KeepVisibleConfirmScreen(bool throwOnExit = false, bool? completeValueInBack = null)
+            {
+                _throwOnExit = throwOnExit;
+                _completeValueInBack = completeValueInBack;
+            }
+
+            public override LowerScreenPolicy LowerScreenPolicy => LowerScreenPolicy.KeepVisible;
+
+            public override ValueTask OnExitAsync(CancellationToken cancellationToken)
+            {
+                if (_throwOnExit)
+                    throw new InvalidOperationException("confirm exit boom");
+
+                return default;
+            }
+
+            public override ValueTask<BackHandling> OnBackAsync(CancellationToken cancellationToken)
+            {
+                if (_completeValueInBack.HasValue)
+                {
+                    Complete(_completeValueInBack.Value);
+                }
+
+                return new ValueTask<BackHandling>(BackHandling.Propagate);
+            }
+        }
+
+        private sealed class LifecycleRecordingPresentation : IScreenPresentation
+        {
+            private readonly string _name;
+            private readonly List<string> _events;
+
+            public LifecycleRecordingPresentation(string name, List<string> events)
+            {
+                _name = name;
+                _events = events;
+            }
+
+            public ValueTask ShowAsync(CancellationToken cancellationToken = default)
+            {
+                _events.Add($"{_name}.Show");
+                return default;
+            }
+
+            public ValueTask HideAsync(CancellationToken cancellationToken = default)
+            {
+                _events.Add($"{_name}.Hide");
+                return default;
+            }
+
+            public void SetInputBlocked(bool isBlocked) { }
+        }
+
+        private sealed class LifecycleRecordingScreen<TRoute> : Screen<TRoute>
+            where TRoute : ScreenRoute
+        {
+            private readonly string _name;
+            private readonly List<string> _events;
+            private readonly LowerScreenPolicy _policy;
+            private readonly Func<IScreenNavigator, ValueTask>? _onEnterReentry;
+            private readonly Func<IScreenNavigator, ValueTask>? _onActivateReentry;
+            private readonly Func<IScreenNavigator, ValueTask>? _onDeactivateReentry;
+            private readonly Func<IScreenNavigator, ValueTask>? _onExitReentry;
+            private readonly Func<IScreenNavigator, ValueTask>? _onBackReentry;
+
+            public LifecycleRecordingScreen(
+                string name,
+                List<string> events,
+                LowerScreenPolicy policy = LowerScreenPolicy.KeepVisible,
+                Func<IScreenNavigator, ValueTask>? onEnterReentry = null,
+                Func<IScreenNavigator, ValueTask>? onActivateReentry = null,
+                Func<IScreenNavigator, ValueTask>? onDeactivateReentry = null,
+                Func<IScreenNavigator, ValueTask>? onExitReentry = null,
+                Func<IScreenNavigator, ValueTask>? onBackReentry = null
+            )
+            {
+                _name = name;
+                _events = events;
+                _policy = policy;
+                _onEnterReentry = onEnterReentry;
+                _onActivateReentry = onActivateReentry;
+                _onDeactivateReentry = onDeactivateReentry;
+                _onExitReentry = onExitReentry;
+                _onBackReentry = onBackReentry;
+            }
+
+            public override LowerScreenPolicy LowerScreenPolicy => _policy;
+
+            public override async ValueTask OnEnterAsync(
+                TRoute route,
+                ScreenEnterContext context,
+                CancellationToken cancellationToken
+            )
+            {
+                _events.Add($"{_name}.Enter");
+                if (_onEnterReentry is not null)
+                    await _onEnterReentry(Navigator);
+            }
+
+            public override async ValueTask OnActivateAsync(CancellationToken cancellationToken)
+            {
+                _events.Add($"{_name}.Activate");
+                if (_onActivateReentry is not null)
+                    await _onActivateReentry(Navigator);
+            }
+
+            public override async ValueTask OnDeactivateAsync(CancellationToken cancellationToken)
+            {
+                _events.Add($"{_name}.Deactivate");
+                if (_onDeactivateReentry is not null)
+                    await _onDeactivateReentry(Navigator);
+            }
+
+            public override async ValueTask OnExitAsync(CancellationToken cancellationToken)
+            {
+                _events.Add($"{_name}.Exit");
+                if (_onExitReentry is not null)
+                    await _onExitReentry(Navigator);
+            }
+
+            public override async ValueTask<BackHandling> OnBackAsync(CancellationToken cancellationToken)
+            {
+                _events.Add($"{_name}.Back");
+                if (_onBackReentry is not null)
+                    await _onBackReentry(Navigator);
+
+                return BackHandling.Propagate;
+            }
+        }
+
+        [TestCase("Create", false)]
+        [TestCase("OnEnter", false)]
+        [TestCase("Show", false)]
+        [TestCase("Create", true)]
+        [TestCase("OnEnter", true)]
+        [TestCase("Show", true)]
+        public async Task ReleaseLowerScreenFailure_OnPopAndPopTo_NotifiesStackResetsTransitioningAndCompletesCall(
+            string failureStage,
+            bool usePopTo
+        )
+        {
+            var homeCreateCount = 0;
+            var stackCounts = new List<int>();
+
+            await using var nav = ScreenNavigator
+                .Create()
+                .Add<HomeRoute>(
+                    () =>
+                    {
+                        homeCreateCount++;
+                        if (failureStage == "Create" && homeCreateCount > 1)
+                            throw new InvalidOperationException("recreate boom");
+
+                        return new ConfigurableHomeScreen(throwOnEnter: ctx =>
+                            failureStage == "OnEnter" && ctx.IsHistoryReturn
+                        );
+                    },
+                    _ => new ThrowingPresentation(() => failureStage == "Show" && homeCreateCount > 1)
+                )
+                .Add<DetailRoute>(() => new DetailScreen(LowerScreenPolicy.Release))
+                .Add<ConfirmRoute>(() => new ReleaseConfirmScreen())
+                .Build();
+
+            nav.StackChanged += s => stackCounts.Add(s.Count);
+
+            await nav.PushAsync(new HomeRoute());
+            Task<ScreenResult<bool>> callTask;
+            if (usePopTo)
+            {
+                callTask = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+                await nav.PushAsync(new DetailRoute(1));
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopToAsync<HomeRoute>());
+            }
+            else
+            {
+                callTask = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopAsync());
+            }
+
+            Assert.That(nav.IsTransitioning, Is.False);
+            Assert.That(nav.Count, Is.EqualTo(1));
+            Assert.That(stackCounts[^1], Is.EqualTo(1));
+
+            var completed = await Task.WhenAny(callTask, Task.Delay(TimeSpan.FromSeconds(2)));
+            Assert.That(completed, Is.SameAs(callTask));
+            var result = await callTask;
+            Assert.That(result.HasValue, Is.False);
+        }
+
+        [Test]
+        public async Task OnExitException_PopClearTrimHistoryAndDispose_NotifiesStackAndCompletesAllCallSlots()
+        {
+            // PopAsync
+            {
+                var stackCounts = new List<int>();
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<ConfirmRoute>(() => new KeepVisibleConfirmScreen(throwOnExit: true))
+                    .Build();
+
+                nav.StackChanged += s => stackCounts.Add(s.Count);
+                await nav.PushAsync(new HomeRoute());
+                var callTask = nav.CallAsync(new ConfirmRoute("pop")).AsTask();
+
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.PopAsync());
+                Assert.That(nav.IsTransitioning, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(1));
+                Assert.That(stackCounts[^1], Is.EqualTo(1));
+
+                var result = await callTask.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(result.HasValue, Is.False);
+            }
+
+            // ClearAsync
+            {
+                var stackCounts = new List<int>();
+                var exitThrowCount = 0;
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<ConfirmRoute>(() => new KeepVisibleConfirmScreen(throwOnExit: exitThrowCount++ == 0))
+                    .Build();
+
+                nav.StackChanged += s => stackCounts.Add(s.Count);
+                await nav.PushAsync(new HomeRoute());
+                var call1 = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+                var call2 = nav.CallAsync(new ConfirmRoute("c2")).AsTask();
+
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.ClearAsync());
+                Assert.That(nav.IsTransitioning, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(0));
+                Assert.That(stackCounts[^1], Is.EqualTo(0));
+
+                var r1 = await call1.WaitAsync(TimeSpan.FromSeconds(2));
+                var r2 = await call2.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(r1.HasValue, Is.False);
+                Assert.That(r2.HasValue, Is.False);
+            }
+
+            // TrimHistoryAsync
+            {
+                var stackCounts = new List<int>();
+                var exitThrowCount = 0;
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Add<ConfirmRoute>(() => new KeepVisibleConfirmScreen(throwOnExit: exitThrowCount++ == 0))
+                    .Build();
+
+                nav.StackChanged += s => stackCounts.Add(s.Count);
+                var call1 = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+                var call2 = nav.CallAsync(new ConfirmRoute("c2")).AsTask();
+                await nav.PushAsync(new DetailRoute(1));
+
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.TrimHistoryAsync());
+                Assert.That(nav.IsTransitioning, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(1));
+                Assert.That(stackCounts[^1], Is.EqualTo(1));
+
+                var r1 = await call1.WaitAsync(TimeSpan.FromSeconds(2));
+                var r2 = await call2.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(r1.HasValue, Is.False);
+                Assert.That(r2.HasValue, Is.False);
+            }
+
+            // DisposeAsync
+            {
+                var stackCounts = new List<int>();
+                var exitThrowCount = 0;
+                var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<ConfirmRoute>(() => new KeepVisibleConfirmScreen(throwOnExit: exitThrowCount++ == 0))
+                    .Build();
+
+                nav.StackChanged += s => stackCounts.Add(s.Count);
+                await nav.PushAsync(new HomeRoute());
+                var call1 = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+                var call2 = nav.CallAsync(new ConfirmRoute("c2")).AsTask();
+                nav.IsTransitioningChanged += _ => throw new InvalidOperationException("listener boom");
+
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await nav.DisposeAsync());
+                Assert.That(nav.IsTransitioning, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(0));
+                Assert.That(stackCounts[^1], Is.EqualTo(0));
+
+                var r1 = await call1.WaitAsync(TimeSpan.FromSeconds(2));
+                var r2 = await call2.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(r1.HasValue, Is.False);
+                Assert.That(r2.HasValue, Is.False);
+            }
+        }
+
+        [Test]
+        public async Task NonTopCompleteAndDismiss_RollBackState_SoReTopCompleteDismissAndBackSucceed()
+        {
+            // Non-top Complete -> re-top Complete
+            {
+                ConfirmScreen? confirm = null;
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Add<ConfirmRoute>(() => confirm = new ConfirmScreen())
+                    .Build();
+
+                await nav.PushAsync(new HomeRoute());
+                var callTask = nav.CallAsync(new ConfirmRoute("non-top-complete")).AsTask();
+                await nav.PushAsync(new DetailRoute(1));
+
+                Assert.Throws<InvalidOperationException>(() => confirm!.Confirm(true));
+
+                await nav.PopAsync();
+                confirm!.Confirm(true);
+                var result = await callTask.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(result.HasValue, Is.True);
+                Assert.That(result.Value, Is.True);
+                Assert.That(nav.Count, Is.EqualTo(1));
+            }
+
+            // Non-top Dismiss -> re-top Dismiss
+            {
+                ConfirmScreen? confirm = null;
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Add<ConfirmRoute>(() => confirm = new ConfirmScreen())
+                    .Build();
+
+                await nav.PushAsync(new HomeRoute());
+                var callTask = nav.CallAsync(new ConfirmRoute("non-top-dismiss")).AsTask();
+                await nav.PushAsync(new DetailRoute(1));
+
+                Assert.Throws<InvalidOperationException>(() => confirm!.Cancel());
+
+                await nav.PopAsync();
+                confirm!.Cancel();
+                var result = await callTask.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(result.HasValue, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(1));
+            }
+
+            // Non-top Complete -> re-top TryGoBackAsync
+            {
+                ConfirmScreen? confirm = null;
+                await using var nav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Add<ConfirmRoute>(() => confirm = new ConfirmScreen())
+                    .Build();
+
+                await nav.PushAsync(new HomeRoute());
+                var callTask = nav.CallAsync(new ConfirmRoute("non-top-back")).AsTask();
+                await nav.PushAsync(new DetailRoute(1));
+
+                Assert.Throws<InvalidOperationException>(() => confirm!.Confirm(true));
+
+                await nav.PopAsync();
+                Assert.That(await nav.TryGoBackAsync(), Is.True);
+                var result = await callTask.WaitAsync(TimeSpan.FromSeconds(2));
+                Assert.That(result.HasValue, Is.False);
+                Assert.That(nav.Count, Is.EqualTo(1));
+            }
+        }
+
+        [Test]
+        public async Task CallSlot_DoubleCompleteOrDismiss_ThrowsInvalidOperationException()
+        {
+            ConfirmScreen? confirm = null;
+            await using var nav = ScreenNavigator
+                .Create()
+                .Add<HomeRoute>(() => new HomeScreen())
+                .Add<ConfirmRoute>(() => confirm = new ConfirmScreen())
+                .Build();
+
+            await nav.PushAsync(new HomeRoute());
+
+            var call1 = nav.CallAsync(new ConfirmRoute("c1")).AsTask();
+            confirm!.Confirm(true);
+            Assert.Throws<InvalidOperationException>(() => confirm.Confirm(false));
+            Assert.Throws<InvalidOperationException>(() => confirm.Cancel());
+            var r1 = await call1;
+            Assert.That(r1.HasValue, Is.True);
+            Assert.That(r1.Value, Is.True);
+
+            var call2 = nav.CallAsync(new ConfirmRoute("c2")).AsTask();
+            confirm!.Cancel();
+            Assert.Throws<InvalidOperationException>(() => confirm.Cancel());
+            Assert.Throws<InvalidOperationException>(() => confirm.Confirm(true));
+            var r2 = await call2;
+            Assert.That(r2.HasValue, Is.False);
+        }
+
+        [Test]
+        public async Task OnBackAsync_CompleteWithPropagate_DeliversValueWithoutDoublePop()
+        {
+            await using var nav = ScreenNavigator
+                .Create()
+                .Add<HomeRoute>(() => new HomeScreen())
+                .Add<DetailRoute>(() => new DetailScreen())
+                .Add<ConfirmRoute>(() => new KeepVisibleConfirmScreen(completeValueInBack: true))
+                .Build();
+
+            await nav.PushAsync(new HomeRoute());
+            await nav.PushAsync(new DetailRoute(1));
+            var callTask = nav.CallAsync(new ConfirmRoute("complete-in-back")).AsTask();
+
+            Assert.That(await nav.TryGoBackAsync(), Is.True);
+            var result = await callTask.WaitAsync(TimeSpan.FromSeconds(2));
+            Assert.That(result.HasValue, Is.True);
+            Assert.That(result.Value, Is.True);
+            Assert.That(nav.Count, Is.EqualTo(2));
+            Assert.That(nav.Current, Is.InstanceOf<DetailRoute>());
+        }
+
+        private static readonly string[] _expectedLifecycleOrder =
+        {
+            "Home.Enter",
+            "Home.Show",
+            "Home.Activate",
+            "Home.Deactivate",
+            "Detail.Enter",
+            "Detail.Show",
+            "Detail.Activate",
+            "Detail.Deactivate",
+            "Detail.Hide",
+            "Detail.Exit",
+            "Home.Activate",
+        };
+
+        [Test]
+        public async Task LifecycleOrder_ActivateAndDeactivate_AndReentryGuards()
+        {
+            var events = new List<string>();
+            await using var nav = ScreenNavigator
+                .Create()
+                .Add<HomeRoute>(
+                    () => new LifecycleRecordingScreen<HomeRoute>("Home", events),
+                    _ => new LifecycleRecordingPresentation("Home", events)
+                )
+                .Add<DetailRoute>(
+                    () => new LifecycleRecordingScreen<DetailRoute>("Detail", events, LowerScreenPolicy.KeepVisible),
+                    _ => new LifecycleRecordingPresentation("Detail", events)
+                )
+                .Build();
+
+            await nav.PushAsync(new HomeRoute());
+            await nav.PushAsync(new DetailRoute(1));
+            await nav.PopAsync();
+
+            Assert.That(events, Is.EqualTo(_expectedLifecycleOrder));
+
+            // Reentry in OnEnterAsync
+            await using (
+                var reentryNav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() =>
+                        new LifecycleRecordingScreen<HomeRoute>("Home", new List<string>(), onEnterReentry: n =>
+                            n.PushAsync(new DetailRoute(1))
+                        )
+                    )
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Build()
+            )
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await reentryNav.PushAsync(new HomeRoute()));
+                Assert.That(reentryNav.IsTransitioning, Is.False);
+            }
+
+            // Reentry in OnActivateAsync
+            await using (
+                var reentryNav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() =>
+                        new LifecycleRecordingScreen<HomeRoute>("Home", new List<string>(), onActivateReentry: n =>
+                            n.PushAsync(new DetailRoute(1))
+                        )
+                    )
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Build()
+            )
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await reentryNav.PushAsync(new HomeRoute()));
+                Assert.That(reentryNav.IsTransitioning, Is.False);
+            }
+
+            // Reentry in OnDeactivateAsync
+            var triggerDeactivateReentry = true;
+            await using (
+                var reentryNav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() =>
+                        new LifecycleRecordingScreen<HomeRoute>("Home", new List<string>(), onDeactivateReentry: n =>
+                            triggerDeactivateReentry ? n.PushAsync(new SettingsRoute()) : default
+                        )
+                    )
+                    .Add<DetailRoute>(() => new DetailScreen())
+                    .Add<SettingsRoute>(() => new SettingsScreen())
+                    .Build()
+            )
+            {
+                await reentryNav.PushAsync(new HomeRoute());
+                Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                    await reentryNav.PushAsync(new DetailRoute(1))
+                );
+                Assert.That(reentryNav.IsTransitioning, Is.False);
+                triggerDeactivateReentry = false;
+            }
+
+            // Reentry in OnExitAsync
+            await using (
+                var reentryNav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() =>
+                        new LifecycleRecordingScreen<DetailRoute>("Detail", new List<string>(), onExitReentry: n =>
+                            n.PushAsync(new SettingsRoute())
+                        )
+                    )
+                    .Add<SettingsRoute>(() => new SettingsScreen())
+                    .Build()
+            )
+            {
+                await reentryNav.PushAsync(new HomeRoute());
+                await reentryNav.PushAsync(new DetailRoute(1));
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await reentryNav.PopAsync());
+                Assert.That(reentryNav.IsTransitioning, Is.False);
+            }
+
+            // Reentry in OnBackAsync
+            await using (
+                var reentryNav = ScreenNavigator
+                    .Create()
+                    .Add<HomeRoute>(() => new HomeScreen())
+                    .Add<DetailRoute>(() =>
+                        new LifecycleRecordingScreen<DetailRoute>("Detail", new List<string>(), onBackReentry: n =>
+                            n.PushAsync(new SettingsRoute())
+                        )
+                    )
+                    .Add<SettingsRoute>(() => new SettingsScreen())
+                    .Build()
+            )
+            {
+                await reentryNav.PushAsync(new HomeRoute());
+                await reentryNav.PushAsync(new DetailRoute(1));
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await reentryNav.TryGoBackAsync());
+                Assert.That(reentryNav.IsTransitioning, Is.False);
+            }
+        }
     }
 }

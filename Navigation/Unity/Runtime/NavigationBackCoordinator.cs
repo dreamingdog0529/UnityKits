@@ -20,6 +20,11 @@ namespace UnityKits.Navigation
                 return true;
             }
 
+            if (sceneNavigator is SceneNavigator concrete)
+            {
+                return await concrete.TryGoBackAsync(screenNavigator, cancellationToken);
+            }
+
             return await sceneNavigator.TryGoBackAsync(cancellationToken);
         }
     }

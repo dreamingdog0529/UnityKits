@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -67,9 +68,10 @@ namespace UnityKits.Navigation
         private readonly ILogger<SceneNavigator> _logger;
         private readonly SemaphoreSlim _gate = new(GateInitialCount, GateMaxCount);
         private readonly AsyncLocal<bool> _operationInProgress = new();
-        private readonly TransitionProgressSink _progressSink;
         private readonly List<SceneEntry> _stack = new();
         private readonly List<SceneEntry> _preserved = new();
+        private TransitionProgressSink? _activeProgressSink;
+        private int _transitionGeneration;
         private bool _isTransitioning;
         private float _transitionProgress;
         private int _disposed;
@@ -96,7 +98,6 @@ namespace UnityKits.Navigation
             _backend = backend ?? throw new ArgumentNullException(nameof(backend));
             _defaultOptions = defaultOptions;
             _logger = logger ?? NullLogger<SceneNavigator>.Instance;
-            _progressSink = new TransitionProgressSink(this);
         }
 
         public static SceneNavigatorBuilder Create(ISceneBackend backend) => new(backend);
@@ -260,48 +261,98 @@ namespace UnityKits.Navigation
             }
         }
 
-        public async ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default)
+        public ValueTask<bool> TryGoBackAsync(CancellationToken cancellationToken = default) =>
+            TryGoBackAsync(skipScreenNavigator: null, cancellationToken);
+
+        internal async ValueTask<bool> TryGoBackAsync(
+            IScreenNavigator? skipScreenNavigator,
+            CancellationToken cancellationToken
+        )
         {
             ThrowIfDisposed();
             ThrowIfReentrantOperation();
 
-            if (_stack.Count == 0)
-                return false;
-
-            var top = _stack[^1];
-
-            if (
-                top.LoadedHandle?.ScreenNavigator is { } screenNavigator
-                && await screenNavigator.TryGoBackAsync(cancellationToken)
-            )
+            await AcquireGateAsync(cancellationToken);
+            var gateTransferred = false;
+            try
             {
-                return true;
-            }
+                if (_stack.Count == 0)
+                    return false;
 
-            if (top.LoadedHandle?.Handler is { } handler)
+                var top = _stack[^1];
+
+                if (
+                    top.LoadedHandle?.ScreenNavigator is { } screenNavigator
+                    && !ReferenceEquals(screenNavigator, skipScreenNavigator)
+                )
+                {
+                    bool handledByScreen;
+                    _operationInProgress.Value = true;
+                    try
+                    {
+                        handledByScreen = await screenNavigator.TryGoBackAsync(cancellationToken);
+                    }
+                    finally
+                    {
+                        _operationInProgress.Value = false;
+                    }
+
+                    if (handledByScreen)
+                        return true;
+                }
+
+                if (top.LoadedHandle?.Handler is { } handler)
+                {
+                    BackHandling result;
+                    _operationInProgress.Value = true;
+                    try
+                    {
+                        result = await handler.OnBackAsync(cancellationToken);
+                    }
+                    finally
+                    {
+                        _operationInProgress.Value = false;
+                    }
+
+                    if (result == BackHandling.Handled)
+                        return true;
+                }
+
+                gateTransferred = true;
+                return await PopWithGateHeldAsync(throwIfCannotGoBack: false, cancellationToken);
+            }
+            finally
             {
-                var result = await handler.OnBackAsync(cancellationToken);
-                if (result == BackHandling.Handled)
-                    return true;
+                if (!gateTransferred)
+                {
+                    _gate.Release();
+                }
             }
-
-            return await BackFallbackAsync(top, cancellationToken);
         }
 
         public void Dispose()
         {
             // SemaphoreSlim の破棄はキャンセル後の遅延解放 (ObserveLoadOnceAsync) と競合するため行わない
             Interlocked.Exchange(ref _disposed, 1);
+            IsTransitioningChanged = null;
+            TransitionProgressChanged = null;
+            StackChanged = null;
+            TransitionCompleted = null;
         }
 
         private SceneLoadRequest MergeDefaultOptions(SceneLoadRequest request)
         {
             var opts = request.Options;
-            var physicsMode =
-                opts.PhysicsMode != ScenePhysicsMode.None ? opts.PhysicsMode : _defaultOptions.PhysicsMode;
+            var hasExplicitPhysicsMode = opts.HasExplicitPhysicsMode || opts.PhysicsMode != ScenePhysicsMode.None;
+            var physicsMode = hasExplicitPhysicsMode ? opts.PhysicsMode : _defaultOptions.PhysicsMode;
             var priority = opts.Priority ?? _defaultOptions.Priority;
             return new SceneLoadRequest(
-                new SceneLoadOptions { PhysicsMode = physicsMode, Priority = priority },
+                new SceneLoadOptions
+                {
+                    PhysicsMode = physicsMode,
+                    Priority = priority,
+                    HasExplicitPhysicsMode = hasExplicitPhysicsMode || _defaultOptions.HasExplicitPhysicsMode,
+                },
                 request.Argument,
                 request.ArgumentType
             );
@@ -320,21 +371,8 @@ namespace UnityKits.Navigation
 
             await AcquireGateAsync(cancellationToken);
             BeginTransitionOrReleaseGate();
-            var reused = TakePreserved(scene);
-            SceneEntry newEntry;
-            ISceneHandle loaded;
-            if (reused is { LoadedHandle: { } reusedHandle })
-            {
-                newEntry = reused;
-                newEntry.Request = request;
-                newEntry.CapturedState = null;
-                loaded = reusedHandle;
-            }
-            else
-            {
-                newEntry = new SceneEntry(scene, request);
-                loaded = await LoadForTransitionAsync(scene, request, cancellationToken);
-            }
+            var newEntry = new SceneEntry(scene, request);
+            var loaded = await LoadForTransitionAsync(scene, request, cancellationToken);
 
             var committed = false;
             var succeeded = false;
@@ -367,26 +405,15 @@ namespace UnityKits.Navigation
             {
                 if (!committed)
                 {
-                    if (reused is not null)
-                    {
-                        _preserved.Add(newEntry);
-                    }
-                    else
-                    {
-                        newEntry.LoadedHandle = null;
-                        await UnloadQuietlyAsync(loaded);
-                    }
+                    newEntry.LoadedHandle = null;
+                    await UnloadQuietlyAsync(loaded);
                 }
 
                 throw;
             }
             finally
             {
-                FinishTransitionAndReleaseGate(succeeded);
-                if (!succeeded && committed)
-                {
-                    NotifyStackChangedSafe();
-                }
+                FinishTransitionAndReleaseGate(succeeded, committed);
             }
 
             NotifyStackChanged();
@@ -454,11 +481,7 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                FinishTransitionAndReleaseGate(succeeded);
-                if (!succeeded && committed)
-                {
-                    NotifyStackChangedSafe();
-                }
+                FinishTransitionAndReleaseGate(succeeded, committed);
             }
 
             NotifyStackChanged();
@@ -530,11 +553,7 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                FinishTransitionAndReleaseGate(succeeded);
-                if (!succeeded && stackMutated)
-                {
-                    NotifyStackChangedSafe();
-                }
+                FinishTransitionAndReleaseGate(succeeded, stackMutated);
             }
 
             NotifyStackChanged();
@@ -609,28 +628,48 @@ namespace UnityKits.Navigation
                     throw;
                 }
 
+                List<SceneEntry>? entriesToUnload = null;
                 for (var i = _stack.Count - 1; i > targetIndex; i--)
                 {
                     var intermediate = _stack[i];
                     _stack.RemoveAt(i);
                     stackMutated = true;
-                    if (intermediate.LoadedHandle is { } handle)
+                    if (intermediate.LoadedHandle is not null)
                     {
-                        try
-                        {
-                            await handle.UnloadAsync();
-                        }
-                        catch
-                        {
-                            _preserved.Add(intermediate);
-                            throw;
-                        }
-
-                        intermediate.LoadedHandle = null;
+                        entriesToUnload ??= new List<SceneEntry>();
+                        entriesToUnload.Add(intermediate);
                     }
                 }
 
                 targetHandle.Activate();
+
+                if (entriesToUnload is not null)
+                {
+                    Exception? unloadException = null;
+                    for (var i = 0; i < entriesToUnload.Count; i++)
+                    {
+                        var entry = entriesToUnload[i];
+                        if (entry.LoadedHandle is not { } handle)
+                            continue;
+
+                        try
+                        {
+                            await handle.UnloadAsync();
+                            entry.LoadedHandle = null;
+                        }
+                        catch (Exception ex)
+                        {
+                            _preserved.Add(entry);
+                            unloadException ??= ex;
+                        }
+                    }
+
+                    if (unloadException is not null)
+                    {
+                        ExceptionDispatchInfo.Capture(unloadException).Throw();
+                    }
+                }
+
                 target.CapturedState = null;
                 await InvokeEnterGuardedAsync(targetHandle.Handler, context, cancellationToken);
                 _logTransitionCompleted(_logger, nameof(NavigationMode.Back), target.Scene.Name, null);
@@ -638,11 +677,7 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                FinishTransitionAndReleaseGate(succeeded);
-                if (!succeeded && stackMutated)
-                {
-                    NotifyStackChangedSafe();
-                }
+                FinishTransitionAndReleaseGate(succeeded, stackMutated);
             }
 
             NotifyStackChanged();
@@ -734,35 +769,12 @@ namespace UnityKits.Navigation
             }
             finally
             {
-                FinishTransitionAndReleaseGate(succeeded);
-                if (!succeeded && stackMutated)
-                {
-                    NotifyStackChangedSafe();
-                }
+                FinishTransitionAndReleaseGate(succeeded, stackMutated);
             }
 
             NotifyStackChanged();
             NotifyTransitionCompleted(NavigationMode.Back, outgoing.Scene, target.Scene);
             return true;
-        }
-
-        private async ValueTask<bool> BackFallbackAsync(SceneEntry expectedTop, CancellationToken cancellationToken)
-        {
-            await AcquireGateAsync(cancellationToken);
-
-            if (_stack.Count == 0 || !ReferenceEquals(_stack[^1], expectedTop))
-            {
-                _gate.Release();
-                return !_stack.Contains(expectedTop);
-            }
-
-            if (_stack.Count >= MinimumEntriesForPop)
-            {
-                return await PopWithGateHeldAsync(throwIfCannotGoBack: true, cancellationToken);
-            }
-
-            _gate.Release();
-            return false;
         }
 
         private async ValueTask ExitEntryAsync(
@@ -866,7 +878,8 @@ namespace UnityKits.Navigation
         {
             try
             {
-                _progressSink.Reset();
+                var generation = Interlocked.Increment(ref _transitionGeneration);
+                _activeProgressSink = new TransitionProgressSink(this, generation);
                 SetTransitionProgress(MinProgress);
                 SetIsTransitioning(true);
             }
@@ -878,20 +891,40 @@ namespace UnityKits.Navigation
             }
         }
 
-        private void FinishTransitionAndReleaseGate(bool completed)
+        private void FinishTransitionAndReleaseGate(bool completed, bool stackMutated)
         {
+            var endTransitionFailed = false;
             try
             {
-                EndTransition(completed);
+                if (completed)
+                {
+                    EndTransition(completed: true);
+                }
+                else
+                {
+                    EndTransitionSafe(completed: false);
+                }
+            }
+            catch
+            {
+                endTransitionFailed = true;
+                throw;
             }
             finally
             {
                 _gate.Release();
+                if ((!completed || endTransitionFailed) && stackMutated)
+                {
+                    NotifyStackChangedSafe();
+                }
             }
         }
 
         private void EndTransition(bool completed)
         {
+            Interlocked.Increment(ref _transitionGeneration);
+            _activeProgressSink = null;
+
             var targetProgress = completed ? MaxProgress : MinProgress;
             var progressChanged = _transitionProgress != targetProgress;
             var transitioningChanged = _isTransitioning;
@@ -1004,14 +1037,19 @@ namespace UnityKits.Navigation
         private sealed class TransitionProgressSink : IProgress<float>
         {
             private readonly SceneNavigator _owner;
+            private readonly int _generation;
             private float _reported;
 
-            public TransitionProgressSink(SceneNavigator owner) => _owner = owner;
-
-            public void Reset() => _reported = MinProgress;
+            public TransitionProgressSink(SceneNavigator owner, int generation)
+            {
+                _owner = owner;
+                _generation = generation;
+            }
 
             public void Report(float value)
             {
+                if (Volatile.Read(ref _owner._transitionGeneration) != _generation)
+                    return;
                 if (float.IsNaN(value))
                     return;
                 if (value < MinProgress)
@@ -1032,10 +1070,11 @@ namespace UnityKits.Navigation
             CancellationToken cancellationToken
         )
         {
+            var progressSink = _activeProgressSink;
             ISceneHandle loaded;
             try
             {
-                loaded = await LoadOrThrowReleasingGateOnFailureAsync(scene, request, cancellationToken);
+                loaded = await LoadOrThrowReleasingGateOnFailureAsync(scene, request, progressSink, cancellationToken);
             }
             catch
             {
@@ -1045,7 +1084,7 @@ namespace UnityKits.Navigation
 
             try
             {
-                _progressSink.Report(MaxProgress);
+                progressSink?.Report(MaxProgress);
             }
             catch
             {
@@ -1068,13 +1107,14 @@ namespace UnityKits.Navigation
         private async ValueTask<ISceneHandle> LoadOrThrowReleasingGateOnFailureAsync(
             SceneSource scene,
             SceneLoadRequest request,
+            IProgress<float>? progress,
             CancellationToken cancellationToken
         )
         {
             var raceState = new LoadRaceState();
             try
             {
-                return await LoadWithCancellationRaceAsync(scene, request, raceState, cancellationToken);
+                return await LoadWithCancellationRaceAsync(scene, request, progress, raceState, cancellationToken);
             }
             catch
             {
@@ -1087,13 +1127,14 @@ namespace UnityKits.Navigation
         private async ValueTask<ISceneHandle> LoadWithCancellationRaceAsync(
             SceneSource scene,
             SceneLoadRequest request,
+            IProgress<float>? progress,
             LoadRaceState raceState,
             CancellationToken cancellationToken
         )
         {
             cancellationToken.ThrowIfCancellationRequested();
 
-            var loadTask = _backend.LoadAsync(scene, request, _progressSink, CancellationToken.None);
+            var loadTask = _backend.LoadAsync(scene, request, progress, CancellationToken.None);
 
             if (!cancellationToken.CanBeCanceled)
             {
@@ -1196,21 +1237,6 @@ namespace UnityKits.Navigation
                     "A scene transition cannot be started from inside a scene lifecycle callback."
                 );
             }
-        }
-
-        private SceneEntry? TakePreserved(SceneSource scene)
-        {
-            for (var i = 0; i < _preserved.Count; i++)
-            {
-                var entry = _preserved[i];
-                if (entry.LoadedHandle is not null && Equals(entry.Scene, scene))
-                {
-                    _preserved.RemoveAt(i);
-                    return entry;
-                }
-            }
-
-            return null;
         }
 
         private async ValueTask UnloadPreservedAsync()

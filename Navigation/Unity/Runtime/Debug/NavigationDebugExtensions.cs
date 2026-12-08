@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Text.Json;
 using System.Threading.Tasks;
 using UnityKits.Debug;
@@ -7,8 +8,6 @@ namespace UnityKits.Navigation.Debug
 {
     public static class NavigationDebugExtensions
     {
-        private const int MinimumEntriesForBack = 2;
-
         public static IDisposable BindDebug(
             this ISceneNavigator navigator,
             DebugHub hub,
@@ -29,28 +28,7 @@ namespace UnityKits.Navigation.Debug
             var normalizedPrefix = controlPrefix.Trim();
 
             return hub.Scope()
-                .AddSection(normalizedSection, () =>
-                {
-                    var stack = navigator.Stack;
-                    var stackCount = stack.Count;
-                    var stackNames = new string[stackCount];
-                    for (var i = 0; i < stackCount; i++)
-                    {
-                        stackNames[i] = stack[i].Name;
-                    }
-
-                    return JsonSerializer.SerializeToElement(
-                        new
-                        {
-                            count = stackCount,
-                            canGoBack = stackCount >= MinimumEntriesForBack,
-                            currentScene = stackCount > 0 ? stackNames[stackCount - 1] : null,
-                            stack = stackNames,
-                            isTransitioning = navigator.IsTransitioning,
-                            transitionProgress = navigator.TransitionProgress,
-                        }
-                    );
-                })
+                .AddSection(normalizedSection, () => BuildSceneSnapshot(navigator))
                 .AddButton(
                     $"{normalizedPrefix}.back",
                     () => FireAndForget(navigator.TryGoBackAsync),
@@ -86,27 +64,7 @@ namespace UnityKits.Navigation.Debug
             var normalizedPrefix = controlPrefix.Trim();
 
             return hub.Scope()
-                .AddSection(normalizedSection, () =>
-                {
-                    var stack = navigator.Stack;
-                    var stackCount = stack.Count;
-                    var stackNames = new string[stackCount];
-                    for (var i = 0; i < stackCount; i++)
-                    {
-                        stackNames[i] = stack[i].GetType().Name;
-                    }
-
-                    return JsonSerializer.SerializeToElement(
-                        new
-                        {
-                            count = stackCount,
-                            canGoBack = stackCount >= MinimumEntriesForBack,
-                            currentScreen = stackCount > 0 ? stackNames[stackCount - 1] : null,
-                            stack = stackNames,
-                            isTransitioning = navigator.IsTransitioning,
-                        }
-                    );
-                })
+                .AddSection(normalizedSection, () => BuildScreenSnapshot(navigator))
                 .AddButton(
                     $"{normalizedPrefix}.back",
                     () => FireAndForget(navigator.TryGoBackAsync),
@@ -122,6 +80,77 @@ namespace UnityKits.Navigation.Debug
                 .Build();
         }
 
+        private static JsonElement BuildSceneSnapshot(ISceneNavigator navigator)
+        {
+            var stack = navigator.Stack;
+            var stackCount = stack.Count;
+
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("count", stackCount);
+                writer.WriteBoolean("canGoBack", navigator.CanGoBack);
+                if (stackCount > 0)
+                {
+                    writer.WriteString("currentScene", stack[stackCount - 1].Name);
+                }
+                else
+                {
+                    writer.WriteNull("currentScene");
+                }
+
+                writer.WriteStartArray("stack");
+                for (var i = 0; i < stackCount; i++)
+                {
+                    writer.WriteStringValue(stack[i].Name);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteBoolean("isTransitioning", navigator.IsTransitioning);
+                writer.WriteNumber("transitionProgress", navigator.TransitionProgress);
+                writer.WriteEndObject();
+            }
+
+            using var document = JsonDocument.Parse(buffer.WrittenMemory);
+            return document.RootElement.Clone();
+        }
+
+        private static JsonElement BuildScreenSnapshot(IScreenNavigator navigator)
+        {
+            var stack = navigator.Stack;
+            var stackCount = stack.Count;
+
+            var buffer = new ArrayBufferWriter<byte>();
+            using (var writer = new Utf8JsonWriter(buffer))
+            {
+                writer.WriteStartObject();
+                writer.WriteNumber("count", stackCount);
+                writer.WriteBoolean("canGoBack", navigator.CanGoBack);
+                if (stackCount > 0)
+                {
+                    writer.WriteString("currentScreen", stack[stackCount - 1].GetType().Name);
+                }
+                else
+                {
+                    writer.WriteNull("currentScreen");
+                }
+
+                writer.WriteStartArray("stack");
+                for (var i = 0; i < stackCount; i++)
+                {
+                    writer.WriteStringValue(stack[i].GetType().Name);
+                }
+
+                writer.WriteEndArray();
+                writer.WriteBoolean("isTransitioning", navigator.IsTransitioning);
+                writer.WriteEndObject();
+            }
+
+            using var document = JsonDocument.Parse(buffer.WrittenMemory);
+            return document.RootElement.Clone();
+        }
+
         private static void FireAndForget(Func<System.Threading.CancellationToken, ValueTask<bool>> action)
         {
             ValueTask<bool> task;
@@ -131,7 +160,6 @@ namespace UnityKits.Navigation.Debug
             }
             catch
             {
-                // デバッグ操作の同期例外でハブ実行を落とさない
                 return;
             }
 
@@ -150,10 +178,7 @@ namespace UnityKits.Navigation.Debug
             {
                 await task;
             }
-            catch
-            {
-                // デバッグ操作の非同期例外を未観測タスクとして落とさない
-            }
+            catch { }
         }
     }
 }

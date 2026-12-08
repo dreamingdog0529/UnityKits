@@ -21,13 +21,15 @@ namespace UnityKits.Navigation.Unity
 
         public ValueTask ShowAsync(CancellationToken cancellationToken = default)
         {
-            _root.SetActive(true);
+            if (_root != null)
+                _root.SetActive(true);
             return default;
         }
 
         public ValueTask HideAsync(CancellationToken cancellationToken = default)
         {
-            _root.SetActive(false);
+            if (_root != null)
+                _root.SetActive(false);
             return default;
         }
 

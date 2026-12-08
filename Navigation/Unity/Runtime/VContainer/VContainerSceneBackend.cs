@@ -40,10 +40,7 @@ namespace UnityKits.Navigation.VContainer
                 );
             }
 
-            var needsGate = _parentScope != null || request.HasArgument;
-            return needsGate
-                ? LoadWithScopeGateAsync(unitySource, request, progress, cancellationToken)
-                : LoadWithoutScopeGateAsync(unitySource, request, progress, cancellationToken);
+            return LoadWithScopeGateAsync(unitySource, request, progress, cancellationToken);
         }
 
         private async ValueTask<ISceneHandle> LoadWithScopeGateAsync(
@@ -53,7 +50,7 @@ namespace UnityKits.Navigation.VContainer
             CancellationToken cancellationToken
         )
         {
-            await _scopeGate.WaitAsync(cancellationToken);
+            var generation = await _scopeGate.WaitAsync(cancellationToken);
 
             IDisposable? parentToken = null;
             IDisposable? installerToken = null;
@@ -82,11 +79,11 @@ namespace UnityKits.Navigation.VContainer
             }
             catch
             {
-                ReleaseScopeResources(installerToken, parentToken, _scopeGate);
+                ReleaseScopeResources(installerToken, parentToken, _scopeGate, generation);
                 throw;
             }
 
-            void ReleaseResources() => ReleaseScopeResources(installerToken, parentToken, _scopeGate);
+            void ReleaseResources() => ReleaseScopeResources(installerToken, parentToken, _scopeGate, generation);
 
             var handle = await UnitySceneLoader.AwaitWithCancellationSafetyAsync(
                 loadTask,
@@ -99,7 +96,8 @@ namespace UnityKits.Navigation.VContainer
         private static void ReleaseScopeResources(
             IDisposable? installerToken,
             IDisposable? parentToken,
-            SceneScopeGate scopeGate
+            SceneScopeGate scopeGate,
+            long generation
         )
         {
             try
@@ -115,32 +113,8 @@ namespace UnityKits.Navigation.VContainer
             }
             finally
             {
-                scopeGate.Release();
+                scopeGate.Release(generation);
             }
-        }
-
-        private static async ValueTask<ISceneHandle> LoadWithoutScopeGateAsync(
-            UnitySceneSource source,
-            SceneLoadRequest request,
-            IProgress<float>? progress,
-            CancellationToken cancellationToken
-        )
-        {
-            cancellationToken.ThrowIfCancellationRequested();
-
-            var localPhysics = UnitySceneSource.ToLocalPhysicsMode(request.Options.PhysicsMode);
-            var loadTask = source.LoadUnityAsync(
-                localPhysics,
-                request.Options.Priority,
-                progress,
-                CancellationToken.None
-            );
-            var handle = await UnitySceneLoader.AwaitWithCancellationSafetyAsync(
-                loadTask,
-                onFinished: null,
-                cancellationToken
-            );
-            return handle.WithContentResolver(ResolveSceneScope);
         }
 
         private static IUnitySceneContent? ResolveSceneScope(Scene scene)
