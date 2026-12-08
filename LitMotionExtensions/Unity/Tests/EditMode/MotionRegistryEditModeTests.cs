@@ -354,7 +354,7 @@ namespace UnityKits.LitMotionExtensions.Tests
         }
 
         [Test]
-        public void SubsystemRegistrationMethodClearsDefaultRegistry()
+        public void PlayModeLifecycleMethodClearsDefaultRegistry()
         {
             LMotion
                 .Create(0f, 1f, 10f)
@@ -371,9 +371,10 @@ namespace UnityKits.LitMotionExtensions.Tests
                 )
             )
             {
-                RuntimeInitializeOnLoadMethodAttribute? attr =
-                    method.GetCustomAttribute<RuntimeInitializeOnLoadMethodAttribute>();
-                if (attr is not null && attr.loadType == RuntimeInitializeLoadType.SubsystemRegistration)
+                if (
+                    method.GetCustomAttribute<OnEnteringPlayModeAttribute>() is not null
+                    && method.GetCustomAttribute<OnExitingPlayModeAttribute>() is not null
+                )
                 {
                     resetMethod = method;
                     break;

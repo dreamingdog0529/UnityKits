@@ -4,6 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -50,13 +51,13 @@ namespace UnityKits
         private static int _waitUntilFrame;
         private static bool _jobsBuilt;
 
-        [Unity.Scripting.LifecycleManagement.OnCodeLoaded]
+        [OnCodeLoaded]
         private static void OnCodeLoaded()
         {
             EditorApplication.update += Update;
         }
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void OnCodeUnloading()
         {
             EditorApplication.update -= Update;

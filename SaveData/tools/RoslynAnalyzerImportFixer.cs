@@ -3,20 +3,29 @@ using System;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using Unity.Scripting.LifecycleManagement;
 using UnityEditor;
 using UnityEngine;
 
 namespace UnityKits.SaveData.Editor
 {
     // NuGetForUnity が復元したアナライザー DLL を Unity がマネージドプラグインとして扱い参照検証に失敗するため、この fixer がプラグインの参照検証を無効にする
-    internal sealed class RoslynAnalyzerImportFixer : AssetPostprocessor
+    internal sealed partial class RoslynAnalyzerImportFixer : AssetPostprocessor
     {
         private const string FixedLabel = "UnityKits.SaveData.AnalyzerImportFixed";
         private const string RoslynAnalyzerLabel = "RoslynAnalyzer";
 
-        private static readonly PropertyInfo? _validateReferencesProperty = typeof(PluginImporter).GetProperty("ValidateReferences", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+        private static readonly PropertyInfo? _validateReferencesProperty = typeof(PluginImporter).GetProperty(
+            "ValidateReferences",
+            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+        );
 
-        private static void OnPostprocessAllAssets(string[] importedAssets, string[] deletedAssets, string[] movedAssets, string[] movedFromAssetPaths)
+        private static void OnPostprocessAllAssets(
+            string[] importedAssets,
+            string[] deletedAssets,
+            string[] movedAssets,
+            string[] movedFromAssetPaths
+        )
         {
             if (importedAssets == null || importedAssets.Length == 0)
             {
@@ -29,7 +38,7 @@ namespace UnityKits.SaveData.Editor
             }
         }
 
-        [InitializeOnLoadMethod]
+        [OnCodeLoaded]
         private static void FixExistingAnalyzersOnLoad()
         {
             EditorApplication.delayCall += () =>
@@ -43,7 +52,9 @@ namespace UnityKits.SaveData.Editor
                 }
                 catch (Exception ex)
                 {
-                    Debug.LogWarning($"[UnityKits.SaveData] Failed to fix Roslyn analyzer import settings: {ex.Message}");
+                    Debug.LogWarning(
+                        $"[UnityKits.SaveData] Failed to fix Roslyn analyzer import settings: {ex.Message}"
+                    );
                 }
             };
         }
@@ -98,7 +109,11 @@ namespace UnityKits.SaveData.Editor
             plugin.SetCompatibleWithEditor(false);
             SetValidateReferences(plugin, false);
 
-            var newLabels = labels.Append(RoslynAnalyzerLabel).Append(FixedLabel).Distinct(StringComparer.Ordinal).ToArray();
+            var newLabels = labels
+                .Append(RoslynAnalyzerLabel)
+                .Append(FixedLabel)
+                .Distinct(StringComparer.Ordinal)
+                .ToArray();
             AssetDatabase.SetLabels(plugin, newLabels);
 
             plugin.SaveAndReimport();
@@ -108,7 +123,10 @@ namespace UnityKits.SaveData.Editor
         {
             if (_validateReferencesProperty == null)
             {
-                Debug.LogWarning("[UnityKits.SaveData] PluginImporter.ValidateReferences is unavailable; " + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**.");
+                Debug.LogWarning(
+                    "[UnityKits.SaveData] PluginImporter.ValidateReferences is unavailable; "
+                        + "disable Validate References manually on analyzer DLLs under Assets/Packages/**/analyzers/**."
+                );
                 return;
             }
 

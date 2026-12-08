@@ -4,6 +4,7 @@ using Microsoft.Extensions.Logging;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 using UnityEngine;
 using DotsCapsuleCollider = Unity.Physics.CapsuleCollider;
@@ -64,7 +65,7 @@ namespace UnityKits.Movement
         private bool _initialized;
         private bool _hasSteppedOnce;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         private static void ResetStaticState()
         {
             s_MotorsByEntity.Clear();
@@ -85,7 +86,7 @@ namespace UnityKits.Movement
             ClearPresenceColliderCache();
         }
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
             CleanupOnExitingPlayMode();

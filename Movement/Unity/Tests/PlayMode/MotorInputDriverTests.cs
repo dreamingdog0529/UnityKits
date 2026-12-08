@@ -5,6 +5,7 @@ using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Physics.Systems;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -27,7 +28,7 @@ namespace UnityKits.Movement.Tests
         private readonly List<BlobAssetReference<DotsCollider>> _blobs = new List<BlobAssetReference<DotsCollider>>();
         private Keyboard _keyboard;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         private static void RegisterCleanup()
         {
             DisposeAllPendingBlobs();
@@ -44,7 +45,7 @@ namespace UnityKits.Movement.Tests
             DisposeAllPendingBlobs();
         }
 
-        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
             DisposeAllPendingBlobs();

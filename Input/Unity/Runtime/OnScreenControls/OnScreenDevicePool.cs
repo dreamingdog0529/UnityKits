@@ -23,7 +23,7 @@ namespace UnityKits.Input.OnScreenControls
         private static readonly Dictionary<string, Entry> Entries = new(StringComparer.OrdinalIgnoreCase);
         private static bool _deviceChangeHooked;
 
-        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnEnteringPlayMode]
         [OnExitingPlayMode]
         [OnCodeUnloading]
         private static void ResetStaticState()
