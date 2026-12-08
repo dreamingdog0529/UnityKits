@@ -6,7 +6,7 @@ using System.Threading.Tasks;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// ノードと状態プロバイダーの登録のグループを追跡し、<see cref="Dispose"/> でまとめて登録解除する。
+    /// ノードと状態プロバイダーの登録のグループを追跡し、<see cref="Dispose"/> でまとめて登録解除
     /// </summary>
     public sealed class SignalNodeScope : IDisposable
     {
@@ -19,10 +19,10 @@ namespace UnityKits.SignalRouter
             _host = host ?? throw new ArgumentNullException(nameof(host));
         }
 
-        /// <summary>このスコープが現在保持している登録の数を取得する。</summary>
+        /// <summary>このスコープが現在保持している登録の数の取得</summary>
         public int Count => _registrations.Count;
 
-        /// <summary>このスコープ内にカスタム <see cref="ISignalNode"/> を登録する。</summary>
+        /// <summary>このスコープ内にカスタム <see cref="ISignalNode"/> の登録</summary>
         public SignalNodeScope Node(ISignalNode node)
         {
             ThrowIfDisposed();
@@ -30,7 +30,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内にデリゲートで実装されたボタンノードを登録する。</summary>
+        /// <summary>このスコープ内にデリゲートで実装されたボタンノードの登録</summary>
         public SignalNodeScope Button(
             string id,
             Action onInvoke,
@@ -44,7 +44,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内にデリゲートで実装されたトグルノードを登録する。</summary>
+        /// <summary>このスコープ内にデリゲートで実装されたトグルノードの登録</summary>
         public SignalNodeScope Toggle(
             string id,
             Func<bool> getter,
@@ -58,7 +58,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内にデリゲートで実装されたスライダーノードを登録する。</summary>
+        /// <summary>このスコープ内にデリゲートで実装されたスライダーノードの登録</summary>
         public SignalNodeScope Slider(
             string id,
             SignalRange range,
@@ -73,7 +73,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内にデリゲートで実装された入力ノードを登録する。</summary>
+        /// <summary>このスコープ内にデリゲートで実装された入力ノードの登録</summary>
         public SignalNodeScope Input(
             string id,
             Func<string?> getter,
@@ -88,7 +88,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内にデリゲートで実装された選択ノードを登録する。</summary>
+        /// <summary>このスコープ内にデリゲートで実装された選択ノードの登録</summary>
         public SignalNodeScope Select(
             string id,
             SignalOptions options,
@@ -103,7 +103,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープ内に名前付きの状態プロバイダーを登録する。</summary>
+        /// <summary>このスコープ内に名前付きの状態プロバイダーの登録</summary>
         public SignalNodeScope StateProvider(string name, Func<IReadOnlyDictionary<string, SignalValue>> provider)
         {
             ThrowIfDisposed();
@@ -111,7 +111,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>このスコープが所有する全ての登録を、登録順の逆順に破棄する。</summary>
+        /// <summary>このスコープが所有する全ての登録の、登録順の逆順での破棄</summary>
         public void Dispose()
         {
             if (_disposed)
@@ -157,11 +157,11 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// <see cref="SignalHost"/> へのデリゲートで実装されたノードの登録と標準コマンドの送信を行う便利な拡張メソッドを表す。
+    /// <see cref="SignalHost"/> へのデリゲートで実装されたノードの登録と標準コマンドの送信を行う便利な拡張メソッド
     /// </summary>
     public static class SignalHostExtensions
     {
-        /// <summary>複数のノードと状態プロバイダーをまとめて登録するための <see cref="SignalNodeScope"/> を開始する。</summary>
+        /// <summary>複数のノードと状態プロバイダーをまとめて登録するための <see cref="SignalNodeScope"/> の開始</summary>
         public static SignalNodeScope BeginScope(this SignalHost host)
         {
             if (host is null)
@@ -172,7 +172,7 @@ namespace UnityKits.SignalRouter
             return new SignalNodeScope(host);
         }
 
-        /// <summary>指定したノードへ標準の <see cref="SignalActions.Invoke"/> コマンドを送信する。</summary>
+        /// <summary>指定したノードへ標準の <see cref="SignalActions.Invoke"/> コマンドの送信</summary>
         public static Task<SignalCommandResult> InvokeAsync(
             this SignalHost host,
             string nodeId,
@@ -187,7 +187,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.Invoke(nodeId), cancellationToken);
         }
 
-        /// <summary>指定したノードへ標準の <see cref="SignalActions.SetValue"/> コマンドを送信する。</summary>
+        /// <summary>指定したノードへ標準の <see cref="SignalActions.SetValue"/> コマンドの送信</summary>
         public static Task<SignalCommandResult> SetValueAsync(
             this SignalHost host,
             string nodeId,
@@ -203,7 +203,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.SetValue(nodeId, value), cancellationToken);
         }
 
-        /// <summary>指定したノードへ標準の <see cref="SignalActions.Close"/> コマンドを送信する。</summary>
+        /// <summary>指定したノードへ標準の <see cref="SignalActions.Close"/> コマンドの送信</summary>
         public static Task<SignalCommandResult> CloseAsync(
             this SignalHost host,
             string nodeId,
@@ -218,7 +218,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.Close(nodeId), cancellationToken);
         }
 
-        /// <summary>デリゲートで実装されたボタンノードをホストに登録する。</summary>
+        /// <summary>デリゲートで実装されたボタンノードのホストへの登録</summary>
         public static IDisposable RegisterButton(
             this SignalHost host,
             string id,
@@ -241,7 +241,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateButtonNode(id, onInvoke, label, isEnabled, onClose));
         }
 
-        /// <summary>デリゲートで実装されたトグルノードをホストに登録する。</summary>
+        /// <summary>デリゲートで実装されたトグルノードのホストへの登録</summary>
         public static IDisposable RegisterToggle(
             this SignalHost host,
             string id,
@@ -269,7 +269,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateToggleNode(id, getter, setter, label, isEnabled));
         }
 
-        /// <summary>デリゲートで実装されたスライダーノードをホストに登録する。</summary>
+        /// <summary>デリゲートで実装されたスライダーノードのホストへの登録</summary>
         public static IDisposable RegisterSlider(
             this SignalHost host,
             string id,
@@ -303,7 +303,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateSliderNode(id, range, getter, setter, label, isEnabled));
         }
 
-        /// <summary>デリゲートで実装されたテキスト入力ノードをホストに登録する。</summary>
+        /// <summary>デリゲートで実装されたテキスト入力ノードのホストへの登録</summary>
         public static IDisposable RegisterInput(
             this SignalHost host,
             string id,
@@ -332,7 +332,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateInputNode(id, getter, setter, label, isEnabled, validator));
         }
 
-        /// <summary>デリゲートで実装された選択ノードをホストに登録する。</summary>
+        /// <summary>デリゲートで実装された選択ノードのホストへの登録</summary>
         public static IDisposable RegisterSelect(
             this SignalHost host,
             string id,

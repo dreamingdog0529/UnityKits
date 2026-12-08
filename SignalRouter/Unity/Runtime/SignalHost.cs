@@ -9,14 +9,14 @@ using Microsoft.Extensions.Logging.Abstractions;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// <see cref="SignalHost"/> の構成と構築を行う Fluent ビルダー。
+    /// <see cref="SignalHost"/> の構成と構築の Fluent ビルダー
     /// </summary>
     public sealed class SignalHostBuilder
     {
-        /// <summary>キューに入れられるコマンド数の既定の最大値。</summary>
+        /// <summary>キューに入れられるコマンド数の既定の最大値</summary>
         public const int DefaultMaxQueueSize = 1024;
 
-        /// <summary>保持される完了済みコマンド結果数の既定の最大値。</summary>
+        /// <summary>保持される完了済みコマンド結果数の既定の最大値</summary>
         public const int DefaultMaxRetainedResults = 1024;
 
         private TimeProvider _timeProvider = TimeProvider.System;
@@ -28,35 +28,35 @@ namespace UnityKits.SignalRouter
 
         internal SignalHostBuilder() { }
 
-        /// <summary>タイムスタンプと待機タイマーに使う <see cref="TimeProvider"/> を構成する。</summary>
+        /// <summary>タイムスタンプと待機タイマーに使う <see cref="TimeProvider"/> の構成</summary>
         public SignalHostBuilder WithTimeProvider(TimeProvider timeProvider)
         {
             _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
             return this;
         }
 
-        /// <summary>ホストの診断に使う <see cref="ILoggerFactory"/> を構成する。</summary>
+        /// <summary>ホストの診断に使う <see cref="ILoggerFactory"/> の構成</summary>
         public SignalHostBuilder WithLoggerFactory(ILoggerFactory? loggerFactory)
         {
             _loggerFactory = loggerFactory;
             return this;
         }
 
-        /// <summary>停止した記録の永続化に使う <see cref="ISignalRecordingStore"/> を構成する。</summary>
+        /// <summary>停止した記録の永続化に使う <see cref="ISignalRecordingStore"/> の構成</summary>
         public SignalHostBuilder WithRecordingStore(ISignalRecordingStore? recordingStore)
         {
             _recordingStore = recordingStore;
             return this;
         }
 
-        /// <summary>キューに入れられたコマンドを呼び出し元スレッドですぐに実行するかどうかを構成する。</summary>
+        /// <summary>キューに入れられたコマンドを呼び出し元スレッドですぐに実行するかどうかの構成</summary>
         public SignalHostBuilder WithImmediateExecution(bool enabled = true)
         {
             _immediateExecution = enabled;
             return this;
         }
 
-        /// <summary>キューに許可される保留中コマンドの最大数を構成する。</summary>
+        /// <summary>キューに許可される保留中コマンドの最大数の構成</summary>
         public SignalHostBuilder WithMaxQueueSize(int maxQueueSize)
         {
             if (maxQueueSize < 1)
@@ -68,7 +68,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>検索用に保持される完了済みコマンド結果の最大数を構成する。</summary>
+        /// <summary>検索用に保持される完了済みコマンド結果の最大数の構成</summary>
         public SignalHostBuilder WithMaxRetainedResults(int maxRetainedResults)
         {
             if (maxRetainedResults < 1)
@@ -83,7 +83,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>構成されたオプションで <see cref="SignalHost"/> の新しいインスタンスを構築する。</summary>
+        /// <summary>構成されたオプションで <see cref="SignalHost"/> の新しいインスタンスの構築</summary>
         public SignalHost Build() =>
             new SignalHost(
                 _timeProvider,
@@ -96,7 +96,7 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// 中央のコマンドルーター、ノードレジストリ、スナップショットプロバイダー、およびセッションレコーダー。
+    /// 中央のコマンドルーター、ノードレジストリ、スナップショットプロバイダー、およびセッションレコーダー
     /// </summary>
     public sealed class SignalHost : IDisposable
     {
@@ -261,7 +261,7 @@ namespace UnityKits.SignalRouter
         private int _waitCount;
         private bool _disposed;
 
-        /// <summary>既定のオプションで <see cref="SignalHost"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary>既定のオプションで <see cref="SignalHost"/> の新しいインスタンスの初期化</summary>
         public SignalHost()
             : this(
                 TimeProvider.System,
@@ -289,32 +289,32 @@ namespace UnityKits.SignalRouter
             _maxRetainedResults = maxRetainedResults;
         }
 
-        /// <summary>新しいホストを構成するための <see cref="SignalHostBuilder"/> を作成する。</summary>
+        /// <summary>新しいホストを構成するための <see cref="SignalHostBuilder"/> の作成</summary>
         public static SignalHostBuilder Create() => new SignalHostBuilder();
 
-        /// <summary>キューに入れられたコマンドの実行が完了したときに発生する。</summary>
+        /// <summary>キューに入れられたコマンドの実行が完了したときに発生</summary>
         public event Action<SignalCommandResult>? CommandCompleted;
 
-        /// <summary>ノードがホストに登録されたときに発生する。</summary>
+        /// <summary>ノードがホストに登録されたときに発生</summary>
         public event Action<SignalNodeSnapshot>? NodeRegistered;
 
-        /// <summary>ノードがホストから登録解除されたときに発生する。</summary>
+        /// <summary>ノードがホストから登録解除されたときに発生</summary>
         public event Action<string>? NodeUnregistered;
 
-        /// <summary>ホスト状態のリビジョンが進んだときに発生する。</summary>
+        /// <summary>ホスト状態のリビジョンが進んだときに発生</summary>
         public event Action<long>? RevisionChanged;
 
-        /// <summary>記録が開始または停止したときに発生する。</summary>
+        /// <summary>記録が開始または停止したときに発生</summary>
         public event Action<bool>? IsRecordingChanged;
 
         internal event Action? Disposed;
 
         internal bool IsDisposed => Volatile.Read(ref _disposed);
 
-        /// <summary>構成された記録ストアがあれば取得する。</summary>
+        /// <summary>構成された記録ストア（構成されている場合）の取得</summary>
         public ISignalRecordingStore? RecordingStore => _recordingStore;
 
-        /// <summary>現在の単調増加するホストリビジョンを取得する。</summary>
+        /// <summary>現在の単調増加するホストリビジョンの取得</summary>
         public long Revision
         {
             get
@@ -326,7 +326,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>現在実行のためにキューに入れられているコマンド数を取得する。</summary>
+        /// <summary>現在実行のためにキューに入れられているコマンド数の取得</summary>
         public int PendingCommandCount
         {
             get
@@ -338,7 +338,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>現在登録されているノード数を取得する。</summary>
+        /// <summary>現在登録されているノード数の取得</summary>
         public int NodeCount
         {
             get
@@ -350,7 +350,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>記録セッションが現在アクティブかどうかを示す値を取得する。</summary>
+        /// <summary>記録セッションが現在アクティブかどうかを示す値の取得</summary>
         public bool IsRecording
         {
             get
@@ -362,7 +362,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>アクティブな記録セッションの識別子を取得する。記録中でない場合は <c>null</c>。</summary>
+        /// <summary>アクティブな記録セッションの識別子の取得（記録中でない場合は <c>null</c>）</summary>
         public string? CurrentRecordingId
         {
             get
@@ -374,7 +374,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>最も最近完了し保存された記録セッションの識別子があれば取得する。</summary>
+        /// <summary>最も最近完了し保存された記録セッションの識別子（存在する場合）の取得</summary>
         public string? LastRecordingId
         {
             get
@@ -386,7 +386,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>シグナルノードを登録し、登録を解除する破棄可能なハンドルを返す。</summary>
+        /// <summary>シグナルノードを登録し、登録を解除する破棄可能なハンドル</summary>
         public IDisposable RegisterNode(ISignalNode node)
         {
             if (node is null)
@@ -447,7 +447,7 @@ namespace UnityKits.SignalRouter
             });
         }
 
-        /// <summary>名前付きの状態プロバイダーを登録し、登録を解除する破棄可能なハンドルを返す。</summary>
+        /// <summary>名前付きの状態プロバイダーを登録し、登録を解除する破棄可能なハンドル</summary>
         public IDisposable RegisterStateProvider(string name, Func<IReadOnlyDictionary<string, SignalValue>> provider)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -508,7 +508,7 @@ namespace UnityKits.SignalRouter
             });
         }
 
-        /// <summary>任意のフィルターに一致する登録済みノードのスナップショットを取得する。</summary>
+        /// <summary>任意のフィルターに一致する登録済みノードのスナップショットの取得</summary>
         public IReadOnlyList<SignalNodeSnapshot> GetNodes(
             SignalNodeKind? kind = null,
             string? idPrefix = null,
@@ -545,7 +545,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>識別子による単一の登録済みノードのスナップショットの取得を試みる。</summary>
+        /// <summary>識別子による単一の登録済みノードのスナップショットの取得の試行</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (string.IsNullOrWhiteSpace(id))
@@ -568,7 +568,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>すべてのノードと状態プロバイダーの完全な <see cref="SignalStateSnapshot"/> を取得する。</summary>
+        /// <summary>すべてのノードと状態プロバイダーの完全な <see cref="SignalStateSnapshot"/> の取得</summary>
         public SignalStateSnapshot CaptureSnapshot()
         {
             lock (_gate)
@@ -578,11 +578,11 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>指定したノードとアクションを対象とする Fluent コマンドリクエストを作成する。</summary>
+        /// <summary>指定したノードとアクションを対象とする Fluent コマンドリクエストの作成</summary>
         public SignalCommandRequest Send(string nodeId, string action) =>
             new SignalCommandRequest(this, SignalCommand.For(nodeId, action));
 
-        /// <summary>コマンドを実行のためにキューに入れ、そのハンドルを返す。</summary>
+        /// <summary>コマンドを実行のためにキューに入れ、そのハンドル</summary>
         public SignalCommandHandle Enqueue(SignalCommand command, CancellationToken cancellationToken = default)
         {
             if (command is null)
@@ -638,14 +638,14 @@ namespace UnityKits.SignalRouter
             return new SignalCommandHandle(pending.CommandId, pending.Completion.Task);
         }
 
-        /// <summary>コマンドをキューに入れ、その結果で完了するタスクを返す。</summary>
+        /// <summary>コマンドをキューに入れ、その結果で完了するタスク</summary>
         public Task<SignalCommandResult> SendAsync(SignalCommand command, CancellationToken cancellationToken = default)
         {
             var handle = Enqueue(command, cancellationToken);
             return handle.Completion;
         }
 
-        /// <summary>コマンド識別子の現在または完了した結果の取得を試みる。</summary>
+        /// <summary>コマンド識別子の現在または完了した結果の取得の試行</summary>
         public bool TryGetCommand(string commandId, out SignalCommandResult? result)
         {
             if (string.IsNullOrWhiteSpace(commandId))
@@ -681,7 +681,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>保留中のキュー内コマンドを実行前にキャンセル済みとしてマークする。</summary>
+        /// <summary>保留中のキュー内コマンドを実行前にキャンセル済みとしてマーク</summary>
         public bool CancelCommand(string commandId)
         {
             if (string.IsNullOrWhiteSpace(commandId))
@@ -702,7 +702,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>最大 <paramref name="maxCommands"/> 件のキュー内コマンドを処理し、保留中の待機を評価する。</summary>
+        /// <summary>最大 <paramref name="maxCommands"/> 件のキュー内コマンドの処理と、保留中の待機の評価</summary>
         public int ProcessPending(int maxCommands = int.MaxValue)
         {
             if (maxCommands < 1)
@@ -778,7 +778,7 @@ namespace UnityKits.SignalRouter
             return processed;
         }
 
-        /// <summary><paramref name="predicate"/> がホスト状態に対して <c>true</c> を返すか、<paramref name="timeout"/> が経過するまで待機する。</summary>
+        /// <summary><paramref name="predicate"/> がホスト状態に対して <c>true</c> を返すか、<paramref name="timeout"/> が経過するまでの待機</summary>
         public Task<bool> WaitForAsync(
             Func<SignalStateSnapshot, bool> predicate,
             TimeSpan timeout,
@@ -828,7 +828,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>指定したノードが期待される値や有効状態に一致するか、<paramref name="timeout"/> が経過するまで待機する。</summary>
+        /// <summary>指定したノードが期待される値や有効状態に一致するか、<paramref name="timeout"/> が経過するまでの待機</summary>
         public Task<bool> WaitForNodeAsync(
             string nodeId,
             TimeSpan timeout,
@@ -879,7 +879,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>新しい記録セッションを開始し、その識別子を返す。</summary>
+        /// <summary>新しい記録セッションを開始し、その識別子</summary>
         public string StartRecording(string? recordingId = null)
         {
             string id;
@@ -902,7 +902,7 @@ namespace UnityKits.SignalRouter
             return id;
         }
 
-        /// <summary>アクティブな記録セッションを停止し、構成されていれば <see cref="RecordingStore"/> に保存して返す。</summary>
+        /// <summary>アクティブな記録セッションの停止と、構成されていれば <see cref="RecordingStore"/> への保存</summary>
         public SignalRecording StopRecording()
         {
             SignalRecording recording;
@@ -943,7 +943,7 @@ namespace UnityKits.SignalRouter
             return recording;
         }
 
-        /// <summary>ホストを破棄し、保留中のコマンドと待機をキャンセルし、登録されたハンドラーをクリアする。</summary>
+        /// <summary>ホストの破棄、保留中のコマンドと待機のキャンセル、登録されたハンドラーのクリア</summary>
         public void Dispose()
         {
             List<PendingCommand> cancelledCommands;

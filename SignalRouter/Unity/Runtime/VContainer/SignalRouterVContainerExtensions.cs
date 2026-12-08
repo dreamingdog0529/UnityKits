@@ -6,16 +6,16 @@ using VContainer.Unity;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// <see cref="UnitySignalHost"/> と <see cref="SignalHost"/> 向けの VContainer 登録拡張を提供する。
+    /// <see cref="UnitySignalHost"/> と <see cref="SignalHost"/> 向けの VContainer 登録拡張の提供
     /// </summary>
     public static class SignalRouterVContainerExtensions
     {
         /// <summary>
-        /// <see cref="UnitySignalHost"/>、<see cref="SignalHost"/> とフレームのエントリーポイントをシングルトンとして登録する。
+        /// <see cref="UnitySignalHost"/>、<see cref="SignalHost"/> とフレームのエントリーポイントをシングルトンとして登録
         /// </summary>
-        /// <param name="builder">VContainer のビルダー。</param>
-        /// <param name="configure"><see cref="UnitySignalHostBuilder"/> を構成する任意のデリゲート。</param>
-        /// <returns>チェーン用の <see cref="IContainerBuilder"/> を返す。</returns>
+        /// <param name="builder">VContainer のビルダー</param>
+        /// <param name="configure"><see cref="UnitySignalHostBuilder"/> を構成する任意のデリゲート</param>
+        /// <returns>チェーン用の <see cref="IContainerBuilder"/></returns>
         public static IContainerBuilder RegisterSignalRouter(
             this IContainerBuilder builder,
             Action<UnitySignalHostBuilder>? configure = null

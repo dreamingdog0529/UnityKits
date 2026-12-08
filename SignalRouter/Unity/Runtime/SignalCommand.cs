@@ -7,28 +7,28 @@ using System.Threading.Tasks;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// <see cref="SignalCommand"/> の実行ライフサイクルの状態を表す。
+    /// <see cref="SignalCommand"/> の実行ライフサイクルの状態
     /// </summary>
     public enum SignalStatus
     {
-        /// <summary>コマンドがキューに入り、実行を待っている状態。</summary>
+        /// <summary>コマンドがキューに入り、実行を待っている状態</summary>
         Pending = 0,
 
-        /// <summary>コマンドが実行され、成功した状態。</summary>
+        /// <summary>コマンドが実行され、成功した状態</summary>
         Succeeded = 1,
 
-        /// <summary>検証または状態の制約によりコマンドが拒否された状態。</summary>
+        /// <summary>検証または状態の制約によりコマンドが拒否された状態</summary>
         Rejected = 2,
 
-        /// <summary>予期しないエラーまたは無効なノード結果によりコマンドが失敗した状態。</summary>
+        /// <summary>予期しないエラーまたは無効なノード結果によりコマンドが失敗した状態</summary>
         Failed = 3,
 
-        /// <summary>実行前または実行中にコマンドがキャンセルされた状態。</summary>
+        /// <summary>実行前または実行中にコマンドがキャンセルされた状態</summary>
         Cancelled = 4,
     }
 
     /// <summary>
-    /// 登録済みのシグナルノードを対象とする不変コマンド。
+    /// 登録済みのシグナルノードを対象とする不変コマンド
     /// </summary>
     public sealed class SignalCommand
     {
@@ -37,7 +37,7 @@ namespace UnityKits.SignalRouter
             SignalValue
         >(new Dictionary<string, SignalValue>(0, StringComparer.Ordinal));
 
-        /// <summary><see cref="SignalCommand"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalCommand"/> の新しいインスタンスの初期化</summary>
         public SignalCommand(
             string nodeId,
             string action,
@@ -80,22 +80,22 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>対象ノードの識別子を取得する。</summary>
+        /// <summary>対象ノードの識別子の取得</summary>
         public string NodeId { get; }
 
-        /// <summary>実行するアクション名を取得する。</summary>
+        /// <summary>実行するアクション名の取得</summary>
         public string Action { get; }
 
-        /// <summary>コマンド引数の読み取り専用ディクショナリを取得する。</summary>
+        /// <summary>コマンド引数の読み取り専用ディクショナリの取得</summary>
         public IReadOnlyDictionary<string, SignalValue> Arguments { get; }
 
-        /// <summary>任意の相関識別子を取得する。</summary>
+        /// <summary>任意の相関識別子の取得</summary>
         public string? CorrelationId { get; }
 
-        /// <summary><see cref="Arguments"/> から名前付き引数の取得を試みる。</summary>
+        /// <summary><see cref="Arguments"/> からの名前付き引数の取得の試行</summary>
         public bool TryGetArgument(string name, out SignalValue value) => Arguments.TryGetValue(name, out value);
 
-        /// <summary>指定した引数を追加または更新した、このコマンドのコピーを返す。</summary>
+        /// <summary>指定した引数を追加または更新した、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, SignalValue value)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -113,33 +113,33 @@ namespace UnityKits.SignalRouter
             return new SignalCommand(NodeId, Action, next, CorrelationId);
         }
 
-        /// <summary>真偽値引数を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>真偽値引数を持つ、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, bool value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>32 ビット整数引数を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>32 ビット整数引数を持つ、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, int value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>64 ビット整数引数を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>64 ビット整数引数を持つ、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, long value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>倍精度浮動小数点引数を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>倍精度浮動小数点引数を持つ、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, double value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>文字列引数を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>文字列引数を持つ、このコマンドのコピー</summary>
         public SignalCommand WithArg(string name, string? value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>指定した相関識別子を持つ、このコマンドのコピーを返す。</summary>
+        /// <summary>指定した相関識別子を持つ、このコマンドのコピー</summary>
         public SignalCommand WithCorrelationId(string? correlationId) =>
             new SignalCommand(NodeId, Action, Arguments, correlationId);
 
-        /// <summary>指定したノードとアクションに対する <see cref="SignalCommand"/> を作成する。</summary>
+        /// <summary>指定したノードとアクションに対する <see cref="SignalCommand"/> の作成</summary>
         public static SignalCommand For(string nodeId, string action) => new SignalCommand(nodeId, action);
 
-        /// <summary>標準の <see cref="SignalActions.Invoke"/> コマンドを作成する。</summary>
+        /// <summary>標準の <see cref="SignalActions.Invoke"/> コマンドの作成</summary>
         public static SignalCommand Invoke(string nodeId, string? correlationId = null) =>
             new SignalCommand(nodeId, SignalActions.Invoke, null, correlationId);
 
-        /// <summary>標準の <see cref="SignalActions.SetValue"/> コマンドを作成する。</summary>
+        /// <summary>標準の <see cref="SignalActions.SetValue"/> コマンドの作成</summary>
         public static SignalCommand SetValue(string nodeId, SignalValue value, string? correlationId = null) =>
             new SignalCommand(
                 nodeId,
@@ -151,13 +151,13 @@ namespace UnityKits.SignalRouter
                 correlationId
             );
 
-        /// <summary>標準の <see cref="SignalActions.Close"/> コマンドを作成する。</summary>
+        /// <summary>標準の <see cref="SignalActions.Close"/> コマンドの作成</summary>
         public static SignalCommand Close(string nodeId, string? correlationId = null) =>
             new SignalCommand(nodeId, SignalActions.Close, null, correlationId);
     }
 
     /// <summary>
-    /// <see cref="SignalHost"/> 上で <see cref="SignalCommand"/> を構成しディスパッチするための Fluent ビルダー。
+    /// <see cref="SignalHost"/> 上で <see cref="SignalCommand"/> を構成しディスパッチするための Fluent ビルダー
     /// </summary>
     public readonly struct SignalCommandRequest
     {
@@ -170,7 +170,7 @@ namespace UnityKits.SignalRouter
             _command = command;
         }
 
-        /// <summary>内包する <see cref="SignalCommand"/> を取得する。</summary>
+        /// <summary>内包する <see cref="SignalCommand"/> の取得</summary>
         public SignalCommand Command
         {
             get
@@ -180,43 +180,43 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>指定した引数を追加または更新したリクエストを返す。</summary>
+        /// <summary>指定した引数を追加または更新したリクエスト</summary>
         public SignalCommandRequest WithArg(string name, SignalValue value)
         {
             EnsureValid();
             return new SignalCommandRequest(_host, _command.WithArg(name, value));
         }
 
-        /// <summary>真偽値引数を持つリクエストを返す。</summary>
+        /// <summary>真偽値引数を持つリクエスト</summary>
         public SignalCommandRequest WithArg(string name, bool value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>32 ビット整数引数を持つリクエストを返す。</summary>
+        /// <summary>32 ビット整数引数を持つリクエスト</summary>
         public SignalCommandRequest WithArg(string name, int value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>64 ビット整数引数を持つリクエストを返す。</summary>
+        /// <summary>64 ビット整数引数を持つリクエスト</summary>
         public SignalCommandRequest WithArg(string name, long value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>倍精度浮動小数点引数を持つリクエストを返す。</summary>
+        /// <summary>倍精度浮動小数点引数を持つリクエスト</summary>
         public SignalCommandRequest WithArg(string name, double value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>文字列引数を持つリクエストを返す。</summary>
+        /// <summary>文字列引数を持つリクエスト</summary>
         public SignalCommandRequest WithArg(string name, string? value) => WithArg(name, SignalValue.From(value));
 
-        /// <summary>指定した相関識別子を持つリクエストを返す。</summary>
+        /// <summary>指定した相関識別子を持つリクエスト</summary>
         public SignalCommandRequest WithCorrelationId(string? correlationId)
         {
             EnsureValid();
             return new SignalCommandRequest(_host, _command.WithCorrelationId(correlationId));
         }
 
-        /// <summary>対象の <see cref="SignalHost"/> にコマンドをキューに入れる。</summary>
+        /// <summary>対象の <see cref="SignalHost"/> へのコマンドのキュー登録</summary>
         public SignalCommandHandle Enqueue(CancellationToken cancellationToken = default)
         {
             EnsureValid();
             return _host.Enqueue(_command, cancellationToken);
         }
 
-        /// <summary>コマンドをキューに入れ、コマンド結果で完了するタスクを返す。</summary>
+        /// <summary>コマンドをキューに入れ、コマンド結果で完了するタスク</summary>
         public Task<SignalCommandResult> ExecuteAsync(CancellationToken cancellationToken = default)
         {
             EnsureValid();
@@ -233,7 +233,7 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// <see cref="SignalCommand"/> の実行後にノードが返す結果を表す。
+    /// <see cref="SignalCommand"/> の実行後にノードが返す結果
     /// </summary>
     public readonly struct SignalResult : IEquatable<SignalResult>
     {
@@ -244,22 +244,22 @@ namespace UnityKits.SignalRouter
             ErrorMessage = errorMessage;
         }
 
-        /// <summary>実行状態を取得する。</summary>
+        /// <summary>実行状態の取得</summary>
         public SignalStatus Status { get; }
 
-        /// <summary>任意の機械可読エラーコードを取得する。</summary>
+        /// <summary>任意の機械可読エラーコードの取得</summary>
         public string? ErrorCode { get; }
 
-        /// <summary>任意の人間可読エラーメッセージを取得する。</summary>
+        /// <summary>任意の人間可読エラーメッセージの取得</summary>
         public string? ErrorMessage { get; }
 
-        /// <summary><see cref="Status"/> が <see cref="SignalStatus.Succeeded"/> かどうかを示す値を取得する。</summary>
+        /// <summary><see cref="Status"/> が <see cref="SignalStatus.Succeeded"/> かどうかを示す値の取得</summary>
         public bool IsSuccess => Status == SignalStatus.Succeeded;
 
-        /// <summary>成功結果を作成する。</summary>
+        /// <summary>成功結果の作成</summary>
         public static SignalResult Succeeded() => new SignalResult(SignalStatus.Succeeded, null, null);
 
-        /// <summary>指定したエラーコードと任意のメッセージを持つ拒否結果を作成する。</summary>
+        /// <summary>指定したエラーコードと任意のメッセージを持つ拒否結果の作成</summary>
         public static SignalResult Rejected(string errorCode, string? errorMessage = null)
         {
             if (string.IsNullOrWhiteSpace(errorCode))
@@ -270,7 +270,7 @@ namespace UnityKits.SignalRouter
             return new SignalResult(SignalStatus.Rejected, errorCode, errorMessage);
         }
 
-        /// <summary>指定したエラーコードと任意のメッセージを持つ失敗結果を作成する。</summary>
+        /// <summary>指定したエラーコードと任意のメッセージを持つ失敗結果の作成</summary>
         public static SignalResult Failed(string errorCode, string? errorMessage = null)
         {
             if (string.IsNullOrWhiteSpace(errorCode))
@@ -281,7 +281,7 @@ namespace UnityKits.SignalRouter
             return new SignalResult(SignalStatus.Failed, errorCode, errorMessage);
         }
 
-        /// <summary>任意のメッセージを持つキャンセル結果を作成する。</summary>
+        /// <summary>任意のメッセージを持つキャンセル結果の作成</summary>
         public static SignalResult Cancelled(string? errorMessage = null) =>
             new SignalResult(SignalStatus.Cancelled, "Cancelled", errorMessage);
 
@@ -297,10 +297,10 @@ namespace UnityKits.SignalRouter
         /// <inheritdoc />
         public override int GetHashCode() => HashCode.Combine(Status, ErrorCode, ErrorMessage);
 
-        /// <summary>2 つの <see cref="SignalResult"/> 値が等しいかどうかを判定する。</summary>
+        /// <summary>2 つの <see cref="SignalResult"/> 値が等しいかどうかの判定</summary>
         public static bool operator ==(SignalResult left, SignalResult right) => left.Equals(right);
 
-        /// <summary>2 つの <see cref="SignalResult"/> 値が等しくないかどうかを判定する。</summary>
+        /// <summary>2 つの <see cref="SignalResult"/> 値が等しくないかどうかの判定</summary>
         public static bool operator !=(SignalResult left, SignalResult right) => !left.Equals(right);
 
         /// <inheritdoc />
@@ -308,11 +308,11 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// ルーティングされた <see cref="SignalCommand"/> の完了結果を表す。
+    /// ルーティングされた <see cref="SignalCommand"/> の完了結果
     /// </summary>
     public sealed class SignalCommandResult
     {
-        /// <summary><see cref="SignalCommandResult"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalCommandResult"/> の新しいインスタンスの初期化</summary>
         public SignalCommandResult(
             string commandId,
             SignalCommand command,
@@ -330,44 +330,44 @@ namespace UnityKits.SignalRouter
             CompletedAtUtc = completedAtUtc;
         }
 
-        /// <summary>ホストが割り当てたコマンド識別子を取得する。</summary>
+        /// <summary>ホストが割り当てたコマンド識別子の取得</summary>
         public string CommandId { get; }
 
-        /// <summary>実行されたコマンドを取得する。</summary>
+        /// <summary>実行されたコマンドの取得</summary>
         public SignalCommand Command { get; }
 
-        /// <summary>コマンドの実行状態を取得する。</summary>
+        /// <summary>コマンドの実行状態の取得</summary>
         public SignalStatus Status { get; }
 
-        /// <summary><see cref="Status"/> が <see cref="SignalStatus.Succeeded"/> かどうかを示す値を取得する。</summary>
+        /// <summary><see cref="Status"/> が <see cref="SignalStatus.Succeeded"/> かどうかを示す値の取得</summary>
         public bool IsSuccess => Status == SignalStatus.Succeeded;
 
-        /// <summary>任意のエラーコードを取得する。</summary>
+        /// <summary>任意のエラーコードの取得</summary>
         public string? ErrorCode { get; }
 
-        /// <summary>任意のエラーメッセージを取得する。</summary>
+        /// <summary>任意のエラーメッセージの取得</summary>
         public string? ErrorMessage { get; }
 
-        /// <summary>コマンド実行が完了した UTC タイムスタンプを取得する。</summary>
+        /// <summary>コマンド実行が完了した UTC タイムスタンプの取得</summary>
         public DateTimeOffset CompletedAtUtc { get; }
     }
 
     /// <summary>
-    /// キューに入れられた <see cref="SignalCommand"/> とその完了タスクへのハンドル。
+    /// キューに入れられた <see cref="SignalCommand"/> とその完了タスクへのハンドル
     /// </summary>
     public sealed class SignalCommandHandle
     {
-        /// <summary><see cref="SignalCommandHandle"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalCommandHandle"/> の新しいインスタンスの初期化</summary>
         public SignalCommandHandle(string commandId, Task<SignalCommandResult> completion)
         {
             CommandId = commandId ?? throw new ArgumentNullException(nameof(commandId));
             Completion = completion ?? throw new ArgumentNullException(nameof(completion));
         }
 
-        /// <summary>ホストが割り当てたコマンド識別子を取得する。</summary>
+        /// <summary>ホストが割り当てたコマンド識別子の取得</summary>
         public string CommandId { get; }
 
-        /// <summary>コマンドの実行が終わると完了するタスクを取得する。</summary>
+        /// <summary>コマンドの実行が終わると完了するタスクの取得</summary>
         public Task<SignalCommandResult> Completion { get; }
     }
 }

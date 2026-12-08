@@ -8,11 +8,11 @@ using System.Text.Json;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// 記録された 1 件のコマンド実行ステップと、その結果のホストスナップショットを表す。
+    /// 記録された 1 件のコマンド実行ステップと、その結果のホストスナップショット
     /// </summary>
     public sealed class SignalRecordingStep
     {
-        /// <summary><see cref="SignalRecordingStep"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalRecordingStep"/> の新しいインスタンスの初期化</summary>
         public SignalRecordingStep(
             int sequence,
             SignalCommand command,
@@ -26,25 +26,25 @@ namespace UnityKits.SignalRouter
             AfterSnapshot = afterSnapshot ?? throw new ArgumentNullException(nameof(afterSnapshot));
         }
 
-        /// <summary>このステップの 1 から始まる連番を取得する。</summary>
+        /// <summary>このステップの 1 から始まる連番の取得</summary>
         public int Sequence { get; }
 
-        /// <summary>実行されたコマンドを取得する。</summary>
+        /// <summary>実行されたコマンドの取得</summary>
         public SignalCommand Command { get; }
 
-        /// <summary>コマンドの実行結果を取得する。</summary>
+        /// <summary>コマンドの実行結果の取得</summary>
         public SignalCommandResult Result { get; }
 
-        /// <summary>このステップの実行後に取得されたホスト状態のスナップショットを取得する。</summary>
+        /// <summary>このステップの実行後に取得されたホスト状態のスナップショットの取得</summary>
         public SignalStateSnapshot AfterSnapshot { get; }
     }
 
     /// <summary>
-    /// コマンドと状態スナップショットの完全な記録セッションを表す。
+    /// コマンドと状態スナップショットの完全な記録セッション
     /// </summary>
     public sealed class SignalRecording
     {
-        /// <summary>現在の JSON シリアル化形式のバージョン。</summary>
+        /// <summary>現在の JSON シリアル化形式のバージョン</summary>
         public const int CurrentFormatVersion = 1;
 
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions
@@ -53,7 +53,7 @@ namespace UnityKits.SignalRouter
             WriteIndented = true,
         };
 
-        /// <summary><see cref="SignalRecording"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalRecording"/> の新しいインスタンスの初期化</summary>
         public SignalRecording(
             string id,
             DateTimeOffset startedAtUtc,
@@ -78,32 +78,32 @@ namespace UnityKits.SignalRouter
             FinalSnapshot = finalSnapshot ?? throw new ArgumentNullException(nameof(finalSnapshot));
         }
 
-        /// <summary>記録の識別子を取得する。</summary>
+        /// <summary>記録の識別子の取得</summary>
         public string Id { get; }
 
-        /// <summary>記録を開始した UTC タイムスタンプを取得する。</summary>
+        /// <summary>記録を開始した UTC タイムスタンプの取得</summary>
         public DateTimeOffset StartedAtUtc { get; }
 
-        /// <summary>記録を停止した UTC タイムスタンプを取得する。</summary>
+        /// <summary>記録を停止した UTC タイムスタンプの取得</summary>
         public DateTimeOffset StoppedAtUtc { get; }
 
-        /// <summary>記録開始時に取得された状態スナップショットを取得する。</summary>
+        /// <summary>記録開始時に取得された状態スナップショットの取得</summary>
         public SignalStateSnapshot InitialSnapshot { get; }
 
-        /// <summary>記録されたコマンドステップの順序付きリストを取得する。</summary>
+        /// <summary>記録されたコマンドステップの順序付きリストの取得</summary>
         public IReadOnlyList<SignalRecordingStep> Steps { get; }
 
-        /// <summary>記録停止時に取得された状態スナップショットを取得する。</summary>
+        /// <summary>記録停止時に取得された状態スナップショットの取得</summary>
         public SignalStateSnapshot FinalSnapshot { get; }
 
-        /// <summary>この記録を JSON 文字列にシリアル化する。</summary>
+        /// <summary>この記録の JSON 文字列へのシリアル化</summary>
         public string ToJson()
         {
             var dto = ToDto(this);
             return JsonSerializer.Serialize(dto, _jsonOptions);
         }
 
-        /// <summary>JSON 文字列から <see cref="SignalRecording"/> をデシリアル化する。</summary>
+        /// <summary>JSON 文字列から <see cref="SignalRecording"/> のデシリアル化</summary>
         public static SignalRecording FromJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json))
@@ -370,25 +370,25 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// <see cref="SignalRecording"/> インスタンスを保存および読み込みするための永続化の抽象化を表す。
+    /// <see cref="SignalRecording"/> インスタンスを保存および読み込みするための永続化の抽象化
     /// </summary>
     public interface ISignalRecordingStore
     {
-        /// <summary>記録をストアに保存または上書きする。</summary>
+        /// <summary>記録のストアへの保存または上書き</summary>
         void Save(SignalRecording recording);
 
-        /// <summary>識別子で記録の読み込みを試みる。</summary>
+        /// <summary>識別子による記録の読み込みの試行</summary>
         bool TryLoad(string id, out SignalRecording? recording);
 
-        /// <summary>ストアで利用できる全ての記録の識別子を序数順に並べて一覧にする。</summary>
+        /// <summary>ストアで利用できる全ての記録の識別子を序数順に並べた一覧</summary>
         IReadOnlyList<string> ListIds();
 
-        /// <summary>識別子で記録を削除する。</summary>
+        /// <summary>識別子で記録の削除</summary>
         bool Delete(string id);
     }
 
     /// <summary>
-    /// スレッドセーフなインメモリの <see cref="ISignalRecordingStore"/> 実装を表す。
+    /// スレッドセーフなインメモリの <see cref="ISignalRecordingStore"/> 実装
     /// </summary>
     public sealed class InMemorySignalRecordingStore : ISignalRecordingStore
     {
@@ -433,7 +433,7 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// 記録を JSON ファイルとして永続化するファイルシステムベースの <see cref="ISignalRecordingStore"/> を表す。
+    /// 記録を JSON ファイルとして永続化するファイルシステムベースの <see cref="ISignalRecordingStore"/>
     /// </summary>
     public sealed class FileSignalRecordingStore : ISignalRecordingStore
     {
@@ -472,7 +472,7 @@ namespace UnityKits.SignalRouter
         private readonly string _rootDirectory;
         private readonly string _rootPrefix;
 
-        /// <summary>指定したディレクトリをルートとする <see cref="FileSignalRecordingStore"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary>指定したディレクトリをルートとする <see cref="FileSignalRecordingStore"/> の新しいインスタンスの初期化</summary>
         public FileSignalRecordingStore(string rootDirectory)
         {
             if (string.IsNullOrWhiteSpace(rootDirectory))
@@ -486,7 +486,7 @@ namespace UnityKits.SignalRouter
                 : _rootDirectory + Path.DirectorySeparatorChar;
         }
 
-        /// <summary>正規化されたルートディレクトリのパスを取得する。</summary>
+        /// <summary>正規化されたルートディレクトリのパスの取得</summary>
         public string RootDirectory => _rootDirectory;
 
         /// <inheritdoc />

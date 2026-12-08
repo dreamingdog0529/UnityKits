@@ -11,7 +11,7 @@ using System.Threading;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// <see cref="SignalHost"/> 内の全てのノードと状態プロバイダーの、ある時点における不変のスナップショットを表す。
+    /// <see cref="SignalHost"/> 内の全てのノードと状態プロバイダーの、ある時点における不変のスナップショット
     /// </summary>
     public sealed class SignalStateSnapshot
     {
@@ -24,7 +24,7 @@ namespace UnityKits.SignalRouter
         private readonly Lazy<(string Json, string Digest)> _canonical;
 
         /// <summary>
-        /// <see cref="SignalStateSnapshot"/> の新しいインスタンスを初期化し、その正規 JSON と SHA-256 ダイジェストを計算する。
+        /// <see cref="SignalStateSnapshot"/> の新しいインスタンスを初期化し、その正規 JSON と SHA-256 ダイジェストの計算
         /// </summary>
         public SignalStateSnapshot(
             long revision,
@@ -88,25 +88,25 @@ namespace UnityKits.SignalRouter
             );
         }
 
-        /// <summary>このスナップショットが取得された時点のホストのリビジョンを取得する。</summary>
+        /// <summary>このスナップショットが取得された時点のホストのリビジョンの取得</summary>
         public long Revision { get; }
 
-        /// <summary>このスナップショットが取得された UTC タイムスタンプを取得する。</summary>
+        /// <summary>このスナップショットが取得された UTC タイムスタンプの取得</summary>
         public DateTimeOffset CapturedAtUtc { get; }
 
-        /// <summary>序数順に並べ替えられたノードスナップショットのリストを取得する。</summary>
+        /// <summary>序数順に並べ替えられたノードスナップショットのリストの取得</summary>
         public IReadOnlyList<SignalNodeSnapshot> Nodes { get; }
 
-        /// <summary>並べ替えられた状態プロバイダーのキーと値のマップの辞書を取得する。</summary>
+        /// <summary>並べ替えられた状態プロバイダーのキーと値のマップの辞書の取得</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> States { get; }
 
-        /// <summary><see cref="Digest"/> の計算に使う正規 JSON 表現を取得する。</summary>
+        /// <summary><see cref="Digest"/> の計算に使う正規 JSON 表現の取得</summary>
         public string CanonicalJson => _canonical.Value.Json;
 
-        /// <summary><c>sha256:</c> を接頭辞とする <see cref="CanonicalJson"/> の SHA-256 コンテンツダイジェストを取得する。</summary>
+        /// <summary><c>sha256:</c> を接頭辞とする <see cref="CanonicalJson"/> の SHA-256 コンテンツダイジェストの取得</summary>
         public string Digest => _canonical.Value.Digest;
 
-        /// <summary>識別子でノードスナップショットの検索を試みる。</summary>
+        /// <summary>識別子によるノードスナップショットの検索の試行</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (!string.IsNullOrEmpty(id))
