@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityEngine;
@@ -11,7 +12,7 @@ namespace UnityKits.Debug.Http.Unity
         private readonly DebugHttpServer _server;
         private readonly GameObject _runnerObject;
         private readonly ILogger<UnityDebugHttpHost> _logger;
-        private bool _disposed;
+        private int _disposed;
 
         private UnityDebugHttpHost(DebugHttpServer server, GameObject runnerObject, ILogger<UnityDebugHttpHost> logger)
         {
@@ -24,7 +25,7 @@ namespace UnityKits.Debug.Http.Unity
 
         public int BoundPort => _server.BoundPort;
 
-        public bool IsRunning => !_disposed && _server.IsRunning;
+        public bool IsRunning => Volatile.Read(ref _disposed) == 0 && _server.IsRunning;
 
         public static UnityDebugHttpHost Start(
             DebugHub hub,
@@ -100,10 +101,9 @@ namespace UnityKits.Debug.Http.Unity
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
 
-            _disposed = true;
             _server.Dispose();
             if (_runnerObject != null)
             {

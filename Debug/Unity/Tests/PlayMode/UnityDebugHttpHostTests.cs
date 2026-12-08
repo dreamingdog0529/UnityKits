@@ -52,6 +52,19 @@ namespace UnityKits.Debug.Tests
             using var postResponse = postTask.GetAwaiter().GetResult();
             Assert.That(postResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(invoked, Is.EqualTo(1));
+
+            host.Dispose();
+            host.Dispose();
+            Assert.That(host.IsRunning, Is.False);
+        }
+
+        [Test]
+        public void Start_InvalidArguments_Throw()
+        {
+            var hub = new DebugHub();
+            Assert.Throws<ArgumentNullException>(() => UnityDebugHttpHost.Start(null!));
+            Assert.Throws<ArgumentNullException>(() => UnityDebugHttpHost.Start(hub, (Action<DebugHttpOptions>)null!));
+            Assert.Throws<ArgumentOutOfRangeException>(() => UnityDebugHttpHost.Start(hub, maxRequestsPerFrame: 0));
         }
     }
 }

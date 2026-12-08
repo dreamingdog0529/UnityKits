@@ -43,19 +43,19 @@ namespace UnityKits.Debug
 
         public DebugControlResult SetValue(T value)
         {
-            if (!IsInteractable)
+            if (!TryEvaluateInteractable(out var isInteractable, out var failure))
+                return failure;
+            if (!isInteractable)
                 return CreateNotInteractableResult();
 
-            var validation = Validate(ref value);
-            if (!validation.IsSuccess)
-                return validation;
-
-            return ApplyCore(value);
+            return ValidateAndApply(value);
         }
 
         public DebugControlResult SetValue(JsonElement value)
         {
-            if (!IsInteractable)
+            if (!TryEvaluateInteractable(out var isInteractable, out var failure))
+                return failure;
+            if (!isInteractable)
                 return CreateNotInteractableResult();
 
             if (!TryReadValue(value, out var parsed, out var error))
@@ -63,11 +63,7 @@ namespace UnityKits.Debug
                 return DebugControlResult.Fail(DebugControlError.InvalidValue, error ?? "Invalid value.");
             }
 
-            var validation = Validate(ref parsed);
-            if (!validation.IsSuccess)
-                return validation;
-
-            return ApplyCore(parsed);
+            return ValidateAndApply(parsed);
         }
 
         public virtual JsonElement CaptureValue() => JsonSerializer.SerializeToElement(GetValue());
@@ -130,10 +126,14 @@ namespace UnityKits.Debug
 
         protected virtual DebugControlResult Validate(ref T value) => DebugControlResult.Ok;
 
-        private DebugControlResult ApplyCore(T value)
+        private DebugControlResult ValidateAndApply(T value)
         {
             try
             {
+                var validation = Validate(ref value);
+                if (!validation.IsSuccess)
+                    return validation;
+
                 ApplyValue(value);
                 return DebugControlResult.Ok;
             }

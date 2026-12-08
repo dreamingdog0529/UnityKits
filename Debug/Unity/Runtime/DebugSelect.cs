@@ -33,17 +33,21 @@ namespace UnityKits.Debug
 
         public IReadOnlyList<string> Options { get; }
 
-        public override DebugControlSnapshot CaptureSnapshot() =>
-            new(
+        public override DebugControlSnapshot CaptureSnapshot()
+        {
+            TryCaptureState(out var isInteractable, out var value, out var error);
+            return new DebugControlSnapshot(
                 Id,
                 Label,
                 Kind,
-                IsInteractable,
+                isInteractable,
                 canInvoke: false,
                 canSetValue: true,
-                value: CaptureValue(),
-                options: Options
+                value: value,
+                options: Options,
+                error: error
             );
+        }
 
         protected override bool TryReadValue(JsonElement element, out string value, out string? error)
         {

@@ -65,34 +65,57 @@ namespace UnityKits.Debug.UI
             if (_initialized)
                 throw new InvalidOperationException("DebugPanelView is already initialized.");
 
-            _initialized = true;
-            if (options?.SortingOrder is { } sortingOrder)
-                _sortingOrder = sortingOrder;
+            var sortingOrder = options?.SortingOrder ?? _sortingOrder;
+            var document = GetComponent<UIDocument>();
+            if (document == null)
+                document = gameObject.AddComponent<UIDocument>();
 
-            _document = GetComponent<UIDocument>();
-            if (_document == null)
-                _document = gameObject.AddComponent<UIDocument>();
-
+            PanelSettings? createdSettings = null;
+            PanelSettings panelSettings;
+            bool ownsPanelSettings;
             if (options?.PanelSettings != null)
             {
-                _panelSettings = options.PanelSettings;
-                _ownsPanelSettings = false;
+                panelSettings = options.PanelSettings;
+                ownsPanelSettings = false;
             }
             else
             {
-                _panelSettings = CreateDefaultPanelSettings(_sortingOrder);
-                _ownsPanelSettings = true;
+                createdSettings = CreateDefaultPanelSettings(sortingOrder);
+                panelSettings = createdSettings;
+                ownsPanelSettings = true;
             }
 
-            _panelSettings.sortingOrder = _sortingOrder;
-            _document.panelSettings = _panelSettings;
+            try
+            {
+                panelSettings.sortingOrder = sortingOrder;
+                document.panelSettings = panelSettings;
 
-            var root = _document.rootVisualElement;
-            if (options?.StyleSheet != null)
-                root.styleSheets.Add(options.StyleSheet);
+                var root = document.rootVisualElement;
+                if (options?.StyleSheet != null)
+                    root.styleSheets.Add(options.StyleSheet);
 
-            _visualTree = DebugPanelVisualTree.BuildInto(root, model, Hide, options?.FontDefinition);
-            Hide();
+                var visualTree = DebugPanelVisualTree.BuildInto(root, model, Hide, options?.FontDefinition);
+
+                _sortingOrder = sortingOrder;
+                _document = document;
+                _panelSettings = panelSettings;
+                _ownsPanelSettings = ownsPanelSettings;
+                _visualTree = visualTree;
+                _initialized = true;
+                Hide();
+            }
+            catch
+            {
+                if (createdSettings != null)
+                {
+                    if (Application.isPlaying)
+                        Destroy(createdSettings);
+                    else
+                        DestroyImmediate(createdSettings);
+                }
+
+                throw;
+            }
         }
 
         public void Show() => _visualTree?.SetVisible(true);
