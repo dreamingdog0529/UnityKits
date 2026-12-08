@@ -1,1 +1,25 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_LIFECYCLE_VCONTAINER"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Lifecycle.VContainer","noEngineReferences":false,"overrideReferences":false,"precompiledReferences":[],"references":["UnityKits.Lifecycle","VContainer"],"rootNamespace":"UnityKits.Lifecycle.VContainer","versionDefines":[{"define":"UNITYKITS_LIFECYCLE_VCONTAINER","expression":"","name":"jp.hadashikick.vcontainer"}]}
+{
+  "name": "UnityKits.Lifecycle.VContainer",
+  "rootNamespace": "UnityKits.Lifecycle.VContainer",
+  "references": [
+    "UnityKits.Lifecycle",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_LIFECYCLE_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_LIFECYCLE_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

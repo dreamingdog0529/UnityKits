@@ -11,6 +11,11 @@ namespace UnityKits.Lifecycle.R3.Tests
         private static readonly bool[] _expectedPauseReplay = [false, true, false];
         private static readonly bool[] _expectedPauseChangesOnly = [true];
         private static readonly bool[] _expectedFocusReplay = [true, false];
+        private static readonly bool[] _expectedFocusChangesOnly = [false];
+        private static readonly bool[] _expectedFocusReentrancy = [true, false, true];
+        private static readonly bool[] _expectedSingleFalse = [false];
+        private static readonly bool[] _expectedSingleTrue = [true];
+        private static readonly Unit[] _expectedQuittingUnit = [Unit.Default];
 
         [Test]
         public void R3Assembly_ExposesOnlyAppLifecycleR3Extensions()
@@ -88,8 +93,9 @@ namespace UnityKits.Lifecycle.R3.Tests
 
             lifecycle.NotifyQuitting();
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { Unit.Default }));
+            Assert.That(observer.Values, Is.EqualTo(_expectedQuittingUnit));
             Assert.That(observer.IsCompleted, Is.True);
+            Assert.That(observer.CompletedResult?.IsSuccess, Is.True);
         }
 
         [Test]
@@ -101,8 +107,9 @@ namespace UnityKits.Lifecycle.R3.Tests
             var observer = new RecordingObserver<Unit>();
             using var subscription = lifecycle.ObserveQuitting().Subscribe(observer);
 
-            Assert.That(observer.Values, Is.EqualTo(new[] { Unit.Default }));
+            Assert.That(observer.Values, Is.EqualTo(_expectedQuittingUnit));
             Assert.That(observer.IsCompleted, Is.True);
+            Assert.That(observer.CompletedResult?.IsSuccess, Is.True);
         }
 
         [Test]
@@ -116,6 +123,203 @@ namespace UnityKits.Lifecycle.R3.Tests
 
             Assert.That(observer.Values, Is.Empty);
             Assert.That(observer.IsCompleted, Is.True);
+            Assert.That(observer.CompletedResult?.IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ObserveQuitting_ReplayCurrentFalse_BeforeQuitting_NotifiesAndCompletesOnQuit()
+        {
+            using var lifecycle = new AppLifecycle();
+            var observer = new RecordingObserver<Unit>();
+            using var subscription = lifecycle.ObserveQuitting(replayCurrent: false).Subscribe(observer);
+
+            Assert.That(observer.Values, Is.Empty);
+            Assert.That(observer.IsCompleted, Is.False);
+
+            lifecycle.NotifyQuitting();
+
+            Assert.That(observer.Values, Is.EqualTo(_expectedQuittingUnit));
+            Assert.That(observer.IsCompleted, Is.True);
+            Assert.That(observer.CompletedResult?.IsSuccess, Is.True);
+        }
+
+        [Test]
+        public void ObserveIsFocused_ReplayCurrentFalse_SkipsInitialValue()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            using var subscription = lifecycle.ObserveIsFocused(replayCurrent: false).Subscribe(received.Add);
+
+            Assert.That(received, Is.Empty);
+
+            lifecycle.SetFocused(false);
+            Assert.That(received, Is.EqualTo(_expectedFocusChangesOnly));
+        }
+
+        [Test]
+        public void ObserveIsPaused_TakeOne_DetachesSynchronouslyOnInitialReplay()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            using var subscription = lifecycle.ObserveIsPaused().Take(1).Subscribe(received.Add);
+
+            lifecycle.SetPaused(true);
+            lifecycle.SetPaused(false);
+
+            Assert.That(received, Is.EqualTo(_expectedSingleFalse));
+        }
+
+        [Test]
+        public void ObserveIsFocused_TakeOne_DetachesSynchronouslyOnInitialReplay()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            using var subscription = lifecycle.ObserveIsFocused().Take(1).Subscribe(received.Add);
+
+            lifecycle.SetFocused(false);
+            lifecycle.SetFocused(true);
+
+            Assert.That(received, Is.EqualTo(_expectedSingleTrue));
+        }
+
+        [Test]
+        public void ObserveIsPaused_ReentrancyDuringInitialReplay_DoesNotDropChange()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            var reentered = false;
+
+            using var subscription = lifecycle
+                .ObserveIsPaused()
+                .Subscribe(value =>
+                {
+                    received.Add(value);
+                    if (!reentered)
+                    {
+                        reentered = true;
+                        lifecycle.SetPaused(true);
+                    }
+                });
+
+            lifecycle.SetPaused(false);
+
+            Assert.That(received, Is.EqualTo(_expectedPauseReplay));
+        }
+
+        [Test]
+        public void ObserveIsFocused_ReentrancyDuringInitialReplay_DoesNotDropChange()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            var reentered = false;
+
+            using var subscription = lifecycle
+                .ObserveIsFocused()
+                .Subscribe(value =>
+                {
+                    received.Add(value);
+                    if (!reentered)
+                    {
+                        reentered = true;
+                        lifecycle.SetFocused(false);
+                    }
+                });
+
+            lifecycle.SetFocused(true);
+
+            Assert.That(received, Is.EqualTo(_expectedFocusReentrancy));
+        }
+
+        [Test]
+        public void ObserveIsFocused_Dispose_StopsNotificationsAndIsIdempotent()
+        {
+            using var lifecycle = new AppLifecycle();
+            var received = new List<bool>();
+            var subscription = lifecycle.ObserveIsFocused(replayCurrent: false).Subscribe(received.Add);
+
+            subscription.Dispose();
+            Assert.That(() => subscription.Dispose(), Throws.Nothing);
+
+            lifecycle.SetFocused(false);
+
+            Assert.That(received, Is.Empty);
+        }
+
+        [Test]
+        public void ObserveQuitting_DisposeBeforeQuitting_StopsNotificationsAndIsIdempotent()
+        {
+            using var lifecycle = new AppLifecycle();
+            var observer = new RecordingObserver<Unit>();
+            var subscription = lifecycle.ObserveQuitting().Subscribe(observer);
+
+            subscription.Dispose();
+            Assert.That(() => subscription.Dispose(), Throws.Nothing);
+
+            lifecycle.NotifyQuitting();
+
+            Assert.That(observer.Values, Is.Empty);
+            Assert.That(observer.IsCompleted, Is.False);
+        }
+
+        [Test]
+        public void ObserveQuitting_AlreadyQuitting_DisposeIsIdempotent()
+        {
+            using var lifecycle = new AppLifecycle();
+            lifecycle.NotifyQuitting();
+
+            var subscription = lifecycle.ObserveQuitting().Subscribe(static _ => { });
+
+            subscription.Dispose();
+            Assert.That(() => subscription.Dispose(), Throws.Nothing);
+        }
+
+        [Test]
+        public void MultipleSubscribers_DisposingOne_DoesNotAffectOthers()
+        {
+            using var lifecycle = new AppLifecycle();
+            var observable = lifecycle.ObserveIsPaused(replayCurrent: false);
+            var firstReceived = new List<bool>();
+            var secondReceived = new List<bool>();
+
+            var firstSub = observable.Subscribe(firstReceived.Add);
+            using var secondSub = observable.Subscribe(secondReceived.Add);
+
+            lifecycle.SetPaused(true);
+            firstSub.Dispose();
+            lifecycle.SetPaused(false);
+
+            Assert.That(firstReceived, Is.EqualTo(_expectedPauseChangesOnly));
+            Assert.That(secondReceived, Is.EqualTo(_expectedFocusReplay));
+        }
+
+        [Test]
+        public void SteadyStateNotifications_AllocateZeroBytes()
+        {
+            using var lifecycle = new AppLifecycle();
+            using var pauseSub = lifecycle.ObserveIsPaused(replayCurrent: false).Subscribe(static _ => { });
+            using var focusSub = lifecycle.ObserveIsFocused(replayCurrent: false).Subscribe(static _ => { });
+            using var lowMemorySub = lifecycle.ObserveLowMemory().Subscribe(static _ => { });
+
+            for (var i = 0; i < 100; i++)
+            {
+                var value = i % 2 == 0;
+                lifecycle.SetPaused(value);
+                lifecycle.SetFocused(value);
+                lifecycle.NotifyLowMemory();
+            }
+
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < 1000; i++)
+            {
+                var value = i % 2 == 0;
+                lifecycle.SetPaused(value);
+                lifecycle.SetFocused(value);
+                lifecycle.NotifyLowMemory();
+            }
+
+            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+
+            Assert.That(allocated, Is.EqualTo(0));
         }
 
         [Test]
@@ -159,6 +363,8 @@ namespace UnityKits.Lifecycle.R3.Tests
 
             public bool IsCompleted { get; private set; }
 
+            public Result? CompletedResult { get; private set; }
+
             protected override void OnNextCore(T value)
             {
                 Values.Add(value);
@@ -172,6 +378,7 @@ namespace UnityKits.Lifecycle.R3.Tests
             protected override void OnCompletedCore(Result result)
             {
                 IsCompleted = true;
+                CompletedResult = result;
             }
         }
     }

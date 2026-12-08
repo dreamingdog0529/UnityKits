@@ -8,10 +8,31 @@ namespace UnityKits.Lifecycle.Tests
     [TestFixture]
     public sealed class LifecyclePlayModeTests
     {
-        private static AppLifecycleBehaviour? FindBehaviour()
+        [SetUp]
+        public void SetUp()
         {
-            var behaviours = Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
-            return behaviours.Length > 0 ? behaviours[0] : null;
+            UnityAppLifecycleBridge.ResetActiveBridges();
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+        }
+
+        [UnityTearDown]
+        public IEnumerator TearDown()
+        {
+            UnityAppLifecycleBridge.ResetActiveBridges();
+            yield return null;
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+        }
+
+        private static AppLifecycleBehaviour[] FindBehaviours() =>
+            Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
+
+        private static AppLifecycleBehaviour AssertSingleBehaviour()
+        {
+            var behaviours = FindBehaviours();
+            Assert.That(behaviours.Length, Is.EqualTo(1));
+            var behaviour = behaviours[0];
+            Assert.That(behaviour, Is.Not.Null);
+            return behaviour!;
         }
 
         [UnityTest]
@@ -22,6 +43,7 @@ namespace UnityKits.Lifecycle.Tests
 
             yield return null;
 
+            _ = AssertSingleBehaviour();
             Assert.That(lifecycle.IsFocused, Is.EqualTo(Application.isFocused));
         }
 
@@ -30,12 +52,11 @@ namespace UnityKits.Lifecycle.Tests
         {
             using var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
-            var behaviour = FindBehaviour();
-            Assert.That(behaviour, Is.Not.Null);
+            var behaviour = AssertSingleBehaviour();
 
             yield return null;
 
-            behaviour!.gameObject.SendMessage("OnApplicationPause", true);
+            behaviour.gameObject.SendMessage("OnApplicationPause", true);
             Assert.That(lifecycle.IsPaused, Is.True);
 
             behaviour.gameObject.SendMessage("OnApplicationPause", false);
@@ -50,11 +71,34 @@ namespace UnityKits.Lifecycle.Tests
 
             yield return null;
 
+            _ = AssertSingleBehaviour();
+
             bridge.Dispose();
 
             yield return null;
 
-            Assert.That(FindBehaviour(), Is.Null);
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+        }
+
+        [UnityTest]
+        public IEnumerator Bridge_Dispose_SameFrameSendMessage_DoesNotChangeIsPaused()
+        {
+            using var lifecycle = new AppLifecycle();
+            var bridge = new UnityAppLifecycleBridge(lifecycle);
+
+            yield return null;
+
+            var behaviour = AssertSingleBehaviour();
+
+            bridge.Dispose();
+
+            // PlayMode では Destroy がフレーム末尾まで遅延されるため、同一フレーム内に届いた OnApplicationPause を遮断できることを検証
+            behaviour.gameObject.SendMessage("OnApplicationPause", true);
+            Assert.That(lifecycle.IsPaused, Is.False);
+
+            yield return null;
+
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
         }
     }
 }

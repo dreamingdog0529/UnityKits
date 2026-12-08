@@ -1,22 +1,35 @@
-using System.Collections.Generic;
 using NUnit.Framework;
-using R3;
 using UnityEngine;
-using UnityKits.Lifecycle.R3;
-using UnityKits.Lifecycle.VContainer;
-using VContainer;
 
 namespace UnityKits.Lifecycle.Tests
 {
     [TestFixture]
     public sealed class LifecycleEditModeTests
     {
-        private static readonly bool[] _expectedPauseReplay = { false, true };
-
-        private static AppLifecycleBehaviour? FindBehaviour()
+        [SetUp]
+        public void SetUp()
         {
-            var behaviours = Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
-            return behaviours.Length > 0 ? behaviours[0] : null;
+            UnityAppLifecycleBridge.ResetActiveBridges();
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            UnityAppLifecycleBridge.ResetActiveBridges();
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+        }
+
+        private static AppLifecycleBehaviour[] FindBehaviours() =>
+            Resources.FindObjectsOfTypeAll<AppLifecycleBehaviour>();
+
+        private static AppLifecycleBehaviour AssertSingleBehaviour()
+        {
+            var behaviours = FindBehaviours();
+            Assert.That(behaviours.Length, Is.EqualTo(1));
+            var behaviour = behaviours[0];
+            Assert.That(behaviour, Is.Not.Null);
+            return behaviour!;
         }
 
         [Test]
@@ -27,6 +40,7 @@ namespace UnityKits.Lifecycle.Tests
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
 
             Assert.That(lifecycle.IsFocused, Is.EqualTo(Application.isFocused));
+            _ = AssertSingleBehaviour();
         }
 
         [Test]
@@ -35,10 +49,9 @@ namespace UnityKits.Lifecycle.Tests
             using var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
 
-            var behaviour = FindBehaviour();
+            var behaviour = AssertSingleBehaviour();
 
-            Assert.That(behaviour, Is.Not.Null);
-            Assert.That(behaviour!.gameObject.name, Is.EqualTo("UnityKits_AppLifecycleBridge"));
+            Assert.That(behaviour.gameObject.name, Is.EqualTo("UnityKits_AppLifecycleBridge"));
             Assert.That(
                 behaviour.gameObject.hideFlags & HideFlags.HideAndDontSave,
                 Is.EqualTo(HideFlags.HideAndDontSave)
@@ -50,10 +63,9 @@ namespace UnityKits.Lifecycle.Tests
         {
             using var lifecycle = new AppLifecycle();
             using var bridge = new UnityAppLifecycleBridge(lifecycle);
-            var behaviour = FindBehaviour();
-            Assert.That(behaviour, Is.Not.Null);
+            var behaviour = AssertSingleBehaviour();
 
-            behaviour!.RelayApplicationPause(true);
+            behaviour.RelayApplicationPause(true);
             Assert.That(lifecycle.IsPaused, Is.True);
 
             behaviour.RelayApplicationPause(false);
@@ -65,11 +77,75 @@ namespace UnityKits.Lifecycle.Tests
         {
             using var lifecycle = new AppLifecycle();
             var bridge = new UnityAppLifecycleBridge(lifecycle);
+            _ = AssertSingleBehaviour();
 
             bridge.Dispose();
 
-            Assert.That(FindBehaviour(), Is.Null);
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
             Assert.That(() => bridge.Dispose(), Throws.Nothing);
+        }
+
+        [Test]
+        public void Bridge_Dispose_DetachesBehaviour_RelayApplicationPauseDoesNotChangeIsPaused()
+        {
+            using var lifecycle = new AppLifecycle();
+            var bridge = new UnityAppLifecycleBridge(lifecycle);
+            var behaviour = AssertSingleBehaviour();
+
+            bridge.Dispose();
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+
+            behaviour.RelayApplicationPause(true);
+            Assert.That(lifecycle.IsPaused, Is.False);
+        }
+
+        [Test]
+        public void Bridge_ExternalDestroyImmediate_DisposeDoesNotThrow()
+        {
+            using var lifecycle = new AppLifecycle();
+            var bridge = new UnityAppLifecycleBridge(lifecycle);
+            var behaviour = AssertSingleBehaviour();
+
+            UnityEngine.Object.DestroyImmediate(behaviour.gameObject);
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+
+            Assert.That(() => bridge.Dispose(), Throws.Nothing);
+        }
+
+        [Test]
+        public void Bridge_ResetActiveBridges_DisposesMultipleBridgesAndLeavesZeroBehaviours()
+        {
+            using var lifecycle1 = new AppLifecycle();
+            using var lifecycle2 = new AppLifecycle();
+            var bridge1 = new UnityAppLifecycleBridge(lifecycle1);
+            var bridge2 = new UnityAppLifecycleBridge(lifecycle2);
+
+            Assert.That(FindBehaviours().Length, Is.EqualTo(2));
+
+            UnityAppLifecycleBridge.ResetActiveBridges();
+
+            Assert.That(FindBehaviours().Length, Is.EqualTo(0));
+            Assert.That(() => bridge1.Dispose(), Throws.Nothing);
+            Assert.That(() => bridge2.Dispose(), Throws.Nothing);
+        }
+
+        [Test]
+        public void Behaviour_Uninitialized_RelayApplicationPause_DoesNotThrow()
+        {
+            var gameObject = new GameObject("Test_UninitializedAppLifecycleBehaviour")
+            {
+                hideFlags = HideFlags.HideAndDontSave,
+            };
+            try
+            {
+                var behaviour = gameObject.AddComponent<AppLifecycleBehaviour>();
+                Assert.That(behaviour, Is.Not.Null);
+                Assert.That(() => behaviour!.RelayApplicationPause(true), Throws.Nothing);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(gameObject);
+            }
         }
 
         [Test]
@@ -79,54 +155,14 @@ namespace UnityKits.Lifecycle.Tests
         }
 
         [Test]
-        public void ObserveIsPausedAndLowMemory_WorkOnBridgeLifecycle()
+        public void CoreAssembly_ExposesOnlyPublicLifecycleTypes()
         {
-            using var lifecycle = new AppLifecycle();
-            using var bridge = new UnityAppLifecycleBridge(lifecycle);
-            var received = new List<bool>();
-            var lowMemoryCount = 0;
-            using var pauseSub = lifecycle.ObserveIsPaused().Subscribe(received.Add);
-            using var lowMemSub = lifecycle.ObserveLowMemory().Subscribe(_ => lowMemoryCount++);
+            var exportedTypes = typeof(AppLifecycle).Assembly.GetExportedTypes();
 
-            lifecycle.SetPaused(true);
-            lifecycle.NotifyLowMemory();
-
-            Assert.That(received, Is.EqualTo(_expectedPauseReplay));
-            Assert.That(lowMemoryCount, Is.EqualTo(1));
-        }
-
-        [Test]
-        public void RegisterLifecycle_ResolvesSingletonAndStartsBridge()
-        {
-            var configured = false;
-            var builder = new ContainerBuilder();
-            builder.RegisterLifecycle(_ => configured = true);
-            var resolver = builder.Build();
-
-            try
-            {
-                var first = resolver.Resolve<IAppLifecycle>();
-                var second = resolver.Resolve<IAppLifecycle>();
-
-                Assert.That(configured, Is.True);
-                Assert.That(first, Is.TypeOf<AppLifecycle>());
-                Assert.That(second, Is.SameAs(first));
-                Assert.That(FindBehaviour(), Is.Not.Null);
-            }
-            finally
-            {
-                resolver.Dispose();
-            }
-
-            Assert.That(FindBehaviour(), Is.Null);
-        }
-
-        [Test]
-        public void RegisterLifecycle_NullBuilder_ThrowsArgumentNullException()
-        {
-            IContainerBuilder builder = null!;
-
-            Assert.That(() => builder.RegisterLifecycle(), Throws.ArgumentNullException);
+            Assert.That(
+                exportedTypes,
+                Is.EquivalentTo(new[] { typeof(IAppLifecycle), typeof(AppLifecycle), typeof(UnityAppLifecycleBridge) })
+            );
         }
     }
 }

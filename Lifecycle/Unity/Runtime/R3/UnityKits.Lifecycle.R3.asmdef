@@ -1,1 +1,26 @@
-{"allowUnsafeCode":false,"autoReferenced":true,"defineConstraints":["UNITYKITS_LIFECYCLE_R3"],"excludePlatforms":[],"includePlatforms":[],"name":"UnityKits.Lifecycle.R3","noEngineReferences":true,"overrideReferences":true,"precompiledReferences":["R3.dll"],"references":["UnityKits.Lifecycle","R3.Unity"],"rootNamespace":"UnityKits.Lifecycle.R3","versionDefines":[{"define":"UNITYKITS_LIFECYCLE_R3","expression":"","name":"com.cysharp.r3"}]}
+{
+  "name": "UnityKits.Lifecycle.R3",
+  "rootNamespace": "UnityKits.Lifecycle.R3",
+  "references": [
+    "UnityKits.Lifecycle"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "R3.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_LIFECYCLE_R3"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_LIFECYCLE_R3"
+    }
+  ],
+  "noEngineReferences": true
+}
