@@ -8,6 +8,7 @@ namespace UnityKits.Input
         private const char DevicePrefix = '<';
         private const char DeviceSuffix = '>';
         private const char PathSeparator = '/';
+        private const int StackAllocThreshold = 256;
 
         public static string FormatControlPathAsBindingPath(string? controlPath)
         {
@@ -15,22 +16,32 @@ namespace UnityKits.Input
                 return string.Empty;
 
             var path = controlPath!;
-            var separatorIndex = path.IndexOf(PathSeparator, 1);
-            var chars = new char[path.Length + 1];
-            chars[0] = DevicePrefix;
+            if (path[0] == DevicePrefix)
+                return path;
+
+            var startIndex = path[0] == PathSeparator ? 1 : 0;
+            if (startIndex >= path.Length)
+                return string.Empty;
+
+            var separatorIndex = path.IndexOf(PathSeparator, startIndex);
+            var resultLength = path.Length - startIndex + 2;
+
+            Span<char> buffer =
+                resultLength <= StackAllocThreshold ? stackalloc char[resultLength] : new char[resultLength];
+            buffer[0] = DevicePrefix;
 
             if (separatorIndex < 0)
             {
-                path.AsSpan(1).CopyTo(chars.AsSpan(1));
-                chars[chars.Length - 1] = DeviceSuffix;
-                return new string(chars);
+                path.AsSpan(startIndex).CopyTo(buffer.Slice(1));
+                buffer[resultLength - 1] = DeviceSuffix;
+                return new string(buffer);
             }
 
-            var deviceLength = separatorIndex - 1;
-            path.AsSpan(1, deviceLength).CopyTo(chars.AsSpan(1));
-            chars[1 + deviceLength] = DeviceSuffix;
-            path.AsSpan(separatorIndex).CopyTo(chars.AsSpan(2 + deviceLength));
-            return new string(chars);
+            var deviceLength = separatorIndex - startIndex;
+            path.AsSpan(startIndex, deviceLength).CopyTo(buffer.Slice(1));
+            buffer[1 + deviceLength] = DeviceSuffix;
+            path.AsSpan(separatorIndex).CopyTo(buffer.Slice(2 + deviceLength));
+            return new string(buffer);
         }
 
         public static bool TryGetDeviceName(ReadOnlySpan<char> controlPath, out ReadOnlySpan<char> deviceName)

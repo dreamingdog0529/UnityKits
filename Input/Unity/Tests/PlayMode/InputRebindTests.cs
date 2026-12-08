@@ -205,7 +205,7 @@ namespace UnityKits.Input.Tests
                 OperationCanceledException? caught = null;
                 try
                 {
-                    await task;
+                    await task.WithTimeout(RebindTimeout);
                 }
                 catch (OperationCanceledException ex)
                 {
@@ -435,7 +435,7 @@ namespace UnityKits.Input.Tests
                 OperationCanceledException? caught = null;
                 try
                 {
-                    await task;
+                    await task.WithTimeout(RebindTimeout);
                 }
                 catch (OperationCanceledException ex)
                 {
@@ -474,6 +474,82 @@ namespace UnityKits.Input.Tests
                 Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
                 Assert.That(((RebindResult.Completed)result).Path, Is.EqualTo("<Keyboard>/h"));
                 Assert.That(rebindingStates, Is.EqualTo(new[] { true, false }));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_WithExistingOverride_RestoresPreviousOverrideOnCancelAndConflict() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                jump.ApplyBindingOverride(index, "<Keyboard>/g");
+
+                var cancelTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.escapeKey);
+                var cancelResult = await cancelTask.WithTimeout(RebindTimeout);
+                Assert.That(cancelResult, Is.InstanceOf<RebindResult.Canceled>());
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/g"));
+
+                Release(keyboard.escapeKey);
+                InputSystem.Update();
+                await Awaitable.NextFrameAsync();
+
+                var conflictTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.eKey);
+                var conflictResult = await conflictTask.WithTimeout(RebindTimeout);
+                Assert.That(conflictResult, Is.InstanceOf<RebindResult.Conflicted>());
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/g"));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_SamePathAndExcludedControl_CompletesAndIgnoresExcluded() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+                var changedCount = 0;
+                service.Bindings.Changed += () => changedCount++;
+
+                // 除外指定キーは無視され、現在の同一パス押下で Completed になる
+                var task = service
+                    .Bindings.Rebind(jump, index)
+                    .Exclude("<Keyboard>/h")
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.hKey);
+                Release(keyboard.hKey);
+                Assert.That(service.Bindings.IsRebinding, Is.True);
+
+                Press(keyboard.spaceKey);
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed(JumpKeyboardPath)));
+                Assert.That(changedCount, Is.EqualTo(1));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_WhileRebinding_LoadResetResetAllThrowAndCompositePartSucceeds() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var move = master.Player.Move;
+                var upIndex = FindBindingIndex(move, "<Keyboard>/w");
+
+                var task = service.Bindings.RebindAsync(move, upIndex, CancellationToken.None);
+                Assert.Throws<InvalidOperationException>(() => service.Bindings.Load());
+                Assert.Throws<InvalidOperationException>(() => service.Bindings.Reset(move, upIndex));
+                Assert.Throws<InvalidOperationException>(() => service.Bindings.ResetAll());
+
+                Press(keyboard.iKey);
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Keyboard>/i")));
+                Assert.That(move.bindings[upIndex].effectivePath, Is.EqualTo("<Keyboard>/i"));
             });
 
         private static IEnumerator RunAsync(Func<Task> body)

@@ -50,7 +50,12 @@ namespace UnityKits.Input.R3
             if (service is null)
                 throw new ArgumentNullException(nameof(service));
 
-            return new ActiveMapsChangedObservable(service);
+            return new ServiceActionObservable<InputService>(
+                service,
+                static s => s,
+                static (s, h) => s.ActiveMapsChanged += h,
+                static (s, h) => s.ActiveMapsChanged -= h
+            );
         }
 
         public static Observable<bool> ObserveIsSuppressed(this InputService service, bool replayCurrent = true)
@@ -58,7 +63,14 @@ namespace UnityKits.Input.R3
             if (service is null)
                 throw new ArgumentNullException(nameof(service));
 
-            return new IsSuppressedObservable(service, replayCurrent);
+            return new ServiceValueObservable<InputService, bool>(
+                service,
+                replayCurrent,
+                static s => s,
+                static s => s.IsSuppressed,
+                static (s, h) => s.IsSuppressedChanged += h,
+                static (s, h) => s.IsSuppressedChanged -= h
+            );
         }
 
         public static Observable<Unit> ObserveBindingsChanged(this InputBindings bindings)
@@ -66,7 +78,12 @@ namespace UnityKits.Input.R3
             if (bindings is null)
                 throw new ArgumentNullException(nameof(bindings));
 
-            return new BindingsChangedObservable(bindings);
+            return new ServiceActionObservable<InputBindings>(
+                bindings,
+                static b => b.Service,
+                static (b, h) => b.Changed += h,
+                static (b, h) => b.Changed -= h
+            );
         }
 
         public static Observable<bool> ObserveIsRebinding(this InputBindings bindings, bool replayCurrent = true)
@@ -74,7 +91,14 @@ namespace UnityKits.Input.R3
             if (bindings is null)
                 throw new ArgumentNullException(nameof(bindings));
 
-            return new IsRebindingObservable(bindings, replayCurrent);
+            return new ServiceValueObservable<InputBindings, bool>(
+                bindings,
+                replayCurrent,
+                static b => b.Service,
+                static b => b.IsRebinding,
+                static (b, h) => b.IsRebindingChanged += h,
+                static (b, h) => b.IsRebindingChanged -= h
+            );
         }
 
         private static void EnsureValid(InputButton button)
@@ -88,6 +112,59 @@ namespace UnityKits.Input.R3
         {
             if (!value.IsValid)
                 throw new InvalidOperationException("未初期化の InputValue には購読できません。");
+        }
+
+        private abstract class ServiceSubscription<T> : IDisposable
+        {
+            private InputService? _service;
+            private Action? _onDisposing;
+            private Observer<T>? _observer;
+
+            protected ServiceSubscription(InputService service, Observer<T> observer)
+            {
+                _service = service;
+                _observer = observer;
+            }
+
+            public void Dispose()
+            {
+                var service = Interlocked.Exchange(ref _service, null);
+                if (service is null)
+                    return;
+
+                UnsubscribeSource();
+
+                var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
+                if (onDisposing is not null)
+                    service.Disposing -= onDisposing;
+
+                Interlocked.Exchange(ref _observer, null);
+            }
+
+            protected void AttachLifecycle()
+            {
+                var service = _service;
+                if (service is null)
+                    return;
+
+                var onDisposing = new Action(HandleDisposing);
+                _onDisposing = onDisposing;
+                service.Disposing += onDisposing;
+            }
+
+            protected void Emit(T value)
+            {
+                _observer?.OnNext(value);
+            }
+
+            protected abstract void UnsubscribeSource();
+
+            private void HandleDisposing()
+            {
+                var observer = Interlocked.Exchange(ref _observer, null);
+                Dispose();
+                observer?.OnCompleted();
+            }
         }
 
         private sealed class ButtonObservable : Observable<Unit>
@@ -110,16 +187,40 @@ namespace UnityKits.Input.R3
                     return NoOpDisposable.Instance;
                 }
 
-                Action emit = () => observer.OnNext(Unit.Default);
-                var inner = _phase switch
-                {
-                    InputService.SubscriptionPhase.Started => _button.OnStarted(emit),
-                    InputService.SubscriptionPhase.Performed => _button.OnPerformed(emit),
-                    InputService.SubscriptionPhase.Canceled => _button.OnCanceled(emit),
-                    _ => NoOpDisposable.Instance,
-                };
+                return new Subscription(service, _button, _phase, observer);
+            }
 
-                return new LifecycleSubscription<Unit>(service, inner, observer);
+            private sealed class Subscription : ServiceSubscription<Unit>
+            {
+                private IDisposable? _inner;
+
+                public Subscription(
+                    InputService service,
+                    InputButton button,
+                    InputService.SubscriptionPhase phase,
+                    Observer<Unit> observer
+                )
+                    : base(service, observer)
+                {
+                    _inner = phase switch
+                    {
+                        InputService.SubscriptionPhase.Started => button.OnStarted(HandleEmit),
+                        InputService.SubscriptionPhase.Performed => button.OnPerformed(HandleEmit),
+                        InputService.SubscriptionPhase.Canceled => button.OnCanceled(HandleEmit),
+                        _ => NoOpDisposable.Instance,
+                    };
+                    AttachLifecycle();
+                }
+
+                protected override void UnsubscribeSource()
+                {
+                    Interlocked.Exchange(ref _inner, null)?.Dispose();
+                }
+
+                private void HandleEmit()
+                {
+                    Emit(Unit.Default);
+                }
             }
         }
 
@@ -144,15 +245,34 @@ namespace UnityKits.Input.R3
                     return NoOpDisposable.Instance;
                 }
 
-                Action<T> emit = observer.OnNext;
-                var inner = _phase switch
-                {
-                    InputService.SubscriptionPhase.Started => _value.OnStarted(emit),
-                    InputService.SubscriptionPhase.Performed => _value.OnPerformed(emit),
-                    _ => NoOpDisposable.Instance,
-                };
+                return new Subscription(service, _value, _phase, observer);
+            }
 
-                return new LifecycleSubscription<T>(service, inner, observer);
+            private sealed class Subscription : ServiceSubscription<T>
+            {
+                private IDisposable? _inner;
+
+                public Subscription(
+                    InputService service,
+                    InputValue<T> value,
+                    InputService.SubscriptionPhase phase,
+                    Observer<T> observer
+                )
+                    : base(service, observer)
+                {
+                    _inner = phase switch
+                    {
+                        InputService.SubscriptionPhase.Started => value.OnStarted(Emit),
+                        InputService.SubscriptionPhase.Performed => value.OnPerformed(Emit),
+                        _ => NoOpDisposable.Instance,
+                    };
+                    AttachLifecycle();
+                }
+
+                protected override void UnsubscribeSource()
+                {
+                    Interlocked.Exchange(ref _inner, null)?.Dispose();
+                }
             }
         }
 
@@ -175,343 +295,193 @@ namespace UnityKits.Input.R3
                     return NoOpDisposable.Instance;
                 }
 
-                var inner = _value.OnCanceled(() => observer.OnNext(Unit.Default));
-                return new LifecycleSubscription<Unit>(service, inner, observer);
+                return new Subscription(service, _value, observer);
+            }
+
+            private sealed class Subscription : ServiceSubscription<Unit>
+            {
+                private IDisposable? _inner;
+
+                public Subscription(InputService service, InputValue<T> value, Observer<Unit> observer)
+                    : base(service, observer)
+                {
+                    _inner = value.OnCanceled(HandleEmit);
+                    AttachLifecycle();
+                }
+
+                protected override void UnsubscribeSource()
+                {
+                    Interlocked.Exchange(ref _inner, null)?.Dispose();
+                }
+
+                private void HandleEmit()
+                {
+                    Emit(Unit.Default);
+                }
             }
         }
 
-        private sealed class ActiveMapsChangedObservable : Observable<Unit>
+        private sealed class ServiceActionObservable<TSource> : Observable<Unit>
+            where TSource : class
         {
-            private readonly InputService _service;
+            private readonly TSource _source;
+            private readonly Func<TSource, InputService> _getService;
+            private readonly Action<TSource, Action> _subscribe;
+            private readonly Action<TSource, Action> _unsubscribe;
 
-            public ActiveMapsChangedObservable(InputService service)
+            public ServiceActionObservable(
+                TSource source,
+                Func<TSource, InputService> getService,
+                Action<TSource, Action> subscribe,
+                Action<TSource, Action> unsubscribe
+            )
             {
-                _service = service;
+                _source = source;
+                _getService = getService;
+                _subscribe = subscribe;
+                _unsubscribe = unsubscribe;
             }
 
             protected override IDisposable SubscribeCore(Observer<Unit> observer)
             {
-                if (_service.IsDisposed)
-                {
-                    observer.OnCompleted();
-                    return NoOpDisposable.Instance;
-                }
-
-                return new Subscription(_service, observer);
-            }
-
-            private sealed class Subscription : IDisposable
-            {
-                private InputService? _service;
-                private Action? _onChanged;
-                private Action? _onDisposing;
-                private Observer<Unit>? _observer;
-
-                public Subscription(InputService service, Observer<Unit> observer)
-                {
-                    _service = service;
-                    _observer = observer;
-                    _onChanged = HandleChanged;
-                    _onDisposing = HandleDisposing;
-                    service.ActiveMapsChanged += _onChanged;
-                    service.Disposing += _onDisposing;
-                }
-
-                public void Dispose()
-                {
-                    var service = Interlocked.Exchange(ref _service, null);
-                    if (service is null)
-                        return;
-
-                    var onChanged = Interlocked.Exchange(ref _onChanged, null);
-                    if (onChanged is not null)
-                        service.ActiveMapsChanged -= onChanged;
-
-                    var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
-                    if (onDisposing is not null)
-                        service.Disposing -= onDisposing;
-
-                    Interlocked.Exchange(ref _observer, null);
-                }
-
-                private void HandleChanged()
-                {
-                    _observer?.OnNext(Unit.Default);
-                }
-
-                private void HandleDisposing()
-                {
-                    var observer = Interlocked.Exchange(ref _observer, null);
-                    Dispose();
-                    observer?.OnCompleted();
-                }
-            }
-        }
-
-        private sealed class IsSuppressedObservable : Observable<bool>
-        {
-            private readonly InputService _service;
-            private readonly bool _replayCurrent;
-
-            public IsSuppressedObservable(InputService service, bool replayCurrent)
-            {
-                _service = service;
-                _replayCurrent = replayCurrent;
-            }
-
-            protected override IDisposable SubscribeCore(Observer<bool> observer)
-            {
-                if (_service.IsDisposed)
-                {
-                    observer.OnCompleted();
-                    return NoOpDisposable.Instance;
-                }
-
-                return new Subscription(_service, observer, _replayCurrent);
-            }
-
-            private sealed class Subscription : IDisposable
-            {
-                private InputService? _service;
-                private Action<bool>? _onChanged;
-                private Action? _onDisposing;
-                private Observer<bool>? _observer;
-
-                public Subscription(InputService service, Observer<bool> observer, bool replayCurrent)
-                {
-                    _service = service;
-                    _observer = observer;
-                    _onChanged = HandleChanged;
-                    _onDisposing = HandleDisposing;
-                    service.IsSuppressedChanged += _onChanged;
-                    service.Disposing += _onDisposing;
-
-                    if (replayCurrent)
-                        observer.OnNext(service.IsSuppressed);
-                }
-
-                public void Dispose()
-                {
-                    var service = Interlocked.Exchange(ref _service, null);
-                    if (service is null)
-                        return;
-
-                    var onChanged = Interlocked.Exchange(ref _onChanged, null);
-                    if (onChanged is not null)
-                        service.IsSuppressedChanged -= onChanged;
-
-                    var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
-                    if (onDisposing is not null)
-                        service.Disposing -= onDisposing;
-
-                    Interlocked.Exchange(ref _observer, null);
-                }
-
-                private void HandleChanged(bool value)
-                {
-                    _observer?.OnNext(value);
-                }
-
-                private void HandleDisposing()
-                {
-                    var observer = Interlocked.Exchange(ref _observer, null);
-                    Dispose();
-                    observer?.OnCompleted();
-                }
-            }
-        }
-
-        private sealed class BindingsChangedObservable : Observable<Unit>
-        {
-            private readonly InputBindings _bindings;
-
-            public BindingsChangedObservable(InputBindings bindings)
-            {
-                _bindings = bindings;
-            }
-
-            protected override IDisposable SubscribeCore(Observer<Unit> observer)
-            {
-                var service = _bindings.Service;
+                var service = _getService(_source);
                 if (service.IsDisposed)
                 {
                     observer.OnCompleted();
                     return NoOpDisposable.Instance;
                 }
 
-                return new Subscription(service, _bindings, observer);
+                return new Subscription(service, _source, observer, _subscribe, _unsubscribe);
             }
 
-            private sealed class Subscription : IDisposable
+            private sealed class Subscription : ServiceSubscription<Unit>
             {
-                private InputService? _service;
-                private InputBindings? _bindings;
+                private readonly Action<TSource, Action> _unsubscribe;
+                private TSource? _source;
                 private Action? _onChanged;
-                private Action? _onDisposing;
-                private Observer<Unit>? _observer;
-
-                public Subscription(InputService service, InputBindings bindings, Observer<Unit> observer)
-                {
-                    _service = service;
-                    _bindings = bindings;
-                    _observer = observer;
-                    _onChanged = HandleChanged;
-                    _onDisposing = HandleDisposing;
-                    bindings.Changed += _onChanged;
-                    service.Disposing += _onDisposing;
-                }
-
-                public void Dispose()
-                {
-                    var service = Interlocked.Exchange(ref _service, null);
-                    if (service is null)
-                        return;
-
-                    var bindings = Interlocked.Exchange(ref _bindings, null);
-                    var onChanged = Interlocked.Exchange(ref _onChanged, null);
-                    if (bindings is not null && onChanged is not null)
-                        bindings.Changed -= onChanged;
-
-                    var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
-                    if (onDisposing is not null)
-                        service.Disposing -= onDisposing;
-
-                    Interlocked.Exchange(ref _observer, null);
-                }
-
-                private void HandleChanged()
-                {
-                    _observer?.OnNext(Unit.Default);
-                }
-
-                private void HandleDisposing()
-                {
-                    var observer = Interlocked.Exchange(ref _observer, null);
-                    Dispose();
-                    observer?.OnCompleted();
-                }
-            }
-        }
-
-        private sealed class IsRebindingObservable : Observable<bool>
-        {
-            private readonly InputBindings _bindings;
-            private readonly bool _replayCurrent;
-
-            public IsRebindingObservable(InputBindings bindings, bool replayCurrent)
-            {
-                _bindings = bindings;
-                _replayCurrent = replayCurrent;
-            }
-
-            protected override IDisposable SubscribeCore(Observer<bool> observer)
-            {
-                var service = _bindings.Service;
-                if (service.IsDisposed)
-                {
-                    observer.OnCompleted();
-                    return NoOpDisposable.Instance;
-                }
-
-                return new Subscription(service, _bindings, observer, _replayCurrent);
-            }
-
-            private sealed class Subscription : IDisposable
-            {
-                private InputService? _service;
-                private InputBindings? _bindings;
-                private Action<bool>? _onChanged;
-                private Action? _onDisposing;
-                private Observer<bool>? _observer;
 
                 public Subscription(
                     InputService service,
-                    InputBindings bindings,
-                    Observer<bool> observer,
-                    bool replayCurrent
+                    TSource source,
+                    Observer<Unit> observer,
+                    Action<TSource, Action> subscribe,
+                    Action<TSource, Action> unsubscribe
                 )
+                    : base(service, observer)
                 {
-                    _service = service;
-                    _bindings = bindings;
-                    _observer = observer;
+                    _source = source;
+                    _unsubscribe = unsubscribe;
                     _onChanged = HandleChanged;
-                    _onDisposing = HandleDisposing;
-                    bindings.IsRebindingChanged += _onChanged;
-                    service.Disposing += _onDisposing;
-
-                    if (replayCurrent)
-                        observer.OnNext(bindings.IsRebinding);
+                    subscribe(source, _onChanged);
+                    AttachLifecycle();
                 }
 
-                public void Dispose()
+                protected override void UnsubscribeSource()
                 {
-                    var service = Interlocked.Exchange(ref _service, null);
-                    if (service is null)
-                        return;
-
-                    var bindings = Interlocked.Exchange(ref _bindings, null);
+                    var source = Interlocked.Exchange(ref _source, null);
                     var onChanged = Interlocked.Exchange(ref _onChanged, null);
-                    if (bindings is not null && onChanged is not null)
-                        bindings.IsRebindingChanged -= onChanged;
-
-                    var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
-                    if (onDisposing is not null)
-                        service.Disposing -= onDisposing;
-
-                    Interlocked.Exchange(ref _observer, null);
+                    if (source is not null && onChanged is not null)
+                        _unsubscribe(source, onChanged);
                 }
 
-                private void HandleChanged(bool value)
+                private void HandleChanged()
                 {
-                    _observer?.OnNext(value);
-                }
-
-                private void HandleDisposing()
-                {
-                    var observer = Interlocked.Exchange(ref _observer, null);
-                    Dispose();
-                    observer?.OnCompleted();
+                    Emit(Unit.Default);
                 }
             }
         }
 
-        private sealed class LifecycleSubscription<T> : IDisposable
+        private sealed class ServiceValueObservable<TSource, TValue> : Observable<TValue>
+            where TSource : class
         {
-            private InputService? _service;
-            private IDisposable? _inner;
-            private Action? _onDisposing;
-            private Observer<T>? _observer;
+            private readonly TSource _source;
+            private readonly bool _replayCurrent;
+            private readonly Func<TSource, InputService> _getService;
+            private readonly Func<TSource, TValue> _getCurrent;
+            private readonly Action<TSource, Action<TValue>> _subscribe;
+            private readonly Action<TSource, Action<TValue>> _unsubscribe;
 
-            public LifecycleSubscription(InputService service, IDisposable inner, Observer<T> observer)
+            public ServiceValueObservable(
+                TSource source,
+                bool replayCurrent,
+                Func<TSource, InputService> getService,
+                Func<TSource, TValue> getCurrent,
+                Action<TSource, Action<TValue>> subscribe,
+                Action<TSource, Action<TValue>> unsubscribe
+            )
             {
-                _service = service;
-                _inner = inner;
-                _observer = observer;
-                _onDisposing = HandleDisposing;
-                service.Disposing += _onDisposing;
+                _source = source;
+                _replayCurrent = replayCurrent;
+                _getService = getService;
+                _getCurrent = getCurrent;
+                _subscribe = subscribe;
+                _unsubscribe = unsubscribe;
             }
 
-            public void Dispose()
+            protected override IDisposable SubscribeCore(Observer<TValue> observer)
             {
-                var service = Interlocked.Exchange(ref _service, null);
-                if (service is null)
-                    return;
+                var service = _getService(_source);
+                if (service.IsDisposed)
+                {
+                    observer.OnCompleted();
+                    return NoOpDisposable.Instance;
+                }
 
-                var onDisposing = Interlocked.Exchange(ref _onDisposing, null);
-                if (onDisposing is not null)
-                    service.Disposing -= onDisposing;
-
-                var inner = Interlocked.Exchange(ref _inner, null);
-                inner?.Dispose();
-
-                Interlocked.Exchange(ref _observer, null);
+                return new Subscription(
+                    service,
+                    _source,
+                    observer,
+                    _replayCurrent,
+                    _getCurrent,
+                    _subscribe,
+                    _unsubscribe
+                );
             }
 
-            private void HandleDisposing()
+            private sealed class Subscription : ServiceSubscription<TValue>
             {
-                var observer = Interlocked.Exchange(ref _observer, null);
-                Dispose();
-                observer?.OnCompleted();
+                private readonly Action<TSource, Action<TValue>> _unsubscribe;
+                private TSource? _source;
+                private Action<TValue>? _onChanged;
+
+                public Subscription(
+                    InputService service,
+                    TSource source,
+                    Observer<TValue> observer,
+                    bool replayCurrent,
+                    Func<TSource, TValue> getCurrent,
+                    Action<TSource, Action<TValue>> subscribe,
+                    Action<TSource, Action<TValue>> unsubscribe
+                )
+                    : base(service, observer)
+                {
+                    _source = source;
+                    _unsubscribe = unsubscribe;
+                    _onChanged = Emit;
+                    subscribe(source, _onChanged);
+                    AttachLifecycle();
+
+                    if (replayCurrent)
+                    {
+                        try
+                        {
+                            observer.OnNext(getCurrent(source));
+                        }
+                        catch
+                        {
+                            Dispose();
+                            throw;
+                        }
+                    }
+                }
+
+                protected override void UnsubscribeSource()
+                {
+                    var source = Interlocked.Exchange(ref _source, null);
+                    var onChanged = Interlocked.Exchange(ref _onChanged, null);
+                    if (source is not null && onChanged is not null)
+                        _unsubscribe(source, onChanged);
+                }
             }
         }
     }

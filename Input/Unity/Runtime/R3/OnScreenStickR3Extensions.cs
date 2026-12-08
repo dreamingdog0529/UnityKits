@@ -58,7 +58,15 @@ namespace UnityKits.Input.OnScreenControls.R3
 
                     if (replayCurrent)
                     {
-                        observer.OnNext(stick.Value);
+                        try
+                        {
+                            observer.OnNext(stick.Value);
+                        }
+                        catch
+                        {
+                            Dispose();
+                            throw;
+                        }
                     }
                 }
 
@@ -66,7 +74,7 @@ namespace UnityKits.Input.OnScreenControls.R3
                 {
                     var stick = Interlocked.Exchange(ref _stick, null);
                     var handler = Interlocked.Exchange(ref _handler, null);
-                    _observer = null;
+                    Interlocked.Exchange(ref _observer, null);
 
                     if (stick is not null && handler is not null)
                     {
@@ -112,7 +120,15 @@ namespace UnityKits.Input.OnScreenControls.R3
 
                     if (replayCurrent)
                     {
-                        observer.OnNext(stick.IsPressed);
+                        try
+                        {
+                            observer.OnNext(stick.IsPressed);
+                        }
+                        catch
+                        {
+                            Dispose();
+                            throw;
+                        }
                     }
                 }
 
@@ -120,7 +136,7 @@ namespace UnityKits.Input.OnScreenControls.R3
                 {
                     var stick = Interlocked.Exchange(ref _stick, null);
                     var handler = Interlocked.Exchange(ref _handler, null);
-                    _observer = null;
+                    Interlocked.Exchange(ref _observer, null);
 
                     if (stick is not null && handler is not null)
                     {

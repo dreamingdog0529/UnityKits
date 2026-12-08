@@ -26,12 +26,20 @@ namespace UnityKits.Input.OnScreenControls
         [OnEnteringPlayMode]
         [OnExitingPlayMode]
         [OnCodeUnloading]
-        private static void ResetStaticState()
+        internal static void ResetStaticState()
         {
             if (_deviceChangeHooked)
             {
                 InputSystem.onDeviceChange -= OnDeviceChange;
                 _deviceChangeHooked = false;
+            }
+
+            foreach (var entry in Entries.Values)
+            {
+                if (entry.Device.added)
+                {
+                    InputSystem.RemoveDevice(entry.Device);
+                }
             }
 
             Entries.Clear();
@@ -55,9 +63,8 @@ namespace UnityKits.Input.OnScreenControls
                 );
             }
 
-            EnsureDeviceChangeHook();
-
             var device = AcquireDevice(layoutName);
+            EnsureDeviceChangeHook();
             var control = InputControlPath.TryFindControl(device, controlPath);
             if (control is not InputControl<Vector2> vector2Control)
             {
@@ -85,6 +92,12 @@ namespace UnityKits.Input.OnScreenControls
             }
 
             Entries.Remove(layoutName);
+            if (Entries.Count == 0 && _deviceChangeHooked)
+            {
+                InputSystem.onDeviceChange -= OnDeviceChange;
+                _deviceChangeHooked = false;
+            }
+
             if (device.added)
             {
                 InputSystem.RemoveDevice(device);
@@ -156,6 +169,11 @@ namespace UnityKits.Input.OnScreenControls
             if (removedKey is not null)
             {
                 Entries.Remove(removedKey);
+                if (Entries.Count == 0 && _deviceChangeHooked)
+                {
+                    InputSystem.onDeviceChange -= OnDeviceChange;
+                    _deviceChangeHooked = false;
+                }
             }
         }
     }

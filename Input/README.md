@@ -8,6 +8,13 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 
 コアの必須依存は `com.unity.inputsystem` と `Microsoft.Extensions.Logging.Abstractions` のみで、`UniTask`・`R3`・`VContainer`・`MessagePipe` への必須依存はない。オンスクリーンスティックはコア `UnityKits.Input`（R3 拡張は `UnityKits.Input.R3`）へ統合し、外部パッケージ依存のある R3・VContainer・Debug・Navigation のみを `Unity/Runtime/<Adapter>/` 配下の任意アダプタ（`autoReferenced: true`、`versionDefines` 自動有効化）として分離している。
 
+### 事前コンパイル DLL の導入前提
+
+Unity プロジェクト側（NuGetForUnity 等）に以下の事前コンパイル DLL が配置されている必要がある。
+
+- コア必須: `Microsoft.Extensions.Logging.Abstractions.dll`
+- Debug アダプタ有効時（`UNITYKITS_INPUT_DEBUG`）: `System.Text.Json.dll`
+
 ## アセンブリ構成
 
 | アセンブリ | 配置 | 役割 | `defineConstraints` |
@@ -57,7 +64,7 @@ if (jump.WasPressedThisFrame)
 var result = await input.Bindings
     .Rebind(actions.Player.Jump, bindingIndex)
     .CancelWith("<Keyboard>/escape")
-    .Exclude("<Mouse>/scroll")
+    .Exclude("<Mouse>/position") // RebindOptions.Default の既定除外（<Pointer>/position, <Pointer>/delta, <Mouse>/scroll）に追加
     .SuppressInput(true)
     .StartAsync(destroyCancellationToken);
 ```
@@ -71,23 +78,49 @@ using UnityKits.Input.Navigation;
 using var backBinding = input.BindBackNavigation("UI", "Cancel", screenNavigator, sceneNavigator);
 ```
 
-Pure C# 側でも `BackInputRouter`（`ScreenPriority = 100` > `ScenePriority = 0`、同一優先度内 LIFO、再入抑止）と `button.BindBackRouter(router)` を利用できる。
+`BackInputRouter`（`ScreenPriority = 100` > `ScenePriority = 0`、同一優先度内 LIFO、再入抑止）は Pure C# コア（`UnityKits.Input.Core`）で単独利用できる。Unity 側では `InputButton.BindBackRouter(router)` で `InputButton` の `Performed` 入力を `BackInputRouter` へ接続できる。
+
+### オンスクリーンスティック（`OnScreenStickElement`）
+
+```csharp
+using UnityKits.Input.OnScreenControls;
+
+var stick = new OnScreenStickElement
+{
+    Mode = OnScreenStickMode.Floating,
+    MovementRange = 64f,
+};
+rootVisualElement.Add(stick);
+
+// 仮想ゲームパッドへ出力（Input System の <Gamepad>/leftStick へ連携）
+using var stickBinding = stick.BindToInputSystem();
+```
+
+R3 拡張（`ObserveValue` / `ObserveIsPressed`）は `UnityKits.Input.OnScreenControls.R3` 名前空間で提供される。
+
+```csharp
+using R3;
+using UnityKits.Input.OnScreenControls.R3;
+
+stick.ObserveValue().Subscribe(v => Move(v)).AddTo(disposables);
+stick.ObserveIsPressed().Subscribe(p => SetPressed(p)).AddTo(disposables);
+```
 
 ### R3 / VContainer / Debug 任意アダプタ
 
 ```csharp
-// R3
+// R3 (UnityKits.Input.R3)
 jump.ObservePerformed().Subscribe(_ => PerformJump()).AddTo(disposables);
 input.ObserveIsSuppressed().Subscribe(s => UpdateUi(s)).AddTo(disposables);
 
-// VContainer
+// VContainer (UnityKits.Input.VContainer)
 builder.RegisterInput(actionsTemplate)
     .WithPlayerPrefsStore()
     .LoadBindings()
     .WithInitialMap("Player");
 
-// Debug
-input.BindDebug(debugHub).AddTo(disposables);
+// Debug (UnityKits.Input.Debug)
+using var debugBinding = input.BindDebug(debugHub);
 ```
 
 ## テスト・ベンチマーク

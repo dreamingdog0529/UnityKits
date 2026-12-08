@@ -47,13 +47,66 @@ namespace UnityKits.Input.Tests
         public void FromTemplate_WhenBuildFails_DisposesClonedAsset()
         {
             var templateMaster = new TestInputMaster();
+            var beforeCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
 
             Assert.Throws<ArgumentException>(() =>
                 InputService.FromTemplate(templateMaster.Asset).WithInitialMap("DoesNotExist").Build()
             );
 
+            var afterCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
+            Assert.That(afterCount, Is.EqualTo(beforeCount));
             Assert.That(templateMaster.Asset != null, Is.True);
             UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
+        }
+
+        [Test]
+        public void FromAssetAndFromTemplate_NullAsset_ThrowArgumentNullException()
+        {
+            Assert.Throws<ArgumentNullException>(() => InputService.FromAsset(null!));
+            Assert.Throws<ArgumentNullException>(() => InputService.FromTemplate(null!));
+        }
+
+        [Test]
+        public void WithInitialMapAndWithOverlayMap_ExternalMap_ThrowsArgumentException()
+        {
+            var master = new TestInputMaster();
+            var otherMaster = new TestInputMaster();
+
+            try
+            {
+                var builder = InputService.FromAsset(master.Asset);
+                Assert.Throws<ArgumentException>(() => builder.WithInitialMap(otherMaster.Player));
+                Assert.Throws<ArgumentException>(() => builder.WithOverlayMap(otherMaster.Overlay));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(master.Asset);
+                UnityEngine.Object.DestroyImmediate(otherMaster.Asset);
+            }
+        }
+
+        [Test]
+        public void WithInitialMap_MixedOverloads_PreservesOrderAndResolvesClonedAsset()
+        {
+            var templateMaster = new TestInputMaster();
+            try
+            {
+                using var service = InputService
+                    .FromTemplate(templateMaster.Asset)
+                    .WithInitialMap("UI")
+                    .WithInitialMap(templateMaster.Player)
+                    .WithInitialMap("Camera")
+                    .Build();
+
+                Assert.That(service.ActiveMaps, Has.Count.EqualTo(3));
+                Assert.That(service.ActiveMaps[0].name, Is.EqualTo("UI"));
+                Assert.That(service.ActiveMaps[1].name, Is.EqualTo("Player"));
+                Assert.That(service.ActiveMaps[2].name, Is.EqualTo("Camera"));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
+            }
         }
 
         [Test]

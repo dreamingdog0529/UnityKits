@@ -5,6 +5,8 @@
         "UnityKits.Input",
         "UnityKits.Input.R3",
         "R3.Unity",
+        "Unity.InputSystem",
+        "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner",
         "UnityEditor.TestRunner"
     ],

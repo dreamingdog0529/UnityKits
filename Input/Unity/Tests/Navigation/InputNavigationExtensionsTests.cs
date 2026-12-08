@@ -101,6 +101,90 @@ namespace UnityKits.Input.Navigation.Tests
             Assert.That(sceneCalls, Is.EqualTo(0));
         }
 
+        [Test]
+        public void BindBackNavigation_WhenHandlerThrows_InvokesOnErrorAndIgnoresCancellation()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var master = new TestInputMaster();
+            using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
+
+            Exception? captured = null;
+            var throwCanceled = false;
+            var sceneNav = new FakeSceneNavigator(_ =>
+            {
+                if (throwCanceled)
+                    throw new OperationCanceledException();
+                throw new InvalidOperationException("nav boom");
+            });
+
+            using var binding = service.BindBackNavigation("UI", "Cancel", sceneNav, onError: ex => captured = ex);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(captured, Is.TypeOf<InvalidOperationException>());
+
+            captured = null;
+            throwCanceled = true;
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(captured, Is.Null);
+        }
+
+        [Test]
+        public void BindBackNavigation_Dispose_CancelsInFlightAndIgnoresSubsequentInput()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var master = new TestInputMaster();
+            using var service = InputService.FromAsset(master.Asset).WithInitialMap("UI").Build();
+
+            CancellationToken observedToken = default;
+            var calls = 0;
+            var pending = new TaskCompletionSource<bool>();
+            var sceneNav = new FakeSceneNavigator(ct =>
+            {
+                calls++;
+                observedToken = ct;
+                return new ValueTask<bool>(pending.Task);
+            });
+
+            var binding = service.BindBackNavigation("UI", "Cancel", sceneNav);
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(calls, Is.EqualTo(1));
+            Assert.That(observedToken.IsCancellationRequested, Is.False);
+
+            binding.Dispose();
+            Assert.That(observedToken.IsCancellationRequested, Is.True);
+            pending.TrySetCanceled(observedToken);
+
+            Press(keyboard.escapeKey);
+            Release(keyboard.escapeKey);
+            Assert.That(calls, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void BindBackNavigation_NullArguments_ThrowArgumentNullException()
+        {
+            var master = new TestInputMaster();
+            using var service = InputService.FromAsset(master.Asset).Build();
+            var screenNav = new FakeScreenNavigator(_ => new ValueTask<bool>(true));
+            var sceneNav = new FakeSceneNavigator(_ => new ValueTask<bool>(true));
+
+            Assert.Throws<ArgumentNullException>(() =>
+                InputNavigationExtensions.BindBackNavigation(null!, "UI", "Cancel", sceneNav)
+            );
+            Assert.Throws<ArgumentNullException>(() =>
+                InputNavigationExtensions.BindBackNavigation(null!, "UI", "Cancel", screenNav, sceneNav)
+            );
+            Assert.Throws<ArgumentNullException>(() =>
+                service.BindBackNavigation("UI", "Cancel", (ISceneNavigator)null!)
+            );
+            Assert.Throws<ArgumentNullException>(() =>
+                service.BindBackNavigation("UI", "Cancel", (IScreenNavigator)null!, sceneNav)
+            );
+            Assert.Throws<ArgumentNullException>(() => service.BindBackNavigation("UI", "Cancel", screenNav, null!));
+        }
+
         private sealed class FakeScreenNavigator : IScreenNavigator
         {
             private readonly Func<CancellationToken, ValueTask<bool>> _onBack;

@@ -217,6 +217,51 @@ namespace UnityKits.Input.OnScreenControls.Tests
             Assert.IsTrue(stick.ClassListContains(OnScreenStickElement.HiddenUssClassName));
         }
 
+        [UnityTest]
+        public IEnumerator Interruption_DisplayNone_ResetsStick()
+        {
+            var stick = CreateStick(OnScreenStickMode.Fixed, movementRange: 50f, deadZone: 0f);
+            yield return null;
+
+            SendPointerDown(stick, pointerId: 1, position: new Vector2(150f, 150f));
+            SendPointerMove(stick, pointerId: 1, position: new Vector2(200f, 150f));
+            Assert.IsTrue(stick.IsPressed);
+
+            stick.style.display = DisplayStyle.None;
+            // UI Toolkit の解決スタイル更新と 16ms 監視の実行を待つ
+            yield return null;
+            yield return new WaitForSecondsRealtime(0.05f);
+
+            Assert.IsFalse(stick.IsPressed);
+            Assert.AreEqual(Vector2.zero, stick.Value);
+        }
+
+        [UnityTest]
+        public IEnumerator PressedChanged_WhenResetStickCalledInsideHandler_DoesNotEmitStaleNonZeroValue()
+        {
+            var stick = CreateStick(OnScreenStickMode.Fixed, movementRange: 50f, deadZone: 0f);
+            yield return null;
+
+            var values = new List<Vector2>();
+            stick.ValueChanged += values.Add;
+            stick.PressedChanged += pressed =>
+            {
+                if (pressed)
+                {
+                    stick.ResetStick();
+                }
+            };
+
+            SendPointerDown(stick, pointerId: 1, position: new Vector2(200f, 150f));
+
+            Assert.IsFalse(stick.IsPressed);
+            Assert.AreEqual(Vector2.zero, stick.Value);
+            foreach (var v in values)
+            {
+                Assert.AreEqual(Vector2.zero, v);
+            }
+        }
+
         private OnScreenStickElement CreateStick(OnScreenStickMode mode, float movementRange, float deadZone)
         {
             var root = _uiDocument!.rootVisualElement;

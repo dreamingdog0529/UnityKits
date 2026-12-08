@@ -223,5 +223,43 @@ namespace UnityKits.Input.Tests
             Press(keyboard.dKey);
             Assert.That(performedValues[performedValues.Count - 1], Is.EqualTo(Vector2.right));
         }
+
+        [Test]
+        public void SwitchFrameGuard_SuppressesWasReleasedThisFrameOnSameStepAfterActivation()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var asset = TestInputMaster.CreateSharedEscapeAsset();
+            using var service = new InputService(asset);
+            var playerPause = service.GetButton("Player", "Pause");
+
+            service.SwitchMap("UI");
+            Press(keyboard.escapeKey);
+
+            // 押下中のまま Player へ切替し、同一ステップで離しても WasReleasedThisFrame は抑制される
+            service.SwitchMap("Player");
+            Release(keyboard.escapeKey);
+            Assert.That(playerPause.WasReleasedThisFrame, Is.False);
+
+            // 次ステップ以降は正常にエッジを読み取れる
+            InputSystem.Update();
+            Press(keyboard.escapeKey);
+            Assert.That(playerPause.WasPressedThisFrame, Is.True);
+        }
+
+        [Test]
+        public void ValueOnStarted_WithCallbackContext_ReceivesContext()
+        {
+            var keyboard = InputSystem.AddDevice<Keyboard>();
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var move = service.GetValue<Vector2>(master.Player.Move);
+            service.SwitchMap(master.Player);
+
+            var contexts = new List<Vector2>();
+            using var sub = move.OnStarted(ctx => contexts.Add(ctx.ReadValue<Vector2>()));
+
+            Press(keyboard.wKey);
+            Assert.That(contexts, Has.Count.GreaterThanOrEqualTo(1));
+        }
     }
 }

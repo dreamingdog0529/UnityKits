@@ -74,6 +74,23 @@ namespace UnityKits.Input
             );
         }
 
+        public IDisposable OnStarted(
+            Action<InputAction.CallbackContext> handler,
+            CancellationToken cancellationToken = default
+        )
+        {
+            if (handler is null)
+                throw new ArgumentNullException(nameof(handler));
+
+            EnsureValid();
+            return _mapState!.Service.Subscribe(
+                _action!,
+                InputService.SubscriptionPhase.Started,
+                handler,
+                cancellationToken
+            );
+        }
+
         public IDisposable OnPerformed(
             Action<InputAction.CallbackContext> handler,
             CancellationToken cancellationToken = default

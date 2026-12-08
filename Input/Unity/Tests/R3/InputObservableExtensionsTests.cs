@@ -1,9 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.TestTools;
 using UnityKits.Input.Tests;
 
 namespace UnityKits.Input.R3.Tests
@@ -146,6 +148,64 @@ namespace UnityKits.Input.R3.Tests
             Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveIsSuppressed(null!));
             Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveBindingsChanged(null!));
             Assert.Throws<ArgumentNullException>(() => InputR3Extensions.ObserveIsRebinding(null!));
+        }
+
+        [Test]
+        public void ReplayCurrent_WhenInitialOnNextThrows_DoesNotLeakSubscription()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+
+            var suppressedCalls = 0;
+            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: boom"));
+            var s1 = service
+                .ObserveIsSuppressed(replayCurrent: true)
+                .Subscribe(_ =>
+                {
+                    suppressedCalls++;
+                    throw new InvalidOperationException("boom");
+                });
+            s1.Dispose();
+
+            var rebindingCalls = 0;
+            LogAssert.Expect(LogType.Exception, new Regex("InvalidOperationException: boom"));
+            var s2 = service
+                .Bindings.ObserveIsRebinding(replayCurrent: true)
+                .Subscribe(_ =>
+                {
+                    rebindingCalls++;
+                    throw new InvalidOperationException("boom");
+                });
+            s2.Dispose();
+
+            using (service.Suppress()) { }
+            Assert.That(suppressedCalls, Is.EqualTo(1));
+            Assert.That(rebindingCalls, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ReplayCurrentFalse_AndValueAfterDispose_BehaveAsExpected()
+        {
+            var master = new TestInputMaster();
+            var service = new InputService(master.Asset);
+            var move = service.GetValue<Vector2>(master.Player.Move);
+
+            var suppressed = new List<bool>();
+            var rebinding = new List<bool>();
+            using var s1 = service.ObserveIsSuppressed(replayCurrent: false).Subscribe(suppressed.Add);
+            using var s2 = service.Bindings.ObserveIsRebinding(replayCurrent: false).Subscribe(rebinding.Add);
+
+            Assert.That(suppressed, Is.Empty);
+            Assert.That(rebinding, Is.Empty);
+
+            s1.Dispose();
+            using (service.Suppress()) { }
+            Assert.That(suppressed, Is.Empty);
+
+            service.Dispose();
+            var valueCompleted = false;
+            using var s3 = move.ObservePerformed().Subscribe(_ => { }, _ => valueCompleted = true);
+            Assert.That(valueCompleted, Is.True);
         }
     }
 }

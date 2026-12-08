@@ -1,8 +1,10 @@
+using System;
+using UnityEngine;
 using UnityEngine.InputSystem;
 
 namespace UnityKits.Input.Tests
 {
-    internal sealed class TestInputMaster
+    internal sealed class TestInputMaster : IDisposable
     {
         private const string Json =
             @"
@@ -99,6 +101,8 @@ namespace UnityKits.Input.Tests
             }
             ";
 
+        private bool _disposed;
+
         public TestInputMaster()
         {
             Asset = InputActionAsset.FromJson(Json);
@@ -119,6 +123,21 @@ namespace UnityKits.Input.Tests
         public OverlayActions Overlay { get; }
 
         public CameraActions Camera { get; }
+
+        public void Dispose()
+        {
+            if (_disposed)
+                return;
+
+            _disposed = true;
+            if (Asset != null)
+            {
+                if (Application.isPlaying)
+                    UnityEngine.Object.Destroy(Asset);
+                else
+                    UnityEngine.Object.DestroyImmediate(Asset);
+            }
+        }
 
         public readonly struct PlayerActions
         {

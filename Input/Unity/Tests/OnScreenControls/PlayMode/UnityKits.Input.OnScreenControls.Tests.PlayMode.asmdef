@@ -3,8 +3,6 @@
     "rootNamespace": "UnityKits.Input.OnScreenControls.Tests",
     "references": [
         "UnityKits.Input",
-        "UnityKits.Input.R3",
-        "R3.Unity",
         "Unity.InputSystem",
         "Unity.InputSystem.TestFramework",
         "UnityEngine.TestRunner",
@@ -15,8 +13,7 @@
     "allowUnsafeCode": false,
     "overrideReferences": true,
     "precompiledReferences": [
-        "nunit.framework.dll",
-        "R3.dll"
+        "nunit.framework.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

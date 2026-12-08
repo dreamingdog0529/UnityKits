@@ -76,8 +76,16 @@ namespace UnityKits.Input.VContainer
                     }
 
                     var service = serviceBuilder.Build();
-                    options.ApplyConfiguration(service);
-                    return service;
+                    try
+                    {
+                        options.ApplyConfiguration(service);
+                        return service;
+                    }
+                    catch
+                    {
+                        service.Dispose();
+                        throw;
+                    }
                 },
                 Lifetime.Singleton
             );

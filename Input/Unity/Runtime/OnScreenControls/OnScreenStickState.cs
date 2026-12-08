@@ -64,40 +64,44 @@ namespace UnityKits.Input.OnScreenControls
         private void Evaluate(Vector2 pointerLocal, Rect bounds)
         {
             var range = Settings.MovementRange;
-            var deltaUi = pointerLocal - OriginLocal;
+            var axis = Settings.Axis;
+            var deltaUi = ApplyAxis(pointerLocal - OriginLocal, axis);
 
             if (Settings.Mode == OnScreenStickMode.Dynamic)
             {
-                var distance = deltaUi.magnitude;
-                if (distance > range)
+                var sqrDistance = deltaUi.sqrMagnitude;
+                if (sqrDistance > range * range)
                 {
+                    var distance = Mathf.Sqrt(sqrDistance);
                     var excess = deltaUi * ((distance - range) / distance);
                     OriginLocal = ClampToBounds(OriginLocal + excess, bounds, Settings.ClampOriginToBounds);
-                    deltaUi = pointerLocal - OriginLocal;
+                    deltaUi = ApplyAxis(pointerLocal - OriginLocal, axis);
                 }
             }
 
             // UI Toolkit は下方向が +Y、ゲーム入力は上方向が +Y のため Y 軸を反転する。
             var raw = new Vector2(deltaUi.x / range, -deltaUi.y / range);
-            raw = ApplyAxis(raw, Settings.Axis);
 
-            var rawMagnitude = raw.magnitude;
+            var rawSqrMagnitude = raw.sqrMagnitude;
             var deadZone = Settings.DeadZone;
 
-            if (rawMagnitude <= deadZone || rawMagnitude <= 0f)
+            if (rawSqrMagnitude <= deadZone * deadZone || rawSqrMagnitude <= 0f)
             {
                 OutputValue = Vector2.zero;
                 HandleOffsetLocal = Vector2.zero;
                 return;
             }
 
+            var rawMagnitude = Mathf.Sqrt(rawSqrMagnitude);
             var direction = raw / rawMagnitude;
             var clampedMagnitude = Mathf.Min(rawMagnitude, 1f);
             var adjustedMagnitude = Settings.RemapDeadZone
                 ? (clampedMagnitude - deadZone) / (1f - deadZone)
                 : clampedMagnitude;
 
-            var curvedMagnitude = Mathf.Pow(adjustedMagnitude, Settings.ResponseExponent);
+            var responseExponent = Settings.ResponseExponent;
+            var curvedMagnitude =
+                responseExponent == 1f ? adjustedMagnitude : Mathf.Pow(adjustedMagnitude, responseExponent);
             var finalMagnitude = Mathf.Clamp01(curvedMagnitude * Settings.Sensitivity);
 
             OutputValue = direction * finalMagnitude;

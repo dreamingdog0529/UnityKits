@@ -307,5 +307,68 @@ namespace UnityKits.Input.Tests
             Assert.Throws<ObjectDisposedException>(() => service.Suppress());
             Assert.Throws<ObjectDisposedException>(() => jump.OnPerformed(() => { }));
         }
+
+        [Test]
+        public void ApplyEffectiveMaps_WhenReenteredFromActiveMapsChanged_KeepsEnabledAndActiveMapsConsistent()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            var reentered = false;
+            service.ActiveMapsChanged += () =>
+            {
+                if (!reentered)
+                {
+                    reentered = true;
+                    service.SwitchMap(master.UI);
+                }
+            };
+
+            service.SwitchMap(master.Player);
+
+            Assert.That(service.ActiveMaps, Is.EqualTo(new InputActionMap[] { master.UI }));
+            Assert.That(((InputActionMap)master.Player).enabled, Is.False);
+            Assert.That(((InputActionMap)master.UI).enabled, Is.True);
+        }
+
+        [Test]
+        public void Suppress_WhenReenteredFromActiveMapsChanged_DoesNotInvertNotificationOrder()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset);
+            service.SwitchMap(master.Player);
+            var events = new System.Collections.Generic.List<bool>();
+            service.IsSuppressedChanged += v => events.Add(v);
+
+            var s1 = service.Suppress();
+            IDisposable? innerSuppress = null;
+            service.ActiveMapsChanged += () =>
+            {
+                if (innerSuppress is null)
+                {
+                    innerSuppress = service.Suppress();
+                }
+            };
+
+            s1.Dispose();
+
+            Assert.That(service.IsSuppressed, Is.True);
+            Assert.That(events[^1], Is.True);
+            innerSuppress?.Dispose();
+        }
+
+        [Test]
+        public void Dispose_WhenDisposingSubscriberThrows_StillCleansUpMapsAndAsset()
+        {
+            var templateMaster = new TestInputMaster();
+            var service = InputService.FromTemplate(templateMaster.Asset).WithInitialMap("Player").Build();
+            var clonedAsset = service.Asset;
+            service.Disposing += () => throw new InvalidOperationException("listener boom");
+
+            Assert.Throws<InvalidOperationException>(() => service.Dispose());
+            Assert.That(service.IsDisposed, Is.True);
+            Assert.That(clonedAsset == null, Is.True);
+
+            UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
+        }
     }
 }

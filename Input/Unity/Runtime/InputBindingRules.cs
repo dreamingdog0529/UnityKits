@@ -17,24 +17,29 @@ namespace UnityKits.Input
                 return null;
 
             var targetGroups = targetBinding.groups.AsSpan();
-
-            foreach (var action in asset)
+            var maps = asset.actionMaps;
+            for (var m = 0; m < maps.Count; m++)
             {
-                var bindings = action.bindings;
-                for (var i = 0; i < bindings.Count; i++)
+                var actions = maps[m].actions;
+                for (var a = 0; a < actions.Count; a++)
                 {
-                    if (ReferenceEquals(action, targetAction) && i == targetBindingIndex)
-                        continue;
+                    var action = actions[a];
+                    var bindings = action.bindings;
+                    for (var i = 0; i < bindings.Count; i++)
+                    {
+                        if (ReferenceEquals(action, targetAction) && i == targetBindingIndex)
+                            continue;
 
-                    var binding = bindings[i];
-                    if (binding.isComposite)
-                        continue;
-                    if (!string.Equals(binding.effectivePath, targetPath, StringComparison.OrdinalIgnoreCase))
-                        continue;
-                    if (!InputBindingPathRules.GroupsOverlap(targetGroups, binding.groups.AsSpan()))
-                        continue;
+                        var binding = bindings[i];
+                        if (binding.isComposite)
+                            continue;
+                        if (!string.Equals(binding.effectivePath, targetPath, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        if (!InputBindingPathRules.GroupsOverlap(targetGroups, binding.groups.AsSpan()))
+                            continue;
 
-                    return new InputBindingConflict(action, i, targetPath);
+                        return new InputBindingConflict(action, i, targetPath);
+                    }
                 }
             }
 
@@ -51,20 +56,31 @@ namespace UnityKits.Input
                 return true;
 
             var hasAnyRequirement = false;
-            foreach (var scheme in asset.controlSchemes)
+            string? deviceNameString = null;
+            var schemes = asset.controlSchemes;
+            for (var s = 0; s < schemes.Count; s++)
             {
+                var scheme = schemes[s];
                 if (!InputBindingPathRules.ContainsGroup(groups, scheme.bindingGroup.AsSpan()))
                     continue;
 
-                foreach (var requirement in scheme.deviceRequirements)
+                var requirements = scheme.deviceRequirements;
+                for (var r = 0; r < requirements.Count; r++)
                 {
                     if (
-                        !InputBindingPathRules.TryGetDeviceName(requirement.controlPath.AsSpan(), out var allowedDevice)
+                        !InputBindingPathRules.TryGetDeviceName(
+                            requirements[r].controlPath.AsSpan(),
+                            out var allowedDevice
+                        )
                     )
                         continue;
 
                     hasAnyRequirement = true;
                     if (allowedDevice.Equals(deviceName, StringComparison.OrdinalIgnoreCase))
+                        return true;
+
+                    deviceNameString ??= deviceName.ToString();
+                    if (InputSystem.IsFirstLayoutBasedOnSecond(deviceNameString, allowedDevice.ToString()))
                         return true;
                 }
             }

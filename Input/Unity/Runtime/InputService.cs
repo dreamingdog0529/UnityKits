@@ -26,12 +26,14 @@ namespace UnityKits.Input
         private readonly List<InputActionMap> _desiredMaps = new();
         private readonly List<InputActionMap> _toDisableScratch = new(4);
         private readonly List<InputActionMap> _toEnableScratch = new(4);
+        private readonly object _subscriptionGate = new();
         private readonly List<ActionSubscription> _subscriptions = new();
 
         private uint _currentUpdateStep = InitialUpdateStep;
         private int _suppressCount;
-        private int _applyVersion;
-        private int _applyDepth;
+        private bool _notifiedSuppressed;
+        private bool _isApplying;
+        private bool _reapplyPending;
         private bool _disposed;
 
         public InputService(
@@ -287,8 +289,7 @@ namespace UnityKits.Input
             if (_suppressCount == 1)
             {
                 ApplyEffectiveMaps();
-                if (!_disposed)
-                    IsSuppressedChanged?.Invoke(true);
+                NotifySuppressedIfChanged();
             }
 
             return scope;
@@ -303,44 +304,58 @@ namespace UnityKits.Input
 
             var disposing = Disposing;
             Disposing = null;
-            disposing?.Invoke();
-
-            Bindings.DisposeInternal();
-
-            if (_subscriptions.Count > 0)
+            try
             {
-                var snapshot = _subscriptions.ToArray();
-                _subscriptions.Clear();
-                for (var i = 0; i < snapshot.Length; i++)
-                {
-                    snapshot[i].DetachFromServiceDispose();
-                }
+                disposing?.Invoke();
             }
-
-            InputSystem.onBeforeUpdate -= _onBeforeUpdate;
-
-            _baseMaps.Clear();
-            _pushedScopes.Clear();
-            _overlays.Clear();
-            _activeMaps.Clear();
-            _desiredMaps.Clear();
-            _suppressCount = 0;
-            ActiveMapsChanged = null;
-            IsSuppressedChanged = null;
-
-            if (_asset != null)
+            finally
             {
-                _asset.Disable();
+                Bindings.DisposeInternal();
 
-                if (_ownsAsset)
+                ActionSubscription[]? snapshot = null;
+                lock (_subscriptionGate)
                 {
-                    if (Application.isPlaying)
+                    if (_subscriptions.Count > 0)
                     {
-                        UnityEngine.Object.Destroy(_asset);
+                        snapshot = _subscriptions.ToArray();
+                        _subscriptions.Clear();
                     }
-                    else
+                }
+
+                if (snapshot is not null)
+                {
+                    for (var i = 0; i < snapshot.Length; i++)
                     {
-                        UnityEngine.Object.DestroyImmediate(_asset);
+                        snapshot[i].DetachFromServiceDispose();
+                    }
+                }
+
+                InputSystem.onBeforeUpdate -= _onBeforeUpdate;
+
+                _baseMaps.Clear();
+                _pushedScopes.Clear();
+                _overlays.Clear();
+                _activeMaps.Clear();
+                _desiredMaps.Clear();
+                _suppressCount = 0;
+                _notifiedSuppressed = false;
+                ActiveMapsChanged = null;
+                IsSuppressedChanged = null;
+
+                if (_asset != null)
+                {
+                    _asset.Disable();
+
+                    if (_ownsAsset)
+                    {
+                        if (Application.isPlaying)
+                        {
+                            UnityEngine.Object.Destroy(_asset);
+                        }
+                        else
+                        {
+                            UnityEngine.Object.DestroyImmediate(_asset);
+                        }
                     }
                 }
             }
@@ -365,8 +380,13 @@ namespace UnityKits.Input
                 return NoOpDisposable.Instance;
 
             var subscription = new ActionSubscription(this, action, phase, callback);
-            subscription.Index = _subscriptions.Count;
-            _subscriptions.Add(subscription);
+            lock (_subscriptionGate)
+            {
+                ThrowIfDisposed();
+                subscription.Index = _subscriptions.Count;
+                _subscriptions.Add(subscription);
+            }
+
             subscription.Attach();
 
             if (cancellationToken.CanBeCanceled)
@@ -377,20 +397,23 @@ namespace UnityKits.Input
 
         private void Unsubscribe(ActionSubscription subscription)
         {
-            var index = subscription.Index;
-            if (index < 0 || index >= _subscriptions.Count || !ReferenceEquals(_subscriptions[index], subscription))
-                return;
-
-            var lastIndex = _subscriptions.Count - 1;
-            if (index != lastIndex)
+            lock (_subscriptionGate)
             {
-                var last = _subscriptions[lastIndex];
-                _subscriptions[index] = last;
-                last.Index = index;
-            }
+                var index = subscription.Index;
+                if (index < 0 || index >= _subscriptions.Count || !ReferenceEquals(_subscriptions[index], subscription))
+                    return;
 
-            _subscriptions.RemoveAt(lastIndex);
-            subscription.Index = -1;
+                var lastIndex = _subscriptions.Count - 1;
+                if (index != lastIndex)
+                {
+                    var last = _subscriptions[lastIndex];
+                    _subscriptions[index] = last;
+                    last.Index = index;
+                }
+
+                _subscriptions.RemoveAt(lastIndex);
+                subscription.Index = -1;
+            }
         }
 
         private void OnBeforeUpdate()
@@ -406,8 +429,15 @@ namespace UnityKits.Input
             if (_disposed)
                 return;
 
-            if (_pushedScopes.Remove(scope))
-                ApplyEffectiveMaps();
+            for (var i = _pushedScopes.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(_pushedScopes[i], scope))
+                {
+                    _pushedScopes.RemoveAt(i);
+                    ApplyEffectiveMaps();
+                    return;
+                }
+            }
         }
 
         private void RemoveOverlay(OverlayScope overlay)
@@ -428,138 +458,149 @@ namespace UnityKits.Input
             if (_suppressCount == 0)
             {
                 ApplyEffectiveMaps();
-                if (!_disposed)
-                    IsSuppressedChanged?.Invoke(false);
+                NotifySuppressedIfChanged();
+            }
+        }
+
+        private void NotifySuppressedIfChanged()
+        {
+            while (!_disposed)
+            {
+                var current = _suppressCount > 0;
+                if (current == _notifiedSuppressed)
+                    return;
+
+                _notifiedSuppressed = current;
+                IsSuppressedChanged?.Invoke(current);
+            }
+        }
+
+        private void ComputeDesiredMaps()
+        {
+            _desiredMaps.Clear();
+
+            if (_disposed || _suppressCount > 0)
+                return;
+
+            if (_pushedScopes.Count > 0)
+            {
+                var topMaps = _pushedScopes[_pushedScopes.Count - 1].Maps;
+                for (var i = 0; i < topMaps.Length; i++)
+                {
+                    _desiredMaps.Add(topMaps[i]);
+                }
+            }
+            else
+            {
+                for (var i = 0; i < _baseMaps.Count; i++)
+                {
+                    _desiredMaps.Add(_baseMaps[i]);
+                }
+            }
+
+            for (var i = 0; i < _overlays.Count; i++)
+            {
+                var overlayMap = _overlays[i].Map;
+                if (!ContainsMap(_desiredMaps, overlayMap))
+                    _desiredMaps.Add(overlayMap);
             }
         }
 
         private void ApplyEffectiveMaps()
         {
-            _desiredMaps.Clear();
-
-            if (!_disposed && _suppressCount == 0)
+            if (_isApplying)
             {
-                if (_pushedScopes.Count > 0)
-                {
-                    var topMaps = _pushedScopes[_pushedScopes.Count - 1].Maps;
-                    for (var i = 0; i < topMaps.Length; i++)
-                    {
-                        _desiredMaps.Add(topMaps[i]);
-                    }
-                }
-                else
-                {
-                    for (var i = 0; i < _baseMaps.Count; i++)
-                    {
-                        _desiredMaps.Add(_baseMaps[i]);
-                    }
-                }
-
-                for (var i = 0; i < _overlays.Count; i++)
-                {
-                    var overlayMap = _overlays[i].Map;
-                    if (!ContainsMap(_desiredMaps, overlayMap))
-                        _desiredMaps.Add(overlayMap);
-                }
-            }
-
-            var useScratch = _applyDepth == 0;
-            List<InputActionMap>? toDisable = null;
-            for (var i = 0; i < _activeMaps.Count; i++)
-            {
-                var activeMap = _activeMaps[i];
-                if (!ContainsMap(_desiredMaps, activeMap))
-                {
-                    if (toDisable is null)
-                    {
-                        if (useScratch)
-                        {
-                            _toDisableScratch.Clear();
-                            toDisable = _toDisableScratch;
-                        }
-                        else
-                        {
-                            toDisable = new List<InputActionMap>(_activeMaps.Count);
-                        }
-                    }
-
-                    toDisable.Add(activeMap);
-                }
-            }
-
-            List<InputActionMap>? toEnable = null;
-            for (var i = 0; i < _desiredMaps.Count; i++)
-            {
-                var desiredMap = _desiredMaps[i];
-                if (!ContainsMap(_activeMaps, desiredMap))
-                {
-                    if (toEnable is null)
-                    {
-                        if (useScratch)
-                        {
-                            _toEnableScratch.Clear();
-                            toEnable = _toEnableScratch;
-                        }
-                        else
-                        {
-                            toEnable = new List<InputActionMap>(_desiredMaps.Count);
-                        }
-                    }
-
-                    toEnable.Add(desiredMap);
-                }
-            }
-
-            if (toDisable is null && toEnable is null)
+                _reapplyPending = true;
                 return;
-
-            var version = ++_applyVersion;
-            _activeMaps.Clear();
-            for (var i = 0; i < _desiredMaps.Count; i++)
-            {
-                _activeMaps.Add(_desiredMaps[i]);
             }
 
-            var currentStep = _currentUpdateStep;
-
-            _applyDepth++;
+            _isApplying = true;
+            var changed = false;
             try
             {
-                if (toDisable is not null)
+                do
                 {
-                    for (var i = 0; i < toDisable.Count; i++)
-                    {
-                        var map = toDisable[i];
-                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
-                        map.Disable();
-                        if (_applyVersion != version || _disposed)
-                            return;
-                    }
-                }
+                    _reapplyPending = false;
+                    ComputeDesiredMaps();
 
-                if (toEnable is not null)
-                {
-                    for (var i = 0; i < toEnable.Count; i++)
+                    _toDisableScratch.Clear();
+                    for (var i = 0; i < _activeMaps.Count; i++)
                     {
-                        var map = toEnable[i];
-                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
-                        map.Enable();
-                        if (_applyVersion != version || _disposed)
-                            return;
+                        var activeMap = _activeMaps[i];
+                        if (!ContainsMap(_desiredMaps, activeMap))
+                            _toDisableScratch.Add(activeMap);
                     }
-                }
+
+                    _toEnableScratch.Clear();
+                    for (var i = 0; i < _desiredMaps.Count; i++)
+                    {
+                        var desiredMap = _desiredMaps[i];
+                        if (!ContainsMap(_activeMaps, desiredMap))
+                            _toEnableScratch.Add(desiredMap);
+                    }
+
+                    if (_toDisableScratch.Count == 0 && _toEnableScratch.Count == 0)
+                        break;
+
+                    changed = true;
+                    var currentStep = _currentUpdateStep;
+
+                    for (var i = 0; i < _toDisableScratch.Count; i++)
+                    {
+                        var map = _toDisableScratch[i];
+                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
+                        RemoveMap(_activeMaps, map);
+                        try
+                        {
+                            map.Disable();
+                        }
+                        catch
+                        {
+                            if (map.enabled && !ContainsMap(_activeMaps, map))
+                                _activeMaps.Add(map);
+                            throw;
+                        }
+
+                        if (_disposed)
+                            return;
+                        if (_reapplyPending)
+                            break;
+                    }
+
+                    if (_reapplyPending)
+                        continue;
+
+                    for (var i = 0; i < _toEnableScratch.Count; i++)
+                    {
+                        var map = _toEnableScratch[i];
+                        GetOrCreateMapState(map).ActivatedAtStep = currentStep;
+                        _activeMaps.Add(map);
+                        try
+                        {
+                            map.Enable();
+                        }
+                        catch
+                        {
+                            if (!map.enabled)
+                                RemoveMap(_activeMaps, map);
+                            throw;
+                        }
+
+                        if (_disposed)
+                            return;
+                        if (_reapplyPending)
+                            break;
+                    }
+                } while (_reapplyPending && !_disposed);
             }
             finally
             {
-                _applyDepth--;
-                if (useScratch)
-                {
-                    _toDisableScratch.Clear();
-                    _toEnableScratch.Clear();
-                }
+                _toDisableScratch.Clear();
+                _toEnableScratch.Clear();
+                _isApplying = false;
             }
 
-            if (_applyVersion == version && !_disposed)
+            if (changed && !_disposed)
                 ActiveMapsChanged?.Invoke();
         }
 
@@ -657,6 +698,18 @@ namespace UnityKits.Input
             }
 
             return false;
+        }
+
+        private static void RemoveMap(List<InputActionMap> list, InputActionMap target)
+        {
+            for (var i = list.Count - 1; i >= 0; i--)
+            {
+                if (ReferenceEquals(list[i], target))
+                {
+                    list.RemoveAt(i);
+                    return;
+                }
+            }
         }
 
         internal enum SubscriptionPhase
@@ -780,6 +833,8 @@ namespace UnityKits.Input
                     static state => ((ActionSubscription)state!).Dispose(),
                     this
                 );
+                if (Volatile.Read(ref _disposed) != 0)
+                    _tokenRegistration.Dispose();
             }
 
             public void Dispose()
