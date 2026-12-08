@@ -17,6 +17,5 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
-    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
   </ItemGroup>
 </Project>

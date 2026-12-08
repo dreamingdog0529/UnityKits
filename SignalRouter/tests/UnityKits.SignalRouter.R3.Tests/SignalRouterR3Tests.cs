@@ -9,6 +9,8 @@ namespace UnityKits.SignalRouter.R3.Tests
     {
         private static readonly long[] _expectedZero = { 0L };
         private static readonly long[] _expectedOne = { 1L };
+        private static readonly long[] _expectedRevisionsWithReplay = { 0L, 1L, 2L, 3L };
+        private static readonly long[] _expectedRevisionsWithoutReplay = { 1L, 2L, 3L };
         private static readonly bool[] _expectedRecordingTrueFalse = { true, false };
 
         [Test]
@@ -47,12 +49,8 @@ namespace UnityKits.SignalRouter.R3.Tests
             using var regAfter = host.RegisterButton("menu.after", () => { });
             host.InvokeAsync("menu.after").GetAwaiter().GetResult();
 
-            Assert.That(revisionsWithReplay, Has.Count.EqualTo(4));
-            Assert.That(revisionsWithReplay[0], Is.EqualTo(0L));
-            Assert.That(revisionsWithReplay[3], Is.EqualTo(3L));
-            Assert.That(revisionsWithoutReplay, Has.Count.EqualTo(3));
-            Assert.That(revisionsWithoutReplay[0], Is.EqualTo(1L));
-            Assert.That(revisionsWithoutReplay[2], Is.EqualTo(3L));
+            Assert.That(revisionsWithReplay, Is.EqualTo(_expectedRevisionsWithReplay));
+            Assert.That(revisionsWithoutReplay, Is.EqualTo(_expectedRevisionsWithoutReplay));
             Assert.That(recordingStates, Has.Count.EqualTo(3));
             Assert.That(recordingStates[0], Is.False);
             Assert.That(recordingStates[1], Is.True);
@@ -130,6 +128,37 @@ namespace UnityKits.SignalRouter.R3.Tests
             Assert.That(regCompleted, Is.True);
             Assert.That(unregCompleted, Is.True);
             Assert.That(cmdCompleted, Is.True);
+        }
+
+        [Test]
+        public void SubscribeToAlreadyDisposedHost_CompletesImmediatelyWithoutLeaking()
+        {
+            var host = SignalHost.Create().WithImmediateExecution().Build();
+            host.Dispose();
+
+            var revValues = new List<long>();
+            var revCompleted = false;
+            var revReplayValues = new List<long>();
+            var revReplayCompleted = false;
+            var cmdValues = new List<SignalCommandResult>();
+            var cmdCompleted = false;
+
+            var d1 = host.ObserveRevision(replayCurrent: false).Subscribe(revValues.Add, _ => revCompleted = true);
+            var d2 = host.ObserveRevision(replayCurrent: true)
+                .Subscribe(revReplayValues.Add, _ => revReplayCompleted = true);
+            var d3 = host.ObserveCommandCompleted().Subscribe(cmdValues.Add, _ => cmdCompleted = true);
+
+            Assert.That(revValues, Is.Empty);
+            Assert.That(revCompleted, Is.True);
+            Assert.That(revReplayValues, Is.Empty);
+            Assert.That(revReplayCompleted, Is.True);
+            Assert.That(cmdValues, Is.Empty);
+            Assert.That(cmdCompleted, Is.True);
+
+            // Disposing returned subscriptions after immediate completion must not throw
+            d1.Dispose();
+            d2.Dispose();
+            d3.Dispose();
         }
     }
 }

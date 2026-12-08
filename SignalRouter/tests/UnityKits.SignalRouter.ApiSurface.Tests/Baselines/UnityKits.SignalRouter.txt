@@ -27,6 +27,10 @@ sealed class UnityKits.SignalRouter.InMemorySignalRecordingStore
   method TryLoad(System.String id, UnityKits.SignalRouter.SignalRecording& recording) : System.Boolean
 
 static class UnityKits.SignalRouter.SignalActions
+  const Close : System.String = "close"
+  const Invoke : System.String = "invoke"
+  const SetValue : System.String = "set-value"
+  const ValueArgument : System.String = "value"
 
 sealed class UnityKits.SignalRouter.SignalCommand
   property Action : System.String
@@ -138,6 +142,8 @@ sealed class UnityKits.SignalRouter.SignalHost
   method WaitForNodeAsync(System.String nodeId, System.TimeSpan timeout, System.Nullable<UnityKits.SignalRouter.SignalValue> expectedValue, System.Nullable<System.Boolean> expectedEnabled, System.Threading.CancellationToken cancellationToken) : System.Threading.Tasks.Task<System.Boolean>
 
 sealed class UnityKits.SignalRouter.SignalHostBuilder
+  const DefaultMaxQueueSize : System.Int32 = 1024
+  const DefaultMaxRetainedResults : System.Int32 = 1024
   method Build() : UnityKits.SignalRouter.SignalHost
   method WithImmediateExecution(System.Boolean enabled) : UnityKits.SignalRouter.SignalHostBuilder
   method WithLoggerFactory(Microsoft.Extensions.Logging.ILoggerFactory loggerFactory) : UnityKits.SignalRouter.SignalHostBuilder
@@ -214,6 +220,7 @@ sealed class UnityKits.SignalRouter.SignalRange
   method TryNormalize(UnityKits.SignalRouter.SignalValue value, System.Double& normalized, System.String& error) : System.Boolean
 
 sealed class UnityKits.SignalRouter.SignalRecording
+  const CurrentFormatVersion : System.Int32 = 1
   property FinalSnapshot : UnityKits.SignalRouter.SignalStateSnapshot
   property Id : System.String
   property InitialSnapshot : UnityKits.SignalRouter.SignalStateSnapshot
@@ -274,6 +281,8 @@ struct UnityKits.SignalRouter.SignalResult
   method Rejected(System.String errorCode, System.String errorMessage) : UnityKits.SignalRouter.SignalResult
   method Succeeded() : UnityKits.SignalRouter.SignalResult
   method ToString() : System.String
+  operator op_Equality(UnityKits.SignalRouter.SignalResult left, UnityKits.SignalRouter.SignalResult right) : System.Boolean
+  operator op_Inequality(UnityKits.SignalRouter.SignalResult left, UnityKits.SignalRouter.SignalResult right) : System.Boolean
 
 static class UnityKits.SignalRouter.SignalStateComparer
   method Compare(UnityKits.SignalRouter.SignalStateSnapshot expected, UnityKits.SignalRouter.SignalStateSnapshot actual, UnityKits.SignalRouter.SignalComparisonOptions options) : UnityKits.SignalRouter.SignalComparisonResult
@@ -319,6 +328,8 @@ struct UnityKits.SignalRouter.SignalValue
   method TryGetInt64(System.Int64& value) : System.Boolean
   method TryGetString(System.String& value) : System.Boolean
   method WriteTo(System.Text.Json.Utf8JsonWriter writer) : System.Void
+  operator op_Equality(UnityKits.SignalRouter.SignalValue left, UnityKits.SignalRouter.SignalValue right) : System.Boolean
+  operator op_Inequality(UnityKits.SignalRouter.SignalValue left, UnityKits.SignalRouter.SignalValue right) : System.Boolean
 
 enum UnityKits.SignalRouter.SignalValueKind
   Boolean

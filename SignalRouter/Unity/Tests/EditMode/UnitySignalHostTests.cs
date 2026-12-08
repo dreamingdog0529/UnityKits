@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Net;
 using System.Reflection;
+using System.Text.Json;
 using System.Threading;
 using NUnit.Framework;
 using UnityEngine;
@@ -108,6 +109,8 @@ namespace UnityKits.SignalRouter.Unity.Tests
                 Assert.That(SignalConnectionFile.TryRead(connectionFilePath, out var connInfo), Is.True);
                 Assert.That(connInfo, Is.Not.Null);
 
+                using var btn = unityHost.Host.RegisterButton("btn.status", () => { }, "Status");
+
                 using var client = new SignalHttpClient(unityHost.HttpServer.Endpoint, unityHost.HttpServer.Token);
                 var statusTask = client.GetStatusAsync();
 
@@ -125,12 +128,86 @@ namespace UnityKits.SignalRouter.Unity.Tests
                 Assert.That(response.IsSuccessStatusCode, Is.True);
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
+                var status = JsonSerializer.Deserialize<SignalStatusDto>(response.Body, SignalHttpJson.Options);
+                Assert.That(status, Is.Not.Null);
+                Assert.That(status!.ProtocolVersion, Is.EqualTo(SignalConnectionFile.CurrentProtocolVersion));
+                Assert.That(status.NodeCount, Is.EqualTo(1));
+                Assert.That(status.Revision, Is.EqualTo(1L));
+
                 unityHost.Dispose();
                 Assert.That(File.Exists(connectionFilePath), Is.False);
             }
             finally
             {
                 SignalConnectionFile.Delete(connectionFilePath);
+            }
+        }
+
+        [Test]
+        public void WithHttpServer_RespectsMaxRequestsPerStep_WhenMaxHttpRequestsPerFrameUnset()
+        {
+            using var unityHost = UnitySignalHost
+                .Create()
+                .WithHttpServer(http => http.WithMaxRequestsPerStep(1))
+                .Build()
+                .Start();
+
+            Assert.That(unityHost.HttpServer, Is.Not.Null);
+
+            using var client = new SignalHttpClient(unityHost.HttpServer!.Endpoint, unityHost.HttpServer.Token);
+            var tasks = new[]
+            {
+                client.GetStatusAsync(),
+                client.GetStatusAsync(),
+                client.GetStatusAsync(),
+                client.GetStatusAsync(),
+            };
+
+            // Give the loopback listener thread time to enqueue all four requests before stepping.
+            Thread.Sleep(100);
+
+            // ProcessFrame calls ProcessPendingRequests before and after Host.ProcessPending,
+            // so with MaxRequestsPerStep(1) and no WithMaxHttpRequestsPerFrame override,
+            // at most 2 HTTP requests can be handled in a single frame.
+            var firstFrameProcessed = unityHost.ProcessFrame();
+            Assert.That(firstFrameProcessed, Is.InRange(1, 2));
+
+            var remainingIncomplete = 0;
+            for (var i = 0; i < tasks.Length; i++)
+            {
+                if (!tasks[i].IsCompleted)
+                {
+                    remainingIncomplete++;
+                }
+            }
+
+            Assert.That(remainingIncomplete, Is.GreaterThanOrEqualTo(2));
+
+            for (var i = 0; i < 400; i++)
+            {
+                var allDone = true;
+                for (var t = 0; t < tasks.Length; t++)
+                {
+                    if (!tasks[t].IsCompleted)
+                    {
+                        allDone = false;
+                        break;
+                    }
+                }
+
+                if (allDone)
+                {
+                    break;
+                }
+
+                unityHost.ProcessFrame();
+                Thread.Sleep(5);
+            }
+
+            for (var i = 0; i < tasks.Length; i++)
+            {
+                Assert.That(tasks[i].IsCompleted, Is.True);
+                Assert.That(tasks[i].GetAwaiter().GetResult().StatusCode, Is.EqualTo(HttpStatusCode.OK));
             }
         }
 

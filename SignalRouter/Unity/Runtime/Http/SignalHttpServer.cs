@@ -2,7 +2,6 @@ using System;
 using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
@@ -11,15 +10,40 @@ using System.Text;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
+#if !NET5_0_OR_GREATER
+using System.Diagnostics;
+#endif
 
 namespace UnityKits.SignalRouter.Http
 {
+    /// <summary>
+    /// Configures and builds a <see cref="SignalHttpServer"/> instance.
+    /// </summary>
     public sealed class SignalHttpServerBuilder
     {
+        /// <summary>
+        /// The default loopback bind address using an ephemeral port.
+        /// </summary>
         public const string DefaultBindAddress = "http://127.0.0.1:0/";
+
+        /// <summary>
+        /// The default maximum number of queued HTTP requests waiting to be processed.
+        /// </summary>
         public const int DefaultMaxQueuedRequests = 64;
+
+        /// <summary>
+        /// The default maximum allowed HTTP request body size in bytes.
+        /// </summary>
         public const int DefaultMaxRequestBodyBytes = 1024 * 1024;
+
+        /// <summary>
+        /// The default maximum number of HTTP requests processed per <see cref="SignalHttpServer.ProcessPendingRequests"/> call.
+        /// </summary>
         public const int DefaultMaxRequestsPerStep = 16;
+
+        /// <summary>
+        /// The default request timeout in seconds.
+        /// </summary>
         public const int DefaultRequestTimeoutSeconds = 15;
 
         private readonly SignalHost _host;
@@ -37,6 +61,11 @@ namespace UnityKits.SignalRouter.Http
             _host = host ?? throw new ArgumentNullException(nameof(host));
         }
 
+        /// <summary>
+        /// Sets the loopback HTTP bind address for the server.
+        /// </summary>
+        /// <param name="bindAddress">A loopback <c>http://</c> URI (port 0 selects an ephemeral port).</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithBindAddress(string bindAddress)
         {
             SignalHttpServer.ValidateLoopbackBindAddress(bindAddress);
@@ -44,12 +73,22 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Sets the file path where connection metadata is written when the server starts.
+        /// </summary>
+        /// <param name="path">The connection file path, or <see langword="null"/> to disable writing a file.</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithConnectionFile(string? path)
         {
             _connectionFilePath = path;
             return this;
         }
 
+        /// <summary>
+        /// Sets the maximum number of HTTP requests allowed in the pending queue.
+        /// </summary>
+        /// <param name="maxQueuedRequests">The maximum queue capacity (must be at least 1).</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithMaxQueuedRequests(int maxQueuedRequests)
         {
             if (maxQueuedRequests < 1)
@@ -61,6 +100,11 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Sets the maximum allowed HTTP request body size in bytes.
+        /// </summary>
+        /// <param name="maxRequestBodyBytes">The maximum body size in bytes (must be at least 1).</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithMaxRequestBodyBytes(int maxRequestBodyBytes)
         {
             if (maxRequestBodyBytes < 1)
@@ -75,6 +119,11 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Sets the default maximum number of HTTP requests processed per step.
+        /// </summary>
+        /// <param name="maxRequestsPerStep">The maximum requests per step (must be at least 1).</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithMaxRequestsPerStep(int maxRequestsPerStep)
         {
             if (maxRequestsPerStep < 1)
@@ -89,6 +138,11 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Sets the maximum duration allowed for reading a request body and completing a request.
+        /// </summary>
+        /// <param name="timeout">The positive request timeout duration.</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithRequestTimeout(TimeSpan timeout)
         {
             if (timeout <= TimeSpan.Zero)
@@ -100,6 +154,12 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Configures the host factory and options used by the replay endpoint.
+        /// </summary>
+        /// <param name="hostFactory">A factory that creates a fresh <see cref="SignalHost"/> for replay, or <see langword="null"/> to disable replay.</param>
+        /// <param name="replayOptions">Optional replay execution options.</param>
+        /// <returns>The current builder instance.</returns>
         public SignalHttpServerBuilder WithReplayHostFactory(
             Func<SignalHost>? hostFactory,
             SignalReplayOptions? replayOptions = null
@@ -110,6 +170,10 @@ namespace UnityKits.SignalRouter.Http
             return this;
         }
 
+        /// <summary>
+        /// Builds a configured <see cref="SignalHttpServer"/> instance.
+        /// </summary>
+        /// <returns>A new <see cref="SignalHttpServer"/>.</returns>
         public SignalHttpServer Build() =>
             new SignalHttpServer(
                 _host,
@@ -124,6 +188,9 @@ namespace UnityKits.SignalRouter.Http
             );
     }
 
+    /// <summary>
+    /// Exposes a <see cref="SignalHost"/> over an authenticated local loopback HTTP server.
+    /// </summary>
     public sealed class SignalHttpServer : IDisposable
     {
         private const int TokenByteCount = 32;
@@ -155,7 +222,9 @@ namespace UnityKits.SignalRouter.Http
             private readonly TaskCompletionSource<ServerResponse> _completion =
                 new TaskCompletionSource<ServerResponse>(TaskCreationOptions.RunContinuationsAsynchronously);
             private readonly CancellationTokenSource _cts = new CancellationTokenSource();
+            private readonly object _ctsLock = new object();
             private volatile bool _cancelled;
+            private bool _disposed;
 
             internal PendingRequest(string method, string path, string query, string body)
             {
@@ -177,23 +246,48 @@ namespace UnityKits.SignalRouter.Http
 
             internal Task<ServerResponse> Completion => _completion.Task;
 
-            internal CancellationToken CancellationToken => _cts.Token;
+            internal CancellationToken CancellationToken
+            {
+                get
+                {
+                    lock (_ctsLock)
+                    {
+                        return _disposed ? new CancellationToken(canceled: true) : _cts.Token;
+                    }
+                }
+            }
 
             internal bool IsCancelled => _cancelled;
 
             internal void Cancel()
             {
                 _cancelled = true;
-                try
+                lock (_ctsLock)
                 {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
                     _cts.Cancel();
                 }
-                catch (ObjectDisposedException) { }
             }
 
             internal void Complete(ServerResponse response) => _completion.TrySetResult(response);
 
-            public void Dispose() => _cts.Dispose();
+            public void Dispose()
+            {
+                lock (_ctsLock)
+                {
+                    if (_disposed)
+                    {
+                        return;
+                    }
+
+                    _disposed = true;
+                    _cts.Dispose();
+                }
+            }
         }
 
         private readonly SignalHost _host;
@@ -222,9 +316,14 @@ namespace UnityKits.SignalRouter.Http
         private byte[] _tokenBytes = Array.Empty<byte>();
         private string? _writtenConnectionFile;
         private int _queuedCount;
+        private int _deferredCount;
         private bool _started;
         private bool _disposed;
 
+        /// <summary>
+        /// Initializes a new <see cref="SignalHttpServer"/> with default settings for the specified host.
+        /// </summary>
+        /// <param name="host">The <see cref="SignalHost"/> to expose.</param>
         public SignalHttpServer(SignalHost host)
             : this(
                 host,
@@ -261,24 +360,49 @@ namespace UnityKits.SignalRouter.Http
             _replayOptions = replayOptions;
         }
 
+        /// <summary>
+        /// Creates a new <see cref="SignalHttpServerBuilder"/> for the specified host.
+        /// </summary>
+        /// <param name="host">The <see cref="SignalHost"/> to expose.</param>
+        /// <returns>A new <see cref="SignalHttpServerBuilder"/>.</returns>
         public static SignalHttpServerBuilder Create(SignalHost host) => new SignalHttpServerBuilder(host);
 
+        /// <summary>
+        /// Gets the base loopback URI the server is listening on.
+        /// </summary>
         public Uri Endpoint =>
             _endpoint ?? throw new InvalidOperationException("The HTTP server has not been started.");
 
+        /// <summary>
+        /// Gets the generated Bearer authentication token for the running server.
+        /// </summary>
         public string Token =>
             _started ? _token : throw new InvalidOperationException("The HTTP server has not been started.");
 
+        /// <summary>
+        /// Gets the full path of the written connection file, or <see langword="null"/> if none was written.
+        /// </summary>
         public string? ConnectionFilePath => _writtenConnectionFile;
 
+        /// <summary>
+        /// Gets a value indicating whether the server is currently running and not disposed.
+        /// </summary>
         public bool IsStarted => _started && !_disposed;
 
+        /// <summary>
+        /// Starts listening for loopback HTTP requests and optionally writes the connection file.
+        /// </summary>
+        /// <returns>The current <see cref="SignalHttpServer"/> instance.</returns>
         public SignalHttpServer Start()
         {
+#if NET7_0_OR_GREATER
+            ObjectDisposedException.ThrowIf(_disposed, this);
+#else
             if (_disposed)
             {
                 throw new ObjectDisposedException(nameof(SignalHttpServer));
             }
+#endif
 
             if (_started)
             {
@@ -298,7 +422,11 @@ namespace UnityKits.SignalRouter.Http
                     var info = new SignalConnectionInfo
                     {
                         ProtocolVersion = SignalConnectionFile.CurrentProtocolVersion,
+#if NET5_0_OR_GREATER
+                        ProcessId = Environment.ProcessId,
+#else
                         ProcessId = Process.GetCurrentProcess().Id,
+#endif
                         Url = _endpoint.ToString(),
                         Port = _endpoint.Port,
                         Token = _token,
@@ -313,11 +441,16 @@ namespace UnityKits.SignalRouter.Http
             }
             catch
             {
+                if (_writtenConnectionFile is not null)
+                {
+                    SignalConnectionFile.Delete(_writtenConnectionFile);
+                    _writtenConnectionFile = null;
+                }
+
                 _started = false;
                 _endpoint = null;
                 _token = string.Empty;
                 _tokenBytes = Array.Empty<byte>();
-                _writtenConnectionFile = null;
 
                 if (_listener is not null)
                 {
@@ -337,12 +470,21 @@ namespace UnityKits.SignalRouter.Http
             }
         }
 
+        /// <summary>
+        /// Processes queued and deferred HTTP requests on the calling thread up to the configured limit.
+        /// </summary>
+        /// <param name="maxCount">Optional maximum number of requests to process; defaults to the configured per-step limit.</param>
+        /// <returns>The number of requests processed during this call.</returns>
         public int ProcessPendingRequests(int? maxCount = null)
         {
+#if NET7_0_OR_GREATER
+            ObjectDisposedException.ThrowIf(_disposed, this);
+#else
             if (_disposed)
             {
                 throw new ObjectDisposedException(nameof(SignalHttpServer));
             }
+#endif
 
             if (!_started)
             {
@@ -353,6 +495,11 @@ namespace UnityKits.SignalRouter.Http
             if (limit < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxCount), "maxCount must be at least 1.");
+            }
+
+            if (Volatile.Read(ref _queuedCount) == 0 && Volatile.Read(ref _deferredCount) == 0)
+            {
+                return 0;
             }
 
             var processed = 0;
@@ -366,6 +513,7 @@ namespace UnityKits.SignalRouter.Http
                     {
                         pending.Dispose();
                         _deferred.RemoveAt(i);
+                        Volatile.Write(ref _deferredCount, _deferred.Count);
                         continue;
                     }
 
@@ -392,6 +540,7 @@ namespace UnityKits.SignalRouter.Http
                         pending.Complete(response);
                         pending.Dispose();
                         _deferred.RemoveAt(i);
+                        Volatile.Write(ref _deferredCount, _deferred.Count);
                         processed++;
                     }
                 }
@@ -440,6 +589,7 @@ namespace UnityKits.SignalRouter.Http
                         else
                         {
                             _deferred.Add(request);
+                            Volatile.Write(ref _deferredCount, _deferred.Count);
                         }
                     }
                 }
@@ -450,6 +600,9 @@ namespace UnityKits.SignalRouter.Http
             return processed;
         }
 
+        /// <summary>
+        /// Stops the HTTP listener, cancels pending requests, deletes the connection file, and releases resources.
+        /// </summary>
         public void Dispose()
         {
             if (_disposed)
@@ -458,27 +611,15 @@ namespace UnityKits.SignalRouter.Http
             }
 
             _disposed = true;
-            _cancellation?.Cancel();
 
-            if (_listener is not null)
-            {
-                try
-                {
-                    _listener.Stop();
-                    _listener.Close();
-                }
-                catch (ObjectDisposedException) { }
-                catch (HttpListenerException) { }
-
-                _listener = null;
-            }
-
+            var hadPending = false;
             while (_queue.TryDequeue(out var queued))
             {
                 Interlocked.Decrement(ref _queuedCount);
                 queued.Cancel();
                 queued.Complete(ServerResponse.Error(503, "ServerShuttingDown", "The HTTP server is shutting down."));
                 queued.Dispose();
+                hadPending = true;
             }
 
             lock (_deferredLock)
@@ -489,9 +630,30 @@ namespace UnityKits.SignalRouter.Http
                     _deferred[i]
                         .Complete(ServerResponse.Error(503, "ServerShuttingDown", "The HTTP server is shutting down."));
                     _deferred[i].Dispose();
+                    hadPending = true;
                 }
 
                 _deferred.Clear();
+                Volatile.Write(ref _deferredCount, 0);
+            }
+
+            if (hadPending)
+            {
+                Thread.Sleep(25);
+            }
+
+            _cancellation?.Cancel();
+
+            if (_listener is not null)
+            {
+                try
+                {
+                    _listener.Abort();
+                }
+                catch (ObjectDisposedException) { }
+                catch (HttpListenerException) { }
+
+                _listener = null;
             }
 
             if (_writtenConnectionFile is not null)
@@ -504,7 +666,7 @@ namespace UnityKits.SignalRouter.Http
             {
                 try
                 {
-                    _acceptLoop.Wait(TimeSpan.FromSeconds(1));
+                    _acceptLoop.Wait(TimeSpan.FromMilliseconds(100));
                 }
                 catch (AggregateException) { }
 
@@ -535,7 +697,7 @@ namespace UnityKits.SignalRouter.Http
 
                 if (path.StartsWith(SignalHttpRoutes.Nodes + "/", StringComparison.Ordinal))
                 {
-                    var nodeId = Uri.UnescapeDataString(path.Substring(SignalHttpRoutes.Nodes.Length + 1));
+                    var nodeId = UnescapeSubstring(path, SignalHttpRoutes.Nodes.Length + 1);
                     return HandleGetNode(nodeId);
                 }
 
@@ -546,7 +708,7 @@ namespace UnityKits.SignalRouter.Http
 
                 if (path.StartsWith(SignalHttpRoutes.Commands + "/", StringComparison.Ordinal))
                 {
-                    var commandId = Uri.UnescapeDataString(path.Substring(SignalHttpRoutes.Commands.Length + 1));
+                    var commandId = UnescapeSubstring(path, SignalHttpRoutes.Commands.Length + 1);
                     return HandleGetCommand(commandId);
                 }
 
@@ -571,7 +733,7 @@ namespace UnityKits.SignalRouter.Http
                     var length = path.Length - start - "/cancel".Length;
                     if (length > 0)
                     {
-                        var commandId = Uri.UnescapeDataString(path.Substring(start, length));
+                        var commandId = UnescapeSubstring(path, start, length);
                         return HandleCancelCommand(commandId);
                     }
                 }
@@ -634,8 +796,8 @@ namespace UnityKits.SignalRouter.Http
                     }
 
                     var eq = pair.IndexOf('=', StringComparison.Ordinal);
-                    var key = eq >= 0 ? Uri.UnescapeDataString(pair.Substring(0, eq)) : Uri.UnescapeDataString(pair);
-                    var val = eq >= 0 ? Uri.UnescapeDataString(pair.Substring(eq + 1)) : string.Empty;
+                    var key = eq >= 0 ? UnescapeSubstring(pair, 0, eq) : Uri.UnescapeDataString(pair);
+                    var val = eq >= 0 ? UnescapeSubstring(pair, eq + 1) : string.Empty;
 
                     if (
                         string.Equals(key, "kind", StringComparison.OrdinalIgnoreCase)
@@ -772,12 +934,7 @@ namespace UnityKits.SignalRouter.Http
                 if (handle.Completion.IsCompleted)
                 {
                     var result = handle.Completion.GetAwaiter().GetResult();
-                    var statusCode =
-                        result.Status == SignalStatus.Rejected
-                        && string.Equals(result.ErrorCode, "QueueFull", StringComparison.Ordinal)
-                            ? 503
-                            : 200;
-                    return ServerResponse.Json(statusCode, ToCommandDto(result));
+                    return ServerResponse.Json(GetCommandStatusCode(result), ToCommandDto(result));
                 }
 
                 return ServerResponse.Json(
@@ -794,7 +951,8 @@ namespace UnityKits.SignalRouter.Http
 
             if (handle.Completion.IsCompleted)
             {
-                return ServerResponse.Json(200, ToCommandDto(handle.Completion.GetAwaiter().GetResult()));
+                var result = handle.Completion.GetAwaiter().GetResult();
+                return ServerResponse.Json(GetCommandStatusCode(result), ToCommandDto(result));
             }
 
             request.DeferredCheck = () =>
@@ -808,6 +966,12 @@ namespace UnityKits.SignalRouter.Http
             };
             return null;
         }
+
+        private static int GetCommandStatusCode(SignalCommandResult result) =>
+            result.Status == SignalStatus.Rejected
+            && string.Equals(result.ErrorCode, "QueueFull", StringComparison.Ordinal)
+                ? 503
+                : 200;
 
         private ServerResponse? HandleWait(PendingRequest request)
         {
@@ -1164,7 +1328,8 @@ namespace UnityKits.SignalRouter.Http
                 {
                     await WriteResponseAsync(
                             context.Response,
-                            ServerResponse.Error(403, "OriginRejected", "Cross-origin requests are not allowed.")
+                            ServerResponse.Error(403, "OriginRejected", "Cross-origin requests are not allowed."),
+                            cancellationToken
                         )
                         .ConfigureAwait(false);
                     responseCompleted = true;
@@ -1175,7 +1340,8 @@ namespace UnityKits.SignalRouter.Http
                 {
                     await WriteResponseAsync(
                             context.Response,
-                            ServerResponse.Error(401, "Unauthorized", "Missing or invalid Bearer token.")
+                            ServerResponse.Error(401, "Unauthorized", "Missing or invalid Bearer token."),
+                            cancellationToken
                         )
                         .ConfigureAwait(false);
                     responseCompleted = true;
@@ -1196,7 +1362,8 @@ namespace UnityKits.SignalRouter.Http
                 {
                     await WriteResponseAsync(
                             context.Response,
-                            ServerResponse.Error(408, "RequestTimeout", "Timed out reading the request body.")
+                            ServerResponse.Error(408, "RequestTimeout", "Timed out reading the request body."),
+                            cancellationToken
                         )
                         .ConfigureAwait(false);
                     responseCompleted = true;
@@ -1207,7 +1374,8 @@ namespace UnityKits.SignalRouter.Http
                 {
                     await WriteResponseAsync(
                             context.Response,
-                            ServerResponse.Error(413, "PayloadTooLarge", "Request body exceeds the configured limit.")
+                            ServerResponse.Error(413, "PayloadTooLarge", "Request body exceeds the configured limit."),
+                            cancellationToken
                         )
                         .ConfigureAwait(false);
                     responseCompleted = true;
@@ -1220,7 +1388,8 @@ namespace UnityKits.SignalRouter.Http
                     Interlocked.Decrement(ref _queuedCount);
                     await WriteResponseAsync(
                             context.Response,
-                            ServerResponse.Error(503, "QueueFull", "The server request queue is full.")
+                            ServerResponse.Error(503, "QueueFull", "The server request queue is full."),
+                            cancellationToken
                         )
                         .ConfigureAwait(false);
                     responseCompleted = true;
@@ -1240,22 +1409,27 @@ namespace UnityKits.SignalRouter.Http
                 if (completed == pending.Completion)
                 {
                     timeoutCts.Cancel();
-                    await WriteResponseAsync(context.Response, await pending.Completion.ConfigureAwait(false))
+                    using var writeCts = new CancellationTokenSource(_requestTimeout);
+                    await WriteResponseAsync(
+                            context.Response,
+                            await pending.Completion.ConfigureAwait(false),
+                            writeCts.Token
+                        )
                         .ConfigureAwait(false);
                     responseCompleted = true;
                 }
                 else
                 {
                     pending.Cancel();
-                    await WriteResponseAsync(
-                            context.Response,
-                            ServerResponse.Error(
-                                504,
-                                "RequestTimeout",
-                                "Timed out waiting for the host to process the request."
-                            )
-                        )
-                        .ConfigureAwait(false);
+                    var errorResponse = cancellationToken.IsCancellationRequested
+                        ? ServerResponse.Error(503, "ServerShuttingDown", "The HTTP server is shutting down.")
+                        : ServerResponse.Error(
+                            504,
+                            "RequestTimeout",
+                            "Timed out waiting for the host to process the request."
+                        );
+                    using var writeCts = new CancellationTokenSource(_requestTimeout);
+                    await WriteResponseAsync(context.Response, errorResponse, writeCts.Token).ConfigureAwait(false);
                     responseCompleted = true;
                 }
             }
@@ -1296,18 +1470,7 @@ namespace UnityKits.SignalRouter.Http
             }
 
             var actual = Encoding.UTF8.GetBytes(authorizationHeader);
-            if (actual.Length != _tokenBytes.Length)
-            {
-                return false;
-            }
-
-            var diff = 0;
-            for (var i = 0; i < actual.Length; i++)
-            {
-                diff |= actual[i] ^ _tokenBytes[i];
-            }
-
-            return diff == 0;
+            return CryptographicOperations.FixedTimeEquals(actual, _tokenBytes);
         }
 
         private static async Task<(bool Ok, string Body)> TryReadBodyAsync(
@@ -1358,14 +1521,20 @@ namespace UnityKits.SignalRouter.Http
             }
         }
 
-        private static async Task WriteResponseAsync(HttpListenerResponse response, ServerResponse serverResponse)
+        private static async Task WriteResponseAsync(
+            HttpListenerResponse response,
+            ServerResponse serverResponse,
+            CancellationToken cancellationToken
+        )
         {
             var bytes = Encoding.UTF8.GetBytes(serverResponse.Body);
             response.StatusCode = serverResponse.StatusCode;
             response.ContentType = "application/json; charset=utf-8";
             response.ContentEncoding = Encoding.UTF8;
+            response.Headers["Cache-Control"] = "no-store";
+            response.Headers["X-Content-Type-Options"] = "nosniff";
             response.ContentLength64 = bytes.Length;
-            await response.OutputStream.WriteAsync(bytes.AsMemory()).ConfigureAwait(false);
+            await response.OutputStream.WriteAsync(bytes.AsMemory(), cancellationToken).ConfigureAwait(false);
             response.OutputStream.Close();
         }
 
@@ -1408,7 +1577,7 @@ namespace UnityKits.SignalRouter.Http
             Exception? lastException = null;
             for (var attempt = 0; attempt < MaxPortRetryCount; attempt++)
             {
-                var port = AllocateLoopbackPort();
+                var port = AllocateLoopbackPort(parsed);
                 var prefix = "http://" + host + ":" + port + "/";
                 var listener = new HttpListener();
                 try
@@ -1427,9 +1596,10 @@ namespace UnityKits.SignalRouter.Http
             throw new InvalidOperationException("Failed to bind an available loopback port.", lastException);
         }
 
-        private static int AllocateLoopbackPort()
+        private static int AllocateLoopbackPort(Uri bindUri)
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
+            var address = bindUri.HostNameType == UriHostNameType.IPv6 ? IPAddress.IPv6Loopback : IPAddress.Loopback;
+            var probe = new TcpListener(address, 0);
             probe.Start();
             try
             {
@@ -1440,6 +1610,20 @@ namespace UnityKits.SignalRouter.Http
                 probe.Stop();
             }
         }
+
+        private static string UnescapeSubstring(string value, int startIndex) =>
+#if NET9_0_OR_GREATER
+            Uri.UnescapeDataString(value.AsSpan(startIndex));
+#else
+            Uri.UnescapeDataString(value.Substring(startIndex));
+#endif
+
+        private static string UnescapeSubstring(string value, int startIndex, int length) =>
+#if NET9_0_OR_GREATER
+            Uri.UnescapeDataString(value.AsSpan(startIndex, length));
+#else
+            Uri.UnescapeDataString(value.Substring(startIndex, length));
+#endif
 
         private static string GenerateToken()
         {

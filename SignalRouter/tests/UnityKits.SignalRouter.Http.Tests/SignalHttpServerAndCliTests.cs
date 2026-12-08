@@ -13,6 +13,7 @@ using NUnit.Framework;
 namespace UnityKits.SignalRouter.Http.Tests
 {
     [TestFixture]
+    [NonParallelizable]
     public sealed class SignalHttpServerAndCliTests
     {
         private string? _savedEnvUrl;
@@ -122,10 +123,29 @@ namespace UnityKits.SignalRouter.Http.Tests
 
             internal sealed class WorldState
             {
-                internal int InvokeCount { get; set; }
-                internal int CloseCount { get; set; }
-                internal string Name { get; set; } = "init";
-                internal string? LastPing { get; set; }
+                private int _invokeCount;
+                private int _closeCount;
+                private string _name = "init";
+                private string? _lastPing;
+
+                internal int InvokeCount => Volatile.Read(ref _invokeCount);
+                internal int CloseCount => Volatile.Read(ref _closeCount);
+
+                internal string Name
+                {
+                    get => Volatile.Read(ref _name);
+                    set => Volatile.Write(ref _name, value);
+                }
+
+                internal string? LastPing
+                {
+                    get => Volatile.Read(ref _lastPing);
+                    set => Volatile.Write(ref _lastPing, value);
+                }
+
+                internal void IncrementInvoke() => Interlocked.Increment(ref _invokeCount);
+
+                internal void IncrementClose() => Interlocked.Increment(ref _closeCount);
             }
 
             private void PumpLoop(CancellationToken token)
@@ -150,9 +170,9 @@ namespace UnityKits.SignalRouter.Http.Tests
                 var host = SignalHost.Create().WithRecordingStore(store).Build();
                 host.RegisterButton(
                     "menu.start",
-                    () => localState.InvokeCount++,
+                    () => localState.IncrementInvoke(),
                     "Start",
-                    onClose: () => localState.CloseCount++
+                    onClose: () => localState.IncrementClose()
                 );
                 host.RegisterNode(
                     new StringInputNode("settings.name", () => localState.Name, v => localState.Name = v)
@@ -712,8 +732,8 @@ namespace UnityKits.SignalRouter.Http.Tests
                 );
                 Assert.That(noWaitQueued.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
 
-                // 503 ServiceUnavailable when QueueFull even with WaitForCompletion=false
-                var queueFull = await client.SendCommandAsync(
+                // 503 ServiceUnavailable when QueueFull with WaitForCompletion=false
+                var queueFullNoWait = await client.SendCommandAsync(
                     new SignalCommandRequestDto
                     {
                         NodeId = "btn.q",
@@ -721,8 +741,20 @@ namespace UnityKits.SignalRouter.Http.Tests
                         WaitForCompletion = false,
                     }
                 );
-                Assert.That(queueFull.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
-                Assert.That(queueFull.Body, Does.Contain("QueueFull"));
+                Assert.That(queueFullNoWait.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                Assert.That(queueFullNoWait.Body, Does.Contain("QueueFull"));
+
+                // 503 ServiceUnavailable when QueueFull with WaitForCompletion=true as well
+                var queueFullWait = await client.SendCommandAsync(
+                    new SignalCommandRequestDto
+                    {
+                        NodeId = "btn.q",
+                        Action = SignalActions.Invoke,
+                        WaitForCompletion = true,
+                    }
+                );
+                Assert.That(queueFullWait.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                Assert.That(queueFullWait.Body, Does.Contain("QueueFull"));
             }
             finally
             {
@@ -907,6 +939,259 @@ namespace UnityKits.SignalRouter.Http.Tests
                 {
                     Directory.Delete(tempDir, recursive: true);
                 }
+            }
+        }
+
+        [Test]
+        public async Task SignalHttpServer_MaxQueuedRequestsExceeded_Returns503QueueFull()
+        {
+            using var host = new SignalHost();
+            using var server = SignalHttpServer.Create(host).WithMaxQueuedRequests(1).Build().Start();
+            using var client = new SignalHttpClient(server.Endpoint, server.Token);
+
+            // First request sits in the server queue because ProcessPendingRequests is not called yet.
+            var firstTask = client.GetStatusAsync();
+            await Task.Delay(50);
+
+            // Second request exceeds MaxQueuedRequests(1) and is rejected immediately with 503 QueueFull.
+            var secondResp = await client.GetStatusAsync();
+            Assert.That(secondResp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(secondResp.Body, Does.Contain("QueueFull"));
+
+            server.ProcessPendingRequests(1);
+            var firstResp = await firstTask;
+            Assert.That(firstResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
+        public async Task SignalHttpServer_RequestTimeoutExceeded_Returns504RequestTimeout()
+        {
+            using var host = new SignalHost();
+            using var server = SignalHttpServer
+                .Create(host)
+                .WithRequestTimeout(TimeSpan.FromMilliseconds(100))
+                .Build()
+                .Start();
+            using var client = new SignalHttpClient(server.Endpoint, server.Token);
+
+            // Never call ProcessPendingRequests so the request times out waiting for the host.
+            var resp = await client.GetStatusAsync();
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.GatewayTimeout));
+            Assert.That(resp.Body, Does.Contain("RequestTimeout"));
+        }
+
+        [Test]
+        public async Task SignalHttpServer_DisposeWithPendingRequest_Returns503ServerShuttingDown()
+        {
+            using var host = new SignalHost();
+            using var server = SignalHttpServer.Create(host).Build().Start();
+            using var client = new SignalHttpClient(server.Endpoint, server.Token);
+
+            var pendingTask = client.GetStatusAsync();
+            await Task.Delay(50);
+
+            server.Dispose();
+
+            var resp = await pendingTask;
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+            Assert.That(resp.Body, Does.Contain("ServerShuttingDown"));
+        }
+
+        private sealed class NonSeekableStream : Stream
+        {
+            private readonly MemoryStream _inner;
+
+            internal NonSeekableStream(byte[] data) => _inner = new MemoryStream(data, writable: false);
+
+            public override bool CanRead => true;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+
+            public override long Position
+            {
+                get => throw new NotSupportedException();
+                set => throw new NotSupportedException();
+            }
+
+            public override void Flush() { }
+
+            public override int Read(byte[] buffer, int offset, int count) => _inner.Read(buffer, offset, count);
+
+            public override ValueTask<int> ReadAsync(
+                Memory<byte> buffer,
+                CancellationToken cancellationToken = default
+            ) => _inner.ReadAsync(buffer, cancellationToken);
+
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+
+            public override void SetLength(long value) => throw new NotSupportedException();
+
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    _inner.Dispose();
+                }
+
+                base.Dispose(disposing);
+            }
+        }
+
+        [Test]
+        public async Task SignalHttpServer_ChunkedOversizedBody_Returns413PayloadTooLarge()
+        {
+            using var world = new SandboxWorld(maxBodyBytes: 64);
+            using var client = new HttpClient { BaseAddress = world.Server.Endpoint };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", world.Server.Token);
+
+            var payload = Encoding.UTF8.GetBytes(new string('a', 200));
+            using var stream = new NonSeekableStream(payload);
+            using var req = new HttpRequestMessage(HttpMethod.Post, SignalHttpRoutes.Commands)
+            {
+                Content = new StreamContent(stream),
+            };
+            req.Headers.TransferEncodingChunked = true;
+            req.Content.Headers.ContentType = new MediaTypeHeaderValue("application/json");
+            Assert.That(req.Content.Headers.ContentLength, Is.Null);
+
+            using var resp = await client.SendAsync(req);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.RequestEntityTooLarge));
+            var body = await resp.Content.ReadAsStringAsync();
+            Assert.That(body, Does.Contain("PayloadTooLarge"));
+        }
+
+        [Test]
+        public async Task SignalHttpServer_ResponseIncludesSecurityHeaders()
+        {
+            using var world = new SandboxWorld();
+            using var client = new HttpClient { BaseAddress = world.Server.Endpoint };
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", world.Server.Token);
+
+            using var resp = await client.GetAsync(SignalHttpRoutes.Status);
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            Assert.That(resp.Headers.CacheControl?.NoStore, Is.True);
+            Assert.That(resp.Headers.TryGetValues("X-Content-Type-Options", out var nosniffValues), Is.True);
+            Assert.That(nosniffValues, Does.Contain("nosniff"));
+        }
+
+        [Test]
+        public void SignalConnectionFile_InvalidProtocolVersion_ThrowsInvalidDataException_AndUnixModeIs0600()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-proto-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            var invalidPath = Path.Combine(tempDir, "invalid-proto.json");
+            var validPath = Path.Combine(tempDir, "valid-mode.json");
+            try
+            {
+                File.WriteAllText(
+                    invalidPath,
+                    "{\"protocolVersion\":99,\"processId\":1,\"url\":\"http://127.0.0.1:1001/\",\"port\":1001,\"token\":\"tok\"}"
+                );
+                Assert.That(
+                    (Action)(() => SignalConnectionFile.Read(invalidPath)),
+                    Throws.TypeOf<InvalidDataException>()
+                );
+                Assert.That(SignalConnectionFile.TryRead(invalidPath, out var info), Is.False);
+                Assert.That(info, Is.Null);
+
+                SignalConnectionFile.Write(
+                    validPath,
+                    new SignalConnectionInfo
+                    {
+                        ProcessId = Environment.ProcessId,
+                        Url = "http://127.0.0.1:1002/",
+                        Port = 1002,
+                        Token = "secret-token",
+                    }
+                );
+
+                if (!OperatingSystem.IsWindows())
+                {
+                    var mode = File.GetUnixFileMode(validPath);
+                    Assert.That(mode, Is.EqualTo(UnixFileMode.UserRead | UnixFileMode.UserWrite));
+                }
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public async Task Cli_RejectsNonLoopbackUrlInConnectionFile_WithExitCode1()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-nonloop-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            var connFile = Path.Combine(tempDir, "nonloopback.json");
+            try
+            {
+                SignalConnectionFile.Write(
+                    connFile,
+                    new SignalConnectionInfo
+                    {
+                        ProcessId = Environment.ProcessId,
+                        Url = "https://example.com/",
+                        Port = 443,
+                        Token = "tok",
+                        StartedAtUtc = DateTimeOffset.UtcNow,
+                    }
+                );
+
+                var (exitCode, _, stderr) = await RunCliAsync("--connection-file", connFile, "status");
+                Assert.That(exitCode, Is.EqualTo(1));
+                Assert.That(stderr, Does.Contain("non-loopback"));
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public async Task Cli_ConnectsUsingEnvironmentVariablesOnly()
+        {
+            using var world = new SandboxWorld();
+            Environment.SetEnvironmentVariable("SIGNALROUTER_URL", world.Server.Endpoint.ToString());
+            Environment.SetEnvironmentVariable("SIGNALROUTER_TOKEN", world.Server.Token);
+
+            var (exitCode, stdout, stderr) = await RunCliAsync("status");
+            Assert.That(exitCode, Is.EqualTo(0), stderr);
+            Assert.That(stdout, Does.Contain("\"nodeCount\":3"));
+        }
+
+        [Test]
+        public async Task Cli_SubcommandMissingOptionValue_ReturnsExitCode2WithMissingValueMessage()
+        {
+            var cases = new[]
+            {
+                new[] { "nodes", "--kind" },
+                new[] { "nodes", "--prefix" },
+                new[] { "send", "n1", "act", "--arg" },
+                new[] { "wait", "node1", "--value" },
+                new[] { "wait", "node1", "--enabled" },
+                new[] { "wait", "node1", "--timeout" },
+                new[] { "record", "start", "--id" },
+                new[] { "replay", "--id" },
+            };
+
+            foreach (var args in cases)
+            {
+                var (exitCode, _, stderr) = await RunCliAsync(args);
+                Assert.That(exitCode, Is.EqualTo(2), $"Expected exit code 2 for: {string.Join(" ", args)}");
+                Assert.That(
+                    stderr,
+                    Does.Contain("Missing value for option"),
+                    $"Expected missing value error for: {string.Join(" ", args)}"
+                );
             }
         }
     }

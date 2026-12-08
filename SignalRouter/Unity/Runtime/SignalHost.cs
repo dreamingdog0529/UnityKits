@@ -107,6 +107,13 @@ namespace UnityKits.SignalRouter
                 "Command '{CommandId}' on node '{NodeId}' failed: {Reason}"
             );
 
+        private static readonly Action<ILogger, string, Exception?> _logEventHandlerFailed =
+            LoggerMessage.Define<string>(
+                LogLevel.Error,
+                new EventId(2, "EventHandlerFailed"),
+                "Event handler for '{EventName}' threw an unhandled exception."
+            );
+
         private sealed class PendingCommand
         {
             internal PendingCommand(string commandId, SignalCommand command, CancellationToken cancellationToken)
@@ -194,8 +201,15 @@ namespace UnityKits.SignalRouter
 
             internal ITimer? Timer { get; set; }
 
+            private int _cleanedUp;
+
             internal void Cleanup()
             {
+                if (Interlocked.Exchange(ref _cleanedUp, 1) != 0)
+                {
+                    return;
+                }
+
                 Registration.Dispose();
                 Timer?.Dispose();
             }
@@ -294,6 +308,8 @@ namespace UnityKits.SignalRouter
         public event Action<bool>? IsRecordingChanged;
 
         internal event Action? Disposed;
+
+        internal bool IsDisposed => Volatile.Read(ref _disposed);
 
         /// <summary>構成された記録ストアがあれば取得する。</summary>
         public ISignalRecordingStore? RecordingStore => _recordingStore;
@@ -399,8 +415,8 @@ namespace UnityKits.SignalRouter
                 revision = _revision;
             }
 
-            NodeRegistered?.Invoke(snapshot);
-            RevisionChanged?.Invoke(revision);
+            InvokeEventSafely(NodeRegistered, snapshot, nameof(NodeRegistered));
+            InvokeEventSafely(RevisionChanged, revision, nameof(RevisionChanged));
             EvaluateWaits();
 
             return new DelegateDisposable(() =>
@@ -424,8 +440,8 @@ namespace UnityKits.SignalRouter
 
                 if (removed)
                 {
-                    NodeUnregistered?.Invoke(node.Id);
-                    RevisionChanged?.Invoke(nextRevision);
+                    InvokeEventSafely(NodeUnregistered, node.Id, nameof(NodeUnregistered));
+                    InvokeEventSafely(RevisionChanged, nextRevision, nameof(RevisionChanged));
                     EvaluateWaits();
                 }
             });
@@ -458,7 +474,7 @@ namespace UnityKits.SignalRouter
                 revision = _revision;
             }
 
-            RevisionChanged?.Invoke(revision);
+            InvokeEventSafely(RevisionChanged, revision, nameof(RevisionChanged));
             EvaluateWaits();
 
             return new DelegateDisposable(() =>
@@ -486,7 +502,7 @@ namespace UnityKits.SignalRouter
 
                 if (removed)
                 {
-                    RevisionChanged?.Invoke(nextRevision);
+                    InvokeEventSafely(RevisionChanged, nextRevision, nameof(RevisionChanged));
                     EvaluateWaits();
                 }
             });
@@ -753,8 +769,8 @@ namespace UnityKits.SignalRouter
                 }
 
                 next.Completion.TrySetResult(completedResult);
-                CommandCompleted?.Invoke(completedResult);
-                RevisionChanged?.Invoke(revision);
+                InvokeEventSafely(CommandCompleted, completedResult, nameof(CommandCompleted));
+                InvokeEventSafely(RevisionChanged, revision, nameof(RevisionChanged));
                 processed++;
             }
 
@@ -882,7 +898,7 @@ namespace UnityKits.SignalRouter
                 _activeRecording = new ActiveRecording(id, _timeProvider.GetUtcNow(), snapshot);
             }
 
-            IsRecordingChanged?.Invoke(true);
+            InvokeEventSafely(IsRecordingChanged, true, nameof(IsRecordingChanged));
             return id;
         }
 
@@ -899,7 +915,6 @@ namespace UnityKits.SignalRouter
                 }
 
                 var active = _activeRecording;
-                _activeRecording = null;
                 var finalSnapshot = CaptureSnapshotUnsafe();
                 recording = new SignalRecording(
                     active.Id,
@@ -909,6 +924,7 @@ namespace UnityKits.SignalRouter
                     active.Steps,
                     finalSnapshot
                 );
+                _activeRecording = null;
             }
 
             try
@@ -921,7 +937,7 @@ namespace UnityKits.SignalRouter
             }
             finally
             {
-                IsRecordingChanged?.Invoke(false);
+                InvokeEventSafely(IsRecordingChanged, false, nameof(IsRecordingChanged));
             }
 
             return recording;
@@ -943,7 +959,7 @@ namespace UnityKits.SignalRouter
                     return;
                 }
 
-                _disposed = true;
+                Volatile.Write(ref _disposed, true);
                 cancelledCommands = new List<PendingCommand>(_queue);
                 _queue.Clear();
                 _pendingById.Clear();
@@ -996,10 +1012,10 @@ namespace UnityKits.SignalRouter
 
             if (wasRecording)
             {
-                isRecordingChanged?.Invoke(false);
+                InvokeEventSafely(isRecordingChanged, false, nameof(IsRecordingChanged));
             }
 
-            disposedHandler?.Invoke();
+            InvokeEventSafely(disposedHandler, nameof(Disposed));
         }
 
         private SignalCommandResult ExecuteSingle(PendingCommand pending)
@@ -1188,6 +1204,7 @@ namespace UnityKits.SignalRouter
             List<PendingWait>? resolved = null;
             List<PendingWait>? timedOut = null;
             List<PendingWait>? completed = null;
+            List<(PendingWait Wait, Exception Exception)>? faulted = null;
 
             lock (_gate)
             {
@@ -1211,14 +1228,24 @@ namespace UnityKits.SignalRouter
                     }
 
                     bool matched;
-                    if (wait.NodeId is not null)
+                    try
                     {
-                        matched = MatchesNodeUnsafe(wait.NodeId, wait.ExpectedValue, wait.ExpectedEnabled);
+                        if (wait.NodeId is not null)
+                        {
+                            matched = MatchesNodeUnsafe(wait.NodeId, wait.ExpectedValue, wait.ExpectedEnabled);
+                        }
+                        else
+                        {
+                            snapshot ??= CaptureSnapshotUnsafe();
+                            matched = wait.Predicate!(snapshot);
+                        }
                     }
-                    else
+                    catch (Exception exception)
                     {
-                        snapshot ??= CaptureSnapshotUnsafe();
-                        matched = wait.Predicate!(snapshot);
+                        _waits.RemoveAt(i);
+                        faulted ??= new List<(PendingWait Wait, Exception Exception)>();
+                        faulted.Add((wait, exception));
+                        continue;
                     }
 
                     if (matched)
@@ -1261,6 +1288,15 @@ namespace UnityKits.SignalRouter
                 {
                     timedOut[i].Cleanup();
                     timedOut[i].Completion.TrySetResult(false);
+                }
+            }
+
+            if (faulted is not null)
+            {
+                for (var i = 0; i < faulted.Count; i++)
+                {
+                    faulted[i].Wait.Cleanup();
+                    faulted[i].Wait.Completion.TrySetException(faulted[i].Exception);
                 }
             }
         }
@@ -1309,6 +1345,48 @@ namespace UnityKits.SignalRouter
             if (_disposed)
             {
                 throw new ObjectDisposedException(nameof(SignalHost));
+            }
+        }
+
+        private void InvokeEventSafely<T>(Action<T>? eventHandler, T arg, string eventName)
+        {
+            if (eventHandler is null)
+            {
+                return;
+            }
+
+            var delegates = eventHandler.GetInvocationList();
+            for (var i = 0; i < delegates.Length; i++)
+            {
+                try
+                {
+                    ((Action<T>)delegates[i])(arg);
+                }
+                catch (Exception exception)
+                {
+                    _logEventHandlerFailed(_logger, eventName, exception);
+                }
+            }
+        }
+
+        private void InvokeEventSafely(Action? eventHandler, string eventName)
+        {
+            if (eventHandler is null)
+            {
+                return;
+            }
+
+            var delegates = eventHandler.GetInvocationList();
+            for (var i = 0; i < delegates.Length; i++)
+            {
+                try
+                {
+                    ((Action)delegates[i])();
+                }
+                catch (Exception exception)
+                {
+                    _logEventHandlerFailed(_logger, eventName, exception);
+                }
             }
         }
     }

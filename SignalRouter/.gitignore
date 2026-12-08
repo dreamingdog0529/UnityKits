@@ -79,3 +79,7 @@ BenchmarkDotNet.Artifacts/
 
 # Unity sandbox test output
 src/SignalRouter.Unity/test-results.xml
+
+# SignalRouter runtime connection files
+signalrouter.json
+signalrouter.json.*.tmp

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -11,6 +12,8 @@ namespace UnityKits.SignalRouter.Tests
     {
         private static readonly string[] _modes = { "easy", "hard" };
         private static readonly bool[] _expectedRecordingEvents = { true, false };
+        private static readonly string[] _expectedSafeButtonId = { "btn.safe" };
+        private static readonly long[] _expectedSafeRevisions = { 1L, 2L, 3L, 4L };
 
         private sealed class ManualTimeProvider : TimeProvider
         {
@@ -505,6 +508,8 @@ namespace UnityKits.SignalRouter.Tests
             await processor;
             host.ProcessPending();
 
+            Assert.That(handles, Has.Count.EqualTo(160));
+            var succeededCount = 0;
             foreach (var h in handles)
             {
                 var r = await h.Completion;
@@ -513,7 +518,13 @@ namespace UnityKits.SignalRouter.Tests
                     Is.True,
                     $"Unexpected status: {r.Status}"
                 );
+                if (r.Status == SignalStatus.Succeeded)
+                {
+                    succeededCount++;
+                }
             }
+
+            Assert.That(Volatile.Read(ref counter), Is.EqualTo(succeededCount));
         }
 
         private sealed class PendingReturningNode : ISignalNode
@@ -628,6 +639,294 @@ namespace UnityKits.SignalRouter.Tests
             Assert.That(got2!.CommandId, Is.EqualTo(r2.CommandId));
             Assert.That(host.TryGetCommand(r3.CommandId, out var got3), Is.True);
             Assert.That(got3!.CommandId, Is.EqualTo(r3.CommandId));
+        }
+
+        private sealed class CancellingNode : ISignalNode
+        {
+            private static readonly string[] _invokeAction = { SignalActions.Invoke };
+
+            internal CancellingNode(string id) => Id = id;
+
+            public string Id { get; }
+
+            public SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, _invokeAction);
+
+            public ValueTask<SignalResult> ExecuteAsync(SignalCommand command, CancellationToken cancellationToken) =>
+                throw new OperationCanceledException(cancellationToken);
+        }
+
+        private sealed class ThrowingDisposable : IDisposable
+        {
+            private readonly string _message;
+
+            internal ThrowingDisposable(string message) => _message = message;
+
+            public void Dispose() => throw new InvalidOperationException(_message);
+        }
+
+        [Test]
+        public async Task Dispose_CompletesPendingWaitsAsFalse_FiresIsRecordingChangedFalse_AndRejectsSubsequentOperations()
+        {
+            var host = SignalHost.Create().Build();
+            var recordingEvents = new List<bool>();
+            host.IsRecordingChanged += v => recordingEvents.Add(v);
+
+            host.StartRecording("rec-dispose");
+            var waitPredicateTask = host.WaitForAsync(_ => false, TimeSpan.FromSeconds(30));
+            var waitNodeTask = host.WaitForNodeAsync("missing.node", TimeSpan.FromSeconds(30));
+
+            Assert.That(waitPredicateTask.IsCompleted, Is.False);
+            Assert.That(waitNodeTask.IsCompleted, Is.False);
+
+            host.Dispose();
+            host.Dispose();
+
+            Assert.That(await waitPredicateTask, Is.False);
+            Assert.That(await waitNodeTask, Is.False);
+            Assert.That(host.IsRecording, Is.False);
+            Assert.That(recordingEvents, Is.EqualTo(_expectedRecordingEvents));
+
+            Assert.That(
+                (Action)(() => host.RegisterButton("btn.after", () => { })),
+                Throws.TypeOf<ObjectDisposedException>()
+            );
+            Assert.That(
+                (Action)(() => host.RegisterStateProvider("st.after", () => new Dictionary<string, SignalValue>())),
+                Throws.TypeOf<ObjectDisposedException>()
+            );
+            Assert.That((Action)(() => host.GetNodes()), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That((Action)(() => host.TryGetNode("btn.after", out _)), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That((Action)(() => host.CaptureSnapshot()), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That(
+                (Action)(() => host.Enqueue(SignalCommand.Invoke("btn.after"))),
+                Throws.TypeOf<ObjectDisposedException>()
+            );
+            Assert.That((Action)(() => host.TryGetCommand("cmd-1", out _)), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That((Action)(() => host.CancelCommand("cmd-1")), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That(
+                (Action)(() => host.WaitForAsync(_ => true, TimeSpan.FromSeconds(1))),
+                Throws.TypeOf<ObjectDisposedException>()
+            );
+            Assert.That(
+                (Action)(() => host.WaitForNodeAsync("btn.after", TimeSpan.FromSeconds(1))),
+                Throws.TypeOf<ObjectDisposedException>()
+            );
+            Assert.That((Action)(() => host.StartRecording("rec-after")), Throws.TypeOf<ObjectDisposedException>());
+            Assert.That((Action)(() => host.StopRecording()), Throws.TypeOf<ObjectDisposedException>());
+        }
+
+        [Test]
+        public async Task EvaluateWaits_WhenPredicateThrows_FaultsAndRemovesThrowingWaitWithoutBreakingOtherWaits()
+        {
+            using var host = SignalHost.Create().Build();
+            var ready = false;
+            var executed = 0;
+            using var reg = host.RegisterButton("btn.ok", () => executed++);
+            using var state = host.RegisterStateProvider("flag", () =>
+                new Dictionary<string, SignalValue> { ["ready"] = SignalValue.From(ready) }
+            );
+
+            var predicateCalls = 0;
+            var throwingWait = host.WaitForAsync(
+                _ =>
+                {
+                    predicateCalls++;
+                    if (predicateCalls == 1)
+                    {
+                        return false;
+                    }
+
+                    throw new InvalidOperationException("predicate boom");
+                },
+                TimeSpan.FromSeconds(10)
+            );
+
+            var healthyWait = host.WaitForAsync(s => s.States["flag"]["ready"].GetBoolean(), TimeSpan.FromSeconds(10));
+
+            Assert.That(throwingWait.IsCompleted, Is.False);
+            Assert.That(healthyWait.IsCompleted, Is.False);
+
+            host.ProcessPending();
+
+            var ex = Assert.ThrowsAsync<InvalidOperationException>(new Func<Task>(async () => await throwingWait));
+            Assert.That(ex!.Message, Is.EqualTo("predicate boom"));
+            Assert.That(predicateCalls, Is.EqualTo(2));
+            Assert.That(healthyWait.IsCompleted, Is.False);
+
+            // Subsequent ProcessPending must not re-invoke the removed throwing predicate,
+            // and must resolve the healthy wait and execute queued commands normally.
+            ready = true;
+            var cmdHandle = host.Enqueue(SignalCommand.Invoke("btn.ok"));
+            host.ProcessPending();
+
+            Assert.That(await healthyWait, Is.True);
+            Assert.That((await cmdHandle.Completion).IsSuccess, Is.True);
+            Assert.That(executed, Is.EqualTo(1));
+            Assert.That(predicateCalls, Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task EventSubscribers_WhenOneThrows_OtherSubscribersAndSubsequentCommandsContinue()
+        {
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
+
+            var registeredIds = new List<string>();
+            var unregisteredIds = new List<string>();
+            var completedIds = new List<string>();
+            var revisions = new List<long>();
+            var recordingStates = new List<bool>();
+
+            host.NodeRegistered += _ => throw new InvalidOperationException("reg boom");
+            host.NodeRegistered += node => registeredIds.Add(node.Id);
+
+            host.NodeUnregistered += _ => throw new InvalidOperationException("unreg boom");
+            host.NodeUnregistered += id => unregisteredIds.Add(id);
+
+            host.CommandCompleted += _ => throw new InvalidOperationException("cmd boom");
+            host.CommandCompleted += res => completedIds.Add(res.CommandId);
+
+            host.RevisionChanged += _ => throw new InvalidOperationException("rev boom");
+            host.RevisionChanged += rev => revisions.Add(rev);
+
+            host.IsRecordingChanged += _ => throw new InvalidOperationException("rec boom");
+            host.IsRecordingChanged += rec => recordingStates.Add(rec);
+
+            var count = 0;
+            var reg = host.RegisterButton("btn.safe", () => count++);
+            host.StartRecording("rec-safe");
+            var r1 = await host.InvokeAsync("btn.safe");
+            var r2 = await host.InvokeAsync("btn.safe");
+            host.StopRecording();
+            reg.Dispose();
+
+            Assert.That(r1.IsSuccess, Is.True);
+            Assert.That(r2.IsSuccess, Is.True);
+            Assert.That(count, Is.EqualTo(2));
+            Assert.That(registeredIds, Is.EqualTo(_expectedSafeButtonId));
+            Assert.That(unregisteredIds, Is.EqualTo(_expectedSafeButtonId));
+            Assert.That(completedIds, Is.EqualTo(new[] { r1.CommandId, r2.CommandId }));
+            Assert.That(revisions, Is.EqualTo(_expectedSafeRevisions));
+            Assert.That(recordingStates, Is.EqualTo(_expectedRecordingEvents));
+        }
+
+        [Test]
+        public void SignalNodeScope_Dispose_WhenOneUnregisterThrows_UnregistersAllRemainingNodes()
+        {
+            using var host = SignalHost.Create().Build();
+            var registrationsField = typeof(SignalNodeScope).GetField(
+                "_registrations",
+                BindingFlags.Instance | BindingFlags.NonPublic
+            );
+            Assert.That(registrationsField, Is.Not.Null);
+
+            // Single throwing registration rethrows original exception after unregistering all nodes
+            var scope1 = host.BeginScope()
+                .Button("scope.a", () => { })
+                .Button("scope.b", () => { })
+                .Button("scope.c", () => { });
+
+            var list1 = (List<IDisposable>)registrationsField!.GetValue(scope1)!;
+            list1.Insert(1, new ThrowingDisposable("unregister boom"));
+
+            var singleEx = Assert.Throws<InvalidOperationException>((Action)(() => scope1.Dispose()));
+            Assert.That(singleEx!.Message, Is.EqualTo("unregister boom"));
+            Assert.That(host.NodeCount, Is.EqualTo(0));
+            Assert.That(host.TryGetNode("scope.a", out _), Is.False);
+            Assert.That(host.TryGetNode("scope.b", out _), Is.False);
+            Assert.That(host.TryGetNode("scope.c", out _), Is.False);
+
+            // Multiple throwing registrations throw AggregateException after unregistering all nodes
+            var scope2 = host.BeginScope().Button("scope.x", () => { }).Button("scope.y", () => { });
+
+            var list2 = (List<IDisposable>)registrationsField.GetValue(scope2)!;
+            list2.Insert(1, new ThrowingDisposable("boom 1"));
+            list2.Add(new ThrowingDisposable("boom 2"));
+
+            var aggEx = Assert.Throws<AggregateException>((Action)(() => scope2.Dispose()));
+            Assert.That(aggEx!.InnerExceptions, Has.Count.EqualTo(2));
+            Assert.That(host.NodeCount, Is.EqualTo(0));
+            Assert.That(host.TryGetNode("scope.x", out _), Is.False);
+            Assert.That(host.TryGetNode("scope.y", out _), Is.False);
+        }
+
+        [Test]
+        public async Task PreCancelledToken_AndCancellingNode_ResultInCancelled()
+        {
+            using var host = SignalHost.Create().WithImmediateExecution().Build();
+            var invoked = 0;
+            using var btnReg = host.RegisterButton("btn.ok", () => invoked++);
+            using var cancelReg = host.RegisterNode(new CancellingNode("node.cancel"));
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            // Pre-cancelled Enqueue completes immediately as Cancelled without invoking node
+            var handle = host.Enqueue(SignalCommand.Invoke("btn.ok"), cts.Token);
+            Assert.That(handle.Completion.IsCompleted, Is.True);
+            var enqueueResult = await handle.Completion;
+            Assert.That(enqueueResult.Status, Is.EqualTo(SignalStatus.Cancelled));
+            Assert.That(enqueueResult.ErrorCode, Is.EqualTo("Cancelled"));
+            Assert.That(invoked, Is.EqualTo(0));
+
+            // Pre-cancelled WaitForAsync / WaitForNodeAsync return already-cancelled tasks
+            var waitTask = host.WaitForAsync(_ => true, TimeSpan.FromSeconds(5), cts.Token);
+            Assert.That(waitTask.IsCanceled, Is.True);
+            Assert.ThrowsAsync<TaskCanceledException>(new Func<Task>(async () => await waitTask));
+
+            var waitNodeTask = host.WaitForNodeAsync("btn.ok", TimeSpan.FromSeconds(5), cancellationToken: cts.Token);
+            Assert.That(waitNodeTask.IsCanceled, Is.True);
+            Assert.ThrowsAsync<TaskCanceledException>(new Func<Task>(async () => await waitNodeTask));
+
+            // Node throwing OperationCanceledException in ExecuteAsync results in SignalStatus.Cancelled
+            var nodeResult = await host.InvokeAsync("node.cancel");
+            Assert.That(nodeResult.Status, Is.EqualTo(SignalStatus.Cancelled));
+            Assert.That(nodeResult.ErrorCode, Is.EqualTo("Cancelled"));
+        }
+
+        [Test]
+        public void SignalStateSnapshot_TryGetNode_BinarySearchFindsFirstMiddleLastAndMissingIds()
+        {
+            var actions = new[] { SignalActions.Invoke };
+            var nodes = new[]
+            {
+                new SignalNodeSnapshot("node.e", SignalNodeKind.Button, true, actions, SignalValue.From("e")),
+                new SignalNodeSnapshot("node.b", SignalNodeKind.Button, true, actions, SignalValue.From("b")),
+                new SignalNodeSnapshot("node.d", SignalNodeKind.Button, true, actions, SignalValue.From("d")),
+                new SignalNodeSnapshot("node.a", SignalNodeKind.Button, true, actions, SignalValue.From("a")),
+                new SignalNodeSnapshot("node.c", SignalNodeKind.Button, true, actions, SignalValue.From("c")),
+            };
+
+            var snapshot = new SignalStateSnapshot(1, DateTimeOffset.UtcNow, nodes);
+
+            Assert.That(snapshot.TryGetNode("node.a", out var first), Is.True);
+            Assert.That(first!.Id, Is.EqualTo("node.a"));
+            Assert.That(first.Value.GetString(), Is.EqualTo("a"));
+
+            Assert.That(snapshot.TryGetNode("node.c", out var middle), Is.True);
+            Assert.That(middle!.Id, Is.EqualTo("node.c"));
+            Assert.That(middle.Value.GetString(), Is.EqualTo("c"));
+
+            Assert.That(snapshot.TryGetNode("node.e", out var last), Is.True);
+            Assert.That(last!.Id, Is.EqualTo("node.e"));
+            Assert.That(last.Value.GetString(), Is.EqualTo("e"));
+
+            Assert.That(snapshot.TryGetNode("node.b", out var second), Is.True);
+            Assert.That(second!.Id, Is.EqualTo("node.b"));
+
+            Assert.That(snapshot.TryGetNode("node.d", out var fourth), Is.True);
+            Assert.That(fourth!.Id, Is.EqualTo("node.d"));
+
+            Assert.That(snapshot.TryGetNode("node.0", out var beforeFirst), Is.False);
+            Assert.That(beforeFirst, Is.Null);
+            Assert.That(snapshot.TryGetNode("node.bb", out var between), Is.False);
+            Assert.That(between, Is.Null);
+            Assert.That(snapshot.TryGetNode("node.z", out var afterLast), Is.False);
+            Assert.That(afterLast, Is.Null);
+            Assert.That(snapshot.TryGetNode(string.Empty, out var empty), Is.False);
+            Assert.That(empty, Is.Null);
+            Assert.That(snapshot.TryGetNode(null!, out var nullResult), Is.False);
+            Assert.That(nullResult, Is.Null);
         }
     }
 }
