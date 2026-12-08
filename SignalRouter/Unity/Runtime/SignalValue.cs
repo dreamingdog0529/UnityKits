@@ -6,28 +6,28 @@ using System.Text.Json.Serialization;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Identifies the underlying value type stored in a <see cref="SignalValue"/>.
+    /// <see cref="SignalValue"/> に格納される基になる値の型を識別する。
     /// </summary>
     public enum SignalValueKind
     {
-        /// <summary>Represents a null or absent value.</summary>
+        /// <summary>null または存在しない値を表す。</summary>
         Null = 0,
 
-        /// <summary>Represents a boolean value.</summary>
+        /// <summary>真偽値を表す。</summary>
         Boolean = 1,
 
-        /// <summary>Represents a 64-bit signed integer value.</summary>
+        /// <summary>64 ビット符号付き整数値を表す。</summary>
         Int64 = 2,
 
-        /// <summary>Represents a double-precision floating-point value.</summary>
+        /// <summary>倍精度浮動小数点値を表す。</summary>
         Double = 3,
 
-        /// <summary>Represents a string value.</summary>
+        /// <summary>文字列値を表す。</summary>
         String = 4,
     }
 
     /// <summary>
-    /// Represents a lightweight discriminated union of JSON-compatible scalar values used in SignalRouter commands and snapshots.
+    /// SignalRouter のコマンドとスナップショットで使う、JSON 互換のスカラー値の軽量な判別共用体を表す。
     /// </summary>
     [JsonConverter(typeof(SignalValueJsonConverter))]
     public readonly struct SignalValue : IEquatable<SignalValue>
@@ -52,25 +52,25 @@ namespace UnityKits.SignalRouter
             _stringValue = stringValue;
         }
 
-        /// <summary>Gets a <see cref="SignalValue"/> representing <c>null</c>.</summary>
+        /// <summary><c>null</c> を表す <see cref="SignalValue"/> を取得する。</summary>
         public static SignalValue Null => default;
 
-        /// <summary>Gets the kind of value stored in this instance.</summary>
+        /// <summary>このインスタンスに格納される値の種類を取得する。</summary>
         public SignalValueKind Kind { get; }
 
-        /// <summary>Gets a value indicating whether this instance represents <c>null</c>.</summary>
+        /// <summary>このインスタンスが <c>null</c> を表すかどうかを示す値を取得する。</summary>
         public bool IsNull => Kind == SignalValueKind.Null;
 
-        /// <summary>Creates a <see cref="SignalValue"/> from a boolean.</summary>
+        /// <summary>真偽値から <see cref="SignalValue"/> を作成する。</summary>
         public static SignalValue From(bool value) => new SignalValue(SignalValueKind.Boolean, boolValue: value);
 
-        /// <summary>Creates a <see cref="SignalValue"/> from a 32-bit signed integer.</summary>
+        /// <summary>32 ビット符号付き整数から <see cref="SignalValue"/> を作成する。</summary>
         public static SignalValue From(int value) => new SignalValue(SignalValueKind.Int64, int64Value: value);
 
-        /// <summary>Creates a <see cref="SignalValue"/> from a 64-bit signed integer.</summary>
+        /// <summary>64 ビット符号付き整数から <see cref="SignalValue"/> を作成する。</summary>
         public static SignalValue From(long value) => new SignalValue(SignalValueKind.Int64, int64Value: value);
 
-        /// <summary>Creates a <see cref="SignalValue"/> from a finite double-precision floating-point number.</summary>
+        /// <summary>有限の倍精度浮動小数点数から <see cref="SignalValue"/> を作成する。</summary>
         public static SignalValue From(double value)
         {
             if (double.IsNaN(value) || double.IsInfinity(value))
@@ -81,11 +81,11 @@ namespace UnityKits.SignalRouter
             return new SignalValue(SignalValueKind.Double, doubleValue: value == 0.0 ? 0.0 : value);
         }
 
-        /// <summary>Creates a <see cref="SignalValue"/> from a string, or <see cref="Null"/> when <paramref name="value"/> is <c>null</c>.</summary>
+        /// <summary>文字列から <see cref="SignalValue"/> を作成し、<paramref name="value"/> が <c>null</c> の場合は <see cref="Null"/> を作成する。</summary>
         public static SignalValue From(string? value) =>
             value is null ? Null : new SignalValue(SignalValueKind.String, stringValue: value);
 
-        /// <summary>Attempts to read the stored value as a boolean.</summary>
+        /// <summary>格納された値を真偽値として読み取ることを試みる。</summary>
         public bool TryGetBoolean(out bool value)
         {
             if (Kind == SignalValueKind.Boolean)
@@ -98,7 +98,7 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
-        /// <summary>Attempts to read the stored value as a 64-bit signed integer.</summary>
+        /// <summary>格納された値を 64 ビット符号付き整数として読み取ることを試みる。</summary>
         public bool TryGetInt64(out long value)
         {
             if (Kind == SignalValueKind.Int64)
@@ -111,7 +111,7 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
-        /// <summary>Attempts to read the stored value as a double-precision floating-point number.</summary>
+        /// <summary>格納された値を倍精度浮動小数点数として読み取ることを試みる。</summary>
         public bool TryGetDouble(out double value)
         {
             switch (Kind)
@@ -128,7 +128,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>Attempts to read the stored value as a string.</summary>
+        /// <summary>格納された値を文字列として読み取ることを試みる。</summary>
         public bool TryGetString(out string value)
         {
             if (Kind == SignalValueKind.String && _stringValue is not null)
@@ -141,24 +141,24 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
-        /// <summary>Gets the stored boolean value or throws <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>格納された真偽値を取得し、取得できない場合は <see cref="InvalidOperationException"/> をスローする。</summary>
         public bool GetBoolean() =>
             TryGetBoolean(out var value) ? value : throw new InvalidOperationException("Value is not a Boolean.");
 
-        /// <summary>Gets the stored 64-bit integer value or throws <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>格納された 64 ビット整数値を取得し、取得できない場合は <see cref="InvalidOperationException"/> をスローする。</summary>
         public long GetInt64() =>
             TryGetInt64(out var value) ? value : throw new InvalidOperationException("Value is not an Int64.");
 
-        /// <summary>Gets the stored numeric value as a double or throws <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>格納された数値を double として取得し、取得できない場合は <see cref="InvalidOperationException"/> をスローする。</summary>
         public double GetDouble() =>
             TryGetDouble(out var value) ? value : throw new InvalidOperationException("Value is not a number.");
 
-        /// <summary>Gets the stored string value or throws <see cref="InvalidOperationException"/>.</summary>
+        /// <summary>格納された文字列値を取得し、取得できない場合は <see cref="InvalidOperationException"/> をスローする。</summary>
         public string GetString() =>
             TryGetString(out var value) ? value : throw new InvalidOperationException("Value is not a String.");
 
         /// <summary>
-        /// Converts a <see cref="JsonElement"/> into a <see cref="SignalValue"/>.
+        /// <see cref="JsonElement"/> を <see cref="SignalValue"/> に変換する。
         /// </summary>
         public static SignalValue FromJson(JsonElement element)
         {
@@ -197,7 +197,7 @@ namespace UnityKits.SignalRouter
         }
 
         /// <summary>
-        /// Parses a string into a <see cref="SignalValue"/>, interpreting JSON scalar literals when applicable and otherwise preserving the raw string.
+        /// 文字列を <see cref="SignalValue"/> に解析し、該当する場合は JSON スカラーリテラルとして解釈し、それ以外の場合は元の文字列を保持する。
         /// </summary>
         public static SignalValue Parse(string text)
         {
@@ -257,7 +257,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>Writes this value to a <see cref="Utf8JsonWriter"/>.</summary>
+        /// <summary>この値を <see cref="Utf8JsonWriter"/> に書き込む。</summary>
         public void WriteTo(Utf8JsonWriter writer)
         {
             if (writer is null)
@@ -325,10 +325,10 @@ namespace UnityKits.SignalRouter
             };
         }
 
-        /// <summary>Determines whether two <see cref="SignalValue"/> instances are equal.</summary>
+        /// <summary>2 つの <see cref="SignalValue"/> インスタンスが等しいかどうかを判定する。</summary>
         public static bool operator ==(SignalValue left, SignalValue right) => left.Equals(right);
 
-        /// <summary>Determines whether two <see cref="SignalValue"/> instances are not equal.</summary>
+        /// <summary>2 つの <see cref="SignalValue"/> インスタンスが等しくないかどうかを判定する。</summary>
         public static bool operator !=(SignalValue left, SignalValue right) => !left.Equals(right);
 
         /// <inheritdoc />

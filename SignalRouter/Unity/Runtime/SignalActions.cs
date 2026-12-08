@@ -1,27 +1,27 @@
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Standard action names and argument keys used by SignalRouter commands.
+    /// SignalRouter コマンドが使う標準のアクション名と引数キーを表す。
     /// </summary>
     public static class SignalActions
     {
         /// <summary>
-        /// Action name for invoking a control such as a button.
+        /// ボタンのようなコントロールを呼び出すためのアクション名を表す。
         /// </summary>
         public const string Invoke = "invoke";
 
         /// <summary>
-        /// Action name for assigning a value to a control.
+        /// コントロールに値を割り当てるためのアクション名を表す。
         /// </summary>
         public const string SetValue = "set-value";
 
         /// <summary>
-        /// Action name for closing a control or dialog.
+        /// コントロールまたはダイアログを閉じるためのアクション名を表す。
         /// </summary>
         public const string Close = "close";
 
         /// <summary>
-        /// Standard argument key for <see cref="SetValue"/> commands.
+        /// <see cref="SetValue"/> コマンドの標準の引数キーを表す。
         /// </summary>
         public const string ValueArgument = "value";
     }
