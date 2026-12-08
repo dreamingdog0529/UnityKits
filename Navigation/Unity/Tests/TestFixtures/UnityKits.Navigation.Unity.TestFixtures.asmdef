@@ -12,7 +12,15 @@
   "overrideReferences": false,
   "precompiledReferences": [],
   "autoReferenced": true,
-  "defineConstraints": [],
-  "versionDefines": [],
+  "defineConstraints": [
+    "UNITYKITS_NAVIGATION_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_NAVIGATION_VCONTAINER"
+    }
+  ],
   "noEngineReferences": false
 }

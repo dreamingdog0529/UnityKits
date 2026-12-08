@@ -1,65 +1,20 @@
 using System;
-using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.AddressableAssets;
-using UnityKits.Debug;
 using UnityKits.Navigation.Addressables;
-using UnityKits.Navigation.Debug;
 using UnityKits.Navigation.Unity;
-using UnityKits.Navigation.VContainer;
-using VContainer;
-using VContainer.Unity;
 
 namespace UnityKits.Navigation.Tests
 {
     public sealed class NavigationUnityEditModeTests
     {
-        private sealed class FakeSceneSource : SceneSource
+        private sealed class NonUnitySceneSource : SceneSource
         {
-            public FakeSceneSource(string name) => Name = name;
-
-            public override string Name { get; }
+            public override string Name => "NonUnity";
         }
-
-        private sealed class FakeHandle : ISceneHandle
-        {
-            public FakeHandle(string name) => Name = name;
-
-            public string Name { get; }
-            public bool IsUnloaded { get; private set; }
-            public SceneHandler? Handler => null;
-            public IScreenNavigator? ScreenNavigator => null;
-            public IReadOnlyList<IAsyncDisposable> AsyncCleanups => Array.Empty<IAsyncDisposable>();
-
-            public void Activate() { }
-
-            public ValueTask UnloadAsync()
-            {
-                IsUnloaded = true;
-                return default;
-            }
-
-            public ValueTask DisposeAsync() => UnloadAsync();
-        }
-
-        private sealed class FakeBackend : ISceneBackend
-        {
-            public ValueTask<ISceneHandle> LoadAsync(
-                SceneSource source,
-                SceneLoadRequest request,
-                IProgress<float>? progress = null,
-                CancellationToken cancellationToken = default
-            ) => new(new FakeHandle(source.Name));
-        }
-
-        private sealed class SampleRoute : ScreenRoute { }
-
-        private sealed class SampleScreen : Screen<SampleRoute> { }
-
-        private sealed class SampleScreenScope : ScreenLifetimeScope<SampleRoute, SampleScreen> { }
 
         [Test]
         public void BuiltinSceneSource_ValidationAndEquality()
@@ -97,6 +52,8 @@ namespace UnityKits.Navigation.Tests
         [Test]
         public void GameObjectScreenPresentation_ControlsActiveAndBlocker()
         {
+            Assert.Throws<ArgumentNullException>(() => new GameObjectScreenPresentation(null!));
+
             var root = new GameObject("ScreenRoot");
             var blocker = new GameObject("InputBlocker");
             try
@@ -125,76 +82,69 @@ namespace UnityKits.Navigation.Tests
         }
 
         [Test]
-        public void DebugAdapter_BindsSceneAndScreenNavigatorsToDebugHub()
+        public void UnitySceneHandle_ConcurrentUnloadWaitsForCompletion_AndRetriesAfterFailure()
         {
-            var hub = new DebugHub();
-            using var sceneNav = new SceneNavigator(new FakeBackend());
-            sceneNav.PushAsync(new FakeSceneSource("Title")).GetAwaiter().GetResult();
-            sceneNav.PushAsync(new FakeSceneSource("Game")).GetAwaiter().GetResult();
-
-            var screenNav = ScreenNavigator.Create().Add<SampleRoute>(() => new SampleScreen()).Build();
-            screenNav.PushAsync(new SampleRoute()).GetAwaiter().GetResult();
-
-            using (sceneNav.BindDebug(hub))
-            using (screenNav.BindDebug(hub))
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var unloadCalls = 0;
+            var handle = new UnitySceneHandle(default, async () =>
             {
-                var snapshot = hub.CaptureSnapshot();
-                DebugSectionSnapshot? navSection = null;
-                DebugSectionSnapshot? screenSection = null;
-                foreach (var s in snapshot.Sections)
+                unloadCalls++;
+                await gate.Task.ConfigureAwait(false);
+            });
+
+            var first = handle.UnloadAsync().AsTask();
+            var second = handle.UnloadAsync().AsTask();
+
+            Assert.That(first.IsCompleted, Is.False);
+            Assert.That(second.IsCompleted, Is.False);
+            Assert.That(unloadCalls, Is.EqualTo(1));
+
+            gate.TrySetResult(true);
+            Task.WhenAll(first, second).GetAwaiter().GetResult();
+
+            Assert.That(handle.IsUnloaded, Is.True);
+            handle.UnloadAsync().GetAwaiter().GetResult();
+            Assert.That(unloadCalls, Is.EqualTo(1));
+
+            var failOnce = true;
+            var retryCalls = 0;
+            var retryHandle = new UnitySceneHandle(default, () =>
+            {
+                retryCalls++;
+                if (failOnce)
                 {
-                    if (s.Name == "navigation")
-                        navSection = s;
-                    if (s.Name == "navigation.screens")
-                        screenSection = s;
+                    failOnce = false;
+                    throw new InvalidOperationException("unload failed");
                 }
 
-                Assert.That(navSection, Is.Not.Null);
-                Assert.That(screenSection, Is.Not.Null);
-                Assert.That(navSection!.Data!.Value.GetProperty("count").GetInt32(), Is.EqualTo(2));
-                Assert.That(navSection.Data!.Value.GetProperty("currentScene").GetString(), Is.EqualTo("Game"));
-                Assert.That(screenSection!.Data!.Value.GetProperty("count").GetInt32(), Is.EqualTo(1));
+                return default;
+            });
 
-                var result = hub.Invoke("navigation.back");
-                Assert.That(result.IsSuccess, Is.True);
-                Assert.That(sceneNav.Current?.Name, Is.EqualTo("Title"));
-            }
+            Assert.Throws<InvalidOperationException>(() => retryHandle.UnloadAsync().AsTask().GetAwaiter().GetResult());
+            Assert.That(retryHandle.IsUnloaded, Is.False);
 
-            Assert.That(hub.CaptureSnapshot().Sections.Count, Is.EqualTo(0));
-            screenNav.DisposeAsync().GetAwaiter().GetResult();
+            retryHandle.UnloadAsync().AsTask().GetAwaiter().GetResult();
+            Assert.That(retryHandle.IsUnloaded, Is.True);
+            Assert.That(retryCalls, Is.EqualTo(2));
         }
 
         [Test]
-        public void VContainer_RegisterNavigation_ResolvesSceneNavigator()
+        public void UnitySceneLoader_GuardsNullNonUnityAndPreCanceled()
         {
-            var builder = new ContainerBuilder();
-            builder.RegisterNavigation(new FakeBackend());
-            using var container = builder.Build();
+            var loader = UnitySceneLoader.Shared;
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await loader.LoadAsync(null!, default));
+            Assert.ThrowsAsync<ArgumentException>(async () =>
+                await loader.LoadAsync(new NonUnitySceneSource(), default)
+            );
 
-            var nav = container.Resolve<ISceneNavigator>();
-            Assert.That(nav, Is.Not.Null);
-            nav.PushAsync(new FakeSceneSource("Boot")).GetAwaiter().GetResult();
-            Assert.That(nav.Current?.Name, Is.EqualTo("Boot"));
-        }
-
-        [Test]
-        public void ScreenLifetimeScope_FromScope_CreatesAndDestroysClone()
-        {
-            var templateGo = new GameObject("TemplateScreen");
-            templateGo.SetActive(false);
-            var template = templateGo.AddComponent<SampleScreenScope>();
-            try
-            {
-                var nav = ScreenNavigator.Create().AddScope(template).Build();
-                nav.PushAsync(new SampleRoute()).GetAwaiter().GetResult();
-                Assert.That(nav.Count, Is.EqualTo(1));
-                nav.DisposeAsync().GetAwaiter().GetResult();
-                Assert.That(nav.Count, Is.EqualTo(0));
-            }
-            finally
-            {
-                UnityEngine.Object.DestroyImmediate(templateGo);
-            }
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await loader.LoadHandleAsync(
+                    UnitySceneSource.FromPath("Assets/Scenes/Missing.unity"),
+                    cancellationToken: cts.Token
+                )
+            );
         }
     }
 }

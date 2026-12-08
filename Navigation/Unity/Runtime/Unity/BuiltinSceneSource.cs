@@ -93,6 +93,11 @@ namespace UnityKits.Navigation.Unity
 
         private static async ValueTask UnloadAsync(Scene scene)
         {
+            if (!scene.IsValid() || !scene.isLoaded)
+            {
+                return;
+            }
+
             var operation = SceneManager.UnloadSceneAsync(scene);
             if (operation == null)
             {
@@ -115,32 +120,44 @@ namespace UnityKits.Navigation.Unity
             }
 
             var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            operation.completed += _ => tcs.TrySetResult(true);
-
-            if (progress is not null)
+            void OnCompleted(AsyncOperation _) => tcs.TrySetResult(true);
+            operation.completed += OnCompleted;
+            try
             {
-                _ = PollProgressAsync(operation, progress);
-            }
+                if (operation.isDone)
+                {
+                    tcs.TrySetResult(true);
+                }
 
-            if (!cancellationToken.CanBeCanceled)
-            {
+                if (progress is not null)
+                {
+                    _ = PollProgressAsync(operation, progress);
+                }
+
+                if (!cancellationToken.CanBeCanceled)
+                {
+                    await tcs.Task;
+                    return;
+                }
+
+                var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using var registration = cancellationToken.Register(
+                    static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
+                    cancelTcs
+                );
+
+                var winner = await Task.WhenAny(tcs.Task, cancelTcs.Task);
+                if (ReferenceEquals(winner, cancelTcs.Task))
+                {
+                    throw new OperationCanceledException(cancellationToken);
+                }
+
                 await tcs.Task;
-                return;
             }
-
-            var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            using var registration = cancellationToken.Register(
-                static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
-                cancelTcs
-            );
-
-            var winner = await Task.WhenAny(tcs.Task, cancelTcs.Task);
-            if (ReferenceEquals(winner, cancelTcs.Task))
+            finally
             {
-                throw new OperationCanceledException(cancellationToken);
+                operation.completed -= OnCompleted;
             }
-
-            await tcs.Task;
         }
 
         private static async Task PollProgressAsync(AsyncOperation operation, IProgress<float> progress)

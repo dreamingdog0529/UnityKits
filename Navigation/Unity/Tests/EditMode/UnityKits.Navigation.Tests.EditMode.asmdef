@@ -3,13 +3,6 @@
   "rootNamespace": "UnityKits.Navigation.Tests",
   "references": [
     "UnityKits.Navigation",
-    "UnityKits.Navigation.VContainer",
-    "UnityKits.Navigation.R3",
-    "UnityKits.Navigation.Debug",
-    "UnityKits.Debug",
-    "UnityKits.Navigation.Unity.TestFixtures",
-    "VContainer",
-    "R3.Unity",
     "Unity.Addressables",
     "Unity.ResourceManager",
     "UnityEngine.TestRunner",
@@ -22,10 +15,7 @@
   "allowUnsafeCode": false,
   "overrideReferences": true,
   "precompiledReferences": [
-    "nunit.framework.dll",
-    "R3.dll",
-    "System.Text.Json.dll",
-    "Microsoft.Extensions.Logging.Abstractions.dll"
+    "nunit.framework.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [

@@ -74,10 +74,15 @@ namespace UnityKits.Navigation.Addressables
             }
             catch (Exception ex)
             {
-                var failed = handle.IsValid() && handle.Status == AsyncOperationStatus.Failed;
+                var failed = handle.IsValid() && handle.Status != AsyncOperationStatus.Succeeded;
                 if (handle.IsValid())
                 {
                     UnityEngine.AddressableAssets.Addressables.Release(handle);
+                }
+
+                if (ex is OperationCanceledException)
+                {
+                    throw;
                 }
 
                 if (failed)
@@ -86,6 +91,19 @@ namespace UnityKits.Navigation.Addressables
                 }
 
                 throw;
+            }
+
+            if (!handle.IsValid() || handle.Status != AsyncOperationStatus.Succeeded || !instance.Scene.IsValid())
+            {
+                var cause = handle.IsValid() ? handle.OperationException : null;
+                if (handle.IsValid())
+                {
+                    UnityEngine.AddressableAssets.Addressables.Release(handle);
+                }
+
+                throw cause is not null
+                    ? new SceneLoadException($"Failed to load addressable scene '{Name}'.", cause)
+                    : new SceneLoadException($"Failed to load addressable scene '{Name}'.");
             }
 
             return new UnitySceneHandle(instance.Scene, () => UnloadAsync(handle));
@@ -149,22 +167,48 @@ namespace UnityKits.Navigation.Addressables
                 cancelTcs
             );
 
-            var winner = await Task.WhenAny(handle.Task, cancelTcs.Task);
+            var loadTask = handle.Task;
+            var winner = await Task.WhenAny(loadTask, cancelTcs.Task);
             if (ReferenceEquals(winner, cancelTcs.Task))
             {
+                ObserveFault(loadTask);
                 throw new OperationCanceledException(cancellationToken);
             }
 
-            return await handle.Task;
+            return await loadTask;
+        }
+
+        private static void ObserveFault(Task task)
+        {
+            _ = task.ContinueWith(
+                static t =>
+                {
+                    _ = t.Exception;
+                },
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
         }
 
         private static async ValueTask UnloadAsync(AsyncOperationHandle<SceneInstance> handle)
         {
+            if (!handle.IsValid())
+            {
+                return;
+            }
+
             var unloadHandle = UnityEngine.AddressableAssets.Addressables.UnloadSceneAsync(
                 handle,
                 autoReleaseHandle: true
             );
             await unloadHandle.Task;
+            if (unloadHandle.IsValid() && unloadHandle.Status != AsyncOperationStatus.Succeeded)
+            {
+                throw unloadHandle.OperationException is { } ex
+                    ? new SceneLoadException("Failed to unload addressable scene.", ex)
+                    : new SceneLoadException("Failed to unload addressable scene.");
+            }
         }
 
         private static async Task PollProgressAsync(

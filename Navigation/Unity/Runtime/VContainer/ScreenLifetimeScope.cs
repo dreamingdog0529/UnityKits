@@ -59,18 +59,26 @@ namespace UnityKits.Navigation.VContainer
         {
             var cloneObject = Instantiate(gameObject, transform.parent);
             var clone = cloneObject.GetComponent<ScreenLifetimeScope>();
-            if (parentScope != null)
+            try
             {
-                clone._explicitParent = parentScope;
-            }
+                if (parentScope != null)
+                {
+                    clone._explicitParent = parentScope;
+                }
 
-            cloneObject.SetActive(true);
-            if (clone.Container is null)
+                cloneObject.SetActive(true);
+                if (clone.Container is null)
+                {
+                    clone.Build();
+                }
+
+                return clone;
+            }
+            catch
             {
-                clone.Build();
+                clone.DestroySelf();
+                throw;
             }
-
-            return clone;
         }
 
         internal (Screen Screen, IScreenPresentation Presentation) ResolveScreenAndPresentation()

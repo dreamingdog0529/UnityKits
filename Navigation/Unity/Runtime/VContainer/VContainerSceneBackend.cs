@@ -82,25 +82,41 @@ namespace UnityKits.Navigation.VContainer
             }
             catch
             {
-                installerToken?.Dispose();
-                parentToken?.Dispose();
-                _scopeGate.Release();
+                ReleaseScopeResources(installerToken, parentToken, _scopeGate);
                 throw;
             }
 
-            void ReleaseScopeResources()
-            {
-                installerToken?.Dispose();
-                parentToken?.Dispose();
-                _scopeGate.Release();
-            }
+            void ReleaseResources() => ReleaseScopeResources(installerToken, parentToken, _scopeGate);
 
             var handle = await UnitySceneLoader.AwaitWithCancellationSafetyAsync(
                 loadTask,
-                ReleaseScopeResources,
+                ReleaseResources,
                 cancellationToken
             );
             return handle.WithContentResolver(ResolveSceneScope);
+        }
+
+        private static void ReleaseScopeResources(
+            IDisposable? installerToken,
+            IDisposable? parentToken,
+            SceneScopeGate scopeGate
+        )
+        {
+            try
+            {
+                try
+                {
+                    installerToken?.Dispose();
+                }
+                finally
+                {
+                    parentToken?.Dispose();
+                }
+            }
+            finally
+            {
+                scopeGate.Release();
+            }
         }
 
         private static async ValueTask<ISceneHandle> LoadWithoutScopeGateAsync(
@@ -110,6 +126,8 @@ namespace UnityKits.Navigation.VContainer
             CancellationToken cancellationToken
         )
         {
+            cancellationToken.ThrowIfCancellationRequested();
+
             var localPhysics = UnitySceneSource.ToLocalPhysicsMode(request.Options.PhysicsMode);
             var loadTask = source.LoadUnityAsync(
                 localPhysics,

@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Navigation</PackageId>
-    <Version>0.17.0</Version>
     <Description>Scene と Screen の 2 概念による単一スタック型ナビゲーション Pure C# コア。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

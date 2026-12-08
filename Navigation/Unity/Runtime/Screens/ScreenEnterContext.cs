@@ -47,10 +47,7 @@ namespace UnityKits.Navigation
         public int StackCount { get; }
 
         public bool Equals(ScreenTransitionEvent other) =>
-            Mode == other.Mode
-            && ReferenceEquals(From, other.From)
-            && ReferenceEquals(To, other.To)
-            && StackCount == other.StackCount;
+            Mode == other.Mode && Equals(From, other.From) && Equals(To, other.To) && StackCount == other.StackCount;
 
         public override bool Equals(object? obj) => obj is ScreenTransitionEvent other && Equals(other);
 
