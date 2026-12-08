@@ -6,17 +6,17 @@ using UnityKits.SignalRouter.Http;
 namespace UnityKits.SignalRouter.Unity
 {
     /// <summary>
-    /// Configures and builds a <see cref="UnitySignalHost"/> instance.
+    /// <see cref="UnitySignalHost"/> インスタンスを構成し構築する。
     /// </summary>
     public sealed class UnitySignalHostBuilder
     {
         /// <summary>
-        /// The default maximum number of queued signal commands processed per frame.
+        /// 1フレームで処理されるキュー内シグナルコマンド数の既定の最大値。
         /// </summary>
         public const int DefaultMaxCommandsPerFrame = 64;
 
         /// <summary>
-        /// The default maximum number of HTTP requests processed per frame.
+        /// 1フレームで処理される HTTP リクエスト数の既定の最大値。
         /// </summary>
         public const int DefaultMaxHttpRequestsPerFrame = 16;
 
@@ -31,10 +31,10 @@ namespace UnityKits.SignalRouter.Unity
         internal UnitySignalHostBuilder() { }
 
         /// <summary>
-        /// Sets the <see cref="TimeProvider"/> used by the underlying <see cref="SignalHost"/>.
+        /// 基になる <see cref="SignalHost"/> が使う <see cref="TimeProvider"/> を設定する。
         /// </summary>
-        /// <param name="timeProvider">The time provider to use.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="timeProvider">使う時刻プロバイダー。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithTimeProvider(TimeProvider timeProvider)
         {
             _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
@@ -42,10 +42,10 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Sets the <see cref="ILoggerFactory"/> used by the underlying <see cref="SignalHost"/>.
+        /// 基になる <see cref="SignalHost"/> が使う <see cref="ILoggerFactory"/> を設定する。
         /// </summary>
-        /// <param name="loggerFactory">The logger factory to use, or <see langword="null"/> to disable logging.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="loggerFactory">使うロガーファクトリ。ログを無効にする場合は <see langword="null"/>。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithLoggerFactory(ILoggerFactory? loggerFactory)
         {
             _loggerFactory = loggerFactory;
@@ -53,10 +53,10 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Sets the <see cref="ISignalRecordingStore"/> used to persist signal recordings.
+        /// シグナル記録の永続化に使う <see cref="ISignalRecordingStore"/> を設定する。
         /// </summary>
-        /// <param name="recordingStore">The recording store to use, or <see langword="null"/> for none.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="recordingStore">使う記録ストア。使わない場合は <see langword="null"/>。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithRecordingStore(ISignalRecordingStore? recordingStore)
         {
             _recordingStore = recordingStore;
@@ -64,10 +64,10 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Enables the embedded HTTP server when running in a development-allowed Unity environment.
+        /// 開発が許可された Unity 環境で実行するときに、組み込み HTTP サーバーを有効にする。
         /// </summary>
-        /// <param name="configure">An optional delegate to configure the <see cref="SignalHttpServerBuilder"/>.</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="configure"><see cref="SignalHttpServerBuilder"/> を構成するための任意のデリゲート。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithHttpServer(Action<SignalHttpServerBuilder>? configure = null)
         {
             _enableHttpServer = true;
@@ -76,10 +76,10 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Sets the maximum number of queued signal commands processed in a single <see cref="UnitySignalHost.ProcessFrame"/> call.
+        /// 1回の <see cref="UnitySignalHost.ProcessFrame"/> 呼び出しで処理されるキュー内シグナルコマンドの最大数を設定する。
         /// </summary>
-        /// <param name="maxCommandsPerFrame">The maximum number of commands per frame (must be at least 1).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="maxCommandsPerFrame">1フレームあたりのコマンドの最大数。1以上である必要がある。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithMaxCommandsPerFrame(int maxCommandsPerFrame)
         {
             if (maxCommandsPerFrame < 1)
@@ -95,10 +95,10 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Sets the maximum number of HTTP requests processed in a single <see cref="UnitySignalHost.ProcessFrame"/> call.
+        /// 1回の <see cref="UnitySignalHost.ProcessFrame"/> 呼び出しで処理される HTTP リクエストの最大数を設定する。
         /// </summary>
-        /// <param name="maxHttpRequestsPerFrame">The maximum number of HTTP requests per frame (must be at least 1).</param>
-        /// <returns>The current builder instance.</returns>
+        /// <param name="maxHttpRequestsPerFrame">1フレームあたりの HTTP リクエストの最大数。1以上である必要がある。</param>
+        /// <returns>現在のビルダーインスタンス。</returns>
         public UnitySignalHostBuilder WithMaxHttpRequestsPerFrame(int maxHttpRequestsPerFrame)
         {
             if (maxHttpRequestsPerFrame < 1)
@@ -114,9 +114,9 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Builds a configured <see cref="UnitySignalHost"/> instance.
+        /// 構成された <see cref="UnitySignalHost"/> インスタンスを構築する。
         /// </summary>
-        /// <returns>A new <see cref="UnitySignalHost"/>.</returns>
+        /// <returns>新しい <see cref="UnitySignalHost"/>。</returns>
         public UnitySignalHost Build() =>
             new UnitySignalHost(
                 _timeProvider,
@@ -130,7 +130,7 @@ namespace UnityKits.SignalRouter.Unity
     }
 
     /// <summary>
-    /// Hosts a <see cref="SignalHost"/> and optional <see cref="SignalHttpServer"/> for frame-by-frame Unity execution.
+    /// フレーム単位の Unity 実行のために <see cref="SignalHost"/> と任意の <see cref="SignalHttpServer"/> をホストする。
     /// </summary>
     public sealed class UnitySignalHost : IDisposable
     {
@@ -143,7 +143,7 @@ namespace UnityKits.SignalRouter.Unity
         private bool _disposed;
 
         /// <summary>
-        /// Initializes a new <see cref="UnitySignalHost"/> with default settings.
+        /// 既定の設定で <see cref="UnitySignalHost"/> の新しいインスタンスを初期化する。
         /// </summary>
         public UnitySignalHost()
             : this(
@@ -181,36 +181,36 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Creates a new <see cref="UnitySignalHostBuilder"/> for configuring a <see cref="UnitySignalHost"/>.
+        /// <see cref="UnitySignalHost"/> を構成するための新しい <see cref="UnitySignalHostBuilder"/> を作成する。
         /// </summary>
-        /// <returns>A new <see cref="UnitySignalHostBuilder"/>.</returns>
+        /// <returns>新しい <see cref="UnitySignalHostBuilder"/>。</returns>
         public static UnitySignalHostBuilder Create() => new UnitySignalHostBuilder();
 
         /// <summary>
-        /// Gets the underlying <see cref="SignalHost"/>.
+        /// 基になる <see cref="SignalHost"/> を取得する。
         /// </summary>
         public SignalHost Host { get; }
 
         /// <summary>
-        /// Gets the active <see cref="SignalHttpServer"/> if started and enabled; otherwise, <see langword="null"/>.
+        /// 開始され有効な場合はアクティブな <see cref="SignalHttpServer"/> を取得する。それ以外の場合は <see langword="null"/>。
         /// </summary>
         public SignalHttpServer? HttpServer => _httpServer;
 
         /// <summary>
-        /// Gets a value indicating whether the host has been started and not yet disposed.
+        /// ホストが開始され、まだ破棄されていないかどうかを示す値を取得する。
         /// </summary>
         public bool IsStarted => _started && !_disposed;
 
         /// <summary>
-        /// Returns whether development-only features such as the HTTP server are permitted in the current Unity runtime.
+        /// 現在の Unity ランタイムで HTTP サーバーなどの開発専用機能が許可されているかどうかを返す。
         /// </summary>
-        /// <returns><see langword="true"/> in the Unity Editor or a debug build; otherwise, <see langword="false"/>.</returns>
+        /// <returns>Unity エディターまたはデバッグビルドの場合は <see langword="true"/>。それ以外の場合は <see langword="false"/>。</returns>
         public static bool IsDevelopmentAllowed() => Application.isEditor || UnityEngine.Debug.isDebugBuild;
 
         /// <summary>
-        /// Starts the Unity signal host and its optional HTTP server.
+        /// Unity シグナルホストと任意の HTTP サーバーを開始する。
         /// </summary>
-        /// <returns>The current <see cref="UnitySignalHost"/> instance.</returns>
+        /// <returns>現在の <see cref="UnitySignalHost"/> インスタンス。</returns>
         public UnitySignalHost Start()
         {
             ThrowIfDisposed();
@@ -250,9 +250,9 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Processes pending HTTP requests and queued signal commands within the configured per-frame budgets.
+        /// 構成されたフレームあたりの予算内で、保留中の HTTP リクエストとキュー内シグナルコマンドを処理する。
         /// </summary>
-        /// <returns>The total number of HTTP requests and signal commands processed.</returns>
+        /// <returns>処理された HTTP リクエストとシグナルコマンドの合計数。</returns>
         public int ProcessFrame()
         {
             if (_disposed || !_started)
@@ -283,7 +283,7 @@ namespace UnityKits.SignalRouter.Unity
         }
 
         /// <summary>
-        /// Stops the HTTP server if running and disposes the underlying <see cref="SignalHost"/>.
+        /// 実行中であれば HTTP サーバーを停止し、基になる <see cref="SignalHost"/> を破棄する。
         /// </summary>
         public void Dispose()
         {

@@ -4,15 +4,15 @@ using R3;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Provides R3 reactive observation extensions for <see cref="SignalHost"/>.
+    /// <see cref="SignalHost"/> 向けの R3 リアクティブ監視拡張を提供する。
     /// </summary>
     public static class SignalRouterR3Extensions
     {
         /// <summary>
-        /// Observes completed command results from the signal host.
+        /// シグナルホストから完了したコマンド結果を監視する。
         /// </summary>
-        /// <param name="host">The signal host to observe.</param>
-        /// <returns>An observable sequence of <see cref="SignalCommandResult"/>.</returns>
+        /// <param name="host">監視するシグナルホスト。</param>
+        /// <returns><see cref="SignalCommandResult"/> の監視可能なシーケンスを返す。</returns>
         public static Observable<SignalCommandResult> ObserveCommandCompleted(this SignalHost host)
         {
             if (host is null)
@@ -28,10 +28,10 @@ namespace UnityKits.SignalRouter
         }
 
         /// <summary>
-        /// Observes node registration notifications from the signal host.
+        /// シグナルホストからノード登録の通知を監視する。
         /// </summary>
-        /// <param name="host">The signal host to observe.</param>
-        /// <returns>An observable sequence of <see cref="SignalNodeSnapshot"/> for newly registered nodes.</returns>
+        /// <param name="host">監視するシグナルホスト。</param>
+        /// <returns>新しく登録されたノードの <see cref="SignalNodeSnapshot"/> の監視可能なシーケンスを返す。</returns>
         public static Observable<SignalNodeSnapshot> ObserveNodeRegistered(this SignalHost host)
         {
             if (host is null)
@@ -47,10 +47,10 @@ namespace UnityKits.SignalRouter
         }
 
         /// <summary>
-        /// Observes node unregistration notifications from the signal host.
+        /// シグナルホストからノード登録解除の通知を監視する。
         /// </summary>
-        /// <param name="host">The signal host to observe.</param>
-        /// <returns>An observable sequence of unregistered node IDs.</returns>
+        /// <param name="host">監視するシグナルホスト。</param>
+        /// <returns>登録解除されたノード ID の監視可能なシーケンスを返す。</returns>
         public static Observable<string> ObserveNodeUnregistered(this SignalHost host)
         {
             if (host is null)
@@ -66,11 +66,11 @@ namespace UnityKits.SignalRouter
         }
 
         /// <summary>
-        /// Observes state revision changes on the signal host.
+        /// シグナルホストの状態リビジョンの変更を監視する。
         /// </summary>
-        /// <param name="host">The signal host to observe.</param>
-        /// <param name="replayCurrent">Whether to emit the current revision immediately upon subscription.</param>
-        /// <returns>An observable sequence of revision numbers.</returns>
+        /// <param name="host">監視するシグナルホスト。</param>
+        /// <param name="replayCurrent">購読時に現在のリビジョンを直ちに発行するかどうか。</param>
+        /// <returns>リビジョン番号の監視可能なシーケンスを返す。</returns>
         public static Observable<long> ObserveRevision(this SignalHost host, bool replayCurrent = true)
         {
             if (host is null)
@@ -88,11 +88,11 @@ namespace UnityKits.SignalRouter
         }
 
         /// <summary>
-        /// Observes recording state changes on the signal host.
+        /// シグナルホストの記録状態の変更を監視する。
         /// </summary>
-        /// <param name="host">The signal host to observe.</param>
-        /// <param name="replayCurrent">Whether to emit the current recording state immediately upon subscription.</param>
-        /// <returns>An observable sequence indicating whether recording is active.</returns>
+        /// <param name="host">監視するシグナルホスト。</param>
+        /// <param name="replayCurrent">購読時に現在の記録状態を直ちに発行するかどうか。</param>
+        /// <returns>記録が有効かどうかを示す監視可能なシーケンスを返す。</returns>
         public static Observable<bool> ObserveIsRecording(this SignalHost host, bool replayCurrent = true)
         {
             if (host is null)

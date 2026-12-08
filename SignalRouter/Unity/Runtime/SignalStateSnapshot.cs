@@ -10,7 +10,7 @@ using System.Text.Json;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Immutable point-in-time snapshot of all nodes and state providers in a <see cref="SignalHost"/>.
+    /// <see cref="SignalHost"/> 内の全てのノードと状態プロバイダーの、ある時点における不変のスナップショットを表す。
     /// </summary>
     public sealed class SignalStateSnapshot
     {
@@ -21,7 +21,7 @@ namespace UnityKits.SignalRouter
         };
 
         /// <summary>
-        /// Initializes a new <see cref="SignalStateSnapshot"/> and computes its canonical JSON and SHA-256 digest.
+        /// <see cref="SignalStateSnapshot"/> の新しいインスタンスを初期化し、その正規 JSON と SHA-256 ダイジェストを計算する。
         /// </summary>
         public SignalStateSnapshot(
             long revision,
@@ -82,25 +82,25 @@ namespace UnityKits.SignalRouter
             (CanonicalJson, Digest) = ComputeCanonicalRepresentation(Nodes, States);
         }
 
-        /// <summary>Gets the host revision at which this snapshot was captured.</summary>
+        /// <summary>このスナップショットが取得された時点のホストのリビジョンを取得する。</summary>
         public long Revision { get; }
 
-        /// <summary>Gets the UTC timestamp when this snapshot was captured.</summary>
+        /// <summary>このスナップショットが取得された UTC タイムスタンプを取得する。</summary>
         public DateTimeOffset CapturedAtUtc { get; }
 
-        /// <summary>Gets the ordinal-sorted list of node snapshots.</summary>
+        /// <summary>序数順に並べ替えられたノードスナップショットのリストを取得する。</summary>
         public IReadOnlyList<SignalNodeSnapshot> Nodes { get; }
 
-        /// <summary>Gets the sorted dictionary of state provider key-value maps.</summary>
+        /// <summary>並べ替えられた状態プロバイダーのキーと値のマップの辞書を取得する。</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> States { get; }
 
-        /// <summary>Gets the canonical JSON representation used to compute <see cref="Digest"/>.</summary>
+        /// <summary><see cref="Digest"/> の計算に使う正規 JSON 表現を取得する。</summary>
         public string CanonicalJson { get; }
 
-        /// <summary>Gets the SHA-256 content digest of <see cref="CanonicalJson"/> prefixed with <c>sha256:</c>.</summary>
+        /// <summary><c>sha256:</c> を接頭辞とする <see cref="CanonicalJson"/> の SHA-256 コンテンツダイジェストを取得する。</summary>
         public string Digest { get; }
 
-        /// <summary>Attempts to find a node snapshot by its identifier.</summary>
+        /// <summary>識別子でノードスナップショットの検索を試みる。</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (!string.IsNullOrEmpty(id))

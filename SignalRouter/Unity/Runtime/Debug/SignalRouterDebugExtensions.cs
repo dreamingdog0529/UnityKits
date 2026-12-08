@@ -4,17 +4,17 @@ using UnityKits.Debug;
 namespace UnityKits.SignalRouter.Debug
 {
     /// <summary>
-    /// Provides <see cref="DebugHub"/> integration extensions for <see cref="SignalHost"/>.
+    /// <see cref="SignalHost"/> 向けの <see cref="DebugHub"/> 連携拡張を提供する。
     /// </summary>
     public static class SignalRouterDebugExtensions
     {
         /// <summary>
-        /// Binds a live diagnostic section for the <see cref="SignalHost"/> to a <see cref="DebugHub"/>.
+        /// <see cref="SignalHost"/> のライブ診断セクションを <see cref="DebugHub"/> にバインドする。
         /// </summary>
-        /// <param name="host">The signal host to inspect.</param>
-        /// <param name="hub">The debug hub to register the section on.</param>
-        /// <param name="sectionName">The section name in the debug hub.</param>
-        /// <returns>An <see cref="IDisposable"/> that unregisters the debug section when disposed.</returns>
+        /// <param name="host">検査するシグナルホスト。</param>
+        /// <param name="hub">セクションを登録するデバッグハブ。</param>
+        /// <param name="sectionName">デバッグハブ内のセクション名。</param>
+        /// <returns>破棄されたときにデバッグセクションの登録を解除する <see cref="IDisposable"/> を返す。</returns>
         public static IDisposable BindDebug(this SignalHost host, DebugHub hub, string sectionName = "signalRouter")
         {
             if (host is null)

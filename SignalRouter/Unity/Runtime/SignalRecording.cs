@@ -8,11 +8,11 @@ using System.Text.Json;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Represents a single recorded command execution step and the resulting host snapshot.
+    /// 記録された 1 件のコマンド実行ステップと、その結果のホストスナップショットを表す。
     /// </summary>
     public sealed class SignalRecordingStep
     {
-        /// <summary>Initializes a new <see cref="SignalRecordingStep"/>.</summary>
+        /// <summary><see cref="SignalRecordingStep"/> の新しいインスタンスを初期化する。</summary>
         public SignalRecordingStep(
             int sequence,
             SignalCommand command,
@@ -26,25 +26,25 @@ namespace UnityKits.SignalRouter
             AfterSnapshot = afterSnapshot ?? throw new ArgumentNullException(nameof(afterSnapshot));
         }
 
-        /// <summary>Gets the 1-based sequence number of this step.</summary>
+        /// <summary>このステップの 1 から始まる連番を取得する。</summary>
         public int Sequence { get; }
 
-        /// <summary>Gets the executed command.</summary>
+        /// <summary>実行されたコマンドを取得する。</summary>
         public SignalCommand Command { get; }
 
-        /// <summary>Gets the command execution result.</summary>
+        /// <summary>コマンドの実行結果を取得する。</summary>
         public SignalCommandResult Result { get; }
 
-        /// <summary>Gets the host state snapshot captured after this step executed.</summary>
+        /// <summary>このステップの実行後に取得されたホスト状態のスナップショットを取得する。</summary>
         public SignalStateSnapshot AfterSnapshot { get; }
     }
 
     /// <summary>
-    /// Represents a complete recorded session of commands and state snapshots.
+    /// コマンドと状態スナップショットの完全な記録セッションを表す。
     /// </summary>
     public sealed class SignalRecording
     {
-        /// <summary>The current JSON serialization format version.</summary>
+        /// <summary>現在の JSON シリアル化形式のバージョン。</summary>
         public const int CurrentFormatVersion = 1;
 
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions
@@ -53,7 +53,7 @@ namespace UnityKits.SignalRouter
             WriteIndented = true,
         };
 
-        /// <summary>Initializes a new <see cref="SignalRecording"/>.</summary>
+        /// <summary><see cref="SignalRecording"/> の新しいインスタンスを初期化する。</summary>
         public SignalRecording(
             string id,
             DateTimeOffset startedAtUtc,
@@ -78,32 +78,32 @@ namespace UnityKits.SignalRouter
             FinalSnapshot = finalSnapshot ?? throw new ArgumentNullException(nameof(finalSnapshot));
         }
 
-        /// <summary>Gets the recording identifier.</summary>
+        /// <summary>記録の識別子を取得する。</summary>
         public string Id { get; }
 
-        /// <summary>Gets the UTC timestamp when recording started.</summary>
+        /// <summary>記録を開始した UTC タイムスタンプを取得する。</summary>
         public DateTimeOffset StartedAtUtc { get; }
 
-        /// <summary>Gets the UTC timestamp when recording stopped.</summary>
+        /// <summary>記録を停止した UTC タイムスタンプを取得する。</summary>
         public DateTimeOffset StoppedAtUtc { get; }
 
-        /// <summary>Gets the state snapshot captured when recording started.</summary>
+        /// <summary>記録開始時に取得された状態スナップショットを取得する。</summary>
         public SignalStateSnapshot InitialSnapshot { get; }
 
-        /// <summary>Gets the ordered list of recorded command steps.</summary>
+        /// <summary>記録されたコマンドステップの順序付きリストを取得する。</summary>
         public IReadOnlyList<SignalRecordingStep> Steps { get; }
 
-        /// <summary>Gets the state snapshot captured when recording stopped.</summary>
+        /// <summary>記録停止時に取得された状態スナップショットを取得する。</summary>
         public SignalStateSnapshot FinalSnapshot { get; }
 
-        /// <summary>Serializes this recording to a JSON string.</summary>
+        /// <summary>この記録を JSON 文字列にシリアル化する。</summary>
         public string ToJson()
         {
             var dto = ToDto(this);
             return JsonSerializer.Serialize(dto, _jsonOptions);
         }
 
-        /// <summary>Deserializes a <see cref="SignalRecording"/> from a JSON string.</summary>
+        /// <summary>JSON 文字列から <see cref="SignalRecording"/> をデシリアル化する。</summary>
         public static SignalRecording FromJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json))
@@ -370,25 +370,25 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// Persistence abstraction for storing and loading <see cref="SignalRecording"/> instances.
+    /// <see cref="SignalRecording"/> インスタンスを保存および読み込みするための永続化の抽象化を表す。
     /// </summary>
     public interface ISignalRecordingStore
     {
-        /// <summary>Saves or overwrites a recording in the store.</summary>
+        /// <summary>記録をストアに保存または上書きする。</summary>
         void Save(SignalRecording recording);
 
-        /// <summary>Attempts to load a recording by its identifier.</summary>
+        /// <summary>識別子で記録の読み込みを試みる。</summary>
         bool TryLoad(string id, out SignalRecording? recording);
 
-        /// <summary>Lists all recording identifiers available in the store, sorted ordinally.</summary>
+        /// <summary>ストアで利用できる全ての記録の識別子を序数順に並べて一覧にする。</summary>
         IReadOnlyList<string> ListIds();
 
-        /// <summary>Deletes a recording by its identifier.</summary>
+        /// <summary>識別子で記録を削除する。</summary>
         bool Delete(string id);
     }
 
     /// <summary>
-    /// Thread-safe in-memory <see cref="ISignalRecordingStore"/> implementation.
+    /// スレッドセーフなインメモリの <see cref="ISignalRecordingStore"/> 実装を表す。
     /// </summary>
     public sealed class InMemorySignalRecordingStore : ISignalRecordingStore
     {
@@ -433,7 +433,7 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// File-system-backed <see cref="ISignalRecordingStore"/> that persists recordings as JSON files.
+    /// 記録を JSON ファイルとして永続化するファイルシステムベースの <see cref="ISignalRecordingStore"/> を表す。
     /// </summary>
     public sealed class FileSignalRecordingStore : ISignalRecordingStore
     {
@@ -444,7 +444,7 @@ namespace UnityKits.SignalRouter
         private readonly string _rootDirectory;
         private readonly string _rootPrefix;
 
-        /// <summary>Initializes a new <see cref="FileSignalRecordingStore"/> rooted at the specified directory.</summary>
+        /// <summary>指定したディレクトリをルートとする <see cref="FileSignalRecordingStore"/> の新しいインスタンスを初期化する。</summary>
         public FileSignalRecordingStore(string rootDirectory)
         {
             if (string.IsNullOrWhiteSpace(rootDirectory))
@@ -458,7 +458,7 @@ namespace UnityKits.SignalRouter
                 : _rootDirectory + Path.DirectorySeparatorChar;
         }
 
-        /// <summary>Gets the normalized root directory path.</summary>
+        /// <summary>正規化されたルートディレクトリのパスを取得する。</summary>
         public string RootDirectory => _rootDirectory;
 
         /// <inheritdoc />
