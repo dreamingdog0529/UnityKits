@@ -5,35 +5,53 @@ using System.Threading.Tasks;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Indicates the overall outcome of replaying a <see cref="SignalRecording"/>.
+    /// </summary>
     public enum SignalReplayStatus
     {
+        /// <summary>All verified outcomes and state snapshots matched the recording.</summary>
         Matched = 0,
+
+        /// <summary>A command outcome or state snapshot diverged from the recording.</summary>
         Mismatched = 1,
+
+        /// <summary>Replay could not be executed (for example, the recording was not found).</summary>
         Failed = 2,
     }
 
+    /// <summary>
+    /// Configures verification options for <see cref="SignalReplayer"/>.
+    /// </summary>
     public sealed class SignalReplayOptions
     {
+        /// <summary>Gets the optional snapshot comparison options.</summary>
         public SignalComparisonOptions? Comparison { get; private set; }
 
+        /// <summary>Gets a value indicating whether the initial host snapshot is verified before replaying steps.</summary>
         public bool VerifyInitialSnapshot { get; private set; } = true;
 
+        /// <summary>Gets a value indicating whether intermediate snapshots are verified after each step.</summary>
         public bool VerifyIntermediateSnapshots { get; private set; } = true;
 
+        /// <summary>Creates a new <see cref="SignalReplayOptions"/> instance with default settings.</summary>
         public static SignalReplayOptions Create() => new SignalReplayOptions();
 
+        /// <summary>Sets the <see cref="SignalComparisonOptions"/> used during snapshot verification.</summary>
         public SignalReplayOptions WithComparison(SignalComparisonOptions? comparison)
         {
             Comparison = comparison;
             return this;
         }
 
+        /// <summary>Sets whether to verify the initial snapshot before executing steps.</summary>
         public SignalReplayOptions WithVerifyInitialSnapshot(bool verify)
         {
             VerifyInitialSnapshot = verify;
             return this;
         }
 
+        /// <summary>Sets whether to verify snapshots after each replayed step.</summary>
         public SignalReplayOptions WithVerifyIntermediateSnapshots(bool verify)
         {
             VerifyIntermediateSnapshots = verify;
@@ -41,8 +59,12 @@ namespace UnityKits.SignalRouter
         }
     }
 
+    /// <summary>
+    /// Represents the outcome of replaying a <see cref="SignalRecording"/>.
+    /// </summary>
     public sealed class SignalReplayResult
     {
+        /// <summary>Initializes a new <see cref="SignalReplayResult"/>.</summary>
         public SignalReplayResult(
             string recordingId,
             SignalReplayStatus status,
@@ -53,34 +75,71 @@ namespace UnityKits.SignalRouter
             string? error = null
         )
         {
-            RecordingId = recordingId ?? throw new ArgumentNullException(nameof(recordingId));
+            if (string.IsNullOrWhiteSpace(recordingId))
+            {
+                throw new ArgumentException("Recording id must not be empty.", nameof(recordingId));
+            }
+
+            RecordingId = recordingId;
             Status = status;
             CompletedSteps = completedSteps;
             TotalSteps = totalSteps;
             FailedStepSequence = failedStepSequence;
-            Differences = differences ?? Array.Empty<SignalDiffEntry>();
+            if (differences is null || differences.Count == 0)
+            {
+                Differences = Array.Empty<SignalDiffEntry>();
+            }
+            else
+            {
+                var copy = new List<SignalDiffEntry>(differences.Count);
+                for (var i = 0; i < differences.Count; i++)
+                {
+                    var entry = differences[i];
+                    if (entry is null)
+                    {
+                        throw new ArgumentException("Differences must not contain null entries.", nameof(differences));
+                    }
+
+                    copy.Add(entry);
+                }
+
+                Differences = copy.AsReadOnly();
+            }
+
             Error = error;
         }
 
+        /// <summary>Gets the identifier of the replayed recording.</summary>
         public string RecordingId { get; }
 
+        /// <summary>Gets the replay status.</summary>
         public SignalReplayStatus Status { get; }
 
+        /// <summary>Gets a value indicating whether <see cref="Status"/> is <see cref="SignalReplayStatus.Matched"/>.</summary>
         public bool IsMatch => Status == SignalReplayStatus.Matched;
 
+        /// <summary>Gets the number of steps completed before replay finished or diverged.</summary>
         public int CompletedSteps { get; }
 
+        /// <summary>Gets the total number of steps in the recording.</summary>
         public int TotalSteps { get; }
 
+        /// <summary>Gets the sequence number of the step that failed or diverged, if applicable.</summary>
         public int? FailedStepSequence { get; }
 
+        /// <summary>Gets the read-only list of detected differences.</summary>
         public IReadOnlyList<SignalDiffEntry> Differences { get; }
 
+        /// <summary>Gets the optional error description.</summary>
         public string? Error { get; }
     }
 
+    /// <summary>
+    /// Replays <see cref="SignalRecording"/> sessions against a fresh <see cref="SignalHost"/> and verifies determinism.
+    /// </summary>
     public static class SignalReplayer
     {
+        /// <summary>Replays the specified <paramref name="recording"/> against a host created by <paramref name="hostFactory"/>.</summary>
         public static async Task<SignalReplayResult> ReplayAsync(
             SignalRecording recording,
             Func<SignalHost> hostFactory,
@@ -206,6 +265,7 @@ namespace UnityKits.SignalRouter
             );
         }
 
+        /// <summary>Loads a recording by <paramref name="recordingId"/> from <paramref name="store"/> and replays it.</summary>
         public static Task<SignalReplayResult> ReplayAsync(
             ISignalRecordingStore store,
             string recordingId,

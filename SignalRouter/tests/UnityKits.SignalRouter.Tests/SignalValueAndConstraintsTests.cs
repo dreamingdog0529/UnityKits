@@ -87,5 +87,87 @@ namespace UnityKits.SignalRouter.Tests
             Assert.That(options.TryValidate(SignalValue.From(1), out _, out var typeErr), Is.False);
             Assert.That(typeErr, Does.Contain("string"));
         }
+
+        [Test]
+        public void SignalValue_ParseAndJsonConverter_HandlePlainStringsAndRejectNonFiniteOrCompositeJson()
+        {
+            // Plain strings including whitespace, JSON object/array text, and unclosed quotes do not throw
+            Assert.That(SignalValue.Parse(""), Is.EqualTo(SignalValue.From("")));
+            Assert.That(SignalValue.Parse("   "), Is.EqualTo(SignalValue.From("   ")));
+            Assert.That(SignalValue.Parse("{\"a\":1}"), Is.EqualTo(SignalValue.From("{\"a\":1}")));
+            Assert.That(SignalValue.Parse("[1,2]"), Is.EqualTo(SignalValue.From("[1,2]")));
+            Assert.That(SignalValue.Parse("\"unclosed"), Is.EqualTo(SignalValue.From("\"unclosed")));
+
+            // Non-finite numeric literal 1e500 is not parsed as Double; Parse falls back to String
+            var parsedOverflow = SignalValue.Parse("1e500");
+            Assert.That(parsedOverflow.Kind, Is.EqualTo(SignalValueKind.String));
+            Assert.That(parsedOverflow.GetString(), Is.EqualTo("1e500"));
+
+            // FromJson rejects non-finite numbers and composite JSON
+            using (var overflowDoc = JsonDocument.Parse("1e500"))
+            {
+                Assert.That(
+                    (Action)(() => SignalValue.FromJson(overflowDoc.RootElement)),
+                    Throws.TypeOf<FormatException>()
+                );
+            }
+
+            using (var objDoc = JsonDocument.Parse("{}"))
+            {
+                Assert.That((Action)(() => SignalValue.FromJson(objDoc.RootElement)), Throws.TypeOf<FormatException>());
+            }
+
+            // SignalValueJsonConverter rejects non-finite numbers and composite JSON
+            Assert.That(
+                (Action)(() => JsonSerializer.Deserialize<SignalValue>("1e500")),
+                Throws.TypeOf<JsonException>()
+            );
+            Assert.That((Action)(() => JsonSerializer.Deserialize<SignalValue>("{}")), Throws.TypeOf<JsonException>());
+            Assert.That((Action)(() => JsonSerializer.Deserialize<SignalValue>("[1]")), Throws.TypeOf<JsonException>());
+        }
+
+        [Test]
+        public void SignalRange_ValidatesBoundsAndRejectsInvalidConstructorArguments()
+        {
+            // Min == Max boundary is valid
+            var point = new SignalRange(5.0, 5.0);
+            Assert.That(point.TryNormalize(SignalValue.From(5.0), out var exact, out _), Is.True);
+            Assert.That(exact, Is.EqualTo(5.0));
+            Assert.That(point.TryNormalize(SignalValue.From(4.9), out _, out _), Is.False);
+            Assert.That(point.TryNormalize(SignalValue.From(5.1), out _, out _), Is.False);
+
+            // min > max
+            Assert.That((Action)(() => _ = new SignalRange(10, 5)), Throws.TypeOf<ArgumentException>());
+
+            // step <= 0
+            Assert.That((Action)(() => _ = new SignalRange(0, 10, 0)), Throws.TypeOf<ArgumentOutOfRangeException>());
+            Assert.That((Action)(() => _ = new SignalRange(0, 10, -1)), Throws.TypeOf<ArgumentOutOfRangeException>());
+
+            // NaN / Infinity in min, max, step
+            Assert.That(
+                (Action)(() => _ = new SignalRange(double.NaN, 10)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => _ = new SignalRange(double.NegativeInfinity, 10)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => _ = new SignalRange(0, double.PositiveInfinity)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => _ = new SignalRange(0, double.NaN)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => _ = new SignalRange(0, 10, double.NaN)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => _ = new SignalRange(0, 10, double.PositiveInfinity)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+        }
     }
 }

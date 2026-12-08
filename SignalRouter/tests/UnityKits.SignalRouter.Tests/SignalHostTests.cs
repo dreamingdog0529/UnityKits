@@ -10,16 +10,112 @@ namespace UnityKits.SignalRouter.Tests
     public sealed class SignalHostTests
     {
         private static readonly string[] _modes = { "easy", "hard" };
+        private static readonly bool[] _expectedRecordingEvents = { true, false };
 
         private sealed class ManualTimeProvider : TimeProvider
         {
+            private readonly object _lock = new object();
+            private readonly List<ManualTimer> _timers = new List<ManualTimer>();
             private DateTimeOffset _utcNow;
 
             internal ManualTimeProvider(DateTimeOffset initialUtc) => _utcNow = initialUtc;
 
-            public override DateTimeOffset GetUtcNow() => _utcNow;
+            public override DateTimeOffset GetUtcNow()
+            {
+                lock (_lock)
+                {
+                    return _utcNow;
+                }
+            }
 
-            internal void Advance(TimeSpan delta) => _utcNow += delta;
+            public override ITimer CreateTimer(TimerCallback callback, object? state, TimeSpan dueTime, TimeSpan period)
+            {
+                var timer = new ManualTimer(this, callback, state, GetUtcNow() + dueTime);
+                lock (_lock)
+                {
+                    _timers.Add(timer);
+                }
+
+                return timer;
+            }
+
+            internal void Advance(TimeSpan delta)
+            {
+                List<ManualTimer>? due = null;
+                lock (_lock)
+                {
+                    _utcNow += delta;
+                    for (var i = _timers.Count - 1; i >= 0; i--)
+                    {
+                        var t = _timers[i];
+                        if (!t.Disposed && t.DueAt <= _utcNow)
+                        {
+                            due ??= new List<ManualTimer>();
+                            due.Add(t);
+                            _timers.RemoveAt(i);
+                        }
+                    }
+                }
+
+                if (due is not null)
+                {
+                    foreach (var t in due)
+                    {
+                        t.Fire();
+                    }
+                }
+            }
+
+            private void RemoveTimer(ManualTimer timer)
+            {
+                lock (_lock)
+                {
+                    _timers.Remove(timer);
+                }
+            }
+
+            private sealed class ManualTimer : ITimer
+            {
+                private readonly ManualTimeProvider _provider;
+                private readonly TimerCallback _callback;
+                private readonly object? _state;
+
+                internal ManualTimer(
+                    ManualTimeProvider provider,
+                    TimerCallback callback,
+                    object? state,
+                    DateTimeOffset dueAt
+                )
+                {
+                    _provider = provider;
+                    _callback = callback;
+                    _state = state;
+                    DueAt = dueAt;
+                }
+
+                internal DateTimeOffset DueAt { get; private set; }
+                internal bool Disposed { get; private set; }
+
+                internal void Fire() => _callback(_state);
+
+                public bool Change(TimeSpan dueTime, TimeSpan period)
+                {
+                    DueAt = _provider.GetUtcNow() + dueTime;
+                    return true;
+                }
+
+                public void Dispose()
+                {
+                    Disposed = true;
+                    _provider.RemoveTimer(this);
+                }
+
+                public ValueTask DisposeAsync()
+                {
+                    Dispose();
+                    return ValueTask.CompletedTask;
+                }
+            }
         }
 
         private sealed class ThrowingNode : SignalNodeBase
@@ -130,7 +226,8 @@ namespace UnityKits.SignalRouter.Tests
         public async Task Cancellation_QueueLimit_AndDisposeCancelPendingCommands()
         {
             using var host = SignalHost.Create().WithMaxQueueSize(2).Build();
-            using var reg = host.RegisterButton("btn.ok", () => { });
+            var executed = 0;
+            using var reg = host.RegisterButton("btn.ok", () => executed++);
 
             var h1 = host.Enqueue(SignalCommand.Invoke("btn.ok"));
             var h2 = host.Enqueue(SignalCommand.Invoke("btn.ok"));
@@ -147,11 +244,14 @@ namespace UnityKits.SignalRouter.Tests
             host.ProcessPending(1);
             var r1 = await h1.Completion;
             Assert.That(r1.Status, Is.EqualTo(SignalStatus.Cancelled));
+            Assert.That(r1.ErrorCode, Is.EqualTo("Cancelled"));
+            Assert.That(executed, Is.EqualTo(0));
 
             host.Dispose();
             var r2 = await h2.Completion;
             Assert.That(r2.Status, Is.EqualTo(SignalStatus.Cancelled));
             Assert.That(r2.ErrorCode, Is.EqualTo("HostDisposed"));
+            Assert.That(executed, Is.EqualTo(0));
         }
 
         [Test]
@@ -305,6 +405,229 @@ namespace UnityKits.SignalRouter.Tests
             }
 
             Assert.That(host.NodeCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task WaitFor_MatchesInt64ToDouble_TimesOutViaTimerWithoutPolling_AndCancelsImmediately()
+        {
+            var clock = new ManualTimeProvider(new DateTimeOffset(2026, 12, 7, 0, 0, 0, TimeSpan.Zero));
+            using var host = SignalHost.Create().WithTimeProvider(clock).Build();
+            var value = 1.0;
+            using var slider = host.RegisterSlider(
+                "audio.vol",
+                new SignalRange(0, 10, 0.5),
+                () => value,
+                v => value = v
+            );
+
+            // Double(1.0) matches Int64(1)
+            var matchTask = host.WaitForNodeAsync(
+                "audio.vol",
+                TimeSpan.FromSeconds(5),
+                expectedValue: SignalValue.From(1L)
+            );
+            Assert.That(matchTask.IsCompleted, Is.True);
+            Assert.That(await matchTask, Is.True);
+
+            // Timer-based timeout without calling ProcessPending()
+            var timeoutTask = host.WaitForAsync(s => s.Nodes[0].Value.GetDouble() > 5.0, TimeSpan.FromSeconds(2));
+            Assert.That(timeoutTask.IsCompleted, Is.False);
+            clock.Advance(TimeSpan.FromSeconds(3));
+            Assert.That(await timeoutTask, Is.False);
+
+            // Cancellation releases wait immediately
+            using var cts = new CancellationTokenSource();
+            var cancelTask = host.WaitForNodeAsync(
+                "audio.vol",
+                TimeSpan.FromSeconds(30),
+                expectedValue: SignalValue.From(9.0),
+                cancellationToken: cts.Token
+            );
+            Assert.That(cancelTask.IsCompleted, Is.False);
+            cts.Cancel();
+            Assert.ThrowsAsync<TaskCanceledException>(new Func<Task>(async () => await cancelTask));
+        }
+
+        [Test]
+        public async Task ConcurrentStress_EnqueueCancelWaitAndProcessPending_CompletesWithoutDeadlock()
+        {
+            using var host = SignalHost.Create().WithMaxQueueSize(256).Build();
+            var counter = 0;
+            using var reg = host.RegisterButton("stress.btn", () => Interlocked.Increment(ref counter));
+            using var state = host.RegisterStateProvider("stress", () =>
+                new Dictionary<string, SignalValue> { ["count"] = SignalValue.From(Volatile.Read(ref counter)) }
+            );
+
+            var handles = new List<SignalCommandHandle>();
+            var handlesLock = new object();
+            using var cts = new CancellationTokenSource();
+
+            var producers = new Task[4];
+            for (var p = 0; p < producers.Length; p++)
+            {
+                producers[p] = Task.Run(() =>
+                {
+                    for (var i = 0; i < 40; i++)
+                    {
+                        var h = host.Enqueue(SignalCommand.Invoke("stress.btn"));
+                        lock (handlesLock)
+                        {
+                            handles.Add(h);
+                        }
+
+                        if (i % 5 == 0)
+                        {
+                            host.CancelCommand(h.CommandId);
+                        }
+                    }
+                });
+            }
+
+            var waiter = host.WaitForAsync(
+                s => s.States["stress"]["count"].GetInt64() >= 50,
+                TimeSpan.FromSeconds(10),
+                cts.Token
+            );
+
+            var processor = Task.Run(() =>
+            {
+                while (!cts.IsCancellationRequested)
+                {
+                    host.ProcessPending(16);
+                    Thread.Yield();
+                }
+            });
+
+            await Task.WhenAll(producers);
+            Assert.That(await waiter, Is.True);
+
+            cts.Cancel();
+            await processor;
+            host.ProcessPending();
+
+            foreach (var h in handles)
+            {
+                var r = await h.Completion;
+                Assert.That(
+                    r.Status == SignalStatus.Succeeded || r.Status == SignalStatus.Cancelled,
+                    Is.True,
+                    $"Unexpected status: {r.Status}"
+                );
+            }
+        }
+
+        private sealed class PendingReturningNode : ISignalNode
+        {
+            internal PendingReturningNode(string id) => Id = id;
+
+            public string Id { get; }
+
+            public SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Custom, true, new[] { SignalActions.Invoke });
+
+            public ValueTask<SignalResult> ExecuteAsync(SignalCommand command, CancellationToken cancellationToken) =>
+                new ValueTask<SignalResult>(default(SignalResult));
+        }
+
+        private sealed class ThrowingSaveStore : ISignalRecordingStore
+        {
+            public void Save(SignalRecording recording) => throw new InvalidOperationException("disk full");
+
+            public bool TryLoad(string id, out SignalRecording? recording)
+            {
+                recording = null;
+                return false;
+            }
+
+            public IReadOnlyList<string> ListIds() => Array.Empty<string>();
+
+            public bool Delete(string id) => false;
+        }
+
+        [Test]
+        public async Task ReentrancyAndExceptions_DoNotHangOrLeakEvents()
+        {
+            // 1. State provider throws during recording ProcessPending -> Completion still finishes
+            using (var host = SignalHost.Create().Build())
+            {
+                var shouldThrow = false;
+                host.RegisterButton("btn.ok", () => { });
+                host.RegisterStateProvider("flaky", () =>
+                    shouldThrow
+                        ? throw new InvalidOperationException("snapshot boom")
+                        : new Dictionary<string, SignalValue> { ["ok"] = SignalValue.From(true) }
+                );
+                host.StartRecording("rec-flaky");
+                shouldThrow = true;
+                var handle = host.Enqueue(SignalCommand.Invoke("btn.ok"));
+                host.ProcessPending();
+                var result = await handle.Completion;
+                Assert.That(result.IsSuccess, Is.True);
+            }
+
+            // 2. StopRecording when Save fails still fires IsRecordingChanged(false) and resets IsRecording
+            using (var host = SignalHost.Create().WithRecordingStore(new ThrowingSaveStore()).Build())
+            {
+                var events = new List<bool>();
+                host.IsRecordingChanged += v => events.Add(v);
+                host.StartRecording("fail-save");
+                Assert.That((Action)(() => host.StopRecording()), Throws.TypeOf<InvalidOperationException>());
+                Assert.That(host.IsRecording, Is.False);
+                Assert.That(events, Is.EqualTo(_expectedRecordingEvents));
+            }
+
+            // 3. ExecuteSingle converts Pending return value to Failed("InvalidResult")
+            using (var host = SignalHost.Create().WithImmediateExecution().Build())
+            {
+                host.RegisterNode(new PendingReturningNode("node.pending"));
+                var result = await host.InvokeAsync("node.pending");
+                Assert.That(result.Status, Is.EqualTo(SignalStatus.Failed));
+                Assert.That(result.ErrorCode, Is.EqualTo("InvalidResult"));
+            }
+
+            // 4. Disposing registration handles after host.Dispose() does not fire events
+            var unregisteredCount = 0;
+            var revisionCount = 0;
+            IDisposable nodeReg;
+            IDisposable stateReg;
+            using (var host = SignalHost.Create().Build())
+            {
+                nodeReg = host.RegisterButton("btn.d", () => { });
+                stateReg = host.RegisterStateProvider("st.d", () => new Dictionary<string, SignalValue>());
+                host.NodeUnregistered += _ => unregisteredCount++;
+                host.RevisionChanged += _ => revisionCount++;
+            }
+
+            nodeReg.Dispose();
+            stateReg.Dispose();
+            Assert.That(unregisteredCount, Is.EqualTo(0));
+            Assert.That(revisionCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void DefaultSignalCommandRequest_ThrowsInvalidOperationException()
+        {
+            SignalCommandRequest req = default;
+            Assert.That((Action)(() => _ = req.Command), Throws.TypeOf<InvalidOperationException>());
+            Assert.That((Action)(() => req.Enqueue()), Throws.TypeOf<InvalidOperationException>());
+            Assert.That((Action)(() => req.ExecuteAsync()), Throws.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public async Task WithMaxRetainedResults_EvictsOldestResultsInFifoOrder()
+        {
+            using var host = SignalHost.Create().WithImmediateExecution().WithMaxRetainedResults(2).Build();
+            using var reg = host.RegisterButton("btn.ok", () => { });
+
+            var r1 = await host.InvokeAsync("btn.ok");
+            var r2 = await host.InvokeAsync("btn.ok");
+            var r3 = await host.InvokeAsync("btn.ok");
+
+            Assert.That(host.TryGetCommand(r1.CommandId, out _), Is.False);
+            Assert.That(host.TryGetCommand(r2.CommandId, out var got2), Is.True);
+            Assert.That(got2!.CommandId, Is.EqualTo(r2.CommandId));
+            Assert.That(host.TryGetCommand(r3.CommandId, out var got3), Is.True);
+            Assert.That(got3!.CommandId, Is.EqualTo(r3.CommandId));
         }
     }
 }

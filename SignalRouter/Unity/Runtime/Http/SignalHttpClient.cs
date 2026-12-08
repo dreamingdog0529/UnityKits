@@ -28,6 +28,7 @@ namespace UnityKits.SignalRouter.Http
     public sealed class SignalHttpClient : IDisposable
     {
         private readonly HttpClient _httpClient;
+        private readonly AuthenticationHeaderValue _authorizationHeader;
         private readonly bool _ownsHttpClient;
 
         public SignalHttpClient(Uri baseAddress, string token)
@@ -40,13 +41,18 @@ namespace UnityKits.SignalRouter.Http
         public SignalHttpClient(HttpClient httpClient, string token, bool ownsHttpClient = false)
         {
             _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+            if (_httpClient.BaseAddress is null)
+            {
+                throw new ArgumentException("HttpClient.BaseAddress must not be null.", nameof(httpClient));
+            }
+
             if (string.IsNullOrWhiteSpace(token))
             {
                 throw new ArgumentException("Token must not be empty.", nameof(token));
             }
 
+            _authorizationHeader = new AuthenticationHeaderValue("Bearer", token);
             _ownsHttpClient = ownsHttpClient;
-            _httpClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", token);
         }
 
         public Task<SignalHttpResponse> GetStatusAsync(CancellationToken cancellationToken = default) =>
@@ -59,15 +65,22 @@ namespace UnityKits.SignalRouter.Http
             CancellationToken cancellationToken = default
         )
         {
-            var queryParts = new List<string>(3);
-            if (!string.IsNullOrWhiteSpace(kind))
+            var hasKind = !string.IsNullOrWhiteSpace(kind);
+            var hasPrefix = !string.IsNullOrWhiteSpace(prefix);
+            if (!hasKind && !hasPrefix && !enabledOnly)
             {
-                queryParts.Add("kind=" + Uri.EscapeDataString(kind));
+                return SendAsync(HttpMethod.Get, SignalHttpRoutes.Nodes, null, cancellationToken);
             }
 
-            if (!string.IsNullOrWhiteSpace(prefix))
+            var queryParts = new List<string>(3);
+            if (hasKind)
             {
-                queryParts.Add("prefix=" + Uri.EscapeDataString(prefix));
+                queryParts.Add("kind=" + Uri.EscapeDataString(kind!));
+            }
+
+            if (hasPrefix)
+            {
+                queryParts.Add("prefix=" + Uri.EscapeDataString(prefix!));
             }
 
             if (enabledOnly)
@@ -75,10 +88,7 @@ namespace UnityKits.SignalRouter.Http
                 queryParts.Add("enabledOnly=true");
             }
 
-            var path =
-                queryParts.Count == 0
-                    ? SignalHttpRoutes.Nodes
-                    : SignalHttpRoutes.Nodes + "?" + string.Join("&", queryParts);
+            var path = SignalHttpRoutes.Nodes + "?" + string.Join("&", queryParts);
             return SendAsync(HttpMethod.Get, path, null, cancellationToken);
         }
 
@@ -159,6 +169,16 @@ namespace UnityKits.SignalRouter.Http
             CancellationToken cancellationToken = default
         )
         {
+            if (method is null)
+            {
+                throw new ArgumentNullException(nameof(method));
+            }
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException("Path must not be empty.", nameof(path));
+            }
+
             var json = JsonSerializer.Serialize(payload, SignalHttpJson.Options);
             return SendAsync(method, path, json, cancellationToken);
         }
@@ -170,7 +190,18 @@ namespace UnityKits.SignalRouter.Http
             CancellationToken cancellationToken = default
         )
         {
+            if (method is null)
+            {
+                throw new ArgumentNullException(nameof(method));
+            }
+
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                throw new ArgumentException("Path must not be empty.", nameof(path));
+            }
+
             using var request = new HttpRequestMessage(method, path);
+            request.Headers.Authorization = _authorizationHeader;
             if (jsonBody is not null)
             {
                 request.Content = new StringContent(jsonBody, Encoding.UTF8, "application/json");

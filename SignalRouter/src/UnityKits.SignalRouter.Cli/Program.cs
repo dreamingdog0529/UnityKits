@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.ComponentModel;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -120,6 +121,30 @@ internal sealed class SignalRouterCli
         {
             return Error("Invalid host URL: " + exception.Message);
         }
+        catch (TaskCanceledException exception)
+        {
+            return Error("Request timed out or was cancelled: " + exception.Message);
+        }
+        catch (OperationCanceledException exception)
+        {
+            return Error("Operation was cancelled: " + exception.Message);
+        }
+        catch (UnauthorizedAccessException exception)
+        {
+            return Error(exception.Message);
+        }
+        catch (ArgumentException exception)
+        {
+            return Error(exception.Message);
+        }
+        catch (Win32Exception exception)
+        {
+            return Error(exception.Message);
+        }
+        catch (IOException exception)
+        {
+            return Error(exception.Message);
+        }
     }
 
     private async Task<int> ExecuteAsync(
@@ -238,208 +263,250 @@ internal sealed class SignalRouterCli
         command = null;
         error = string.Empty;
 
-        switch (rest[0])
+        try
         {
-            case "status" when rest.Length == 1:
-                command = new ParsedCommand(CommandKind.Status);
-                return true;
-            case "nodes":
-                string? kindFilter = null;
-                string? prefixFilter = null;
-                var enabledOnly = false;
-                for (var i = 1; i < rest.Length; i++)
-                {
-                    if (rest[i] == "--kind" && i + 1 < rest.Length)
+            switch (rest[0])
+            {
+                case "status" when rest.Length == 1:
+                    command = new ParsedCommand(CommandKind.Status);
+                    return true;
+                case "nodes":
+                    string? kindFilter = null;
+                    string? prefixFilter = null;
+                    var enabledOnly = false;
+                    for (var i = 1; i < rest.Length; i++)
                     {
-                        kindFilter = rest[++i];
-                    }
-                    else if (rest[i] == "--prefix" && i + 1 < rest.Length)
-                    {
-                        prefixFilter = rest[++i];
-                    }
-                    else if (rest[i] == "--enabled-only")
-                    {
-                        enabledOnly = true;
-                    }
-                    else
-                    {
-                        error = "Unknown nodes argument: " + rest[i];
-                        return false;
-                    }
-                }
-
-                command = new ParsedCommand(CommandKind.Nodes)
-                {
-                    KindFilter = kindFilter,
-                    PrefixFilter = prefixFilter,
-                    EnabledOnly = enabledOnly,
-                };
-                return true;
-            case "node" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.Node) { NodeId = rest[1] };
-                return true;
-            case "snapshot" when rest.Length == 1:
-                command = new ParsedCommand(CommandKind.Snapshot);
-                return true;
-            case "command" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.CommandStatus) { CommandId = rest[1] };
-                return true;
-            case "cancel" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.CancelCommand) { CommandId = rest[1] };
-                return true;
-            case "invoke" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.SendCommand)
-                {
-                    NodeId = rest[1],
-                    Action = SignalActions.Invoke,
-                };
-                return true;
-            case "close" when rest.Length == 2:
-                command = new ParsedCommand(CommandKind.SendCommand) { NodeId = rest[1], Action = SignalActions.Close };
-                return true;
-            case "set" when rest.Length == 3:
-                command = new ParsedCommand(CommandKind.SendCommand)
-                {
-                    NodeId = rest[1],
-                    Action = SignalActions.SetValue,
-                    Arguments = new Dictionary<string, SignalValue>(StringComparer.Ordinal)
-                    {
-                        [SignalActions.ValueArgument] = SignalValue.Parse(rest[2]),
-                    },
-                };
-                return true;
-            case "send" when rest.Length >= 3:
-                Dictionary<string, SignalValue>? args = null;
-                for (var i = 3; i < rest.Length; i++)
-                {
-                    if (rest[i] == "--arg" && i + 1 < rest.Length)
-                    {
-                        var pair = rest[++i];
-                        var eq = pair.IndexOf('=', StringComparison.Ordinal);
-                        if (eq <= 0)
+                        if (rest[i] == "--kind" && i + 1 < rest.Length)
                         {
-                            error = "Argument must be in key=value format: " + pair;
-                            return false;
+                            kindFilter = rest[++i];
                         }
-
-                        var key = pair.Substring(0, eq);
-                        var rawValue = pair.Substring(eq + 1);
-                        args ??= new Dictionary<string, SignalValue>(StringComparer.Ordinal);
-                        args[key] = SignalValue.Parse(rawValue);
-                    }
-                    else
-                    {
-                        error = "Unknown send argument: " + rest[i];
-                        return false;
-                    }
-                }
-
-                command = new ParsedCommand(CommandKind.SendCommand)
-                {
-                    NodeId = rest[1],
-                    Action = rest[2],
-                    Arguments = args,
-                };
-                return true;
-            case "wait" when rest.Length >= 2:
-                var hasExpectedValue = false;
-                var expectedValue = SignalValue.Null;
-                bool? expectedEnabled = null;
-                var timeoutMs = 5000;
-
-                for (var i = 2; i < rest.Length; i++)
-                {
-                    if (rest[i] == "--value" && i + 1 < rest.Length)
-                    {
-                        hasExpectedValue = true;
-                        expectedValue = SignalValue.Parse(rest[++i]);
-                    }
-                    else if (rest[i] == "--enabled" && i + 1 < rest.Length)
-                    {
-                        var rawBool = rest[++i];
-                        if (!bool.TryParse(rawBool, out var parsedBool))
+                        else if (rest[i] == "--prefix" && i + 1 < rest.Length)
                         {
-                            error = "Invalid boolean for --enabled: " + rawBool;
-                            return false;
+                            prefixFilter = rest[++i];
                         }
-
-                        expectedEnabled = parsedBool;
-                    }
-                    else if (rest[i] == "--timeout" && i + 1 < rest.Length)
-                    {
-                        var rawTimeout = rest[++i];
-                        if (
-                            !int.TryParse(rawTimeout, NumberStyles.Integer, CultureInfo.InvariantCulture, out timeoutMs)
-                            || timeoutMs < 0
-                        )
+                        else if (rest[i] == "--enabled-only")
                         {
-                            error = "Invalid non-negative integer for --timeout: " + rawTimeout;
+                            enabledOnly = true;
+                        }
+                        else
+                        {
+                            error = "Unknown nodes argument: " + rest[i];
                             return false;
                         }
                     }
-                    else
-                    {
-                        error = "Unknown wait argument: " + rest[i];
-                        return false;
-                    }
-                }
 
-                command = new ParsedCommand(CommandKind.Wait)
-                {
-                    NodeId = rest[1],
-                    HasExpectedValue = hasExpectedValue,
-                    ExpectedValue = expectedValue,
-                    ExpectedEnabled = expectedEnabled,
-                    TimeoutMs = timeoutMs,
-                };
-                return true;
-            case "record" when rest.Length == 2 && rest[1] == "start":
-                command = new ParsedCommand(CommandKind.RecordStart);
-                return true;
-            case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--id":
-                command = new ParsedCommand(CommandKind.RecordStart) { RecordingId = rest[3] };
-                return true;
-            case "record" when rest.Length == 2 && rest[1] == "stop":
-                command = new ParsedCommand(CommandKind.RecordStop);
-                return true;
-            case "recordings" when rest.Length == 1:
-                command = new ParsedCommand(CommandKind.Recordings);
-                return true;
-            case "replay":
-                string? recordingId = null;
-                for (var i = 1; i < rest.Length; i++)
-                {
-                    if (rest[i] == "--id" && i + 1 < rest.Length)
+                    command = new ParsedCommand(CommandKind.Nodes)
                     {
-                        recordingId = rest[++i];
-                    }
-                    else
+                        KindFilter = kindFilter,
+                        PrefixFilter = prefixFilter,
+                        EnabledOnly = enabledOnly,
+                    };
+                    return true;
+                case "node" when rest.Length == 2:
+                    command = new ParsedCommand(CommandKind.Node) { NodeId = rest[1] };
+                    return true;
+                case "snapshot" when rest.Length == 1:
+                    command = new ParsedCommand(CommandKind.Snapshot);
+                    return true;
+                case "command" when rest.Length == 2:
+                    command = new ParsedCommand(CommandKind.CommandStatus) { CommandId = rest[1] };
+                    return true;
+                case "cancel" when rest.Length == 2:
+                    command = new ParsedCommand(CommandKind.CancelCommand) { CommandId = rest[1] };
+                    return true;
+                case "invoke" when rest.Length == 2:
+                    command = new ParsedCommand(CommandKind.SendCommand)
                     {
-                        error = "Unknown replay argument: " + rest[i];
-                        return false;
-                    }
-                }
+                        NodeId = rest[1],
+                        Action = SignalActions.Invoke,
+                    };
+                    return true;
+                case "close" when rest.Length == 2:
+                    command = new ParsedCommand(CommandKind.SendCommand)
+                    {
+                        NodeId = rest[1],
+                        Action = SignalActions.Close,
+                    };
+                    return true;
+                case "set" when rest.Length == 3:
+                    command = new ParsedCommand(CommandKind.SendCommand)
+                    {
+                        NodeId = rest[1],
+                        Action = SignalActions.SetValue,
+                        Arguments = new Dictionary<string, SignalValue>(StringComparer.Ordinal)
+                        {
+                            [SignalActions.ValueArgument] = SignalValue.Parse(rest[2]),
+                        },
+                    };
+                    return true;
+                case "send" when rest.Length >= 3:
+                    Dictionary<string, SignalValue>? args = null;
+                    for (var i = 3; i < rest.Length; i++)
+                    {
+                        if (rest[i] == "--arg" && i + 1 < rest.Length)
+                        {
+                            var pair = rest[++i];
+                            var eq = pair.IndexOf('=', StringComparison.Ordinal);
+                            if (eq <= 0)
+                            {
+                                error = "Argument must be in key=value format: " + pair;
+                                return false;
+                            }
 
-                command = new ParsedCommand(CommandKind.Replay) { RecordingId = recordingId };
-                return true;
-            default:
-                error = "Unknown or malformed command: " + string.Join(" ", rest);
-                return false;
+                            var key = pair.Substring(0, eq);
+                            var rawValue = pair.Substring(eq + 1);
+                            args ??= new Dictionary<string, SignalValue>(StringComparer.Ordinal);
+                            args[key] = SignalValue.Parse(rawValue);
+                        }
+                        else
+                        {
+                            error = "Unknown send argument: " + rest[i];
+                            return false;
+                        }
+                    }
+
+                    command = new ParsedCommand(CommandKind.SendCommand)
+                    {
+                        NodeId = rest[1],
+                        Action = rest[2],
+                        Arguments = args,
+                    };
+                    return true;
+                case "wait" when rest.Length >= 2:
+                    var hasExpectedValue = false;
+                    var expectedValue = SignalValue.Null;
+                    bool? expectedEnabled = null;
+                    var timeoutMs = 5000;
+
+                    for (var i = 2; i < rest.Length; i++)
+                    {
+                        if (rest[i] == "--value" && i + 1 < rest.Length)
+                        {
+                            hasExpectedValue = true;
+                            expectedValue = SignalValue.Parse(rest[++i]);
+                        }
+                        else if (rest[i] == "--enabled" && i + 1 < rest.Length)
+                        {
+                            var rawBool = rest[++i];
+                            if (!bool.TryParse(rawBool, out var parsedBool))
+                            {
+                                error = "Invalid boolean for --enabled: " + rawBool;
+                                return false;
+                            }
+
+                            expectedEnabled = parsedBool;
+                        }
+                        else if (rest[i] == "--timeout" && i + 1 < rest.Length)
+                        {
+                            var rawTimeout = rest[++i];
+                            if (
+                                !int.TryParse(
+                                    rawTimeout,
+                                    NumberStyles.Integer,
+                                    CultureInfo.InvariantCulture,
+                                    out timeoutMs
+                                )
+                                || timeoutMs < 0
+                            )
+                            {
+                                error = "Invalid non-negative integer for --timeout: " + rawTimeout;
+                                return false;
+                            }
+                        }
+                        else
+                        {
+                            error = "Unknown wait argument: " + rest[i];
+                            return false;
+                        }
+                    }
+
+                    command = new ParsedCommand(CommandKind.Wait)
+                    {
+                        NodeId = rest[1],
+                        HasExpectedValue = hasExpectedValue,
+                        ExpectedValue = expectedValue,
+                        ExpectedEnabled = expectedEnabled,
+                        TimeoutMs = timeoutMs,
+                    };
+                    return true;
+                case "record" when rest.Length == 2 && rest[1] == "start":
+                    command = new ParsedCommand(CommandKind.RecordStart);
+                    return true;
+                case "record" when rest.Length == 4 && rest[1] == "start" && rest[2] == "--id":
+                    command = new ParsedCommand(CommandKind.RecordStart) { RecordingId = rest[3] };
+                    return true;
+                case "record" when rest.Length == 2 && rest[1] == "stop":
+                    command = new ParsedCommand(CommandKind.RecordStop);
+                    return true;
+                case "recordings" when rest.Length == 1:
+                    command = new ParsedCommand(CommandKind.Recordings);
+                    return true;
+                case "replay":
+                    string? recordingId = null;
+                    for (var i = 1; i < rest.Length; i++)
+                    {
+                        if (rest[i] == "--id" && i + 1 < rest.Length)
+                        {
+                            recordingId = rest[++i];
+                        }
+                        else
+                        {
+                            error = "Unknown replay argument: " + rest[i];
+                            return false;
+                        }
+                    }
+
+                    command = new ParsedCommand(CommandKind.Replay) { RecordingId = recordingId };
+                    return true;
+                default:
+                    error = "Unknown or malformed command: " + string.Join(" ", rest);
+                    return false;
+            }
+        }
+        catch (Exception exception) when (exception is ArgumentException || exception is FormatException)
+        {
+            command = null;
+            error = exception.Message;
+            return false;
         }
     }
 
     private (string Url, string Token) ResolveConnection()
     {
-        var url = _urlOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
-        var token = _tokenOption ?? Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
-        if (!string.IsNullOrWhiteSpace(url) && !string.IsNullOrWhiteSpace(token))
+        var explicitUrl = string.IsNullOrWhiteSpace(_urlOption) ? null : _urlOption;
+        var explicitToken = string.IsNullOrWhiteSpace(_tokenOption) ? null : _tokenOption;
+        if (explicitUrl is not null && explicitToken is not null)
+        {
+            return (explicitUrl, explicitToken);
+        }
+
+        if (!string.IsNullOrWhiteSpace(_connectionFileOption))
+        {
+            return ReadConnectionFromFile(_connectionFileOption!, explicitUrl, explicitToken);
+        }
+
+        var envUrlRaw = Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
+        var envTokenRaw = Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
+        var url = explicitUrl ?? (string.IsNullOrWhiteSpace(envUrlRaw) ? null : envUrlRaw);
+        var token = explicitToken ?? (string.IsNullOrWhiteSpace(envTokenRaw) ? null : envTokenRaw);
+        if (url is not null && token is not null)
         {
             return (url, token);
         }
 
-        var path = _connectionFileOption
-            ?? Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE")
-            ?? "./" + SignalConnectionFile.DefaultFileName;
+        var envConnectionFile = Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE");
+        var path = !string.IsNullOrWhiteSpace(envConnectionFile)
+            ? envConnectionFile
+            : "./" + SignalConnectionFile.DefaultFileName;
+        return ReadConnectionFromFile(path, url, token);
+    }
+
+    private static (string Url, string Token) ReadConnectionFromFile(
+        string path,
+        string? urlOverride,
+        string? tokenOverride
+    )
+    {
         if (!File.Exists(path))
         {
             throw new CliException(
@@ -453,7 +520,11 @@ internal sealed class SignalRouterCli
             info = SignalConnectionFile.Read(path);
         }
         catch (Exception exception)
-            when (exception is IOException || exception is JsonException || exception is InvalidDataException)
+            when (exception is IOException
+                || exception is JsonException
+                || exception is InvalidDataException
+                || exception is UnauthorizedAccessException
+            )
         {
             throw new CliException("Failed to read connection file at " + path + ": " + exception.Message);
         }
@@ -465,8 +536,8 @@ internal sealed class SignalRouterCli
             );
         }
 
-        url ??= info.Url;
-        token ??= info.Token;
+        var url = urlOverride ?? (string.IsNullOrWhiteSpace(info.Url) ? null : info.Url);
+        var token = tokenOverride ?? (string.IsNullOrWhiteSpace(info.Token) ? null : info.Token);
         if (string.IsNullOrWhiteSpace(url) || string.IsNullOrWhiteSpace(token))
         {
             throw new CliException("The connection file at " + path + " lacks a url or token.");

@@ -15,6 +15,46 @@ namespace UnityKits.SignalRouter.Http.Tests
     [TestFixture]
     public sealed class SignalHttpServerAndCliTests
     {
+        private string? _savedEnvUrl;
+        private string? _savedEnvToken;
+        private string? _savedEnvConnectionFile;
+
+        [SetUp]
+        public void SaveAndClearEnvironmentVariables()
+        {
+            _savedEnvUrl = Environment.GetEnvironmentVariable("SIGNALROUTER_URL");
+            _savedEnvToken = Environment.GetEnvironmentVariable("SIGNALROUTER_TOKEN");
+            _savedEnvConnectionFile = Environment.GetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE");
+            Environment.SetEnvironmentVariable("SIGNALROUTER_URL", null);
+            Environment.SetEnvironmentVariable("SIGNALROUTER_TOKEN", null);
+            Environment.SetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE", null);
+        }
+
+        [TearDown]
+        public void RestoreEnvironmentVariables()
+        {
+            Environment.SetEnvironmentVariable("SIGNALROUTER_URL", _savedEnvUrl);
+            Environment.SetEnvironmentVariable("SIGNALROUTER_TOKEN", _savedEnvToken);
+            Environment.SetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE", _savedEnvConnectionFile);
+        }
+
+        private static string ReadExpectedVersion()
+        {
+            var current = new DirectoryInfo(AppContext.BaseDirectory);
+            while (current is not null)
+            {
+                var versionPath = Path.Combine(current.FullName, "SignalRouter", "VERSION");
+                if (File.Exists(versionPath))
+                {
+                    return File.ReadAllText(versionPath).Trim();
+                }
+
+                current = current.Parent;
+            }
+
+            throw new InvalidOperationException("Could not locate SignalRouter/VERSION.");
+        }
+
         private sealed class CustomActionNode : SignalNodeBase
         {
             private static readonly string[] _actions = { "ping" };
@@ -224,7 +264,7 @@ namespace UnityKits.SignalRouter.Http.Tests
 
                 var version = await RunCliAsync("--version");
                 Assert.That(version.ExitCode, Is.EqualTo(0));
-                Assert.That(version.Stdout, Is.EqualTo("0.6.0"));
+                Assert.That(version.Stdout, Is.EqualTo(ReadExpectedVersion()));
 
                 using (var world = new SandboxWorld(withRecordingAndReplay: true, connectionFilePath: connectionFile))
                 {
@@ -335,7 +375,7 @@ namespace UnityKits.SignalRouter.Http.Tests
 
             var missing = await RunCliAsync(
                 "--connection-file",
-                "/tmp/nonexistent-signalrouter-" + Guid.NewGuid().ToString("N") + ".json",
+                Path.Combine(Path.GetTempPath(), "nonexistent-signalrouter-" + Guid.NewGuid().ToString("N") + ".json"),
                 "nodes"
             );
             Assert.That(missing.ExitCode, Is.EqualTo(1));
@@ -438,6 +478,435 @@ namespace UnityKits.SignalRouter.Http.Tests
             using (var doc = JsonDocument.Parse(cancelOut))
             {
                 Assert.That(doc.RootElement.GetProperty("cancelled").GetBoolean(), Is.False);
+            }
+        }
+
+        [Test]
+        public async Task Cli_ConnectionPrecedence_AndEmptyEnvFallback_Work()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-prec-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            var connFileA = Path.Combine(tempDir, "a.json");
+            var connFileB = Path.Combine(tempDir, "b.json");
+            try
+            {
+                using var worldA = new SandboxWorld(connectionFilePath: connFileA);
+                using var worldB = new SandboxWorld(connectionFilePath: connFileB);
+                worldB.Host.RegisterButton("only.in.b", () => { });
+
+                // 1. --connection-file overrides SIGNALROUTER_URL / SIGNALROUTER_TOKEN
+                Environment.SetEnvironmentVariable("SIGNALROUTER_URL", worldA.Server.Endpoint.ToString());
+                Environment.SetEnvironmentVariable("SIGNALROUTER_TOKEN", worldA.Server.Token);
+                var viaConnFile = await RunCliAsync("--connection-file", connFileB, "node", "only.in.b");
+                Assert.That(viaConnFile.ExitCode, Is.EqualTo(0), viaConnFile.Stderr);
+
+                // 2. --url / --token override --connection-file and env vars
+                Environment.SetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE", connFileA);
+                var viaExplicit = await RunCliAsync(
+                    "--url",
+                    worldB.Server.Endpoint.ToString(),
+                    "--token",
+                    worldB.Server.Token,
+                    "--connection-file",
+                    connFileA,
+                    "node",
+                    "only.in.b"
+                );
+                Assert.That(viaExplicit.ExitCode, Is.EqualTo(0), viaExplicit.Stderr);
+
+                // 3. Empty/whitespace env URL/token falls back to SIGNALROUTER_CONNECTION_FILE
+                Environment.SetEnvironmentVariable("SIGNALROUTER_URL", "");
+                Environment.SetEnvironmentVariable("SIGNALROUTER_TOKEN", "   ");
+                Environment.SetEnvironmentVariable("SIGNALROUTER_CONNECTION_FILE", connFileB);
+                var viaFallback = await RunCliAsync("node", "only.in.b");
+                Assert.That(viaFallback.ExitCode, Is.EqualTo(0), viaFallback.Stderr);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public async Task Cli_AdditionalUsageErrors_AndNoWaitWithRealCancel_Work()
+        {
+            Assert.That((await RunCliAsync("--url")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("--token")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("--connection-file")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("--unknown-opt", "status")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync()).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("wait", "n", "--timeout", "-1")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("wait", "n", "--enabled", "maybe")).ExitCode, Is.EqualTo(2));
+            Assert.That((await RunCliAsync("send", "n", "act", "--arg", "noequals")).ExitCode, Is.EqualTo(2));
+
+            // --no-wait + real command cancel while Host.ProcessPending is paused
+            using var host = new SignalHost();
+            var executed = 0;
+            host.RegisterButton("btn.real", () => executed++);
+            using var server = SignalHttpServer.Create(host).Build().Start();
+            using var pumpCts = new CancellationTokenSource();
+            var pumpTask = Task.Run(() =>
+            {
+                while (!pumpCts.IsCancellationRequested)
+                {
+                    server.ProcessPendingRequests(16);
+                    Thread.Sleep(2);
+                }
+            });
+
+            try
+            {
+                var (invokeCode, invokeOut, invokeErr) = await RunCliAsync(
+                    "--url",
+                    server.Endpoint.ToString(),
+                    "--token",
+                    server.Token,
+                    "--no-wait",
+                    "invoke",
+                    "btn.real"
+                );
+                Assert.That(invokeCode, Is.EqualTo(0), invokeErr);
+                var invokeDto = JsonSerializer.Deserialize<SignalCommandResponseDto>(
+                    invokeOut,
+                    SignalHttpJson.Options
+                )!;
+                Assert.That(invokeDto.Status, Is.EqualTo("Pending"));
+
+                var (cancelCode, cancelOut, cancelErr) = await RunCliAsync(
+                    "--url",
+                    server.Endpoint.ToString(),
+                    "--token",
+                    server.Token,
+                    "cancel",
+                    invokeDto.CommandId
+                );
+                Assert.That(cancelCode, Is.EqualTo(0), cancelErr);
+                using (var doc = JsonDocument.Parse(cancelOut))
+                {
+                    Assert.That(doc.RootElement.GetProperty("cancelled").GetBoolean(), Is.True);
+                }
+
+                host.ProcessPending();
+                Assert.That(executed, Is.EqualTo(0));
+                Assert.That(host.TryGetCommand(invokeDto.CommandId, out var finalResult), Is.True);
+                Assert.That(finalResult!.Status, Is.EqualTo(SignalStatus.Cancelled));
+            }
+            finally
+            {
+                pumpCts.Cancel();
+                await pumpTask;
+            }
+        }
+
+        [Test]
+        public async Task SignalHttpServer_ErrorCodesValidationAndNonLoopbackRejection()
+        {
+            using var dummyHost = new SignalHost();
+            Assert.That(
+                (Action)(() => SignalHttpServer.Create(dummyHost).WithBindAddress("http://0.0.0.0:8080/")),
+                Throws.TypeOf<ArgumentException>()
+            );
+            Assert.That(
+                (Action)(() => SignalHttpServer.Create(dummyHost).WithBindAddress("https://127.0.0.1:8080/")),
+                Throws.TypeOf<ArgumentException>()
+            );
+            Assert.That(
+                (Action)(() => SignalHttpServer.Create(dummyHost).WithBindAddress("not-a-uri")),
+                Throws.TypeOf<ArgumentException>()
+            );
+
+            using var world = new SandboxWorld(withRecordingAndReplay: false);
+            using var rawHttp = new HttpClient { BaseAddress = world.Server.Endpoint };
+
+            // Invalid Bearer token -> 401
+            using (var badAuthReq = new HttpRequestMessage(HttpMethod.Get, SignalHttpRoutes.Status))
+            {
+                badAuthReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token");
+                using var badAuthResp = await rawHttp.SendAsync(badAuthReq);
+                Assert.That(badAuthResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            }
+
+            using var client = new SignalHttpClient(world.Server.Endpoint, world.Server.Token);
+
+            // 400 InvalidQuery (kind / enabledOnly)
+            var badKind = await client.GetNodesAsync(kind: "NoSuchKind");
+            Assert.That(badKind.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badKind.Body, Does.Contain("InvalidQuery"));
+
+            var badEnabled = await client.SendAsync(HttpMethod.Get, SignalHttpRoutes.Nodes + "?enabledOnly=notabool");
+            Assert.That(badEnabled.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badEnabled.Body, Does.Contain("InvalidQuery"));
+
+            // 400 InvalidWait (timeoutMs < 0) & InvalidJson
+            var badWait = await client.WaitForNodeAsync(
+                new SignalWaitRequestDto { NodeId = "menu.start", TimeoutMs = -1 }
+            );
+            Assert.That(badWait.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badWait.Body, Does.Contain("InvalidWait"));
+
+            var badJson = await client.SendAsync(HttpMethod.Post, SignalHttpRoutes.Commands, "{invalid");
+            Assert.That(badJson.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+            Assert.That(badJson.Body, Does.Contain("InvalidJson"));
+
+            // 404 NotFound / NodeNotFound / CommandNotFound
+            var unknownRoute = await client.SendAsync(HttpMethod.Get, "/unknown/route");
+            Assert.That(unknownRoute.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            var missingNode = await client.GetNodeAsync("no.such.node");
+            Assert.That(missingNode.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(missingNode.Body, Does.Contain("NodeNotFound"));
+
+            var missingCmd = await client.GetCommandAsync("cmd-missing");
+            Assert.That(missingCmd.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(missingCmd.Body, Does.Contain("CommandNotFound"));
+
+            // 409 NotRecording / RecordingAlreadyActive
+            var stopBeforeStart = await client.StopRecordingAsync();
+            Assert.That(stopBeforeStart.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+            Assert.That(stopBeforeStart.Body, Does.Contain("NotRecording"));
+
+            // 501 ReplayNotConfigured
+            var replayNotConfigured = await client.ReplayAsync("any");
+            Assert.That(replayNotConfigured.StatusCode, Is.EqualTo(HttpStatusCode.NotImplemented));
+            Assert.That(replayNotConfigured.Body, Does.Contain("ReplayNotConfigured"));
+        }
+
+        [Test]
+        public async Task SignalHttpServer_RecordingConflict_QueueFull503_AndNoWait202()
+        {
+            using var host = SignalHost.Create().WithMaxQueueSize(1).Build();
+            host.RegisterButton("btn.q", () => { });
+            using var server = SignalHttpServer.Create(host).Build().Start();
+            using var pumpCts = new CancellationTokenSource();
+            var pumpTask = Task.Run(() =>
+            {
+                while (!pumpCts.IsCancellationRequested)
+                {
+                    server.ProcessPendingRequests(16);
+                    Thread.Sleep(2);
+                }
+            });
+
+            try
+            {
+                using var client = new SignalHttpClient(server.Endpoint, server.Token);
+
+                // RecordingAlreadyActive (409)
+                var start1 = await client.StartRecordingAsync("r1");
+                Assert.That(start1.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                var start2 = await client.StartRecordingAsync("r2");
+                Assert.That(start2.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
+                Assert.That(start2.Body, Does.Contain("RecordingAlreadyActive"));
+
+                // 202 Accepted when WaitForCompletion=false and queued
+                var noWaitQueued = await client.SendCommandAsync(
+                    new SignalCommandRequestDto
+                    {
+                        NodeId = "btn.q",
+                        Action = SignalActions.Invoke,
+                        WaitForCompletion = false,
+                    }
+                );
+                Assert.That(noWaitQueued.StatusCode, Is.EqualTo(HttpStatusCode.Accepted));
+
+                // 503 ServiceUnavailable when QueueFull even with WaitForCompletion=false
+                var queueFull = await client.SendCommandAsync(
+                    new SignalCommandRequestDto
+                    {
+                        NodeId = "btn.q",
+                        Action = SignalActions.Invoke,
+                        WaitForCompletion = false,
+                    }
+                );
+                Assert.That(queueFull.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                Assert.That(queueFull.Body, Does.Contain("QueueFull"));
+            }
+            finally
+            {
+                pumpCts.Cancel();
+                await pumpTask;
+            }
+        }
+
+        private sealed class AsyncButtonNode : ISignalNode
+        {
+            internal AsyncButtonNode(string id) => Id = id;
+
+            public string Id { get; }
+
+            public SignalNodeSnapshot CaptureSnapshot() =>
+                new SignalNodeSnapshot(Id, SignalNodeKind.Button, true, new[] { SignalActions.Invoke });
+
+            public async ValueTask<SignalResult> ExecuteAsync(
+                SignalCommand command,
+                CancellationToken cancellationToken
+            )
+            {
+                await Task.Delay(25, cancellationToken).ConfigureAwait(false);
+                return SignalResult.Succeeded();
+            }
+        }
+
+        [Test]
+        public async Task SignalHttpServer_HandleReplay_CompletesAsynchronously()
+        {
+            var store = new InMemorySignalRecordingStore();
+            static SignalHost CreateAsyncHost(ISignalRecordingStore? s)
+            {
+                var h = SignalHost.Create().WithRecordingStore(s).WithImmediateExecution().Build();
+                h.RegisterNode(new AsyncButtonNode("async.btn"));
+                return h;
+            }
+
+            using var host = CreateAsyncHost(store);
+            host.StartRecording("async-rec");
+            await host.InvokeAsync("async.btn");
+            host.StopRecording();
+
+            using var server = SignalHttpServer
+                .Create(host)
+                .WithReplayHostFactory(() => CreateAsyncHost(null))
+                .Build()
+                .Start();
+            using var pumpCts = new CancellationTokenSource();
+            var pumpTask = Task.Run(() =>
+            {
+                while (!pumpCts.IsCancellationRequested)
+                {
+                    server.ProcessPendingRequests(16);
+                    host.ProcessPending(16);
+                    Thread.Sleep(2);
+                }
+            });
+
+            try
+            {
+                using var client = new SignalHttpClient(server.Endpoint, server.Token);
+                var resp = await client.ReplayAsync("async-rec");
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+                Assert.That(resp.Body, Does.Contain("\"status\":\"Matched\""));
+            }
+            finally
+            {
+                pumpCts.Cancel();
+                await pumpTask;
+            }
+        }
+
+        private sealed class RecordingHttpMessageHandler : HttpMessageHandler
+        {
+            internal List<Uri> RequestedUris { get; } = new List<Uri>();
+            internal bool Disposed { get; private set; }
+
+            protected override Task<HttpResponseMessage> SendAsync(
+                HttpRequestMessage request,
+                CancellationToken cancellationToken
+            )
+            {
+                RequestedUris.Add(request.RequestUri!);
+                var resp = new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("{}", Encoding.UTF8, "application/json"),
+                };
+                return Task.FromResult(resp);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                Disposed = true;
+                base.Dispose(disposing);
+            }
+        }
+
+        [Test]
+        public async Task SignalHttpClient_DoesNotPolluteHeaders_ValidatesBaseAddress_RespectsOwnership_AndEscapesUrls()
+        {
+            using var noBaseClient = new HttpClient();
+            Assert.That(
+                (Action)(() => _ = new SignalHttpClient(noBaseClient, "tok")),
+                Throws.TypeOf<ArgumentException>()
+            );
+
+            using var handler = new RecordingHttpMessageHandler();
+            using var externalHttp = new HttpClient(handler) { BaseAddress = new Uri("http://127.0.0.1:5000/") };
+
+            using (var client = new SignalHttpClient(externalHttp, "secret-token", ownsHttpClient: false))
+            {
+                await client.GetStatusAsync();
+                await client.GetNodeAsync("a/b c");
+                await client.GetNodesAsync(kind: "Button", prefix: "a&b=1", enabledOnly: true);
+                await client.GetCommandAsync("cmd/1");
+                await client.CancelCommandAsync("cmd/1");
+            }
+
+            // External HttpClient DefaultRequestHeaders must not be polluted
+            Assert.That(externalHttp.DefaultRequestHeaders.Authorization, Is.Null);
+            // External HttpClient must not be disposed when ownsHttpClient: false
+            Assert.That(handler.Disposed, Is.False);
+            using var pingResp = await externalHttp.GetAsync("ping");
+            Assert.That(pingResp.IsSuccessStatusCode, Is.True);
+
+            Assert.That(handler.RequestedUris[1].AbsoluteUri, Does.Contain("/nodes/a%2Fb%20c"));
+            Assert.That(handler.RequestedUris[2].Query, Does.Contain("prefix=a%26b%3D1"));
+            Assert.That(handler.RequestedUris[2].Query, Does.Contain("enabledOnly=true"));
+            Assert.That(handler.RequestedUris[3].AbsoluteUri, Does.Contain("/commands/cmd%2F1"));
+            Assert.That(handler.RequestedUris[4].AbsoluteUri, Does.Contain("/commands/cmd%2F1/cancel"));
+        }
+
+        [Test]
+        public void SignalConnectionFile_HandlesMissingCorruptOverwriteAndIsProcessAlive()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-conn-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tempDir);
+            var path = Path.Combine(tempDir, "conn.json");
+            try
+            {
+                Assert.That(SignalConnectionFile.TryRead(path, out var missingInfo), Is.False);
+                Assert.That(missingInfo, Is.Null);
+
+                File.WriteAllText(path, "{corrupt json");
+                Assert.That(SignalConnectionFile.TryRead(path, out var corruptInfo), Is.False);
+                Assert.That(corruptInfo, Is.Null);
+
+                SignalConnectionFile.Write(
+                    path,
+                    new SignalConnectionInfo
+                    {
+                        ProcessId = 1,
+                        Url = "http://127.0.0.1:1001/",
+                        Port = 1001,
+                        Token = "t1",
+                    }
+                );
+                SignalConnectionFile.Write(
+                    path,
+                    new SignalConnectionInfo
+                    {
+                        ProcessId = 2,
+                        Url = "http://127.0.0.1:1002/",
+                        Port = 1002,
+                        Token = "t2",
+                    }
+                );
+
+                var readBack = SignalConnectionFile.Read(path);
+                Assert.That(readBack.Port, Is.EqualTo(1002));
+                Assert.That(readBack.Token, Is.EqualTo("t2"));
+
+                Assert.That(SignalConnectionFile.IsProcessAlive(Environment.ProcessId), Is.True);
+                Assert.That(SignalConnectionFile.IsProcessAlive(0), Is.False);
+                Assert.That(SignalConnectionFile.IsProcessAlive(-1), Is.False);
+                Assert.That(SignalConnectionFile.IsProcessAlive(999999999), Is.False);
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
             }
         }
     }

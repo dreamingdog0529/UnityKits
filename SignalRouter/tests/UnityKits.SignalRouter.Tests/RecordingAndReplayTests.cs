@@ -10,6 +10,11 @@ namespace UnityKits.SignalRouter.Tests
     public sealed class RecordingAndReplayTests
     {
         private static readonly string[] _smokeTestId = { "smoke-test" };
+        private static readonly string[] _setValueActions = { SignalActions.SetValue };
+        private static readonly string[] _optsEasyHard = { "easy", "hard" };
+        private static readonly string[] _optsEasyHardInsane = { "easy", "hard", "insane" };
+        private static readonly string[] _optsEasy = { "easy" };
+        private static readonly string[] _optsHardEasy = { "hard", "easy" };
 
         private static SignalHost CreateWorld(ISignalRecordingStore? store = null, bool injectDivergence = false)
         {
@@ -175,6 +180,330 @@ namespace UnityKits.SignalRouter.Tests
                 SignalComparisonOptions.Create().WithFloatTolerance(0.01).IgnorePath("states.telemetry")
             );
             Assert.That(relaxed.IsEqual, Is.True);
+        }
+
+        [Test]
+        public void SignalStateComparer_DetectsRangeAndOptionsDiffsConsistentWithDigest()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var baseRange = new SignalRange(0, 10, 0.5);
+            var baseOptions = new SignalOptions(_optsEasyHard);
+
+            SignalStateSnapshot MakeSnapshot(SignalRange? range, SignalOptions? options) =>
+                new SignalStateSnapshot(
+                    1,
+                    now,
+                    new[]
+                    {
+                        new SignalNodeSnapshot(
+                            "ctrl",
+                            SignalNodeKind.Slider,
+                            true,
+                            _setValueActions,
+                            SignalValue.From(5),
+                            range: range,
+                            options: options
+                        ),
+                    }
+                );
+
+            var baseline = MakeSnapshot(baseRange, baseOptions);
+
+            // Range Min/Max/Step/Presence diffs
+            var diffCases = new[]
+            {
+                MakeSnapshot(new SignalRange(1, 10, 0.5), baseOptions),
+                MakeSnapshot(new SignalRange(0, 20, 0.5), baseOptions),
+                MakeSnapshot(new SignalRange(0, 10, 1.0), baseOptions),
+                MakeSnapshot(new SignalRange(0, 10, null), baseOptions),
+                MakeSnapshot(null, baseOptions),
+                // Options presence, added/removed item, reordered items
+                MakeSnapshot(baseRange, null),
+                MakeSnapshot(baseRange, new SignalOptions(_optsEasyHardInsane)),
+                MakeSnapshot(baseRange, new SignalOptions(_optsEasy)),
+                MakeSnapshot(baseRange, new SignalOptions(_optsHardEasy)),
+            };
+
+            foreach (var candidate in diffCases)
+            {
+                var result = SignalStateComparer.Compare(baseline, candidate);
+                Assert.That(result.IsEqual, Is.False);
+                Assert.That(candidate.Digest, Is.Not.EqualTo(baseline.Digest));
+                Assert.That(result.Differences, Has.Count.GreaterThan(0));
+            }
+
+            // Identical Range and Options match both Comparer and Digest
+            var identical = MakeSnapshot(new SignalRange(0, 10, 0.5), new SignalOptions(_optsEasyHard));
+            Assert.That(SignalStateComparer.Compare(baseline, identical).IsEqual, Is.True);
+            Assert.That(identical.Digest, Is.EqualTo(baseline.Digest));
+        }
+
+        [Test]
+        public async Task SignalValue_Int64AndDouble_MatchWithoutToleranceAndInReplayAfterJsonRoundTrip()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var snapInt = new SignalStateSnapshot(
+                1,
+                now,
+                new[]
+                {
+                    new SignalNodeSnapshot(
+                        "slider",
+                        SignalNodeKind.Slider,
+                        true,
+                        new[] { SignalActions.SetValue },
+                        SignalValue.From(1L)
+                    ),
+                },
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["stats"] = new Dictionary<string, SignalValue> { ["hp"] = SignalValue.From(50L) },
+                }
+            );
+            var snapDouble = new SignalStateSnapshot(
+                1,
+                now,
+                new[]
+                {
+                    new SignalNodeSnapshot(
+                        "slider",
+                        SignalNodeKind.Slider,
+                        true,
+                        new[] { SignalActions.SetValue },
+                        SignalValue.From(1.0)
+                    ),
+                },
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["stats"] = new Dictionary<string, SignalValue> { ["hp"] = SignalValue.From(50.0) },
+                }
+            );
+
+            var cmp = SignalStateComparer.Compare(snapInt, snapDouble, SignalComparisonOptions.Create());
+            Assert.That(cmp.IsEqual, Is.True);
+
+            // JSON round-trip in recording where live host has 50.0 (Double) and JSON deserializes 50.0 or 50
+            static SignalHost CreateNumericHost()
+            {
+                var host = SignalHost.Create().WithImmediateExecution().Build();
+                var vol = 50.0;
+                host.RegisterSlider("audio.vol", new SignalRange(0, 100, 1), () => vol, v => vol = v);
+                host.RegisterStateProvider("audio", () =>
+                    new Dictionary<string, SignalValue> { ["vol"] = SignalValue.From(vol) }
+                );
+                return host;
+            }
+
+            using var recHost = CreateNumericHost();
+            recHost.StartRecording("num-rec");
+            await recHost.SetValueAsync("audio.vol", SignalValue.From(50L));
+            var rec = recHost.StopRecording();
+            var restored = SignalRecording.FromJson(rec.ToJson());
+
+            var replayResult = await SignalReplayer.ReplayAsync(restored, CreateNumericHost);
+            Assert.That(replayResult.IsMatch, Is.True);
+        }
+
+        [Test]
+        public void SignalStateComparer_EnforcesIgnorePathPrefixBoundaryAndRejectsInvalidFloatTolerance()
+        {
+            var now = DateTimeOffset.UtcNow;
+            var expected = new SignalStateSnapshot(
+                1,
+                now,
+                Array.Empty<SignalNodeSnapshot>(),
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["a"] = new Dictionary<string, SignalValue> { ["x"] = SignalValue.From(1) },
+                    ["ab"] = new Dictionary<string, SignalValue> { ["x"] = SignalValue.From(1) },
+                }
+            );
+            var actual = new SignalStateSnapshot(
+                2,
+                now,
+                Array.Empty<SignalNodeSnapshot>(),
+                new Dictionary<string, IReadOnlyDictionary<string, SignalValue>>
+                {
+                    ["a"] = new Dictionary<string, SignalValue> { ["x"] = SignalValue.From(2) },
+                    ["ab"] = new Dictionary<string, SignalValue> { ["x"] = SignalValue.From(2) },
+                }
+            );
+
+            var cmp = SignalStateComparer.Compare(
+                expected,
+                actual,
+                SignalComparisonOptions.Create().IgnorePath("states.a")
+            );
+            Assert.That(cmp.IsEqual, Is.False);
+            Assert.That(cmp.Differences, Has.Count.EqualTo(1));
+            Assert.That(cmp.Differences[0].Path, Is.EqualTo("states.ab.x"));
+
+            Assert.That(
+                (Action)(() => SignalComparisonOptions.Create().WithFloatTolerance(-0.01)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => SignalComparisonOptions.Create().WithFloatTolerance(double.NaN)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => SignalComparisonOptions.Create().WithFloatTolerance(double.PositiveInfinity)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+            Assert.That(
+                (Action)(() => SignalComparisonOptions.Create().WithFloatTolerance(double.NegativeInfinity)),
+                Throws.TypeOf<ArgumentOutOfRangeException>()
+            );
+        }
+
+        [Test]
+        public async Task SignalReplayer_CoversOptionsOutcomeMismatchEmptyRecordingAndCancellation()
+        {
+            static SignalHost CreateConfigurableHost(int initialClicks, int stepDelta, bool buttonEnabled)
+            {
+                var host = SignalHost.Create().WithImmediateExecution().Build();
+                var clicks = initialClicks;
+                host.RegisterButton("menu.start", () => clicks += stepDelta, "Start", () => buttonEnabled);
+                host.RegisterStateProvider("world", () =>
+                    new Dictionary<string, SignalValue> { ["clicks"] = SignalValue.From(clicks) }
+                );
+                return host;
+            }
+
+            using var recHost = CreateConfigurableHost(initialClicks: 0, stepDelta: 1, buttonEnabled: true);
+            recHost.StartRecording("opt-rec");
+            await recHost.InvokeAsync("menu.start");
+            await recHost.InvokeAsync("menu.start");
+            var recording = recHost.StopRecording();
+
+            // 1. VerifyInitialSnapshot: default true fails when initial differs; false allows matching final
+            var initialMismatch = await SignalReplayer.ReplayAsync(recording, () =>
+                CreateConfigurableHost(initialClicks: 10, stepDelta: 1, buttonEnabled: true)
+            );
+            Assert.That(initialMismatch.Status, Is.EqualTo(SignalReplayStatus.Mismatched));
+            Assert.That(initialMismatch.FailedStepSequence, Is.EqualTo(0));
+
+            var skipInitial = await SignalReplayer.ReplayAsync(
+                recording,
+                () =>
+                {
+                    var host = SignalHost.Create().WithImmediateExecution().Build();
+                    var clicks = 10;
+                    host.RegisterButton("menu.start", () => clicks = clicks == 10 ? 1 : 2, "Start");
+                    host.RegisterStateProvider("world", () =>
+                        new Dictionary<string, SignalValue> { ["clicks"] = SignalValue.From(clicks) }
+                    );
+                    return host;
+                },
+                SignalReplayOptions.Create().WithVerifyInitialSnapshot(false)
+            );
+            Assert.That(skipInitial.IsMatch, Is.True);
+
+            // 2. VerifyIntermediateSnapshots(false): step 1 diverges, step 2 converges to final=2
+            var skipIntermediate = await SignalReplayer.ReplayAsync(
+                recording,
+                () =>
+                {
+                    var host = SignalHost.Create().WithImmediateExecution().Build();
+                    var clicks = 0;
+                    host.RegisterButton("menu.start", () => clicks = clicks == 0 ? 99 : 2, "Start");
+                    host.RegisterStateProvider("world", () =>
+                        new Dictionary<string, SignalValue> { ["clicks"] = SignalValue.From(clicks) }
+                    );
+                    return host;
+                },
+                SignalReplayOptions.Create().WithVerifyIntermediateSnapshots(false)
+            );
+            Assert.That(skipIntermediate.IsMatch, Is.True);
+
+            // 3. WithComparison ignoring world.clicks allows diverged state to match
+            var ignoredDiff = await SignalReplayer.ReplayAsync(
+                recording,
+                () => CreateConfigurableHost(initialClicks: 0, stepDelta: 5, buttonEnabled: true),
+                SignalReplayOptions
+                    .Create()
+                    .WithComparison(SignalComparisonOptions.Create().IgnorePath("states.world.clicks"))
+            );
+            Assert.That(ignoredDiff.IsMatch, Is.True);
+
+            // 4. Command result Status/ErrorCode mismatch
+            var statusMismatch = await SignalReplayer.ReplayAsync(recording, () =>
+            {
+                var host = SignalHost.Create().WithImmediateExecution().Build();
+                host.RegisterButton("menu.start", () => throw new InvalidOperationException("boom"), "Start");
+                host.RegisterStateProvider("world", () =>
+                    new Dictionary<string, SignalValue> { ["clicks"] = SignalValue.From(0) }
+                );
+                return host;
+            });
+            Assert.That(statusMismatch.Status, Is.EqualTo(SignalReplayStatus.Mismatched));
+            Assert.That(statusMismatch.FailedStepSequence, Is.EqualTo(1));
+            Assert.That(statusMismatch.Differences[0].Path, Is.EqualTo("steps[1].status"));
+
+            // 5. 0-step recording
+            using var emptyHost = CreateConfigurableHost(0, 1, true);
+            emptyHost.StartRecording("empty-rec");
+            var emptyRec = emptyHost.StopRecording();
+            var emptyReplay = await SignalReplayer.ReplayAsync(emptyRec, () => CreateConfigurableHost(0, 1, true));
+            Assert.That(emptyReplay.IsMatch, Is.True);
+            Assert.That(emptyReplay.CompletedSteps, Is.EqualTo(0));
+            Assert.That(emptyReplay.TotalSteps, Is.EqualTo(0));
+
+            // 6. Cancellation mid-replay
+            using var cts = new System.Threading.CancellationTokenSource();
+            cts.Cancel();
+            Assert.ThrowsAsync<OperationCanceledException>(
+                new Func<Task>(async () =>
+                    await SignalReplayer.ReplayAsync(
+                        recording,
+                        () => CreateConfigurableHost(0, 1, true),
+                        cancellationToken: cts.Token
+                    )
+                )
+            );
+        }
+
+        [Test]
+        public async Task FileSignalRecordingStore_RejectsInvalidIdsOverwritesAndReturnsFalseOnMissingDelete()
+        {
+            var tempDir = Path.Combine(Path.GetTempPath(), "sr-store-ext-" + Guid.NewGuid().ToString("N"));
+            try
+            {
+                var store = new FileSignalRecordingStore(tempDir);
+                var invalidIds = new[] { "a\\b", "a:b", "a\0b", "..", ".", "a..b", "", "   " };
+                foreach (var badId in invalidIds)
+                {
+                    Assert.That((Action)(() => store.TryLoad(badId, out _)), Throws.TypeOf<ArgumentException>());
+                    Assert.That((Action)(() => store.Delete(badId)), Throws.TypeOf<ArgumentException>());
+                }
+
+                // Absent delete returns false
+                Assert.That(store.Delete("does-not-exist"), Is.False);
+
+                // Overwrite save
+                using var host1 = CreateWorld();
+                host1.StartRecording("same-id");
+                await host1.InvokeAsync("menu.start");
+                var rec1 = host1.StopRecording();
+                store.Save(rec1);
+
+                using var host2 = CreateWorld();
+                host2.StartRecording("same-id");
+                await host2.InvokeAsync("menu.start");
+                await host2.InvokeAsync("menu.start");
+                var rec2 = host2.StopRecording();
+                store.Save(rec2);
+
+                Assert.That(store.TryLoad("same-id", out var loaded), Is.True);
+                Assert.That(loaded!.Steps.Count, Is.EqualTo(2));
+            }
+            finally
+            {
+                if (Directory.Exists(tempDir))
+                {
+                    Directory.Delete(tempDir, recursive: true);
+                }
+            }
         }
     }
 }

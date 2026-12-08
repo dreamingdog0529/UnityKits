@@ -4,8 +4,14 @@ using System.Globalization;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Defines an inclusive numeric range and optional step increment for slider-like controls.
+    /// </summary>
     public sealed class SignalRange : IEquatable<SignalRange>
     {
+        /// <summary>
+        /// Initializes a new <see cref="SignalRange"/> with the specified bounds and optional step.
+        /// </summary>
         public SignalRange(double min, double max, double? step = null)
         {
             if (double.IsNaN(min) || double.IsInfinity(min))
@@ -33,12 +39,16 @@ namespace UnityKits.SignalRouter
             Step = step;
         }
 
+        /// <summary>Gets the inclusive minimum value.</summary>
         public double Min { get; }
 
+        /// <summary>Gets the inclusive maximum value.</summary>
         public double Max { get; }
 
+        /// <summary>Gets the optional positive step increment.</summary>
         public double? Step { get; }
 
+        /// <summary>Validates and normalizes a numeric <see cref="SignalValue"/> against this range.</summary>
         public bool TryNormalize(SignalValue value, out double normalized, out string error)
         {
             normalized = 0;
@@ -76,6 +86,7 @@ namespace UnityKits.SignalRouter
             return true;
         }
 
+        /// <inheritdoc />
         public bool Equals(SignalRange? other)
         {
             if (other is null)
@@ -86,15 +97,23 @@ namespace UnityKits.SignalRouter
             return Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
         }
 
+        /// <inheritdoc />
         public override bool Equals(object? obj) => Equals(obj as SignalRange);
 
+        /// <inheritdoc />
         public override int GetHashCode() => HashCode.Combine(Min, Max, Step);
     }
 
+    /// <summary>
+    /// Defines an ordered set of unique option identifiers for select-like controls.
+    /// </summary>
     public sealed class SignalOptions : IEquatable<SignalOptions>
     {
         private readonly string[] _items;
 
+        /// <summary>
+        /// Initializes a new <see cref="SignalOptions"/> from a non-empty sequence of unique option strings.
+        /// </summary>
         public SignalOptions(IEnumerable<string> items)
         {
             if (items is null)
@@ -127,8 +146,10 @@ namespace UnityKits.SignalRouter
             _items = list.ToArray();
         }
 
+        /// <summary>Gets the ordered list of allowed option identifiers.</summary>
         public IReadOnlyList<string> Items => _items;
 
+        /// <summary>Validates that <paramref name="value"/> is a string matching one of <see cref="Items"/>.</summary>
         public bool TryValidate(SignalValue value, out string option, out string error)
         {
             option = string.Empty;
@@ -153,6 +174,7 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
+        /// <inheritdoc />
         public bool Equals(SignalOptions? other)
         {
             if (other is null || _items.Length != other._items.Length)
@@ -171,8 +193,10 @@ namespace UnityKits.SignalRouter
             return true;
         }
 
+        /// <inheritdoc />
         public override bool Equals(object? obj) => Equals(obj as SignalOptions);
 
+        /// <inheritdoc />
         public override int GetHashCode()
         {
             var hash = new HashCode();

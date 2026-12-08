@@ -5,6 +5,9 @@ using System.Threading.Tasks;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Tracks a group of node and state provider registrations and unregisters them together on <see cref="Dispose"/>.
+    /// </summary>
     public sealed class SignalNodeScope : IDisposable
     {
         private readonly SignalHost _host;
@@ -16,8 +19,10 @@ namespace UnityKits.SignalRouter
             _host = host ?? throw new ArgumentNullException(nameof(host));
         }
 
+        /// <summary>Gets the number of registrations currently held by this scope.</summary>
         public int Count => _registrations.Count;
 
+        /// <summary>Registers a custom <see cref="ISignalNode"/> within this scope.</summary>
         public SignalNodeScope Node(ISignalNode node)
         {
             ThrowIfDisposed();
@@ -25,6 +30,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a delegate-backed button node within this scope.</summary>
         public SignalNodeScope Button(
             string id,
             Action onInvoke,
@@ -38,6 +44,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a delegate-backed toggle node within this scope.</summary>
         public SignalNodeScope Toggle(
             string id,
             Func<bool> getter,
@@ -51,6 +58,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a delegate-backed slider node within this scope.</summary>
         public SignalNodeScope Slider(
             string id,
             SignalRange range,
@@ -65,6 +73,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a delegate-backed input node within this scope.</summary>
         public SignalNodeScope Input(
             string id,
             Func<string?> getter,
@@ -79,6 +88,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a delegate-backed select node within this scope.</summary>
         public SignalNodeScope Select(
             string id,
             SignalOptions options,
@@ -93,6 +103,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Registers a named state provider within this scope.</summary>
         public SignalNodeScope StateProvider(string name, Func<IReadOnlyDictionary<string, SignalValue>> provider)
         {
             ThrowIfDisposed();
@@ -100,6 +111,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Disposes all registrations owned by this scope in reverse registration order.</summary>
         public void Dispose()
         {
             if (_disposed)
@@ -125,8 +137,12 @@ namespace UnityKits.SignalRouter
         }
     }
 
+    /// <summary>
+    /// Convenience extension methods for registering delegate-backed nodes and dispatching standard commands on <see cref="SignalHost"/>.
+    /// </summary>
     public static class SignalHostExtensions
     {
+        /// <summary>Begins a <see cref="SignalNodeScope"/> for registering multiple nodes and state providers together.</summary>
         public static SignalNodeScope BeginScope(this SignalHost host)
         {
             if (host is null)
@@ -137,6 +153,7 @@ namespace UnityKits.SignalRouter
             return new SignalNodeScope(host);
         }
 
+        /// <summary>Sends a standard <see cref="SignalActions.Invoke"/> command to the specified node.</summary>
         public static Task<SignalCommandResult> InvokeAsync(
             this SignalHost host,
             string nodeId,
@@ -151,6 +168,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.Invoke(nodeId), cancellationToken);
         }
 
+        /// <summary>Sends a standard <see cref="SignalActions.SetValue"/> command to the specified node.</summary>
         public static Task<SignalCommandResult> SetValueAsync(
             this SignalHost host,
             string nodeId,
@@ -166,6 +184,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.SetValue(nodeId, value), cancellationToken);
         }
 
+        /// <summary>Sends a standard <see cref="SignalActions.Close"/> command to the specified node.</summary>
         public static Task<SignalCommandResult> CloseAsync(
             this SignalHost host,
             string nodeId,
@@ -180,6 +199,7 @@ namespace UnityKits.SignalRouter
             return host.SendAsync(SignalCommand.Close(nodeId), cancellationToken);
         }
 
+        /// <summary>Registers a delegate-backed button node with the host.</summary>
         public static IDisposable RegisterButton(
             this SignalHost host,
             string id,
@@ -202,6 +222,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateButtonNode(id, onInvoke, label, isEnabled, onClose));
         }
 
+        /// <summary>Registers a delegate-backed toggle node with the host.</summary>
         public static IDisposable RegisterToggle(
             this SignalHost host,
             string id,
@@ -229,6 +250,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateToggleNode(id, getter, setter, label, isEnabled));
         }
 
+        /// <summary>Registers a delegate-backed slider node with the host.</summary>
         public static IDisposable RegisterSlider(
             this SignalHost host,
             string id,
@@ -262,6 +284,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateSliderNode(id, range, getter, setter, label, isEnabled));
         }
 
+        /// <summary>Registers a delegate-backed text input node with the host.</summary>
         public static IDisposable RegisterInput(
             this SignalHost host,
             string id,
@@ -290,6 +313,7 @@ namespace UnityKits.SignalRouter
             return host.RegisterNode(new DelegateInputNode(id, getter, setter, label, isEnabled, validator));
         }
 
+        /// <summary>Registers a delegate-backed select node with the host.</summary>
         public static IDisposable RegisterSelect(
             this SignalHost host,
             string id,
@@ -325,6 +349,9 @@ namespace UnityKits.SignalRouter
 
         private sealed class DelegateButtonNode : SignalNodeBase
         {
+            private static readonly string[] _invokeOnlyActions = { SignalActions.Invoke };
+            private static readonly string[] _closeAndInvokeActions = { SignalActions.Close, SignalActions.Invoke };
+
             private readonly Action _onInvoke;
             private readonly string? _label;
             private readonly Func<bool>? _isEnabled;
@@ -344,9 +371,7 @@ namespace UnityKits.SignalRouter
                 _label = label;
                 _isEnabled = isEnabled;
                 _onClose = onClose;
-                _actions = onClose is null
-                    ? new[] { SignalActions.Invoke }
-                    : new[] { SignalActions.Close, SignalActions.Invoke };
+                _actions = onClose is null ? _invokeOnlyActions : _closeAndInvokeActions;
             }
 
             public override SignalNodeSnapshot CaptureSnapshot() =>
