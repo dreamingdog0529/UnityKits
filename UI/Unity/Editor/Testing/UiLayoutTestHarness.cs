@@ -6,7 +6,7 @@ using UnityEngine.UIElements;
 
 namespace UnityKits.UI.Testing
 {
-    public sealed class UiLayoutTestHarness : IDisposable
+    public sealed partial class UiLayoutTestHarness : IDisposable
     {
         public static readonly Vector2Int[] StandardResolutions =
         {
@@ -38,6 +38,13 @@ namespace UnityKits.UI.Testing
 
         private static FontDefinition? _cachedOsFont;
         private static bool _osFontResolved;
+
+        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        private static void ResetCachedFontOnCodeUnloading()
+        {
+            _cachedOsFont = null;
+            _osFontResolved = false;
+        }
 
         private GameObject? _host;
         private PanelSettings? _panelSettings;

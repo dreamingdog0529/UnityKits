@@ -12,7 +12,7 @@ using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Movement
 {
-    public sealed class CharacterMotor : MonoBehaviour
+    public sealed partial class CharacterMotor : MonoBehaviour
     {
         private const float GroundNormalThreshold = 0.5f;
         private const float OverlapShrink = 0.02f;
@@ -74,6 +74,25 @@ namespace UnityKits.Movement
             {
                 s_QuittingHookRegistered = true;
                 Application.quitting += ClearPresenceColliderCache;
+            }
+        }
+
+        [OnExitingPlayMode]
+        private static void CleanupOnExitingPlayMode()
+        {
+            s_MotorsByEntity.Clear();
+            MovementDynamicPushSystem.CollisionHandler = null;
+            ClearPresenceColliderCache();
+        }
+
+        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            CleanupOnExitingPlayMode();
+            if (s_QuittingHookRegistered)
+            {
+                Application.quitting -= ClearPresenceColliderCache;
+                s_QuittingHookRegistered = false;
             }
         }
 

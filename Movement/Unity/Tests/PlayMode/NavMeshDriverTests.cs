@@ -16,7 +16,7 @@ using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Movement.Tests
 {
-    public sealed class NavMeshDriverTests
+    public sealed partial class NavMeshDriverTests
     {
         private static readonly List<BlobAssetReference<DotsCollider>> s_PendingDisposeBlobs =
             new List<BlobAssetReference<DotsCollider>>();
@@ -35,6 +35,23 @@ namespace UnityKits.Movement.Tests
             {
                 s_QuittingHookRegistered = true;
                 Application.quitting += DisposeAllPendingBlobs;
+            }
+        }
+
+        [OnExitingPlayMode]
+        private static void CleanupOnExitingPlayMode()
+        {
+            DisposeAllPendingBlobs();
+        }
+
+        [Unity.Scripting.LifecycleManagement.OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            DisposeAllPendingBlobs();
+            if (s_QuittingHookRegistered)
+            {
+                Application.quitting -= DisposeAllPendingBlobs;
+                s_QuittingHookRegistered = false;
             }
         }
 

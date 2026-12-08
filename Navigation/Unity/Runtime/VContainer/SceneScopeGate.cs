@@ -1,16 +1,49 @@
 using System.Collections.Generic;
 using System.Threading;
 using System.Threading.Tasks;
+using UnityEngine;
 
 namespace UnityKits.Navigation.VContainer
 {
-    internal sealed class SceneScopeGate
+    internal sealed partial class SceneScopeGate
     {
         public static SceneScopeGate Shared { get; } = new();
 
         private readonly object _sync = new();
         private readonly Queue<Waiter> _waiters = new();
         private bool _isHeld;
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnExitingPlayMode]
+        private static void ResetShared()
+        {
+            Shared.Reset();
+        }
+
+        internal void Reset()
+        {
+            List<Waiter>? stale = null;
+            lock (_sync)
+            {
+                _isHeld = false;
+                if (_waiters.Count > 0)
+                {
+                    stale = new List<Waiter>(_waiters.Count);
+                    while (_waiters.Count > 0)
+                    {
+                        stale.Add(_waiters.Dequeue());
+                    }
+                }
+            }
+
+            if (stale is not null)
+            {
+                for (var i = 0; i < stale.Count; i++)
+                {
+                    stale[i].Cancel(CancellationToken.None);
+                }
+            }
+        }
 
         public ValueTask WaitAsync(CancellationToken cancellationToken)
         {
@@ -101,7 +134,7 @@ namespace UnityKits.Navigation.VContainer
 
             public void Complete() => _source.TrySetResult(true);
 
-            private void Cancel(CancellationToken cancellationToken)
+            internal void Cancel(CancellationToken cancellationToken)
             {
                 if (Interlocked.CompareExchange(ref _state, StateCanceled, StatePending) != StatePending)
                 {

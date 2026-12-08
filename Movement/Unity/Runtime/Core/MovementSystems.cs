@@ -462,6 +462,7 @@ namespace UnityKits.Movement
     [UpdateInGroup(typeof(AfterPhysicsSystemGroup))]
     internal partial class MovementDynamicPushSystem : SystemBase
     {
+        [Unity.Scripting.LifecycleManagement.AutoStaticsCleanup]
         internal static System.Action<EntityManager, Entity, Entity, float3, float> CollisionHandler;
 
         private struct PushCandidate

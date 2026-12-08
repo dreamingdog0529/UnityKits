@@ -74,7 +74,7 @@ namespace UnityKits.LitMotionExtensions
     /// Unity の <see cref="UnityEngine.Object"/> と LitMotion の <see cref="MotionHandle"/> を扱うレジストリ。
     /// 既定の共有インスタンス <see cref="Default"/> に加え、DI や画面スコープ向けに独立インスタンスも生成できる。
     /// </summary>
-    public sealed class MotionRegistry
+    public sealed partial class MotionRegistry
         : IMotionSlotEventSource<EntityId, MotionHandle>,
             IMotionSlotRegistryDiagnostics,
             IDisposable
@@ -366,6 +366,7 @@ namespace UnityKits.LitMotionExtensions
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnExitingPlayMode]
         private static void ResetDefaultOnSubsystemRegistration()
         {
             Default.Clear();

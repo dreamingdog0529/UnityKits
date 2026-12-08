@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 
 namespace UnityKits.Pathfinding.FlowField
@@ -54,7 +55,7 @@ namespace UnityKits.Pathfinding.FlowField
     /// <summary>
     /// アンマネージドな FlowFieldWorldRef から FlowFieldWorld と FlowFieldCrowdSimulation を解決するレジストリ。
     /// </summary>
-    public static class FlowFieldWorldRegistry
+    public static partial class FlowFieldWorldRegistry
     {
         private readonly struct Entry
         {
@@ -69,7 +70,11 @@ namespace UnityKits.Pathfinding.FlowField
         }
 
         private static readonly object Sync = new();
+
+        [AutoStaticsCleanup]
         private static readonly Dictionary<int, Entry> Entries = new();
+
+        [AutoStaticsCleanup]
         private static int _nextId = 1;
 
         public static int Register(FlowFieldWorld field, FlowFieldCrowdSimulation crowd)

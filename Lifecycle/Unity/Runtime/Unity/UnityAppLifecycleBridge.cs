@@ -1,10 +1,11 @@
 using System;
 using System.Collections.Generic;
+using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 
 namespace UnityKits.Lifecycle
 {
-    public sealed class UnityAppLifecycleBridge : IDisposable
+    public sealed partial class UnityAppLifecycleBridge : IDisposable
     {
         private static readonly List<UnityAppLifecycleBridge> _activeBridges = new();
 
@@ -63,6 +64,8 @@ namespace UnityKits.Lifecycle
         }
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        [OnExitingPlayMode]
+        [OnCodeUnloading]
         private static void ResetActiveBridges()
         {
             var bridges = _activeBridges.ToArray();
