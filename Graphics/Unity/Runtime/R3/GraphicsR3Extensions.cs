@@ -95,6 +95,19 @@ namespace UnityKits.Graphics
             );
         }
 
+        public static Observable<string?> ObserveQualityLevelName(
+            this IGraphicsService graphics,
+            bool replayCurrent = true
+        )
+        {
+            if (graphics is null)
+            {
+                throw new ArgumentNullException(nameof(graphics));
+            }
+
+            return new QualityLevelNameObservable(graphics, replayCurrent);
+        }
+
         public static Observable<int> ObserveVSyncCount(this IGraphicsService graphics, bool replayCurrent = true)
         {
             if (graphics is null)

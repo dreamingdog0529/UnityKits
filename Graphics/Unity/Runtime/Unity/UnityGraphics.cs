@@ -1,3 +1,4 @@
+using System;
 using UnityEngine;
 
 namespace UnityKits.Graphics
@@ -18,7 +19,7 @@ namespace UnityKits.Graphics
                 DisplayFullScreenMode.FullScreenWindow => FullScreenMode.FullScreenWindow,
                 DisplayFullScreenMode.MaximizedWindow => FullScreenMode.MaximizedWindow,
                 DisplayFullScreenMode.Windowed => FullScreenMode.Windowed,
-                _ => FullScreenMode.FullScreenWindow,
+                _ => throw new ArgumentOutOfRangeException(nameof(mode), mode, "Invalid full-screen mode."),
             };
 
         public static DisplayFullScreenMode ToDisplayFullScreenMode(this FullScreenMode mode) =>
@@ -38,6 +39,25 @@ namespace UnityKits.Graphics
             refreshRate.numerator > 0 && refreshRate.denominator > 0
                 ? new DisplayRefreshRate(refreshRate.numerator, refreshRate.denominator)
                 : DisplayRefreshRate.Unspecified;
+
+        public static Resolution ToUnity(this DisplayResolution resolution)
+        {
+            if (resolution.Width <= 0 || resolution.Height <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(resolution),
+                    resolution,
+                    "Resolution width and height must be positive."
+                );
+            }
+
+            return new Resolution
+            {
+                width = resolution.Width,
+                height = resolution.Height,
+                refreshRateRatio = resolution.RefreshRate.ToUnity(),
+            };
+        }
 
         public static DisplayResolution ToDisplayResolution(this Resolution resolution) =>
             new DisplayResolution(

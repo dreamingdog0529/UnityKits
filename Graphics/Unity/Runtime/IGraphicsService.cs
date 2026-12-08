@@ -29,6 +29,8 @@ namespace UnityKits.Graphics
 
         int TargetFrameRate { get; }
 
+        DisplayFullScreenMode PreferredFullScreenMode { get; }
+
         event Action<DisplayResolution>? ResolutionChanged;
 
         event Action<DisplayFullScreenMode>? FullScreenModeChanged;
@@ -51,6 +53,8 @@ namespace UnityKits.Graphics
 
         void SetResolution(int width, int height, DisplayFullScreenMode fullScreenMode);
 
+        void SetResolution(DisplayResolution resolution, DisplayFullScreenMode fullScreenMode);
+
         void SetFullScreenMode(DisplayFullScreenMode fullScreenMode);
 
         void SetFullScreen(bool isFullScreen);
@@ -59,7 +63,7 @@ namespace UnityKits.Graphics
 
         void SetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
 
-        bool TrySetQualityLevel(string qualityLevelName, bool applyExpensiveChanges = true);
+        bool TrySetQualityLevel(string? qualityLevelName, bool applyExpensiveChanges = true);
 
         void SetVSyncCount(int vSyncCount);
 

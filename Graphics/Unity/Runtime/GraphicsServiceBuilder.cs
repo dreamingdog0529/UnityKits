@@ -5,6 +5,8 @@ namespace UnityKits.Graphics
 {
     public sealed class GraphicsServiceBuilder
     {
+        private const int InitialConfigurerCapacity = 2;
+
         private readonly IGraphicsApplier _applier;
         private readonly IGraphicsDisplaySource _displaySource;
 
@@ -21,20 +23,7 @@ namespace UnityKits.Graphics
 
         public GraphicsServiceBuilder WithPreferredFullScreenMode(DisplayFullScreenMode mode)
         {
-            if (
-                mode != DisplayFullScreenMode.ExclusiveFullScreen
-                && mode != DisplayFullScreenMode.FullScreenWindow
-                && mode != DisplayFullScreenMode.MaximizedWindow
-            )
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(mode),
-                    mode,
-                    "Preferred full-screen mode must be a non-windowed DisplayFullScreenMode."
-                );
-            }
-
-            _preferredFullScreenMode = mode;
+            _preferredFullScreenMode = GraphicsService.ValidatePreferredFullScreenMode(mode, nameof(mode));
             return this;
         }
 
@@ -43,14 +32,8 @@ namespace UnityKits.Graphics
             bool applyExpensiveChanges = true
         )
         {
-            if (snapshot.Resolution.Width <= 0 || snapshot.Resolution.Height <= 0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(snapshot),
-                    snapshot,
-                    "Snapshot resolution width and height must be positive."
-                );
-            }
+            GraphicsService.ValidateResolution(snapshot.Resolution, nameof(snapshot));
+            GraphicsService.ValidateFullScreenMode(snapshot.FullScreenMode, nameof(snapshot));
 
             _initialSnapshot = snapshot;
             _applyExpensiveChanges = applyExpensiveChanges;
@@ -64,7 +47,7 @@ namespace UnityKits.Graphics
                 throw new ArgumentNullException(nameof(configure));
             }
 
-            _configurers ??= new List<Action<IGraphicsService>>(2);
+            _configurers ??= new List<Action<IGraphicsService>>(InitialConfigurerCapacity);
             _configurers.Add(configure);
             return this;
         }
@@ -74,7 +57,9 @@ namespace UnityKits.Graphics
             var service = new GraphicsService(_applier, _displaySource, _preferredFullScreenMode);
             if (_initialSnapshot.HasValue || _configurers is not null)
             {
-                using (service.BeginBatch())
+                service.BeginBatchCore();
+                var succeeded = false;
+                try
                 {
                     if (_initialSnapshot.HasValue)
                     {
@@ -87,6 +72,19 @@ namespace UnityKits.Graphics
                         {
                             _configurers[i](service);
                         }
+                    }
+
+                    succeeded = true;
+                }
+                finally
+                {
+                    if (succeeded)
+                    {
+                        service.EndBatch();
+                    }
+                    else
+                    {
+                        service.DiscardBatch();
                     }
                 }
             }

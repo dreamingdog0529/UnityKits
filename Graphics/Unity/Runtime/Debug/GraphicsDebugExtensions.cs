@@ -8,6 +8,13 @@ namespace UnityKits.Graphics.Debug
 {
     public static class GraphicsDebugExtensions
     {
+        public const int DefaultMaxTargetFrameRate = 240;
+        public const string DefaultSectionName = "graphics";
+        public const string DefaultControlPrefix = "graphics";
+
+        private const int MinMaxTargetFrameRate = 1;
+        private const double IntegerSliderStep = 1.0;
+
         private static readonly string[] _fullScreenModeNames =
         {
             nameof(DisplayFullScreenMode.ExclusiveFullScreen),
@@ -19,9 +26,9 @@ namespace UnityKits.Graphics.Debug
         public static IDisposable BindDebug(
             this IGraphicsService graphics,
             DebugHub hub,
-            string sectionName = "graphics",
-            string controlPrefix = "graphics",
-            int maxTargetFrameRate = 240
+            string sectionName = DefaultSectionName,
+            string controlPrefix = DefaultControlPrefix,
+            int maxTargetFrameRate = DefaultMaxTargetFrameRate
         )
         {
             if (graphics is null)
@@ -44,7 +51,7 @@ namespace UnityKits.Graphics.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            if (maxTargetFrameRate < 1)
+            if (maxTargetFrameRate < MinMaxTargetFrameRate)
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(maxTargetFrameRate),
@@ -64,10 +71,10 @@ namespace UnityKits.Graphics.Debug
                 new DebugSelect(
                     $"{controlPrefix}.fullScreenMode",
                     _fullScreenModeNames,
-                    () => graphics.FullScreenMode.ToString(),
+                    () => FormatFullScreenMode(graphics.FullScreenMode),
                     selected =>
                     {
-                        if (Enum.TryParse<DisplayFullScreenMode>(selected, ignoreCase: false, out var mode))
+                        if (TryParseFullScreenMode(selected, out var mode))
                         {
                             graphics.SetFullScreenMode(mode);
                         }
@@ -85,8 +92,21 @@ namespace UnityKits.Graphics.Debug
                     GraphicsService.MinVSyncCount,
                     GraphicsService.MaxVSyncCount,
                     () => graphics.VSyncCount,
-                    v => graphics.SetVSyncCount((int)Math.Round(v, MidpointRounding.AwayFromZero)),
-                    step: 1,
+                    v =>
+                    {
+                        if (
+                            TryRoundAndClamp(
+                                v,
+                                GraphicsService.MinVSyncCount,
+                                GraphicsService.MaxVSyncCount,
+                                out var count
+                            )
+                        )
+                        {
+                            graphics.SetVSyncCount(count);
+                        }
+                    },
+                    step: IntegerSliderStep,
                     label: "VSync Count"
                 ),
                 new DebugSlider(
@@ -94,8 +114,21 @@ namespace UnityKits.Graphics.Debug
                     GraphicsService.UnlimitedFrameRate,
                     maxTargetFrameRate,
                     () => graphics.TargetFrameRate,
-                    v => graphics.SetTargetFrameRate((int)Math.Round(v, MidpointRounding.AwayFromZero)),
-                    step: 1,
+                    v =>
+                    {
+                        if (
+                            TryRoundAndClamp(
+                                v,
+                                GraphicsService.UnlimitedFrameRate,
+                                maxTargetFrameRate,
+                                out var frameRate
+                            )
+                        )
+                        {
+                            graphics.SetTargetFrameRate(frameRate);
+                        }
+                    },
+                    step: IntegerSliderStep,
                     label: "Target Frame Rate"
                 ),
                 new DebugButton($"{controlPrefix}.refresh", () => graphics.Refresh(), label: "Refresh From Display"),
@@ -118,27 +151,44 @@ namespace UnityKits.Graphics.Debug
             var resolutions = graphics.AvailableResolutions;
             if (resolutions.Count > 0)
             {
+                var resolutionSnapshot = new DisplayResolution[resolutions.Count];
                 var resolutionLabels = new string[resolutions.Count];
                 for (var i = 0; i < resolutions.Count; i++)
                 {
+                    resolutionSnapshot[i] = resolutions[i];
                     resolutionLabels[i] = FormatResolutionKey(resolutions[i]);
                 }
+
+                var cachedWidth = -1;
+                var cachedHeight = -1;
+                string? cachedResolutionLabel = null;
 
                 controls.Add(
                     new DebugSelect(
                         $"{controlPrefix}.resolution",
                         resolutionLabels,
-                        () => FormatResolutionKey(graphics.Resolution),
+                        () =>
+                        {
+                            var current = graphics.Resolution;
+                            var label = cachedResolutionLabel;
+                            if (label is not null && current.Width == cachedWidth && current.Height == cachedHeight)
+                            {
+                                return label;
+                            }
+
+                            label = FormatResolutionKey(current);
+                            cachedWidth = current.Width;
+                            cachedHeight = current.Height;
+                            cachedResolutionLabel = label;
+                            return label;
+                        },
                         selected =>
                         {
-                            var available = graphics.AvailableResolutions;
-                            for (var i = 0; i < available.Count; i++)
+                            for (var i = 0; i < resolutionLabels.Length; i++)
                             {
-                                if (
-                                    string.Equals(FormatResolutionKey(available[i]), selected, StringComparison.Ordinal)
-                                )
+                                if (string.Equals(resolutionLabels[i], selected, StringComparison.Ordinal))
                                 {
-                                    graphics.SetResolution(available[i]);
+                                    graphics.SetResolution(resolutionSnapshot[i]);
                                     return;
                                 }
                             }
@@ -149,6 +199,40 @@ namespace UnityKits.Graphics.Debug
             }
 
             return hub.Register(new GraphicsDebugSection(graphics, sectionName), controls);
+        }
+
+        private static string FormatFullScreenMode(DisplayFullScreenMode mode)
+        {
+            var index = (int)mode;
+            return (uint)index < (uint)_fullScreenModeNames.Length ? _fullScreenModeNames[index] : mode.ToString();
+        }
+
+        private static bool TryParseFullScreenMode(string? selected, out DisplayFullScreenMode mode)
+        {
+            for (var i = 0; i < _fullScreenModeNames.Length; i++)
+            {
+                if (string.Equals(_fullScreenModeNames[i], selected, StringComparison.Ordinal))
+                {
+                    mode = (DisplayFullScreenMode)i;
+                    return true;
+                }
+            }
+
+            mode = default;
+            return false;
+        }
+
+        private static bool TryRoundAndClamp(double value, int min, int max, out int result)
+        {
+            if (double.IsNaN(value) || double.IsInfinity(value))
+            {
+                result = default;
+                return false;
+            }
+
+            var clamped = value < min ? min : (value > max ? max : value);
+            result = (int)Math.Round(clamped, MidpointRounding.AwayFromZero);
+            return true;
         }
 
         private static string FormatResolutionKey(DisplayResolution resolution) =>
@@ -189,7 +273,7 @@ namespace UnityKits.Graphics.Debug
                         refreshRateHz = _graphics.Resolution.RefreshRate.IsSpecified
                             ? _graphics.Resolution.RefreshRate.Value
                             : (double?)null,
-                        fullScreenMode = _graphics.FullScreenMode.ToString(),
+                        fullScreenMode = FormatFullScreenMode(_graphics.FullScreenMode),
                         isFullScreen = _graphics.IsFullScreen,
                         qualityLevel = _graphics.QualityLevel,
                         qualityLevelName = _graphics.QualityLevelName,

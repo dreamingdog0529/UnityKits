@@ -1,10 +1,15 @@
 using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace UnityKits.Graphics
 {
+    [StructLayout(LayoutKind.Sequential)]
     public readonly struct DisplayRefreshRate : IEquatable<DisplayRefreshRate>, IComparable<DisplayRefreshRate>
     {
+        private const int HashMultiplier = 397;
+        private const uint UnitDenominator = 1u;
+
         public static DisplayRefreshRate Unspecified => default;
 
         public DisplayRefreshRate(uint numerator, uint denominator)
@@ -30,7 +35,8 @@ namespace UnityKits.Graphics
 
         public double Value => IsSpecified ? (double)Numerator / Denominator : 0d;
 
-        public static DisplayRefreshRate FromHz(uint hz) => hz == 0 ? Unspecified : new DisplayRefreshRate(hz, 1u);
+        public static DisplayRefreshRate FromHz(uint hz) =>
+            hz == 0 ? Unspecified : new DisplayRefreshRate(hz, UnitDenominator);
 
         public bool Equals(DisplayRefreshRate other)
         {
@@ -56,10 +62,18 @@ namespace UnityKits.Graphics
                 return 0;
             }
 
+            if (Denominator == UnitDenominator)
+            {
+                unchecked
+                {
+                    return ((int)Numerator * HashMultiplier) ^ (int)UnitDenominator;
+                }
+            }
+
             var gcd = ComputeGcd(Numerator, Denominator);
             unchecked
             {
-                return ((int)(Numerator / gcd) * 397) ^ (int)(Denominator / gcd);
+                return ((int)(Numerator / gcd) * HashMultiplier) ^ (int)(Denominator / gcd);
             }
         }
 
@@ -114,7 +128,7 @@ namespace UnityKits.Graphics
                 b = r;
             }
 
-            return a == 0 ? 1u : a;
+            return a == 0 ? UnitDenominator : a;
         }
     }
 }

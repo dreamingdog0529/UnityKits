@@ -1,10 +1,14 @@
 using System;
 using System.Globalization;
+using System.Runtime.InteropServices;
 
 namespace UnityKits.Graphics
 {
+    [StructLayout(LayoutKind.Sequential)]
     public readonly struct DisplayResolution : IEquatable<DisplayResolution>, IComparable<DisplayResolution>
     {
+        private const int HashMultiplier = 397;
+
         public DisplayResolution(int width, int height)
             : this(width, height, DisplayRefreshRate.Unspecified) { }
 
@@ -50,8 +54,8 @@ namespace UnityKits.Graphics
             unchecked
             {
                 var hash = Width;
-                hash = (hash * 397) ^ Height;
-                hash = (hash * 397) ^ RefreshRate.GetHashCode();
+                hash = (hash * HashMultiplier) ^ Height;
+                hash = (hash * HashMultiplier) ^ RefreshRate.GetHashCode();
                 return hash;
             }
         }
@@ -81,8 +85,9 @@ namespace UnityKits.Graphics
 
         public override string ToString()
         {
-            var size = string.Format(CultureInfo.InvariantCulture, "{0}x{1}", Width, Height);
-            return RefreshRate.IsSpecified ? size + " @ " + RefreshRate : size;
+            var size =
+                Width.ToString(CultureInfo.InvariantCulture) + "x" + Height.ToString(CultureInfo.InvariantCulture);
+            return RefreshRate.IsSpecified ? size + " @ " + RefreshRate.ToString() : size;
         }
 
         public static bool operator ==(DisplayResolution left, DisplayResolution right) => left.Equals(right);

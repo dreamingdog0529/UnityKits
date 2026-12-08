@@ -1,6 +1,6 @@
 {
   "name": "UnityKits.Graphics.VContainer",
-  "rootNamespace": "UnityKits.Graphics.VContainer",
+  "rootNamespace": "UnityKits.Graphics",
   "references": [
     "UnityKits.Graphics",
     "VContainer"
