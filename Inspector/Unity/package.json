@@ -1,0 +1,20 @@
+{
+  "name": "com.dreamingdog0529.inspector",
+  "version": "0.1.0",
+  "displayName": "UnityKits Inspector",
+  "description": "UI Toolkit ベースの Inspector 拡張属性・SerializeReference 型セレクタ・カスタムエディタ補助を担うパッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "inspector",
+    "editor",
+    "uitoolkit",
+    "attributes",
+    "serializereference"
+  ],
+  "dependencies": {}
+}
