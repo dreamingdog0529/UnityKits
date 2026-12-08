@@ -1,4 +1,5 @@
 using System;
+using System.ComponentModel;
 using System.Diagnostics;
 using System.IO;
 using System.Text;
@@ -52,14 +53,55 @@ namespace UnityKits.SignalRouter.Http
             }
 
             var json = JsonSerializer.Serialize(info, _writeOptions);
-            var tempPath = fullPath + ".tmp";
-            File.WriteAllText(tempPath, json, Encoding.UTF8);
-            if (File.Exists(fullPath))
+            var tempPath = fullPath + "." + Guid.NewGuid().ToString("N") + ".tmp";
+            try
             {
-                File.Delete(fullPath);
-            }
+#if NET7_0_OR_GREATER
+                if (!OperatingSystem.IsWindows())
+                {
+                    var streamOptions = new FileStreamOptions
+                    {
+                        Mode = FileMode.CreateNew,
+                        Access = FileAccess.Write,
+                        Share = FileShare.None,
+                        UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+                    };
+                    using (var writer = new StreamWriter(tempPath, Encoding.UTF8, streamOptions))
+                    {
+                        writer.Write(json);
+                    }
+                }
+                else
+                {
+                    File.WriteAllText(tempPath, json, Encoding.UTF8);
+                }
+#else
+                File.WriteAllText(tempPath, json, Encoding.UTF8);
+#endif
 
-            File.Move(tempPath, fullPath);
+                if (File.Exists(fullPath))
+                {
+                    File.Replace(tempPath, fullPath, destinationBackupFileName: null);
+                }
+                else
+                {
+                    File.Move(tempPath, fullPath);
+                }
+            }
+            catch
+            {
+                try
+                {
+                    if (File.Exists(tempPath))
+                    {
+                        File.Delete(tempPath);
+                    }
+                }
+                catch (IOException) { }
+                catch (UnauthorizedAccessException) { }
+
+                throw;
+            }
         }
 
         public static SignalConnectionInfo Read(string path)
@@ -141,6 +183,10 @@ namespace UnityKits.SignalRouter.Http
                 return false;
             }
             catch (InvalidOperationException)
+            {
+                return false;
+            }
+            catch (Win32Exception)
             {
                 return false;
             }

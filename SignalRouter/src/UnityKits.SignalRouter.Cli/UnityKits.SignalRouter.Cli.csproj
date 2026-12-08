@@ -8,8 +8,6 @@
     <PackAsTool>true</PackAsTool>
     <ToolCommandName>signalrouter</ToolCommandName>
     <Description>Command line interface for UnityKits.SignalRouter hosts: inspect nodes and snapshots, send UI commands, record, and replay sessions.</Description>
-    <Nullable>enable</Nullable>
-    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />

@@ -39,6 +39,11 @@ namespace UnityKits.SignalRouter.ApiSurface.Tests
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(baselinePath)!);
                 File.WriteAllText(baselinePath, actual, Encoding.UTF8);
+                Assert.Fail(
+                    "Updated API surface baseline for "
+                        + name
+                        + ". Unset SIGNALROUTER_UPDATE_API_BASELINES and re-run tests."
+                );
             }
 
             Assert.That(File.Exists(baselinePath), Is.True, "Missing baseline file: " + baselinePath);

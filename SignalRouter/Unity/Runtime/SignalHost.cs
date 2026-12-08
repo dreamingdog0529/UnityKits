@@ -8,9 +8,15 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Fluent builder for configuring and constructing a <see cref="SignalHost"/>.
+    /// </summary>
     public sealed class SignalHostBuilder
     {
+        /// <summary>Default maximum number of queued commands.</summary>
         public const int DefaultMaxQueueSize = 1024;
+
+        /// <summary>Default maximum number of retained completed command results.</summary>
         public const int DefaultMaxRetainedResults = 1024;
 
         private TimeProvider _timeProvider = TimeProvider.System;
@@ -22,30 +28,35 @@ namespace UnityKits.SignalRouter
 
         internal SignalHostBuilder() { }
 
+        /// <summary>Configures the <see cref="TimeProvider"/> used for timestamps and wait timers.</summary>
         public SignalHostBuilder WithTimeProvider(TimeProvider timeProvider)
         {
             _timeProvider = timeProvider ?? throw new ArgumentNullException(nameof(timeProvider));
             return this;
         }
 
+        /// <summary>Configures the <see cref="ILoggerFactory"/> used for host diagnostics.</summary>
         public SignalHostBuilder WithLoggerFactory(ILoggerFactory? loggerFactory)
         {
             _loggerFactory = loggerFactory;
             return this;
         }
 
+        /// <summary>Configures the <see cref="ISignalRecordingStore"/> used to persist stopped recordings.</summary>
         public SignalHostBuilder WithRecordingStore(ISignalRecordingStore? recordingStore)
         {
             _recordingStore = recordingStore;
             return this;
         }
 
+        /// <summary>Configures whether enqueued commands execute immediately on the caller thread.</summary>
         public SignalHostBuilder WithImmediateExecution(bool enabled = true)
         {
             _immediateExecution = enabled;
             return this;
         }
 
+        /// <summary>Configures the maximum number of pending commands allowed in the queue.</summary>
         public SignalHostBuilder WithMaxQueueSize(int maxQueueSize)
         {
             if (maxQueueSize < 1)
@@ -57,6 +68,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Configures the maximum number of completed command results retained for lookup.</summary>
         public SignalHostBuilder WithMaxRetainedResults(int maxRetainedResults)
         {
             if (maxRetainedResults < 1)
@@ -71,6 +83,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Builds a new <see cref="SignalHost"/> instance with the configured options.</summary>
         public SignalHost Build() =>
             new SignalHost(
                 _timeProvider,
@@ -82,6 +95,9 @@ namespace UnityKits.SignalRouter
             );
     }
 
+    /// <summary>
+    /// Central command router, node registry, snapshot provider, and session recorder.
+    /// </summary>
     public sealed class SignalHost : IDisposable
     {
         private static readonly Action<ILogger, string, string, string, Exception?> _logCommandFailed =
@@ -139,17 +155,33 @@ namespace UnityKits.SignalRouter
         private sealed class PendingWait
         {
             internal PendingWait(
-                Func<SignalStateSnapshot, bool> predicate,
+                SignalHost host,
+                Func<SignalStateSnapshot, bool>? predicate,
+                string? nodeId,
+                SignalValue? expectedValue,
+                bool? expectedEnabled,
                 DateTimeOffset deadlineUtc,
                 CancellationToken cancellationToken
             )
             {
+                Host = host;
                 Predicate = predicate;
+                NodeId = nodeId;
+                ExpectedValue = expectedValue;
+                ExpectedEnabled = expectedEnabled;
                 DeadlineUtc = deadlineUtc;
                 CancellationToken = cancellationToken;
             }
 
-            internal Func<SignalStateSnapshot, bool> Predicate { get; }
+            internal SignalHost Host { get; }
+
+            internal Func<SignalStateSnapshot, bool>? Predicate { get; }
+
+            internal string? NodeId { get; }
+
+            internal SignalValue? ExpectedValue { get; }
+
+            internal bool? ExpectedEnabled { get; }
 
             internal DateTimeOffset DeadlineUtc { get; }
 
@@ -159,6 +191,14 @@ namespace UnityKits.SignalRouter
                 new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             internal CancellationTokenRegistration Registration { get; set; }
+
+            internal ITimer? Timer { get; set; }
+
+            internal void Cleanup()
+            {
+                Registration.Dispose();
+                Timer?.Dispose();
+            }
         }
 
         private sealed class DelegateDisposable : IDisposable
@@ -199,11 +239,15 @@ namespace UnityKits.SignalRouter
         private readonly List<PendingWait> _waits = new List<PendingWait>();
 
         private ActiveRecording? _activeRecording;
+        private string? _lastRecordingId;
         private long _commandSequence;
         private long _recordingSequence;
         private long _revision;
+        private int _pendingCount;
+        private int _waitCount;
         private bool _disposed;
 
+        /// <summary>Initializes a new <see cref="SignalHost"/> with default options.</summary>
         public SignalHost()
             : this(
                 TimeProvider.System,
@@ -231,20 +275,30 @@ namespace UnityKits.SignalRouter
             _maxRetainedResults = maxRetainedResults;
         }
 
+        /// <summary>Creates a <see cref="SignalHostBuilder"/> for configuring a new host.</summary>
         public static SignalHostBuilder Create() => new SignalHostBuilder();
 
+        /// <summary>Occurs when a queued command finishes executing.</summary>
         public event Action<SignalCommandResult>? CommandCompleted;
 
+        /// <summary>Occurs when a node is registered with the host.</summary>
         public event Action<SignalNodeSnapshot>? NodeRegistered;
 
+        /// <summary>Occurs when a node is unregistered from the host.</summary>
         public event Action<string>? NodeUnregistered;
 
+        /// <summary>Occurs when the host state revision advances.</summary>
         public event Action<long>? RevisionChanged;
 
+        /// <summary>Occurs when recording starts or stops.</summary>
         public event Action<bool>? IsRecordingChanged;
 
+        internal event Action? Disposed;
+
+        /// <summary>Gets the configured recording store, if any.</summary>
         public ISignalRecordingStore? RecordingStore => _recordingStore;
 
+        /// <summary>Gets the current monotonically increasing host revision.</summary>
         public long Revision
         {
             get
@@ -256,6 +310,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Gets the number of commands currently queued for execution.</summary>
         public int PendingCommandCount
         {
             get
@@ -267,6 +322,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Gets the number of currently registered nodes.</summary>
         public int NodeCount
         {
             get
@@ -278,6 +334,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Gets a value indicating whether a recording session is currently active.</summary>
         public bool IsRecording
         {
             get
@@ -289,6 +346,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Gets the identifier of the active recording session, or <c>null</c> if not recording.</summary>
         public string? CurrentRecordingId
         {
             get
@@ -300,8 +358,19 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        public string? LastRecordingId { get; private set; }
+        /// <summary>Gets the identifier of the most recently completed and saved recording session, if any.</summary>
+        public string? LastRecordingId
+        {
+            get
+            {
+                lock (_gate)
+                {
+                    return _lastRecordingId;
+                }
+            }
+        }
 
+        /// <summary>Registers a signal node and returns a disposable handle that unregisters it.</summary>
         public IDisposable RegisterNode(ISignalNode node)
         {
             if (node is null)
@@ -324,10 +393,10 @@ namespace UnityKits.SignalRouter
                     throw new InvalidOperationException("A node with id '" + node.Id + "' is already registered.");
                 }
 
+                snapshot = node.CaptureSnapshot();
                 _nodes.Add(node.Id, node);
                 _revision++;
                 revision = _revision;
-                snapshot = node.CaptureSnapshot();
             }
 
             NodeRegistered?.Invoke(snapshot);
@@ -340,7 +409,7 @@ namespace UnityKits.SignalRouter
                 long nextRevision = 0;
                 lock (_gate)
                 {
-                    if (_nodes.TryGetValue(node.Id, out var current) && ReferenceEquals(current, node))
+                    if (!_disposed && _nodes.TryGetValue(node.Id, out var current) && ReferenceEquals(current, node))
                     {
                         _nodes.Remove(node.Id);
                         _revision++;
@@ -362,6 +431,7 @@ namespace UnityKits.SignalRouter
             });
         }
 
+        /// <summary>Registers a named state provider and returns a disposable handle that unregisters it.</summary>
         public IDisposable RegisterStateProvider(string name, Func<IReadOnlyDictionary<string, SignalValue>> provider)
         {
             if (string.IsNullOrWhiteSpace(name))
@@ -397,7 +467,11 @@ namespace UnityKits.SignalRouter
                 long nextRevision = 0;
                 lock (_gate)
                 {
-                    if (_stateProviders.TryGetValue(name, out var current) && ReferenceEquals(current, provider))
+                    if (
+                        !_disposed
+                        && _stateProviders.TryGetValue(name, out var current)
+                        && ReferenceEquals(current, provider)
+                    )
                     {
                         _stateProviders.Remove(name);
                         _revision++;
@@ -418,6 +492,7 @@ namespace UnityKits.SignalRouter
             });
         }
 
+        /// <summary>Captures snapshots of registered nodes matching the optional filters.</summary>
         public IReadOnlyList<SignalNodeSnapshot> GetNodes(
             SignalNodeKind? kind = null,
             string? idPrefix = null,
@@ -454,6 +529,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Attempts to capture the snapshot of a single registered node by identifier.</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (string.IsNullOrWhiteSpace(id))
@@ -476,6 +552,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Captures a complete <see cref="SignalStateSnapshot"/> of all nodes and state providers.</summary>
         public SignalStateSnapshot CaptureSnapshot()
         {
             lock (_gate)
@@ -485,9 +562,11 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Creates a fluent command request targeting the specified node and action.</summary>
         public SignalCommandRequest Send(string nodeId, string action) =>
             new SignalCommandRequest(this, SignalCommand.For(nodeId, action));
 
+        /// <summary>Enqueues a command for execution and returns its handle.</summary>
         public SignalCommandHandle Enqueue(SignalCommand command, CancellationToken cancellationToken = default)
         {
             if (command is null)
@@ -532,6 +611,7 @@ namespace UnityKits.SignalRouter
                 pending = new PendingCommand(id, command, cancellationToken);
                 _queue.Enqueue(pending);
                 _pendingById[id] = pending;
+                Volatile.Write(ref _pendingCount, _queue.Count);
             }
 
             if (_immediateExecution)
@@ -542,12 +622,14 @@ namespace UnityKits.SignalRouter
             return new SignalCommandHandle(pending.CommandId, pending.Completion.Task);
         }
 
+        /// <summary>Enqueues a command and returns a task that completes with its result.</summary>
         public Task<SignalCommandResult> SendAsync(SignalCommand command, CancellationToken cancellationToken = default)
         {
             var handle = Enqueue(command, cancellationToken);
             return handle.Completion;
         }
 
+        /// <summary>Attempts to retrieve the current or completed result for a command identifier.</summary>
         public bool TryGetCommand(string commandId, out SignalCommandResult? result)
         {
             if (string.IsNullOrWhiteSpace(commandId))
@@ -583,6 +665,7 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Marks a pending queued command as cancelled before execution.</summary>
         public bool CancelCommand(string commandId)
         {
             if (string.IsNullOrWhiteSpace(commandId))
@@ -603,11 +686,17 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        /// <summary>Processes up to <paramref name="maxCommands"/> queued commands and evaluates pending waits.</summary>
         public int ProcessPending(int maxCommands = int.MaxValue)
         {
             if (maxCommands < 1)
             {
                 throw new ArgumentOutOfRangeException(nameof(maxCommands), "maxCommands must be at least 1.");
+            }
+
+            if (Volatile.Read(ref _pendingCount) == 0 && Volatile.Read(ref _waitCount) == 0)
+            {
+                return 0;
             }
 
             var processed = 0;
@@ -622,6 +711,7 @@ namespace UnityKits.SignalRouter
                     }
 
                     next = _queue.Dequeue();
+                    Volatile.Write(ref _pendingCount, _queue.Count);
                 }
 
                 var result = ExecuteSingle(next);
@@ -637,15 +727,28 @@ namespace UnityKits.SignalRouter
 
                     if (_activeRecording is not null)
                     {
-                        var afterSnapshot = CaptureSnapshotUnsafe();
-                        _activeRecording.Steps.Add(
-                            new SignalRecordingStep(
-                                _activeRecording.Steps.Count + 1,
-                                next.Command,
-                                completedResult,
-                                afterSnapshot
-                            )
-                        );
+                        try
+                        {
+                            var afterSnapshot = CaptureSnapshotUnsafe();
+                            _activeRecording.Steps.Add(
+                                new SignalRecordingStep(
+                                    _activeRecording.Steps.Count + 1,
+                                    next.Command,
+                                    completedResult,
+                                    afterSnapshot
+                                )
+                            );
+                        }
+                        catch (Exception exception)
+                        {
+                            _logCommandFailed(
+                                _logger,
+                                next.CommandId,
+                                next.Command.NodeId,
+                                "Failed to capture recording snapshot: " + exception.Message,
+                                exception
+                            );
+                        }
                     }
                 }
 
@@ -659,6 +762,7 @@ namespace UnityKits.SignalRouter
             return processed;
         }
 
+        /// <summary>Waits until <paramref name="predicate"/> returns <c>true</c> for the host state or <paramref name="timeout"/> elapses.</summary>
         public Task<bool> WaitForAsync(
             Func<SignalStateSnapshot, bool> predicate,
             TimeSpan timeout,
@@ -694,19 +798,21 @@ namespace UnityKits.SignalRouter
                     return Task.FromResult(false);
                 }
 
-                var wait = new PendingWait(predicate, _timeProvider.GetUtcNow() + timeout, cancellationToken);
-                if (cancellationToken.CanBeCanceled)
-                {
-                    wait.Registration = cancellationToken.Register(() =>
-                        wait.Completion.TrySetCanceled(cancellationToken)
-                    );
-                }
-
-                _waits.Add(wait);
+                var wait = new PendingWait(
+                    this,
+                    predicate,
+                    nodeId: null,
+                    expectedValue: null,
+                    expectedEnabled: null,
+                    _timeProvider.GetUtcNow() + timeout,
+                    cancellationToken
+                );
+                RegisterWaitUnsafe(wait, timeout, cancellationToken);
                 return wait.Completion.Task;
             }
         }
 
+        /// <summary>Waits until the specified node matches the expected value and/or enabled state or <paramref name="timeout"/> elapses.</summary>
         public Task<bool> WaitForNodeAsync(
             string nodeId,
             TimeSpan timeout,
@@ -720,31 +826,44 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentException("Node id must not be empty.", nameof(nodeId));
             }
 
-            return WaitForAsync(
-                snapshot =>
+            if (timeout < TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(timeout), "Timeout must be non-negative.");
+            }
+
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return Task.FromCanceled<bool>(cancellationToken);
+            }
+
+            lock (_gate)
+            {
+                ThrowIfDisposed();
+                if (MatchesNodeUnsafe(nodeId, expectedValue, expectedEnabled))
                 {
-                    if (!snapshot.TryGetNode(nodeId, out var node) || node is null)
-                    {
-                        return false;
-                    }
+                    return Task.FromResult(true);
+                }
 
-                    if (expectedEnabled.HasValue && node.IsEnabled != expectedEnabled.Value)
-                    {
-                        return false;
-                    }
+                if (timeout == TimeSpan.Zero)
+                {
+                    return Task.FromResult(false);
+                }
 
-                    if (expectedValue.HasValue && !node.Value.Equals(expectedValue.Value))
-                    {
-                        return false;
-                    }
-
-                    return true;
-                },
-                timeout,
-                cancellationToken
-            );
+                var wait = new PendingWait(
+                    this,
+                    predicate: null,
+                    nodeId,
+                    expectedValue,
+                    expectedEnabled,
+                    _timeProvider.GetUtcNow() + timeout,
+                    cancellationToken
+                );
+                RegisterWaitUnsafe(wait, timeout, cancellationToken);
+                return wait.Completion.Task;
+            }
         }
 
+        /// <summary>Starts a new recording session and returns its identifier.</summary>
         public string StartRecording(string? recordingId = null)
         {
             string id;
@@ -767,6 +886,7 @@ namespace UnityKits.SignalRouter
             return id;
         }
 
+        /// <summary>Stops the active recording session, saves it to <see cref="RecordingStore"/> if configured, and returns it.</summary>
         public SignalRecording StopRecording()
         {
             SignalRecording recording;
@@ -789,19 +909,32 @@ namespace UnityKits.SignalRouter
                     active.Steps,
                     finalSnapshot
                 );
-                LastRecordingId = recording.Id;
             }
 
-            _recordingStore?.Save(recording);
-            IsRecordingChanged?.Invoke(false);
+            try
+            {
+                _recordingStore?.Save(recording);
+                lock (_gate)
+                {
+                    _lastRecordingId = recording.Id;
+                }
+            }
+            finally
+            {
+                IsRecordingChanged?.Invoke(false);
+            }
+
             return recording;
         }
 
+        /// <summary>Disposes the host, cancels pending commands and waits, and clears registered handlers.</summary>
         public void Dispose()
         {
             List<PendingCommand> cancelledCommands;
             List<PendingWait> cancelledWaits;
             bool wasRecording;
+            Action<bool>? isRecordingChanged;
+            Action? disposedHandler;
 
             lock (_gate)
             {
@@ -814,10 +947,29 @@ namespace UnityKits.SignalRouter
                 cancelledCommands = new List<PendingCommand>(_queue);
                 _queue.Clear();
                 _pendingById.Clear();
+                Volatile.Write(ref _pendingCount, 0);
+
                 cancelledWaits = new List<PendingWait>(_waits);
                 _waits.Clear();
+                Volatile.Write(ref _waitCount, 0);
+
+                _nodes.Clear();
+                _stateProviders.Clear();
+                _resultsById.Clear();
+                _resultOrder.Clear();
+
                 wasRecording = _activeRecording is not null;
                 _activeRecording = null;
+
+                isRecordingChanged = IsRecordingChanged;
+                disposedHandler = Disposed;
+
+                CommandCompleted = null;
+                NodeRegistered = null;
+                NodeUnregistered = null;
+                RevisionChanged = null;
+                IsRecordingChanged = null;
+                Disposed = null;
             }
 
             var now = _timeProvider.GetUtcNow();
@@ -838,14 +990,16 @@ namespace UnityKits.SignalRouter
 
             for (var i = 0; i < cancelledWaits.Count; i++)
             {
-                cancelledWaits[i].Registration.Dispose();
+                cancelledWaits[i].Cleanup();
                 cancelledWaits[i].Completion.TrySetResult(false);
             }
 
             if (wasRecording)
             {
-                IsRecordingChanged?.Invoke(false);
+                isRecordingChanged?.Invoke(false);
             }
+
+            disposedHandler?.Invoke();
         }
 
         private SignalCommandResult ExecuteSingle(PendingCommand pending)
@@ -885,6 +1039,14 @@ namespace UnityKits.SignalRouter
             {
                 var task = node.ExecuteAsync(pending.Command, pending.CancellationToken);
                 var result = task.IsCompleted ? task.Result : task.AsTask().GetAwaiter().GetResult();
+                if (result.Status == SignalStatus.Pending)
+                {
+                    result = SignalResult.Failed(
+                        "InvalidResult",
+                        "Node '" + pending.Command.NodeId + "' returned Pending status from ExecuteAsync."
+                    );
+                }
+
                 var completedAt = _timeProvider.GetUtcNow();
                 if (!result.IsSuccess && result.Status == SignalStatus.Failed)
                 {
@@ -931,10 +1093,101 @@ namespace UnityKits.SignalRouter
             }
         }
 
+        private void RegisterWaitUnsafe(PendingWait wait, TimeSpan timeout, CancellationToken cancellationToken)
+        {
+            _waits.Add(wait);
+            Volatile.Write(ref _waitCount, _waits.Count);
+            wait.Timer = _timeProvider.CreateTimer(
+                static state => OnWaitTimedOut(state),
+                wait,
+                timeout,
+                Timeout.InfiniteTimeSpan
+            );
+
+            if (cancellationToken.CanBeCanceled)
+            {
+                wait.Registration = cancellationToken.Register(static state => OnWaitCancelled(state), wait);
+            }
+
+            if (wait.Completion.Task.IsCompleted)
+            {
+                _waits.Remove(wait);
+                Volatile.Write(ref _waitCount, _waits.Count);
+                wait.Cleanup();
+            }
+        }
+
+        private static void OnWaitTimedOut(object? state)
+        {
+            var wait = (PendingWait)state!;
+            bool removed;
+            lock (wait.Host._gate)
+            {
+                removed = wait.Host._waits.Remove(wait);
+                if (removed)
+                {
+                    Volatile.Write(ref wait.Host._waitCount, wait.Host._waits.Count);
+                }
+            }
+
+            wait.Cleanup();
+            if (removed)
+            {
+                wait.Completion.TrySetResult(false);
+            }
+        }
+
+        private static void OnWaitCancelled(object? state)
+        {
+            var wait = (PendingWait)state!;
+            bool removed;
+            lock (wait.Host._gate)
+            {
+                removed = wait.Host._waits.Remove(wait);
+                if (removed)
+                {
+                    Volatile.Write(ref wait.Host._waitCount, wait.Host._waits.Count);
+                }
+            }
+
+            wait.Cleanup();
+            if (removed)
+            {
+                wait.Completion.TrySetCanceled(wait.CancellationToken);
+            }
+        }
+
+        private bool MatchesNodeUnsafe(string nodeId, SignalValue? expectedValue, bool? expectedEnabled)
+        {
+            if (!_nodes.TryGetValue(nodeId, out var node))
+            {
+                return false;
+            }
+
+            var snapshot = node.CaptureSnapshot();
+            if (expectedEnabled.HasValue && snapshot.IsEnabled != expectedEnabled.Value)
+            {
+                return false;
+            }
+
+            if (expectedValue.HasValue && !SignalValue.NumericEquals(snapshot.Value, expectedValue.Value))
+            {
+                return false;
+            }
+
+            return true;
+        }
+
         private void EvaluateWaits()
         {
+            if (Volatile.Read(ref _waitCount) == 0)
+            {
+                return;
+            }
+
             List<PendingWait>? resolved = null;
             List<PendingWait>? timedOut = null;
+            List<PendingWait>? completed = null;
 
             lock (_gate)
             {
@@ -944,19 +1197,31 @@ namespace UnityKits.SignalRouter
                 }
 
                 var now = _timeProvider.GetUtcNow();
-                var snapshot = CaptureSnapshotUnsafe();
+                SignalStateSnapshot? snapshot = null;
 
                 for (var i = _waits.Count - 1; i >= 0; i--)
                 {
                     var wait = _waits[i];
                     if (wait.Completion.Task.IsCompleted)
                     {
-                        wait.Registration.Dispose();
                         _waits.RemoveAt(i);
+                        completed ??= new List<PendingWait>();
+                        completed.Add(wait);
                         continue;
                     }
 
-                    if (wait.Predicate(snapshot))
+                    bool matched;
+                    if (wait.NodeId is not null)
+                    {
+                        matched = MatchesNodeUnsafe(wait.NodeId, wait.ExpectedValue, wait.ExpectedEnabled);
+                    }
+                    else
+                    {
+                        snapshot ??= CaptureSnapshotUnsafe();
+                        matched = wait.Predicate!(snapshot);
+                    }
+
+                    if (matched)
                     {
                         _waits.RemoveAt(i);
                         resolved ??= new List<PendingWait>();
@@ -969,13 +1234,23 @@ namespace UnityKits.SignalRouter
                         timedOut.Add(wait);
                     }
                 }
+
+                Volatile.Write(ref _waitCount, _waits.Count);
+            }
+
+            if (completed is not null)
+            {
+                for (var i = 0; i < completed.Count; i++)
+                {
+                    completed[i].Cleanup();
+                }
             }
 
             if (resolved is not null)
             {
                 for (var i = 0; i < resolved.Count; i++)
                 {
-                    resolved[i].Registration.Dispose();
+                    resolved[i].Cleanup();
                     resolved[i].Completion.TrySetResult(true);
                 }
             }
@@ -984,7 +1259,7 @@ namespace UnityKits.SignalRouter
             {
                 for (var i = 0; i < timedOut.Count; i++)
                 {
-                    timedOut[i].Registration.Dispose();
+                    timedOut[i].Cleanup();
                     timedOut[i].Completion.TrySetResult(false);
                 }
             }

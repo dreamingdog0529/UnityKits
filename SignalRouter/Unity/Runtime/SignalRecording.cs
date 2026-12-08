@@ -7,8 +7,12 @@ using System.Text.Json;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Represents a single recorded command execution step and the resulting host snapshot.
+    /// </summary>
     public sealed class SignalRecordingStep
     {
+        /// <summary>Initializes a new <see cref="SignalRecordingStep"/>.</summary>
         public SignalRecordingStep(
             int sequence,
             SignalCommand command,
@@ -22,17 +26,25 @@ namespace UnityKits.SignalRouter
             AfterSnapshot = afterSnapshot ?? throw new ArgumentNullException(nameof(afterSnapshot));
         }
 
+        /// <summary>Gets the 1-based sequence number of this step.</summary>
         public int Sequence { get; }
 
+        /// <summary>Gets the executed command.</summary>
         public SignalCommand Command { get; }
 
+        /// <summary>Gets the command execution result.</summary>
         public SignalCommandResult Result { get; }
 
+        /// <summary>Gets the host state snapshot captured after this step executed.</summary>
         public SignalStateSnapshot AfterSnapshot { get; }
     }
 
+    /// <summary>
+    /// Represents a complete recorded session of commands and state snapshots.
+    /// </summary>
     public sealed class SignalRecording
     {
+        /// <summary>The current JSON serialization format version.</summary>
         public const int CurrentFormatVersion = 1;
 
         private static readonly JsonSerializerOptions _jsonOptions = new JsonSerializerOptions
@@ -41,6 +53,7 @@ namespace UnityKits.SignalRouter
             WriteIndented = true,
         };
 
+        /// <summary>Initializes a new <see cref="SignalRecording"/>.</summary>
         public SignalRecording(
             string id,
             DateTimeOffset startedAtUtc,
@@ -65,24 +78,32 @@ namespace UnityKits.SignalRouter
             FinalSnapshot = finalSnapshot ?? throw new ArgumentNullException(nameof(finalSnapshot));
         }
 
+        /// <summary>Gets the recording identifier.</summary>
         public string Id { get; }
 
+        /// <summary>Gets the UTC timestamp when recording started.</summary>
         public DateTimeOffset StartedAtUtc { get; }
 
+        /// <summary>Gets the UTC timestamp when recording stopped.</summary>
         public DateTimeOffset StoppedAtUtc { get; }
 
+        /// <summary>Gets the state snapshot captured when recording started.</summary>
         public SignalStateSnapshot InitialSnapshot { get; }
 
+        /// <summary>Gets the ordered list of recorded command steps.</summary>
         public IReadOnlyList<SignalRecordingStep> Steps { get; }
 
+        /// <summary>Gets the state snapshot captured when recording stopped.</summary>
         public SignalStateSnapshot FinalSnapshot { get; }
 
+        /// <summary>Serializes this recording to a JSON string.</summary>
         public string ToJson()
         {
             var dto = ToDto(this);
             return JsonSerializer.Serialize(dto, _jsonOptions);
         }
 
+        /// <summary>Deserializes a <see cref="SignalRecording"/> from a JSON string.</summary>
         public static SignalRecording FromJson(string json)
         {
             if (string.IsNullOrWhiteSpace(json))
@@ -143,7 +164,9 @@ namespace UnityKits.SignalRouter
         {
             var initial = SnapshotFromDto(dto.InitialSnapshot ?? throw new FormatException("Missing initialSnapshot."));
             var final = SnapshotFromDto(dto.FinalSnapshot ?? throw new FormatException("Missing finalSnapshot."));
-            var steps = new List<SignalRecordingStep>();
+            var steps = dto.Steps is null
+                ? new List<SignalRecordingStep>(0)
+                : new List<SignalRecordingStep>(dto.Steps.Count);
             if (dto.Steps is not null)
             {
                 for (var i = 0; i < dto.Steps.Count; i++)
@@ -241,7 +264,9 @@ namespace UnityKits.SignalRouter
 
         private static SignalStateSnapshot SnapshotFromDto(SnapshotDto dto)
         {
-            var nodes = new List<SignalNodeSnapshot>();
+            var nodes = dto.Nodes is null
+                ? new List<SignalNodeSnapshot>(0)
+                : new List<SignalNodeSnapshot>(dto.Nodes.Count);
             if (dto.Nodes is not null)
             {
                 for (var i = 0; i < dto.Nodes.Count; i++)
@@ -344,23 +369,35 @@ namespace UnityKits.SignalRouter
         }
     }
 
+    /// <summary>
+    /// Persistence abstraction for storing and loading <see cref="SignalRecording"/> instances.
+    /// </summary>
     public interface ISignalRecordingStore
     {
+        /// <summary>Saves or overwrites a recording in the store.</summary>
         void Save(SignalRecording recording);
 
+        /// <summary>Attempts to load a recording by its identifier.</summary>
         bool TryLoad(string id, out SignalRecording? recording);
 
+        /// <summary>Lists all recording identifiers available in the store, sorted ordinally.</summary>
         IReadOnlyList<string> ListIds();
 
+        /// <summary>Deletes a recording by its identifier.</summary>
         bool Delete(string id);
     }
 
+    /// <summary>
+    /// Thread-safe in-memory <see cref="ISignalRecordingStore"/> implementation.
+    /// </summary>
     public sealed class InMemorySignalRecordingStore : ISignalRecordingStore
     {
-        private readonly ConcurrentDictionary<string, string> _recordings = new ConcurrentDictionary<string, string>(
-            StringComparer.Ordinal
-        );
+        private readonly ConcurrentDictionary<string, SignalRecording> _recordings = new ConcurrentDictionary<
+            string,
+            SignalRecording
+        >(StringComparer.Ordinal);
 
+        /// <inheritdoc />
         public void Save(SignalRecording recording)
         {
             if (recording is null)
@@ -368,14 +405,14 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentNullException(nameof(recording));
             }
 
-            _recordings[recording.Id] = recording.ToJson();
+            _recordings[recording.Id] = recording;
         }
 
+        /// <inheritdoc />
         public bool TryLoad(string id, out SignalRecording? recording)
         {
-            if (!string.IsNullOrWhiteSpace(id) && _recordings.TryGetValue(id, out var json))
+            if (!string.IsNullOrWhiteSpace(id) && _recordings.TryGetValue(id, out recording))
             {
-                recording = SignalRecording.FromJson(json);
                 return true;
             }
 
@@ -383,6 +420,7 @@ namespace UnityKits.SignalRouter
             return false;
         }
 
+        /// <inheritdoc />
         public IReadOnlyList<string> ListIds()
         {
             var ids = new List<string>(_recordings.Keys);
@@ -390,15 +428,23 @@ namespace UnityKits.SignalRouter
             return ids.AsReadOnly();
         }
 
+        /// <inheritdoc />
         public bool Delete(string id) => !string.IsNullOrWhiteSpace(id) && _recordings.TryRemove(id, out _);
     }
 
+    /// <summary>
+    /// File-system-backed <see cref="ISignalRecordingStore"/> that persists recordings as JSON files.
+    /// </summary>
     public sealed class FileSignalRecordingStore : ISignalRecordingStore
     {
         private const string FileExtension = ".signalrecording.json";
 
-        private readonly string _rootDirectory;
+        private static readonly char[] _invalidFileNameChars = Path.GetInvalidFileNameChars();
 
+        private readonly string _rootDirectory;
+        private readonly string _rootPrefix;
+
+        /// <summary>Initializes a new <see cref="FileSignalRecordingStore"/> rooted at the specified directory.</summary>
         public FileSignalRecordingStore(string rootDirectory)
         {
             if (string.IsNullOrWhiteSpace(rootDirectory))
@@ -407,10 +453,15 @@ namespace UnityKits.SignalRouter
             }
 
             _rootDirectory = Path.GetFullPath(rootDirectory);
+            _rootPrefix = _rootDirectory.EndsWith(Path.DirectorySeparatorChar.ToString(), StringComparison.Ordinal)
+                ? _rootDirectory
+                : _rootDirectory + Path.DirectorySeparatorChar;
         }
 
+        /// <summary>Gets the normalized root directory path.</summary>
         public string RootDirectory => _rootDirectory;
 
+        /// <inheritdoc />
         public void Save(SignalRecording recording)
         {
             if (recording is null)
@@ -420,24 +471,38 @@ namespace UnityKits.SignalRouter
 
             var path = ResolvePath(recording.Id);
             Directory.CreateDirectory(_rootDirectory);
-            var tempPath = path + ".tmp";
-            File.WriteAllText(tempPath, recording.ToJson(), Encoding.UTF8);
-            if (File.Exists(path))
+            var tempPath = Path.Combine(_rootDirectory, recording.Id + "." + Guid.NewGuid().ToString("N") + ".tmp");
+            try
             {
-                File.Delete(path);
+                File.WriteAllText(tempPath, recording.ToJson(), Encoding.UTF8);
+                if (File.Exists(path))
+                {
+                    File.Replace(tempPath, path, destinationBackupFileName: null);
+                }
+                else
+                {
+                    File.Move(tempPath, path);
+                }
             }
-
-            File.Move(tempPath, path);
+            finally
+            {
+                if (File.Exists(tempPath))
+                {
+                    try
+                    {
+                        File.Delete(tempPath);
+                    }
+                    catch
+                    {
+                        // Ignore cleanup errors.
+                    }
+                }
+            }
         }
 
+        /// <inheritdoc />
         public bool TryLoad(string id, out SignalRecording? recording)
         {
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                recording = null;
-                return false;
-            }
-
             var path = ResolvePath(id);
             if (!File.Exists(path))
             {
@@ -450,6 +515,7 @@ namespace UnityKits.SignalRouter
             return true;
         }
 
+        /// <inheritdoc />
         public IReadOnlyList<string> ListIds()
         {
             if (!Directory.Exists(_rootDirectory))
@@ -472,13 +538,9 @@ namespace UnityKits.SignalRouter
             return ids.AsReadOnly();
         }
 
+        /// <inheritdoc />
         public bool Delete(string id)
         {
-            if (string.IsNullOrWhiteSpace(id))
-            {
-                return false;
-            }
-
             var path = ResolvePath(id);
             if (!File.Exists(path))
             {
@@ -492,8 +554,36 @@ namespace UnityKits.SignalRouter
         private string ResolvePath(string id)
         {
             ValidateId(id);
-            return Path.Combine(_rootDirectory, id + FileExtension);
+            var fullPath = Path.GetFullPath(Path.Combine(_rootDirectory, id + FileExtension));
+            if (!IsWithinRootDirectory(fullPath))
+            {
+                throw new ArgumentException("Recording id resolves outside root directory: " + id, nameof(id));
+            }
+
+            return fullPath;
         }
+
+        private bool TryResolvePath(string id, out string path)
+        {
+            if (!IsValidId(id))
+            {
+                path = string.Empty;
+                return false;
+            }
+
+            var fullPath = Path.GetFullPath(Path.Combine(_rootDirectory, id + FileExtension));
+            if (!IsWithinRootDirectory(fullPath))
+            {
+                path = string.Empty;
+                return false;
+            }
+
+            path = fullPath;
+            return true;
+        }
+
+        private bool IsWithinRootDirectory(string fullPath) =>
+            fullPath.StartsWith(_rootPrefix, StringComparison.Ordinal);
 
         private static void ValidateId(string id)
         {
@@ -502,20 +592,44 @@ namespace UnityKits.SignalRouter
                 throw new ArgumentException("Recording id must not be empty.", nameof(id));
             }
 
+            if (!IsValidId(id))
+            {
+                throw new ArgumentException("Recording id contains invalid path characters: " + id, nameof(id));
+            }
+        }
+
+        private static bool IsValidId(string id)
+        {
+            if (string.IsNullOrWhiteSpace(id))
+            {
+                return false;
+            }
+
+            if (
+                string.Equals(id, ".", StringComparison.Ordinal)
+                || string.Equals(id, "..", StringComparison.Ordinal)
+                || id.Contains("..", StringComparison.Ordinal)
+            )
+            {
+                return false;
+            }
+
             for (var i = 0; i < id.Length; i++)
             {
                 var ch = id[i];
                 if (
-                    ch == '/'
+                    char.IsControl(ch)
+                    || ch == '/'
                     || ch == '\\'
                     || ch == ':'
-                    || ch == '\0'
-                    || (ch == '.' && i + 1 < id.Length && id[i + 1] == '.')
+                    || Array.IndexOf(_invalidFileNameChars, ch) >= 0
                 )
                 {
-                    throw new ArgumentException("Recording id contains invalid path characters: " + id, nameof(id));
+                    return false;
                 }
             }
+
+            return true;
         }
     }
 }

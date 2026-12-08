@@ -9,6 +9,9 @@ using System.Text.Json;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Immutable point-in-time snapshot of all nodes and state providers in a <see cref="SignalHost"/>.
+    /// </summary>
     public sealed class SignalStateSnapshot
     {
         private static readonly JsonWriterOptions _canonicalWriterOptions = new JsonWriterOptions
@@ -17,6 +20,9 @@ namespace UnityKits.SignalRouter
             Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
         };
 
+        /// <summary>
+        /// Initializes a new <see cref="SignalStateSnapshot"/> and computes its canonical JSON and SHA-256 digest.
+        /// </summary>
         public SignalStateSnapshot(
             long revision,
             DateTimeOffset capturedAtUtc,
@@ -32,7 +38,18 @@ namespace UnityKits.SignalRouter
             Revision = revision;
             CapturedAtUtc = capturedAtUtc;
 
-            var sortedNodes = new List<SignalNodeSnapshot>(nodes);
+            var sortedNodes = new List<SignalNodeSnapshot>(nodes.Count);
+            for (var i = 0; i < nodes.Count; i++)
+            {
+                var node = nodes[i];
+                if (node is null)
+                {
+                    throw new ArgumentException("Nodes must not contain null elements.", nameof(nodes));
+                }
+
+                sortedNodes.Add(node);
+            }
+
             sortedNodes.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
             Nodes = sortedNodes.AsReadOnly();
 
@@ -65,18 +82,25 @@ namespace UnityKits.SignalRouter
             (CanonicalJson, Digest) = ComputeCanonicalRepresentation(Nodes, States);
         }
 
+        /// <summary>Gets the host revision at which this snapshot was captured.</summary>
         public long Revision { get; }
 
+        /// <summary>Gets the UTC timestamp when this snapshot was captured.</summary>
         public DateTimeOffset CapturedAtUtc { get; }
 
+        /// <summary>Gets the ordinal-sorted list of node snapshots.</summary>
         public IReadOnlyList<SignalNodeSnapshot> Nodes { get; }
 
+        /// <summary>Gets the sorted dictionary of state provider key-value maps.</summary>
         public IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> States { get; }
 
+        /// <summary>Gets the canonical JSON representation used to compute <see cref="Digest"/>.</summary>
         public string CanonicalJson { get; }
 
+        /// <summary>Gets the SHA-256 content digest of <see cref="CanonicalJson"/> prefixed with <c>sha256:</c>.</summary>
         public string Digest { get; }
 
+        /// <summary>Attempts to find a node snapshot by its identifier.</summary>
         public bool TryGetNode(string id, out SignalNodeSnapshot? node)
         {
             if (!string.IsNullOrEmpty(id))
@@ -130,10 +154,17 @@ namespace UnityKits.SignalRouter
                 writer.WriteEndObject();
             }
 
-            var bytes = buffer.ToArray();
-            var json = Encoding.UTF8.GetString(bytes);
+            if (!buffer.TryGetBuffer(out var segment) || segment.Array is null)
+            {
+                var fallback = buffer.ToArray();
+                var fallbackJson = Encoding.UTF8.GetString(fallback);
+                using var fallbackSha256 = SHA256.Create();
+                return (fallbackJson, FormatSha256(fallbackSha256.ComputeHash(fallback)));
+            }
+
+            var json = Encoding.UTF8.GetString(segment.Array, segment.Offset, segment.Count);
             using var sha256 = SHA256.Create();
-            var hash = sha256.ComputeHash(bytes);
+            var hash = sha256.ComputeHash(segment.Array, segment.Offset, segment.Count);
             var digest = FormatSha256(hash);
             return (json, digest);
         }

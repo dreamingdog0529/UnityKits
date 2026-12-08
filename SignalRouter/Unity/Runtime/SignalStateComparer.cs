@@ -1,17 +1,30 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Categorizes a difference found between two <see cref="SignalStateSnapshot"/> instances.
+    /// </summary>
     public enum SignalDiffKind
     {
+        /// <summary>An expected item or field was absent in the actual snapshot.</summary>
         Missing = 0,
+
+        /// <summary>An unexpected item or field was present in the actual snapshot.</summary>
         Unexpected = 1,
+
+        /// <summary>An item or field value differed between expected and actual snapshots.</summary>
         Changed = 2,
     }
 
+    /// <summary>
+    /// Describes a single difference detected when comparing two <see cref="SignalStateSnapshot"/> instances.
+    /// </summary>
     public sealed class SignalDiffEntry : IEquatable<SignalDiffEntry>
     {
+        /// <summary>Initializes a new <see cref="SignalDiffEntry"/>.</summary>
         public SignalDiffEntry(string path, SignalDiffKind kind, string? expected, string? actual)
         {
             Path = path ?? throw new ArgumentNullException(nameof(path));
@@ -20,14 +33,19 @@ namespace UnityKits.SignalRouter
             Actual = actual;
         }
 
+        /// <summary>Gets the dotted path of the differing element.</summary>
         public string Path { get; }
 
+        /// <summary>Gets the kind of difference.</summary>
         public SignalDiffKind Kind { get; }
 
+        /// <summary>Gets the expected string representation, if any.</summary>
         public string? Expected { get; }
 
+        /// <summary>Gets the actual string representation, if any.</summary>
         public string? Actual { get; }
 
+        /// <inheritdoc />
         public bool Equals(SignalDiffEntry? other)
         {
             if (other is null)
@@ -41,24 +59,34 @@ namespace UnityKits.SignalRouter
                 && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
         }
 
+        /// <inheritdoc />
         public override bool Equals(object? obj) => Equals(obj as SignalDiffEntry);
 
+        /// <inheritdoc />
         public override int GetHashCode() => HashCode.Combine(Path, Kind, Expected, Actual);
 
+        /// <inheritdoc />
         public override string ToString() =>
             Path + " [" + Kind + "] expected=" + (Expected ?? "<none>") + " actual=" + (Actual ?? "<none>");
     }
 
+    /// <summary>
+    /// Configures comparison behavior for <see cref="SignalStateComparer"/>.
+    /// </summary>
     public sealed class SignalComparisonOptions
     {
         private HashSet<string>? _ignoredPaths;
 
+        /// <summary>Gets the set of dotted paths (or prefixes) ignored during comparison.</summary>
         public ISet<string>? IgnoredPaths => _ignoredPaths;
 
+        /// <summary>Gets the numeric tolerance used when comparing floating-point values.</summary>
         public double FloatTolerance { get; private set; }
 
+        /// <summary>Creates a new <see cref="SignalComparisonOptions"/> instance.</summary>
         public static SignalComparisonOptions Create() => new SignalComparisonOptions();
 
+        /// <summary>Adds a dotted path or prefix to ignore during comparison.</summary>
         public SignalComparisonOptions IgnorePath(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -71,6 +99,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Adds multiple dotted paths or prefixes to ignore during comparison.</summary>
         public SignalComparisonOptions IgnorePaths(IEnumerable<string> paths)
         {
             if (paths is null)
@@ -86,6 +115,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
+        /// <summary>Sets the non-negative finite tolerance for floating-point comparisons.</summary>
         public SignalComparisonOptions WithFloatTolerance(double tolerance)
         {
             if (double.IsNaN(tolerance) || double.IsInfinity(tolerance) || tolerance < 0.0)
@@ -101,23 +131,63 @@ namespace UnityKits.SignalRouter
         }
     }
 
+    /// <summary>
+    /// Represents the result of comparing two <see cref="SignalStateSnapshot"/> instances.
+    /// </summary>
     public sealed class SignalComparisonResult
     {
+        /// <summary>Gets a shared <see cref="SignalComparisonResult"/> representing zero differences.</summary>
         public static SignalComparisonResult Equal { get; } =
             new SignalComparisonResult(Array.Empty<SignalDiffEntry>());
 
+        /// <summary>Initializes a new <see cref="SignalComparisonResult"/> with the specified differences.</summary>
         public SignalComparisonResult(IReadOnlyList<SignalDiffEntry> differences)
         {
-            Differences = differences ?? throw new ArgumentNullException(nameof(differences));
+            if (differences is null)
+            {
+                throw new ArgumentNullException(nameof(differences));
+            }
+
+            if (differences.Count == 0)
+            {
+                Differences = Array.Empty<SignalDiffEntry>();
+            }
+            else
+            {
+                var copy = new List<SignalDiffEntry>(differences.Count);
+                for (var i = 0; i < differences.Count; i++)
+                {
+                    var entry = differences[i];
+                    if (entry is null)
+                    {
+                        throw new ArgumentException("Differences must not contain null entries.", nameof(differences));
+                    }
+
+                    copy.Add(entry);
+                }
+
+                Differences = copy.AsReadOnly();
+            }
         }
 
+        internal SignalComparisonResult(IReadOnlyList<SignalDiffEntry> differences, bool trustReadOnly)
+        {
+            Differences = differences;
+        }
+
+        /// <summary>Gets a value indicating whether the compared snapshots are equal.</summary>
         public bool IsEqual => Differences.Count == 0;
 
+        /// <summary>Gets the read-only list of detected differences.</summary>
         public IReadOnlyList<SignalDiffEntry> Differences { get; }
     }
 
+    /// <summary>
+    /// Compares two <see cref="SignalStateSnapshot"/> instances and reports structural or value differences.
+    /// </summary>
     public static class SignalStateComparer
     {
+        /// <summary>Compares <paramref name="expected"/> and <paramref name="actual"/> snapshots.</summary>
         public static SignalComparisonResult Compare(
             SignalStateSnapshot expected,
             SignalStateSnapshot actual,
@@ -146,7 +216,9 @@ namespace UnityKits.SignalRouter
             CompareNodes(expected.Nodes, actual.Nodes, ignored, tolerance, diffs);
             CompareStates(expected.States, actual.States, ignored, tolerance, diffs);
 
-            return diffs.Count == 0 ? SignalComparisonResult.Equal : new SignalComparisonResult(diffs.AsReadOnly());
+            return diffs.Count == 0
+                ? SignalComparisonResult.Equal
+                : new SignalComparisonResult(diffs.AsReadOnly(), trustReadOnly: true);
         }
 
         private static void CompareNodes(
@@ -157,53 +229,64 @@ namespace UnityKits.SignalRouter
             List<SignalDiffEntry> diffs
         )
         {
-            var expectedById = new Dictionary<string, SignalNodeSnapshot>(expectedNodes.Count, StringComparer.Ordinal);
-            for (var i = 0; i < expectedNodes.Count; i++)
+            var i = 0;
+            var j = 0;
+            while (i < expectedNodes.Count && j < actualNodes.Count)
             {
-                expectedById[expectedNodes[i].Id] = expectedNodes[i];
-            }
-
-            var actualById = new Dictionary<string, SignalNodeSnapshot>(actualNodes.Count, StringComparer.Ordinal);
-            for (var i = 0; i < actualNodes.Count; i++)
-            {
-                actualById[actualNodes[i].Id] = actualNodes[i];
-            }
-
-            var allIds = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var id in expectedById.Keys)
-            {
-                allIds.Add(id);
-            }
-
-            foreach (var id in actualById.Keys)
-            {
-                allIds.Add(id);
-            }
-
-            foreach (var id in allIds)
-            {
-                var prefix = "nodes." + id;
-                if (IsIgnored(prefix, ignored))
+                var exp = expectedNodes[i];
+                var act = actualNodes[j];
+                var cmp = string.CompareOrdinal(exp.Id, act.Id);
+                if (cmp < 0)
                 {
-                    continue;
+                    var prefix = "nodes." + exp.Id;
+                    if (!IsIgnored(prefix, ignored))
+                    {
+                        diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, exp.Kind.ToString(), null));
+                    }
+
+                    i++;
                 }
-
-                var hasExpected = expectedById.TryGetValue(id, out var exp);
-                var hasActual = actualById.TryGetValue(id, out var act);
-
-                if (hasExpected && !hasActual)
+                else if (cmp > 0)
                 {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, exp!.Kind.ToString(), null));
-                    continue;
-                }
+                    var prefix = "nodes." + act.Id;
+                    if (!IsIgnored(prefix, ignored))
+                    {
+                        diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, act.Kind.ToString()));
+                    }
 
-                if (!hasExpected && hasActual)
+                    j++;
+                }
+                else
                 {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, act!.Kind.ToString()));
-                    continue;
-                }
+                    var prefix = "nodes." + exp.Id;
+                    if (!IsIgnored(prefix, ignored))
+                    {
+                        CompareSingleNode(prefix, exp, act, ignored, tolerance, diffs);
+                    }
 
-                CompareSingleNode(prefix, exp!, act!, ignored, tolerance, diffs);
+                    i++;
+                    j++;
+                }
+            }
+
+            while (i < expectedNodes.Count)
+            {
+                var exp = expectedNodes[i++];
+                var prefix = "nodes." + exp.Id;
+                if (!IsIgnored(prefix, ignored))
+                {
+                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, exp.Kind.ToString(), null));
+                }
+            }
+
+            while (j < actualNodes.Count)
+            {
+                var act = actualNodes[j++];
+                var prefix = "nodes." + act.Id;
+                if (!IsIgnored(prefix, ignored))
+                {
+                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, act.Kind.ToString()));
+                }
             }
         }
 
@@ -234,8 +317,168 @@ namespace UnityKits.SignalRouter
                 ignored,
                 diffs
             );
-
+            CompareRange(prefix + ".range", expected.Range, actual.Range, ignored, tolerance, diffs);
+            CompareOptions(prefix + ".options", expected.Options, actual.Options, ignored, diffs);
             CompareValueMap(prefix + ".attributes", expected.Attributes, actual.Attributes, ignored, tolerance, diffs);
+        }
+
+        private static void CompareRange(
+            string prefix,
+            SignalRange? expected,
+            SignalRange? actual,
+            ISet<string>? ignored,
+            double tolerance,
+            List<SignalDiffEntry> diffs
+        )
+        {
+            if (expected is null && actual is null)
+            {
+                return;
+            }
+
+            if (IsIgnored(prefix, ignored))
+            {
+                return;
+            }
+
+            if (expected is not null && actual is null)
+            {
+                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, FormatRange(expected), null));
+                return;
+            }
+
+            if (expected is null && actual is not null)
+            {
+                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, FormatRange(actual)));
+                return;
+            }
+
+            CompareDouble(prefix + ".min", expected!.Min, actual!.Min, ignored, tolerance, diffs);
+            CompareDouble(prefix + ".max", expected.Max, actual.Max, ignored, tolerance, diffs);
+
+            var stepPath = prefix + ".step";
+            if (!IsIgnored(stepPath, ignored))
+            {
+                if (expected.Step.HasValue && !actual.Step.HasValue)
+                {
+                    diffs.Add(
+                        new SignalDiffEntry(
+                            stepPath,
+                            SignalDiffKind.Missing,
+                            expected.Step.Value.ToString("R", CultureInfo.InvariantCulture),
+                            null
+                        )
+                    );
+                }
+                else if (!expected.Step.HasValue && actual.Step.HasValue)
+                {
+                    diffs.Add(
+                        new SignalDiffEntry(
+                            stepPath,
+                            SignalDiffKind.Unexpected,
+                            null,
+                            actual.Step.Value.ToString("R", CultureInfo.InvariantCulture)
+                        )
+                    );
+                }
+                else if (expected.Step.HasValue && actual.Step.HasValue)
+                {
+                    CompareDouble(stepPath, expected.Step.Value, actual.Step.Value, ignored, tolerance, diffs);
+                }
+            }
+        }
+
+        private static void CompareOptions(
+            string prefix,
+            SignalOptions? expected,
+            SignalOptions? actual,
+            ISet<string>? ignored,
+            List<SignalDiffEntry> diffs
+        )
+        {
+            if (expected is null && actual is null)
+            {
+                return;
+            }
+
+            if (IsIgnored(prefix, ignored))
+            {
+                return;
+            }
+
+            if (expected is not null && actual is null)
+            {
+                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, string.Join(",", expected.Items), null));
+                return;
+            }
+
+            if (expected is null && actual is not null)
+            {
+                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, string.Join(",", actual.Items)));
+                return;
+            }
+
+            if (!expected!.Equals(actual))
+            {
+                diffs.Add(
+                    new SignalDiffEntry(
+                        prefix,
+                        SignalDiffKind.Changed,
+                        string.Join(",", expected.Items),
+                        string.Join(",", actual!.Items)
+                    )
+                );
+            }
+        }
+
+        private static void CompareDouble(
+            string path,
+            double expected,
+            double actual,
+            ISet<string>? ignored,
+            double tolerance,
+            List<SignalDiffEntry> diffs
+        )
+        {
+            if (IsIgnored(path, ignored))
+            {
+                return;
+            }
+
+            if (expected.Equals(actual))
+            {
+                return;
+            }
+
+            if (tolerance > 0 && Math.Abs(expected - actual) <= tolerance)
+            {
+                return;
+            }
+
+            diffs.Add(
+                new SignalDiffEntry(
+                    path,
+                    SignalDiffKind.Changed,
+                    expected.ToString("R", CultureInfo.InvariantCulture),
+                    actual.ToString("R", CultureInfo.InvariantCulture)
+                )
+            );
+        }
+
+        private static string FormatRange(SignalRange range)
+        {
+            if (range.Step.HasValue)
+            {
+                return string.Format(
+                    CultureInfo.InvariantCulture,
+                    "[{0:R}, {1:R}] step={2:R}",
+                    range.Min,
+                    range.Max,
+                    range.Step.Value
+                );
+            }
+
+            return string.Format(CultureInfo.InvariantCulture, "[{0:R}, {1:R}]", range.Min, range.Max);
         }
 
         private static void CompareStates(
@@ -344,7 +587,7 @@ namespace UnityKits.SignalRouter
                 return;
             }
 
-            if (expected.Equals(actual))
+            if (SignalValue.NumericEquals(expected, actual))
             {
                 return;
             }
@@ -395,7 +638,11 @@ namespace UnityKits.SignalRouter
 
             foreach (var entry in ignored)
             {
-                if (path.StartsWith(entry + ".", StringComparison.Ordinal))
+                if (
+                    path.Length > entry.Length
+                    && path[entry.Length] == '.'
+                    && path.StartsWith(entry, StringComparison.Ordinal)
+                )
                 {
                     return true;
                 }

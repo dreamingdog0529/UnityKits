@@ -5,7 +5,6 @@
     <PackageId>UnityKits.SignalRouter.R3</PackageId>
     <RootNamespace>UnityKits.SignalRouter</RootNamespace>
     <Description>Optional R3 reactive observation adapters for UnityKits.SignalRouter.</Description>
-    <LangVersion>11.0</LangVersion>
     <ImplicitUsings>disable</ImplicitUsings>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <GenerateAssemblyInfo>true</GenerateAssemblyInfo>

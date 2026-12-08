@@ -17,11 +17,25 @@ namespace UnityKits.SignalRouter.Http
         public const string RecordingStop = "/v1/recordings/stop";
         public const string Replay = "/v1/replay";
 
-        public static string NodeById(string nodeId) =>
-            Nodes + "/" + Uri.EscapeDataString(nodeId ?? throw new ArgumentNullException(nameof(nodeId)));
+        public static string NodeById(string nodeId)
+        {
+            if (string.IsNullOrWhiteSpace(nodeId))
+            {
+                throw new ArgumentException("Node id must not be empty.", nameof(nodeId));
+            }
 
-        public static string CommandById(string commandId) =>
-            Commands + "/" + Uri.EscapeDataString(commandId ?? throw new ArgumentNullException(nameof(commandId)));
+            return Nodes + "/" + Uri.EscapeDataString(nodeId);
+        }
+
+        public static string CommandById(string commandId)
+        {
+            if (string.IsNullOrWhiteSpace(commandId))
+            {
+                throw new ArgumentException("Command id must not be empty.", nameof(commandId));
+            }
+
+            return Commands + "/" + Uri.EscapeDataString(commandId);
+        }
 
         public static string CancelCommandById(string commandId) => CommandById(commandId) + "/cancel";
     }

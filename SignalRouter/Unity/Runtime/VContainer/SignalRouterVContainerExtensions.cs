@@ -5,8 +5,17 @@ using VContainer.Unity;
 
 namespace UnityKits.SignalRouter
 {
+    /// <summary>
+    /// Provides VContainer registration extensions for <see cref="UnitySignalHost"/> and <see cref="SignalHost"/>.
+    /// </summary>
     public static class SignalRouterVContainerExtensions
     {
+        /// <summary>
+        /// Registers <see cref="UnitySignalHost"/>, <see cref="SignalHost"/>, and the frame entry point as singletons.
+        /// </summary>
+        /// <param name="builder">The VContainer builder.</param>
+        /// <param name="configure">An optional delegate to configure <see cref="UnitySignalHostBuilder"/>.</param>
+        /// <returns>The <see cref="IContainerBuilder"/> for chaining.</returns>
         public static IContainerBuilder RegisterSignalRouter(
             this IContainerBuilder builder,
             Action<UnitySignalHostBuilder>? configure = null
