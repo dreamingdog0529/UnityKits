@@ -89,24 +89,7 @@ namespace UnityKits.Debug
                 );
             }
 
-            if (Range.Step is > 0d)
-            {
-                var step = Range.Step.Value;
-                var rawSteps = (value - Range.Min) / step;
-                if (!double.IsNaN(rawSteps) && !double.IsInfinity(rawSteps))
-                {
-                    var steps = Math.Round(rawSteps, MidpointRounding.AwayFromZero);
-                    var snapped = Range.Min + steps * step;
-                    if (!double.IsNaN(snapped) && !double.IsInfinity(snapped))
-                        value = snapped;
-                }
-
-                if (value < Range.Min)
-                    value = Range.Min;
-                else if (value > Range.Max)
-                    value = Range.Max;
-            }
-
+            value = Range.Snap(value);
             return DebugControlResult.Ok;
         }
     }

@@ -41,7 +41,7 @@ namespace UnityKits.Debug
             Exception? exception = null
         )
         {
-            if (error == DebugControlError.None || !Enum.IsDefined(typeof(DebugControlError), error))
+            if (error < DebugControlError.NotFound || error > DebugControlError.OperationFailed)
             {
                 throw new ArgumentOutOfRangeException(nameof(error), error, "Error must be a defined failure value.");
             }

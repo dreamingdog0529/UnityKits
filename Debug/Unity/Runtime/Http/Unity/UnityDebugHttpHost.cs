@@ -12,13 +12,20 @@ namespace UnityKits.Debug.Http.Unity
         private readonly DebugHttpServer _server;
         private readonly GameObject _runnerObject;
         private readonly ILogger<UnityDebugHttpHost> _logger;
+        private readonly int _mainThreadId;
         private int _disposed;
 
-        private UnityDebugHttpHost(DebugHttpServer server, GameObject runnerObject, ILogger<UnityDebugHttpHost> logger)
+        private UnityDebugHttpHost(
+            DebugHttpServer server,
+            GameObject runnerObject,
+            ILogger<UnityDebugHttpHost> logger,
+            int mainThreadId
+        )
         {
             _server = server;
             _runnerObject = runnerObject;
             _logger = logger;
+            _mainThreadId = mainThreadId;
         }
 
         public Uri BaseUri => _server.BaseUri!;
@@ -58,17 +65,10 @@ namespace UnityKits.Debug.Http.Unity
                     "maxRequestsPerFrame must be positive."
                 );
 
+            var mainThreadId = Environment.CurrentManagedThreadId;
             var effectiveOptions = options is null
                 ? new DebugHttpOptions { AutoDispatch = false }
-                : new DebugHttpOptions
-                {
-                    Host = options.Host,
-                    Port = options.Port,
-                    BearerToken = options.BearerToken,
-                    MaxRequestBodyBytes = options.MaxRequestBodyBytes,
-                    RequestTimeout = options.RequestTimeout,
-                    AutoDispatch = false,
-                };
+                : options.Clone(autoDispatchOverride: false);
 
             var server = DebugHttpServer.Start(hub, effectiveOptions);
             GameObject? runnerObject = null;
@@ -80,12 +80,13 @@ namespace UnityKits.Debug.Http.Unity
                     UnityEngine.Object.DontDestroyOnLoad(runnerObject);
                 }
 
-                var runner = runnerObject.AddComponent<PumpRunner>();
-                runner.Initialize(server, maxRequestsPerFrame);
-
                 var effectiveLogger = logger ?? NullLogger<UnityDebugHttpHost>.Instance;
+                var host = new UnityDebugHttpHost(server, runnerObject, effectiveLogger, mainThreadId);
+                var runner = runnerObject.AddComponent<PumpRunner>();
+                runner.Initialize(host, server, maxRequestsPerFrame);
+
                 effectiveLogger.LogInformation("UnityDebugHttpHost started at {BaseUri}", server.BaseUri);
-                return new UnityDebugHttpHost(server, runnerObject, effectiveLogger);
+                return host;
             }
             catch
             {
@@ -99,13 +100,15 @@ namespace UnityKits.Debug.Http.Unity
             }
         }
 
-        public void Dispose()
+        public void Dispose() => DisposeCore(destroyRunner: true);
+
+        private void DisposeCore(bool destroyRunner)
         {
             if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
 
             _server.Dispose();
-            if (_runnerObject != null)
+            if (destroyRunner && Environment.CurrentManagedThreadId == _mainThreadId && _runnerObject != null)
             {
                 DestroyRunner(_runnerObject);
             }
@@ -127,18 +130,42 @@ namespace UnityKits.Debug.Http.Unity
 
         private sealed class PumpRunner : MonoBehaviour
         {
+            private UnityDebugHttpHost? _host;
             private DebugHttpServer? _server;
             private int _maxRequestsPerFrame;
 
-            public void Initialize(DebugHttpServer server, int maxRequestsPerFrame)
+            public void Initialize(UnityDebugHttpHost host, DebugHttpServer server, int maxRequestsPerFrame)
             {
+                _host = host;
                 _server = server;
                 _maxRequestsPerFrame = maxRequestsPerFrame;
             }
 
             private void Update()
             {
+                if (_host is not null && Volatile.Read(ref _host._disposed) != 0)
+                {
+                    DestroyRunner(gameObject);
+                    return;
+                }
+
                 _server?.Pump(_maxRequestsPerFrame);
+            }
+
+            private void OnApplicationQuit() => ShutdownHost();
+
+            private void OnDestroy() => ShutdownHost();
+
+            private void ShutdownHost()
+            {
+                if (_host is not null)
+                {
+                    _host.DisposeCore(destroyRunner: false);
+                }
+                else
+                {
+                    _server?.Dispose();
+                }
             }
         }
     }

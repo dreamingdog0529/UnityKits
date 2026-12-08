@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Reflection;
 using System.Text.Json;
 using NUnit.Framework;
 
@@ -238,13 +240,17 @@ namespace UnityKits.Debug.Tests
             var extreme = new DebugSlider("extreme", -1e308, 1e308, () => current, v => current = v, step: 1e-10);
             var res = extreme.SetValue(1e308);
             Assert.That(res.IsSuccess, Is.True);
-            Assert.That(double.IsFinite(current), Is.True);
-            Assert.That(current, Is.LessThanOrEqualTo(1e308));
-            Assert.That(current, Is.GreaterThanOrEqualTo(-1e308));
+            Assert.That(current, Is.EqualTo(1e308));
 
             var small = new DebugSlider("small", 0.1, 0.9, () => current, v => current = v, step: 0.3);
             Assert.That(small.SetValue(0.1).IsSuccess, Is.True);
             Assert.That(current, Is.EqualTo(0.1));
+            Assert.That(small.SetValue(0.24).IsSuccess, Is.True);
+            Assert.That(current, Is.EqualTo(0.1).Within(1e-12));
+            Assert.That(small.SetValue(0.25).IsSuccess, Is.True);
+            Assert.That(current, Is.EqualTo(0.4).Within(1e-12));
+            Assert.That(small.SetValue(0.85).IsSuccess, Is.True);
+            Assert.That(current, Is.EqualTo(0.9));
             Assert.That(small.SetValue(0.9).IsSuccess, Is.True);
             Assert.That(current, Is.EqualTo(0.9));
         }
@@ -290,6 +296,179 @@ namespace UnityKits.Debug.Tests
             var res = DebugControlResult.Fail(DebugControlError.OperationFailed, exception: ex);
             Assert.That(res.ErrorMessage, Is.EqualTo("fallback msg"));
             Assert.That(res.Exception, Is.SameAs(ex));
+        }
+
+        [Test]
+        public void ControlRegistry_SetValueGeneric_NonFiniteValues_ReturnInvalidValueAndNotify()
+        {
+            var registry = new DebugControlRegistry();
+            var value = 1.0;
+            using var reg = registry.Register(new DebugSlider("s", 0, 10, () => value, v => value = v));
+            var executions = new List<DebugControlExecution>();
+            registry.ControlExecuted += e => executions.Add(e);
+
+            Assert.Throws<ArgumentNullException>(() => registry.SetValue<double>(null!, double.NaN));
+
+            var nanResult = registry.SetValue("s", double.NaN);
+            Assert.That(nanResult.IsSuccess, Is.False);
+            Assert.That(nanResult.Error, Is.EqualTo(DebugControlError.InvalidValue));
+
+            var infResult = registry.SetValue("s", double.PositiveInfinity);
+            Assert.That(infResult.IsSuccess, Is.False);
+            Assert.That(infResult.Error, Is.EqualTo(DebugControlError.InvalidValue));
+
+            var missingResult = registry.SetValue("missing", double.NaN);
+            Assert.That(missingResult.IsSuccess, Is.False);
+            Assert.That(missingResult.Error, Is.EqualTo(DebugControlError.NotFound));
+
+            Assert.That(executions, Has.Count.EqualTo(3));
+            Assert.That(executions[0].ControlId, Is.EqualTo("s"));
+            Assert.That(executions[0].Kind, Is.EqualTo(DebugControlKind.Slider));
+            Assert.That(executions[0].Result.Error, Is.EqualTo(DebugControlError.InvalidValue));
+            Assert.That(executions[1].Result.Error, Is.EqualTo(DebugControlError.InvalidValue));
+            Assert.That(executions[2].Kind, Is.Null);
+            Assert.That(executions[2].Result.Error, Is.EqualTo(DebugControlError.NotFound));
+        }
+
+        [Test]
+        public void Registry_EventExceptionDuringRegister_DoesNotRemoveReentrantReplacement()
+        {
+            var sections = new DebugSectionRegistry();
+            var firstSection = new DelegateSection("shared", () => JsonSerializer.SerializeToElement(1));
+            var replacementSection = new DelegateSection("shared", () => JsonSerializer.SerializeToElement(2));
+            IDisposable? replacementSectionReg = null;
+            var sectionDictField = typeof(DebugSectionRegistry).GetField(
+                "_sectionsByName",
+                BindingFlags.NonPublic | BindingFlags.Instance
+            )!;
+
+            sections.SectionRegistered += registered =>
+            {
+                if (!ReferenceEquals(registered, firstSection))
+                    return;
+
+                var map = (Dictionary<string, IDebugSection>)sectionDictField.GetValue(sections)!;
+                map.Remove("shared");
+                replacementSectionReg = sections.Register(replacementSection);
+                throw new InvalidOperationException("section listener boom");
+            };
+
+            Assert.Throws<InvalidOperationException>(() => sections.Register(firstSection));
+            Assert.That(sections.TryGet("shared", out var activeSection), Is.True);
+            Assert.That(activeSection, Is.SameAs(replacementSection));
+            replacementSectionReg?.Dispose();
+
+            var controls = new DebugControlRegistry();
+            var firstControl = new DebugButton("shared.btn", () => { });
+            var replacementControl = new DebugButton("shared.btn", () => { });
+            IDisposable? replacementControlReg = null;
+            var controlDictField = typeof(DebugControlRegistry).GetField(
+                "_controlsById",
+                BindingFlags.NonPublic | BindingFlags.Instance
+            )!;
+
+            controls.ControlRegistered += registered =>
+            {
+                if (!ReferenceEquals(registered, firstControl))
+                    return;
+
+                var map = (Dictionary<string, DebugControl>)controlDictField.GetValue(controls)!;
+                map.Remove("shared.btn");
+                replacementControlReg = controls.Register(replacementControl);
+                throw new InvalidOperationException("control listener boom");
+            };
+
+            Assert.Throws<InvalidOperationException>(() => controls.Register(firstControl));
+            Assert.That(controls.TryGet("shared.btn", out var activeControl), Is.True);
+            Assert.That(activeControl, Is.SameAs(replacementControl));
+            replacementControlReg?.Dispose();
+        }
+
+        [Test]
+        public void DebugHub_RegisterMany_RollbackException_PreservesPrimaryInAggregateException()
+        {
+            var hub = new DebugHub();
+            using var existing = hub.RegisterControl(new DebugButton("dup", () => { }));
+
+            hub.Controls.ControlUnregistered += c =>
+            {
+                if (c.Id == "temp.btn")
+                    throw new InvalidOperationException("rollback control boom");
+            };
+            hub.Sections.SectionUnregistered += s =>
+            {
+                if (s.Name == "temp")
+                    throw new InvalidOperationException("rollback section boom");
+            };
+
+            var aggregate = Assert.Throws<AggregateException>(() =>
+                hub.Register(
+                    new DelegateSection("temp", () => JsonSerializer.SerializeToElement(1)),
+                    new DebugButton("temp.btn", () => { }),
+                    new DebugButton("dup", () => { })
+                )
+            );
+
+            Assert.That(aggregate!.InnerExceptions, Has.Count.EqualTo(3));
+            Assert.That(aggregate.InnerExceptions[0], Is.InstanceOf<ArgumentException>());
+            Assert.That(aggregate.InnerExceptions[1].Message, Is.EqualTo("rollback control boom"));
+            Assert.That(aggregate.InnerExceptions[2].Message, Is.EqualTo("rollback section boom"));
+            Assert.That(hub.Sections.Contains("temp"), Is.False);
+            Assert.That(hub.Controls.Contains("temp.btn"), Is.False);
+        }
+
+        [Test]
+        public void DebugSnapshot_Capture_NullOrWhitespaceSectionName_IsIsolatedAsFailure()
+        {
+            var nullNameSection = new DelegateSection(null!, () => JsonSerializer.SerializeToElement(1));
+            var whitespaceNameSection = new DelegateSection("   ", () => JsonSerializer.SerializeToElement(2));
+
+            var snapshot = DebugSnapshot.Capture(new IDebugSection[] { nullNameSection, whitespaceNameSection });
+
+            Assert.That(snapshot.Sections, Has.Count.EqualTo(2));
+            foreach (var sectionSnapshot in snapshot.Sections)
+            {
+                Assert.That(sectionSnapshot.IsError, Is.True);
+                Assert.That(sectionSnapshot.Name, Is.EqualTo(nameof(DelegateSection)));
+                Assert.That(sectionSnapshot.Exception, Is.InstanceOf<InvalidOperationException>());
+                Assert.That(sectionSnapshot.Error, Is.EqualTo("Section name must not be null or whitespace."));
+            }
+        }
+
+        [Test]
+        public void DebugControl_WhitespaceLabel_FallsBackToId()
+        {
+            var whitespace = new DebugButton("btn.ws", () => { }, label: "   ");
+            var empty = new DebugButton("btn.empty", () => { }, label: "");
+            var missing = new DebugButton("btn.null", () => { }, label: null);
+            var explicitLabel = new DebugButton("btn.custom", () => { }, label: "Custom");
+
+            Assert.That(whitespace.Label, Is.EqualTo("btn.ws"));
+            Assert.That(empty.Label, Is.EqualTo("btn.empty"));
+            Assert.That(missing.Label, Is.EqualTo("btn.null"));
+            Assert.That(explicitLabel.Label, Is.EqualTo("Custom"));
+        }
+
+        [Test]
+        public void CompositeRegistration_Dispose_MultipleExceptionsThrowAggregateAndIsIdempotent()
+        {
+            var hub = new DebugHub();
+            var bundle = hub.Scope()
+                .AddSection("s1", () => new { ok = true })
+                .AddButton("c1", () => { })
+                .AddButton("c2", () => { })
+                .Build();
+
+            hub.Controls.ControlUnregistered += c => throw new InvalidOperationException($"unregister {c.Id}");
+
+            var aggregate = Assert.Throws<AggregateException>(() => bundle.Dispose());
+            Assert.That(aggregate!.InnerExceptions, Has.Count.EqualTo(2));
+            Assert.That(aggregate.InnerExceptions[0].Message, Is.EqualTo("unregister c2"));
+            Assert.That(aggregate.InnerExceptions[1].Message, Is.EqualTo("unregister c1"));
+            Assert.That(hub.Sections.Count, Is.EqualTo(0));
+            Assert.That(hub.Controls.Count, Is.EqualTo(0));
+
+            Assert.DoesNotThrow(() => bundle.Dispose());
         }
 
         private sealed class ThrowingSnapshotControl : DebugControl

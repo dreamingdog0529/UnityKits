@@ -200,6 +200,112 @@ namespace UnityKits.Debug.UI.Tests
         }
 
         [UnityTest]
+        public IEnumerator Initialize_WithExternalPanelSettingsWithoutSortingOrder_PreservesOriginalSortingOrder()
+        {
+            var registry = new DebugControlRegistry();
+            var model = new DebugPanelModel(Array.Empty<IDebugSection>(), registry);
+
+            var externalSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            externalSettings.sortingOrder = 1234;
+            var gameObject = new GameObject("DebugPanelViewExternalSortingOrderTests", typeof(DebugPanelView));
+            try
+            {
+                var view = gameObject.GetComponent<DebugPanelView>();
+                view.Initialize(model, new DebugPanelViewOptions { PanelSettings = externalSettings });
+
+                Assert.That(view.OwnsPanelSettings, Is.False);
+                Assert.That(externalSettings.sortingOrder, Is.EqualTo(1234));
+                Assert.That(view.SortingOrder, Is.EqualTo(1234));
+                yield return null;
+            }
+            finally
+            {
+                if (gameObject != null)
+                    UnityEngine.Object.Destroy(gameObject);
+                if (externalSettings != null)
+                    UnityEngine.Object.Destroy(externalSettings);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator SetActive_DisableAndReenable_RebuildsVisualTreeAndRestoresVisibility()
+        {
+            var invocations = 0;
+            var registry = new DebugControlRegistry();
+            using var buttonReg = registry.Register(new DebugButton("test.button", () => invocations++));
+            var model = new DebugPanelModel(
+                new IDebugSection[] { new StubSection("sample", new SampleState { Message = "再有効化後" }) },
+                registry
+            );
+
+            var gameObject = new GameObject("DebugPanelViewReenableTests", typeof(DebugPanelView));
+            try
+            {
+                var view = gameObject.GetComponent<DebugPanelView>();
+                view.Initialize(model);
+                view.Show();
+                yield return null;
+
+                Assert.That(view.IsVisible, Is.True);
+                Assert.That(view.DisplayedSectionText, Does.Contain("再有効化後"));
+
+                gameObject.SetActive(false);
+                yield return null;
+
+                gameObject.SetActive(true);
+                yield return null;
+
+                Assert.That(view.IsVisible, Is.True);
+                Assert.That(view.DisplayedSectionText, Does.Contain("再有効化後"));
+                Assert.That(view.DisplayedControlCount, Is.EqualTo(1));
+
+                var root = view.RootVisualElement!;
+                SendSubmit(root.Q<VisualElement>("Control_test.button").Q<Button>());
+                Assert.That(invocations, Is.EqualTo(1));
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(gameObject);
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator Initialize_WhileInactive_BuildsVisualTreeOnEnable()
+        {
+            var invocations = 0;
+            var registry = new DebugControlRegistry();
+            using var buttonReg = registry.Register(new DebugButton("inactive.button", () => invocations++));
+            var model = new DebugPanelModel(
+                new IDebugSection[] { new StubSection("sample", new SampleState { Message = "遅延構築" }) },
+                registry
+            );
+
+            var gameObject = new GameObject("DebugPanelViewInactiveInitTests");
+            gameObject.SetActive(false);
+            try
+            {
+                var view = gameObject.AddComponent<DebugPanelView>();
+                view.Initialize(model);
+                view.Show();
+
+                gameObject.SetActive(true);
+                yield return null;
+
+                Assert.That(view.IsVisible, Is.True);
+                Assert.That(view.DisplayedSectionText, Does.Contain("遅延構築"));
+                Assert.That(view.DisplayedControlCount, Is.EqualTo(1));
+
+                var root = view.RootVisualElement!;
+                SendSubmit(root.Q<VisualElement>("Control_inactive.button").Q<Button>());
+                Assert.That(invocations, Is.EqualTo(1));
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(gameObject);
+            }
+        }
+
+        [UnityTest]
         public IEnumerator Initialize_NullOrDuplicateCall_Throws()
         {
             var model = new DebugPanelModel(Array.Empty<IDebugSection>());

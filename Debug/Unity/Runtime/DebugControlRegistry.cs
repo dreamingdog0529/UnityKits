@@ -61,8 +61,12 @@ namespace UnityKits.Debug
             }
             catch
             {
-                _controlsById.Remove(control.Id);
-                _sortedCache = null;
+                if (_controlsById.TryGetValue(control.Id, out var current) && ReferenceEquals(current, control))
+                {
+                    _controlsById.Remove(control.Id);
+                    _sortedCache = null;
+                }
+
                 throw;
             }
 
@@ -160,8 +164,36 @@ namespace UnityKits.Debug
             return result;
         }
 
-        public DebugControlResult SetValue<T>(string id, T value) =>
-            SetValue(id, JsonSerializer.SerializeToElement(value));
+        public DebugControlResult SetValue<T>(string id, T value)
+        {
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+
+            JsonElement element;
+            try
+            {
+                element = JsonSerializer.SerializeToElement(value);
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or NotSupportedException)
+            {
+                DebugControlKind? kind = null;
+                DebugControlResult result;
+                if (!_controlsById.TryGetValue(id, out var control))
+                {
+                    result = DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.");
+                }
+                else
+                {
+                    kind = control.Kind;
+                    result = DebugControlResult.Fail(DebugControlError.InvalidValue, ex.Message);
+                }
+
+                ControlExecuted?.Invoke(new DebugControlExecution(id, kind, DebugControlOperation.SetValue, result));
+                return result;
+            }
+
+            return SetValue(id, element);
+        }
 
         private IReadOnlyList<DebugControl> BuildSortedCache()
         {

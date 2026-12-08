@@ -154,6 +154,67 @@ namespace UnityKits.Debug.UI.Tests
         }
 
         [Test]
+        public void Filters_MatchControlLabelSuppressDuplicateNotificationsAndReturnReadOnlyResults()
+        {
+            var hub = new DebugHub();
+            using var reg = hub.Scope()
+                .AddSection("player", () => new { hp = 10 })
+                .AddSection("audio", () => new { volume = 1 })
+                .AddButton("ctrl.alpha", () => { }, label: "Restore Health")
+                .AddButton("ctrl.beta", () => { }, label: "Toggle Mute")
+                .Build();
+
+            var model = new DebugPanelModel(hub);
+            model.Refresh();
+
+            var notifications = 0;
+            model.SnapshotChanged += _ => notifications++;
+
+            model.SetControlFilter("Health");
+            Assert.That(notifications, Is.EqualTo(1));
+            var filteredControls = model.GetFilteredControls();
+            Assert.That(filteredControls.Count, Is.EqualTo(1));
+            Assert.That(filteredControls[0].Id, Is.EqualTo("ctrl.alpha"));
+            Assert.That(filteredControls, Is.Not.InstanceOf<List<DebugControlSnapshot>>());
+            Assert.That(((IList<DebugControlSnapshot>)filteredControls).IsReadOnly, Is.True);
+
+            model.SetControlFilter("  Health  ");
+            Assert.That(notifications, Is.EqualTo(1));
+
+            model.SetSectionFilter("play");
+            Assert.That(notifications, Is.EqualTo(2));
+            var filteredSections = model.GetFilteredSections();
+            Assert.That(filteredSections.Count, Is.EqualTo(1));
+            Assert.That(filteredSections, Is.Not.InstanceOf<List<DebugSectionSnapshot>>());
+            Assert.That(((IList<DebugSectionSnapshot>)filteredSections).IsReadOnly, Is.True);
+
+            model.SetSectionFilter("play");
+            Assert.That(notifications, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void SetValueGeneric_NonSerializableValueReturnsInvalidValueAndUpdatesLastResult()
+        {
+            var volume = 5.0;
+            var registry = new DebugControlRegistry();
+            using var sliderReg = registry.Register(new DebugSlider("volume", 0, 10, () => volume, v => volume = v));
+            var model = new DebugPanelModel(Array.Empty<IDebugSection>(), registry);
+
+            var received = new List<DebugControlResult>();
+            model.ResultReceived += r => received.Add(r);
+
+            Assert.Throws<ArgumentNullException>(() => model.SetValue<double>(null!, double.NaN));
+
+            var result = model.SetValue("volume", double.NaN);
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.Error, Is.EqualTo(DebugControlError.InvalidValue));
+            Assert.That(model.LastResult, Is.EqualTo(result));
+            Assert.That(received.Count, Is.EqualTo(1));
+            Assert.That(received[0], Is.EqualTo(result));
+            Assert.That(volume, Is.EqualTo(5.0));
+        }
+
+        [Test]
         public void Refresh_WithDebugHub_RaisesHubSnapshotCaptured()
         {
             var hub = new DebugHub();

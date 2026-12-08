@@ -17,30 +17,41 @@ namespace UnityKits.Debug
 
         protected override IDisposable SubscribeCore(Observer<T> observer)
         {
-            Action<T> handler = observer.OnNext;
-            _subscribe(handler);
-            return new Subscription(_unsubscribe, handler);
+            var subscription = new Subscription(_unsubscribe, observer);
+            _subscribe(subscription.Handler);
+            return subscription;
         }
 
         private sealed class Subscription : IDisposable
         {
             private Action<Action<T>>? _unsubscribe;
-            private Action<T>? _handler;
+            private readonly Observer<T> _observer;
+            private int _disposed;
 
-            public Subscription(Action<Action<T>> unsubscribe, Action<T> handler)
+            public Subscription(Action<Action<T>> unsubscribe, Observer<T> observer)
             {
                 _unsubscribe = unsubscribe;
-                _handler = handler;
+                _observer = observer;
+                Handler = OnEvent;
             }
+
+            public Action<T> Handler { get; }
 
             public void Dispose()
             {
-                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
-                var handler = Interlocked.Exchange(ref _handler, null);
-                if (unsubscribe is null || handler is null)
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
                     return;
 
-                unsubscribe(handler);
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                unsubscribe?.Invoke(Handler);
+            }
+
+            private void OnEvent(T value)
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
+
+                _observer.OnNext(value);
             }
         }
     }
@@ -67,6 +78,7 @@ namespace UnityKits.Debug
         {
             private Action<Action>? _unsubscribe;
             private readonly Observer<Unit> _observer;
+            private int _disposed;
 
             public Subscription(Action<Action> unsubscribe, Observer<Unit> observer)
             {
@@ -79,14 +91,20 @@ namespace UnityKits.Debug
 
             public void Dispose()
             {
-                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
-                if (unsubscribe is null)
+                if (Interlocked.Exchange(ref _disposed, 1) != 0)
                     return;
 
-                unsubscribe(Handler);
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                unsubscribe?.Invoke(Handler);
             }
 
-            private void OnEvent() => _observer.OnNext(Unit.Default);
+            private void OnEvent()
+            {
+                if (Volatile.Read(ref _disposed) != 0)
+                    return;
+
+                _observer.OnNext(Unit.Default);
+            }
         }
     }
 }

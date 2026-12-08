@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Net;
 using System.Net.Sockets;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -35,16 +36,38 @@ namespace UnityKits.Debug.Http
         private CancellationTokenSource? _cancellation;
         private Task? _acceptLoop;
         private int _nextHandlerId;
+        private int _activeRequests;
+        private int _queuedRequests;
         private volatile bool _disposed;
 
         public DebugHttpServer(DebugHub hub, DebugHttpOptions? options = null)
         {
             _hub = hub ?? throw new ArgumentNullException(nameof(hub));
-            _options = options ?? new DebugHttpOptions();
-            _options.Validate();
+            var source = options ?? new DebugHttpOptions();
+            source.Validate();
+            _options = source.Clone();
         }
 
-        public bool IsRunning => _listener is { IsListening: true };
+        public bool IsRunning
+        {
+            get
+            {
+                lock (_lifecycleGate)
+                {
+                    if (_disposed || _listener is null)
+                        return false;
+
+                    try
+                    {
+                        return _listener.IsListening;
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        return false;
+                    }
+                }
+            }
+        }
 
         public Uri? BaseUri { get; private set; }
 
@@ -85,11 +108,31 @@ namespace UnityKits.Debug.Http
                     throw new InvalidOperationException("DebugHttpServer has already been started.");
 
                 var (listener, port) = BindListener();
-                _listener = listener;
-                BoundPort = port;
-                BaseUri = new Uri($"http://{_options.Host}:{port}/");
-                _cancellation = new CancellationTokenSource();
-                _acceptLoop = Task.Run(() => AcceptLoopAsync(listener, _cancellation.Token));
+                CancellationTokenSource? cancellation = null;
+                try
+                {
+                    var baseHost = DebugHttpOptions.FormatHostForBaseUri(_options.Host);
+                    var baseUri = new Uri($"http://{baseHost}:{port}/");
+                    cancellation = new CancellationTokenSource();
+                    var acceptLoop = Task.Run(() => AcceptLoopAsync(listener, cancellation.Token));
+
+                    _listener = listener;
+                    BoundPort = port;
+                    BaseUri = baseUri;
+                    _cancellation = cancellation;
+                    _acceptLoop = acceptLoop;
+                }
+                catch
+                {
+                    cancellation?.Dispose();
+                    StopAndCloseListenerSafe(listener);
+                    _listener = null;
+                    _cancellation = null;
+                    _acceptLoop = null;
+                    BoundPort = 0;
+                    BaseUri = null;
+                    throw;
+                }
             }
         }
 
@@ -105,10 +148,11 @@ namespace UnityKits.Debug.Http
             var processed = 0;
             while (processed < maxRequests && _queue.TryDequeue(out var pending))
             {
-                if (pending.IsCancelled)
+                if (!pending.TryBeginDispatch())
                     continue;
 
-                var response = DispatchSafe(pending.Method, pending.Path, pending.QuerySection, pending.Body);
+                Interlocked.Decrement(ref _queuedRequests);
+                var response = DispatchSafe(pending.Method, pending.Path, pending.QuerySectionValues, pending.Body);
                 pending.Complete(response);
                 processed++;
             }
@@ -223,6 +267,11 @@ namespace UnityKits.Debug.Http
 
             while (_queue.TryDequeue(out var pending))
             {
+                if (pending.TryCancel())
+                {
+                    Interlocked.Decrement(ref _queuedRequests);
+                }
+
                 pending.Complete(
                     HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
                 );
@@ -274,20 +323,29 @@ namespace UnityKits.Debug.Http
 
         private (HttpListener Listener, int Port) BindListener()
         {
+            var prefixHost = DebugHttpOptions.FormatHostForListenerPrefix(_options.Host);
             if (_options.Port > 0)
             {
                 var listener = new HttpListener();
-                listener.Prefixes.Add($"http://{_options.Host}:{_options.Port}/");
-                listener.Start();
-                return (listener, _options.Port);
+                try
+                {
+                    listener.Prefixes.Add($"http://{prefixHost}:{_options.Port}/");
+                    listener.Start();
+                    return (listener, _options.Port);
+                }
+                catch
+                {
+                    listener.Close();
+                    throw;
+                }
             }
 
             Exception? lastError = null;
             for (var attempt = 0; attempt < MaxPortRetryCount; attempt++)
             {
-                var port = AllocateEphemeralPort();
+                var port = AllocateEphemeralPort(_options.Host);
                 var listener = new HttpListener();
-                listener.Prefixes.Add($"http://{_options.Host}:{port}/");
+                listener.Prefixes.Add($"http://{prefixHost}:{port}/");
                 try
                 {
                     listener.Start();
@@ -303,9 +361,15 @@ namespace UnityKits.Debug.Http
             throw new InvalidOperationException("Failed to bind DebugHttpServer to an ephemeral port.", lastError);
         }
 
-        private static int AllocateEphemeralPort()
+        private static int AllocateEphemeralPort(string host)
         {
-            var probe = new TcpListener(IPAddress.Loopback, 0);
+            var probeAddress =
+                DebugHttpOptions.TryParseHostIpAddress(host, out var ip)
+                && ip.AddressFamily == AddressFamily.InterNetworkV6
+                    ? IPAddress.IPv6Loopback
+                    : IPAddress.Loopback;
+
+            var probe = new TcpListener(probeAddress, 0);
             probe.Start();
             try
             {
@@ -336,19 +400,19 @@ namespace UnityKits.Debug.Http
                 }
 
                 var handlerId = Interlocked.Increment(ref _nextHandlerId);
-                var handlerTask = Task.Run(
-                    () => HandleContextTrackedAsync(handlerId, context, cancellationToken),
+                var completion = new TaskCompletionSource<object?>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _inFlight[handlerId] = completion.Task;
+                _ = Task.Run(
+                    () => HandleContextTrackedAsync(handlerId, context, completion, cancellationToken),
                     CancellationToken.None
                 );
-                _inFlight[handlerId] = handlerTask;
-                if (handlerTask.IsCompleted)
-                    _inFlight.TryRemove(handlerId, out _);
             }
         }
 
         private async Task HandleContextTrackedAsync(
             int handlerId,
             HttpListenerContext context,
+            TaskCompletionSource<object?> completion,
             CancellationToken serverCancellation
         )
         {
@@ -359,6 +423,7 @@ namespace UnityKits.Debug.Http
             finally
             {
                 _inFlight.TryRemove(handlerId, out _);
+                completion.TrySetResult(null);
             }
         }
 
@@ -380,6 +445,13 @@ namespace UnityKits.Debug.Http
                 context.Response.StatusCode = response.StatusCode;
                 context.Response.ContentType = "application/json; charset=utf-8";
                 context.Response.ContentEncoding = _utf8NoBom;
+                if (response.Headers is not null)
+                {
+                    foreach (var header in response.Headers)
+                    {
+                        context.Response.Headers[header.Key] = header.Value;
+                    }
+                }
                 context.Response.ContentLength64 = payloadBytes.Length;
                 // シャットダウン時の 503 応答自体が serverCancellation で中断されないよう CancellationToken.None で書き込む
                 await context
@@ -387,13 +459,62 @@ namespace UnityKits.Debug.Http
                     .ConfigureAwait(false);
                 context.Response.Close();
             }
-            catch (HttpListenerException) { }
-            catch (ObjectDisposedException) { }
-            catch (OperationCanceledException) { }
-            catch (IOException) { }
+            catch (Exception ex)
+                when (ex
+                        is HttpListenerException
+                            or ObjectDisposedException
+                            or OperationCanceledException
+                            or IOException
+                            or InvalidOperationException
+                )
+            {
+                AbortResponseSafe(context.Response);
+            }
+        }
+
+        private static void AbortResponseSafe(HttpListenerResponse response)
+        {
+            try
+            {
+                response.Abort();
+            }
+            catch (Exception)
+            {
+                try
+                {
+                    response.Close();
+                }
+                catch (Exception) { }
+            }
         }
 
         private async Task<HttpResponseData> ProcessRequestAsync(
+            HttpListenerRequest request,
+            CancellationToken serverCancellation
+        )
+        {
+            var active = Interlocked.Increment(ref _activeRequests);
+            if (active > _options.MaxConcurrentRequests)
+            {
+                Interlocked.Decrement(ref _activeRequests);
+                return HttpResponseData.Error(
+                    503,
+                    "serviceUnavailable",
+                    "Debug HTTP server has reached its maximum concurrent request limit."
+                );
+            }
+
+            try
+            {
+                return await ProcessRequestCoreAsync(request, serverCancellation).ConfigureAwait(false);
+            }
+            finally
+            {
+                Interlocked.Decrement(ref _activeRequests);
+            }
+        }
+
+        private async Task<HttpResponseData> ProcessRequestCoreAsync(
             HttpListenerRequest request,
             CancellationToken serverCancellation
         )
@@ -403,14 +524,29 @@ namespace UnityKits.Debug.Http
                 return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
             }
 
+            if (request.Headers["Origin"] is not null)
+            {
+                return HttpResponseData.Error(403, "forbidden", "Cross-origin requests are not allowed.");
+            }
+
+            if (!IsAllowedHostHeader(request.Headers["Host"]))
+            {
+                return HttpResponseData.Error(403, "forbidden", "Host header does not match the bound host.");
+            }
+
             if (!IsAuthorized(request))
             {
-                return HttpResponseData.Error(401, "unauthorized", "Missing or invalid bearer token.");
+                return HttpResponseData.Error(
+                    401,
+                    "unauthorized",
+                    "Missing or invalid bearer token.",
+                    new KeyValuePair<string, string>("WWW-Authenticate", "Bearer")
+                );
             }
 
             var method = request.HttpMethod ?? "GET";
             var path = request.Url?.AbsolutePath ?? "/";
-            var querySection = request.QueryString["section"];
+            var querySectionValues = request.QueryString.GetValues("section");
 
             string? body = null;
             if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
@@ -427,16 +563,28 @@ namespace UnityKits.Debug.Http
             {
                 lock (_dispatchGate)
                 {
-                    return DispatchSafe(method, path, querySection, body);
+                    return DispatchSafe(method, path, querySectionValues, body);
                 }
             }
 
-            var pending = new PendingRequest(method, path, querySection, body);
+            var queued = Interlocked.Increment(ref _queuedRequests);
+            if (queued > _options.MaxQueuedRequests)
+            {
+                Interlocked.Decrement(ref _queuedRequests);
+                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server request queue is full.");
+            }
+
+            var pending = new PendingRequest(method, path, querySectionValues, body);
             _queue.Enqueue(pending);
             if (_disposed || serverCancellation.IsCancellationRequested)
             {
-                pending.Cancel();
-                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+                if (pending.TryCancel())
+                {
+                    Interlocked.Decrement(ref _queuedRequests);
+                    return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+                }
+
+                return await pending.Completion.ConfigureAwait(false);
             }
 
             CancellationTokenSource timeoutCts;
@@ -446,8 +594,13 @@ namespace UnityKits.Debug.Http
             }
             catch (ObjectDisposedException)
             {
-                pending.Cancel();
-                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+                if (pending.TryCancel())
+                {
+                    Interlocked.Decrement(ref _queuedRequests);
+                    return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+                }
+
+                return await pending.Completion.ConfigureAwait(false);
             }
 
             using (timeoutCts)
@@ -462,14 +615,101 @@ namespace UnityKits.Debug.Http
                 }
             }
 
-            pending.Cancel();
-            return _disposed || serverCancellation.IsCancellationRequested
-                ? HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
-                : HttpResponseData.Error(
-                    504,
-                    "timeout",
-                    "Timed out waiting for the host main thread to pump debug requests."
-                );
+            if (pending.TryCancel())
+            {
+                Interlocked.Decrement(ref _queuedRequests);
+                return _disposed || serverCancellation.IsCancellationRequested
+                    ? HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
+                    : HttpResponseData.Error(
+                        504,
+                        "timeout",
+                        "Timed out waiting for the host main thread to pump debug requests."
+                    );
+            }
+
+            return await pending.Completion.ConfigureAwait(false);
+        }
+
+        private bool IsAllowedHostHeader(string? hostHeader)
+        {
+            if (hostHeader is null)
+                return true;
+
+            if (!TryExtractHostFromHeader(hostHeader, out var headerHost))
+                return false;
+
+            if (DebugHttpOptions.IsWildcardHost(_options.Host))
+                return true;
+
+            if (AreEquivalentHosts(headerHost, _options.Host))
+                return true;
+
+            return DebugHttpOptions.IsLoopbackHost(_options.Host) && DebugHttpOptions.IsLoopbackHost(headerHost);
+        }
+
+        private static bool TryExtractHostFromHeader(string hostHeader, out string host)
+        {
+            host = string.Empty;
+            if (
+                string.IsNullOrWhiteSpace(hostHeader)
+                || !string.Equals(hostHeader, hostHeader.Trim(), StringComparison.Ordinal)
+            )
+                return false;
+
+            if (hostHeader.IndexOfAny(DebugHttpOptions.InvalidHostChars) >= 0)
+                return false;
+
+            if (hostHeader[0] == '[')
+            {
+                var closeIndex = hostHeader.IndexOf(']');
+                if (closeIndex <= 1)
+                    return false;
+
+                var candidate = hostHeader.Substring(0, closeIndex + 1);
+                if (!DebugHttpOptions.TryParseHostIpAddress(candidate, out _))
+                    return false;
+
+                if (closeIndex < hostHeader.Length - 1)
+                {
+                    if (hostHeader[closeIndex + 1] != ':')
+                        return false;
+                    var portPart = hostHeader.Substring(closeIndex + 2);
+                    if (!int.TryParse(portPart, out var port) || port < 1 || port > 65535)
+                        return false;
+                }
+
+                host = candidate;
+                return true;
+            }
+
+            var colonIndex = hostHeader.IndexOf(':');
+            if (colonIndex >= 0)
+            {
+                if (hostHeader.IndexOf(':', colonIndex + 1) >= 0)
+                    return false;
+
+                var portPart = hostHeader.Substring(colonIndex + 1);
+                if (!int.TryParse(portPart, out var port) || port < 1 || port > 65535)
+                    return false;
+
+                host = hostHeader.Substring(0, colonIndex);
+            }
+            else
+            {
+                host = hostHeader;
+            }
+
+            return host.Length > 0;
+        }
+
+        private static bool AreEquivalentHosts(string left, string right)
+        {
+            if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase))
+                return true;
+
+            return DebugHttpOptions.TryParseHostIpAddress(left, out var leftIp)
+                && DebugHttpOptions.TryParseHostIpAddress(right, out var rightIp)
+                && leftIp.Equals(rightIp);
         }
 
         private bool IsAuthorized(HttpListenerRequest request)
@@ -488,16 +728,12 @@ namespace UnityKits.Debug.Http
 
         private static bool FixedTimeEquals(string a, string b)
         {
-            var diff = a.Length ^ b.Length;
-            var maxLen = Math.Max(a.Length, b.Length);
-            for (var i = 0; i < maxLen; i++)
-            {
-                var ca = i < a.Length ? a[i] : '\0';
-                var cb = i < b.Length ? b[i] : '\0';
-                diff |= ca ^ cb;
-            }
-
-            return diff == 0;
+            var bytesA = _utf8NoBom.GetBytes(a);
+            var bytesB = _utf8NoBom.GetBytes(b);
+            using var sha256 = SHA256.Create();
+            var hashA = sha256.ComputeHash(bytesA);
+            var hashB = sha256.ComputeHash(bytesB);
+            return CryptographicOperations.FixedTimeEquals(hashA, hashB);
         }
 
         private async Task<(bool Ok, string? Body, HttpResponseData? Error)> TryReadBodyAsync(
@@ -595,11 +831,11 @@ namespace UnityKits.Debug.Http
         private static bool HasExplicitCharset(string? contentType) =>
             contentType is not null && contentType.Contains("charset=", StringComparison.OrdinalIgnoreCase);
 
-        private HttpResponseData DispatchSafe(string method, string path, string? querySection, string? body)
+        private HttpResponseData DispatchSafe(string method, string path, string[]? querySectionValues, string? body)
         {
             try
             {
-                return Dispatch(method, path, querySection, body);
+                return Dispatch(method, path, querySectionValues, body);
             }
             catch (Exception ex)
             {
@@ -607,7 +843,7 @@ namespace UnityKits.Debug.Http
             }
         }
 
-        private HttpResponseData Dispatch(string method, string path, string? querySection, string? body)
+        private HttpResponseData Dispatch(string method, string path, string[]? querySectionValues, string? body)
         {
             var trimmed = path.TrimEnd('/');
             if (trimmed.Length == 0)
@@ -635,8 +871,27 @@ namespace UnityKits.Debug.Http
                 if (!IsMethod(method, "GET"))
                     return MethodNotAllowed("GET");
 
-                if (!string.IsNullOrEmpty(querySection))
+                if (querySectionValues is not null)
                 {
+                    if (querySectionValues.Length > 1)
+                    {
+                        return HttpResponseData.Error(
+                            400,
+                            "invalidQuery",
+                            "Query parameter 'section' must not be specified more than once."
+                        );
+                    }
+
+                    var querySection = querySectionValues.Length == 1 ? querySectionValues[0] : null;
+                    if (string.IsNullOrWhiteSpace(querySection))
+                    {
+                        return HttpResponseData.Error(
+                            400,
+                            "invalidQuery",
+                            "Query parameter 'section' must not be empty."
+                        );
+                    }
+
                     var single = _hub.CaptureSection(querySection!);
                     return single is null
                         ? HttpResponseData.Error(404, "notFound", $"Section '{querySection}' is not registered.")
@@ -669,6 +924,9 @@ namespace UnityKits.Debug.Http
 
                 var rawName = trimmed.Substring(sectionsPrefix.Length);
                 var name = Uri.UnescapeDataString(rawName);
+                if (string.IsNullOrWhiteSpace(name))
+                    return HttpResponseData.Error(404, "notFound", "Section name must not be empty.");
+
                 var captured = _hub.CaptureSection(name);
                 return captured is null
                     ? HttpResponseData.Error(404, "notFound", $"Section '{name}' is not registered.")
@@ -697,6 +955,9 @@ namespace UnityKits.Debug.Http
 
                     var rawId = remainder.Substring(0, remainder.Length - invokeSuffix.Length);
                     var id = Uri.UnescapeDataString(rawId);
+                    if (string.IsNullOrWhiteSpace(id))
+                        return HttpResponseData.Error(404, "notFound", "Control id must not be empty.");
+
                     var result = _hub.Invoke(id);
                     return HttpResponseData.Json(MapControlStatusCode(result), result, _jsonOptions);
                 }
@@ -708,6 +969,9 @@ namespace UnityKits.Debug.Http
 
                     var rawId = remainder.Substring(0, remainder.Length - valueSuffix.Length);
                     var id = Uri.UnescapeDataString(rawId);
+                    if (string.IsNullOrWhiteSpace(id))
+                        return HttpResponseData.Error(404, "notFound", "Control id must not be empty.");
+
                     return HandleSetValue(id, body);
                 }
             }
@@ -766,57 +1030,91 @@ namespace UnityKits.Debug.Http
             string.Equals(actual, expected, StringComparison.OrdinalIgnoreCase);
 
         private static HttpResponseData MethodNotAllowed(string allowed) =>
-            HttpResponseData.Error(405, "methodNotAllowed", $"Only {allowed} is allowed for this endpoint.");
+            HttpResponseData.Error(
+                405,
+                "methodNotAllowed",
+                $"Only {allowed} is allowed for this endpoint.",
+                new KeyValuePair<string, string>("Allow", allowed)
+            );
 
         private sealed class PendingRequest
         {
+            private const int StatePending = 0;
+            private const int StateRunning = 1;
+            private const int StateCancelled = 2;
+
             private readonly TaskCompletionSource<HttpResponseData> _completion = new(
                 TaskCreationOptions.RunContinuationsAsynchronously
             );
-            private volatile bool _cancelled;
+            private int _state = StatePending;
+            private string? _body;
 
-            public PendingRequest(string method, string path, string? querySection, string? body)
+            public PendingRequest(string method, string path, string[]? querySectionValues, string? body)
             {
                 Method = method;
                 Path = path;
-                QuerySection = querySection;
-                Body = body;
+                QuerySectionValues = querySectionValues;
+                _body = body;
             }
 
             public string Method { get; }
 
             public string Path { get; }
 
-            public string? QuerySection { get; }
+            public string[]? QuerySectionValues { get; }
 
-            public string? Body { get; }
+            public string? Body => Volatile.Read(ref _body);
 
             public Task<HttpResponseData> Completion => _completion.Task;
 
-            public bool IsCancelled => _cancelled;
+            public bool TryBeginDispatch() =>
+                Interlocked.CompareExchange(ref _state, StateRunning, StatePending) == StatePending;
 
-            public void Cancel() => _cancelled = true;
+            public bool TryCancel()
+            {
+                if (Interlocked.CompareExchange(ref _state, StateCancelled, StatePending) != StatePending)
+                    return false;
 
-            public void Complete(HttpResponseData response) => _completion.TrySetResult(response);
+                Volatile.Write(ref _body, null);
+                return true;
+            }
+
+            public void Complete(HttpResponseData response)
+            {
+                Volatile.Write(ref _body, null);
+                _completion.TrySetResult(response);
+            }
         }
 
         private sealed class HttpResponseData
         {
-            private HttpResponseData(int statusCode, string body)
+            private HttpResponseData(int statusCode, string body, KeyValuePair<string, string>[]? headers = null)
             {
                 StatusCode = statusCode;
                 Body = body;
+                Headers = headers;
             }
 
             public int StatusCode { get; }
 
             public string Body { get; }
 
+            public KeyValuePair<string, string>[]? Headers { get; }
+
             public static HttpResponseData Json<T>(int statusCode, T payload, JsonSerializerOptions options) =>
                 new(statusCode, JsonSerializer.Serialize(payload, options));
 
-            public static HttpResponseData Error(int statusCode, string error, string errorMessage) =>
-                new(statusCode, JsonSerializer.Serialize(new { error, errorMessage }, _jsonOptions));
+            public static HttpResponseData Error(
+                int statusCode,
+                string error,
+                string errorMessage,
+                params KeyValuePair<string, string>[] headers
+            ) =>
+                new(
+                    statusCode,
+                    JsonSerializer.Serialize(new { error, errorMessage }, _jsonOptions),
+                    headers.Length > 0 ? headers : null
+                );
         }
     }
 }

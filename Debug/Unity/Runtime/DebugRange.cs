@@ -35,6 +35,36 @@ namespace UnityKits.Debug
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public double? Step { get; }
 
+        public double Snap(double value)
+        {
+            if (Step is > 0d)
+            {
+                var step = Step.Value;
+                var rawSteps = (value - Min) / step;
+                if (!double.IsNaN(rawSteps) && !double.IsInfinity(rawSteps))
+                {
+                    var steps = Math.Round(rawSteps, MidpointRounding.AwayFromZero);
+                    var snapped = Min + steps * step;
+                    if (!double.IsNaN(snapped) && !double.IsInfinity(snapped))
+                    {
+                        value = snapped;
+                    }
+                }
+            }
+
+            if (value < Min)
+            {
+                return Min;
+            }
+
+            if (value > Max)
+            {
+                return Max;
+            }
+
+            return value;
+        }
+
         public bool Equals(DebugRange other) =>
             Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
 

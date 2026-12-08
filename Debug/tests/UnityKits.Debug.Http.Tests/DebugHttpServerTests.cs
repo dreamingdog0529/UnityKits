@@ -1,7 +1,9 @@
 using System;
+using System.IO;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
 using System.Threading;
@@ -350,7 +352,6 @@ namespace UnityKits.Debug.Http.Tests
         {
             var hub = new DebugHub();
 
-            // 504 Timeout when nobody pumps
             using (
                 var timeoutServer = DebugHttpServer.Start(
                     hub,
@@ -363,27 +364,31 @@ namespace UnityKits.Debug.Http.Tests
                 Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.GatewayTimeout));
             }
 
-            // 503 ServiceUnavailable when stopped while request is queued
             var shutdownServer = DebugHttpServer.Start(
                 hub,
-                new DebugHttpOptions { AutoDispatch = false, RequestTimeout = TimeSpan.FromSeconds(5) }
+                new DebugHttpOptions
+                {
+                    AutoDispatch = false,
+                    RequestTimeout = TimeSpan.FromSeconds(5),
+                    MaxConcurrentRequests = 4,
+                    MaxQueuedRequests = 1,
+                }
             );
             try
             {
                 using var client = new HttpClient { BaseAddress = shutdownServer.BaseUri };
-                var pendingTask = client.GetAsync("/health");
-                await Task.Delay(50);
+                var req1 = client.GetAsync("/health");
+                var req2 = client.GetAsync("/health");
+                var rejected = await Task.WhenAny(req1, req2);
+                var queued = rejected == req1 ? req2 : req1;
+
+                Assert.That((await rejected).StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                Assert.That(queued.IsCompleted, Is.False);
+
                 await shutdownServer.StopAsync();
 
-                try
-                {
-                    var resp = await pendingTask;
-                    Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
-                }
-                catch (HttpRequestException)
-                {
-                    // Listener closure may reset connection before 503 flushes; acceptable on shutdown
-                }
+                var resp = await queued;
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
             }
             finally
             {
@@ -392,11 +397,267 @@ namespace UnityKits.Debug.Http.Tests
         }
 
         [Test]
+        public async Task PumpMode_AfterTimeout_PumpDoesNotExecuteSideEffect()
+        {
+            var hub = new DebugHub();
+            var invoked = 0;
+            using var reg = hub.Scope().AddButton("side.effect", () => invoked++).Build();
+
+            using var server = DebugHttpServer.Start(
+                hub,
+                new DebugHttpOptions { AutoDispatch = false, RequestTimeout = TimeSpan.FromMilliseconds(150) }
+            );
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            var resp = await client.PostAsync("/controls/side.effect/invoke", new StringContent(string.Empty));
+            Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.GatewayTimeout));
+            Assert.That(server.Pump(), Is.EqualTo(0));
+            Assert.That(invoked, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Limits_MaxConcurrentRequestsAndMaxQueuedRequests_Return503()
+        {
+            var hub = new DebugHub();
+            using var entered = new ManualResetEventSlim(false);
+            using var release = new ManualResetEventSlim(false);
+            using var reg = hub.Scope()
+                .AddSection("blocking", () =>
+                {
+                    entered.Set();
+                    release.Wait(TimeSpan.FromSeconds(5));
+                    return new { ok = true };
+                })
+                .Build();
+
+            using (
+                var concurrencyServer = DebugHttpServer.Start(hub, options =>
+                    options
+                        .WithAutoDispatch(true)
+                        .WithMaxConcurrentRequests(1)
+                        .WithMaxQueuedRequests(8)
+                        .WithRequestTimeout(TimeSpan.FromSeconds(5))
+                )
+            )
+            {
+                using var client = new HttpClient { BaseAddress = concurrencyServer.BaseUri };
+                var inFlightTask = client.GetAsync("/sections/blocking");
+                Assert.That(entered.Wait(TimeSpan.FromSeconds(5)), Is.True);
+
+                try
+                {
+                    var overflow = await client.GetAsync("/health");
+                    Assert.That(overflow.StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+                }
+                finally
+                {
+                    release.Set();
+                }
+
+                var completed = await inFlightTask;
+                Assert.That(completed.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+
+            using (
+                var queueServer = DebugHttpServer.Start(hub, options =>
+                    options
+                        .WithAutoDispatch(false)
+                        .WithMaxConcurrentRequests(8)
+                        .WithMaxQueuedRequests(1)
+                        .WithRequestTimeout(TimeSpan.FromSeconds(5))
+                )
+            )
+            {
+                using var client = new HttpClient { BaseAddress = queueServer.BaseUri };
+                var req1 = client.GetAsync("/health");
+                var req2 = client.GetAsync("/health");
+
+                var first = await Task.WhenAny(req1, req2);
+                var second = first == req1 ? req2 : req1;
+                Assert.That((await first).StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+
+                Assert.That(queueServer.Pump(), Is.EqualTo(1));
+                Assert.That((await second).StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+        }
+
+        [Test]
+        public async Task SecurityAndProtocolHeaders_OriginHostWwwAuthenticateAndAllow()
+        {
+            var hub = new DebugHub();
+            using var reg = hub.Scope().AddButton("btn", () => { }).Build();
+
+            using var server = DebugHttpServer.Start(
+                hub,
+                new DebugHttpOptions { AutoDispatch = true, BearerToken = "top-secret" }
+            );
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            // Origin header -> 403
+            using (var originReq = new HttpRequestMessage(HttpMethod.Get, "/health"))
+            {
+                originReq.Headers.Add("Origin", "http://evil.example");
+                originReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", "top-secret");
+                var originResp = await client.SendAsync(originReq);
+                Assert.That(originResp.StatusCode, Is.EqualTo(HttpStatusCode.Forbidden));
+            }
+
+            // Mismatched Host header -> 403
+            using (var tcp = new TcpClient())
+            {
+                await tcp.ConnectAsync(IPAddress.Loopback, server.BoundPort);
+                using var stream = tcp.GetStream();
+                var rawRequest =
+                    $"GET http://127.0.0.1:{server.BoundPort}/health HTTP/1.1\r\n"
+                    + $"Host: evil.example:{server.BoundPort}\r\n"
+                    + "Authorization: Bearer top-secret\r\n"
+                    + "Connection: close\r\n\r\n";
+                var reqBytes = Encoding.ASCII.GetBytes(rawRequest);
+                await stream.WriteAsync(reqBytes);
+                using var reader = new StreamReader(stream, Encoding.ASCII);
+                var statusLine = await reader.ReadLineAsync();
+                Assert.That(statusLine, Does.Contain("403"));
+            }
+
+            // 401 includes WWW-Authenticate: Bearer
+            var unauthResp = await client.GetAsync("/health");
+            Assert.That(unauthResp.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+            Assert.That(unauthResp.Headers.WwwAuthenticate.ToString(), Does.Contain("Bearer"));
+
+            // 405 includes Allow header
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "top-secret");
+            var wrongGetMethod = await client.PostAsync("/health", new StringContent(string.Empty));
+            Assert.That(wrongGetMethod.StatusCode, Is.EqualTo(HttpStatusCode.MethodNotAllowed));
+            Assert.That(wrongGetMethod.Content.Headers.Allow, Contains.Item("GET"));
+
+            var wrongPostMethod = await client.GetAsync("/controls/btn/invoke");
+            Assert.That(wrongPostMethod.StatusCode, Is.EqualTo(HttpStatusCode.MethodNotAllowed));
+            Assert.That(wrongPostMethod.Content.Headers.Allow, Contains.Item("POST"));
+        }
+
+        [Test]
+        public async Task RoutingValidation_EmptyControlIdQueryValidationAndOperationNotSupported()
+        {
+            var hub = new DebugHub();
+            var toggle = false;
+            var executedCount = 0;
+            hub.ControlExecuted += _ => executedCount++;
+
+            using var reg = hub.Scope()
+                .AddSection("a", () => new { x = 1 })
+                .AddButton("btn", () => { })
+                .AddToggle("flag", () => toggle, v => toggle = v)
+                .Build();
+
+            using var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            // Empty control ID -> 404 without firing ControlExecuted
+            var emptyInvoke = await client.PostAsync("/controls//invoke", new StringContent(string.Empty));
+            Assert.That(emptyInvoke.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+
+            var emptyValue = await client.PostAsync(
+                "/controls//value",
+                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(emptyValue.StatusCode, Is.EqualTo(HttpStatusCode.NotFound));
+            Assert.That(executedCount, Is.EqualTo(0));
+
+            // Invalid snapshot section query -> 400
+            var emptySectionQuery = await client.GetAsync("/snapshot?section=");
+            Assert.That(emptySectionQuery.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            var multiSectionQuery = await client.GetAsync("/snapshot?section=a&section=b");
+            Assert.That(multiSectionQuery.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            // OperationNotSupported -> 400
+            var setButtonValue = await client.PostAsync(
+                "/controls/btn/value",
+                new StringContent("{\"value\":1}", Encoding.UTF8, "application/json")
+            );
+            Assert.That(setButtonValue.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+
+            var invokeToggle = await client.PostAsync("/controls/flag/invoke", new StringContent(string.Empty));
+            Assert.That(invokeToggle.StatusCode, Is.EqualTo(HttpStatusCode.BadRequest));
+        }
+
+        [Test]
+        public async Task Pump_MaxRequests_SplitsQueuedWorkAcrossCalls()
+        {
+            var hub = new DebugHub();
+            using var server = DebugHttpServer.Start(
+                hub,
+                new DebugHttpOptions
+                {
+                    AutoDispatch = false,
+                    MaxConcurrentRequests = 8,
+                    MaxQueuedRequests = 3,
+                    RequestTimeout = TimeSpan.FromSeconds(5),
+                }
+            );
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+
+            var tasks = new[]
+            {
+                client.GetAsync("/health"),
+                client.GetAsync("/health"),
+                client.GetAsync("/health"),
+                client.GetAsync("/health"),
+            };
+
+            var rejected = await Task.WhenAny(tasks);
+            Assert.That((await rejected).StatusCode, Is.EqualTo(HttpStatusCode.ServiceUnavailable));
+
+            Assert.That(server.Pump(2), Is.EqualTo(2));
+            Assert.That(server.Pump(2), Is.EqualTo(1));
+
+            foreach (var task in tasks)
+            {
+                if (task == rejected)
+                    continue;
+
+                var resp = await task;
+                Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+            }
+        }
+
+        [Test]
+        public async Task Options_MutatingAfterStart_DoesNotAffectRunningServer()
+        {
+            var hub = new DebugHub();
+            var options = new DebugHttpOptions
+            {
+                AutoDispatch = true,
+                BearerToken = "initial-token",
+                MaxRequestBodyBytes = 1024,
+            };
+
+            using var server = DebugHttpServer.Start(hub, options);
+            options.BearerToken = null;
+            options.AutoDispatch = false;
+            options.MaxRequestBodyBytes = 1;
+
+            using var client = new HttpClient { BaseAddress = server.BaseUri };
+            var unauth = await client.GetAsync("/health");
+            Assert.That(unauth.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "initial-token");
+            var ok = await client.GetAsync("/health");
+            Assert.That(ok.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
         public void OptionsAndLifecycle_ValidationAndIdempotentDispose()
         {
             var hub = new DebugHub();
             Assert.Throws<ArgumentNullException>(() => new DebugHttpServer(null!));
             Assert.Throws<ArgumentException>(() => new DebugHttpServer(hub, new DebugHttpOptions { Host = "   " }));
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "bad host" })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "127.0.0.1:8080" })
+            );
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new DebugHttpServer(hub, new DebugHttpOptions { Port = -1 })
             );
@@ -404,13 +665,34 @@ namespace UnityKits.Debug.Http.Tests
                 new DebugHttpServer(hub, new DebugHttpOptions { Port = 70000 })
             );
             Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { BearerToken = string.Empty })
+            );
+            Assert.Throws<ArgumentException>(() =>
                 new DebugHttpServer(hub, new DebugHttpOptions { BearerToken = "   " })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "0.0.0.0", BearerToken = null })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "+", BearerToken = null })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "*", BearerToken = null })
+            );
+            Assert.Throws<ArgumentException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { Host = "example.com", BearerToken = null })
             );
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new DebugHttpServer(hub, new DebugHttpOptions { MaxRequestBodyBytes = 0 })
             );
             Assert.Throws<ArgumentOutOfRangeException>(() =>
                 new DebugHttpServer(hub, new DebugHttpOptions { RequestTimeout = TimeSpan.Zero })
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { MaxConcurrentRequests = 0 })
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new DebugHttpServer(hub, new DebugHttpOptions { MaxQueuedRequests = 0 })
             );
 
             var server = DebugHttpServer.Start(hub, new DebugHttpOptions { AutoDispatch = true });

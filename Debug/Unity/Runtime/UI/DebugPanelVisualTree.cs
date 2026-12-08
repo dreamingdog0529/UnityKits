@@ -17,6 +17,10 @@ namespace UnityKits.Debug.UI
 
         private readonly DebugPanelModel _model;
         private readonly VisualElement _panel;
+        private readonly Button _refreshButton;
+        private readonly Button _closeButton;
+        private readonly Action _onRefreshClicked;
+        private readonly Action _onCloseClicked;
         private readonly Label _statusLabel;
         private readonly DebugPanelSectionRenderer _sectionRenderer;
         private readonly DebugPanelControlBuilder _controlBuilder;
@@ -25,6 +29,9 @@ namespace UnityKits.Debug.UI
         private DebugPanelVisualTree(
             DebugPanelModel model,
             VisualElement panel,
+            Button refreshButton,
+            Button closeButton,
+            Action onClose,
             Label statusLabel,
             DebugPanelSectionRenderer sectionRenderer,
             DebugPanelControlBuilder controlBuilder
@@ -32,16 +39,22 @@ namespace UnityKits.Debug.UI
         {
             _model = model;
             _panel = panel;
+            _refreshButton = refreshButton;
+            _closeButton = closeButton;
+            _onRefreshClicked = () => _model.Refresh();
+            _onCloseClicked = onClose;
             _statusLabel = statusLabel;
             _sectionRenderer = sectionRenderer;
             _controlBuilder = controlBuilder;
 
+            _refreshButton.clicked += _onRefreshClicked;
+            _closeButton.clicked += _onCloseClicked;
             _panel.RegisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _model.SnapshotChanged += OnSnapshotChanged;
             OnSnapshotChanged(_model.Snapshot);
         }
 
-        public bool IsVisible => _panel.style.display != DisplayStyle.None;
+        public bool IsVisible => !_disposed && _panel.style.display != DisplayStyle.None;
 
         public string DisplayedSectionText => _sectionRenderer.DisplayedText;
 
@@ -93,8 +106,6 @@ namespace UnityKits.Debug.UI
             var statusLabel = panel.Q<Label>("Status")
                 ?? throw new InvalidOperationException("Missing required Label 'Status' in DebugPanel UXML.");
 
-            refreshButton.clicked += () => model.Refresh();
-            closeButton.clicked += onClose;
             statusLabel.AddToClassList(HiddenClassName);
 
             DebugPanelVisualTree? tree = null;
@@ -105,7 +116,16 @@ namespace UnityKits.Debug.UI
                 controlScroll.contentContainer,
                 (r, refresh) => tree?.ApplyResult(r, refresh)
             );
-            tree = new DebugPanelVisualTree(model, panel, statusLabel, sectionRenderer, controlBuilder);
+            tree = new DebugPanelVisualTree(
+                model,
+                panel,
+                refreshButton,
+                closeButton,
+                onClose,
+                statusLabel,
+                sectionRenderer,
+                controlBuilder
+            );
             return tree;
         }
 
@@ -125,8 +145,11 @@ namespace UnityKits.Debug.UI
                 return;
 
             _disposed = true;
+            _refreshButton.clicked -= _onRefreshClicked;
+            _closeButton.clicked -= _onCloseClicked;
             _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);
             _model.SnapshotChanged -= OnSnapshotChanged;
+            _panel.RemoveFromHierarchy();
         }
 
         private void OnPanelGeometryChanged(GeometryChangedEvent evt)

@@ -98,6 +98,12 @@ namespace UnityKits.Debug.UI
 
         private void BuildSliderRow(DebugControlSnapshot snapshot, DebugRange range)
         {
+            if (!IsWithinFloatRange(range.Min) || !IsWithinFloatRange(range.Max))
+            {
+                BuildCustomRow(snapshot);
+                return;
+            }
+
             var row = InstantiateRow(_uiFactory.SliderRowTemplate, snapshot);
             var slider = row.Q<Slider>("Slider")
                 ?? throw new InvalidOperationException("Missing required Slider 'Slider' in slider row template.");
@@ -106,19 +112,23 @@ namespace UnityKits.Debug.UI
 
             slider.lowValue = (float)range.Min;
             slider.highValue = (float)range.Max;
-            slider.SetValueWithoutNotify((float)CurrentNumber(snapshot, range.Min));
+            slider.SetValueWithoutNotify((float)ClampToRange(CurrentNumber(snapshot, range.Min), range));
             slider.SetEnabled(snapshot.IsInteractable);
             valueLabel.text = DebugPanelFormatter.FormatControlValue(snapshot.Value);
 
             // ドラッグ中に行を作り直すと操作が途切れるため、スライダーだけは再描画せず値ラベルだけを追従させる
             slider.RegisterValueChangedCallback(evt =>
             {
-                var result = _model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)evt.newValue));
+                var raw = (double)evt.newValue;
+                if (double.IsNaN(raw) || double.IsInfinity(raw))
+                    return;
+
+                var snapped = range.Snap(ClampToRange(raw, range));
+                var result = _model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(snapped));
                 _applyResult(result, false);
                 if (result.IsSuccess)
                 {
-                    var displayed = SnapToRange(evt.newValue, range);
-                    valueLabel.text = displayed.ToString("0.##", CultureInfo.InvariantCulture);
+                    valueLabel.text = snapped.ToString("0.##", CultureInfo.InvariantCulture);
                 }
             });
         }
@@ -159,7 +169,7 @@ namespace UnityKits.Debug.UI
             input.SetValueWithoutNotify(DebugPanelFormatter.FormatControlValue(snapshot.Value));
             input.SetEnabled(snapshot.IsInteractable);
             input.RegisterValueChangedCallback(evt =>
-                _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), true)
+                _applyResult(_model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement(evt.newValue)), false)
             );
         }
 
@@ -216,7 +226,7 @@ namespace UnityKits.Debug.UI
                 return;
             }
 
-            _applyResult(_model.SetValue(id, parsed), true);
+            _applyResult(_model.SetValue(id, parsed), false);
         }
 
         private static double CurrentNumber(DebugControlSnapshot snapshot, double fallback)
@@ -226,21 +236,11 @@ namespace UnityKits.Debug.UI
                 : fallback;
         }
 
-        private static double SnapToRange(double value, DebugRange range)
-        {
-            if (range.Step is > 0d)
-            {
-                var step = range.Step.Value;
-                var rawSteps = (value - range.Min) / step;
-                if (!double.IsNaN(rawSteps) && !double.IsInfinity(rawSteps))
-                {
-                    var steps = Math.Round(rawSteps, MidpointRounding.AwayFromZero);
-                    var snapped = range.Min + steps * step;
-                    if (!double.IsNaN(snapped) && !double.IsInfinity(snapped))
-                        value = snapped;
-                }
-            }
+        private static bool IsWithinFloatRange(double value) =>
+            !double.IsNaN(value) && !double.IsInfinity(value) && value >= -float.MaxValue && value <= float.MaxValue;
 
+        private static double ClampToRange(double value, DebugRange range)
+        {
             if (value < range.Min)
                 return range.Min;
             if (value > range.Max)

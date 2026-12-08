@@ -11,13 +11,5 @@ namespace UnityKits.Debug
                 throw new ArgumentOutOfRangeException(paramName, value, "Value must be finite.");
             }
         }
-
-        public static void Require(double? value, string paramName)
-        {
-            if (value.HasValue)
-            {
-                Require(value.Value, paramName);
-            }
-        }
     }
 }
