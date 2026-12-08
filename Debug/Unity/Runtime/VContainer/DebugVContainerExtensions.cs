@@ -12,7 +12,10 @@ namespace UnityKits.Debug.VContainer
 
             builder.Register<DebugSectionRegistry>(Lifetime.Singleton);
             builder.Register<DebugControlRegistry>(Lifetime.Singleton);
-            builder.Register<DebugHub>(Lifetime.Singleton);
+            builder.Register(
+                r => new DebugHub(r.Resolve<DebugSectionRegistry>(), r.Resolve<DebugControlRegistry>()),
+                Lifetime.Singleton
+            );
             return builder;
         }
     }

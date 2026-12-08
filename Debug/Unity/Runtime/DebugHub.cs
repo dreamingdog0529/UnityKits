@@ -108,14 +108,14 @@ namespace UnityKits.Debug
 
                 return new CompositeRegistration(registrations);
             }
-            catch
+            catch (Exception primary)
             {
-                DisposeReverse(registrations);
+                DisposeReverse(registrations, primary);
                 throw;
             }
         }
 
-        private static void DisposeReverse(List<IDisposable> registrations)
+        private static void DisposeReverse(List<IDisposable> registrations, Exception? primary = null)
         {
             List<Exception>? exceptions = null;
             for (var i = registrations.Count - 1; i >= 0; i--)
@@ -126,7 +126,13 @@ namespace UnityKits.Debug
                 }
                 catch (Exception exception)
                 {
-                    exceptions ??= new List<Exception>();
+                    if (exceptions is null)
+                    {
+                        exceptions = new List<Exception>();
+                        if (primary is not null)
+                            exceptions.Add(primary);
+                    }
+
                     exceptions.Add(exception);
                 }
             }

@@ -64,8 +64,12 @@ namespace UnityKits.Debug
             }
             catch
             {
-                _sectionsByName.Remove(name);
-                _sortedCache = null;
+                if (_sectionsByName.TryGetValue(name, out var current) && ReferenceEquals(current, section))
+                {
+                    _sectionsByName.Remove(name);
+                    _sortedCache = null;
+                }
+
                 throw;
             }
 

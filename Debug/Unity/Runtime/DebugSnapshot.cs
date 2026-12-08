@@ -127,8 +127,13 @@ namespace UnityKits.Debug
                 return DebugSectionSnapshot.Failure(section.GetType().Name, exception);
             }
 
-            if (name is null)
-                throw new ArgumentException("Section name must not be null.");
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                return DebugSectionSnapshot.Failure(
+                    section.GetType().Name,
+                    new InvalidOperationException("Section name must not be null or whitespace.")
+                );
+            }
 
             try
             {

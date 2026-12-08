@@ -46,7 +46,7 @@ namespace UnityKits.Debug
 
             Id = id;
             Kind = kind;
-            Label = string.IsNullOrEmpty(label) ? id : label;
+            Label = string.IsNullOrWhiteSpace(label) ? id : label;
             _isInteractable = isInteractable;
         }
 

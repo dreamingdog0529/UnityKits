@@ -139,5 +139,92 @@ namespace UnityKits.Debug.R3.Tests
             Assert.That(changes, Is.EqualTo(1));
             Assert.That(executions, Is.EqualTo(1));
         }
+
+        [Test]
+        public void EventObservable_DisposeDuringDispatch_DoesNotDeliverToDisposedObserver()
+        {
+            var registry = new DebugSectionRegistry();
+            var firstReceived = new List<string>();
+            var secondReceived = new List<string>();
+            var changedFirst = 0;
+            var changedSecond = 0;
+
+            IDisposable? sub2 = null;
+            IDisposable? changedSub2 = null;
+
+            using var sub1 = registry
+                .ObserveSectionRegistered()
+                .Subscribe(s =>
+                {
+                    firstReceived.Add(s.Name);
+                    sub2?.Dispose();
+                });
+            sub2 = registry.ObserveSectionRegistered().Subscribe(s => secondReceived.Add(s.Name));
+
+            using var changedSub1 = registry
+                .ObserveChanged()
+                .Subscribe(_ =>
+                {
+                    changedFirst++;
+                    changedSub2?.Dispose();
+                });
+            changedSub2 = registry.ObserveChanged().Subscribe(_ => changedSecond++);
+
+            using var reg = registry.Register(DebugSection.Create("alpha", () => new { value = 1 }));
+
+            Assert.That(firstReceived, Is.EqualTo(_expectedAlpha));
+            Assert.That(secondReceived, Is.Empty);
+            Assert.That(changedFirst, Is.EqualTo(1));
+            Assert.That(changedSecond, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void MultipleSubscribers_DisposingOne_AllowsRemainingToReceiveEvents()
+        {
+            var registry = new DebugControlRegistry();
+            var firstExecs = 0;
+            var secondExecs = 0;
+            var firstChanges = 0;
+            var secondChanges = 0;
+
+            var execSub1 = registry.ObserveControlExecuted().Subscribe(_ => firstExecs++);
+            using var execSub2 = registry.ObserveControlExecuted().Subscribe(_ => secondExecs++);
+
+            var changeSub1 = registry.ObserveChanged().Subscribe(_ => firstChanges++);
+            using var changeSub2 = registry.ObserveChanged().Subscribe(_ => secondChanges++);
+
+            using var reg1 = registry.Register(new DebugButton("btn1", () => { }));
+            registry.Invoke("btn1");
+
+            execSub1.Dispose();
+            changeSub1.Dispose();
+
+            using var reg2 = registry.Register(new DebugButton("btn2", () => { }));
+            registry.Invoke("btn2");
+
+            Assert.That(firstExecs, Is.EqualTo(1));
+            Assert.That(secondExecs, Is.EqualTo(2));
+            Assert.That(firstChanges, Is.EqualTo(1));
+            Assert.That(secondChanges, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void Hub_ObserveChanged_AfterDispose_StopsNotificationsFromBothSectionsAndControls()
+        {
+            var hub = new DebugHub();
+            var changes = 0;
+
+            var sub = hub.ObserveChanged().Subscribe(_ => changes++);
+
+            using var s1 = hub.RegisterSection(DebugSection.Create("s1", () => new { v = 1 }));
+            using var c1 = hub.RegisterControl(new DebugButton("c1", () => { }));
+            Assert.That(changes, Is.EqualTo(2));
+
+            sub.Dispose();
+
+            using var s2 = hub.RegisterSection(DebugSection.Create("s2", () => new { v = 2 }));
+            using var c2 = hub.RegisterControl(new DebugButton("c2", () => { }));
+            Assert.That(changes, Is.EqualTo(2));
+        }
     }
 }

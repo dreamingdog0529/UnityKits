@@ -110,7 +110,7 @@ namespace UnityKits.Debug.UI
                     filtered.Add(all[i]);
             }
 
-            return filtered;
+            return filtered.AsReadOnly();
         }
 
         public IReadOnlyList<DebugControlSnapshot> GetFilteredControls()
@@ -132,7 +132,7 @@ namespace UnityKits.Debug.UI
                 }
             }
 
-            return filtered;
+            return filtered.AsReadOnly();
         }
 
         public DebugSnapshot Refresh()
@@ -194,7 +194,26 @@ namespace UnityKits.Debug.UI
             return result;
         }
 
-        public DebugControlResult SetValue<T>(string id, T value) =>
-            SetValue(id, JsonSerializer.SerializeToElement(value));
+        public DebugControlResult SetValue<T>(string id, T value)
+        {
+            if (id is null)
+                throw new ArgumentNullException(nameof(id));
+
+            JsonElement element;
+            try
+            {
+                element = JsonSerializer.SerializeToElement(value);
+            }
+            catch (Exception ex) when (ex is ArgumentException or JsonException or NotSupportedException)
+            {
+                var result = DebugControlResult.Fail(DebugControlError.InvalidValue, ex.Message);
+                _logger.LogWarning(ex, "Failed to serialize value for debug control '{ControlId}'.", id);
+                LastResult = result;
+                ResultReceived?.Invoke(result);
+                return result;
+            }
+
+            return SetValue(id, element);
+        }
     }
 }
