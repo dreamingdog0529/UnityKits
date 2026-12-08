@@ -5,6 +5,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -112,13 +113,60 @@ namespace UnityKits.Pathfinding.Tests
 
             yield return null;
 
-            Assert.That(groundField.TrySampleDirection(new float3(1.25f, 0.75f, 3.75f), out var gDir), Is.True);
-            Assert.That(surfaceField.TrySampleDirection(new float3(2.75f, 1.75f, 3.75f), out var sDir), Is.True);
-            Assert.That(airField.TrySampleDirection(new float3(1.25f, 4.25f, 3.75f), out var aDir), Is.True);
+            // Ground layer: verify guidance toward groundGoal (6.25, 0.75, 3.75) from multiple positions
+            Assert.That(groundField.TrySampleDirection(new float3(1.25f, 0.75f, 3.75f), out var gDirWest), Is.True);
+            Assert.That(math.lengthsq(gDirWest), Is.GreaterThan(0.5f));
 
-            Assert.That(math.lengthsq(gDir), Is.GreaterThan(0.5f));
-            Assert.That(math.lengthsq(sDir), Is.GreaterThan(0.5f));
-            Assert.That(math.lengthsq(aDir), Is.GreaterThan(0.5f));
+            var gSouthPos = new float3(4.25f, 0.75f, 1.25f);
+            Assert.That(groundField.TrySampleDirection(gSouthPos, out var gDirSouth), Is.True);
+            Assert.That(math.lengthsq(gDirSouth), Is.GreaterThan(0.5f));
+            Assert.That(
+                math.dot(math.normalize(gDirSouth), math.normalize(groundGoal - gSouthPos)),
+                Is.GreaterThan(0.2f),
+                "Ground flow south of pillar should guide toward groundGoal"
+            );
+
+            Assert.That(
+                groundField.TrySampleDirection(new float3(5.25f, 0.75f, 3.75f), out var gDirEastOfPillar),
+                Is.True
+            );
+            Assert.That(gDirEastOfPillar.x, Is.GreaterThan(0.5f), "Ground flow west of goal should point +X");
+
+            Assert.That(groundField.TrySampleDirection(new float3(7.25f, 0.75f, 3.75f), out var gDirPastGoal), Is.True);
+            Assert.That(gDirPastGoal.x, Is.LessThan(-0.5f), "Ground flow east of goal should point -X");
+
+            // Surface layer: verify climbing up pillar wall and moving across roof toward roofGoal (3.75, 3.25, 3.75)
+            Assert.That(surfaceField.TrySampleDirection(new float3(2.75f, 1.75f, 3.75f), out var sDirWallLow), Is.True);
+            Assert.That(math.lengthsq(sDirWallLow), Is.GreaterThan(0.5f));
+            Assert.That(sDirWallLow.y, Is.GreaterThan(0.3f), "Surface flow on lower pillar wall should climb upward");
+
+            Assert.That(
+                surfaceField.TrySampleDirection(new float3(2.75f, 2.25f, 3.75f), out var sDirWallHigh),
+                Is.True
+            );
+            Assert.That(math.lengthsq(sDirWallHigh), Is.GreaterThan(0.5f));
+            Assert.That(sDirWallHigh.y, Is.GreaterThan(0.3f), "Surface flow on upper pillar wall should climb upward");
+
+            Assert.That(surfaceField.TrySampleDirection(new float3(4.75f, 3.25f, 3.75f), out var sDirRoof), Is.True);
+            Assert.That(math.lengthsq(sDirRoof), Is.GreaterThan(0.5f));
+            Assert.That(
+                sDirRoof.x,
+                Is.LessThan(-0.5f),
+                "Surface flow on east side of roof should point -X toward roofGoal"
+            );
+
+            // Air layer: verify 3D guidance toward airGoal (6.25, 4.25, 3.75) along X, Y, and Z
+            Assert.That(airField.TrySampleDirection(new float3(1.25f, 4.25f, 3.75f), out var aDirWest), Is.True);
+            Assert.That(math.lengthsq(aDirWest), Is.GreaterThan(0.5f));
+            Assert.That(aDirWest.x, Is.GreaterThan(0.5f), "Air flow west of airGoal should point +X");
+
+            Assert.That(airField.TrySampleDirection(new float3(6.25f, 2.25f, 3.75f), out var aDirBelow), Is.True);
+            Assert.That(math.lengthsq(aDirBelow), Is.GreaterThan(0.5f));
+            Assert.That(aDirBelow.y, Is.GreaterThan(0.5f), "Air flow below airGoal should point +Y");
+
+            Assert.That(airField.TrySampleDirection(new float3(6.25f, 4.25f, 6.25f), out var aDirNorth), Is.True);
+            Assert.That(math.lengthsq(aDirNorth), Is.GreaterThan(0.5f));
+            Assert.That(aDirNorth.z, Is.LessThan(-0.5f), "Air flow north of airGoal should point -Z");
         }
 
         [UnityTest]
@@ -250,149 +298,216 @@ namespace UnityKits.Pathfinding.Tests
             }
         }
 
-        [UnityTest]
-        public IEnumerator PerformanceBenchmark_3K_5K_10K_MeasuresStepAndRebuildCosts()
+        [Test]
+        public void SteadyState_FlowFieldCrowdStep_ZeroGC()
         {
-            var profile = AgentProfile.Ground(radius: 0.35f, height: 1.8f);
-            var counts = new[] { 3000, 5000, 10000 };
-            var reportLines = new List<string>();
-            var jsonEntries = new List<string>();
-
-            // Measure Flow Field rebuild cost on a 96x1x96 grid (9,216 cells) independent of agent count
-            using var field = new FlowFieldWorld(
-                float3.zero,
-                new int3(96, 1, 96),
-                1.0f,
-                in profile,
-                FlowFieldSettings.Default.WithSeparation(cellSize: 2.0f, radius: 0.85f, weight: 1.6f)
-            );
-            field.SetCostBox(new int3(46, 0, 20), new int3(48, 0, 72), FlowFieldConstants.ImpassableCost);
-            field.SetGoal(new float3(76.5f, 0f, 48.5f));
-            field.Rebuild(); // Warm up Burst
-
-            var goalRebuildSamples = new double[15];
-            var fullRebuildSamples = new double[15];
-            var sw = new Stopwatch();
-            var dynObs = field.AddObstacle(
-                ObstacleDescriptor.Box(new NavVec3(30f, 0.5f, 48f), new NavVec3(2f, 1f, 4f))
-            );
-            field.Rebuild();
-
-            for (var i = 0; i < 15; i++)
+            var prevSyncBurst = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            try
             {
-                field.SetGoal(new float3(74.5f + (i % 3), 0f, 46.5f + (i % 3)));
-                sw.Restart();
-                field.Rebuild();
-                sw.Stop();
-                goalRebuildSamples[i] = sw.Elapsed.TotalMilliseconds;
-
-                field.UpdateObstacle(
-                    dynObs,
-                    ObstacleDescriptor.Box(new NavVec3(30f, 0.5f, 42f + (i % 5) * 2f), new NavVec3(2f, 1f, 4f))
-                );
-                sw.Restart();
-                field.Rebuild();
-                sw.Stop();
-                fullRebuildSamples[i] = sw.Elapsed.TotalMilliseconds;
-            }
-
-            field.RemoveObstacle(dynObs);
-            field.SetGoal(new float3(76.5f, 0f, 48.5f));
-            field.Rebuild();
-
-            var goalP50 = Percentile(goalRebuildSamples, 0.50);
-            var fullP50 = Percentile(fullRebuildSamples, 0.50);
-            reportLines.Add(
-                $"FlowField Rebuild (96x96=9,216 cells): GoalOnly p50={goalP50:F3}ms, FullCost+Integ+Flow p50={fullP50:F3}ms"
-            );
-
-            foreach (var count in counts)
-            {
+                var profile = AgentProfile.Ground(radius: 0.4f, height: 1.8f);
                 var settings = FlowFieldSettings
-                    .Default.WithSeparation(cellSize: 2.0f, radius: 0.85f, weight: 1.6f)
-                    .WithInitialAgentCapacity(count);
+                    .Default.WithSeparation(cellSize: 2.0f, radius: 0.9f, weight: 1.8f)
+                    .WithInitialAgentCapacity(256);
+
+                using var field = new FlowFieldWorld(float3.zero, new int3(32, 1, 32), 1.0f, in profile, settings);
+                var goal = new float3(24.5f, 0f, 16.5f);
+                field.SetGoal(goal);
+                field.Rebuild();
 
                 using var crowd = new FlowFieldCrowdSimulation(settings);
-                var cols = 100;
-                for (var i = 0; i < count; i++)
+                for (var i = 0; i < 256; i++)
                 {
-                    var x = 8.5f + (i % cols) * 0.65f;
-                    var z = 8.5f + (i / cols) * 0.75f;
+                    var x = 4.5f + (i % 16) * 0.8f;
+                    var z = 4.5f + (i / 16) * 0.8f;
                     crowd.AddAgent(
                         new float3(x, 0f, z),
-                        maxSpeed: 7.5f,
+                        maxSpeed: 7.0f,
                         radius: 0.35f,
-                        stoppingDistance: 3.5f,
+                        stoppingDistance: 2.0f,
                         flankWeight: 0.4f
                     );
                 }
 
-                // Warm up Burst jobs
-                for (var w = 0; w < 3; w++)
+                // Warm up Burst compilation and internal buffers
+                for (var w = 0; w < 5; w++)
                 {
                     crowd.Step(field, 1f / 60f);
                 }
 
-                yield return null;
-
-                const int sampleFrames = 30;
-                var stepTimes = new double[sampleFrames];
-                for (var f = 0; f < sampleFrames; f++)
+                const int steadySteps = 30;
+                var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+                for (var s = 0; s < steadySteps; s++)
                 {
-                    sw.Restart();
                     crowd.Step(field, 1f / 60f);
-                    sw.Stop();
-                    stepTimes[f] = sw.Elapsed.TotalMilliseconds;
-                    if ((f % 10) == 0)
-                    {
-                        yield return null;
-                    }
                 }
 
-                var p50 = Percentile(stepTimes, 0.50);
-                var p95 = Percentile(stepTimes, 0.95);
-                var mean = Mean(stepTimes);
-
-                Assert.That(p50, Is.GreaterThan(0.0));
-                Assert.That(p95, Is.LessThan(50.0), $"{count} agents Step p95 ({p95:F2}ms) exceeded 50ms budget");
-
-                reportLines.Add(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "Crowd {0} agents: Step p50={1:F3}ms, p95={2:F3}ms, mean={3:F3}ms",
-                        count,
-                        p50,
-                        p95,
-                        mean
-                    )
-                );
-                jsonEntries.Add(
-                    string.Format(
-                        CultureInfo.InvariantCulture,
-                        "    {{ \"agents\": {0}, \"step_p50_ms\": {1:F3}, \"step_p95_ms\": {2:F3}, \"step_mean_ms\": {3:F3} }}",
-                        count,
-                        p50,
-                        p95,
-                        mean
-                    )
+                var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+                Assert.That(
+                    allocatedBytes,
+                    Is.EqualTo(0L),
+                    $"Expected 0 managed allocation across {steadySteps} FlowFieldCrowdSimulation.Step calls, got {allocatedBytes}B"
                 );
             }
-
-            foreach (var line in reportLines)
+            finally
             {
-                UnityEngine.Debug.Log("[FlowFieldPerf] " + line);
-                TestContext.Out.WriteLine("[FlowFieldPerf] " + line);
+                BurstCompiler.Options.EnableBurstCompileSynchronously = prevSyncBurst;
             }
+        }
 
-            var json = string.Format(
-                CultureInfo.InvariantCulture,
-                "{{\n  \"grid_cells\": {0},\n  \"goal_rebuild_p50_ms\": {1:F3},\n  \"full_rebuild_p50_ms\": {2:F3},\n  \"crowd\": [\n{3}\n  ]\n}}\n",
-                field.Bounds.CellCount,
-                goalP50,
-                fullP50,
-                string.Join(",\n", jsonEntries)
-            );
-            File.WriteAllText("/tmp/flowfield-perf-extended.json", json);
+        [UnityTest]
+        public IEnumerator PerformanceBenchmark_3K_5K_10K_MeasuresStepAndRebuildCosts()
+        {
+            var prevSyncBurst = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            try
+            {
+                var profile = AgentProfile.Ground(radius: 0.35f, height: 1.8f);
+                var counts = new[] { 3000, 5000, 10000 };
+                var reportLines = new List<string>();
+                var jsonEntries = new List<string>();
+
+                // Measure Flow Field rebuild cost on a 96x1x96 grid (9,216 cells) independent of agent count
+                using var field = new FlowFieldWorld(
+                    float3.zero,
+                    new int3(96, 1, 96),
+                    1.0f,
+                    in profile,
+                    FlowFieldSettings.Default.WithSeparation(cellSize: 2.0f, radius: 0.85f, weight: 1.6f)
+                );
+                field.SetCostBox(new int3(46, 0, 20), new int3(48, 0, 72), FlowFieldConstants.ImpassableCost);
+                field.SetGoal(new float3(76.5f, 0f, 48.5f));
+                field.Rebuild(); // Warm up Burst
+
+                var goalRebuildSamples = new double[15];
+                var fullRebuildSamples = new double[15];
+                var sw = new Stopwatch();
+                var dynObs = field.AddObstacle(
+                    ObstacleDescriptor.Box(new NavVec3(30f, 0.5f, 48f), new NavVec3(2f, 1f, 4f))
+                );
+                field.Rebuild();
+
+                for (var i = 0; i < 15; i++)
+                {
+                    field.SetGoal(new float3(74.5f + (i % 3), 0f, 46.5f + (i % 3)));
+                    sw.Restart();
+                    field.Rebuild();
+                    sw.Stop();
+                    goalRebuildSamples[i] = sw.Elapsed.TotalMilliseconds;
+
+                    field.UpdateObstacle(
+                        dynObs,
+                        ObstacleDescriptor.Box(new NavVec3(30f, 0.5f, 42f + (i % 5) * 2f), new NavVec3(2f, 1f, 4f))
+                    );
+                    sw.Restart();
+                    field.Rebuild();
+                    sw.Stop();
+                    fullRebuildSamples[i] = sw.Elapsed.TotalMilliseconds;
+                }
+
+                field.RemoveObstacle(dynObs);
+                field.SetGoal(new float3(76.5f, 0f, 48.5f));
+                field.Rebuild();
+
+                var goalP50 = Percentile(goalRebuildSamples, 0.50);
+                var fullP50 = Percentile(fullRebuildSamples, 0.50);
+                reportLines.Add(
+                    $"FlowField Rebuild (96x96=9,216 cells): GoalOnly p50={goalP50:F3}ms, FullCost+Integ+Flow p50={fullP50:F3}ms"
+                );
+
+                foreach (var count in counts)
+                {
+                    var settings = FlowFieldSettings
+                        .Default.WithSeparation(cellSize: 2.0f, radius: 0.85f, weight: 1.6f)
+                        .WithInitialAgentCapacity(count);
+
+                    using var crowd = new FlowFieldCrowdSimulation(settings);
+                    var cols = 100;
+                    for (var i = 0; i < count; i++)
+                    {
+                        var x = 8.5f + (i % cols) * 0.65f;
+                        var z = 8.5f + (i / cols) * 0.75f;
+                        crowd.AddAgent(
+                            new float3(x, 0f, z),
+                            maxSpeed: 7.5f,
+                            radius: 0.35f,
+                            stoppingDistance: 3.5f,
+                            flankWeight: 0.4f
+                        );
+                    }
+
+                    // Warm up Burst jobs
+                    for (var w = 0; w < 3; w++)
+                    {
+                        crowd.Step(field, 1f / 60f);
+                    }
+
+                    yield return null;
+
+                    const int sampleFrames = 30;
+                    var stepTimes = new double[sampleFrames];
+                    for (var f = 0; f < sampleFrames; f++)
+                    {
+                        sw.Restart();
+                        crowd.Step(field, 1f / 60f);
+                        sw.Stop();
+                        stepTimes[f] = sw.Elapsed.TotalMilliseconds;
+                        if ((f % 10) == 0)
+                        {
+                            yield return null;
+                        }
+                    }
+
+                    var p50 = Percentile(stepTimes, 0.50);
+                    var p95 = Percentile(stepTimes, 0.95);
+                    var mean = Mean(stepTimes);
+
+                    Assert.That(p50, Is.GreaterThan(0.0));
+                    Assert.That(p95, Is.LessThan(50.0), $"{count} agents Step p95 ({p95:F2}ms) exceeded 50ms budget");
+
+                    reportLines.Add(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Crowd {0} agents: Step p50={1:F3}ms, p95={2:F3}ms, mean={3:F3}ms",
+                            count,
+                            p50,
+                            p95,
+                            mean
+                        )
+                    );
+                    jsonEntries.Add(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "    {{ \"agents\": {0}, \"step_p50_ms\": {1:F3}, \"step_p95_ms\": {2:F3}, \"step_mean_ms\": {3:F3} }}",
+                            count,
+                            p50,
+                            p95,
+                            mean
+                        )
+                    );
+                }
+
+                foreach (var line in reportLines)
+                {
+                    UnityEngine.Debug.Log("[FlowFieldPerf] " + line);
+                    TestContext.Out.WriteLine("[FlowFieldPerf] " + line);
+                }
+
+                var json = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "{{\n  \"grid_cells\": {0},\n  \"goal_rebuild_p50_ms\": {1:F3},\n  \"full_rebuild_p50_ms\": {2:F3},\n  \"crowd\": [\n{3}\n  ]\n}}\n",
+                    field.Bounds.CellCount,
+                    goalP50,
+                    fullP50,
+                    string.Join(",\n", jsonEntries)
+                );
+                var outputPath = Path.Combine(Application.temporaryCachePath, "flowfield-perf-extended.json");
+                File.WriteAllText(outputPath, json);
+            }
+            finally
+            {
+                BurstCompiler.Options.EnableBurstCompileSynchronously = prevSyncBurst;
+            }
         }
 
         private static void SetGoalsHelper(FlowFieldWorld field, float3 g0, float3 g1)

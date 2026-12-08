@@ -36,11 +36,6 @@ namespace UnityKits.Pathfinding
         void Step(float deltaTime);
     }
 
-    public interface IAreaCostModifier
-    {
-        float EvaluateCostMultiplier(NavVec3 worldPosition, byte baseAreaId, in AgentProfile profile);
-    }
-
     public interface IPathfindingWorld : IDisposable
     {
         uint WorldVersion { get; }
@@ -70,7 +65,6 @@ namespace UnityKits.Pathfinding
             in AgentProfile profile,
             List<PathWaypoint> destination
         );
-        IFlowField CreateFlowField(NavVec3 goal, in AgentProfile profile, int maxRangeVoxels = 24);
 
         ObstacleHandle AddObstacle(in ObstacleDescriptor descriptor);
         void UpdateObstacle(ObstacleHandle handle, in ObstacleDescriptor descriptor);

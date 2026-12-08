@@ -1,4 +1,7 @@
+using System;
 using System.Collections.Generic;
+using System.IO;
+using System.IO.Compression;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -41,11 +44,19 @@ namespace UnityKits.Pathfinding.Tests
         }
 
         [Test]
-        public void NavigationVolumeCodec_CompressAndDecompress_RoundTrips()
+        public void NavigationVolumeCodec_CompressAndDecompress_RoundTripsAllVoxelsAndRejectsInvalidChunkCount()
         {
             var dense = new uint[VoxelGridCoord.VoxelsPerChunk];
-            dense[0] = VoxelCell.SolidStaticCell.Raw;
-            dense[42] = VoxelCell.Pack(VoxelOccupancy.Empty, VoxelCell.SurfaceNegY, 10, 5, 3, 1).Raw;
+            for (var i = 0; i < dense.Length; i++)
+            {
+                var occ = (i & 7) == 0 ? VoxelOccupancy.SolidStatic : VoxelOccupancy.Empty;
+                var mask = (byte)((i * 3) & 0x3F);
+                var normal = (byte)((i * 7) & 0xFF);
+                var clearance = (byte)(i & 0x3F);
+                var areaId = (byte)((i * 11) & 0xFF);
+                var flags = (byte)(i & 0x3);
+                dense[i] = VoxelCell.Pack(occ, mask, normal, clearance, areaId, flags).Raw;
+            }
 
             var chunks = new[]
             {
@@ -61,8 +72,34 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(restored[0].Kind, Is.EqualTo(NavigationVolumeChunkKind.UniformAir));
             Assert.That(restored[1].Kind, Is.EqualTo(NavigationVolumeChunkKind.UniformSolid));
             Assert.That(restored[2].Kind, Is.EqualTo(NavigationVolumeChunkKind.DenseVoxels));
-            Assert.That(restored[2].RawVoxels![0], Is.EqualTo(dense[0]));
-            Assert.That(restored[2].RawVoxels![42], Is.EqualTo(dense[42]));
+            Assert.That(restored[2].RawVoxels, Is.Not.Null);
+            Assert.That(restored[2].RawVoxels!.Length, Is.EqualTo(dense.Length));
+            for (var i = 0; i < dense.Length; i++)
+            {
+                Assert.That(restored[2].RawVoxels![i], Is.EqualTo(dense[i]), $"Mismatch at voxel index {i}");
+            }
+
+            // Invalid negative and excessive chunkCount payloads must throw InvalidDataException
+            Assert.Throws<InvalidDataException>(() =>
+                NavigationVolumeCodec.DecompressChunks(CreateDeflatedChunkCountPayload(-1))
+            );
+            Assert.Throws<InvalidDataException>(() =>
+                NavigationVolumeCodec.DecompressChunks(
+                    CreateDeflatedChunkCountPayload(NavigationVolumeCodec.MaxChunkCount + 1)
+                )
+            );
+        }
+
+        private static byte[] CreateDeflatedChunkCountPayload(int chunkCount)
+        {
+            using var ms = new MemoryStream();
+            using (var deflate = new DeflateStream(ms, CompressionLevel.Fastest, leaveOpen: true))
+            using (var writer = new BinaryWriter(deflate))
+            {
+                writer.Write(chunkCount);
+            }
+
+            return ms.ToArray();
         }
 
         [Test]
@@ -106,6 +143,85 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(clone.UseHpaStar, Is.False);
             Assert.That(clone.Avoidance.CellSize, Is.EqualTo(3.0f));
             Assert.That(clone.Avoidance.InitialCapacity, Is.EqualTo(512));
+
+            // Negative / zero clamping
+            var lowClamped = new PathfindingSettings()
+                .WithMaxDirtyChunksPerFrame(-10)
+                .WithMaxQueriesPerFrame(0)
+                .WithMaxNodeExpansions(-1)
+                .WithMaxWaypointsPerPath(0)
+                .WithHpaStar(true, -5)
+                .WithAvoidance(a =>
+                    a.WithCellSize(-4f)
+                        .WithStaticObstacleTimeHorizon(0f)
+                        .WithPriorityWeightScale(-2f)
+                        .WithLodDistances(-10f, 0f)
+                        .WithTimeSliceIntervalFrames(0)
+                        .WithVelocitySmoothing(-0.5f)
+                        .WithInitialCapacity(-100)
+                )
+                .Validate();
+
+            Assert.That(lowClamped.MaxDirtyChunksPerFrame, Is.EqualTo(1));
+            Assert.That(lowClamped.MaxQueriesPerFrame, Is.EqualTo(1));
+            Assert.That(lowClamped.MaxNodeExpansions, Is.EqualTo(16));
+            Assert.That(lowClamped.MaxWaypointsPerPath, Is.EqualTo(16));
+            Assert.That(lowClamped.HpaChunkDistanceThreshold, Is.EqualTo(1));
+            Assert.That(lowClamped.Avoidance.CellSize, Is.EqualTo(0.25f));
+            Assert.That(lowClamped.Avoidance.StaticObstacleTimeHorizon, Is.EqualTo(0.1f));
+            Assert.That(lowClamped.Avoidance.PriorityWeightScale, Is.EqualTo(0f));
+            Assert.That(lowClamped.Avoidance.LodTimeSliceDistance, Is.EqualTo(1f));
+            Assert.That(lowClamped.Avoidance.LodSeparationDistance, Is.EqualTo(1f));
+            Assert.That(lowClamped.Avoidance.TimeSliceIntervalFrames, Is.EqualTo(1));
+            Assert.That(lowClamped.Avoidance.VelocitySmoothing, Is.EqualTo(0f));
+            Assert.That(lowClamped.Avoidance.InitialCapacity, Is.EqualTo(16));
+
+            // Extreme large value clamping
+            var highClamped = new PathfindingSettings()
+                .WithMaxDirtyChunksPerFrame(int.MaxValue)
+                .WithMaxQueriesPerFrame(int.MaxValue)
+                .WithMaxNodeExpansions(int.MaxValue)
+                .WithMaxWaypointsPerPath(int.MaxValue)
+                .WithHpaStar(true, int.MaxValue)
+                .WithAvoidance(a =>
+                    a.WithCellSize(99999f)
+                        .WithStaticObstacleTimeHorizon(999f)
+                        .WithPriorityWeightScale(100f)
+                        .WithTimeSliceIntervalFrames(999)
+                        .WithVelocitySmoothing(50f)
+                        .WithInitialCapacity(int.MaxValue)
+                )
+                .Validate();
+
+            Assert.That(highClamped.MaxDirtyChunksPerFrame, Is.EqualTo(256));
+            Assert.That(highClamped.MaxQueriesPerFrame, Is.EqualTo(512));
+            Assert.That(highClamped.MaxNodeExpansions, Is.EqualTo(1048576));
+            Assert.That(highClamped.MaxWaypointsPerPath, Is.EqualTo(4096));
+            Assert.That(highClamped.HpaChunkDistanceThreshold, Is.EqualTo(64));
+            Assert.That(highClamped.Avoidance.CellSize, Is.EqualTo(32f));
+            Assert.That(highClamped.Avoidance.StaticObstacleTimeHorizon, Is.EqualTo(5f));
+            Assert.That(highClamped.Avoidance.PriorityWeightScale, Is.EqualTo(1f));
+            Assert.That(highClamped.Avoidance.TimeSliceIntervalFrames, Is.EqualTo(30));
+            Assert.That(highClamped.Avoidance.VelocitySmoothing, Is.EqualTo(1f));
+            Assert.That(highClamped.Avoidance.InitialCapacity, Is.EqualTo(65536));
+
+            // NaN / Infinity sanitization falls back to safe finite defaults
+            var nanSanitized = new PathfindingSettings()
+                .WithAvoidance(a =>
+                    a.WithCellSize(float.NaN)
+                        .WithStaticObstacleTimeHorizon(float.PositiveInfinity)
+                        .WithPriorityWeightScale(float.NegativeInfinity)
+                        .WithLodDistances(float.NaN, float.PositiveInfinity)
+                        .WithVelocitySmoothing(float.NaN)
+                )
+                .Validate();
+
+            Assert.That(nanSanitized.Avoidance.CellSize, Is.EqualTo(2.0f));
+            Assert.That(nanSanitized.Avoidance.StaticObstacleTimeHorizon, Is.EqualTo(0.6f));
+            Assert.That(nanSanitized.Avoidance.PriorityWeightScale, Is.EqualTo(0.5f));
+            Assert.That(nanSanitized.Avoidance.LodTimeSliceDistance, Is.EqualTo(30.0f));
+            Assert.That(nanSanitized.Avoidance.LodSeparationDistance, Is.EqualTo(80.0f));
+            Assert.That(nanSanitized.Avoidance.VelocitySmoothing, Is.EqualTo(0.25f));
         }
 
         [Test]
@@ -115,6 +231,53 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(box.ContainsPoint(new NavVec3(1.5f, 2f, 3f)), Is.True);
             Assert.That(box.ContainsPoint(new NavVec3(5f, 2f, 3f)), Is.False);
             Assert.That(box.AreaId, Is.EqualTo(2));
+
+            // Rotated Box: 90 degrees around Y swaps X (halfExtent=3) and Z (halfExtent=1)
+            var rotY90 = new NavQuat(0f, MathF.Sin(MathF.PI * 0.25f), 0f, MathF.Cos(MathF.PI * 0.25f));
+            var rotatedBox = ObstacleDescriptor.Box(NavVec3.Zero, new NavVec3(3f, 1f, 1f), rotY90);
+            Assert.That(
+                rotatedBox.ContainsPoint(new NavVec3(0f, 0f, 2.5f)),
+                Is.True,
+                "Point along rotated long axis (+Z) must be inside"
+            );
+            Assert.That(
+                rotatedBox.ContainsPoint(new NavVec3(2.5f, 0f, 0f)),
+                Is.False,
+                "Point along rotated short axis (+X) must be outside"
+            );
+
+            // 45-degree rotated Box around Y: diagonal point (2,0,2) lies along local +X (dist=sqrt(8)~2.83 <= 3.0)
+            var rotY45 = new NavQuat(0f, MathF.Sin(MathF.PI / 8f), 0f, MathF.Cos(MathF.PI / 8f));
+            var diagBox = ObstacleDescriptor.Box(NavVec3.Zero, new NavVec3(3f, 1f, 0.5f), rotY45);
+            Assert.That(diagBox.ContainsPoint(new NavVec3(1.5f, 0f, -1.5f)), Is.True);
+            Assert.That(diagBox.ContainsPoint(new NavVec3(1.5f, 0f, 1.5f)), Is.False);
+
+            // Vertical Capsule centered at (0, 2, 0), radius=1, height=6 (segment from y=0..4, caps out to y=-1..5)
+            var capsule = ObstacleDescriptor.Capsule(new NavVec3(0f, 2f, 0f), radius: 1.0f, height: 6.0f);
+            Assert.That(capsule.ContainsPoint(new NavVec3(0f, 2f, 0f)), Is.True, "Capsule center must be inside");
+            Assert.That(
+                capsule.ContainsPoint(new NavVec3(0f, 4.9f, 0f)),
+                Is.True,
+                "Top hemispherical cap must be inside"
+            );
+            Assert.That(capsule.ContainsPoint(new NavVec3(0.9f, 3.5f, 0f)), Is.True, "Cylinder body must be inside");
+            Assert.That(
+                capsule.ContainsPoint(new NavVec3(0.9f, 4.8f, 0f)),
+                Is.False,
+                "Corner outside top hemisphere must be outside"
+            );
+            Assert.That(capsule.ContainsPoint(new NavVec3(0f, 5.2f, 0f)), Is.False, "Above top cap must be outside");
+            Assert.That(
+                capsule.ContainsPoint(new NavVec3(1.2f, 2f, 0f)),
+                Is.False,
+                "Outside radial cylinder must be outside"
+            );
+
+            // Capsule rotated 90 degrees around Z lies horizontally along X axis
+            var rotZ90 = new NavQuat(0f, 0f, MathF.Sin(MathF.PI * 0.25f), MathF.Cos(MathF.PI * 0.25f));
+            var horizCapsule = ObstacleDescriptor.Capsule(NavVec3.Zero, radius: 1.0f, height: 6.0f, rotZ90);
+            Assert.That(horizCapsule.ContainsPoint(new NavVec3(2.8f, 0f, 0f)), Is.True);
+            Assert.That(horizCapsule.ContainsPoint(new NavVec3(0f, 2.8f, 0f)), Is.False);
 
             var sphere = AreaVolumeDescriptor.Sphere(NavVec3.Zero, 2f, areaId: 4).WithPriority(10);
             Assert.That(sphere.ContainsPoint(new NavVec3(1f, 0f, 0f)), Is.True);

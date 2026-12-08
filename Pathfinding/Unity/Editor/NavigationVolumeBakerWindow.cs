@@ -1,5 +1,6 @@
 using Unity.Mathematics;
 using UnityEditor;
+using UnityEditorInternal;
 using UnityEngine;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.Internal;
@@ -23,15 +24,50 @@ namespace UnityKits.Pathfinding.Editor
                 EditorGUILayout.ObjectField("Target Asset", _targetAsset, typeof(NavigationVolumeAsset), false);
             _bakeBounds = EditorGUILayout.BoundsField("Bake Bounds", _bakeBounds);
             _voxelSize = EditorGUILayout.Slider("Voxel Size", _voxelSize, 0.1f, 2.0f);
-            _layerMask = EditorGUILayout.LayerField("Layer", _layerMask);
+            _layerMask = LayerMaskField("Layer Mask", _layerMask);
 
             using (new EditorGUI.DisabledScope(_targetAsset == null))
             {
                 if (GUILayout.Button("Bake Active Scene"))
                 {
-                    BakeIntoAsset(_targetAsset, _bakeBounds, _voxelSize, ~0);
+                    BakeIntoAsset(_targetAsset, _bakeBounds, _voxelSize, _layerMask.value);
                 }
             }
+        }
+
+        private static LayerMask LayerMaskField(string label, LayerMask layerMask)
+        {
+            var layers = InternalEditorUtility.layers;
+            var maskWithoutEmpty = 0;
+            for (var i = 0; i < layers.Length; i++)
+            {
+                var layerIndex = LayerMask.NameToLayer(layers[i]);
+                if (layerIndex >= 0 && (layerMask.value & (1 << layerIndex)) != 0)
+                {
+                    maskWithoutEmpty |= 1 << i;
+                }
+            }
+
+            maskWithoutEmpty = EditorGUILayout.MaskField(label, maskWithoutEmpty, layers);
+            if (maskWithoutEmpty == -1)
+            {
+                return ~0;
+            }
+
+            var resultMask = 0;
+            for (var i = 0; i < layers.Length; i++)
+            {
+                if ((maskWithoutEmpty & (1 << i)) != 0)
+                {
+                    var layerIndex = LayerMask.NameToLayer(layers[i]);
+                    if (layerIndex >= 0)
+                    {
+                        resultMask |= 1 << layerIndex;
+                    }
+                }
+            }
+
+            return resultMask;
         }
 
         public static void BakeIntoAsset(

@@ -412,6 +412,117 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(vB.x, Is.GreaterThan(0.1f));
         }
 
+        [Test]
+        public void Step_WithNaNAndNegativeDeltaTime_IsSafeAndPreservesValidState()
+        {
+            using var sim = new LocalAvoidanceSimulation();
+            var hA = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(-2f, 0f, 0f),
+                    new NavVec3(2f, 0f, 0f),
+                    new NavVec3(2f, 0f, 0f),
+                    0.45f,
+                    1.8f,
+                    3f
+                )
+            );
+            var hB = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(2f, 0f, 0f),
+                    new NavVec3(-2f, 0f, 0f),
+                    new NavVec3(-2f, 0f, 0f),
+                    0.45f,
+                    1.8f,
+                    3f
+                )
+            );
+
+            Assert.DoesNotThrow(() => sim.Step(float.NaN));
+            Assert.DoesNotThrow(() => sim.Step(-1f));
+            Assert.DoesNotThrow(() => sim.Step(0f));
+            Assert.DoesNotThrow(() => sim.Step(float.PositiveInfinity));
+
+            Assert.That(sim.TryGetSafeVelocity(hA, out var vA), Is.True);
+            Assert.That(sim.TryGetSafeVelocity(hB, out var vB), Is.True);
+            Assert.That(math.all(math.isfinite(vA)), Is.True);
+            Assert.That(math.all(math.isfinite(vB)), Is.True);
+
+            // Subsequent valid step still produces finite avoidance velocities
+            sim.Step(0.05f);
+            Assert.That(sim.TryGetSafeVelocity(hA, out vA), Is.True);
+            Assert.That(sim.TryGetSafeVelocity(hB, out vB), Is.True);
+            Assert.That(math.all(math.isfinite(vA)), Is.True);
+            Assert.That(math.all(math.isfinite(vB)), Is.True);
+        }
+
+        [Test]
+        public void RemoveAgent_InvalidatesHandleReusesSlotAndPreservesRemainingAgents()
+        {
+            using var sim = new LocalAvoidanceSimulation();
+            var h0 = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(0f, 0f, 0f),
+                    NavVec3.Zero,
+                    new NavVec3(2f, 0f, 0f),
+                    0.4f,
+                    1.8f,
+                    3f
+                )
+            );
+            var h1 = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(5f, 0f, 0f),
+                    NavVec3.Zero,
+                    new NavVec3(-2f, 0f, 0f),
+                    0.4f,
+                    1.8f,
+                    3f
+                )
+            );
+            var h2 = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(10f, 0f, 0f),
+                    NavVec3.Zero,
+                    new NavVec3(0f, 0f, 2f),
+                    0.4f,
+                    1.8f,
+                    3f
+                )
+            );
+
+            Assert.That(sim.ActiveAgentCount, Is.EqualTo(3));
+            Assert.That(sim.SlotCount, Is.EqualTo(3));
+
+            Assert.That(sim.RemoveAgent(h1), Is.True);
+            Assert.That(sim.ActiveAgentCount, Is.EqualTo(2));
+            Assert.That(sim.RemoveAgent(h1), Is.False, "Removing an already-removed handle must return false");
+            Assert.That(sim.TryGetSafeVelocity(h1, out _), Is.False, "Removed handle must not resolve velocity");
+            Assert.That(sim.UpdateAgentState(h1, float3.zero, float3.zero, float3.zero), Is.False);
+
+            sim.Step(0.05f);
+            Assert.That(sim.TryGetSafeVelocity(h0, out var v0), Is.True);
+            Assert.That(sim.TryGetSafeVelocity(h2, out var v2), Is.True);
+            Assert.That(math.all(math.isfinite(v0)), Is.True);
+            Assert.That(math.all(math.isfinite(v2)), Is.True);
+
+            // Adding a new agent must reuse the freed slot with a bumped generation
+            var h3 = sim.AddAgent(
+                new AvoidanceAgentDescriptor(
+                    new NavVec3(-5f, 0f, 0f),
+                    NavVec3.Zero,
+                    new NavVec3(1f, 0f, 0f),
+                    0.4f,
+                    1.8f,
+                    3f
+                )
+            );
+            Assert.That(sim.ActiveAgentCount, Is.EqualTo(3));
+            Assert.That(sim.SlotCount, Is.EqualTo(3), "Freed slot should be reused without growing SlotCount");
+            Assert.That(h3, Is.Not.EqualTo(h1));
+            Assert.That(sim.TryGetSafeVelocity(h1, out _), Is.False, "Stale handle must stay invalid after slot reuse");
+            Assert.That(sim.TryGetSafeVelocity(h3, out _), Is.True);
+        }
+
         private static float3[] RunDeterministicSample()
         {
             const int n = 12;

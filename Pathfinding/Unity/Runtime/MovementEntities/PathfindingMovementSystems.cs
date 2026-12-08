@@ -13,6 +13,12 @@ using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Movement.Entities
 {
+    [InternalBufferCapacity(16)]
+    public struct PathWaypointElement : IBufferElementData
+    {
+        public PathWaypoint Value;
+    }
+
     public struct PathFollowerAgent : IComponentData
     {
         public const byte FlagIsNavigating = 1 << 0;
@@ -220,6 +226,7 @@ namespace UnityKits.Pathfinding.Movement.Entities
                     PathAvoidanceOutput
                 >()
                 .Build();
+            state.RequireForUpdate(_agentQuery);
 
             const int initialCap = 256;
             _states = new NativeList<AvoidanceAgentState>(initialCap, Allocator.Persistent);
@@ -227,7 +234,10 @@ namespace UnityKits.Pathfinding.Movement.Entities
             _spatialEntries = new NativeArray<SpatialEntry>(initialCap, Allocator.Persistent);
             _reordered = new NativeArray<AvoidanceAgentState>(initialCap, Allocator.Persistent);
             _sortedToOriginal = new NativeArray<int>(initialCap, Allocator.Persistent);
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(initialCap, Allocator.Persistent);
+            _cellRanges = new NativeParallelHashMap<ulong, int2>(
+                math.ceilpow2(math.max(16, initialCap * 2)),
+                Allocator.Persistent
+            );
             _dummyChunkMap = new NativeParallelHashMap<int3, ChunkSlot>(1, Allocator.Persistent);
             _dummyVoxels = new NativeArray<VoxelCell>(1, Allocator.Persistent);
         }
@@ -302,7 +312,10 @@ namespace UnityKits.Pathfinding.Movement.Entities
                     .WithAll<Simulate>()
             )
             {
-                ref var settings = ref config.ValueRO.Settings.Value;
+                var hasSettings = config.ValueRO.Settings.IsCreated;
+                var radius = hasSettings ? math.max(0.05f, config.ValueRO.Settings.Value.Radius) : 0.35f;
+                var height = hasSettings ? math.max(0.1f, config.ValueRO.Settings.Value.Height) : 1.8f;
+                var maxSpeed = hasSettings ? math.max(0f, config.ValueRO.Settings.Value.Locomotion.MaxSpeed) : 0f;
                 _states[idx] = new AvoidanceAgentState
                 {
                     Position = transform.ValueRO.Position,
@@ -312,20 +325,23 @@ namespace UnityKits.Pathfinding.Movement.Entities
                         math.lengthsq(output.ValueRO.SurfaceNormal) > 1e-4f
                             ? output.ValueRO.SurfaceNormal
                             : new float3(0f, 1f, 0f),
-                    Radius = math.max(0.05f, settings.Radius),
-                    Height = math.max(0.1f, settings.Height),
-                    MaxSpeed = math.max(0f, settings.Locomotion.MaxSpeed),
+                    Radius = radius,
+                    Height = height,
+                    MaxSpeed = maxSpeed,
                     TimeHorizon = math.max(0.1f, follower.ValueRO.TimeHorizon),
-                    NeighborDistance = math.max(settings.Radius * 2f, follower.ValueRO.NeighborDistance),
+                    NeighborDistance = math.max(radius * 2f, follower.ValueRO.NeighborDistance),
                     MaxNeighbors = math.clamp(follower.ValueRO.MaxNeighbors, 1, 16),
                     LayerMask = follower.ValueRO.LayerMask,
                     AreaMask = AgentProfile.AllAreasMask,
                     Priority = follower.ValueRO.AvoidancePriority,
                     Mode = LocomotionMode.Ground,
-                    Quality = follower.ValueRO.AvoidanceEnabled ? AvoidanceQuality.FullOrca : AvoidanceQuality.Disabled,
-                    Active = 1,
+                    Quality =
+                        hasSettings && follower.ValueRO.AvoidanceEnabled
+                            ? AvoidanceQuality.FullOrca
+                            : AvoidanceQuality.Disabled,
+                    Active = hasSettings ? (byte)1 : (byte)0,
                 };
-                _safeVelocities[idx] = output.ValueRO.SafeVelocity;
+                _safeVelocities[idx] = hasSettings ? output.ValueRO.SafeVelocity : float3.zero;
                 idx++;
             }
 
@@ -411,21 +427,24 @@ namespace UnityKits.Pathfinding.Movement.Entities
 
         private void EnsureCapacity(int required)
         {
-            if (_spatialEntries.Length >= required)
+            var requiredCellCapacity = math.ceilpow2(math.max(16, required * 2));
+            if (_spatialEntries.Length < required)
             {
-                return;
+                var newCap = math.max(required, _spatialEntries.Length * 2);
+                _spatialEntries.Dispose();
+                _reordered.Dispose();
+                _sortedToOriginal.Dispose();
+
+                _spatialEntries = new NativeArray<SpatialEntry>(newCap, Allocator.Persistent);
+                _reordered = new NativeArray<AvoidanceAgentState>(newCap, Allocator.Persistent);
+                _sortedToOriginal = new NativeArray<int>(newCap, Allocator.Persistent);
             }
 
-            var newCap = math.max(required, _spatialEntries.Length * 2);
-            _spatialEntries.Dispose();
-            _reordered.Dispose();
-            _sortedToOriginal.Dispose();
-            _cellRanges.Dispose();
-
-            _spatialEntries = new NativeArray<SpatialEntry>(newCap, Allocator.Persistent);
-            _reordered = new NativeArray<AvoidanceAgentState>(newCap, Allocator.Persistent);
-            _sortedToOriginal = new NativeArray<int>(newCap, Allocator.Persistent);
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(newCap, Allocator.Persistent);
+            if (_cellRanges.Capacity < requiredCellCapacity)
+            {
+                _cellRanges.Dispose();
+                _cellRanges = new NativeParallelHashMap<ulong, int2>(requiredCellCapacity, Allocator.Persistent);
+            }
         }
     }
 

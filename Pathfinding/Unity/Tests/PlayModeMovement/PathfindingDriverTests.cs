@@ -1,7 +1,10 @@
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
+using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.TestTools;
 using UnityKits.Movement;
@@ -9,34 +12,105 @@ using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
 using UnityKits.Pathfinding.Movement;
+using DotsBoxCollider = Unity.Physics.BoxCollider;
+using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Pathfinding.Tests
 {
     public sealed class PathfindingDriverTests
     {
         private readonly List<UnityEngine.Object> _created = new();
+        private readonly List<Entity> _entities = new();
+        private readonly List<BlobAssetReference<Unity.Physics.Collider>> _blobs = new();
 
-        [TearDown]
-        public void TearDown()
+        private void CreateDotsFloor(string name, Vector3 position, Vector3 size)
         {
-            foreach (var obj in _created)
+            var floor = new GameObject(name);
+            _created.Add(floor);
+            floor.transform.position = position;
+            floor.AddComponent<UnityEngine.BoxCollider>().size = size;
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world == null || !world.IsCreated)
             {
-                if (obj != null)
+                return;
+            }
+
+            var em = world.EntityManager;
+            var blob = DotsBoxCollider.Create(
+                new BoxGeometry
                 {
-                    UnityEngine.Object.Destroy(obj);
+                    Center = float3.zero,
+                    Orientation = quaternion.identity,
+                    Size = math.max(new float3(0.001f), (float3)size),
+                    BevelRadius = 0f,
+                },
+                new CollisionFilter
+                {
+                    BelongsTo = 1u,
+                    CollidesWith = ~0u,
+                    GroupIndex = 0,
+                },
+                DotsMaterial.Default
+            );
+            _blobs.Add(blob);
+
+            var pos = (float3)position;
+            var entity = em.CreateEntity();
+            em.AddComponentData(entity, LocalTransform.FromPositionRotation(pos, quaternion.identity));
+            em.AddComponentData(
+                entity,
+                new LocalToWorld { Value = float4x4.TRS(pos, quaternion.identity, new float3(1f)) }
+            );
+            em.AddComponentData(entity, new PhysicsCollider { Value = blob });
+            em.AddSharedComponent(entity, new PhysicsWorldIndex());
+            _entities.Add(entity);
+        }
+
+        [UnityTearDown]
+        public IEnumerator UnityTearDown()
+        {
+            for (var i = _created.Count - 1; i >= 0; i--)
+            {
+                if (_created[i] != null)
+                {
+                    UnityEngine.Object.Destroy(_created[i]);
                 }
             }
 
             _created.Clear();
+            yield return null;
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            if (world != null && world.IsCreated)
+            {
+                var em = world.EntityManager;
+                em.CompleteAllTrackedJobs();
+                for (var i = _entities.Count - 1; i >= 0; i--)
+                {
+                    if (em.Exists(_entities[i]))
+                    {
+                        em.DestroyEntity(_entities[i]);
+                    }
+                }
+            }
+
+            _entities.Clear();
+            for (var i = _blobs.Count - 1; i >= 0; i--)
+            {
+                if (_blobs[i].IsCreated)
+                {
+                    _blobs[i].Dispose();
+                }
+            }
+
+            _blobs.Clear();
         }
 
         [UnityTest]
         public IEnumerator PathfindingDriver_DrivesCharacterMotorToDestination()
         {
-            var floor = new GameObject("DriverFloor");
-            _created.Add(floor);
-            floor.transform.position = new Vector3(4f, -0.25f, 4f);
-            floor.AddComponent<BoxCollider>().size = new Vector3(16f, 0.5f, 16f);
+            CreateDotsFloor("DriverFloor", new Vector3(4f, -0.25f, 4f), new Vector3(16f, 0.5f, 16f));
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
@@ -66,7 +140,7 @@ namespace UnityKits.Pathfinding.Tests
             driver.SetDestination(new Vector3(6.0f, 0.25f, 4.0f));
             Assert.That(driver.IsNavigating, Is.True);
 
-            for (var i = 0; i < 30; i++)
+            for (var i = 0; i < 60; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
@@ -84,10 +158,7 @@ namespace UnityKits.Pathfinding.Tests
         [UnityTest]
         public IEnumerator TwoDriversInCorridor_PassEachOtherWithAvoidanceAndReachDestinations()
         {
-            var floor = new GameObject("AvoidanceFloor");
-            _created.Add(floor);
-            floor.transform.position = new Vector3(4f, -0.25f, 4f);
-            floor.AddComponent<BoxCollider>().size = new Vector3(16f, 0.5f, 16f);
+            CreateDotsFloor("AvoidanceFloor", new Vector3(4f, -0.25f, 4f), new Vector3(16f, 0.5f, 16f));
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
@@ -107,7 +178,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentAObj = new GameObject("AgentA");
             _created.Add(agentAObj);
-            agentAObj.transform.position = new Vector3(1.5f, 0.5f, 4.0f);
+            agentAObj.transform.position = new Vector3(1.5f, 0.5f, 4.05f);
             var motorA = agentAObj.AddComponent<CharacterMotor>();
             var driverA = agentAObj.AddComponent<PathfindingDriver>();
             driverA.Host = host;
@@ -116,32 +187,59 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentBObj = new GameObject("AgentB");
             _created.Add(agentBObj);
-            agentBObj.transform.position = new Vector3(6.5f, 0.5f, 4.0f);
+            agentBObj.transform.position = new Vector3(6.5f, 0.5f, 3.95f);
             var motorB = agentBObj.AddComponent<CharacterMotor>();
             var driverB = agentBObj.AddComponent<PathfindingDriver>();
             driverB.Host = host;
             driverB.Motor = motorB;
             driverB.UseAvoidance = true;
 
-            driverA.SetDestination(new Vector3(6.5f, 0.25f, 4.0f));
-            driverB.SetDestination(new Vector3(1.5f, 0.25f, 4.0f));
+            var destA = new Vector3(6.5f, 0.25f, 4.0f);
+            var destB = new Vector3(1.5f, 0.25f, 4.0f);
+            driverA.SetDestination(destA);
+            driverB.SetDestination(destB);
 
             Assert.That(host.World.Avoidance.ActiveAgentCount, Is.EqualTo(2));
 
-            for (var i = 0; i < 60; i++)
+            var minSeparation = float.MaxValue;
+            var minAllowedSeparation = Mathf.Max(0.35f, (motorA.Settings.Radius + motorB.Settings.Radius) * 0.6f);
+            for (var i = 0; i < 500; i++)
             {
                 yield return new WaitForFixedUpdate();
+                var sep = Vector2.Distance(
+                    new Vector2(motorA.Position.x, motorA.Position.z),
+                    new Vector2(motorB.Position.x, motorB.Position.z)
+                );
+                minSeparation = Mathf.Min(minSeparation, sep);
+                if (!driverA.IsNavigating && !driverB.IsNavigating)
+                {
+                    break;
+                }
             }
 
             Assert.That(
                 motorA.Position.x,
-                Is.GreaterThan(3.0f),
-                "Agent A should advance past start while avoiding Agent B"
+                Is.GreaterThan(motorB.Position.x),
+                "Agent A and Agent B should actually cross past each other in the corridor"
+            );
+            var finalDistA = Vector2.Distance(
+                new Vector2(motorA.Position.x, motorA.Position.z),
+                new Vector2(destA.x, destA.z)
+            );
+            var finalDistB = Vector2.Distance(
+                new Vector2(motorB.Position.x, motorB.Position.z),
+                new Vector2(destB.x, destB.z)
             );
             Assert.That(
-                motorB.Position.x,
-                Is.LessThan(5.0f),
-                "Agent B should advance past start while avoiding Agent A"
+                finalDistA,
+                Is.LessThan(1.0f),
+                $"Agent A should reach destination (dist={finalDistA:F2}m, posA={motorA.Position}, posB={motorB.Position}, navA={driverA.IsNavigating}, navB={driverB.IsNavigating})"
+            );
+            Assert.That(finalDistB, Is.LessThan(1.0f), $"Agent B should reach destination (dist={finalDistB:F2}m)");
+            Assert.That(
+                minSeparation,
+                Is.GreaterThan(minAllowedSeparation),
+                $"Agents should maintain separation while passing (minSeparation={minSeparation:F2}m, threshold={minAllowedSeparation:F2}m)"
             );
 
             driverA.Stop();
@@ -152,10 +250,7 @@ namespace UnityKits.Pathfinding.Tests
         public IEnumerator DriverDetoursAroundHighCostAreaVolume()
         {
             const byte hazardArea = 2;
-            var floor = new GameObject("AreaFloor");
-            _created.Add(floor);
-            floor.transform.position = new Vector3(4f, -0.25f, 4f);
-            floor.AddComponent<BoxCollider>().size = new Vector3(16f, 0.5f, 16f);
+            CreateDotsFloor("AreaFloor", new Vector3(4f, -0.25f, 4f), new Vector3(16f, 0.5f, 16f));
 
             var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
             _created.Add(asset);
@@ -192,21 +287,133 @@ namespace UnityKits.Pathfinding.Tests
             driver.Motor = motor;
             driver.SetProfile(AgentProfile.Ground().WithAreaCost(hazardArea, 35f));
 
-            driver.SetDestination(new Vector3(6.5f, 0.25f, 4.0f));
+            var dest = new Vector3(6.5f, 0.25f, 4.0f);
+            driver.SetDestination(dest);
 
             var maxLateralOffset = 0f;
-            for (var i = 0; i < 45; i++)
+            var enteredHazardCore = false;
+            for (var i = 0; i < 400; i++)
             {
                 yield return new WaitForFixedUpdate();
-                maxLateralOffset = Mathf.Max(maxLateralOffset, Mathf.Abs(motor.Position.z - 4.0f));
+                var dx = Mathf.Abs(motor.Position.x - 4.0f);
+                var dz = Mathf.Abs(motor.Position.z - 4.0f);
+                maxLateralOffset = Mathf.Max(maxLateralOffset, dz);
+                if (dx < 0.7f && dz < 0.7f)
+                {
+                    enteredHazardCore = true;
+                }
+
+                if (!driver.IsNavigating)
+                {
+                    break;
+                }
             }
 
             Assert.That(
                 maxLateralOffset,
-                Is.GreaterThan(0.4f),
-                "CharacterMotor driven by PathfindingDriver should detour laterally around high-cost area volume"
+                Is.GreaterThan(1.1f),
+                $"CharacterMotor driven by PathfindingDriver should detour outside the high-cost area volume (maxLateralOffset={maxLateralOffset:F2}m)"
+            );
+            Assert.That(enteredHazardCore, Is.False, "Agent should not cut through the core of the hazard area volume");
+            var finalDist = Vector2.Distance(
+                new Vector2(motor.Position.x, motor.Position.z),
+                new Vector2(dest.x, dest.z)
+            );
+            Assert.That(
+                finalDist,
+                Is.LessThan(1.0f),
+                $"Agent should reach destination after detouring around hazard (dist={finalDist:F2}m)"
             );
             driver.Stop();
+        }
+
+        [UnityTest]
+        public IEnumerator DynamicUseAvoidanceToggleAndRepeatedStopOrArrival_DoNotLeakSlots()
+        {
+            CreateDotsFloor("SlotLeakFloor", new Vector3(4f, -0.25f, 4f), new Vector3(16f, 0.5f, 16f));
+
+            var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
+            _created.Add(asset);
+            using (
+                var baked = new VoxelVolumeData(0.5f, new float3(0f, -0.5f, 0f), new int3(0, 0, 0), new int3(0, 0, 0))
+            )
+            {
+                baked.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+                baked.RebuildAllDerivedFields();
+                asset.SaveFrom(baked);
+            }
+
+            var hostObj = new GameObject("Host");
+            _created.Add(hostObj);
+            var host = hostObj.AddComponent<PathfindingHost>();
+            host.InitializeFromAsset(asset);
+
+            var agentObj = new GameObject("ToggleAgent");
+            _created.Add(agentObj);
+            agentObj.transform.position = new Vector3(2.0f, 0.5f, 4.0f);
+            var motor = agentObj.AddComponent<CharacterMotor>();
+            var driver = agentObj.AddComponent<PathfindingDriver>();
+            driver.Host = host;
+            driver.Motor = motor;
+            driver.UseAvoidance = true;
+
+            Assert.That(host.World.Avoidance.ActiveAgentCount, Is.EqualTo(1));
+
+            // Dynamically disabling avoidance should immediately unregister the avoidance agent
+            driver.UseAvoidance = false;
+            Assert.That(
+                host.World.Avoidance.ActiveAgentCount,
+                Is.EqualTo(0),
+                "Setting UseAvoidance = false should reduce Avoidance.ActiveAgentCount"
+            );
+
+            // Re-enabling should register a single slot again
+            driver.UseAvoidance = true;
+            Assert.That(host.World.Avoidance.ActiveAgentCount, Is.EqualTo(1));
+
+            // Repeated SetDestination + Stop beyond InitialRequestSlotCapacity (256) should not leak slots
+            for (var i = 0; i < 300; i++)
+            {
+                driver.SetDestination(new Vector3(6.0f, 0.25f, 4.0f));
+                driver.Stop();
+            }
+
+            host.World.Tick();
+            Assert.That(driver.IsNavigating, Is.False);
+            Assert.That(
+                host.World.PendingRequestCount,
+                Is.EqualTo(0),
+                "PendingRequestCount should be 0 after repeated SetDestination/Stop cycles"
+            );
+            Assert.That(
+                host.World.Avoidance.ActiveAgentCount,
+                Is.EqualTo(1),
+                "Avoidance agent count should not grow across repeated SetDestination/Stop cycles"
+            );
+
+            // Drive to a short destination until arrival and verify no slot leak on arrival
+            driver.SetDestination(new Vector3(3.0f, 0.25f, 4.0f));
+            for (var i = 0; i < 120 && driver.IsNavigating; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(driver.IsNavigating, Is.False, "Driver should finish navigating upon arrival");
+            host.World.Tick();
+            Assert.That(host.World.PendingRequestCount, Is.EqualTo(0), "PendingRequestCount should be 0 after arrival");
+            Assert.That(
+                host.World.Avoidance.ActiveAgentCount,
+                Is.EqualTo(1),
+                "Avoidance agent count should remain 1 after arrival"
+            );
+
+            // Disabling the driver GameObject should clean up its avoidance registration
+            agentObj.SetActive(false);
+            Assert.That(
+                host.World.Avoidance.ActiveAgentCount,
+                Is.EqualTo(0),
+                "Disabling PathfindingDriver should unregister its avoidance slot"
+            );
         }
     }
 }

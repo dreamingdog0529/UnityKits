@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
@@ -260,16 +261,71 @@ namespace UnityKits.Pathfinding.Tests
             var finalAvgDist = ComputeAverageDistance(crowd, goal);
             Assert.That(finalAvgDist, Is.LessThan(initialAvgDist), "Swarm should converge toward goal");
 
-            // Verify no NaNs and agents maintain spread (do not collapse to a single point)
+            // Verify no NaNs, agents maintain spread, and pairwise separation prevents collapse/overlap
             var positions = crowd.Positions;
             var spreadSum = 0f;
+            var minPairDist = float.MaxValue;
+            var overlapPairCount = 0;
+            var totalPairs = 0;
+            var nearestNeighborSum = 0f;
+            const float overlapThreshold = 0.4f;
+
             for (var i = 0; i < positions.Length; i++)
             {
                 Assert.That(math.all(math.isfinite(positions[i])), Is.True);
                 spreadSum += math.distance(positions[i], goal);
+
+                var nearest = float.MaxValue;
+                for (var j = 0; j < positions.Length; j++)
+                {
+                    if (i == j)
+                    {
+                        continue;
+                    }
+
+                    var d = math.distance(positions[i], positions[j]);
+                    if (d < nearest)
+                    {
+                        nearest = d;
+                    }
+
+                    if (j > i)
+                    {
+                        totalPairs++;
+                        if (d < minPairDist)
+                        {
+                            minPairDist = d;
+                        }
+
+                        if (d < overlapThreshold)
+                        {
+                            overlapPairCount++;
+                        }
+                    }
+                }
+
+                nearestNeighborSum += nearest;
             }
 
+            var overlapRatio = totalPairs > 0 ? overlapPairCount / (float)totalPairs : 0f;
+            var avgNearestDist = nearestNeighborSum / positions.Length;
+
             Assert.That(spreadSum / positions.Length, Is.GreaterThan(1.0f), "Swarm should surround goal, not collapse");
+            Assert.That(
+                minPairDist,
+                Is.GreaterThan(0.01f),
+                $"Agents must not collapse onto identical coordinates (minPairDist={minPairDist:F3})"
+            );
+            Assert.That(
+                overlapRatio,
+                Is.LessThan(0.02f),
+                $"Pairwise overlap ratio (< {overlapThreshold}m) should remain minimal (actual={overlapRatio:P2})"
+            );
+            Assert.That(
+                avgNearestDist,
+                Is.GreaterThan(0.20f),
+                $"Average nearest-neighbor spacing should reflect separation (actual={avgNearestDist:F3})"
+            );
         }
 
         [Test]
@@ -837,21 +893,43 @@ namespace UnityKits.Pathfinding.Tests
             using var crowd = new FlowFieldCrowdSimulation(settings);
             Assert.That(crowd.Capacity, Is.EqualTo(16));
 
+            var expectedPositions = new List<float3>(40);
             for (var i = 0; i < 40; i++)
             {
-                crowd.AddAgent(new float3(2.5f + (i % 5) * 0.8f, 0f, 6.5f + (i / 5) * 0.8f));
+                var pos = new float3(2.5f + (i % 5) * 0.8f, 0f, 6.5f + (i / 5) * 0.8f);
+                crowd.AddAgent(pos);
+                expectedPositions.Add(pos);
             }
 
             Assert.That(crowd.Count, Is.EqualTo(40));
             Assert.That(crowd.Capacity, Is.GreaterThanOrEqualTo(40));
 
-            // Remove middle agents via swap-back
+            // Remove middle agents via swap-back and verify surviving coordinate set matches exactly
             for (var i = 0; i < 10; i++)
             {
                 crowd.RemoveAgentSwapBack(5);
+                var last = expectedPositions.Count - 1;
+                expectedPositions[5] = expectedPositions[last];
+                expectedPositions.RemoveAt(last);
             }
 
             Assert.That(crowd.Count, Is.EqualTo(30));
+            var survivingBeforeStep = crowd.Positions;
+            var actualSet = new HashSet<float3>();
+            for (var i = 0; i < survivingBeforeStep.Length; i++)
+            {
+                actualSet.Add(survivingBeforeStep[i]);
+            }
+
+            Assert.That(actualSet.Count, Is.EqualTo(expectedPositions.Count));
+            for (var i = 0; i < expectedPositions.Count; i++)
+            {
+                Assert.That(
+                    actualSet.Contains(expectedPositions[i]),
+                    Is.True,
+                    $"Surviving agent position {expectedPositions[i]} missing after RemoveAgentSwapBack"
+                );
+            }
 
             // Zero and NaN deltaTime must remain finite
             crowd.Step(field, 0f);
@@ -863,6 +941,158 @@ namespace UnityKits.Pathfinding.Tests
             {
                 Assert.That(math.all(math.isfinite(positions[i])), Is.True);
             }
+        }
+
+        [Test]
+        public void DialIntegrationField_HighVerticalCostExceedingLegacyBucketRange_ReachesGoalWithoutCorruption()
+        {
+            // VerticalCostMultiplier = 5.0 with cellCost = 70 produces 3D diagonal step cost = 70 * 17 * 5 = 5950 (> old 4352)
+            var profile = AgentProfile.Air(radius: 0.2f, verticalCostMultiplier: 5.0f);
+            using var field = new FlowFieldWorld(float3.zero, new int3(12, 8, 12), 1.0f, in profile);
+
+            // Set elevated traversal cost across the grid so vertical steps exceed the old 4352 bucket range
+            field.SetCostBox(new int3(0, 0, 0), new int3(11, 7, 11), 70);
+            // Also include an ultra-high cost band (200 * 17 * 5 = 17000) to verify bucket clamping stays valid
+            field.SetCostBox(new int3(5, 0, 0), new int3(5, 7, 5), 200);
+
+            var goal = new float3(10.5f, 6.5f, 10.5f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            var start = new float3(1.5f, 1.5f, 1.5f);
+            Assert.That(field.TrySampleCost(start, out var startCost), Is.True);
+            Assert.That(startCost, Is.GreaterThan(4352u));
+
+            var pos = start;
+            var reached = false;
+            for (var step = 0; step < 80; step++)
+            {
+                if (math.distance(pos, goal) < 1.2f)
+                {
+                    reached = true;
+                    break;
+                }
+
+                Assert.That(field.TrySampleDirection(pos, out var dir, interpolate: false), Is.True);
+                Assert.That(math.lengthsq(dir), Is.GreaterThan(0.5f));
+                pos += dir * 0.7f;
+            }
+
+            Assert.That(
+                reached,
+                Is.True,
+                "High-cost Air FlowField exceeding legacy 4352 bucket range must still guide agent cleanly to goal"
+            );
+        }
+
+        [Test]
+        public void GroundFlowField_3DTwoStoryFloorSlabs_DoesNotWarpBetweenFloors()
+        {
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // 1st floor slab at y=0 (walkable air at y=1..2)
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            // Complete 2nd floor solid slab at y=3 (walkable air at y=4..6) with no staircase or opening
+            volume.SetStaticBox(new int3(0, 3, 0), new int3(15, 3, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            // Even with large maxDropHeight / maxStepHeight (2.5m = 5 voxels > 3-voxel floor separation),
+            // solid floor slab at y=3 must block vertical warping between stories.
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 2.5f, maxDropHeight: 2.5f);
+            using var field = new FlowFieldWorld(volume, in profile);
+
+            var floor1Goal = volume.Origin + (new float3(8, 1, 8) + 0.5f) * volume.VoxelSize;
+            var floor1Other = volume.Origin + (new float3(2, 1, 8) + 0.5f) * volume.VoxelSize;
+            var floor2Pos = volume.Origin + (new float3(8, 4, 8) + 0.5f) * volume.VoxelSize;
+
+            field.SetGoal(floor1Goal);
+            field.Rebuild();
+
+            Assert.That(field.TrySampleCost(floor1Other, out _), Is.True, "Same-floor cell on 1F must be reachable");
+            Assert.That(
+                field.TrySampleCost(floor2Pos, out _),
+                Is.False,
+                "2F cell separated by solid floor slab must not warp down to 1F goal"
+            );
+        }
+
+        [Test]
+        public void EntitiesFlowFieldCrowdSystem_DeactivatingAllGoalsClearsOldGoal_AndDisposedWorldDoesNotThrow()
+        {
+            var profile = AgentProfile.Ground();
+            var field = new FlowFieldWorld(float3.zero, new int3(16, 1, 16), 1.0f, in profile);
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+            using var ecsWorld = new World("FlowFieldGoalDeactivationAndDisposeWorld");
+
+            var worldId = FlowFieldWorldRegistry.Register(field, crowd);
+            try
+            {
+                var em = ecsWorld.EntityManager;
+                var singletonEntity = em.CreateEntity(typeof(FlowFieldWorldRef));
+                em.SetComponentData(singletonEntity, FlowFieldWorldRef.Create(worldId, integrateTransform: true));
+
+                var goalEntity = em.CreateEntity(typeof(LocalTransform), typeof(FlowFieldGoal));
+                em.SetComponentData(goalEntity, LocalTransform.FromPosition(new float3(12.5f, 0f, 8.5f)));
+                em.SetComponentData(goalEntity, new FlowFieldGoal { Active = 1 });
+
+                var agentEntity = em.CreateEntity(
+                    typeof(LocalTransform),
+                    typeof(FlowFieldAgent),
+                    typeof(FlowFieldVelocity)
+                );
+                em.SetComponentData(agentEntity, LocalTransform.FromPosition(new float3(2.5f, 0f, 8.5f)));
+                em.SetComponentData(agentEntity, FlowFieldAgent.CreateDefault(maxSpeed: 5f, radius: 0.4f));
+
+                var systemHandle = ecsWorld.GetOrCreateSystem<FlowFieldCrowdSystem>();
+
+                // 1. Active goal populates FlowFieldWorld
+                ecsWorld.SetTime(new Unity.Core.TimeData(0.05, 0.05f));
+                systemHandle.Update(ecsWorld.Unmanaged);
+                Assert.That(field.GoalCount, Is.EqualTo(1));
+                Assert.That(field.CoveredVoxelCount, Is.GreaterThan(0));
+
+                // 2. Setting all FlowFieldGoal.Active = 0 clears old goals
+                em.SetComponentData(goalEntity, new FlowFieldGoal { Active = 0 });
+                ecsWorld.SetTime(new Unity.Core.TimeData(0.10, 0.05f));
+                systemHandle.Update(ecsWorld.Unmanaged);
+                Assert.That(field.GoalCount, Is.EqualTo(0), "Deactivating all FlowFieldGoal entities must clear goals");
+                Assert.That(field.CoveredVoxelCount, Is.EqualTo(0));
+
+                // 3. Disposing FlowFieldWorld before next ECS update must not throw ObjectDisposedException
+                field.Dispose();
+                ecsWorld.SetTime(new Unity.Core.TimeData(0.15, 0.05f));
+                Assert.DoesNotThrow(() => systemHandle.Update(ecsWorld.Unmanaged));
+            }
+            finally
+            {
+                FlowFieldWorldRegistry.Unregister(worldId);
+                field.Dispose();
+            }
+        }
+
+        [Test]
+        public void FlowFieldWorldAndCrowd_InvalidNaNAndOutOfRangeAccessors_ThrowExpectedExceptions()
+        {
+            var profile = AgentProfile.Ground();
+            using var field = new FlowFieldWorld(float3.zero, new int3(10, 1, 10), 1.0f, in profile);
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+
+            Assert.Throws<ArgumentException>(() => field.SetGoal(new float3(float.NaN, 0f, 0f)));
+            Assert.Throws<ArgumentException>(() => field.SetGoal(new float3(0f, float.PositiveInfinity, 0f)));
+            Assert.Throws<ArgumentException>(() => crowd.AddAgent(new float3(float.NaN, 0f, 0f)));
+            Assert.Throws<ArgumentException>(() => crowd.AddAgent(new float3(0f, 0f, float.NegativeInfinity)));
+
+            var idx = crowd.AddAgent(new float3(2.5f, 0f, 2.5f));
+            Assert.That(idx, Is.EqualTo(0));
+            Assert.Throws<ArgumentException>(() => crowd.SetPosition(0, new float3(float.NaN, 0f, 0f)));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.GetPosition(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.GetPosition(1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.SetPosition(-1, float3.zero));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.SetPosition(1, float3.zero));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.GetVelocity(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.GetVelocity(1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.RemoveAgentSwapBack(-1));
+            Assert.Throws<ArgumentOutOfRangeException>(() => crowd.RemoveAgentSwapBack(1));
         }
 
         private static float ComputeAverageDistance(FlowFieldCrowdSimulation crowd, float3 target)

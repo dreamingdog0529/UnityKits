@@ -59,7 +59,7 @@ namespace UnityKits.Pathfinding
         )
         {
             FormatVersion = formatVersion;
-            VoxelSize = MathF.Max(0.05f, voxelSize);
+            VoxelSize = float.IsFinite(voxelSize) ? MathF.Max(0.05f, voxelSize) : 0.5f;
             Origin = origin;
             MinChunk = minChunk;
             MaxChunk = maxChunk;
@@ -87,6 +87,8 @@ namespace UnityKits.Pathfinding
 
     public static class NavigationVolumeCodec
     {
+        public const int MaxChunkCount = 65536;
+
         public static byte[] CompressChunks(IReadOnlyList<NavigationVolumeChunkData> chunks)
         {
             if (chunks is null)
@@ -131,24 +133,36 @@ namespace UnityKits.Pathfinding
             using var reader = new BinaryReader(deflate);
 
             var chunkCount = reader.ReadInt32();
-            var chunks = new List<NavigationVolumeChunkData>(Math.Max(0, chunkCount));
+            if (chunkCount < 0 || chunkCount > MaxChunkCount)
+            {
+                throw new InvalidDataException($"Invalid chunk count: {chunkCount}.");
+            }
+
+            var chunks = new List<NavigationVolumeChunkData>(chunkCount);
             for (var i = 0; i < chunkCount; i++)
             {
                 var coord = new NavInt3(reader.ReadInt32(), reader.ReadInt32(), reader.ReadInt32());
-                var kind = (NavigationVolumeChunkKind)reader.ReadByte();
-                if (kind == NavigationVolumeChunkKind.DenseVoxels)
+                var rawKind = reader.ReadByte();
+                var kind = (NavigationVolumeChunkKind)rawKind;
+                switch (kind)
                 {
-                    var voxels = new uint[VoxelGridCoord.VoxelsPerChunk];
-                    for (var m = 0; m < VoxelGridCoord.VoxelsPerChunk; m++)
+                    case NavigationVolumeChunkKind.UniformAir:
+                    case NavigationVolumeChunkKind.UniformSolid:
+                        chunks.Add(new NavigationVolumeChunkData(coord, kind));
+                        break;
+                    case NavigationVolumeChunkKind.DenseVoxels:
                     {
-                        voxels[m] = reader.ReadUInt32();
-                    }
+                        var voxels = new uint[VoxelGridCoord.VoxelsPerChunk];
+                        for (var m = 0; m < VoxelGridCoord.VoxelsPerChunk; m++)
+                        {
+                            voxels[m] = reader.ReadUInt32();
+                        }
 
-                    chunks.Add(new NavigationVolumeChunkData(coord, kind, voxels));
-                }
-                else
-                {
-                    chunks.Add(new NavigationVolumeChunkData(coord, kind));
+                        chunks.Add(new NavigationVolumeChunkData(coord, kind, voxels));
+                        break;
+                    }
+                    default:
+                        throw new InvalidDataException($"Unknown navigation volume chunk kind: {rawKind}.");
                 }
             }
 

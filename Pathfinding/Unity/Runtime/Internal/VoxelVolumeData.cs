@@ -13,8 +13,6 @@ namespace UnityKits.Pathfinding.Internal
         public int StaticDataIndex;
         public int DynamicDataIndex;
         public uint Version;
-        public int PortalStartIndex;
-        public ushort PortalCount;
 
         public bool IsStaticUniformAir => StaticDataIndex == UniformAirIndex;
         public bool IsStaticUniformSolid => StaticDataIndex == UniformSolidIndex;
@@ -118,10 +116,18 @@ namespace UnityKits.Pathfinding.Internal
 
             var dims = MaxChunk - MinChunk + new int3(1);
             var initialCapacity = math.clamp(dims.x * dims.y * dims.z, 16, 4096);
-            _chunkMap = new NativeParallelHashMap<int3, ChunkSlot>(initialCapacity, Allocator.Persistent);
-            _staticVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
-            _dynamicVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
-            _freeDynamicSlots = new NativeList<int>(16, Allocator.Persistent);
+            try
+            {
+                _chunkMap = new NativeParallelHashMap<int3, ChunkSlot>(initialCapacity, Allocator.Persistent);
+                _staticVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
+                _dynamicVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
+                _freeDynamicSlots = new NativeList<int>(16, Allocator.Persistent);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public bool IsChunkInBounds(int3 chunkCoord) =>
@@ -311,7 +317,7 @@ namespace UnityKits.Pathfinding.Internal
                     DynamicDataIndex = dynIndex,
                     Version = 1u,
                 };
-                _chunkMap.Add(chunkCoord, slot);
+                AddChunkSlot(chunkCoord, slot);
                 return dynIndex;
             }
 
@@ -361,7 +367,7 @@ namespace UnityKits.Pathfinding.Internal
                     var c = toEnsure[i];
                     if (!_chunkMap.ContainsKey(c))
                     {
-                        _chunkMap.Add(
+                        AddChunkSlot(
                             c,
                             new ChunkSlot
                             {
@@ -413,10 +419,10 @@ namespace UnityKits.Pathfinding.Internal
             var minV = minC * VoxelGridCoord.ChunkSize;
             var maxV = (maxC + new int3(1)) * VoxelGridCoord.ChunkSize - new int3(1);
             var size = maxV - minV + new int3(1);
-            var totalVoxels = size.x * size.y * size.z;
+            var totalVoxels = (long)size.x * size.y * size.z;
 
             // For huge maps where targetChunks are sparse, process per-chunk; for compact regions use fast 2-pass Chamfer.
-            var useRegionChamfer = totalVoxels > 0 && totalVoxels <= 512 * 1024;
+            var useRegionChamfer = totalVoxels > 0L && totalVoxels <= 512L * 1024L;
             if (useRegionChamfer)
             {
                 RebuildRegionDerived(minV, maxV, size, targetChunks, syncToStatic);
@@ -650,14 +656,20 @@ namespace UnityKits.Pathfinding.Internal
                                 {
                                     var mask = ComputeInBoundsSurfaceMask(v, out var normalSum);
 
-                                    var qNorm = existing.QuantizedNormal;
-                                    if (mask != 0 && qNorm == 0)
-                                    {
-                                        qNorm = VoxelMathUnity.EncodeNormal(normalSum);
-                                    }
-                                    else if (mask == 0)
+                                    byte qNorm;
+                                    if (mask == 0)
                                     {
                                         qNorm = 0;
+                                    }
+                                    else if (!syncToStatic || existing.QuantizedNormal == 0)
+                                    {
+                                        qNorm = VoxelMathUnity.EncodeNormal(
+                                            math.normalizesafe(normalSum, new float3(0f, 1f, 0f))
+                                        );
+                                    }
+                                    else
+                                    {
+                                        qNorm = existing.QuantizedNormal;
                                     }
 
                                     updated = existing.WithDerived(mask, qNorm, dist[pIdx]);
@@ -673,7 +685,7 @@ namespace UnityKits.Pathfinding.Internal
                     }
 
                     slot = _chunkMap[chunkCoord];
-                    slot.Version++;
+                    slot.Version = NextVersion(slot.Version);
                     _chunkMap[chunkCoord] = slot;
                 }
             }
@@ -737,7 +749,7 @@ namespace UnityKits.Pathfinding.Internal
         {
             if (!_chunkMap.TryGetValue(chunkCoord, out var slot))
             {
-                _chunkMap.Add(
+                AddChunkSlot(
                     chunkCoord,
                     new ChunkSlot
                     {
@@ -760,7 +772,7 @@ namespace UnityKits.Pathfinding.Internal
                 slot.StaticDataIndex = uniformIndex;
             }
 
-            slot.Version++;
+            slot.Version = NextVersion(slot.Version);
             _chunkMap[chunkCoord] = slot;
         }
 
@@ -776,7 +788,7 @@ namespace UnityKits.Pathfinding.Internal
                     DynamicDataIndex = ChunkSlot.UniformAirIndex,
                     Version = 1u,
                 };
-                _chunkMap.Add(chunkCoord, slot);
+                AddChunkSlot(chunkCoord, slot);
                 return slot;
             }
 
@@ -832,13 +844,25 @@ namespace UnityKits.Pathfinding.Internal
                 return;
             }
 
-            slot.Version++;
-            if (slot.Version == 0u)
+            slot.Version = NextVersion(slot.Version);
+            _chunkMap[chunkCoord] = slot;
+        }
+
+        private void AddChunkSlot(int3 chunkCoord, ChunkSlot slot)
+        {
+            if (_chunkMap.Count() + 1 >= (int)(_chunkMap.Capacity * 0.75f))
             {
-                slot.Version = 1u;
+                _chunkMap.Capacity = math.max(16, _chunkMap.Capacity * 2);
             }
 
-            _chunkMap[chunkCoord] = slot;
+            _chunkMap.Add(chunkCoord, slot);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint NextVersion(uint version)
+        {
+            var next = version + 1u;
+            return next == 0u ? 1u : next;
         }
 
         public void Dispose()

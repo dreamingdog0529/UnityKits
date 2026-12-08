@@ -60,7 +60,7 @@ namespace UnityKits.Pathfinding.FlowField
         )
         {
             direction = float3.zero;
-            if (!IsCreated)
+            if (!IsCreated || !math.all(math.isfinite(worldPosition)))
             {
                 return false;
             }
@@ -71,8 +71,9 @@ namespace UnityKits.Pathfinding.FlowField
             var found = false;
             var bestCenter = float3.zero;
 
-            var maxDy = Bounds.Dimensions.y == 1 ? 0 : maxSearchRadius;
-            for (var r = 1; r <= maxSearchRadius && !found; r++)
+            var maxR = math.max(0, maxSearchRadius);
+            var maxDy = Bounds.Dimensions.y == 1 ? 0 : maxR;
+            for (var r = 0; r <= maxR && !found; r++)
             {
                 var rY = math.min(r, maxDy);
                 for (var dz = -r; dz <= r; dz++)
@@ -170,7 +171,7 @@ namespace UnityKits.Pathfinding.FlowField
                     return true;
                 }
 
-                var blended = SampleTrilinear(worldPosition, baseDir);
+                var blended = SampleTrilinear(worldPosition, baseDir, filterByNormal: true, refNormal: normal);
                 var tangent = blended - normal * math.dot(blended, normal);
                 direction = math.normalizesafe(tangent, baseDir);
                 return true;
@@ -265,7 +266,12 @@ namespace UnityKits.Pathfinding.FlowField
             return wSum > 1e-4f ? math.normalizesafe(sum, fallback) : fallback;
         }
 
-        private readonly float3 SampleTrilinear(float3 worldPos, float3 fallback)
+        private readonly float3 SampleTrilinear(
+            float3 worldPos,
+            float3 fallback,
+            bool filterByNormal = false,
+            float3 refNormal = default
+        )
         {
             var gridPos = (worldPos - Bounds.Origin) * Bounds.InvCellSize - new float3(0.5f);
             var x0 = (int)math.floor(gridPos.x);
@@ -287,7 +293,16 @@ namespace UnityKits.Pathfinding.FlowField
                     for (var dx = 0; dx <= 1; dx++)
                     {
                         var wx = dx == 0 ? 1f - tx : tx;
-                        AccumulateCell(x0 + dx, y0 + dy, z0 + dz, wx * wy * wz, ref sum, ref wSum);
+                        AccumulateCell(
+                            x0 + dx,
+                            y0 + dy,
+                            z0 + dz,
+                            wx * wy * wz,
+                            ref sum,
+                            ref wSum,
+                            filterByNormal,
+                            refNormal
+                        );
                     }
                 }
             }
@@ -296,7 +311,16 @@ namespace UnityKits.Pathfinding.FlowField
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private readonly void AccumulateCell(int x, int y, int z, float weight, ref float3 sum, ref float wSum)
+        private readonly void AccumulateCell(
+            int x,
+            int y,
+            int z,
+            float weight,
+            ref float3 sum,
+            ref float wSum,
+            bool filterByNormal = false,
+            float3 refNormal = default
+        )
         {
             if (weight <= 1e-5f)
             {
@@ -314,6 +338,11 @@ namespace UnityKits.Pathfinding.FlowField
                 CostField[idx] == FlowFieldConstants.ImpassableCost
                 || IntegrationField[idx] == FlowFieldConstants.UnreachableCost
             )
+            {
+                return;
+            }
+
+            if (filterByNormal && math.dot(refNormal, SurfaceNormals[idx]) < 0.5f)
             {
                 return;
             }
@@ -367,8 +396,8 @@ namespace UnityKits.Pathfinding.FlowField
 
         private NativeList<int3> _goalCells;
         private NativeList<float3> _goalWorldPositions;
-        private NativeList<ObstacleDescriptor> _activeObstacles;
-        private NativeList<AreaVolumeDescriptor> _activeAreaVolumes;
+        private NativeList<PreparedObstacle> _activeObstacles;
+        private NativeList<PreparedAreaVolume> _activeAreaVolumes;
 
         private ObstacleEntry[] _obstacleSlots = new ObstacleEntry[16];
         private readonly Queue<int> _freeObstacleSlots = new();
@@ -383,6 +412,10 @@ namespace UnityKits.Pathfinding.FlowField
         private JobHandle _pendingHandle;
         private bool _hasPendingHandle;
         private bool _disposed;
+
+        internal bool IsDisposed => _disposed;
+        internal NativeArray<float3> GoalPositionsArray => _goalWorldPositions.AsArray();
+        internal NativeArray<int> GoalOwnersArray => _goalOwners;
 
         public FlowFieldGridBounds Bounds { get; }
         public AgentProfile Profile => _profile;
@@ -447,16 +480,24 @@ namespace UnityKits.Pathfinding.FlowField
             _ownsVolume = false;
             _volumeMinVoxel = int3.zero;
             _profile = profile;
-            _settings = settings ?? FlowFieldSettings.Default;
+            _settings = (settings ?? FlowFieldSettings.Default).Sanitize();
             Bounds = new FlowFieldGridBounds(origin, dimensions, cellSize);
 
-            AllocateBuffers();
-            for (var i = 0; i < Bounds.CellCount; i++)
+            try
             {
-                _baseCostField[i] = FlowFieldConstants.BaseCost;
-                _costField[i] = FlowFieldConstants.BaseCost;
-                _surfaceNormals[i] = new float3(0f, 1f, 0f);
-                _surfaceMasks[i] = profile.Mode == LocomotionMode.Air ? (byte)0 : VoxelCell.SurfaceNegY;
+                AllocateBuffers();
+                for (var i = 0; i < Bounds.CellCount; i++)
+                {
+                    _baseCostField[i] = FlowFieldConstants.BaseCost;
+                    _costField[i] = FlowFieldConstants.BaseCost;
+                    _surfaceNormals[i] = new float3(0f, 1f, 0f);
+                    _surfaceMasks[i] = profile.Mode == LocomotionMode.Air ? (byte)0 : VoxelCell.SurfaceNegY;
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
             }
 
             _baseCostDirty = false;
@@ -475,16 +516,24 @@ namespace UnityKits.Pathfinding.FlowField
             _volume = volume;
             _ownsVolume = ownsVolume;
             _profile = profile;
-            _settings = settings ?? FlowFieldSettings.Default;
+            _settings = (settings ?? FlowFieldSettings.Default).Sanitize();
 
-            var minVoxel = volume.MinChunk * VoxelGridCoord.ChunkSize;
-            var maxVoxelExclusive = (volume.MaxChunk + new int3(1)) * VoxelGridCoord.ChunkSize;
-            var dims = maxVoxelExclusive - minVoxel;
-            _volumeMinVoxel = minVoxel;
-            var gridOrigin = volume.Origin + (float3)minVoxel * volume.VoxelSize;
+            try
+            {
+                var minVoxel = volume.MinChunk * VoxelGridCoord.ChunkSize;
+                var maxVoxelExclusive = (volume.MaxChunk + new int3(1)) * VoxelGridCoord.ChunkSize;
+                var dims = maxVoxelExclusive - minVoxel;
+                _volumeMinVoxel = minVoxel;
+                var gridOrigin = volume.Origin + (float3)minVoxel * volume.VoxelSize;
 
-            Bounds = new FlowFieldGridBounds(gridOrigin, dims, volume.VoxelSize);
-            AllocateBuffers();
+                Bounds = new FlowFieldGridBounds(gridOrigin, dims, volume.VoxelSize);
+                AllocateBuffers();
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
 
             _baseCostDirty = true;
             _costDirty = true;
@@ -516,13 +565,18 @@ namespace UnityKits.Pathfinding.FlowField
 
             _goalCells = new NativeList<int3>(8, Allocator.Persistent);
             _goalWorldPositions = new NativeList<float3>(8, Allocator.Persistent);
-            _activeObstacles = new NativeList<ObstacleDescriptor>(16, Allocator.Persistent);
-            _activeAreaVolumes = new NativeList<AreaVolumeDescriptor>(16, Allocator.Persistent);
+            _activeObstacles = new NativeList<PreparedObstacle>(16, Allocator.Persistent);
+            _activeAreaVolumes = new NativeList<PreparedAreaVolume>(16, Allocator.Persistent);
         }
 
         public void SetGoal(float3 worldGoal)
         {
             ThrowIfDisposed();
+            if (!math.all(math.isfinite(worldGoal)))
+            {
+                throw new ArgumentException("Goal position must be finite.", nameof(worldGoal));
+            }
+
             CompletePending();
 
             var cell = math.clamp(Bounds.WorldToCell(worldGoal), int3.zero, Bounds.Dimensions - new int3(1));
@@ -545,29 +599,52 @@ namespace UnityKits.Pathfinding.FlowField
             ThrowIfDisposed();
             CompletePending();
 
-            var changed = worldGoals.Length != _goalCells.Length;
+            var validCount = 0;
+            for (var i = 0; i < worldGoals.Length; i++)
+            {
+                if (math.all(math.isfinite(worldGoals[i])))
+                {
+                    validCount++;
+                }
+            }
+
+            var changed = validCount != _goalCells.Length;
             if (!changed)
             {
+                var idx = 0;
                 for (var i = 0; i < worldGoals.Length; i++)
                 {
+                    if (!math.all(math.isfinite(worldGoals[i])))
+                    {
+                        continue;
+                    }
+
                     var cell = math.clamp(
                         Bounds.WorldToCell(worldGoals[i]),
                         int3.zero,
                         Bounds.Dimensions - new int3(1)
                     );
-                    if (!_goalCells[i].Equals(cell))
+                    if (!_goalCells[idx].Equals(cell))
                     {
                         changed = true;
                         break;
                     }
+
+                    idx++;
                 }
             }
 
             if (!changed)
             {
+                var idx = 0;
                 for (var i = 0; i < worldGoals.Length; i++)
                 {
-                    _goalWorldPositions[i] = worldGoals[i];
+                    if (!math.all(math.isfinite(worldGoals[i])))
+                    {
+                        continue;
+                    }
+
+                    _goalWorldPositions[idx++] = worldGoals[i];
                 }
 
                 return;
@@ -577,11 +654,32 @@ namespace UnityKits.Pathfinding.FlowField
             _goalWorldPositions.Clear();
             for (var i = 0; i < worldGoals.Length; i++)
             {
+                if (!math.all(math.isfinite(worldGoals[i])))
+                {
+                    continue;
+                }
+
                 var cell = math.clamp(Bounds.WorldToCell(worldGoals[i]), int3.zero, Bounds.Dimensions - new int3(1));
                 _goalCells.Add(cell);
                 _goalWorldPositions.Add(worldGoals[i]);
             }
 
+            _integrationDirty = true;
+            _flowDirty = true;
+        }
+
+        public void ClearGoals()
+        {
+            ThrowIfDisposed();
+            CompletePending();
+
+            if (_goalCells.Length == 0 && _goalWorldPositions.Length == 0)
+            {
+                return;
+            }
+
+            _goalCells.Clear();
+            _goalWorldPositions.Clear();
             _integrationDirty = true;
             _flowDirty = true;
         }
@@ -658,6 +756,7 @@ namespace UnityKits.Pathfinding.FlowField
             {
                 Heights = heights,
                 Bounds = Bounds,
+                MaxSlopeRatio = math.tan(math.radians(_profile.MaxSlopeAngleDegrees)),
                 BaseCostField = _baseCostField,
                 SurfaceNormals = _surfaceNormals,
                 SurfaceMasks = _surfaceMasks,
@@ -687,7 +786,7 @@ namespace UnityKits.Pathfinding.FlowField
             ThrowIfDisposed();
             CompletePending();
             var idx = AllocateObstacleSlot();
-            var gen = _nextGeneration++;
+            var gen = AllocateGeneration();
             _obstacleSlots[idx] = new ObstacleEntry
             {
                 Generation = gen,
@@ -730,7 +829,7 @@ namespace UnityKits.Pathfinding.FlowField
             ThrowIfDisposed();
             CompletePending();
             var idx = AllocateAreaVolumeSlot();
-            var gen = _nextGeneration++;
+            var gen = AllocateGeneration();
             _areaVolumeSlots[idx] = new AreaVolumeEntry
             {
                 Generation = gen,
@@ -1003,20 +1102,37 @@ namespace UnityKits.Pathfinding.FlowField
             _activeObstacles.Clear();
             for (var i = 0; i < _obstacleSlots.Length; i++)
             {
-                if (_obstacleSlots[i].InUse)
+                if (
+                    _obstacleSlots[i].InUse
+                    && PreparedObstacle.TryCreate(in _obstacleSlots[i].Descriptor, out var prepared)
+                )
                 {
-                    _activeObstacles.Add(_obstacleSlots[i].Descriptor);
+                    _activeObstacles.Add(prepared);
                 }
             }
 
             _activeAreaVolumes.Clear();
             for (var i = 0; i < _areaVolumeSlots.Length; i++)
             {
-                if (_areaVolumeSlots[i].InUse)
+                if (
+                    _areaVolumeSlots[i].InUse
+                    && PreparedAreaVolume.TryCreate(in _areaVolumeSlots[i].Descriptor, out var prepared)
+                )
                 {
-                    _activeAreaVolumes.Add(_areaVolumeSlots[i].Descriptor);
+                    _activeAreaVolumes.Add(prepared);
                 }
             }
+        }
+
+        private uint AllocateGeneration()
+        {
+            var gen = _nextGeneration++;
+            if (_nextGeneration == 0u)
+            {
+                _nextGeneration = 1u;
+            }
+
+            return gen;
         }
 
         private int AllocateObstacleSlot()
@@ -1061,13 +1177,13 @@ namespace UnityKits.Pathfinding.FlowField
 
         private bool IsValidObstacle(ObstacleHandle handle) =>
             handle.IsValid
-            && handle._index < _obstacleSlots.Length
+            && (uint)handle._index < (uint)_obstacleSlots.Length
             && _obstacleSlots[handle._index].InUse
             && _obstacleSlots[handle._index].Generation == handle._generation;
 
         private bool IsValidAreaVolume(AreaVolumeHandle handle) =>
             handle.IsValid
-            && handle._index < _areaVolumeSlots.Length
+            && (uint)handle._index < (uint)_areaVolumeSlots.Length
             && _areaVolumeSlots[handle._index].InUse
             && _areaVolumeSlots[handle._index].Generation == handle._generation;
 
@@ -1086,87 +1202,94 @@ namespace UnityKits.Pathfinding.FlowField
                 return;
             }
 
-            CompletePending();
-            _disposed = true;
-
-            if (_baseCostField.IsCreated)
+            try
             {
-                _baseCostField.Dispose();
+                CompletePending();
             }
-
-            if (_costField.IsCreated)
+            finally
             {
-                _costField.Dispose();
-            }
+                _disposed = true;
+                FlowFieldWorldRegistry.UnregisterByInstance(this);
 
-            if (_integrationField.IsCreated)
-            {
-                _integrationField.Dispose();
-            }
+                if (_baseCostField.IsCreated)
+                {
+                    _baseCostField.Dispose();
+                }
 
-            if (_flowVectors.IsCreated)
-            {
-                _flowVectors.Dispose();
-            }
+                if (_costField.IsCreated)
+                {
+                    _costField.Dispose();
+                }
 
-            if (_surfaceNormals.IsCreated)
-            {
-                _surfaceNormals.Dispose();
-            }
+                if (_integrationField.IsCreated)
+                {
+                    _integrationField.Dispose();
+                }
 
-            if (_surfaceMasks.IsCreated)
-            {
-                _surfaceMasks.Dispose();
-            }
+                if (_flowVectors.IsCreated)
+                {
+                    _flowVectors.Dispose();
+                }
 
-            if (_goalOwners.IsCreated)
-            {
-                _goalOwners.Dispose();
-            }
+                if (_surfaceNormals.IsCreated)
+                {
+                    _surfaceNormals.Dispose();
+                }
 
-            if (_bucketHeads.IsCreated)
-            {
-                _bucketHeads.Dispose();
-            }
+                if (_surfaceMasks.IsCreated)
+                {
+                    _surfaceMasks.Dispose();
+                }
 
-            if (_cellBucket.IsCreated)
-            {
-                _cellBucket.Dispose();
-            }
+                if (_goalOwners.IsCreated)
+                {
+                    _goalOwners.Dispose();
+                }
 
-            if (_prevInBucket.IsCreated)
-            {
-                _prevInBucket.Dispose();
-            }
+                if (_bucketHeads.IsCreated)
+                {
+                    _bucketHeads.Dispose();
+                }
 
-            if (_nextInBucket.IsCreated)
-            {
-                _nextInBucket.Dispose();
-            }
+                if (_cellBucket.IsCreated)
+                {
+                    _cellBucket.Dispose();
+                }
 
-            if (_goalCells.IsCreated)
-            {
-                _goalCells.Dispose();
-            }
+                if (_prevInBucket.IsCreated)
+                {
+                    _prevInBucket.Dispose();
+                }
 
-            if (_goalWorldPositions.IsCreated)
-            {
-                _goalWorldPositions.Dispose();
-            }
+                if (_nextInBucket.IsCreated)
+                {
+                    _nextInBucket.Dispose();
+                }
 
-            if (_activeObstacles.IsCreated)
-            {
-                _activeObstacles.Dispose();
-            }
+                if (_goalCells.IsCreated)
+                {
+                    _goalCells.Dispose();
+                }
 
-            if (_activeAreaVolumes.IsCreated)
-            {
-                _activeAreaVolumes.Dispose();
-            }
+                if (_goalWorldPositions.IsCreated)
+                {
+                    _goalWorldPositions.Dispose();
+                }
 
-            if (_ownsVolume)
-            {
-                _volume?.Dispose();
+                if (_activeObstacles.IsCreated)
+                {
+                    _activeObstacles.Dispose();
+                }
+
+                if (_activeAreaVolumes.IsCreated)
+                {
+                    _activeAreaVolumes.Dispose();
+                }
+
+                if (_ownsVolume)
+                {
+                    _volume?.Dispose();
+                }
             }
         }
     }

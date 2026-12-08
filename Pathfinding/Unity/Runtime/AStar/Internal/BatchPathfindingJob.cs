@@ -67,7 +67,13 @@ namespace UnityKits.Pathfinding.AStar.Internal
                 out var expanded
             );
 
-            var count = math.min(scratch.OutWaypoints.Length, MaxWaypointsPerPath);
+            var totalWaypoints = scratch.OutWaypoints.Length;
+            var count = math.min(totalWaypoints, MaxWaypointsPerPath);
+            if (status == PathStatus.Complete && totalWaypoints > MaxWaypointsPerPath)
+            {
+                status = PathStatus.Partial;
+            }
+
             var writeBase = index * MaxWaypointsPerPath;
             for (var i = 0; i < count; i++)
             {
@@ -97,6 +103,11 @@ namespace UnityKits.Pathfinding.AStar.Internal
             scratch.Clear();
             expandedNodes = 0;
 
+            if (!math.all(math.isfinite(startWorld)) || !math.all(math.isfinite(goalWorld)))
+            {
+                return PathStatus.Unreachable;
+            }
+
             var startVoxelRaw = volume.WorldToVoxel(startWorld);
             var goalVoxelRaw = volume.WorldToVoxel(goalWorld);
 
@@ -119,7 +130,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
             var startKey = VoxelMathUnity.PackKey(startVoxel);
             var goalKey = VoxelMathUnity.PackKey(goalVoxel);
-            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var hScale = DirectAStarSolver.ComputeHeuristicScale(volume.VoxelSize, in profile);
             var startH = math.length((float3)(goalVoxel - startVoxel)) * hScale;
 
             scratch.Records.Add(
@@ -186,6 +197,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref scratch
                         );
@@ -197,6 +209,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref scratch
                         );
@@ -208,6 +221,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             currentKey,
                             currentRecord.GScore,
                             goalVoxel,
+                            hScale,
                             in profile,
                             ref scratch
                         );
@@ -224,6 +238,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref ThreadScratchSlot scratch
         )
@@ -245,14 +260,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             continue;
                         }
 
-                        Relax(
-                            current + delta,
-                            currentKey,
-                            currentG + stepCost,
-                            goal,
-                            volume.VoxelSize * profile.MinAreaCostMultiplier,
-                            ref scratch
-                        );
+                        Relax(current + delta, currentKey, currentG + stepCost, goal, hScale, ref scratch);
                     }
                 }
             }
@@ -264,6 +272,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref ThreadScratchSlot scratch
         )
@@ -295,14 +304,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                             continue;
                         }
 
-                        Relax(
-                            current + delta,
-                            currentKey,
-                            currentG + stepCost,
-                            goal,
-                            volume.VoxelSize * profile.MinAreaCostMultiplier,
-                            ref scratch
-                        );
+                        Relax(current + delta, currentKey, currentG + stepCost, goal, hScale, ref scratch);
                     }
                 }
             }
@@ -314,6 +316,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             long currentKey,
             float currentG,
             int3 goal,
+            float hScale,
             in AgentProfile profile,
             ref ThreadScratchSlot scratch
         )
@@ -342,14 +345,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
                         continue;
                     }
 
-                    Relax(
-                        nextCoord,
-                        currentKey,
-                        currentG + stepCost,
-                        goal,
-                        volume.VoxelSize * profile.MinAreaCostMultiplier,
-                        ref scratch
-                    );
+                    Relax(nextCoord, currentKey, currentG + stepCost, goal, hScale, ref scratch);
                 }
             }
         }
@@ -484,36 +480,226 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     anchor = furthest;
                 }
 
-                for (var i = 0; i < scratch.SmoothTemp.Length; i++)
+                if (
+                    profile.Smoothing == PathSmoothingMode.StringPullAndCurve
+                    && scratch.SmoothTemp.Length >= 3
+                    && profile.TurnRadius > 0f
+                )
                 {
-                    AddWaypoint(in volume, scratch.SmoothTemp[i], LocomotionMode.Air, ref scratch.OutWaypoints);
+                    AppendCurvedAirWaypointsScratch(
+                        in volume,
+                        in scratch.SmoothTemp,
+                        in profile,
+                        ref scratch.OutWaypoints
+                    );
+                }
+                else
+                {
+                    for (var i = 0; i < scratch.SmoothTemp.Length; i++)
+                    {
+                        AddWaypoint(in volume, scratch.SmoothTemp[i], LocomotionMode.Air, ref scratch.OutWaypoints);
+                    }
                 }
 
                 return;
             }
 
-            // Ground / Surface: preserve anchors, normal transitions, and area transitions without temporary allocator usage
-            var prev = scratch.RawPath[0];
-            AddWaypoint(in volume, prev, profile.Mode, ref scratch.OutWaypoints);
-            for (var i = 1; i < scratch.RawPath.Length - 1; i++)
+            if (profile.Mode == LocomotionMode.Ground)
             {
-                var curr = scratch.RawPath[i];
-                var next = scratch.RawPath[i + 1];
-                var d1 = curr - prev;
-                var d2 = next - curr;
-                var currCell = volume.GetCell(curr);
-                var prevCell = volume.GetCell(prev);
-                var n1 = TraversalRules.GetSurfaceNormal(in prevCell, profile.Mode);
-                var n2 = TraversalRules.GetSurfaceNormal(in currCell, profile.Mode);
+                var anchor = 0;
+                AddWaypoint(in volume, scratch.RawPath[0], LocomotionMode.Ground, ref scratch.OutWaypoints);
 
-                if (!math.all(d1 == d2) || math.dot(n1, n2) < 0.96f || prevCell.AreaId != currCell.AreaId)
+                while (anchor < scratch.RawPath.Length - 1)
                 {
-                    AddWaypoint(in volume, curr, profile.Mode, ref scratch.OutWaypoints);
-                    prev = curr;
+                    var furthest = anchor + 1;
+                    for (var test = scratch.RawPath.Length - 1; test > anchor + 1; test--)
+                    {
+                        var maxSegCost = ComputeSegmentMaxCost(in volume, in scratch.RawPath, anchor, test, in profile);
+                        if (
+                            PathSmoother.HasLineOfSightGround(
+                                in volume,
+                                scratch.RawPath[anchor],
+                                scratch.RawPath[test],
+                                in profile,
+                                maxSegCost
+                            )
+                        )
+                        {
+                            furthest = test;
+                            break;
+                        }
+                    }
+
+                    AddWaypoint(in volume, scratch.RawPath[furthest], LocomotionMode.Ground, ref scratch.OutWaypoints);
+                    anchor = furthest;
+                }
+
+                return;
+            }
+
+            if (profile.Mode == LocomotionMode.Surface)
+            {
+                const float samePlaneDot = 0.96f;
+                var segStart = 0;
+                AddWaypoint(in volume, scratch.RawPath[0], LocomotionMode.Surface, ref scratch.OutWaypoints);
+
+                while (segStart < scratch.RawPath.Length - 1)
+                {
+                    var startCell = volume.GetCell(scratch.RawPath[segStart]);
+                    var startNormal = TraversalRules.GetSurfaceNormal(in startCell, LocomotionMode.Surface);
+
+                    var segEnd = segStart + 1;
+                    while (segEnd < scratch.RawPath.Length - 1)
+                    {
+                        var currCell = volume.GetCell(scratch.RawPath[segEnd]);
+                        var currNormal = TraversalRules.GetSurfaceNormal(in currCell, LocomotionMode.Surface);
+                        if (math.dot(startNormal, currNormal) < samePlaneDot)
+                        {
+                            break;
+                        }
+
+                        segEnd++;
+                    }
+
+                    var anchor = segStart;
+                    while (anchor < segEnd)
+                    {
+                        var furthest = anchor + 1;
+                        for (var test = segEnd; test > anchor + 1; test--)
+                        {
+                            var maxSegCost = ComputeSegmentMaxCost(
+                                in volume,
+                                in scratch.RawPath,
+                                anchor,
+                                test,
+                                in profile
+                            );
+                            if (
+                                PathSmoother.HasLineOfSightSurface(
+                                    in volume,
+                                    scratch.RawPath[anchor],
+                                    scratch.RawPath[test],
+                                    startNormal,
+                                    samePlaneDot,
+                                    in profile,
+                                    maxSegCost
+                                )
+                            )
+                            {
+                                furthest = test;
+                                break;
+                            }
+                        }
+
+                        AddWaypoint(
+                            in volume,
+                            scratch.RawPath[furthest],
+                            LocomotionMode.Surface,
+                            ref scratch.OutWaypoints
+                        );
+                        anchor = furthest;
+                    }
+
+                    segStart = segEnd;
+                }
+
+                return;
+            }
+
+            for (var i = 0; i < scratch.RawPath.Length; i++)
+            {
+                AddWaypoint(in volume, scratch.RawPath[i], profile.Mode, ref scratch.OutWaypoints);
+            }
+        }
+
+        private static void AppendCurvedAirWaypointsScratch(
+            in VoxelVolumeReadOnly volume,
+            in UnsafeList<int3> controlVoxels,
+            in AgentProfile profile,
+            ref UnsafeList<PathWaypoint> output
+        )
+        {
+            var firstCell = volume.GetCell(controlVoxels[0]);
+            output.Add(
+                new PathWaypoint(
+                    volume.VoxelCenterToWorld(controlVoxels[0]).ToNavVec3(),
+                    NavVec3.Zero,
+                    firstCell.AreaId
+                )
+            );
+
+            for (var i = 1; i < controlVoxels.Length - 1; i++)
+            {
+                var pPrev = volume.VoxelCenterToWorld(controlVoxels[i - 1]);
+                var pCurr = volume.VoxelCenterToWorld(controlVoxels[i]);
+                var pNext = volume.VoxelCenterToWorld(controlVoxels[i + 1]);
+
+                var vIn = pCurr - pPrev;
+                var vOut = pNext - pCurr;
+                var lenIn = math.length(vIn);
+                var lenOut = math.length(vOut);
+
+                if (lenIn < 1e-4f || lenOut < 1e-4f)
+                {
+                    var cell = volume.GetCell(controlVoxels[i]);
+                    output.Add(new PathWaypoint(pCurr.ToNavVec3(), NavVec3.Zero, cell.AreaId));
+                    continue;
+                }
+
+                var maxCornerCost = math.max(
+                    profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i - 1]).AreaId),
+                    math.max(
+                        profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i]).AreaId),
+                        profile.GetAreaCostMultiplier(volume.GetCell(controlVoxels[i + 1]).AreaId)
+                    )
+                );
+
+                var trim = math.min(profile.TurnRadius, math.min(lenIn, lenOut) * 0.4f);
+                var a = pCurr - (vIn / lenIn) * trim;
+                var b = pCurr + (vOut / lenOut) * trim;
+
+                var subSamples = PathSmoother.ComputeAirCurveSubSamples(a, pCurr, b, volume.VoxelSize);
+                var allClear = true;
+                for (var s = 0; s <= subSamples; s++)
+                {
+                    var t = s / (float)subSamples;
+                    var omt = 1f - t;
+                    var pt = omt * omt * a + 2f * omt * t * pCurr + t * t * b;
+                    var vCoord = volume.WorldToVoxel(pt);
+                    var c = volume.GetCell(vCoord);
+                    if (
+                        !TraversalRules.IsAirPassable(in c, in profile, volume.VoxelSize)
+                        || profile.GetAreaCostMultiplier(c.AreaId) > maxCornerCost + 1e-4f
+                    )
+                    {
+                        allClear = false;
+                        break;
+                    }
+                }
+
+                if (allClear)
+                {
+                    for (var s = 0; s <= subSamples; s++)
+                    {
+                        var t = s / (float)subSamples;
+                        var omt = 1f - t;
+                        var pt = omt * omt * a + 2f * omt * t * pCurr + t * t * b;
+                        var c = volume.GetCell(volume.WorldToVoxel(pt));
+                        output.Add(new PathWaypoint(pt.ToNavVec3(), NavVec3.Zero, c.AreaId));
+                    }
+                }
+                else
+                {
+                    var cell = volume.GetCell(controlVoxels[i]);
+                    output.Add(new PathWaypoint(pCurr.ToNavVec3(), NavVec3.Zero, cell.AreaId));
                 }
             }
 
-            AddWaypoint(in volume, scratch.RawPath[scratch.RawPath.Length - 1], profile.Mode, ref scratch.OutWaypoints);
+            var lastVoxel = controlVoxels[controlVoxels.Length - 1];
+            var lastCell = volume.GetCell(lastVoxel);
+            output.Add(
+                new PathWaypoint(volume.VoxelCenterToWorld(lastVoxel).ToNavVec3(), NavVec3.Zero, lastCell.AreaId)
+            );
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -525,18 +711,18 @@ namespace UnityKits.Pathfinding.AStar.Internal
             in AgentProfile profile
         )
         {
-            var maxCost = 0f;
+            var minCost = float.MaxValue;
             for (var i = fromIdx; i <= toIdx; i++)
             {
                 var c = volume.GetCell(rawPath[i]);
                 var m = profile.GetAreaCostMultiplier(c.AreaId);
-                if (m > maxCost)
+                if (m < minCost)
                 {
-                    maxCost = m;
+                    minCost = m;
                 }
             }
 
-            return maxCost;
+            return minCost == float.MaxValue ? 0f : minCost;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

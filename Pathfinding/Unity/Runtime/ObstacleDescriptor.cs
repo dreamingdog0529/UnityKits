@@ -25,9 +25,9 @@ namespace UnityKits.Pathfinding
         )
         {
             Shape = shape;
-            Center = center;
+            Center = SanitizeVec3(center);
             Rotation = NavQuat.NormalizeSafe(rotation);
-            HalfExtents = NavVec3.Max(NavVec3.Zero, halfExtents);
+            HalfExtents = SanitizeNonNegativeVec3(halfExtents);
             Radius = float.IsFinite(radius) ? MathF.Max(0f, radius) : 0f;
             Height = float.IsFinite(height) ? MathF.Max(0f, height) : 0f;
             AreaId = areaId;
@@ -132,5 +132,15 @@ namespace UnityKits.Pathfinding
         public static bool operator ==(ObstacleDescriptor left, ObstacleDescriptor right) => left.Equals(right);
 
         public static bool operator !=(ObstacleDescriptor left, ObstacleDescriptor right) => !left.Equals(right);
+
+        private static NavVec3 SanitizeVec3(NavVec3 v) =>
+            new(float.IsFinite(v.X) ? v.X : 0f, float.IsFinite(v.Y) ? v.Y : 0f, float.IsFinite(v.Z) ? v.Z : 0f);
+
+        private static NavVec3 SanitizeNonNegativeVec3(NavVec3 v) =>
+            new(
+                float.IsFinite(v.X) ? MathF.Max(0f, v.X) : 0f,
+                float.IsFinite(v.Y) ? MathF.Max(0f, v.Y) : 0f,
+                float.IsFinite(v.Z) ? MathF.Max(0f, v.Z) : 0f
+            );
     }
 }

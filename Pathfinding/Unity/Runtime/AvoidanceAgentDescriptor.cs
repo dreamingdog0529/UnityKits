@@ -41,14 +41,16 @@ namespace UnityKits.Pathfinding
             AvoidanceQuality quality = AvoidanceQuality.FullOrca
         )
         {
-            Position = position;
-            CurrentVelocity = currentVelocity;
-            PreferredVelocity = preferredVelocity;
+            Position = SanitizeVec3(position);
+            CurrentVelocity = SanitizeVec3(currentVelocity);
+            PreferredVelocity = SanitizeVec3(preferredVelocity);
             Radius = float.IsFinite(radius) ? MathF.Max(0.05f, radius) : 0.4f;
             Height = float.IsFinite(height) ? MathF.Max(0.1f, height) : 1.8f;
             MaxSpeed = float.IsFinite(maxSpeed) ? MathF.Max(0f, maxSpeed) : 5.0f;
             TimeHorizon = float.IsFinite(timeHorizon) ? MathF.Max(0.1f, timeHorizon) : 1.5f;
-            NeighborDistance = float.IsFinite(neighborDistance) ? MathF.Max(Radius * 2f, neighborDistance) : 4.0f;
+            NeighborDistance = float.IsFinite(neighborDistance)
+                ? MathF.Max(Radius * 2f, neighborDistance)
+                : MathF.Max(Radius * 2f, 4.0f);
             MaxNeighbors = Math.Clamp(maxNeighbors, 1, 24);
             Priority = (byte)Math.Clamp((int)priority, 0, 99);
             LayerMask = layerMask;
@@ -338,5 +340,8 @@ namespace UnityKits.Pathfinding
 
         public static bool operator !=(AvoidanceAgentDescriptor left, AvoidanceAgentDescriptor right) =>
             !left.Equals(right);
+
+        private static NavVec3 SanitizeVec3(NavVec3 v) =>
+            new(float.IsFinite(v.X) ? v.X : 0f, float.IsFinite(v.Y) ? v.Y : 0f, float.IsFinite(v.Z) ? v.Z : 0f);
     }
 }

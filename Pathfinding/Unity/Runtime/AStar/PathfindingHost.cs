@@ -76,11 +76,6 @@ namespace UnityKits.Pathfinding.AStar
                 return;
             }
 
-            if (_world.PendingRequestCount > 0)
-            {
-                _world.Tick();
-            }
-
             if (_world.Avoidance.ActiveAgentCount > 0)
             {
                 _world.StepAvoidance(Time.fixedDeltaTime);

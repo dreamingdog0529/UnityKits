@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using NUnit.Framework;
+using Unity.Burst;
 using Unity.Mathematics;
 using Unity.PerformanceTesting;
 using UnityEngine;
@@ -112,27 +113,53 @@ namespace UnityKits.Pathfinding.Tests
         [Test, Performance]
         public void PerformanceMeasurement_SteadyStateBatchQuery_ZeroGC()
         {
-            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
-            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
-            volume.RebuildAllDerivedFields();
+            var prevSyncBurst = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            try
+            {
+                using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+                volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+                volume.RebuildAllDerivedFields();
 
-            using var world = new PathfindingWorld(volume);
-            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
-            var start = new float3(1.25f, 0.75f, 3.75f);
-            var goal = new float3(6.25f, 0.75f, 3.75f);
+                using var world = new PathfindingWorld(volume);
+                var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+                var start = new float3(1.25f, 0.75f, 3.75f);
+                var goal = new float3(6.25f, 0.75f, 3.75f);
 
-            Measure
-                .Method(() =>
+                Measure
+                    .Method(() =>
+                    {
+                        var h = world.RequestPath(start, goal, in ground);
+                        world.Tick();
+                        world.Tick();
+                        world.ReleaseHandle(h);
+                    })
+                    .WarmupCount(5)
+                    .MeasurementCount(20)
+                    .GC()
+                    .Run();
+
+                const int steadyIterations = 50;
+                var allocBefore = GC.GetAllocatedBytesForCurrentThread();
+                for (var i = 0; i < steadyIterations; i++)
                 {
                     var h = world.RequestPath(start, goal, in ground);
                     world.Tick();
                     world.Tick();
                     world.ReleaseHandle(h);
-                })
-                .WarmupCount(5)
-                .MeasurementCount(20)
-                .GC()
-                .Run();
+                }
+
+                var allocatedBytes = GC.GetAllocatedBytesForCurrentThread() - allocBefore;
+                Assert.That(
+                    allocatedBytes,
+                    Is.EqualTo(0L),
+                    $"Expected 0 managed allocation across {steadyIterations} steady-state batch queries, got {allocatedBytes}B"
+                );
+            }
+            finally
+            {
+                BurstCompiler.Options.EnableBurstCompileSynchronously = prevSyncBurst;
+            }
         }
 
         [UnityTest]

@@ -21,6 +21,11 @@ namespace UnityKits.Pathfinding.AStar.Internal
             destination.Clear();
             expandedNodes = 0;
 
+            if (!math.all(math.isfinite(startWorld)) || !math.all(math.isfinite(goalWorld)))
+            {
+                return PathStatus.Unreachable;
+            }
+
             var startRaw = volume.WorldToVoxel(startWorld);
             var goalRaw = volume.WorldToVoxel(goalWorld);
 
@@ -142,7 +147,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
 
             var startKey = VoxelMathUnity.PackKey(startVoxel);
             var goalKey = VoxelMathUnity.PackKey(goalVoxel);
-            var hScale = volume.VoxelSize * profile.MinAreaCostMultiplier;
+            var hScale = DirectAStarSolver.ComputeHeuristicScale(volume.VoxelSize, in profile);
             var startH = math.length((float3)(goalVoxel - startVoxel)) * hScale;
 
             records.Add(

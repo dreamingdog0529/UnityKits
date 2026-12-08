@@ -15,8 +15,9 @@ namespace UnityKits.Pathfinding.FlowField
         public const int Diagonal2DCostScale = 14;
         public const int Diagonal3DCostScale = 17;
 
-        // Max single-step edge weight in 3D: 254 * 17 = 4318; 4352 provides a safe circular ring.
-        public const int DialBucketCount = 4352;
+        // Power-of-two circular bucket ring for Dial's Algorithm (enables bitmask indexing and accommodates high vertical/area weights).
+        public const int DialBucketCount = 8192;
+        public const int DialBucketMask = DialBucketCount - 1;
     }
 
     public readonly struct FlowFieldGridBounds : IEquatable<FlowFieldGridBounds>
@@ -29,11 +30,22 @@ namespace UnityKits.Pathfinding.FlowField
 
         public FlowFieldGridBounds(float3 origin, int3 dimensions, float cellSize)
         {
-            Origin = origin;
+            Origin = math.all(math.isfinite(origin)) ? origin : float3.zero;
             Dimensions = math.max(new int3(1, 1, 1), dimensions);
-            CellSize = math.max(0.05f, cellSize);
+            CellSize = float.IsFinite(cellSize) && cellSize > 0f ? math.max(0.05f, cellSize) : 1.0f;
             InvCellSize = 1f / CellSize;
-            CellCount = Dimensions.x * Dimensions.y * Dimensions.z;
+
+            var cellCountLong = (long)Dimensions.x * Dimensions.y * Dimensions.z;
+            if (cellCountLong <= 0L || cellCountLong > int.MaxValue)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(dimensions),
+                    dimensions,
+                    $"Grid cell count ({cellCountLong}) exceeds maximum supported capacity ({int.MaxValue})."
+                );
+            }
+
+            CellCount = (int)cellCountLong;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -110,48 +122,97 @@ namespace UnityKits.Pathfinding.FlowField
         )
         {
             UseInterpolation = useInterpolation;
-            SeparationCellSize = math.max(0.25f, float.IsFinite(separationCellSize) ? separationCellSize : 2.0f);
-            SeparationRadius = math.max(0.05f, float.IsFinite(separationRadius) ? separationRadius : 0.8f);
-            SeparationWeight = math.max(0f, float.IsFinite(separationWeight) ? separationWeight : 1.5f);
-            FlowWeight = math.max(0f, float.IsFinite(flowWeight) ? flowWeight : 1.0f);
-            InitialAgentCapacity = math.max(16, initialAgentCapacity);
+            SeparationCellSize =
+                float.IsFinite(separationCellSize) && separationCellSize > 0f
+                    ? math.max(0.25f, separationCellSize)
+                    : 2.0f;
+            SeparationRadius =
+                float.IsFinite(separationRadius) && separationRadius > 0f ? math.max(0.05f, separationRadius) : 0.8f;
+            SeparationWeight = float.IsFinite(separationWeight) && separationWeight >= 0f ? separationWeight : 1.5f;
+            FlowWeight = float.IsFinite(flowWeight) && flowWeight >= 0f ? flowWeight : 1.0f;
+            InitialAgentCapacity = initialAgentCapacity > 0 ? math.max(16, initialAgentCapacity) : 256;
             TrackGoalOwners = trackGoalOwners;
         }
 
-        public FlowFieldSettings WithInterpolation(bool enabled) =>
-            new(
+        internal FlowFieldSettings Sanitize()
+        {
+            // Detect uninitialized default(FlowFieldSettings) and substitute full defaults.
+            if (
+                InitialAgentCapacity <= 0
+                && SeparationCellSize <= 0f
+                && SeparationRadius <= 0f
+                && SeparationWeight <= 0f
+                && FlowWeight <= 0f
+            )
+            {
+                return Default;
+            }
+
+            return new FlowFieldSettings(
+                UseInterpolation,
+                SeparationCellSize,
+                SeparationRadius,
+                SeparationWeight,
+                FlowWeight,
+                InitialAgentCapacity,
+                TrackGoalOwners
+            );
+        }
+
+        public FlowFieldSettings WithInterpolation(bool enabled)
+        {
+            var s = Sanitize();
+            return new FlowFieldSettings(
                 enabled,
-                SeparationCellSize,
-                SeparationRadius,
-                SeparationWeight,
-                FlowWeight,
-                InitialAgentCapacity,
-                TrackGoalOwners
+                s.SeparationCellSize,
+                s.SeparationRadius,
+                s.SeparationWeight,
+                s.FlowWeight,
+                s.InitialAgentCapacity,
+                s.TrackGoalOwners
             );
+        }
 
-        public FlowFieldSettings WithSeparation(float cellSize, float radius, float weight) =>
-            new(UseInterpolation, cellSize, radius, weight, FlowWeight, InitialAgentCapacity, TrackGoalOwners);
-
-        public FlowFieldSettings WithFlowWeight(float flowWeight) =>
-            new(
-                UseInterpolation,
-                SeparationCellSize,
-                SeparationRadius,
-                SeparationWeight,
-                flowWeight,
-                InitialAgentCapacity,
-                TrackGoalOwners
+        public FlowFieldSettings WithSeparation(float cellSize, float radius, float weight)
+        {
+            var s = Sanitize();
+            return new FlowFieldSettings(
+                s.UseInterpolation,
+                float.IsFinite(cellSize) && cellSize > 0f ? cellSize : s.SeparationCellSize,
+                float.IsFinite(radius) && radius > 0f ? radius : s.SeparationRadius,
+                float.IsFinite(weight) && weight >= 0f ? weight : s.SeparationWeight,
+                s.FlowWeight,
+                s.InitialAgentCapacity,
+                s.TrackGoalOwners
             );
+        }
 
-        public FlowFieldSettings WithInitialAgentCapacity(int capacity) =>
-            new(
-                UseInterpolation,
-                SeparationCellSize,
-                SeparationRadius,
-                SeparationWeight,
-                FlowWeight,
+        public FlowFieldSettings WithFlowWeight(float flowWeight)
+        {
+            var s = Sanitize();
+            return new FlowFieldSettings(
+                s.UseInterpolation,
+                s.SeparationCellSize,
+                s.SeparationRadius,
+                s.SeparationWeight,
+                float.IsFinite(flowWeight) && flowWeight >= 0f ? flowWeight : s.FlowWeight,
+                s.InitialAgentCapacity,
+                s.TrackGoalOwners
+            );
+        }
+
+        public FlowFieldSettings WithInitialAgentCapacity(int capacity)
+        {
+            var s = Sanitize();
+            return new FlowFieldSettings(
+                s.UseInterpolation,
+                s.SeparationCellSize,
+                s.SeparationRadius,
+                s.SeparationWeight,
+                s.FlowWeight,
                 capacity,
-                TrackGoalOwners
+                s.TrackGoalOwners
             );
+        }
     }
 }

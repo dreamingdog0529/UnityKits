@@ -59,13 +59,14 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
         public void Execute(int index)
         {
-            if (ActiveFlags[index] == 0)
+            var pos = Positions[index];
+            if (ActiveFlags[index] == 0 || !math.all(math.isfinite(pos)))
             {
                 CellAgentPairs[index] = new CellAgentPair { CellKey = ulong.MaxValue, AgentIndex = index };
                 return;
             }
 
-            var cell = SpatialHashHelper.WorldToSpatialCell(Positions[index], InvCellSize, FlattenY != 0);
+            var cell = SpatialHashHelper.WorldToSpatialCell(pos, InvCellSize, FlattenY != 0);
             CellAgentPairs[index] = new CellAgentPair
             {
                 CellKey = SpatialHashHelper.HashCell(cell),
@@ -125,6 +126,12 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public FlowFieldReadOnly Field;
 
         [ReadOnly]
+        public NativeArray<float3> GoalPositions;
+
+        [ReadOnly]
+        public NativeArray<int> GoalOwners;
+
+        [ReadOnly]
         public NativeArray<float3> Positions;
 
         [ReadOnly]
@@ -150,6 +157,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
         public float InvSpatialCellSize;
         public float DefaultSeparationRadius;
+        public float MaxAgentRadius;
         public float SeparationWeight;
         public float FlowWeight;
         public float DeltaTime;
@@ -173,7 +181,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public void Execute(int index)
         {
             var myPos = Positions[index];
-            if (ActiveFlags[index] == 0)
+            if (ActiveFlags[index] == 0 || !math.all(math.isfinite(myPos)))
             {
                 NextPositions[index] = myPos;
                 Velocities[index] = float3.zero;
@@ -184,14 +192,30 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
             var mode = Field.Mode;
             var isGround2D = mode == LocomotionMode.Ground && Field.Bounds.Dimensions.y == 1;
-            var myRadius = math.max(0.05f, Radii[index]);
-            var sepRadius = math.max(DefaultSeparationRadius, myRadius * 2f);
+            var rawRadius = Radii[index];
+            var myRadius = math.isfinite(rawRadius) ? math.max(0.05f, rawRadius) : 0.4f;
+            var safeDefaultSep = math.isfinite(DefaultSeparationRadius)
+                ? math.max(0.05f, DefaultSeparationRadius)
+                : 0.8f;
+            var sepRadius = math.max(safeDefaultSep, myRadius * 2f);
+            var safeMaxAgentRadius = math.isfinite(MaxAgentRadius) ? math.max(myRadius, MaxAgentRadius) : myRadius;
+            var maxSepRadius = math.max(sepRadius, myRadius + safeMaxAgentRadius);
 
             // 1. Sample Flow Field in O(1) (with Bilinear/Trilinear interpolation), or recover if pushed into a wall.
             var hasFlow = Field.TrySampleDirection(myPos, out var flowDir, UseInterpolation != 0);
+            if (!math.all(math.isfinite(flowDir)))
+            {
+                hasFlow = false;
+                flowDir = float3.zero;
+            }
+
             var hasCost = Field.TrySampleCost(myPos, out var integrationCost);
             var isRecovering = false;
-            if (!hasFlow && Field.TrySampleEscapeDirection(myPos, out var escapeDir))
+            if (
+                !hasFlow
+                && Field.TrySampleEscapeDirection(myPos, out var escapeDir)
+                && math.all(math.isfinite(escapeDir))
+            )
             {
                 hasFlow = true;
                 flowDir = escapeDir;
@@ -199,7 +223,16 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var surfaceNormal = SurfaceNormals[index];
-            if (mode == LocomotionMode.Surface && Field.TrySampleSurfaceNormal(myPos, out var sampledNormal))
+            if (!math.all(math.isfinite(surfaceNormal)) || math.lengthsq(surfaceNormal) <= 1e-6f)
+            {
+                surfaceNormal = new float3(0f, 1f, 0f);
+            }
+
+            if (
+                mode == LocomotionMode.Surface
+                && Field.TrySampleSurfaceNormal(myPos, out var sampledNormal)
+                && math.all(math.isfinite(sampledNormal))
+            )
             {
                 surfaceNormal = math.normalizesafe(
                     math.lerp(surfaceNormal, sampledNormal, math.saturate(DeltaTime * 15f + 0.35f)),
@@ -207,23 +240,28 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 );
                 SurfaceNormals[index] = surfaceNormal;
             }
-            else if (mode == LocomotionMode.Ground && Field.TrySampleSurfaceNormal(myPos, out var groundNormal))
+            else if (
+                mode == LocomotionMode.Ground
+                && Field.TrySampleSurfaceNormal(myPos, out var groundNormal)
+                && math.all(math.isfinite(groundNormal))
+            )
             {
                 surfaceNormal = groundNormal;
                 SurfaceNormals[index] = surfaceNormal;
             }
 
-            // 2. Spatial-hashed O(N) separation steering (3x3 for Ground, 3x3x3 for Surface/Air).
+            // 2. Spatial-hashed O(N) separation steering with dynamic search radius based on separation radius.
             var myCell = SpatialHashHelper.WorldToSpatialCell(myPos, InvSpatialCellSize, isGround2D);
-            var minDy = isGround2D ? 0 : -1;
-            var maxDy = isGround2D ? 0 : 1;
+            var searchRadius = math.clamp((int)math.ceil(maxSepRadius * InvSpatialCellSize), 1, 3);
+            var minDy = isGround2D ? 0 : -searchRadius;
+            var maxDy = isGround2D ? 0 : searchRadius;
             var sepForce = float3.zero;
 
-            for (var dz = -1; dz <= 1; dz++)
+            for (var dz = -searchRadius; dz <= searchRadius; dz++)
             {
                 for (var dy = minDy; dy <= maxDy; dy++)
                 {
-                    for (var dx = -1; dx <= 1; dx++)
+                    for (var dx = -searchRadius; dx <= searchRadius; dx++)
                     {
                         var key = SpatialHashHelper.HashCell(myCell + new int3(dx, dy, dz));
                         if (!CellRanges.TryGetValue(key, out var range))
@@ -240,15 +278,23 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                                 continue;
                             }
 
-                            var diff = myPos - Positions[otherIdx];
+                            var otherPos = Positions[otherIdx];
+                            if (!math.all(math.isfinite(otherPos)))
+                            {
+                                continue;
+                            }
+
+                            var diff = myPos - otherPos;
                             if (isGround2D)
                             {
                                 diff.y = 0f;
                             }
 
-                            var combinedRadius = math.max(sepRadius, myRadius + Radii[otherIdx]);
+                            var rawOtherRadius = Radii[otherIdx];
+                            var otherRadius = math.isfinite(rawOtherRadius) ? math.max(0.05f, rawOtherRadius) : 0.4f;
+                            var combinedRadius = math.max(sepRadius, myRadius + otherRadius);
                             var distSq = math.lengthsq(diff);
-                            if (distSq >= combinedRadius * combinedRadius)
+                            if (!math.isfinite(distSq) || distSq >= combinedRadius * combinedRadius)
                             {
                                 continue;
                             }
@@ -279,6 +325,11 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 }
             }
 
+            if (!math.all(math.isfinite(sepForce)))
+            {
+                sepForce = float3.zero;
+            }
+
             // Project separation force onto the locomotion manifold.
             if (mode == LocomotionMode.Surface && math.lengthsq(surfaceNormal) > 1e-4f)
             {
@@ -289,17 +340,57 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 sepForce.y = 0f;
             }
 
-            // 3. Standoff / encirclement blending near goals.
-            var stopDist = StoppingDistances[index];
-            var flankWeight = FlankWeights[index];
-            var approxDistToGoal = hasCost
-                ? (integrationCost / (float)FlowFieldConstants.StraightCostScale) * Field.Bounds.CellSize
-                : float.MaxValue;
+            // 3. Standoff / encirclement blending near goals using true Euclidean distance to goal position.
+            var rawStopDist = StoppingDistances[index];
+            var stopDist = math.isfinite(rawStopDist) ? math.max(0f, rawStopDist) : 0f;
+            var rawFlankWeight = FlankWeights[index];
+            var flankWeight = math.isfinite(rawFlankWeight) ? math.max(0f, rawFlankWeight) : 0f;
+
+            float distToGoal;
+            if (GoalPositions.IsCreated && GoalPositions.Length > 0)
+            {
+                var goalOwner = -1;
+                var gridCell = Field.Bounds.WorldToCell(myPos);
+                if (Field.Bounds.IsInBounds(gridCell) && GoalOwners.IsCreated)
+                {
+                    var cellIdx = Field.Bounds.CellToIndex(gridCell);
+                    if ((uint)cellIdx < (uint)GoalOwners.Length)
+                    {
+                        goalOwner = GoalOwners[cellIdx];
+                    }
+                }
+
+                if ((uint)goalOwner < (uint)GoalPositions.Length)
+                {
+                    var gPos = GoalPositions[goalOwner];
+                    distToGoal = isGround2D
+                        ? math.distance(new float2(myPos.x, myPos.z), new float2(gPos.x, gPos.z))
+                        : math.distance(myPos, gPos);
+                }
+                else
+                {
+                    distToGoal = float.MaxValue;
+                    for (var g = 0; g < GoalPositions.Length; g++)
+                    {
+                        var gPos = GoalPositions[g];
+                        var d = isGround2D
+                            ? math.distance(new float2(myPos.x, myPos.z), new float2(gPos.x, gPos.z))
+                            : math.distance(myPos, gPos);
+                        distToGoal = math.min(distToGoal, d);
+                    }
+                }
+            }
+            else
+            {
+                distToGoal = hasCost
+                    ? (integrationCost / (float)FlowFieldConstants.StraightCostScale) * Field.Bounds.CellSize
+                    : float.MaxValue;
+            }
 
             var effectiveFlow = hasFlow ? flowDir : float3.zero;
             var speedScale = 1f;
 
-            if (stopDist > 0f && approxDistToGoal <= stopDist)
+            if (stopDist > 0f && distToGoal <= stopDist)
             {
                 if (flankWeight > 1e-4f && math.lengthsq(effectiveFlow) > 1e-4f)
                 {
@@ -330,6 +421,11 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var combined = effectiveFlow * FlowWeight + sepForce * SeparationWeight;
+            if (!math.all(math.isfinite(combined)))
+            {
+                combined = float3.zero;
+            }
+
             var isSurfaceCornerWrap =
                 mode == LocomotionMode.Surface
                 && math.lengthsq(surfaceNormal) > 1e-4f
@@ -343,15 +439,21 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 combined.y = 0f;
             }
 
-            var maxSpeed = math.max(0f, MaxSpeeds[index]);
+            var rawMaxSpeed = MaxSpeeds[index];
+            var maxSpeed = math.isfinite(rawMaxSpeed) ? math.max(0f, rawMaxSpeed) : 0f;
             var combinedLen = math.length(combined);
             float3 vel;
-            if (combinedLen > 1e-4f)
+            if (math.isfinite(combinedLen) && combinedLen > 1e-4f)
             {
                 var targetSpeed = speedScale > 0f ? maxSpeed : maxSpeed * math.saturate(combinedLen);
                 vel = (combined / combinedLen) * math.min(maxSpeed, targetSpeed);
             }
             else
+            {
+                vel = float3.zero;
+            }
+
+            if (!math.all(math.isfinite(vel)))
             {
                 vel = float3.zero;
             }
@@ -367,6 +469,13 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             var candidate = myPos + vel * DeltaTime;
+            if (!math.all(math.isfinite(candidate)))
+            {
+                NextPositions[index] = myPos;
+                Velocities[index] = float3.zero;
+                return;
+            }
+
             if (isRecovering || Field.IsPassable(candidate))
             {
                 NextPositions[index] = candidate;
@@ -374,7 +483,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             }
 
             // Surface 外角回り込み（例: 垂直壁の上端から屋上へ斜め45°遷移）で境界の空中/固体セルをかすめた場合、
-            // 遷移先の通行可能セル中心へ向かって確実に角を跨ぐ。
+            // 遷移先の通行可能セル中心へ向かって確実に角を跨ぐ（移動距離は DeltaTime に比例した上限へクランプ）。
             if (mode == LocomotionMode.Surface && hasFlow)
             {
                 var gridCell = Field.Bounds.WorldToCell(myPos);
@@ -399,12 +508,9 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                                 return;
                             }
 
-                            var bridgeDist = math.min(
-                                distToCenter,
-                                math.max(moveDist * 2f, Field.Bounds.CellSize * 0.65f)
-                            );
+                            var bridgeDist = math.min(distToCenter, moveDist * 2.5f);
                             var bridgePos = myPos + dirToCenter * bridgeDist;
-                            if (Field.IsPassable(bridgePos))
+                            if (bridgeDist > 1e-5f && Field.IsPassable(bridgePos))
                             {
                                 NextPositions[index] = bridgePos;
                                 Velocities[index] = dirToCenter * maxSpeed;

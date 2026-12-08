@@ -78,6 +78,40 @@ namespace UnityKits.Pathfinding.Tests
         }
 
         [Test]
+        public void NormalEncoding_ZeroSentinelAndValidNormalRange_DoNotCollide()
+        {
+            Assert.That(NormalEncoding.Encode(NavVec3.Zero), Is.EqualTo((byte)0));
+            Assert.That(NormalEncoding.DecodeNav(0), Is.EqualTo(NavVec3.Zero));
+            Assert.That(NormalEncoding.Encode(new NavVec3(float.NaN, 1f, 0f)), Is.EqualTo((byte)0));
+            Assert.That(NormalEncoding.Encode(new NavVec3(0f, float.PositiveInfinity, 0f)), Is.EqualTo((byte)0));
+
+            // Sweep a dense grid of directions over the unit sphere and verify every valid normal maps into 1..255
+            for (var z = -2; z <= 2; z++)
+            {
+                for (var y = -2; y <= 2; y++)
+                {
+                    for (var x = -2; x <= 2; x++)
+                    {
+                        if (x == 0 && y == 0 && z == 0)
+                        {
+                            continue;
+                        }
+
+                        var dir = NavVec3.NormalizeSafe(new NavVec3(x, y, z));
+                        var code = NormalEncoding.Encode(dir);
+                        Assert.That(
+                            code,
+                            Is.InRange((byte)1, (byte)255),
+                            $"Valid normal {dir} must encode to 1..255 and never collide with 0 sentinel"
+                        );
+                        var decoded = NormalEncoding.DecodeNav(code);
+                        Assert.That(decoded.LengthSquared, Is.GreaterThan(0.9f));
+                    }
+                }
+            }
+        }
+
+        [Test]
         public void VoxelGridCoord_PackKeyAndUnpack_HandlesNegativeCoordinates()
         {
             var coords = new[] { new int3(0, 0, 0), new int3(-1, -16, -100), new int3(512, -256, 1024) };

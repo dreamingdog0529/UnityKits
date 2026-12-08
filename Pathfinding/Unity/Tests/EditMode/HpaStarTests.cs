@@ -25,7 +25,7 @@ namespace UnityKits.Pathfinding.Tests
             volume.SetStaticBox(new int3(48, 1, 0), new int3(48, 4, 72), VoxelOccupancy.SolidStatic);
             volume.RebuildAllDerivedFields();
 
-            var portalGraph = new HpaPortalGraph();
+            using var portalGraph = new HpaPortalGraph();
             portalGraph.RebuildAll(volume);
             Assert.That(portalGraph.PortalCount, Is.GreaterThan(0));
 
@@ -85,7 +85,6 @@ namespace UnityKits.Pathfinding.Tests
                 Is.LessThan(directExpanded),
                 $"HPA* ({hpaExpanded}) should expand fewer nodes than Direct A* ({directExpanded})"
             );
-            portalGraph.Dispose();
         }
 
         [Test]
@@ -108,6 +107,8 @@ namespace UnityKits.Pathfinding.Tests
                 waypoints
             );
             Assert.That(shortStatus, Is.EqualTo(PathStatus.Complete));
+            Assert.That(world.DirectSolveCount, Is.GreaterThan(0), "Short path should use Direct A*");
+            Assert.That(world.HpaSolveCount, Is.EqualTo(0), "Short path should not use HPA*");
 
             // Long path (chunk 0 -> chunk 4, distance 4 > threshold 2)
             var longStatus = world.FindPathImmediate(
@@ -118,6 +119,135 @@ namespace UnityKits.Pathfinding.Tests
             );
             Assert.That(longStatus, Is.EqualTo(PathStatus.Complete));
             Assert.That(waypoints.Count, Is.GreaterThanOrEqualTo(2));
+            Assert.That(world.HpaSolveCount, Is.GreaterThan(0), "Long path should use HPA*");
+        }
+
+        [Test]
+        public void HpaPortalGraph_RebuildLocalChunks_DetoursRestoresAndReusesPortalSlots()
+        {
+            // 3x1x2 chunks = 48x16x32 voxels
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(2, 0, 1));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 31), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var portalGraph = new HpaPortalGraph();
+            portalGraph.RebuildAll(volume);
+
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var start = volume.AsReadOnly().VoxelCenterToWorld(new int3(4, 1, 8));
+            var goal = volume.AsReadOnly().VoxelCenterToWorld(new int3(42, 1, 8));
+            var waypoints = new List<PathWaypoint>(64);
+
+            // 1. Initial straight path along z = 4.25m (voxel z=8)
+            var ro = volume.AsReadOnly();
+            Assert.That(
+                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, waypoints, out _),
+                Is.EqualTo(PathStatus.Complete)
+            );
+            Assert.That(MaxWaypointZ(waypoints), Is.LessThan(6.0f), "Initial path should be straight along z=4.25m");
+
+            var dirtyChunks = new[] { new int3(0, 0, 0), new int3(1, 0, 0), new int3(0, 0, 1), new int3(1, 0, 1) };
+
+            // 2. Add blocking barrier across chunk boundary x=15..16, z=0..20 (forcing detour via z >= 21 -> 10.5m)
+            volume.SetStaticBox(new int3(15, 1, 0), new int3(16, 4, 20), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+            portalGraph.RebuildLocalChunks(volume, dirtyChunks);
+
+            ro = volume.AsReadOnly();
+            Assert.That(
+                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, waypoints, out _),
+                Is.EqualTo(PathStatus.Complete)
+            );
+            Assert.That(
+                MaxWaypointZ(waypoints),
+                Is.GreaterThan(10.0f),
+                "HPA* path must detour around dynamic chunk-boundary barrier"
+            );
+
+            // 3. Remove barrier -> restore shortest straight path
+            volume.SetStaticBox(new int3(15, 1, 0), new int3(16, 4, 20), VoxelOccupancy.Empty);
+            volume.RebuildAllDerivedFields();
+            portalGraph.RebuildLocalChunks(volume, dirtyChunks);
+
+            ro = volume.AsReadOnly();
+            Assert.That(
+                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, waypoints, out _),
+                Is.EqualTo(PathStatus.Complete)
+            );
+            Assert.That(
+                MaxWaypointZ(waypoints),
+                Is.LessThan(6.0f),
+                "Shortest straight path should be restored after barrier removal"
+            );
+
+            // 4. Repeated local rebuilds must reuse portal slots instead of growing unboundedly
+            var slotsAfterFirstCycle = portalGraph.AllocatedPortalSlots;
+            for (var cycle = 0; cycle < 10; cycle++)
+            {
+                volume.SetStaticBox(new int3(15, 1, 0), new int3(16, 4, 20), VoxelOccupancy.SolidStatic);
+                volume.RebuildAllDerivedFields();
+                portalGraph.RebuildLocalChunks(volume, dirtyChunks);
+
+                volume.SetStaticBox(new int3(15, 1, 0), new int3(16, 4, 20), VoxelOccupancy.Empty);
+                volume.RebuildAllDerivedFields();
+                portalGraph.RebuildLocalChunks(volume, dirtyChunks);
+            }
+
+            Assert.That(
+                portalGraph.AllocatedPortalSlots,
+                Is.EqualTo(slotsAfterFirstCycle),
+                "Repeated RebuildLocalChunks must reuse freed portal slots without unbounded growth"
+            );
+        }
+
+        [Test]
+        public void HpaPortalGraph_BuildIntraChunkEdges_DoesNotCreateFalseEdgeThroughDividingWall()
+        {
+            // 3x1x1 chunks = 48x16x16 voxels with solid floor
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(2, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 15), VoxelOccupancy.SolidStatic);
+            // Full wall bisecting middle chunk (1,0,0) at x=24 across all z=0..15 and y=1..15
+            volume.SetStaticBox(new int3(24, 1, 0), new int3(24, 15, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var portalGraph = new HpaPortalGraph();
+            portalGraph.RebuildAll(volume);
+
+            var ro = volume.AsReadOnly();
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var channel = new HashSet<int3>(16);
+
+            // Chunk (1,0,0) has portals on both -X and +X faces, but they are separated by the wall at x=24
+            Assert.That(
+                portalGraph.GetChunkPortalCount(new int3(1, 0, 0), LocomotionMode.Ground),
+                Is.GreaterThanOrEqualTo(2)
+            );
+            var foundChannel = portalGraph.TryFindChannel(
+                in ro,
+                new int3(4, 1, 8),
+                new int3(42, 1, 8),
+                in ground,
+                channel
+            );
+            Assert.That(
+                foundChannel,
+                Is.False,
+                "BuildIntraChunkEdges must not create a false wall-piercing edge between disconnected portals in the same chunk"
+            );
+        }
+
+        private static float MaxWaypointZ(List<PathWaypoint> waypoints)
+        {
+            var maxZ = float.MinValue;
+            for (var i = 0; i < waypoints.Count; i++)
+            {
+                if (waypoints[i].Position.Z > maxZ)
+                {
+                    maxZ = waypoints[i].Position.Z;
+                }
+            }
+
+            return maxZ;
         }
 
         [Test]

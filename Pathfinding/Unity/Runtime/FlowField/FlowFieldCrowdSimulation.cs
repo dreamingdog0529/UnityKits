@@ -33,12 +33,12 @@ namespace UnityKits.Pathfinding.FlowField
 
         private int _count;
         private int _capacity;
+        private float _maxAgentRadius;
         private JobHandle _pendingHandle;
-        private JobHandle _assignHandle;
-        private JobHandle _sortHandle;
-        private JobHandle _rangesHandle;
         private bool _hasPendingHandle;
         private bool _disposed;
+
+        internal bool IsDisposed => _disposed;
 
         public FlowFieldSettings Settings => _settings;
         public int Count => _count;
@@ -48,6 +48,7 @@ namespace UnityKits.Pathfinding.FlowField
         {
             get
             {
+                ThrowIfDisposed();
                 CompletePending();
                 return _positions.GetSubArray(0, _count).AsReadOnly();
             }
@@ -57,6 +58,7 @@ namespace UnityKits.Pathfinding.FlowField
         {
             get
             {
+                ThrowIfDisposed();
                 CompletePending();
                 return _velocities.GetSubArray(0, _count).AsReadOnly();
             }
@@ -66,6 +68,7 @@ namespace UnityKits.Pathfinding.FlowField
         {
             get
             {
+                ThrowIfDisposed();
                 CompletePending();
                 return _desiredDirections.GetSubArray(0, _count).AsReadOnly();
             }
@@ -75,6 +78,7 @@ namespace UnityKits.Pathfinding.FlowField
         {
             get
             {
+                ThrowIfDisposed();
                 CompletePending();
                 return _separationForces.GetSubArray(0, _count).AsReadOnly();
             }
@@ -84,6 +88,7 @@ namespace UnityKits.Pathfinding.FlowField
         {
             get
             {
+                ThrowIfDisposed();
                 CompletePending();
                 return _surfaceNormals.GetSubArray(0, _count).AsReadOnly();
             }
@@ -91,9 +96,17 @@ namespace UnityKits.Pathfinding.FlowField
 
         public FlowFieldCrowdSimulation(FlowFieldSettings? settings = null)
         {
-            _settings = settings ?? FlowFieldSettings.Default;
+            _settings = (settings ?? FlowFieldSettings.Default).Sanitize();
             _capacity = math.max(16, _settings.InitialAgentCapacity);
-            AllocateArrays(_capacity);
+            try
+            {
+                AllocateArrays(_capacity);
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
         public int AddAgent(
@@ -106,6 +119,11 @@ namespace UnityKits.Pathfinding.FlowField
         )
         {
             ThrowIfDisposed();
+            if (!math.all(math.isfinite(position)))
+            {
+                throw new ArgumentException("Agent position must be finite.", nameof(position));
+            }
+
             CompletePending();
 
             if (_count >= _capacity)
@@ -113,19 +131,28 @@ namespace UnityKits.Pathfinding.FlowField
                 Resize(_capacity * 2);
             }
 
+            var safeMaxSpeed = float.IsFinite(maxSpeed) ? math.max(0f, maxSpeed) : 0f;
+            var safeRadius = float.IsFinite(radius) ? math.max(0.05f, radius) : 0.4f;
+            var safeStoppingDistance = float.IsFinite(stoppingDistance) ? math.max(0f, stoppingDistance) : 0f;
+            var safeFlankWeight = float.IsFinite(flankWeight) ? math.max(0f, flankWeight) : 0f;
+            var safeNormal =
+                math.all(math.isfinite(surfaceNormal)) && math.lengthsq(surfaceNormal) > 1e-4f
+                    ? math.normalize(surfaceNormal)
+                    : new float3(0f, 1f, 0f);
+
             var idx = _count++;
             _positions[idx] = position;
             _nextPositions[idx] = position;
             _velocities[idx] = float3.zero;
             _desiredDirections[idx] = float3.zero;
             _separationForces[idx] = float3.zero;
-            _surfaceNormals[idx] =
-                math.lengthsq(surfaceNormal) > 1e-4f ? math.normalize(surfaceNormal) : new float3(0f, 1f, 0f);
-            _maxSpeeds[idx] = math.max(0f, maxSpeed);
-            _radii[idx] = math.max(0.05f, radius);
-            _stoppingDistances[idx] = math.max(0f, stoppingDistance);
-            _flankWeights[idx] = math.max(0f, flankWeight);
+            _surfaceNormals[idx] = safeNormal;
+            _maxSpeeds[idx] = safeMaxSpeed;
+            _radii[idx] = safeRadius;
+            _stoppingDistances[idx] = safeStoppingDistance;
+            _flankWeights[idx] = safeFlankWeight;
             _activeFlags[idx] = 1;
+            _maxAgentRadius = math.max(_maxAgentRadius, safeRadius);
             return idx;
         }
 
@@ -162,6 +189,7 @@ namespace UnityKits.Pathfinding.FlowField
             ThrowIfDisposed();
             CompletePending();
             _count = 0;
+            _maxAgentRadius = 0f;
         }
 
         public void EnsureCapacity(int requiredCapacity)
@@ -182,12 +210,29 @@ namespace UnityKits.Pathfinding.FlowField
 
         public float3 GetPosition(int index)
         {
+            ThrowIfDisposed();
+            if ((uint)index >= (uint)_count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
             CompletePending();
             return _positions[index];
         }
 
         public void SetPosition(int index, float3 position)
         {
+            ThrowIfDisposed();
+            if ((uint)index >= (uint)_count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            if (!math.all(math.isfinite(position)))
+            {
+                throw new ArgumentException("Agent position must be finite.", nameof(position));
+            }
+
             CompletePending();
             _positions[index] = position;
             _nextPositions[index] = position;
@@ -195,18 +240,36 @@ namespace UnityKits.Pathfinding.FlowField
 
         public float3 GetVelocity(int index)
         {
+            ThrowIfDisposed();
+            if ((uint)index >= (uint)_count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
             CompletePending();
             return _velocities[index];
         }
 
         public float3 GetSurfaceNormal(int index)
         {
+            ThrowIfDisposed();
+            if ((uint)index >= (uint)_count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
             CompletePending();
             return _surfaceNormals[index];
         }
 
         public float3 GetSeparationForce(int index)
         {
+            ThrowIfDisposed();
+            if ((uint)index >= (uint)_count)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
             CompletePending();
             return _separationForces[index];
         }
@@ -234,6 +297,15 @@ namespace UnityKits.Pathfinding.FlowField
             handle = field.ScheduleRebuild(handle);
 
             var count = _count;
+            var requiredHashCap = math.ceilpow2(math.max(16, count * 2));
+            if (_cellRanges.Capacity < requiredHashCap)
+            {
+                handle.Complete();
+                _cellRanges.Dispose();
+                _cellRanges = new NativeParallelHashMap<ulong, int2>(requiredHashCap, Allocator.Persistent);
+                handle = default;
+            }
+
             var isGround2D = field.Mode == LocomotionMode.Ground && field.Bounds.Dimensions.y == 1;
             var invCellSize = 1f / _settings.SeparationCellSize;
 
@@ -275,6 +347,8 @@ namespace UnityKits.Pathfinding.FlowField
             var steerJob = new ComputeSeparationAndSteerJob
             {
                 Field = field.AsReadOnly(),
+                GoalPositions = field.GoalPositionsArray,
+                GoalOwners = field.GoalOwnersArray,
                 Positions = posSlice,
                 MaxSpeeds = speedSlice,
                 Radii = radSlice,
@@ -285,6 +359,7 @@ namespace UnityKits.Pathfinding.FlowField
                 CellRanges = _cellRanges.AsReadOnly(),
                 InvSpatialCellSize = invCellSize,
                 DefaultSeparationRadius = _settings.SeparationRadius,
+                MaxAgentRadius = _maxAgentRadius,
                 SeparationWeight = _settings.SeparationWeight,
                 FlowWeight = _settings.FlowWeight,
                 DeltaTime = dt,
@@ -304,9 +379,6 @@ namespace UnityKits.Pathfinding.FlowField
                 (_positions, _nextPositions) = (_nextPositions, _positions);
             }
 
-            _assignHandle = h1;
-            _sortHandle = h2;
-            _rangesHandle = h3;
             _pendingHandle = h4;
             _hasPendingHandle = true;
             return h4;
@@ -324,9 +396,6 @@ namespace UnityKits.Pathfinding.FlowField
             if (_hasPendingHandle)
             {
                 _pendingHandle.Complete();
-                _rangesHandle.Complete();
-                _sortHandle.Complete();
-                _assignHandle.Complete();
                 _hasPendingHandle = false;
             }
         }
@@ -345,7 +414,10 @@ namespace UnityKits.Pathfinding.FlowField
             _flankWeights = new NativeArray<float>(capacity, Allocator.Persistent);
             _activeFlags = new NativeArray<byte>(capacity, Allocator.Persistent);
             _cellAgentPairs = new NativeArray<CellAgentPair>(capacity, Allocator.Persistent);
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(capacity, Allocator.Persistent);
+            _cellRanges = new NativeParallelHashMap<ulong, int2>(
+                math.ceilpow2(math.max(16, capacity * 2)),
+                Allocator.Persistent
+            );
         }
 
         private void Resize(int newCapacity)
@@ -366,7 +438,10 @@ namespace UnityKits.Pathfinding.FlowField
             _cellAgentPairs = new NativeArray<CellAgentPair>(newCapacity, Allocator.Persistent);
 
             _cellRanges.Dispose();
-            _cellRanges = new NativeParallelHashMap<ulong, int2>(newCapacity, Allocator.Persistent);
+            _cellRanges = new NativeParallelHashMap<ulong, int2>(
+                math.ceilpow2(math.max(16, newCapacity * 2)),
+                Allocator.Persistent
+            );
 
             _capacity = newCapacity;
         }
@@ -399,72 +474,79 @@ namespace UnityKits.Pathfinding.FlowField
                 return;
             }
 
-            CompletePending();
-            _disposed = true;
-
-            if (_positions.IsCreated)
+            try
             {
-                _positions.Dispose();
+                CompletePending();
             }
-
-            if (_nextPositions.IsCreated)
+            finally
             {
-                _nextPositions.Dispose();
-            }
+                _disposed = true;
+                FlowFieldWorldRegistry.UnregisterByInstance(this);
 
-            if (_velocities.IsCreated)
-            {
-                _velocities.Dispose();
-            }
+                if (_positions.IsCreated)
+                {
+                    _positions.Dispose();
+                }
 
-            if (_desiredDirections.IsCreated)
-            {
-                _desiredDirections.Dispose();
-            }
+                if (_nextPositions.IsCreated)
+                {
+                    _nextPositions.Dispose();
+                }
 
-            if (_separationForces.IsCreated)
-            {
-                _separationForces.Dispose();
-            }
+                if (_velocities.IsCreated)
+                {
+                    _velocities.Dispose();
+                }
 
-            if (_surfaceNormals.IsCreated)
-            {
-                _surfaceNormals.Dispose();
-            }
+                if (_desiredDirections.IsCreated)
+                {
+                    _desiredDirections.Dispose();
+                }
 
-            if (_maxSpeeds.IsCreated)
-            {
-                _maxSpeeds.Dispose();
-            }
+                if (_separationForces.IsCreated)
+                {
+                    _separationForces.Dispose();
+                }
 
-            if (_radii.IsCreated)
-            {
-                _radii.Dispose();
-            }
+                if (_surfaceNormals.IsCreated)
+                {
+                    _surfaceNormals.Dispose();
+                }
 
-            if (_stoppingDistances.IsCreated)
-            {
-                _stoppingDistances.Dispose();
-            }
+                if (_maxSpeeds.IsCreated)
+                {
+                    _maxSpeeds.Dispose();
+                }
 
-            if (_flankWeights.IsCreated)
-            {
-                _flankWeights.Dispose();
-            }
+                if (_radii.IsCreated)
+                {
+                    _radii.Dispose();
+                }
 
-            if (_activeFlags.IsCreated)
-            {
-                _activeFlags.Dispose();
-            }
+                if (_stoppingDistances.IsCreated)
+                {
+                    _stoppingDistances.Dispose();
+                }
 
-            if (_cellAgentPairs.IsCreated)
-            {
-                _cellAgentPairs.Dispose();
-            }
+                if (_flankWeights.IsCreated)
+                {
+                    _flankWeights.Dispose();
+                }
 
-            if (_cellRanges.IsCreated)
-            {
-                _cellRanges.Dispose();
+                if (_activeFlags.IsCreated)
+                {
+                    _activeFlags.Dispose();
+                }
+
+                if (_cellAgentPairs.IsCreated)
+                {
+                    _cellAgentPairs.Dispose();
+                }
+
+                if (_cellRanges.IsCreated)
+                {
+                    _cellRanges.Dispose();
+                }
             }
         }
     }
