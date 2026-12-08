@@ -4,23 +4,23 @@ using UnityEngine;
 namespace UnityKits.SignalRouter.Unity
 {
     /// <summary>
-    /// Drives a bound <see cref="UnitySignalHost"/> on Unity <c>Update</c> and <c>LateUpdate</c> callbacks
-    /// and disposes the bound host when this <see cref="MonoBehaviour"/> is destroyed (<c>OnDestroy</c>).
+    /// Unity の <c>Update</c> と <c>LateUpdate</c> コールバックで、バインドされた <see cref="UnitySignalHost"/> を駆動する。
+    /// この <see cref="MonoBehaviour"/> が破棄されたとき (<c>OnDestroy</c>) に、バインドされたホストを破棄する。
     /// </summary>
     public sealed class SignalHostBehaviour : MonoBehaviour
     {
         private UnitySignalHost? _host;
 
         /// <summary>
-        /// Binds a <see cref="UnitySignalHost"/> to this behaviour.
+        /// <see cref="UnitySignalHost"/> をこのビヘイビアにバインドする。
         /// </summary>
         /// <remarks>
-        /// Calling <see cref="Bind"/> when a host is already bound throws <see cref="InvalidOperationException"/>.
-        /// When this component is destroyed (<c>OnDestroy</c>), the bound <see cref="UnitySignalHost"/> is disposed automatically.
+        /// ホストが既にバインドされているときに <see cref="Bind"/> を呼び出すと <see cref="InvalidOperationException"/> をスローする。
+        /// このコンポーネントが破棄されたとき (<c>OnDestroy</c>) に、バインドされた <see cref="UnitySignalHost"/> は自動的に破棄される。
         /// </remarks>
-        /// <param name="host">The <see cref="UnitySignalHost"/> to drive and own.</param>
-        /// <exception cref="ArgumentNullException"><paramref name="host"/> is <see langword="null"/>.</exception>
-        /// <exception cref="InvalidOperationException">A <see cref="UnitySignalHost"/> is already bound to this behaviour.</exception>
+        /// <param name="host">駆動し、所有する <see cref="UnitySignalHost"/>。</param>
+        /// <exception cref="ArgumentNullException"><paramref name="host"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="InvalidOperationException"><see cref="UnitySignalHost"/> がこのビヘイビアに既にバインドされている場合。</exception>
         public void Bind(UnitySignalHost host)
         {
             if (host is null)

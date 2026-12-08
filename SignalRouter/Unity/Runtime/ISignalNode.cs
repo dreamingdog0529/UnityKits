@@ -7,34 +7,34 @@ using System.Threading.Tasks;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// Categorizes the interaction model of a signal node.
+    /// シグナルノードの対話モデルを分類する。
     /// </summary>
     public enum SignalNodeKind
     {
-        /// <summary>An invokable button control.</summary>
+        /// <summary>呼び出し可能なボタンコントロール。</summary>
         Button = 0,
 
-        /// <summary>A boolean toggle control.</summary>
+        /// <summary>ブール値のトグルコントロール。</summary>
         Toggle = 1,
 
-        /// <summary>A bounded numeric slider control.</summary>
+        /// <summary>範囲のある数値スライダーコントロール。</summary>
         Slider = 2,
 
-        /// <summary>A text input control.</summary>
+        /// <summary>テキスト入力コントロール。</summary>
         Input = 3,
 
-        /// <summary>An option selection control.</summary>
+        /// <summary>選択肢の選択コントロール。</summary>
         Select = 4,
 
-        /// <summary>A dialog or modal container control.</summary>
+        /// <summary>ダイアログまたはモーダルのコンテナーコントロール。</summary>
         Dialog = 5,
 
-        /// <summary>A custom control.</summary>
+        /// <summary>カスタムコントロール。</summary>
         Custom = 6,
     }
 
     /// <summary>
-    /// Immutable point-in-time snapshot of a registered <see cref="ISignalNode"/>.
+    /// 登録された <see cref="ISignalNode"/> の不変の時点スナップショット。
     /// </summary>
     public sealed class SignalNodeSnapshot
     {
@@ -44,7 +44,7 @@ namespace UnityKits.SignalRouter
         >(new Dictionary<string, SignalValue>(0, StringComparer.Ordinal));
 
         /// <summary>
-        /// Initializes a new <see cref="SignalNodeSnapshot"/>.
+        /// <see cref="SignalNodeSnapshot"/> の新しいインスタンスを初期化する。
         /// </summary>
         public SignalNodeSnapshot(
             string id,
@@ -163,58 +163,58 @@ namespace UnityKits.SignalRouter
             }
         }
 
-        /// <summary>Gets the unique node identifier.</summary>
+        /// <summary>一意のノード識別子を取得する。</summary>
         public string Id { get; }
 
-        /// <summary>Gets the node kind.</summary>
+        /// <summary>ノードの種類を取得する。</summary>
         public SignalNodeKind Kind { get; }
 
-        /// <summary>Gets a value indicating whether the node is currently enabled for interaction.</summary>
+        /// <summary>ノードが現在対話のために有効かどうかを示す値を取得する。</summary>
         public bool IsEnabled { get; }
 
-        /// <summary>Gets the current scalar value of the node.</summary>
+        /// <summary>ノードの現在のスカラー値を取得する。</summary>
         public SignalValue Value { get; }
 
-        /// <summary>Gets the optional human-readable label.</summary>
+        /// <summary>任意の人間可読ラベルを取得する。</summary>
         public string? Label { get; }
 
-        /// <summary>Gets the optional parent node identifier.</summary>
+        /// <summary>任意の親ノード識別子を取得する。</summary>
         public string? ParentId { get; }
 
-        /// <summary>Gets the sorted list of supported action names.</summary>
+        /// <summary>サポートされるアクション名のソート済みリストを取得する。</summary>
         public IReadOnlyList<string> Actions { get; }
 
-        /// <summary>Gets additional metadata attributes associated with the node.</summary>
+        /// <summary>ノードに関連付けられた追加のメタデータ属性を取得する。</summary>
         public IReadOnlyDictionary<string, SignalValue> Attributes { get; }
 
-        /// <summary>Gets the optional numeric range constraint.</summary>
+        /// <summary>任意の数値範囲制約を取得する。</summary>
         public SignalRange? Range { get; }
 
-        /// <summary>Gets the optional discrete options constraint.</summary>
+        /// <summary>任意の離散選択肢制約を取得する。</summary>
         public SignalOptions? Options { get; }
     }
 
     /// <summary>
-    /// Represents a controllable UI or application node registered with a <see cref="SignalHost"/>.
+    /// <see cref="SignalHost"/> に登録された、制御可能な UI またはアプリケーションノードを表す。
     /// </summary>
     public interface ISignalNode
     {
-        /// <summary>Gets the unique identifier of this node.</summary>
+        /// <summary>このノードの一意の識別子を取得する。</summary>
         string Id { get; }
 
-        /// <summary>Captures an immutable snapshot of the node's current state.</summary>
+        /// <summary>ノードの現在の状態の不変スナップショットを取得する。</summary>
         SignalNodeSnapshot CaptureSnapshot();
 
-        /// <summary>Executes a command targeting this node.</summary>
+        /// <summary>このノードを対象とするコマンドを実行する。</summary>
         ValueTask<SignalResult> ExecuteAsync(SignalCommand command, CancellationToken cancellationToken = default);
     }
 
     /// <summary>
-    /// Base class for <see cref="ISignalNode"/> implementations that dispatches standard actions to virtual handlers.
+    /// 標準アクションを仮想ハンドラーへディスパッチする <see cref="ISignalNode"/> 実装の基底クラス。
     /// </summary>
     public abstract class SignalNodeBase : ISignalNode
     {
-        /// <summary>Initializes a new <see cref="SignalNodeBase"/> with the specified node identifier.</summary>
+        /// <summary>指定したノード識別子で <see cref="SignalNodeBase"/> の新しいインスタンスを初期化する。</summary>
         protected SignalNodeBase(string id)
         {
             if (string.IsNullOrWhiteSpace(id))
@@ -256,19 +256,19 @@ namespace UnityKits.SignalRouter
             };
         }
 
-        /// <summary>Handles the standard <see cref="SignalActions.Invoke"/> action.</summary>
+        /// <summary>標準の <see cref="SignalActions.Invoke"/> アクションを処理する。</summary>
         protected virtual SignalResult OnInvoke() =>
             SignalResult.Rejected("UnsupportedAction", "Node '" + Id + "' does not support invoke.");
 
-        /// <summary>Handles the standard <see cref="SignalActions.SetValue"/> action.</summary>
+        /// <summary>標準の <see cref="SignalActions.SetValue"/> アクションを処理する。</summary>
         protected virtual SignalResult OnSetValue(SignalValue value) =>
             SignalResult.Rejected("UnsupportedAction", "Node '" + Id + "' does not support set-value.");
 
-        /// <summary>Handles the standard <see cref="SignalActions.Close"/> action.</summary>
+        /// <summary>標準の <see cref="SignalActions.Close"/> アクションを処理する。</summary>
         protected virtual SignalResult OnClose() =>
             SignalResult.Rejected("UnsupportedAction", "Node '" + Id + "' does not support close.");
 
-        /// <summary>Handles any action not covered by the standard handlers.</summary>
+        /// <summary>標準ハンドラーで扱われないアクションを処理する。</summary>
         protected virtual SignalResult OnCustomAction(SignalCommand command) =>
             SignalResult.Rejected(
                 "UnsupportedAction",

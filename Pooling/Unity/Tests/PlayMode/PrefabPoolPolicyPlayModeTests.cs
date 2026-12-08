@@ -95,24 +95,6 @@ namespace UnityKits.Pooling.Tests
         }
 
         [UnityTest]
-        public IEnumerator ChildAnimatorWithNullController_RentAndReturnSucceedsInPlayMode()
-        {
-            var child = new GameObject("AnimatorChild");
-            child.transform.SetParent(_prefabObject.transform, false);
-            child.AddComponent<Animator>();
-
-            using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab, resetAnimators: true));
-
-            var handle = pool.Rent();
-            yield return null;
-
-            Assert.DoesNotThrow(() => handle.Return());
-            yield return null;
-
-            Assert.That(pool.CountInactive, Is.EqualTo(1));
-        }
-
-        [UnityTest]
         public IEnumerator Return_WhenRentedInstanceDestroyedExternally_DoesNotThrowInPlayMode()
         {
             using var pool = new ObjectPool<PoolProbe>(new PrefabPoolPolicy<PoolProbe>(_prefab));

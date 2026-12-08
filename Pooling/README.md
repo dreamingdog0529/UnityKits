@@ -35,7 +35,7 @@ UPM で入れる。バージョンは `0.2.0`（Unity `6000.6` 以上）。
 
 - `ObjectPool<T>` — プール本体。`Rent` / `TryRent` / スコープ貸出 `Rent(Action<T>)` / `Rent<TResult>(Func<T, TResult>)` / 状態渡しスコープ貸出 `Rent<TState>(TState, Action<T, TState>)` / `Rent<TState, TResult>(TState, Func<T, TState, TResult>)`、`Prewarm` / `Clear` / `TrimExcess`、統計 `GetStats()`、C# イベント `StatsChanged` / `Rented` / `Returned`、`MaxActive` 上限管理を持つ
 - `ObjectPool` / `ObjectPoolBuilder<T>` — ポリシーまたはデリゲートからプールを構築するビルダー
-- `PrefabPoolPolicy<T>`（Unity / UPM 専用） — 非アクティブな親の下でプレハブを生成し、貸出時に有効化、返却時に `Animator.ResetControllerState(true)`（無効化可）と `IPoolable` フックを実行
+- `PrefabPoolPolicy<T>`（Unity / UPM 専用） — 非アクティブな親の下でプレハブを生成し、貸出時に有効化、返却時に `IPoolable` フックを実行して非アクティブ化・親復元を行う
 - `PooledHandle<T>` — 貸出ハンドル。`Return()` または `Dispose()` で返却
 - `IPooledObjectPolicy<T>` — 生成・貸出・返却・破棄の差し込み口
 - `IPoolable` — オブジェクト側で `OnRent()` / `OnReturn()` を受ける任意インターフェース

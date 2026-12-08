@@ -99,7 +99,6 @@ namespace UnityKits.Pooling.VContainer.Tests.PlayMode
                 .RegisterPrefabPool(_prefab)
                 .WithActiveParent(activeParent.transform)
                 .WithInactiveRootName(customRootName)
-                .WithResetAnimators(false)
                 .WithMaxCapacity(4)
                 .WithMaxActive(2)
                 .WithPrewarm(1)

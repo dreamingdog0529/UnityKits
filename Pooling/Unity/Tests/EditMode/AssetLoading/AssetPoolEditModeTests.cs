@@ -133,13 +133,6 @@ namespace UnityKits.Pooling.AssetLoading.Tests.EditMode
             Assert.Throws<InvalidOperationException>(() =>
                 _ = AssetPool
                     .Create<PoolProbe>(_loader, "probe")
-                    .WithResetAnimators(false)
-                    .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
-                    .BuildAsync()
-            );
-            Assert.Throws<InvalidOperationException>(() =>
-                _ = AssetPool
-                    .Create<PoolProbe>(_loader, "probe")
                     .WithInactiveRootName("CustomRoot")
                     .WithPolicyFactory(prefab => new RecordingProbePolicy(prefab, _backend.Events))
                     .BuildAsync()
