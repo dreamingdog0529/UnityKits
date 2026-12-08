@@ -460,6 +460,90 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
         }
 
         [Test]
+        public void VisualElementExtensions_LayoutBorderScaleAndFontSize_WorkCorrectly()
+        {
+            using var runner = new TweenRunner();
+            var ve = new VisualElement();
+            ve.style.width = 100f;
+            ve.style.height = 50f;
+            ve.style.left = 0f;
+            ve.style.top = 10f;
+            ve.style.right = 0f;
+            ve.style.bottom = 0f;
+            ve.style.marginTop = 0f;
+            ve.style.marginBottom = 0f;
+            ve.style.marginLeft = 0f;
+            ve.style.marginRight = 0f;
+            ve.style.paddingTop = 0f;
+            ve.style.paddingBottom = 0f;
+            ve.style.paddingLeft = 0f;
+            ve.style.paddingRight = 0f;
+            ve.style.borderTopLeftRadius = 0f;
+            ve.style.borderTopWidth = 2f;
+            ve.style.borderTopColor = Color.black;
+            ve.style.fontSize = 12f;
+
+            var hsx = ve.TweenScaleX(3f, 1f, runner).From(1f).ReplacePrevious();
+            var hsy = ve.TweenScaleY(5f, 1f, runner).From(1f).ReplacePrevious();
+            Assert.That(hsx.IsActive, Is.True);
+            Assert.That(hsy.IsActive, Is.True);
+
+            ve.TweenWidth(200f, 1f, runner);
+            ve.TweenHeight(150f, 1f, runner);
+            ve.TweenLeft(20f, 1f, runner);
+            ve.TweenTop(30f, 1f, runner);
+            ve.TweenRight(40f, 1f, runner);
+            ve.TweenBottom(50f, 1f, runner);
+            ve.TweenMarginTop(10f, 1f, runner);
+            ve.TweenMarginBottom(20f, 1f, runner);
+            ve.TweenMarginLeft(30f, 1f, runner);
+            ve.TweenMarginRight(40f, 1f, runner);
+            ve.TweenPaddingTop(4f, 1f, runner);
+            ve.TweenPaddingBottom(8f, 1f, runner);
+            ve.TweenPaddingLeft(12f, 1f, runner);
+            ve.TweenPaddingRight(16f, 1f, runner);
+            ve.TweenBorderRadius(10f, 1f, runner);
+            ve.TweenBorderWidth(6f, 1f, runner);
+            ve.TweenBorderColor(Color.red, 1f, runner);
+            ve.TweenFontSize(24f, 1f, runner);
+
+            runner.Tick(0.5f);
+
+            Assert.That(ve.style.scale.value.value.x, Is.EqualTo(2f).Within(1e-3f));
+            Assert.That(ve.style.scale.value.value.y, Is.EqualTo(3f).Within(1e-3f));
+            Assert.That(ve.style.width.value.value, Is.EqualTo(150f).Within(1e-3f));
+            Assert.That(ve.style.height.value.value, Is.EqualTo(100f).Within(1e-3f));
+            Assert.That(ve.style.left.value.value, Is.EqualTo(10f).Within(1e-3f));
+            Assert.That(ve.style.top.value.value, Is.EqualTo(20f).Within(1e-3f));
+            Assert.That(ve.style.right.value.value, Is.EqualTo(20f).Within(1e-3f));
+            Assert.That(ve.style.bottom.value.value, Is.EqualTo(25f).Within(1e-3f));
+            Assert.That(ve.style.marginTop.value.value, Is.EqualTo(5f).Within(1e-3f));
+            Assert.That(ve.style.marginBottom.value.value, Is.EqualTo(10f).Within(1e-3f));
+            Assert.That(ve.style.marginLeft.value.value, Is.EqualTo(15f).Within(1e-3f));
+            Assert.That(ve.style.marginRight.value.value, Is.EqualTo(20f).Within(1e-3f));
+            Assert.That(ve.style.paddingTop.value.value, Is.EqualTo(2f).Within(1e-3f));
+            Assert.That(ve.style.paddingBottom.value.value, Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(ve.style.paddingLeft.value.value, Is.EqualTo(6f).Within(1e-3f));
+            Assert.That(ve.style.paddingRight.value.value, Is.EqualTo(8f).Within(1e-3f));
+            Assert.That(ve.style.borderTopLeftRadius.value.value, Is.EqualTo(5f).Within(1e-3f));
+            Assert.That(ve.style.borderBottomRightRadius.value.value, Is.EqualTo(5f).Within(1e-3f));
+            Assert.That(ve.style.borderTopWidth.value, Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(ve.style.borderBottomWidth.value, Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(ve.style.borderTopColor.value.r, Is.EqualTo(0.5f).Within(1e-3f));
+            Assert.That(ve.style.borderRightColor.value.r, Is.EqualTo(0.5f).Within(1e-3f));
+            Assert.That(ve.style.fontSize.value.value, Is.EqualTo(18f).Within(1e-3f));
+
+            // TweenSize updates width and height together
+            var veSize = new VisualElement();
+            veSize.style.width = 10f;
+            veSize.style.height = 20f;
+            veSize.TweenSize(new Vector2(110f, 220f), 1f, runner);
+            runner.Tick(0.5f);
+            Assert.That(veSize.style.width.value.value, Is.EqualTo(60f).Within(1e-3f));
+            Assert.That(veSize.style.height.value.value, Is.EqualTo(120f).Within(1e-3f));
+        }
+
+        [Test]
         public void AnimationCurveEase_NonLinearCurveEvaluatesCorrectly()
         {
             using var runner = new TweenRunner();

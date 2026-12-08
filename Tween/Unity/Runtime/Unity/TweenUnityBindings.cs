@@ -229,8 +229,110 @@ namespace UnityKits.Tween
                 TargetBindingKind.VisualElementRotateDeg => (
                     (VisualElement)common.Target!
                 ).resolvedStyle.rotate.angle.ToDegrees(),
+                TargetBindingKind.VisualElementScaleX => ReadScaleAxis((VisualElement)common.Target!, isX: true),
+                TargetBindingKind.VisualElementScaleY => ReadScaleAxis((VisualElement)common.Target!, isX: false),
+                TargetBindingKind.VisualElementWidth => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.width,
+                    ((VisualElement)common.Target!).resolvedStyle.width
+                ),
+                TargetBindingKind.VisualElementHeight => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.height,
+                    ((VisualElement)common.Target!).resolvedStyle.height
+                ),
+                TargetBindingKind.VisualElementLeft => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.left,
+                    ((VisualElement)common.Target!).resolvedStyle.left
+                ),
+                TargetBindingKind.VisualElementTop => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.top,
+                    ((VisualElement)common.Target!).resolvedStyle.top
+                ),
+                TargetBindingKind.VisualElementRight => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.right,
+                    ((VisualElement)common.Target!).resolvedStyle.right
+                ),
+                TargetBindingKind.VisualElementBottom => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.bottom,
+                    ((VisualElement)common.Target!).resolvedStyle.bottom
+                ),
+                TargetBindingKind.VisualElementMarginTop => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.marginTop,
+                    ((VisualElement)common.Target!).resolvedStyle.marginTop
+                ),
+                TargetBindingKind.VisualElementMarginBottom => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.marginBottom,
+                    ((VisualElement)common.Target!).resolvedStyle.marginBottom
+                ),
+                TargetBindingKind.VisualElementMarginLeft => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.marginLeft,
+                    ((VisualElement)common.Target!).resolvedStyle.marginLeft
+                ),
+                TargetBindingKind.VisualElementMarginRight => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.marginRight,
+                    ((VisualElement)common.Target!).resolvedStyle.marginRight
+                ),
+                TargetBindingKind.VisualElementPaddingTop => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.paddingTop,
+                    ((VisualElement)common.Target!).resolvedStyle.paddingTop
+                ),
+                TargetBindingKind.VisualElementPaddingBottom => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.paddingBottom,
+                    ((VisualElement)common.Target!).resolvedStyle.paddingBottom
+                ),
+                TargetBindingKind.VisualElementPaddingLeft => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.paddingLeft,
+                    ((VisualElement)common.Target!).resolvedStyle.paddingLeft
+                ),
+                TargetBindingKind.VisualElementPaddingRight => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.paddingRight,
+                    ((VisualElement)common.Target!).resolvedStyle.paddingRight
+                ),
+                TargetBindingKind.VisualElementBorderRadius => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.borderTopLeftRadius,
+                    ((VisualElement)common.Target!).resolvedStyle.borderTopLeftRadius
+                ),
+                TargetBindingKind.VisualElementBorderWidth => ReadStyleFloat(
+                    ((VisualElement)common.Target!).style.borderTopWidth,
+                    ((VisualElement)common.Target!).resolvedStyle.borderTopWidth
+                ),
+                TargetBindingKind.VisualElementFontSize => ReadStyleLengthPx(
+                    ((VisualElement)common.Target!).style.fontSize,
+                    ((VisualElement)common.Target!).resolvedStyle.fontSize
+                ),
                 _ => 0f,
             };
+        }
+
+        private static float ReadScaleAxis(VisualElement ve, bool isX)
+        {
+            var inline = ve.style.scale;
+            if (inline.keyword == StyleKeyword.Undefined)
+            {
+                return isX ? inline.value.value.x : inline.value.value.y;
+            }
+
+            var resolved = ve.resolvedStyle.scale.value;
+            return isX ? resolved.x : resolved.y;
+        }
+
+        private static float ReadStyleLengthPx(StyleLength inline, float resolved)
+        {
+            if (inline.keyword == StyleKeyword.Undefined)
+            {
+                return inline.value.value;
+            }
+
+            return float.IsNaN(resolved) ? 0f : resolved;
+        }
+
+        private static float ReadStyleFloat(StyleFloat inline, float resolved)
+        {
+            if (inline.keyword == StyleKeyword.Undefined)
+            {
+                return inline.value;
+            }
+
+            return float.IsNaN(resolved) ? 0f : resolved;
         }
 
         public static void ApplyFloat(in TweenCommonData common, float value)
@@ -394,6 +496,88 @@ namespace UnityKits.Tween
                 case TargetBindingKind.VisualElementRotateDeg:
                     ((VisualElement)common.Target!).style.rotate = new Rotate(Angle.Degrees(value));
                     break;
+                case TargetBindingKind.VisualElementScaleX:
+                {
+                    var ve = (VisualElement)common.Target!;
+                    var inline = ve.style.scale;
+                    var current =
+                        inline.keyword == StyleKeyword.Undefined ? inline.value.value : ve.resolvedStyle.scale.value;
+                    ve.style.scale = new Scale(new Vector3(value, current.y, current.z));
+                    break;
+                }
+                case TargetBindingKind.VisualElementScaleY:
+                {
+                    var ve = (VisualElement)common.Target!;
+                    var inline = ve.style.scale;
+                    var current =
+                        inline.keyword == StyleKeyword.Undefined ? inline.value.value : ve.resolvedStyle.scale.value;
+                    ve.style.scale = new Scale(new Vector3(current.x, value, current.z));
+                    break;
+                }
+                case TargetBindingKind.VisualElementWidth:
+                    ((VisualElement)common.Target!).style.width = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementHeight:
+                    ((VisualElement)common.Target!).style.height = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementLeft:
+                    ((VisualElement)common.Target!).style.left = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementTop:
+                    ((VisualElement)common.Target!).style.top = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementRight:
+                    ((VisualElement)common.Target!).style.right = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementBottom:
+                    ((VisualElement)common.Target!).style.bottom = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementMarginTop:
+                    ((VisualElement)common.Target!).style.marginTop = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementMarginBottom:
+                    ((VisualElement)common.Target!).style.marginBottom = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementMarginLeft:
+                    ((VisualElement)common.Target!).style.marginLeft = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementMarginRight:
+                    ((VisualElement)common.Target!).style.marginRight = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementPaddingTop:
+                    ((VisualElement)common.Target!).style.paddingTop = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementPaddingBottom:
+                    ((VisualElement)common.Target!).style.paddingBottom = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementPaddingLeft:
+                    ((VisualElement)common.Target!).style.paddingLeft = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementPaddingRight:
+                    ((VisualElement)common.Target!).style.paddingRight = Length.Pixels(value);
+                    break;
+                case TargetBindingKind.VisualElementBorderRadius:
+                {
+                    var s = ((VisualElement)common.Target!).style;
+                    var len = Length.Pixels(value);
+                    s.borderTopLeftRadius = len;
+                    s.borderTopRightRadius = len;
+                    s.borderBottomLeftRadius = len;
+                    s.borderBottomRightRadius = len;
+                    break;
+                }
+                case TargetBindingKind.VisualElementBorderWidth:
+                {
+                    var s = ((VisualElement)common.Target!).style;
+                    s.borderTopWidth = value;
+                    s.borderBottomWidth = value;
+                    s.borderLeftWidth = value;
+                    s.borderRightWidth = value;
+                    break;
+                }
+                case TargetBindingKind.VisualElementFontSize:
+                    ((VisualElement)common.Target!).style.fontSize = Length.Pixels(value);
+                    break;
             }
         }
 
@@ -407,6 +591,16 @@ namespace UnityKits.Tween
                     ((VisualElement)common.Target!).resolvedStyle.translate,
                 TargetBindingKind.VisualElementScale => (Vector2)
                     ((VisualElement)common.Target!).resolvedStyle.scale.value,
+                TargetBindingKind.VisualElementSize => new Vector2(
+                    ReadStyleLengthPx(
+                        ((VisualElement)common.Target!).style.width,
+                        ((VisualElement)common.Target!).resolvedStyle.width
+                    ),
+                    ReadStyleLengthPx(
+                        ((VisualElement)common.Target!).style.height,
+                        ((VisualElement)common.Target!).resolvedStyle.height
+                    )
+                ),
                 _ => Vector2.zero,
             };
         }
@@ -431,6 +625,13 @@ namespace UnityKits.Tween
                 case TargetBindingKind.VisualElementScale:
                     ((VisualElement)common.Target!).style.scale = new Scale(new Vector3(value.x, value.y, 1f));
                     break;
+                case TargetBindingKind.VisualElementSize:
+                {
+                    var s = ((VisualElement)common.Target!).style;
+                    s.width = Length.Pixels(value.x);
+                    s.height = Length.Pixels(value.y);
+                    break;
+                }
             }
         }
 
@@ -519,6 +720,11 @@ namespace UnityKits.Tween
                 TargetBindingKind.VisualElementBackgroundColor => ((VisualElement)common.Target!)
                     .resolvedStyle
                     .backgroundColor,
+                TargetBindingKind.VisualElementBorderColor => (
+                    ((VisualElement)common.Target!).style.borderTopColor.keyword == StyleKeyword.Undefined
+                        ? ((VisualElement)common.Target!).style.borderTopColor.value
+                        : ((VisualElement)common.Target!).resolvedStyle.borderTopColor
+                ),
                 _ => Color.white,
             };
         }
@@ -545,6 +751,15 @@ namespace UnityKits.Tween
                 case TargetBindingKind.VisualElementBackgroundColor:
                     ((VisualElement)common.Target!).style.backgroundColor = value;
                     break;
+                case TargetBindingKind.VisualElementBorderColor:
+                {
+                    var s = ((VisualElement)common.Target!).style;
+                    s.borderTopColor = value;
+                    s.borderBottomColor = value;
+                    s.borderLeftColor = value;
+                    s.borderRightColor = value;
+                    break;
+                }
             }
         }
     }
