@@ -29,8 +29,8 @@ namespace UnityKits.Tween
         private static TweenRunner? _defaultRunner;
 
         /// <summary>
-        /// Optional hook invoked when a user tween setter, callback, or waiter continuation throws.
-        /// If unset under Unity, exceptions are logged via <see cref="UnityEngine.Debug.LogException(Exception)"/>.
+        /// ユーザーのトゥイーンセッター、コールバック、またはウェイターの継続処理が例外をスローしたときに呼び出される任意のフック。
+        /// Unity では未設定の場合、例外は <see cref="UnityEngine.Debug.LogException(Exception)"/> で記録される。
         /// </summary>
         public static Action<Exception>? UnhandledException { get; set; }
 
