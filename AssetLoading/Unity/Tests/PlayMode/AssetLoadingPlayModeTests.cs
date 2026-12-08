@@ -171,6 +171,35 @@ namespace UnityKits.AssetLoading.Tests
                 Assert.That(_backend.Released, Has.Count.EqualTo(2));
             });
 
+        [UnityTest]
+        public IEnumerator CachedUnityObject_DestroyedExternallyDuringPlayMode_IsRejectedAndReloaded()
+        {
+            var firstTask = _loader.LoadAsync<PlayModeAsset>("dynamic").AsTask();
+            while (!firstTask.IsCompleted)
+            {
+                yield return null;
+            }
+
+            var first = firstTask.GetAwaiter().GetResult();
+            UnityEngine.Object.Destroy(first.Asset);
+            yield return null;
+
+            Assert.That(_loader.TryAcquireCached<PlayModeAsset>("dynamic", out var cached), Is.False);
+            Assert.That(cached, Is.Null);
+            Assert.That(first.IsValid, Is.False);
+
+            var reloadTask = _loader.LoadAsync<PlayModeAsset>("dynamic").AsTask();
+            while (!reloadTask.IsCompleted)
+            {
+                yield return null;
+            }
+
+            using var reloaded = reloadTask.GetAwaiter().GetResult();
+            Assert.That(reloaded.IsValid, Is.True);
+            Assert.That(reloaded.Asset != null, Is.True);
+            Assert.That(_backend.LoadCount("dynamic"), Is.EqualTo(2));
+        }
+
         private static IEnumerator RunAsync(Func<Task> body)
         {
             var task = body();

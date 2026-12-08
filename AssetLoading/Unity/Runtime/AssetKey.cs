@@ -39,12 +39,8 @@ namespace UnityKits.AssetLoading
 
         public override int GetHashCode()
         {
-            unchecked
-            {
-                var addressHash = Address is null ? 0 : StringComparer.Ordinal.GetHashCode(Address);
-                var typeHash = AssetType is null ? 0 : AssetType.GetHashCode();
-                return (addressHash * 397) ^ typeHash;
-            }
+            var addressHash = Address is null ? 0 : StringComparer.Ordinal.GetHashCode(Address);
+            return HashCode.Combine(addressHash, AssetType);
         }
 
         public override string ToString()

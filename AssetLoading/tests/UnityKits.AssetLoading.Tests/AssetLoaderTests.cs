@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
@@ -67,8 +68,66 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(a1 == a2, Is.True);
             Assert.That(a1 != upper, Is.True);
             Assert.That(a1 != otherType, Is.True);
+            Assert.That(a1.Equals((object)a2), Is.True);
+            Assert.That(a1.Equals("hero"), Is.False);
             Assert.That(a1.GetHashCode(), Is.EqualTo(a2.GetHashCode()));
             Assert.That(a1.ToString(), Is.EqualTo("hero (TestAsset)"));
+        }
+
+        [Test]
+        public void AssetKey_InvalidArgumentsAndDefault_BehaveSafely()
+        {
+            Assert.Throws<ArgumentNullException>(() => _ = new AssetKey(null!, typeof(TestAsset)));
+            Assert.Throws<ArgumentException>(() => _ = new AssetKey("   ", typeof(TestAsset)));
+            Assert.Throws<ArgumentNullException>(() => _ = new AssetKey("hero", null!));
+
+            AssetKey def = default;
+            Assert.DoesNotThrow(() => _ = def.GetHashCode());
+            Assert.That(def.Equals(default), Is.True);
+            Assert.That(def.ToString(), Is.EqualTo(" (null)"));
+        }
+
+        [Test]
+        public void EventStructs_ValueEqualityAndNullValidation_Work()
+        {
+            var key = new AssetKey("hero", typeof(TestAsset));
+            var otherKey = new AssetKey("enemy", typeof(TestAsset));
+
+            var s1 = new AssetLoaderStats(1, 2, 3, 4, 5, 6, 7, 8, 9);
+            var s2 = new AssetLoaderStats(1, 2, 3, 4, 5, 6, 7, 8, 9);
+            var s3 = new AssetLoaderStats(0, 2, 3, 4, 5, 6, 7, 8, 9);
+            Assert.That(s1 == s2, Is.True);
+            Assert.That(s1 != s3, Is.True);
+            Assert.That(s1.Equals((object)s2), Is.True);
+            Assert.That(s1.GetHashCode(), Is.EqualTo(s2.GetHashCode()));
+
+            var snap1 = new AssetEntrySnapshot(key, 2);
+            var snap2 = new AssetEntrySnapshot(key, 2);
+            var snap3 = new AssetEntrySnapshot(otherKey, 2);
+            Assert.That(snap1 == snap2, Is.True);
+            Assert.That(snap1 != snap3, Is.True);
+            Assert.That(snap1.GetHashCode(), Is.EqualTo(snap2.GetHashCode()));
+
+            var load1 = new AssetLoadEvent(key, 1);
+            var load2 = new AssetLoadEvent(key, 1);
+            Assert.That(load1 == load2, Is.True);
+            Assert.That(load1.GetHashCode(), Is.EqualTo(load2.GetHashCode()));
+
+            var rel1 = new AssetReleaseEvent(key, true);
+            var rel2 = new AssetReleaseEvent(key, true);
+            var rel3 = new AssetReleaseEvent(key, false);
+            Assert.That(rel1 == rel2, Is.True);
+            Assert.That(rel1 != rel3, Is.True);
+            Assert.That(rel1.GetHashCode(), Is.EqualTo(rel2.GetHashCode()));
+
+            var ex = new InvalidOperationException("err");
+            var fail1 = new AssetLoadFailureEvent(key, ex);
+            var fail2 = new AssetLoadFailureEvent(key, ex);
+            var fail3 = new AssetLoadFailureEvent(key, new InvalidOperationException("err"));
+            Assert.That(fail1 == fail2, Is.True);
+            Assert.That(fail1 != fail3, Is.True);
+            Assert.That(fail1.GetHashCode(), Is.EqualTo(fail2.GetHashCode()));
+            Assert.Throws<ArgumentNullException>(() => _ = new AssetLoadFailureEvent(key, null!));
         }
 
         [Test]
@@ -90,9 +149,50 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(lease.IsValid, Is.False);
             Assert.That(lease.TryGetAsset(out var afterDispose), Is.False);
             Assert.That(afterDispose, Is.Null);
+            Assert.Throws<ObjectDisposedException>(() => _ = lease.Asset);
             Assert.That(_backend.ReleasedAssets, Is.EqualTo(new object[] { asset }));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_loader.IsLoaded<TestAsset>("a"), Is.False);
+        }
+
+        [Test]
+        public async Task Lease_DoubleDispose_IsIdempotentAndDoesNotDecrementOtherLease()
+        {
+            var lease1 = await _loader.LoadAsync<TestAsset>("a");
+            var lease2 = await _loader.LoadAsync<TestAsset>("a");
+
+            lease1.Dispose();
+            lease1.Dispose();
+
+            Assert.That(lease2.IsValid, Is.True);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+            Assert.That(_loader.GetStats().TotalLeaseCount, Is.EqualTo(1));
+            Assert.That(_backend.ReleasedAssets, Is.Empty);
+
+            lease2.Dispose();
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Lease_ConcurrentDispose_ReleasesExactlyOnce()
+        {
+            const int leaseCount = 16;
+            var leases = new AssetLease<TestAsset>[leaseCount];
+            for (var i = 0; i < leaseCount; i++)
+            {
+                leases[i] = await _loader.LoadAsync<TestAsset>("concurrent");
+            }
+
+            Parallel.ForEach(leases, lease =>
+            {
+                lease.Dispose();
+                lease.Dispose();
+            });
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_loader.GetStats().TotalLeaseCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleaseInvocationCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -251,6 +351,30 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
+        public async Task CachedAsset_DestroyedExternally_InvalidatesCacheAndReloads()
+        {
+            var first = await _loader.LoadAsync<TestAsset>("a");
+            first.Asset.IsDestroyed = true;
+
+            Assert.That(_loader.TryAcquireCached<TestAsset>("a", out var cached), Is.False);
+            Assert.That(cached, Is.Null);
+            Assert.That(first.IsValid, Is.False);
+            Assert.That(_backend.ReleaseInvocationCount, Is.EqualTo(1));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+
+            using var reloaded = await _loader.LoadAsync<TestAsset>("a");
+            Assert.That(reloaded.IsValid, Is.True);
+            Assert.That(reloaded.Asset.IsDestroyed, Is.False);
+            Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(2));
+
+            reloaded.Asset.IsDestroyed = true;
+            using var reloadedAgain = await _loader.LoadAsync<TestAsset>("a");
+            Assert.That(reloadedAgain.IsValid, Is.True);
+            Assert.That(reloaded.IsValid, Is.False);
+            Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(3));
+        }
+
+        [Test]
         public async Task LoadAsync_AlreadyCanceled_DoesNotInvokeBackendAndDoesNotCache()
         {
             using var cts = new CancellationTokenSource();
@@ -334,6 +458,7 @@ namespace UnityKits.AssetLoading.Tests
         {
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _backend.NextLoadGate = gate;
+            var finishedSignal = _backend.PrepareLoadFinishedSignal();
             using var firstCts = new CancellationTokenSource();
             using var secondCts = new CancellationTokenSource();
 
@@ -349,7 +474,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(_backend.LastCancellationToken.IsCancellationRequested, Is.True);
 
             gate.TrySetResult(true);
-            await Task.Delay(10);
+            await finishedSignal;
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_backend.ReleaseInvocationCount, Is.EqualTo(0));
 
@@ -364,6 +489,7 @@ namespace UnityKits.AssetLoading.Tests
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _backend.NextLoadGate = gate;
             _backend.IgnoreCancellation = true;
+            var releaseSignal = _backend.PrepareReleaseSignal();
             using var cts = new CancellationTokenSource();
 
             var task = _loader.LoadAsync<TestAsset>("a", cts.Token);
@@ -373,7 +499,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(_backend.LastCancellationToken.IsCancellationRequested, Is.True);
 
             gate.TrySetResult(true);
-            await Task.Delay(10);
+            await releaseSignal;
 
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -391,6 +517,7 @@ namespace UnityKits.AssetLoading.Tests
             var b = leaseB.Asset;
 
             _loader.Dispose();
+            _loader.Dispose();
 
             Assert.That(_backend.ReleasedAssets, Is.EquivalentTo(new object[] { a, b }));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -403,11 +530,32 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
+        public async Task Dispose_WhenOneReleaseThrows_StillReleasesRemainingAndCancelsPending()
+        {
+            _backend.ThrowOnRelease("a");
+            using var leaseA = await _loader.LoadAsync<TestAsset>("a");
+            using var leaseB = await _loader.LoadAsync<TestAsset>("b");
+
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.NextLoadGate = gate;
+            var pending = _loader.LoadAsync<TestAsset>("c");
+
+            Assert.Throws<InvalidOperationException>(() => _loader.Dispose());
+
+            Assert.That(_loader.IsDisposed, Is.True);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_loader.PendingCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await pending);
+        }
+
+        [Test]
         public async Task Dispose_DuringLoad_CancelsBackendAndFaultsWaiters()
         {
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _backend.NextLoadGate = gate;
             _backend.IgnoreCancellation = true;
+            var releaseSignal = _backend.PrepareReleaseSignal();
 
             var pending = _loader.LoadAsync<TestAsset>("a");
             _loader.Dispose();
@@ -416,10 +564,59 @@ namespace UnityKits.AssetLoading.Tests
             Assert.ThrowsAsync<ObjectDisposedException>(async () => await pending);
 
             gate.TrySetResult(true);
-            await Task.Delay(10);
+            await releaseSignal;
 
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Events_HandlerThrowsOnLoadedOrFailed_DoesNotHangWaiter()
+        {
+            _loader.AssetLoaded += _ => throw new InvalidOperationException("loaded-handler-boom");
+            _loader.LoadFailed += _ => throw new InvalidOperationException("failed-handler-boom");
+
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.NextLoadGate = gate;
+            var pendingSuccess = _loader.LoadAsync<TestAsset>("ok");
+            gate.TrySetResult(true);
+
+            using var lease = await pendingSuccess;
+            Assert.That(lease.IsValid, Is.True);
+
+            _backend.FailOnLoad("ng");
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("ng"));
+        }
+
+        [Test]
+        public async Task Events_HandlerThrowsOnStatsChanged_OnCacheHit_DoesNotLeakLease()
+        {
+            using var first = await _loader.LoadAsync<TestAsset>("a");
+            Action<AssetLoaderStats> throwingHandler = _ => throw new InvalidOperationException("stats-boom");
+            _loader.StatsChanged += throwingHandler;
+            try
+            {
+                Assert.Throws<InvalidOperationException>(() => _ = _loader.TryAcquireCached<TestAsset>("a", out _));
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("a"));
+                Assert.Throws<InvalidOperationException>(() => _ = first.Retain());
+
+                Assert.That(_loader.GetStats().TotalLeaseCount, Is.EqualTo(1));
+            }
+            finally
+            {
+                _loader.StatsChanged -= throwingHandler;
+            }
+        }
+
+        [Test]
+        public async Task Events_ReentrantDisposeInLoadedHandler_DoesNotDeadlock()
+        {
+            _loader.AssetLoaded += _ => _loader.Dispose();
+
+            var lease = await _loader.LoadAsync<TestAsset>("a");
+            Assert.That(_loader.IsDisposed, Is.True);
+            Assert.That(lease.IsValid, Is.False);
+            Assert.That(_backend.ReleaseInvocationCount, Is.EqualTo(1));
         }
 
         [Test]
@@ -444,36 +641,108 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public async Task TryAcquireCached_ReturnsTrueOnlyWhenLoaded()
+        public async Task TryAcquireCached_HandlesPendingFailureDisposeAndInvalidAddress()
         {
+            Assert.Throws<ArgumentNullException>(() => _loader.TryAcquireCached<TestAsset>(null!, out _));
+            Assert.Throws<ArgumentException>(() => _loader.TryAcquireCached<TestAsset>(" ", out _));
+
             Assert.That(_loader.TryAcquireCached<TestAsset>("a", out var miss), Is.False);
             Assert.That(miss, Is.Null);
 
-            using var first = await _loader.LoadAsync<TestAsset>("a");
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.NextLoadGate = gate;
+            var pending = _loader.LoadAsync<TestAsset>("a");
+            Assert.That(_loader.TryAcquireCached<TestAsset>("a", out var whilePending), Is.False);
+            Assert.That(whilePending, Is.Null);
+
+            gate.TrySetResult(true);
+            using var first = await pending;
             Assert.That(_loader.TryAcquireCached<TestAsset>("a", out var hit), Is.True);
             Assert.That(hit, Is.Not.Null);
             Assert.That(hit!.Asset, Is.SameAs(first.Asset));
 
             hit.Dispose();
             Assert.That(_backend.ReleasedAssets, Is.Empty);
+
+            _loader.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => _loader.TryAcquireCached<TestAsset>("a", out _));
+        }
+
+        [Test]
+        public void IsLoadedAndIsPending_ValidateAddressAndReturnFalseAfterDispose()
+        {
+            Assert.Throws<ArgumentNullException>(() => _loader.IsLoaded<TestAsset>(null!));
+            Assert.Throws<ArgumentException>(() => _loader.IsLoaded<TestAsset>(""));
+            Assert.Throws<ArgumentNullException>(() => _loader.IsPending<TestAsset>(null!));
+            Assert.Throws<ArgumentException>(() => _loader.IsPending<TestAsset>("   "));
+
+            _loader.Dispose();
+            Assert.That(_loader.IsLoaded<TestAsset>("a"), Is.False);
+            Assert.That(_loader.IsPending<TestAsset>("a"), Is.False);
+        }
+
+        [Test]
+        public async Task CopyLoadedEntries_NullThrowsAndClearsExistingItems()
+        {
+            Assert.Throws<ArgumentNullException>(() => _loader.CopyLoadedEntries(null!));
+
+            var buffer = new List<AssetEntrySnapshot> { new(new AssetKey("stale", typeof(TestAsset)), 99) };
+            using var lease = await _loader.LoadAsync<TestAsset>("fresh");
+            _loader.CopyLoadedEntries(buffer);
+
+            Assert.That(buffer, Has.Count.EqualTo(1));
+            Assert.That(buffer[0].Key.Address, Is.EqualTo("fresh"));
+            Assert.That(buffer[0].LeaseCount, Is.EqualTo(1));
         }
 
         private static readonly string[] _manyAddresses = { "a", "b", "c" };
+        private static readonly string[] _duplicateAddresses = { "a", "a", "b" };
 
         [Test]
         public async Task LoadManyAsync_LoadsAllAndDisposesOnGroupDispose()
         {
-            using (var group = await _loader.LoadManyAsync<TestAsset>(_manyAddresses))
+            AssetLeaseGroup<TestAsset> group;
+            using (group = await _loader.LoadManyAsync<TestAsset>(_manyAddresses))
             {
                 Assert.That(group.Count, Is.EqualTo(3));
-                Assert.That(group[0].Address, Is.EqualTo("a"));
-                Assert.That(group[1].Address, Is.EqualTo("b"));
-                Assert.That(group[2].Address, Is.EqualTo("c"));
+                Assert.That(group.IsDisposed, Is.False);
+                Assert.That(group.Select(l => l.Address).ToArray(), Is.EqualTo(_manyAddresses));
                 Assert.That(_loader.LoadedCount, Is.EqualTo(3));
             }
 
+            Assert.That(group.IsDisposed, Is.True);
+            Assert.DoesNotThrow(() => group.Dispose());
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(3));
+        }
+
+        [Test]
+        public async Task LoadManyAsync_EmptyNullCanceledAndDuplicateAddresses_Work()
+        {
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await _loader.LoadManyAsync<TestAsset>(null!));
+
+            using (var empty = await _loader.LoadManyAsync<TestAsset>(Array.Empty<string>()))
+            {
+                Assert.That(empty.Count, Is.EqualTo(0));
+            }
+
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await _loader.LoadManyAsync<TestAsset>(Array.Empty<string>(), cts.Token)
+            );
+            Assert.That(_loader.GetStats().TotalCancellations, Is.EqualTo(1));
+
+            using (var dupGroup = await _loader.LoadManyAsync<TestAsset>(_duplicateAddresses))
+            {
+                Assert.That(dupGroup.Count, Is.EqualTo(3));
+                Assert.That(dupGroup[0].Asset, Is.SameAs(dupGroup[1].Asset));
+                Assert.That(_loader.LoadedCount, Is.EqualTo(2));
+                Assert.That(_loader.GetStats().TotalLeaseCount, Is.EqualTo(3));
+            }
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
         }
 
         [Test]
@@ -490,8 +759,30 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
+        public async Task LoadManyAsync_AsyncPartialFailure_RollsBackAcquiredLeases()
+        {
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.NextLoadGate = gate;
+            _backend.FailOnLoad("b");
+
+            var loadTask = _loader.LoadManyAsync<TestAsset>(_manyAddresses).AsTask();
+            gate.TrySetResult(true);
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await loadTask);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
+        }
+
+        [Test]
         public async Task UseAsync_ReleasesLeaseAfterActionAndOnException()
         {
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await _loader.UseAsync<TestAsset>("a", (Action<TestAsset>)null!)
+            );
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await _loader.UseAsync<TestAsset, string>("a", (Func<TestAsset, string>)null!)
+            );
+
             var result = await _loader.UseAsync<TestAsset, string>("a", asset => asset.Name.ToUpperInvariant());
             Assert.That(result, Is.EqualTo("A"));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -502,6 +793,13 @@ namespace UnityKits.AssetLoading.Tests
             );
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
+
+            _backend.FailOnLoad("ng");
+            var invoked = false;
+            Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await _loader.UseAsync<TestAsset>("ng", _ => invoked = true)
+            );
+            Assert.That(invoked, Is.False);
         }
 
         [Test]

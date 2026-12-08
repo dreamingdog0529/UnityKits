@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.AssetLoading.Tests.EditMode.VContainer",
+  "rootNamespace": "UnityKits.AssetLoading.Tests.EditMode.VContainer",
+  "references": [
+    "UnityKits.AssetLoading",
+    "UnityKits.AssetLoading.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_ASSETLOADING_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_ASSETLOADING_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

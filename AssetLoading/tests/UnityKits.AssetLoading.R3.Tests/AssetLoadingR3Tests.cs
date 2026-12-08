@@ -17,17 +17,14 @@ namespace UnityKits.AssetLoading.R3.Tests
 
             public TaskCompletionSource<bool>? Gate { get; set; }
 
-            public async ValueTask<LoadedAsset<T>> LoadAsync<T>(
-                string address,
-                CancellationToken cancellationToken = default
-            )
+            public ValueTask<LoadedAsset<T>> LoadAsync<T>(string address, CancellationToken cancellationToken = default)
                 where T : class
             {
                 var gate = Gate;
                 Gate = null;
                 if (gate is not null)
                 {
-                    await gate.Task.ConfigureAwait(false);
+                    return LoadWithGateAsync<T>(gate, cancellationToken);
                 }
 
                 cancellationToken.ThrowIfCancellationRequested();
@@ -36,8 +33,36 @@ namespace UnityKits.AssetLoading.R3.Tests
                     throw new InvalidOperationException("failed");
                 }
 
+                return new ValueTask<LoadedAsset<T>>(new LoadedAsset<T>(Activator.CreateInstance<T>()));
+            }
+
+            private async ValueTask<LoadedAsset<T>> LoadWithGateAsync<T>(
+                TaskCompletionSource<bool> gate,
+                CancellationToken cancellationToken
+            )
+                where T : class
+            {
+                await gate.Task.ConfigureAwait(false);
+                cancellationToken.ThrowIfCancellationRequested();
+                if (ShouldFail)
+                {
+                    throw new InvalidOperationException("failed");
+                }
+
                 return new LoadedAsset<T>(Activator.CreateInstance<T>());
             }
+        }
+
+        [Test]
+        public void ObserveMethods_NullLoader_ThrowsArgumentNullException()
+        {
+            IAssetLoader loader = null!;
+            Assert.Throws<ArgumentNullException>(() => loader.ObserveStats());
+            Assert.Throws<ArgumentNullException>(() => loader.ObserveLoadedCount());
+            Assert.Throws<ArgumentNullException>(() => loader.ObservePendingCount());
+            Assert.Throws<ArgumentNullException>(() => loader.ObserveAssetLoaded());
+            Assert.Throws<ArgumentNullException>(() => loader.ObserveAssetReleased());
+            Assert.Throws<ArgumentNullException>(() => loader.ObserveLoadFailed());
         }
 
         [Test]
@@ -61,6 +86,22 @@ namespace UnityKits.AssetLoading.R3.Tests
             Assert.That(history[^1].TotalReleases, Is.EqualTo(1));
         }
 
+        [Test]
+        public async Task ObserveStats_ReplayFalse_DoesNotEmitInitial()
+        {
+            var backend = new StubBackend();
+            using var loader = new AssetLoader(backend);
+            var history = new List<AssetLoaderStats>();
+
+            using var sub = loader.ObserveStats(replayCurrent: false).Subscribe(history.Add);
+            Assert.That(history, Is.Empty);
+
+            using var lease = await loader.LoadAsync<DummyAsset>("a");
+            Assert.That(history, Is.Not.Empty);
+            Assert.That(history[^1].LoadedCount, Is.EqualTo(1));
+        }
+
+        private static readonly int[] _zero = { 0 };
         private static readonly int[] _zeroOne = { 0, 1 };
         private static readonly int[] _zeroOneZero = { 0, 1, 0 };
 
@@ -93,6 +134,65 @@ namespace UnityKits.AssetLoading.R3.Tests
         }
 
         [Test]
+        public void ObserveLoadedCount_SyncChangeDuringReplay_DoesNotDropUpdate()
+        {
+            var backend = new StubBackend();
+            using var loader = new AssetLoader(backend);
+            var counts = new List<int>();
+            AssetLease<DummyAsset>? acquired = null;
+
+            using var sub = loader
+                .ObserveLoadedCount(replayCurrent: true)
+                .Subscribe(count =>
+                {
+                    counts.Add(count);
+                    if (count == 0 && acquired is null)
+                    {
+                        acquired = loader.LoadAsync<DummyAsset>("sync").AsTask().GetAwaiter().GetResult();
+                    }
+                });
+
+            Assert.That(counts, Is.EqualTo(_zeroOne));
+            acquired?.Dispose();
+            Assert.That(counts, Is.EqualTo(_zeroOneZero));
+        }
+
+        [Test]
+        public async Task ObserveLoadedCount_TakeOne_DisposesImmediatelyWithoutReceivingFurtherUpdates()
+        {
+            var backend = new StubBackend();
+            using var loader = new AssetLoader(backend);
+            var counts = new List<int>();
+
+            using var sub = loader.ObserveLoadedCount(replayCurrent: true).Take(1).Subscribe(counts.Add);
+            Assert.That(counts, Is.EqualTo(_zero));
+
+            using var lease = await loader.LoadAsync<DummyAsset>("a");
+            Assert.That(counts, Is.EqualTo(_zero));
+        }
+
+        [Test]
+        public void ObservePendingCount_DecrementsOnFailureAndCancellation()
+        {
+            var backend = new StubBackend();
+            using var loader = new AssetLoader(backend);
+            var pendingCounts = new List<int>();
+
+            using var sub = loader.ObservePendingCount(replayCurrent: true).Subscribe(pendingCounts.Add);
+
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            backend.Gate = gate;
+            using var cts = new CancellationTokenSource();
+
+            var loadTask = loader.LoadAsync<DummyAsset>("cancel-me", cts.Token);
+            Assert.That(pendingCounts, Is.EqualTo(_zeroOne));
+
+            cts.Cancel();
+            Assert.That(loadTask.IsCanceled, Is.True);
+            Assert.That(pendingCounts, Is.EqualTo(_zeroOneZero));
+        }
+
+        [Test]
         public async Task ObserveEvents_EmitsLoadedReleasedAndFailed()
         {
             var backend = new StubBackend();
@@ -121,7 +221,7 @@ namespace UnityKits.AssetLoading.R3.Tests
         }
 
         [Test]
-        public async Task Unsubscribe_StopsReceivingNotifications()
+        public async Task Unsubscribe_StopsReceivingNotificationsAndDoubleDisposeIsIdempotent()
         {
             var backend = new StubBackend();
             using var loader = new AssetLoader(backend);
@@ -129,6 +229,7 @@ namespace UnityKits.AssetLoading.R3.Tests
 
             var sub = loader.ObserveAssetLoaded().Subscribe(_ => count++);
             sub.Dispose();
+            Assert.DoesNotThrow(() => sub.Dispose());
 
             using var lease = await loader.LoadAsync<DummyAsset>("a");
             Assert.That(count, Is.EqualTo(0));

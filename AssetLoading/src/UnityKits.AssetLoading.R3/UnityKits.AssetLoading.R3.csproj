@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.AssetLoading.R3</PackageId>
-    <Version>0.4.0</Version>
     <Description>UnityKits.AssetLoading 向けの R3 購読アダプタ。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

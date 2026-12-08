@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 
 namespace UnityKits.AssetLoading
 {
@@ -25,13 +26,13 @@ namespace UnityKits.AssetLoading
 
         public string Address { get; }
 
-        public bool IsValid => _entry is { Released: false };
+        public bool IsValid => Volatile.Read(ref _entry) is { Released: false };
 
         public T Asset
         {
             get
             {
-                if (_entry is not { Released: false })
+                if (Volatile.Read(ref _entry) is not { Released: false })
                 {
                     throw new ObjectDisposedException(nameof(AssetLease<T>));
                 }
@@ -42,7 +43,7 @@ namespace UnityKits.AssetLoading
 
         public bool TryGetAsset([NotNullWhen(true)] out T? asset)
         {
-            if (_entry is { Released: false })
+            if (Volatile.Read(ref _entry) is { Released: false })
             {
                 asset = _asset!;
                 return true;
@@ -57,22 +58,24 @@ namespace UnityKits.AssetLoading
         /// </summary>
         public AssetLease<T> Retain()
         {
-            if (_entry is not { Released: false } entry)
+            var entry = Volatile.Read(ref _entry);
+            var asset = _asset;
+            if (entry is not { Released: false } || asset is null)
             {
                 throw new ObjectDisposedException(nameof(AssetLease<T>));
             }
 
-            return _owner.RetainEntry<T>(entry, _asset!);
+            return _owner.RetainEntry<T>(entry, asset);
         }
 
         public void Dispose()
         {
-            if (_entry is not { } entry)
+            var entry = Interlocked.Exchange(ref _entry, null);
+            if (entry is null)
             {
                 return;
             }
 
-            _entry = null;
             _asset = null;
             _owner.ReleaseLease(entry);
         }
@@ -85,7 +88,7 @@ namespace UnityKits.AssetLoading
         where T : class
     {
         private readonly AssetLease<T>[] _leases;
-        private bool _disposed;
+        private int _disposed;
 
         internal AssetLeaseGroup(AssetLease<T>[] leases)
         {
@@ -94,7 +97,7 @@ namespace UnityKits.AssetLoading
 
         public int Count => _leases.Length;
 
-        public bool IsDisposed => _disposed;
+        public bool IsDisposed => Volatile.Read(ref _disposed) != 0;
 
         public AssetLease<T> this[int index] => _leases[index];
 
@@ -110,15 +113,32 @@ namespace UnityKits.AssetLoading
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            _disposed = true;
+            List<Exception>? exceptions = null;
             for (var i = _leases.Length - 1; i >= 0; i--)
             {
-                _leases[i].Dispose();
+                try
+                {
+                    _leases[i].Dispose();
+                }
+                catch (Exception exception)
+                {
+                    (exceptions ??= new List<Exception>()).Add(exception);
+                }
+            }
+
+            if (exceptions is not null)
+            {
+                if (exceptions.Count == 1)
+                {
+                    System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+                }
+
+                throw new AggregateException(exceptions);
             }
         }
     }
