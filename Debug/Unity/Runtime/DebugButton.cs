@@ -14,7 +14,9 @@ namespace UnityKits.Debug
 
         public DebugControlResult Invoke()
         {
-            if (!IsInteractable)
+            if (!TryEvaluateInteractable(out var isInteractable, out var failure))
+                return failure;
+            if (!isInteractable)
                 return CreateNotInteractableResult();
 
             try

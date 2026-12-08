@@ -64,6 +64,8 @@ namespace UnityKits.Debug.Http
                 throw new ArgumentException("Host must not be empty or whitespace.", nameof(Host));
             if (Port < 0 || Port > 65535)
                 throw new ArgumentOutOfRangeException(nameof(Port), Port, "Port must be between 0 and 65535.");
+            if (BearerToken is { Length: > 0 } && string.IsNullOrWhiteSpace(BearerToken))
+                throw new ArgumentException("BearerToken must not consist only of whitespace.", nameof(BearerToken));
             if (MaxRequestBodyBytes <= 0)
                 throw new ArgumentOutOfRangeException(
                     nameof(MaxRequestBodyBytes),

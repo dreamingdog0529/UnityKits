@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using R3;
 
 namespace UnityKits.Debug
@@ -34,13 +35,11 @@ namespace UnityKits.Debug
 
             public void Dispose()
             {
-                var unsubscribe = _unsubscribe;
-                var handler = _handler;
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                var handler = Interlocked.Exchange(ref _handler, null);
                 if (unsubscribe is null || handler is null)
                     return;
 
-                _unsubscribe = null;
-                _handler = null;
                 unsubscribe(handler);
             }
         }
@@ -59,33 +58,35 @@ namespace UnityKits.Debug
 
         protected override IDisposable SubscribeCore(Observer<Unit> observer)
         {
-            Action handler = () => observer.OnNext(Unit.Default);
-            _subscribe(handler);
-            return new Subscription(_unsubscribe, handler);
+            var subscription = new Subscription(_unsubscribe, observer);
+            _subscribe(subscription.Handler);
+            return subscription;
         }
 
         private sealed class Subscription : IDisposable
         {
             private Action<Action>? _unsubscribe;
-            private Action? _handler;
+            private readonly Observer<Unit> _observer;
 
-            public Subscription(Action<Action> unsubscribe, Action handler)
+            public Subscription(Action<Action> unsubscribe, Observer<Unit> observer)
             {
                 _unsubscribe = unsubscribe;
-                _handler = handler;
+                _observer = observer;
+                Handler = OnEvent;
             }
+
+            public Action Handler { get; }
 
             public void Dispose()
             {
-                var unsubscribe = _unsubscribe;
-                var handler = _handler;
-                if (unsubscribe is null || handler is null)
+                var unsubscribe = Interlocked.Exchange(ref _unsubscribe, null);
+                if (unsubscribe is null)
                     return;
 
-                _unsubscribe = null;
-                _handler = null;
-                unsubscribe(handler);
+                unsubscribe(Handler);
             }
+
+            private void OnEvent() => _observer.OnNext(Unit.Default);
         }
     }
 }

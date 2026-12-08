@@ -16,7 +16,8 @@ namespace UnityKits.Debug
             bool canSetValue,
             JsonElement? value = null,
             DebugRange? range = null,
-            IReadOnlyList<string>? options = null
+            IReadOnlyList<string>? options = null,
+            string? error = null
         )
         {
             if (id is null)
@@ -32,8 +33,9 @@ namespace UnityKits.Debug
             IsInteractable = isInteractable;
             CanInvoke = canInvoke;
             CanSetValue = canSetValue;
-            Value = value is { ValueKind: JsonValueKind.Undefined } ? null : value;
+            Value = value is { ValueKind: not JsonValueKind.Undefined } element ? element.Clone() : null;
             Range = range;
+            Error = error;
 
             if (options is not null)
             {
@@ -68,5 +70,11 @@ namespace UnityKits.Debug
 
         [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
         public IReadOnlyList<string>? Options { get; }
+
+        [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+        public string? Error { get; }
+
+        [JsonIgnore]
+        public bool IsError => Error is not null;
     }
 }

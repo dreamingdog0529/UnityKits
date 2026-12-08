@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.Debug.Tests.EditMode.VContainer",
+  "rootNamespace": "UnityKits.Debug.Tests.VContainer",
+  "references": [
+    "UnityKits.Debug",
+    "UnityKits.Debug.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_DEBUG_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_DEBUG_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

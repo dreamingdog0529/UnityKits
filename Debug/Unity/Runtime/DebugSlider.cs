@@ -33,17 +33,21 @@ namespace UnityKits.Debug
 
         public DebugRange Range { get; }
 
-        public override DebugControlSnapshot CaptureSnapshot() =>
-            new(
+        public override DebugControlSnapshot CaptureSnapshot()
+        {
+            TryCaptureState(out var isInteractable, out var value, out var error);
+            return new DebugControlSnapshot(
                 Id,
                 Label,
                 Kind,
-                IsInteractable,
+                isInteractable,
                 canInvoke: false,
                 canSetValue: true,
-                value: CaptureValue(),
-                range: Range
+                value: value,
+                range: Range,
+                error: error
             );
+        }
 
         protected override bool TryReadValue(JsonElement element, out double value, out string? error)
         {
@@ -87,9 +91,19 @@ namespace UnityKits.Debug
 
             if (Range.Step is > 0d)
             {
-                var steps = Math.Round((value - Range.Min) / Range.Step.Value, MidpointRounding.AwayFromZero);
-                value = Range.Min + steps * Range.Step.Value;
-                if (value > Range.Max)
+                var step = Range.Step.Value;
+                var rawSteps = (value - Range.Min) / step;
+                if (!double.IsNaN(rawSteps) && !double.IsInfinity(rawSteps))
+                {
+                    var steps = Math.Round(rawSteps, MidpointRounding.AwayFromZero);
+                    var snapped = Range.Min + steps * step;
+                    if (!double.IsNaN(snapped) && !double.IsInfinity(snapped))
+                        value = snapped;
+                }
+
+                if (value < Range.Min)
+                    value = Range.Min;
+                else if (value > Range.Max)
                     value = Range.Max;
             }
 

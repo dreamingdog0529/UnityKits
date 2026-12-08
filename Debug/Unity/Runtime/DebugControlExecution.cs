@@ -24,7 +24,8 @@ namespace UnityKits.Debug
             Kind = kind;
             Operation = operation;
             Result = result;
-            Value = value is { ValueKind: JsonValueKind.Undefined } ? null : value;
+            // 呼び出し元の JsonDocument 解放後も安全に参照できるよう独立した要素へ複製する
+            Value = value is { ValueKind: not JsonValueKind.Undefined } element ? element.Clone() : null;
         }
 
         public string ControlId { get; }

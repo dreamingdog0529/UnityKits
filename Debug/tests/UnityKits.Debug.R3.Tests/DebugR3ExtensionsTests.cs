@@ -116,5 +116,28 @@ namespace UnityKits.Debug.R3.Tests
             Assert.Throws<ArgumentNullException>(() => nullHub!.ObserveSnapshotCaptured());
             Assert.Throws<ArgumentNullException>(() => nullHub!.ObserveControlExecuted());
         }
+
+        [Test]
+        public void Subscription_DoubleDisposeAndTakeOne_BehaveSafely()
+        {
+            var hub = new DebugHub();
+            var changes = 0;
+            var executions = 0;
+
+            var changedSub = hub.ObserveChanged().Subscribe(_ => changes++);
+            using var takeOneSub = hub.ObserveControlExecuted().Take(1).Subscribe(_ => executions++);
+
+            using var reg = hub.Scope().AddButton("btn", () => { }).Build();
+            hub.Invoke("btn");
+            hub.Invoke("btn");
+
+            changedSub.Dispose();
+            changedSub.Dispose();
+
+            using var reg2 = hub.Scope().AddButton("btn2", () => { }).Build();
+
+            Assert.That(changes, Is.EqualTo(1));
+            Assert.That(executions, Is.EqualTo(1));
+        }
     }
 }

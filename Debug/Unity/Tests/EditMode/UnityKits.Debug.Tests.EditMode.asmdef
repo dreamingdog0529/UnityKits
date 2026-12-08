@@ -3,11 +3,6 @@
   "rootNamespace": "UnityKits.Debug.Tests",
   "references": [
     "UnityKits.Debug",
-    "UnityKits.Debug.R3",
-    "UnityKits.Debug.VContainer",
-    "UnityKits.UI.Testing",
-    "VContainer",
-    "R3.Unity",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
@@ -19,7 +14,6 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "R3.dll",
     "System.Text.Json.dll",
     "Microsoft.Extensions.Logging.Abstractions.dll"
   ],

@@ -8,7 +8,7 @@ namespace UnityKits.Debug.UI
 {
     public sealed class DebugPanelModel
     {
-        private readonly Func<IReadOnlyList<IDebugSection>> _sectionProvider;
+        private readonly Func<DebugSnapshot> _snapshotProvider;
         private readonly DebugControlRegistry? _controls;
         private readonly ILogger<DebugPanelModel> _logger;
         private DebugSnapshot _snapshot;
@@ -16,7 +16,15 @@ namespace UnityKits.Debug.UI
         private string? _controlFilter;
 
         public DebugPanelModel(DebugHub hub, ILogger<DebugPanelModel>? logger = null)
-            : this(hub is null ? throw new ArgumentNullException(nameof(hub)) : hub.Sections, hub.Controls, logger) { }
+        {
+            if (hub is null)
+                throw new ArgumentNullException(nameof(hub));
+
+            _snapshotProvider = hub.CaptureSnapshot;
+            _controls = hub.Controls;
+            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
+            _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
+        }
 
         public DebugPanelModel(
             DebugSectionRegistry sections,
@@ -27,7 +35,7 @@ namespace UnityKits.Debug.UI
             if (sections is null)
                 throw new ArgumentNullException(nameof(sections));
 
-            _sectionProvider = () => sections.Sections;
+            _snapshotProvider = () => DebugSnapshot.Capture(sections.Sections, controls);
             _controls = controls;
             _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
             _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
@@ -51,7 +59,7 @@ namespace UnityKits.Debug.UI
                 sectionList.Add(section);
             }
 
-            _sectionProvider = () => sectionList;
+            _snapshotProvider = () => DebugSnapshot.Capture(sectionList, controls);
             _controls = controls;
             _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
             _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
@@ -71,7 +79,7 @@ namespace UnityKits.Debug.UI
 
         public void SetSectionFilter(string? filter)
         {
-            var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter;
+            var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             if (string.Equals(_sectionFilter, normalized, StringComparison.Ordinal))
                 return;
 
@@ -81,7 +89,7 @@ namespace UnityKits.Debug.UI
 
         public void SetControlFilter(string? filter)
         {
-            var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter;
+            var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             if (string.Equals(_controlFilter, normalized, StringComparison.Ordinal))
                 return;
 
@@ -129,7 +137,7 @@ namespace UnityKits.Debug.UI
 
         public DebugSnapshot Refresh()
         {
-            var snapshot = DebugSnapshot.Capture(_sectionProvider(), _controls);
+            var snapshot = _snapshotProvider();
             for (var i = 0; i < snapshot.Sections.Count; i++)
             {
                 var section = snapshot.Sections[i];

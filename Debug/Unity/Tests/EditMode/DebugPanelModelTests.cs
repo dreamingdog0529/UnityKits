@@ -147,6 +147,24 @@ namespace UnityKits.Debug.UI.Tests
             model.SetControlFilter(string.Empty);
             Assert.That(model.GetFilteredSections().Count, Is.EqualTo(2));
             Assert.That(model.GetFilteredControls().Count, Is.EqualTo(2));
+
+            model.SetSectionFilter("  play  ");
+            Assert.That(model.SectionFilter, Is.EqualTo("play"));
+            Assert.That(model.GetFilteredSections().Count, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Refresh_WithDebugHub_RaisesHubSnapshotCaptured()
+        {
+            var hub = new DebugHub();
+            using var reg = hub.RegisterSection(DebugSection.Create("sys", () => new { ok = true }));
+            var captured = 0;
+            hub.SnapshotCaptured += _ => captured++;
+
+            var model = new DebugPanelModel(hub);
+            model.Refresh();
+
+            Assert.That(captured, Is.EqualTo(1));
         }
 
         [Test]

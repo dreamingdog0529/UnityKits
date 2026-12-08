@@ -113,11 +113,13 @@ namespace UnityKits.Debug.UI
             // ドラッグ中に行を作り直すと操作が途切れるため、スライダーだけは再描画せず値ラベルだけを追従させる
             slider.RegisterValueChangedCallback(evt =>
             {
-                _applyResult(
-                    _model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)evt.newValue)),
-                    false
-                );
-                valueLabel.text = evt.newValue.ToString("0.##", CultureInfo.InvariantCulture);
+                var result = _model.SetValue(snapshot.Id, JsonSerializer.SerializeToElement((double)evt.newValue));
+                _applyResult(result, false);
+                if (result.IsSuccess)
+                {
+                    var displayed = SnapToRange(evt.newValue, range);
+                    valueLabel.text = displayed.ToString("0.##", CultureInfo.InvariantCulture);
+                }
             });
         }
 
@@ -222,6 +224,29 @@ namespace UnityKits.Debug.UI
             return snapshot.Value is { ValueKind: JsonValueKind.Number } value && value.TryGetDouble(out var number)
                 ? number
                 : fallback;
+        }
+
+        private static double SnapToRange(double value, DebugRange range)
+        {
+            if (range.Step is > 0d)
+            {
+                var step = range.Step.Value;
+                var rawSteps = (value - range.Min) / step;
+                if (!double.IsNaN(rawSteps) && !double.IsInfinity(rawSteps))
+                {
+                    var steps = Math.Round(rawSteps, MidpointRounding.AwayFromZero);
+                    var snapped = range.Min + steps * step;
+                    if (!double.IsNaN(snapped) && !double.IsInfinity(snapped))
+                        value = snapped;
+                }
+            }
+
+            if (value < range.Min)
+                return range.Min;
+            if (value > range.Max)
+                return range.Max;
+
+            return value;
         }
     }
 }

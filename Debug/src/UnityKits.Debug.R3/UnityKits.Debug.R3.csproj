@@ -8,7 +8,6 @@
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Debug.R3</PackageId>
-    <Version>0.5.0</Version>
     <Description>UnityKits.Debug 向けの R3 購読アダプタ。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
     <PackageOutputPath>$(MSBuildThisFileDirectory)..\..\.local-feed</PackageOutputPath>

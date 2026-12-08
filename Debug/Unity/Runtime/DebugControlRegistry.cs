@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
+using System.Threading;
 
 namespace UnityKits.Debug
 {
@@ -53,8 +54,18 @@ namespace UnityKits.Debug
 
             _controlsById.Add(control.Id, control);
             _sortedCache = null;
-            ControlRegistered?.Invoke(control);
-            Changed?.Invoke();
+            try
+            {
+                ControlRegistered?.Invoke(control);
+                Changed?.Invoke();
+            }
+            catch
+            {
+                _controlsById.Remove(control.Id);
+                _sortedCache = null;
+                throw;
+            }
+
             return new Registration(this, control);
         }
 
@@ -75,7 +86,23 @@ namespace UnityKits.Debug
             var snapshots = new DebugControlSnapshot[controls.Count];
             for (var i = 0; i < controls.Count; i++)
             {
-                snapshots[i] = controls[i].CaptureSnapshot();
+                var control = controls[i];
+                try
+                {
+                    snapshots[i] = control.CaptureSnapshot();
+                }
+                catch (Exception exception)
+                {
+                    snapshots[i] = new DebugControlSnapshot(
+                        control.Id,
+                        control.Label,
+                        control.Kind,
+                        isInteractable: false,
+                        canInvoke: control is IDebugInvokable,
+                        canSetValue: control is IDebugValueControl,
+                        error: exception.Message
+                    );
+                }
             }
 
             return Array.AsReadOnly(snapshots);
@@ -172,8 +199,8 @@ namespace UnityKits.Debug
 
             public void Dispose()
             {
-                _registry?.Unregister(_control);
-                _registry = null;
+                var registry = Interlocked.Exchange(ref _registry, null);
+                registry?.Unregister(_control);
             }
         }
     }

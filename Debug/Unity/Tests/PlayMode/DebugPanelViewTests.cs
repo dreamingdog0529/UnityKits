@@ -199,6 +199,29 @@ namespace UnityKits.Debug.UI.Tests
             }
         }
 
+        [UnityTest]
+        public IEnumerator Initialize_NullOrDuplicateCall_Throws()
+        {
+            var model = new DebugPanelModel(Array.Empty<IDebugSection>());
+            var gameObject = new GameObject("DebugPanelViewValidationTests", typeof(DebugPanelView));
+            try
+            {
+                var view = gameObject.GetComponent<DebugPanelView>();
+                Assert.Throws<ArgumentNullException>(() => view.Initialize(null!));
+                Assert.Throws<ArgumentNullException>(() =>
+                    view.Initialize(model, (Action<DebugPanelViewOptions>)null!)
+                );
+
+                view.Initialize(model);
+                Assert.Throws<InvalidOperationException>(() => view.Initialize(model));
+                yield return null;
+            }
+            finally
+            {
+                UnityEngine.Object.Destroy(gameObject);
+            }
+        }
+
         private static void SendSubmit(Button button)
         {
             using var evt = NavigationSubmitEvent.GetPooled();

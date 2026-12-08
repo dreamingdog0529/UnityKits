@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics.CodeAnalysis;
+using System.Threading;
 
 namespace UnityKits.Debug
 {
@@ -56,8 +57,18 @@ namespace UnityKits.Debug
 
             _sectionsByName.Add(name, section);
             _sortedCache = null;
-            SectionRegistered?.Invoke(section);
-            Changed?.Invoke();
+            try
+            {
+                SectionRegistered?.Invoke(section);
+                Changed?.Invoke();
+            }
+            catch
+            {
+                _sectionsByName.Remove(name);
+                _sortedCache = null;
+                throw;
+            }
+
             return new Registration(this, name, section);
         }
 
@@ -142,8 +153,8 @@ namespace UnityKits.Debug
 
             public void Dispose()
             {
-                _registry?.Unregister(_name, _section);
-                _registry = null;
+                var registry = Interlocked.Exchange(ref _registry, null);
+                registry?.Unregister(_name, _section);
             }
         }
     }

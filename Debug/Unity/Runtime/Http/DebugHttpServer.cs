@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -26,13 +27,15 @@ namespace UnityKits.Debug.Http
         private readonly DebugHub _hub;
         private readonly DebugHttpOptions _options;
         private readonly ConcurrentQueue<PendingRequest> _queue = new();
+        private readonly ConcurrentDictionary<int, Task> _inFlight = new();
         private readonly object _dispatchGate = new();
         private readonly object _lifecycleGate = new();
 
         private HttpListener? _listener;
         private CancellationTokenSource? _cancellation;
         private Task? _acceptLoop;
-        private bool _disposed;
+        private int _nextHandlerId;
+        private volatile bool _disposed;
 
         public DebugHttpServer(DebugHub hub, DebugHttpOptions? options = null)
         {
@@ -115,26 +118,66 @@ namespace UnityKits.Debug.Http
 
         public void Dispose()
         {
-            var (acceptLoop, cancellation) = BeginShutdown();
-            if (acceptLoop is not null)
+            var (listener, acceptLoop, cancellation) = BeginShutdown();
+            try
             {
-                try
+                // Linux の HttpListener.Stop は未送信応答を既定の 200 OK で閉じるため、
+                // 処理中ハンドラが 503 を書き終えるのを待ってからリスナーを停止する
+                var inFlight = GetInFlightTasks();
+                if (inFlight.Length > 0)
                 {
-                    acceptLoop.Wait(TimeSpan.FromSeconds(2));
+                    try
+                    {
+                        Task.WhenAll(inFlight).Wait(TimeSpan.FromSeconds(1));
+                    }
+                    catch (AggregateException) { }
                 }
-                catch (AggregateException) { }
-            }
 
-            cancellation?.Dispose();
+                StopAndCloseListenerSafe(listener);
+
+                if (acceptLoop is not null)
+                {
+                    try
+                    {
+                        acceptLoop.Wait(TimeSpan.FromSeconds(2));
+                    }
+                    catch (AggregateException) { }
+                }
+            }
+            finally
+            {
+                StopAndCloseListenerSafe(listener);
+                cancellation?.Dispose();
+            }
         }
 
         public ValueTask DisposeAsync() => StopAsync();
 
         public async ValueTask StopAsync(CancellationToken cancellationToken = default)
         {
-            var (acceptLoop, cancellation) = BeginShutdown();
+            var (listener, acceptLoop, cancellation) = BeginShutdown();
             try
             {
+                var inFlight = GetInFlightTasks();
+                if (inFlight.Length > 0)
+                {
+                    using var inFlightCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
+                    inFlightCts.CancelAfter(TimeSpan.FromSeconds(1));
+                    var inFlightAll = Task.WhenAll(inFlight);
+                    var completed = await Task.WhenAny(inFlightAll, Task.Delay(Timeout.Infinite, inFlightCts.Token))
+                        .ConfigureAwait(false);
+                    if (completed == inFlightAll)
+                    {
+                        try
+                        {
+                            await inFlightAll.ConfigureAwait(false);
+                        }
+                        catch (OperationCanceledException) { }
+                    }
+                }
+
+                StopAndCloseListenerSafe(listener);
+
                 if (acceptLoop is not null)
                 {
                     using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -153,11 +196,12 @@ namespace UnityKits.Debug.Http
             }
             finally
             {
+                StopAndCloseListenerSafe(listener);
                 cancellation?.Dispose();
             }
         }
 
-        private (Task? AcceptLoop, CancellationTokenSource? Cancellation) BeginShutdown()
+        private (HttpListener? Listener, Task? AcceptLoop, CancellationTokenSource? Cancellation) BeginShutdown()
         {
             HttpListener? listener;
             CancellationTokenSource? cancellation;
@@ -166,7 +210,7 @@ namespace UnityKits.Debug.Http
             lock (_lifecycleGate)
             {
                 if (_disposed)
-                    return (null, null);
+                    return (null, null, null);
 
                 _disposed = true;
                 listener = _listener;
@@ -177,20 +221,6 @@ namespace UnityKits.Debug.Http
                 _acceptLoop = null;
             }
 
-            try
-            {
-                cancellation?.Cancel();
-            }
-            catch (ObjectDisposedException) { }
-
-            try
-            {
-                listener?.Stop();
-                listener?.Close();
-            }
-            catch (ObjectDisposedException) { }
-            catch (HttpListenerException) { }
-
             while (_queue.TryDequeue(out var pending))
             {
                 pending.Complete(
@@ -198,7 +228,48 @@ namespace UnityKits.Debug.Http
                 );
             }
 
-            return (acceptLoop, cancellation);
+            try
+            {
+                cancellation?.Cancel();
+            }
+            catch (ObjectDisposedException) { }
+
+            return (listener, acceptLoop, cancellation);
+        }
+
+        private Task[] GetInFlightTasks()
+        {
+            if (_inFlight.IsEmpty)
+                return Array.Empty<Task>();
+
+            var list = new List<Task>();
+            foreach (var pair in _inFlight)
+            {
+                list.Add(pair.Value);
+            }
+
+            return list.ToArray();
+        }
+
+        private static void StopAndCloseListenerSafe(HttpListener? listener)
+        {
+            if (listener is null)
+                return;
+
+            try
+            {
+                if (listener.IsListening)
+                    listener.Stop();
+            }
+            catch (ObjectDisposedException) { }
+            catch (HttpListenerException) { }
+
+            try
+            {
+                listener.Close();
+            }
+            catch (ObjectDisposedException) { }
+            catch (HttpListenerException) { }
         }
 
         private (HttpListener Listener, int Port) BindListener()
@@ -264,7 +335,30 @@ namespace UnityKits.Debug.Http
                     break;
                 }
 
-                _ = Task.Run(() => HandleContextAsync(context, cancellationToken), CancellationToken.None);
+                var handlerId = Interlocked.Increment(ref _nextHandlerId);
+                var handlerTask = Task.Run(
+                    () => HandleContextTrackedAsync(handlerId, context, cancellationToken),
+                    CancellationToken.None
+                );
+                _inFlight[handlerId] = handlerTask;
+                if (handlerTask.IsCompleted)
+                    _inFlight.TryRemove(handlerId, out _);
+            }
+        }
+
+        private async Task HandleContextTrackedAsync(
+            int handlerId,
+            HttpListenerContext context,
+            CancellationToken serverCancellation
+        )
+        {
+            try
+            {
+                await HandleContextAsync(context, serverCancellation).ConfigureAwait(false);
+            }
+            finally
+            {
+                _inFlight.TryRemove(handlerId, out _);
             }
         }
 
@@ -287,13 +381,15 @@ namespace UnityKits.Debug.Http
                 context.Response.ContentType = "application/json; charset=utf-8";
                 context.Response.ContentEncoding = _utf8NoBom;
                 context.Response.ContentLength64 = payloadBytes.Length;
+                // シャットダウン時の 503 応答自体が serverCancellation で中断されないよう CancellationToken.None で書き込む
                 await context
-                    .Response.OutputStream.WriteAsync(payloadBytes.AsMemory(), serverCancellation)
+                    .Response.OutputStream.WriteAsync(payloadBytes.AsMemory(), CancellationToken.None)
                     .ConfigureAwait(false);
                 context.Response.Close();
             }
             catch (HttpListenerException) { }
             catch (ObjectDisposedException) { }
+            catch (OperationCanceledException) { }
             catch (IOException) { }
         }
 
@@ -302,6 +398,11 @@ namespace UnityKits.Debug.Http
             CancellationToken serverCancellation
         )
         {
+            if (_disposed || serverCancellation.IsCancellationRequested)
+            {
+                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+            }
+
             if (!IsAuthorized(request))
             {
                 return HttpResponseData.Error(401, "unauthorized", "Missing or invalid bearer token.");
@@ -314,7 +415,8 @@ namespace UnityKits.Debug.Http
             string? body = null;
             if (string.Equals(method, "POST", StringComparison.OrdinalIgnoreCase))
             {
-                var (ok, text, errorResponse) = await TryReadBodyAsync(request).ConfigureAwait(false);
+                var (ok, text, errorResponse) = await TryReadBodyAsync(request, serverCancellation)
+                    .ConfigureAwait(false);
                 if (!ok)
                     return errorResponse!;
 
@@ -331,19 +433,37 @@ namespace UnityKits.Debug.Http
 
             var pending = new PendingRequest(method, path, querySection, body);
             _queue.Enqueue(pending);
-
-            using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
-            timeoutCts.CancelAfter(_options.RequestTimeout);
-            var timeoutTask = Task.Delay(Timeout.Infinite, timeoutCts.Token);
-
-            var completed = await Task.WhenAny(pending.Completion, timeoutTask).ConfigureAwait(false);
-            if (completed == pending.Completion)
+            if (_disposed || serverCancellation.IsCancellationRequested)
             {
-                return await pending.Completion.ConfigureAwait(false);
+                pending.Cancel();
+                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+            }
+
+            CancellationTokenSource timeoutCts;
+            try
+            {
+                timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
+            }
+            catch (ObjectDisposedException)
+            {
+                pending.Cancel();
+                return HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.");
+            }
+
+            using (timeoutCts)
+            {
+                timeoutCts.CancelAfter(_options.RequestTimeout);
+                var timeoutTask = Task.Delay(Timeout.Infinite, timeoutCts.Token);
+
+                var completed = await Task.WhenAny(pending.Completion, timeoutTask).ConfigureAwait(false);
+                if (completed == pending.Completion)
+                {
+                    return await pending.Completion.ConfigureAwait(false);
+                }
             }
 
             pending.Cancel();
-            return serverCancellation.IsCancellationRequested
+            return _disposed || serverCancellation.IsCancellationRequested
                 ? HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
                 : HttpResponseData.Error(
                     504,
@@ -359,7 +479,7 @@ namespace UnityKits.Debug.Http
                 return true;
 
             var header = request.Headers["Authorization"];
-            if (header is null || !header.StartsWith("Bearer ", StringComparison.Ordinal))
+            if (header is null || !header.StartsWith("Bearer ", StringComparison.OrdinalIgnoreCase))
                 return false;
 
             var actualToken = header.Substring("Bearer ".Length);
@@ -368,20 +488,21 @@ namespace UnityKits.Debug.Http
 
         private static bool FixedTimeEquals(string a, string b)
         {
-            if (a.Length != b.Length)
-                return false;
-
-            var diff = 0;
-            for (var i = 0; i < a.Length; i++)
+            var diff = a.Length ^ b.Length;
+            var maxLen = Math.Max(a.Length, b.Length);
+            for (var i = 0; i < maxLen; i++)
             {
-                diff |= a[i] ^ b[i];
+                var ca = i < a.Length ? a[i] : '\0';
+                var cb = i < b.Length ? b[i] : '\0';
+                diff |= ca ^ cb;
             }
 
             return diff == 0;
         }
 
         private async Task<(bool Ok, string? Body, HttpResponseData? Error)> TryReadBodyAsync(
-            HttpListenerRequest request
+            HttpListenerRequest request,
+            CancellationToken serverCancellation
         )
         {
             if (request.ContentLength64 > _options.MaxRequestBodyBytes)
@@ -397,35 +518,82 @@ namespace UnityKits.Debug.Http
                 );
             }
 
-            using var memory = new MemoryStream();
-            var buffer = new byte[ReadBufferSize];
-            var total = 0;
-            while (true)
+            CancellationTokenSource readCts;
+            try
             {
-                var read = await request.InputStream.ReadAsync(buffer.AsMemory()).ConfigureAwait(false);
-                if (read == 0)
-                    break;
-
-                total += read;
-                if (total > _options.MaxRequestBodyBytes)
-                {
-                    return (
-                        false,
-                        null,
-                        HttpResponseData.Error(
-                            413,
-                            "payloadTooLarge",
-                            $"Request body exceeds limit of {_options.MaxRequestBodyBytes} bytes."
-                        )
-                    );
-                }
-
-                memory.Write(buffer, 0, read);
+                readCts = CancellationTokenSource.CreateLinkedTokenSource(serverCancellation);
+            }
+            catch (ObjectDisposedException)
+            {
+                return (
+                    false,
+                    null,
+                    HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
+                );
             }
 
-            var encoding = request.ContentEncoding ?? _utf8NoBom;
-            return (true, encoding.GetString(memory.ToArray()), null);
+            var buffer = ArrayPool<byte>.Shared.Rent(ReadBufferSize);
+            try
+            {
+                using (readCts)
+                {
+                    readCts.CancelAfter(_options.RequestTimeout);
+                    using var memory = new MemoryStream();
+                    var total = 0;
+                    while (true)
+                    {
+                        var read = await request
+                            .InputStream.ReadAsync(buffer.AsMemory(0, ReadBufferSize), readCts.Token)
+                            .ConfigureAwait(false);
+                        if (read == 0)
+                            break;
+
+                        total += read;
+                        if (total > _options.MaxRequestBodyBytes)
+                        {
+                            return (
+                                false,
+                                null,
+                                HttpResponseData.Error(
+                                    413,
+                                    "payloadTooLarge",
+                                    $"Request body exceeds limit of {_options.MaxRequestBodyBytes} bytes."
+                                )
+                            );
+                        }
+
+                        memory.Write(buffer, 0, read);
+                    }
+
+                    // JSON は RFC 8259 で UTF-8 が既定のため、charset 明示が無い場合は UTF-8 を用いる
+                    var encoding =
+                        HasExplicitCharset(request.ContentType) && request.ContentEncoding is not null
+                            ? request.ContentEncoding
+                            : _utf8NoBom;
+                    var text = memory.TryGetBuffer(out var segment)
+                        ? encoding.GetString(segment.Array!, segment.Offset, segment.Count)
+                        : encoding.GetString(memory.ToArray());
+                    return (true, text, null);
+                }
+            }
+            catch (OperationCanceledException)
+            {
+                return (
+                    false,
+                    null,
+                    _disposed || serverCancellation.IsCancellationRequested
+                        ? HttpResponseData.Error(503, "serviceUnavailable", "Debug HTTP server is shutting down.")
+                        : HttpResponseData.Error(408, "requestTimeout", "Timed out reading request body.")
+                );
+            }
+            finally
+            {
+                ArrayPool<byte>.Shared.Return(buffer);
+            }
         }
+
+        private static bool HasExplicitCharset(string? contentType) =>
+            contentType is not null && contentType.Contains("charset=", StringComparison.OrdinalIgnoreCase);
 
         private HttpResponseData DispatchSafe(string method, string path, string? querySection, string? body)
         {
@@ -455,8 +623,8 @@ namespace UnityKits.Debug.Http
                     new
                     {
                         status = "ok",
-                        sectionCount = _hub.Sections.Sections.Count,
-                        controlCount = _hub.Controls.Controls.Count,
+                        sectionCount = _hub.Sections.Count,
+                        controlCount = _hub.Controls.Count,
                     },
                     _jsonOptions
                 );
@@ -573,7 +741,7 @@ namespace UnityKits.Debug.Http
                     );
                 }
 
-                var result = _hub.SetValue(id, valueElement);
+                var result = _hub.SetValue(id, valueElement.Clone());
                 return HttpResponseData.Json(MapControlStatusCode(result), result, _jsonOptions);
             }
             catch (JsonException ex)

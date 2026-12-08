@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Text.Json;
+using System.Threading;
 
 namespace UnityKits.Debug
 {
@@ -115,9 +117,26 @@ namespace UnityKits.Debug
 
         private static void DisposeReverse(List<IDisposable> registrations)
         {
+            List<Exception>? exceptions = null;
             for (var i = registrations.Count - 1; i >= 0; i--)
             {
-                registrations[i].Dispose();
+                try
+                {
+                    registrations[i].Dispose();
+                }
+                catch (Exception exception)
+                {
+                    exceptions ??= new List<Exception>();
+                    exceptions.Add(exception);
+                }
+            }
+
+            if (exceptions is not null)
+            {
+                if (exceptions.Count == 1)
+                    ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+
+                throw new AggregateException(exceptions);
             }
         }
 
@@ -132,11 +151,10 @@ namespace UnityKits.Debug
 
             public void Dispose()
             {
-                var registrations = _registrations;
+                var registrations = Interlocked.Exchange(ref _registrations, null);
                 if (registrations is null)
                     return;
 
-                _registrations = null;
                 DisposeReverse(registrations);
             }
         }

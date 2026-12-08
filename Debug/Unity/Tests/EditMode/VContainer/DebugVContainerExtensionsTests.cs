@@ -1,9 +1,9 @@
-#if UNITYKITS_DEBUG_VCONTAINER
+using System;
 using NUnit.Framework;
 using UnityKits.Debug.VContainer;
 using VContainer;
 
-namespace UnityKits.Debug.Tests
+namespace UnityKits.Debug.Tests.VContainer
 {
     public sealed class DebugVContainerExtensionsTests
     {
@@ -24,6 +24,12 @@ namespace UnityKits.Debug.Tests
             Assert.That(hub.Controls, Is.SameAs(controls));
             Assert.That(resolver.Resolve<DebugHub>(), Is.SameAs(hub));
         }
+
+        [Test]
+        public void RegisterDebug_NullBuilder_ThrowsArgumentNullException()
+        {
+            IContainerBuilder? builder = null;
+            Assert.Throws<ArgumentNullException>(() => builder!.RegisterDebug());
+        }
     }
 }
-#endif

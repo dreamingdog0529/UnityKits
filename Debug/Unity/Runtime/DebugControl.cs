@@ -62,11 +62,67 @@ namespace UnityKits.Debug
         {
             var canInvoke = this is IDebugInvokable;
             var canSetValue = this is IDebugValueControl;
-            JsonElement? value = this is IDebugValueControl valueControl ? valueControl.CaptureValue() : null;
-            return new DebugControlSnapshot(Id, Label, Kind, IsInteractable, canInvoke, canSetValue, value);
+            TryCaptureState(out var isInteractable, out var value, out var error);
+            return new DebugControlSnapshot(
+                Id,
+                Label,
+                Kind,
+                isInteractable,
+                canInvoke,
+                canSetValue,
+                value,
+                error: error
+            );
         }
 
         internal DebugControlResult CreateNotInteractableResult() =>
             DebugControlResult.Fail(DebugControlError.NotInteractable, $"Control '{Id}' is not interactable.");
+
+        internal bool TryEvaluateInteractable(out bool isInteractable, out DebugControlResult failure)
+        {
+            try
+            {
+                isInteractable = IsInteractable;
+                failure = DebugControlResult.Ok;
+                return true;
+            }
+            catch (Exception exception)
+            {
+                isInteractable = false;
+                failure = DebugControlResult.Fail(DebugControlError.OperationFailed, exception.Message, exception);
+                return false;
+            }
+        }
+
+        internal void TryCaptureState(out bool isInteractable, out JsonElement? value, out string? error)
+        {
+            error = null;
+            try
+            {
+                isInteractable = IsInteractable;
+            }
+            catch (Exception exception)
+            {
+                isInteractable = false;
+                error = exception.Message;
+            }
+
+            if (this is IDebugValueControl valueControl)
+            {
+                try
+                {
+                    value = valueControl.CaptureValue();
+                }
+                catch (Exception exception)
+                {
+                    value = null;
+                    error ??= exception.Message;
+                }
+            }
+            else
+            {
+                value = null;
+            }
+        }
     }
 }
