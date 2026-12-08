@@ -1,10 +1,8 @@
+using System;
 using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-#if UNITYKITS_TIME_VCONTAINER
-using VContainer;
-#endif
 
 namespace UnityKits.Time.Unity.Tests.PlayMode
 {
@@ -21,7 +19,7 @@ namespace UnityKits.Time.Unity.Tests.PlayMode
     public sealed class TimePlayerLoopPlayModeTests
     {
         private const float Tolerance = 0.0001f;
-        private const int MaxWaitFrames = 10;
+        private const int MaxWaitFrames = 15;
 
         [UnityTest]
         public IEnumerator AttachToPlayerLoop_TicksBeforeMonoBehaviourUpdate()
@@ -35,13 +33,13 @@ namespace UnityKits.Time.Unity.Tests.PlayMode
             try
             {
                 var waited = 0;
-                while (probe.UpdateCount == 0 && waited < MaxWaitFrames)
+                while (!probe.CapturedNonZeroFrame && waited < MaxWaitFrames)
                 {
                     waited++;
                     yield return null;
                 }
 
-                Assert.That(probe.UpdateCount, Is.GreaterThanOrEqualTo(1));
+                Assert.That(probe.CapturedNonZeroFrame, Is.True);
                 Assert.That(probe.FirstUpdateElapsed, Is.GreaterThan(0d));
                 Assert.That(probe.FirstUpdateDelta, Is.EqualTo(probe.FirstUpdateUnscaledDelta).Within(Tolerance));
             }
@@ -56,24 +54,30 @@ namespace UnityKits.Time.Unity.Tests.PlayMode
         {
             var time = new Time<PlayModeTimeChannels>();
             var handle = time.AttachToPlayerLoop();
-
-            var waited = 0;
-            while (time.Channels.Gameplay.ElapsedTime <= 0d && waited < MaxWaitFrames)
+            try
             {
-                waited++;
+                var waited = 0;
+                while (time.Channels.Gameplay.ElapsedTime <= 0d && waited < MaxWaitFrames)
+                {
+                    waited++;
+                    yield return null;
+                }
+
+                Assert.That(time.Channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
+
+                handle.Dispose();
+                Assert.DoesNotThrow(() => handle.Dispose());
+
+                var elapsedAtDispose = time.Channels.Gameplay.ElapsedTime;
                 yield return null;
+                yield return null;
+
+                Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(elapsedAtDispose));
             }
-
-            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
-
-            handle.Dispose();
-            Assert.DoesNotThrow(() => handle.Dispose());
-
-            var elapsedAtDispose = time.Channels.Gameplay.ElapsedTime;
-            yield return null;
-            yield return null;
-
-            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(elapsedAtDispose));
+            finally
+            {
+                handle.Dispose();
+            }
         }
 
         [UnityTest]
@@ -83,38 +87,67 @@ namespace UnityKits.Time.Unity.Tests.PlayMode
             var time = new Time<PlayModeTimeChannels>();
             using var handle = time.AttachToPlayerLoop(maxDelta);
 
-            yield return null;
-            yield return null;
-
-            Assert.That(time.Channels.Gameplay.DeltaTime, Is.LessThanOrEqualTo(maxDelta + Tolerance));
-        }
-
-#if UNITYKITS_TIME_VCONTAINER
-        [UnityTest]
-        public IEnumerator RegisterTime_TicksChannelsInPlayMode()
-        {
-            var builder = new ContainerBuilder();
-            builder.RegisterTime<PlayModeTimeChannels>();
-
-            using var resolver = builder.Build();
-            var channels = resolver.Resolve<PlayModeTimeChannels>();
-
             var waited = 0;
-            while (channels.Gameplay.ElapsedTime <= 0d && waited < MaxWaitFrames)
+            while (time.Channels.Gameplay.ElapsedTime <= 0d && waited < MaxWaitFrames)
             {
                 waited++;
                 yield return null;
             }
 
-            Assert.That(channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
+            Assert.That(time.Channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.GreaterThan(0f));
+            Assert.That(time.Channels.Gameplay.DeltaTime, Is.LessThanOrEqualTo(maxDelta + 1e-6f));
         }
-#endif
+
+        [UnityTest]
+        public IEnumerator AttachToPlayerLoop_MultipleInstances_DisposingOneKeepsOtherTicking()
+        {
+            var time1 = new Time<PlayModeTimeChannels>();
+            var time2 = new Time<PlayModeTimeChannels>();
+
+            var handle1 = time1.AttachToPlayerLoop();
+            var handle2 = time2.AttachToPlayerLoop();
+            try
+            {
+                var waited = 0;
+                while (
+                    (time1.Channels.Gameplay.ElapsedTime <= 0d || time2.Channels.Gameplay.ElapsedTime <= 0d)
+                    && waited < MaxWaitFrames
+                )
+                {
+                    waited++;
+                    yield return null;
+                }
+
+                Assert.That(time1.Channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
+                Assert.That(time2.Channels.Gameplay.ElapsedTime, Is.GreaterThan(0d));
+
+                handle1.Dispose();
+                var t1Frozen = time1.Channels.Gameplay.ElapsedTime;
+                var t2Before = time2.Channels.Gameplay.ElapsedTime;
+
+                waited = 0;
+                while (time2.Channels.Gameplay.ElapsedTime <= t2Before && waited < MaxWaitFrames)
+                {
+                    waited++;
+                    yield return null;
+                }
+
+                Assert.That(time1.Channels.Gameplay.ElapsedTime, Is.EqualTo(t1Frozen));
+                Assert.That(time2.Channels.Gameplay.ElapsedTime, Is.GreaterThan(t2Before));
+            }
+            finally
+            {
+                handle1.Dispose();
+                handle2.Dispose();
+            }
+        }
 
         private sealed class UpdateOrderProbe : MonoBehaviour
         {
             private Time<PlayModeTimeChannels>? _time;
 
-            public int UpdateCount { get; private set; }
+            public bool CapturedNonZeroFrame { get; private set; }
 
             public float FirstUpdateDelta { get; private set; }
 
@@ -129,19 +162,19 @@ namespace UnityKits.Time.Unity.Tests.PlayMode
 
             private void Update()
             {
-                if (_time is null)
+                if (_time is null || CapturedNonZeroFrame)
                 {
                     return;
                 }
 
-                if (UpdateCount == 0)
+                var unscaled = UnityEngine.Time.unscaledDeltaTime;
+                if (unscaled > 0f)
                 {
                     FirstUpdateDelta = _time.Channels.Gameplay.DeltaTime;
                     FirstUpdateElapsed = _time.Channels.Gameplay.ElapsedTime;
-                    FirstUpdateUnscaledDelta = UnityEngine.Time.unscaledDeltaTime;
+                    FirstUpdateUnscaledDelta = unscaled;
+                    CapturedNonZeroFrame = true;
                 }
-
-                UpdateCount++;
             }
         }
     }

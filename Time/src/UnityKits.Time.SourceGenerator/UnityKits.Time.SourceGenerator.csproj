@@ -5,12 +5,14 @@
     <LangVersion>latest</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>false</IsPackable>
+    <Deterministic>true</Deterministic>
+    <PathMap>$(MSBuildProjectDirectory)=/src/UnityKits.Time.SourceGenerator</PathMap>
     <EnforceExtendedAnalyzerRules>true</EnforceExtendedAnalyzerRules>
-    <!-- RS2002 only recognizes DiagnosticAnalyzer.SupportedDiagnostics, so IIncrementalGenerator diagnostics reported via ReportDiagnostic trigger false positives. -->
-    <NoWarn>$(NoWarn);RS2002</NoWarn>
+    <!-- RS2002 and RS2003 only recognize DiagnosticAnalyzer.SupportedDiagnostics, so IIncrementalGenerator diagnostics reported via ReportDiagnostic trigger false positives. -->
+    <NoWarn>$(NoWarn);RS2002;RS2003</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <!-- Unity 6000.0 requires source generators to reference Microsoft.CodeAnalysis.CSharp 4.3.0. -->
+    <!-- Unity 6000.6 requires source generators to reference Microsoft.CodeAnalysis.CSharp 4.3.0. -->
     <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>

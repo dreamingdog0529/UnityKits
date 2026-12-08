@@ -1,0 +1,31 @@
+{
+  "name": "UnityKits.Time.VContainer.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Time.VContainer.Tests.PlayMode",
+  "references": [
+    "UnityKits.Time",
+    "UnityKits.Time.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_TIME_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_TIME_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -22,8 +22,8 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
     private const int HashSeed = 17;
     private const int HashMultiplier = 397;
 
-    private static readonly ImmutableHashSet<string> _fallbackReservedTimeChannelMembers = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
+    private static readonly HashSet<string> _fallbackReservedTimeChannelMembers = new(StringComparer.Ordinal)
+    {
         "Name",
         "Path",
         "Parent",
@@ -52,36 +52,43 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         "GetType",
         "ToString",
         "MemberwiseClone",
-        "Finalize"
-    );
+        "Finalize",
+    };
 
-    private static readonly ImmutableHashSet<string> _objectMemberNames = ImmutableHashSet.Create(
-        StringComparer.Ordinal,
+    private static readonly HashSet<string> _objectMemberNames = new(StringComparer.Ordinal)
+    {
         "Equals",
         "GetHashCode",
         "GetType",
         "ToString",
         "MemberwiseClone",
-        "Finalize"
-    );
+        "Finalize",
+    };
 
     public void Initialize(IncrementalGeneratorInitializationContext context)
     {
-        var models = context.SyntaxProvider.ForAttributeWithMetadataName(
-            TimeChannelsAttributeMetadataName,
-            predicate: static (node, _) => node is TypeDeclarationSyntax,
-            transform: static (ctx, cancellationToken) => ExtractModel(ctx, cancellationToken)
-        );
+        var models = context
+            .SyntaxProvider.ForAttributeWithMetadataName(
+                TimeChannelsAttributeMetadataName,
+                predicate: static (node, _) => node is TypeDeclarationSyntax,
+                transform: static (ctx, cancellationToken) => ExtractModel(ctx, cancellationToken)
+            )
+            .Where(static result => result is not null);
 
-        context.RegisterSourceOutput(models, static (spc, result) => Emit(spc, result));
+        context.RegisterSourceOutput(models, static (spc, result) => Emit(spc, result!));
     }
 
-    private static GenerationResult ExtractModel(
+    private static GenerationResult? ExtractModel(
         GeneratorAttributeSyntaxContext context,
         CancellationToken cancellationToken
     )
     {
         var rootType = (INamedTypeSymbol)context.TargetSymbol;
+        if (!IsPrimaryAttributeTarget(context, rootType, cancellationToken))
+        {
+            return null;
+        }
+
         var diagnostics = ImmutableArray.CreateBuilder<DiagnosticInfo>();
         var hasError = false;
 
@@ -104,6 +111,18 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 );
                 hasError = true;
             }
+
+            if (HasInvalidContainingType(container, cancellationToken))
+            {
+                diagnostics.Add(
+                    DiagnosticInfo.Create(
+                        Diagnostics.RootInvalidShape,
+                        LocationInfo.FromSymbol(container),
+                        container.Name
+                    )
+                );
+                hasError = true;
+            }
         }
 
         if (!IsPartial(rootType, cancellationToken))
@@ -114,7 +133,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             hasError = true;
         }
 
-        if (HasInvalidRootShape(rootType))
+        if (HasInvalidRootShape(rootType, context.SemanticModel.Compilation, cancellationToken))
         {
             diagnostics.Add(
                 DiagnosticInfo.Create(Diagnostics.RootInvalidShape, LocationInfo.FromSymbol(rootType), rootType.Name)
@@ -123,13 +142,14 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         }
 
         var timeChannelSymbol = context.SemanticModel.Compilation.GetTypeByMetadataName(TimeChannelMetadataName);
-        var reservedTimeChannelMembers = CollectReservedTimeChannelMembers(timeChannelSymbol);
+        var reservedTimeChannelMembers = CollectReservedTimeChannelMembers(timeChannelSymbol, rootType);
 
         var rootChildren = ExtractChildren(
             parentType: rootType,
             rootTypeName: rootType.Name,
             parentPath: null,
             isRoot: true,
+            timeChannelSymbol: timeChannelSymbol,
             reservedTimeChannelMembers: reservedTimeChannelMembers,
             diagnostics: diagnostics,
             hasError: ref hasError,
@@ -155,16 +175,16 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 new ContainingTypeModel(
                     Accessibility(container),
                     container.IsStatic,
+                    container.IsReadOnly,
+                    container.IsRefLikeType,
                     TypeKeyword(container),
                     FormatTypeName(container)
                 )
             );
         }
 
-        var namespaceName = rootType.ContainingNamespace.IsGlobalNamespace
-            ? string.Empty
-            : rootType.ContainingNamespace.ToDisplayString();
-        var hintName = $"{rootType.ToDisplayString()}.TimeChannels.g.cs";
+        var namespaceName = FormatNamespace(rootType.ContainingNamespace);
+        var hintName = BuildHintName(rootType.ContainingNamespace, containers, rootType);
 
         var rootModel = new RootChannelModel(
             hintName: hintName,
@@ -183,7 +203,8 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         string rootTypeName,
         string? parentPath,
         bool isRoot,
-        ImmutableHashSet<string> reservedTimeChannelMembers,
+        INamedTypeSymbol? timeChannelSymbol,
+        HashSet<string> reservedTimeChannelMembers,
         ImmutableArray<DiagnosticInfo>.Builder diagnostics,
         ref bool hasError,
         CancellationToken cancellationToken
@@ -232,7 +253,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 nodeValid = false;
             }
 
-            if (HasInvalidNestedShape(nested))
+            if (HasInvalidNestedShape(nested, isTopLevel: isRoot, timeChannelSymbol: timeChannelSymbol))
             {
                 diagnostics.Add(
                     DiagnosticInfo.Create(
@@ -298,6 +319,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 rootTypeName: rootTypeName,
                 parentPath: path,
                 isRoot: false,
+                timeChannelSymbol: timeChannelSymbol,
                 reservedTimeChannelMembers: reservedTimeChannelMembers,
                 diagnostics: diagnostics,
                 hasError: ref hasError,
@@ -307,7 +329,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             if (nodeValid && propertyName is not null)
             {
                 var hasExplicitBase =
-                    nested.BaseType is not null && nested.BaseType.ToDisplayString() == TimeChannelMetadataName;
+                    nested.BaseType is not null && IsTimeChannelType(nested.BaseType, timeChannelSymbol);
                 result.Add(
                     new ChannelNodeModel(
                         accessibility: Accessibility(nested),
@@ -324,14 +346,83 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         return result.ToImmutable();
     }
 
-    private static bool HasInvalidRootShape(INamedTypeSymbol rootType)
+    private static bool IsPrimaryAttributeTarget(
+        GeneratorAttributeSyntaxContext context,
+        INamedTypeSymbol rootType,
+        CancellationToken cancellationToken
+    )
+    {
+        SyntaxNode? firstTarget = null;
+        foreach (var attribute in rootType.GetAttributes())
+        {
+            if (
+                attribute.AttributeClass is null
+                || attribute.AttributeClass.ToDisplayString() != TimeChannelsAttributeMetadataName
+            )
+            {
+                continue;
+            }
+
+            var syntax = attribute.ApplicationSyntaxReference?.GetSyntax(cancellationToken);
+            var typeDecl = syntax?.FirstAncestorOrSelf<TypeDeclarationSyntax>();
+            if (typeDecl is null)
+            {
+                continue;
+            }
+
+            if (firstTarget is null || CompareSyntaxNodes(typeDecl, firstTarget) < 0)
+            {
+                firstTarget = typeDecl;
+            }
+        }
+
+        if (firstTarget is null)
+        {
+            return true;
+        }
+
+        return firstTarget.SyntaxTree == context.TargetNode.SyntaxTree && firstTarget.Span == context.TargetNode.Span;
+    }
+
+    private static int CompareSyntaxNodes(SyntaxNode left, SyntaxNode right)
+    {
+        var pathCompare = StringComparer.Ordinal.Compare(left.SyntaxTree.FilePath, right.SyntaxTree.FilePath);
+        if (pathCompare != 0)
+        {
+            return pathCompare;
+        }
+
+        return left.SpanStart.CompareTo(right.SpanStart);
+    }
+
+    private static bool HasInvalidContainingType(INamedTypeSymbol container, CancellationToken cancellationToken)
+    {
+        if (container.TypeKind != TypeKind.Class && container.TypeKind != TypeKind.Struct)
+        {
+            return true;
+        }
+
+        if (container.IsRefLikeType || IsFileLocal(container, cancellationToken))
+        {
+            return true;
+        }
+
+        return false;
+    }
+
+    private static bool HasInvalidRootShape(
+        INamedTypeSymbol rootType,
+        Compilation compilation,
+        CancellationToken cancellationToken
+    )
     {
         if (
             rootType.TypeKind != TypeKind.Class
             || rootType.IsRecord
             || rootType.IsStatic
             || rootType.IsAbstract
-            || rootType.IsGenericType
+            || rootType.Arity > 0
+            || IsFileLocal(rootType, cancellationToken)
         )
         {
             return true;
@@ -345,20 +436,10 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             }
         }
 
-        return false;
-    }
-
-    private static bool HasInvalidNestedShape(INamedTypeSymbol nested)
-    {
-        if (nested.IsStatic || nested.IsAbstract || nested.IsGenericType)
-        {
-            return true;
-        }
-
         if (
-            nested.BaseType is not null
-            && nested.BaseType.SpecialType != SpecialType.System_Object
-            && nested.BaseType.ToDisplayString() != TimeChannelMetadataName
+            rootType.BaseType is not null
+            && rootType.BaseType.SpecialType != SpecialType.System_Object
+            && !HasAccessibleParameterlessConstructor(rootType.BaseType, rootType, compilation)
         )
         {
             return true;
@@ -367,25 +448,126 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static ImmutableHashSet<string> CollectReservedTimeChannelMembers(INamedTypeSymbol? timeChannelSymbol)
+    private static bool HasAccessibleParameterlessConstructor(
+        INamedTypeSymbol baseType,
+        INamedTypeSymbol derivedType,
+        Compilation compilation
+    )
+    {
+        foreach (var ctor in baseType.InstanceConstructors)
+        {
+            if (ctor.Parameters.Length == 0 && compilation.IsSymbolAccessibleWithin(ctor, derivedType))
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool HasInvalidNestedShape(
+        INamedTypeSymbol nested,
+        bool isTopLevel,
+        INamedTypeSymbol? timeChannelSymbol
+    )
+    {
+        if (nested.IsStatic || nested.IsAbstract || nested.Arity > 0)
+        {
+            return true;
+        }
+
+        if (
+            nested.BaseType is not null
+            && nested.BaseType.SpecialType != SpecialType.System_Object
+            && !IsTimeChannelType(nested.BaseType, timeChannelSymbol)
+        )
+        {
+            return true;
+        }
+
+        foreach (var ctor in nested.InstanceConstructors)
+        {
+            if (ctor.IsImplicitlyDeclared)
+            {
+                continue;
+            }
+
+            if (isTopLevel && ctor.Parameters.Length == 0)
+            {
+                return true;
+            }
+
+            if (
+                !isTopLevel
+                && ctor.Parameters.Length == 1
+                && IsTimeChannelType(ctor.Parameters[0].Type, timeChannelSymbol)
+            )
+            {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static bool IsTimeChannelType(ITypeSymbol type, INamedTypeSymbol? timeChannelSymbol) =>
+        timeChannelSymbol is not null
+            ? SymbolEqualityComparer.Default.Equals(type, timeChannelSymbol)
+            : type.ToDisplayString() == TimeChannelMetadataName;
+
+    private static bool IsFileLocal(INamedTypeSymbol type, CancellationToken cancellationToken)
+    {
+        foreach (var syntax in type.DeclaringSyntaxReferences)
+        {
+            if (syntax.GetSyntax(cancellationToken) is TypeDeclarationSyntax declaration)
+            {
+                foreach (var modifier in declaration.Modifiers)
+                {
+                    if (string.Equals(modifier.ValueText, "file", StringComparison.Ordinal))
+                    {
+                        return true;
+                    }
+                }
+            }
+        }
+
+        return false;
+    }
+
+    private static HashSet<string> CollectReservedTimeChannelMembers(
+        INamedTypeSymbol? timeChannelSymbol,
+        INamedTypeSymbol rootType
+    )
     {
         if (timeChannelSymbol is null)
         {
             return _fallbackReservedTimeChannelMembers;
         }
 
-        var builder = ImmutableHashSet.CreateBuilder<string>(StringComparer.Ordinal);
-        foreach (var name in _objectMemberNames)
-        {
-            builder.Add(name);
-        }
+        var reserved = new HashSet<string>(_objectMemberNames, StringComparer.Ordinal);
+        var isSameAssembly = SymbolEqualityComparer.Default.Equals(
+            timeChannelSymbol.ContainingAssembly,
+            rootType.ContainingAssembly
+        );
 
         foreach (var member in timeChannelSymbol.GetMembers())
         {
-            if (
-                member.IsImplicitlyDeclared
-                || member.DeclaredAccessibility == Microsoft.CodeAnalysis.Accessibility.Private
-            )
+            if (member.IsImplicitlyDeclared)
+            {
+                continue;
+            }
+
+            var isAccessible = member.DeclaredAccessibility switch
+            {
+                Microsoft.CodeAnalysis.Accessibility.Public => true,
+                Microsoft.CodeAnalysis.Accessibility.Protected => true,
+                Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => true,
+                Microsoft.CodeAnalysis.Accessibility.Internal => isSameAssembly,
+                Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal => isSameAssembly,
+                _ => false,
+            };
+
+            if (!isAccessible)
             {
                 continue;
             }
@@ -395,17 +577,17 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 continue;
             }
 
-            builder.Add(member.Name);
+            reserved.Add(member.Name);
         }
 
-        return builder.ToImmutable();
+        return reserved;
     }
 
     private static bool HasMemberNameCollision(
         INamedTypeSymbol parentType,
         string propertyName,
         bool isRoot,
-        ImmutableHashSet<string> reservedTimeChannelMembers
+        HashSet<string> reservedTimeChannelMembers
     )
     {
         if (string.Equals(parentType.Name, propertyName, StringComparison.Ordinal))
@@ -426,7 +608,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
                 baseType = baseType.BaseType
             )
             {
-                if (HasAccessibleMemberNamed(baseType, propertyName))
+                if (HasAccessibleMemberNamed(baseType, propertyName, parentType))
                 {
                     return true;
                 }
@@ -448,14 +630,31 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         return false;
     }
 
-    private static bool HasAccessibleMemberNamed(INamedTypeSymbol type, string name)
+    private static bool HasAccessibleMemberNamed(INamedTypeSymbol type, string name, INamedTypeSymbol accessingType)
     {
+        var isSameAssembly = SymbolEqualityComparer.Default.Equals(
+            type.ContainingAssembly,
+            accessingType.ContainingAssembly
+        );
+
         foreach (var member in type.GetMembers(name))
         {
-            if (
-                !member.IsImplicitlyDeclared
-                && member.DeclaredAccessibility != Microsoft.CodeAnalysis.Accessibility.Private
-            )
+            if (member.IsImplicitlyDeclared)
+            {
+                continue;
+            }
+
+            var isAccessible = member.DeclaredAccessibility switch
+            {
+                Microsoft.CodeAnalysis.Accessibility.Public => true,
+                Microsoft.CodeAnalysis.Accessibility.Protected => true,
+                Microsoft.CodeAnalysis.Accessibility.ProtectedOrInternal => true,
+                Microsoft.CodeAnalysis.Accessibility.Internal => isSameAssembly,
+                Microsoft.CodeAnalysis.Accessibility.ProtectedAndInternal => isSameAssembly,
+                _ => false,
+            };
+
+            if (isAccessible)
             {
                 return true;
             }
@@ -513,10 +712,12 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         foreach (var container in containers)
         {
             var staticModifier = container.IsStatic ? "static " : string.Empty;
+            var readonlyModifier = container.IsReadOnly ? "readonly " : string.Empty;
+            var refModifier = container.IsRefLikeType ? "ref " : string.Empty;
             AppendLine(
                 builder,
                 indent,
-                $"{container.Accessibility} {staticModifier}partial {container.Keyword} {container.FormattedName}"
+                $"{container.Accessibility} {staticModifier}{readonlyModifier}{refModifier}partial {container.Keyword} {container.FormattedName}"
             );
             AppendLine(builder, indent, "{");
             indent++;
@@ -540,10 +741,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
     private static void EmitRoot(StringBuilder builder, RootChannelModel root, int indent)
     {
+        var escapedRootName = EscapeIdentifier(root.Name);
         AppendLine(
             builder,
             indent,
-            $"{root.Accessibility} partial class {root.Name} : global::{TimeChannelSetMetadataName}"
+            $"{root.Accessibility} partial class {escapedRootName} : global::{TimeChannelSetMetadataName}"
         );
         AppendLine(builder, indent, "{");
 
@@ -551,7 +753,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         for (var i = 0; i < children.Length; i++)
         {
             var child = children[i];
-            AppendLine(builder, indent + 1, $"{child.Accessibility} {child.TypeName} {child.PropertyName} {{ get; }}");
+            AppendLine(
+                builder,
+                indent + 1,
+                $"{child.Accessibility} {EscapeIdentifier(child.TypeName)} {EscapeIdentifier(child.PropertyName)} {{ get; }}"
+            );
         }
 
         if (children.Length > 0)
@@ -559,12 +765,16 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             builder.AppendLine();
         }
 
-        AppendLine(builder, indent + 1, $"public {root.Name}()");
+        AppendLine(builder, indent + 1, $"public {escapedRootName}()");
         AppendLine(builder, indent + 1, "{");
         for (var i = 0; i < children.Length; i++)
         {
             var child = children[i];
-            AppendLine(builder, indent + 2, $"{child.PropertyName} = new {child.TypeName}();");
+            AppendLine(
+                builder,
+                indent + 2,
+                $"{EscapeIdentifier(child.PropertyName)} = new {EscapeIdentifier(child.TypeName)}();"
+            );
         }
 
         AppendLine(builder, indent + 1, "}");
@@ -582,7 +792,7 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         }
         else
         {
-            var list = string.Join(", ", children.Select(c => c.PropertyName));
+            var list = string.Join(", ", children.Select(c => EscapeIdentifier(c.PropertyName)));
             AppendLine(builder, indent + 2, $"return new global::{TimeChannelMetadataName}[] {{ {list} }};");
         }
 
@@ -599,15 +809,20 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
     private static void EmitChannel(StringBuilder builder, ChannelNodeModel node, int indent, bool isTopLevel)
     {
+        var escapedTypeName = EscapeIdentifier(node.TypeName);
         var baseClause = node.HasExplicitTimeChannelBase ? string.Empty : $" : global::{TimeChannelMetadataName}";
-        AppendLine(builder, indent, $"{node.Accessibility} partial class {node.TypeName}{baseClause}");
+        AppendLine(builder, indent, $"{node.Accessibility} partial class {escapedTypeName}{baseClause}");
         AppendLine(builder, indent, "{");
 
         var children = node.Children.AsImmutableArray();
         for (var i = 0; i < children.Length; i++)
         {
             var child = children[i];
-            AppendLine(builder, indent + 1, $"{child.Accessibility} {child.TypeName} {child.PropertyName} {{ get; }}");
+            AppendLine(
+                builder,
+                indent + 1,
+                $"{child.Accessibility} {EscapeIdentifier(child.TypeName)} {EscapeIdentifier(child.PropertyName)} {{ get; }}"
+            );
         }
 
         if (children.Length > 0)
@@ -620,12 +835,12 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         if (isTopLevel)
         {
-            AppendLine(builder, indent + 1, $"internal {node.TypeName}()");
+            AppendLine(builder, indent + 1, $"internal {escapedTypeName}()");
             AppendLine(builder, indent + 2, $": base({nameLiteral}, {pathLiteral}, null)");
         }
         else
         {
-            AppendLine(builder, indent + 1, $"internal {node.TypeName}(global::{TimeChannelMetadataName} parent)");
+            AppendLine(builder, indent + 1, $"internal {escapedTypeName}(global::{TimeChannelMetadataName} parent)");
             AppendLine(builder, indent + 2, $": base({nameLiteral}, {pathLiteral}, parent)");
         }
 
@@ -635,10 +850,14 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             for (var i = 0; i < children.Length; i++)
             {
                 var child = children[i];
-                AppendLine(builder, indent + 2, $"{child.PropertyName} = new {child.TypeName}(this);");
+                AppendLine(
+                    builder,
+                    indent + 2,
+                    $"{EscapeIdentifier(child.PropertyName)} = new {EscapeIdentifier(child.TypeName)}(this);"
+                );
             }
 
-            var list = string.Join(", ", children.Select(c => c.PropertyName));
+            var list = string.Join(", ", children.Select(c => EscapeIdentifier(c.PropertyName)));
             AppendLine(
                 builder,
                 indent + 2,
@@ -679,18 +898,120 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         return type.TypeKind == TypeKind.Struct ? "struct" : "class";
     }
 
-    private static string FormatTypeName(INamedTypeSymbol type)
+    private static string EscapeIdentifier(string identifier) =>
+        SyntaxFacts.GetKeywordKind(identifier) != SyntaxKind.None ? "@" + identifier : identifier;
+
+    private static string FormatNamespace(INamespaceSymbol namespaceSymbol)
     {
-        if (type.TypeParameters.Length == 0)
+        if (namespaceSymbol.IsGlobalNamespace)
         {
-            return type.Name;
+            return string.Empty;
         }
 
-        return $"{type.Name}<{string.Join(", ", type.TypeParameters.Select(p => p.Name))}>";
+        var parts = new List<string>();
+        for (
+            var current = namespaceSymbol;
+            current is not null && !current.IsGlobalNamespace;
+            current = current.ContainingNamespace
+        )
+        {
+            parts.Add(EscapeIdentifier(current.Name));
+        }
+
+        parts.Reverse();
+        return string.Join(".", parts);
+    }
+
+    private static string BuildHintName(
+        INamespaceSymbol namespaceSymbol,
+        List<INamedTypeSymbol> containers,
+        INamedTypeSymbol rootType
+    )
+    {
+        var parts = new List<string>();
+        if (!namespaceSymbol.IsGlobalNamespace)
+        {
+            var nsParts = new List<string>();
+            for (
+                var current = namespaceSymbol;
+                current is not null && !current.IsGlobalNamespace;
+                current = current.ContainingNamespace
+            )
+            {
+                nsParts.Add(SanitizeHintNameSegment(current.Name));
+            }
+
+            nsParts.Reverse();
+            parts.AddRange(nsParts);
+        }
+
+        foreach (var container in containers)
+        {
+            parts.Add(FormatHintNameTypeSegment(container));
+        }
+
+        parts.Add(FormatHintNameTypeSegment(rootType));
+        return string.Join(".", parts) + ".TimeChannels.g.cs";
+    }
+
+    private static string FormatHintNameTypeSegment(INamedTypeSymbol type)
+    {
+        var sanitized = SanitizeHintNameSegment(type.Name);
+        return type.TypeParameters.Length > 0 ? $"{sanitized}_{type.TypeParameters.Length}" : sanitized;
+    }
+
+    private static string SanitizeHintNameSegment(string segment)
+    {
+        StringBuilder? sb = null;
+        for (var i = 0; i < segment.Length; i++)
+        {
+            var c = segment[i];
+            var isInvalid =
+                c == '<'
+                || c == '>'
+                || c == ','
+                || c == ' '
+                || c == ':'
+                || c == '/'
+                || c == '\\'
+                || c == '*'
+                || c == '?'
+                || c == '"'
+                || c == '|'
+                || char.IsWhiteSpace(c);
+
+            if (isInvalid)
+            {
+                if (sb is null)
+                {
+                    sb = new StringBuilder(segment.Length);
+                    sb.Append(segment, 0, i);
+                }
+
+                sb.Append('_');
+            }
+            else
+            {
+                sb?.Append(c);
+            }
+        }
+
+        return sb is null ? segment : sb.ToString();
+    }
+
+    private static string FormatTypeName(INamedTypeSymbol type)
+    {
+        var escapedName = EscapeIdentifier(type.Name);
+        if (type.TypeParameters.Length == 0)
+        {
+            return escapedName;
+        }
+
+        return $"{escapedName}<{string.Join(", ", type.TypeParameters.Select(p => EscapeIdentifier(p.Name)))}>";
     }
 
     private static void AppendLine(StringBuilder builder, int indent, string text) =>
-        builder.AppendLine(new string(' ', indent * SpacesPerIndentLevel) + text);
+        builder.Append(' ', indent * SpacesPerIndentLevel).AppendLine(text);
 
     private sealed class GenerationResult : IEquatable<GenerationResult>
     {
@@ -706,6 +1027,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         public bool Equals(GenerationResult? other)
         {
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
             if (other is null)
             {
                 return false;
@@ -760,6 +1086,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         public bool Equals(RootChannelModel? other)
         {
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
             if (other is null)
             {
                 return false;
@@ -823,6 +1154,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         public bool Equals(ChannelNodeModel? other)
         {
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
             if (other is null)
             {
                 return false;
@@ -855,10 +1191,19 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
     private readonly struct ContainingTypeModel : IEquatable<ContainingTypeModel>
     {
-        public ContainingTypeModel(string accessibility, bool isStatic, string keyword, string formattedName)
+        public ContainingTypeModel(
+            string accessibility,
+            bool isStatic,
+            bool isReadOnly,
+            bool isRefLikeType,
+            string keyword,
+            string formattedName
+        )
         {
             Accessibility = accessibility;
             IsStatic = isStatic;
+            IsReadOnly = isReadOnly;
+            IsRefLikeType = isRefLikeType;
             Keyword = keyword;
             FormattedName = formattedName;
         }
@@ -867,6 +1212,10 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         public bool IsStatic { get; }
 
+        public bool IsReadOnly { get; }
+
+        public bool IsRefLikeType { get; }
+
         public string Keyword { get; }
 
         public string FormattedName { get; }
@@ -874,6 +1223,8 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
         public bool Equals(ContainingTypeModel other) =>
             string.Equals(Accessibility, other.Accessibility, StringComparison.Ordinal)
             && IsStatic == other.IsStatic
+            && IsReadOnly == other.IsReadOnly
+            && IsRefLikeType == other.IsRefLikeType
             && string.Equals(Keyword, other.Keyword, StringComparison.Ordinal)
             && string.Equals(FormattedName, other.FormattedName, StringComparison.Ordinal);
 
@@ -885,6 +1236,8 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
             {
                 var hash = StringComparer.Ordinal.GetHashCode(Accessibility);
                 hash = (hash * HashMultiplier) ^ IsStatic.GetHashCode();
+                hash = (hash * HashMultiplier) ^ IsReadOnly.GetHashCode();
+                hash = (hash * HashMultiplier) ^ IsRefLikeType.GetHashCode();
                 hash = (hash * HashMultiplier) ^ StringComparer.Ordinal.GetHashCode(Keyword);
                 hash = (hash * HashMultiplier) ^ StringComparer.Ordinal.GetHashCode(FormattedName);
                 return hash;
@@ -975,6 +1328,11 @@ public sealed class TimeChannelGenerator : IIncrementalGenerator
 
         public bool Equals(DiagnosticInfo? other)
         {
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
             if (other is null)
             {
                 return false;
