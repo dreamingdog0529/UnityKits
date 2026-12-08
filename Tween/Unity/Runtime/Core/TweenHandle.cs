@@ -14,9 +14,9 @@ namespace UnityKits.Tween
         private readonly int _index;
         private readonly int _version;
         private readonly StorageKind _kind;
-        private readonly ushort _runnerId;
+        private readonly uint _runnerId;
 
-        internal TweenHandle(int index, int version, StorageKind kind, ushort runnerId)
+        internal TweenHandle(int index, int version, StorageKind kind, uint runnerId)
         {
             _index = index;
             _version = version;
@@ -30,7 +30,7 @@ namespace UnityKits.Tween
 
         internal StorageKind Kind => _kind;
 
-        internal ushort RunnerId => _runnerId;
+        internal uint RunnerId => _runnerId;
 
         public bool IsValid => _version > 0 && _kind != StorageKind.None && _runnerId > 0;
 
@@ -266,6 +266,16 @@ namespace UnityKits.Tween
             return this;
         }
 
+        public TweenHandle From(Vector4 startValue)
+        {
+            if (TryGetRunner(out var runner))
+            {
+                runner.SetFromVector4(this, startValue);
+            }
+
+            return this;
+        }
+
         public TweenHandle From(Quaternion startValue)
         {
             if (TryGetRunner(out var runner))
@@ -357,7 +367,7 @@ namespace UnityKits.Tween
                 var hash = Index;
                 hash = (hash * 397) ^ Version;
                 hash = (hash * 397) ^ (int)Kind;
-                hash = (hash * 397) ^ RunnerId;
+                hash = (hash * 397) ^ (int)RunnerId;
                 return hash;
             }
         }

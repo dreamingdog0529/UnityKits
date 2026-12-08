@@ -16,7 +16,7 @@ namespace UnityKits.Tween
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static float Evaluate(Ease ease, float t)
         {
-            if (t <= 0f)
+            if (float.IsNaN(t) || t <= 0f)
             {
                 return 0f;
             }

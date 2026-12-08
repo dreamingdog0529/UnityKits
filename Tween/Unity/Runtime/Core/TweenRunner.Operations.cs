@@ -28,6 +28,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
                 StorageKind.Vector2 => _vector2Storage.IsValid(handle.Index, handle.Version),
                 StorageKind.Vector3 => _vector3Storage.IsValid(handle.Index, handle.Version),
+                StorageKind.Vector4 => _vector4Storage.IsValid(handle.Index, handle.Version),
                 StorageKind.Quaternion => _quaternionStorage.IsValid(handle.Index, handle.Version),
                 StorageKind.Color => _colorStorage.IsValid(handle.Index, handle.Version),
                 StorageKind.Rect => _rectStorage.IsValid(handle.Index, handle.Version),
@@ -77,6 +78,8 @@ namespace UnityKits.Tween
                     return ref _vector2Storage.GetRef(handle.Index).Common;
                 case StorageKind.Vector3:
                     return ref _vector3Storage.GetRef(handle.Index).Common;
+                case StorageKind.Vector4:
+                    return ref _vector4Storage.GetRef(handle.Index).Common;
                 case StorageKind.Quaternion:
                     return ref _quaternionStorage.GetRef(handle.Index).Common;
                 case StorageKind.Color:
@@ -146,6 +149,11 @@ namespace UnityKits.Tween
 
         internal void SetLoops(TweenHandle handle, int loops, LoopType loopType)
         {
+            if (handle.Kind == StorageKind.Sequence)
+            {
+                throw new NotSupportedException("SetLoops is not supported on Sequence tweens.");
+            }
+
             if (loops == 0)
             {
                 loops = 1;
@@ -206,11 +214,15 @@ namespace UnityKits.Tween
             ref var common = ref GetCommonRefUnsafe(handle);
             if (common.IsSlotRegistered)
             {
-                _slotTable.RemoveIfMatches(common.TargetKey, common.Property, handle);
+                _slotTable.RemoveIfMatches(common.TargetKey, common.Property, common.AuxInt, handle);
                 common.IsSlotRegistered = false;
             }
 
             common.TargetKey = TargetKey.FromObject(target);
+            if (common.Target is null && target is not null)
+            {
+                common.Target = target;
+            }
 #if UNITY_5_3_OR_NEWER
             common.LinkedUnityObject = target as UnityEngine.Object;
 #endif
@@ -226,7 +238,7 @@ namespace UnityKits.Tween
             ref var common = ref GetCommonRefUnsafe(handle);
             if (common.IsSlotRegistered)
             {
-                _slotTable.RemoveIfMatches(common.TargetKey, common.Property, handle);
+                _slotTable.RemoveIfMatches(common.TargetKey, common.Property, common.AuxInt, handle);
                 common.IsSlotRegistered = false;
             }
 
@@ -248,15 +260,20 @@ namespace UnityKits.Tween
             ref var common = ref GetCommonRefUnsafe(handle);
             var targetKey = common.TargetKey;
             var property = common.Property;
+            var auxInt = common.AuxInt;
             if (!targetKey.IsValid || !property.IsValid)
             {
                 return;
             }
 
-            if (_slotTable.TryGet(targetKey, property, out var previous) && previous != handle && IsActive(previous))
+            if (
+                _slotTable.TryGet(targetKey, property, auxInt, out var previous)
+                && previous != handle
+                && IsActive(previous)
+            )
             {
                 _totalReplacedCount++;
-                _slotTable.Set(targetKey, property, handle);
+                _slotTable.Set(targetKey, property, auxInt, handle);
                 common.IsSlotRegistered = true;
 
                 _reentrancyDepth++;
@@ -279,7 +296,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            _slotTable.Set(targetKey, property, handle);
+            _slotTable.Set(targetKey, property, auxInt, handle);
             common.IsSlotRegistered = true;
         }
 
@@ -305,83 +322,189 @@ namespace UnityKits.Tween
 
         internal void SetFromFloat(TweenHandle handle, float value)
         {
-            if (handle.Kind == StorageKind.Float && _floatStorage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Float)
             {
                 ref var entry = ref _floatStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
-        }
 
-        internal void SetFromDouble(TweenHandle handle, double value)
-        {
-            if (handle.Kind == StorageKind.Double && _doubleStorage.IsValid(handle.Index, handle.Version))
+            if (handle.Kind == StorageKind.Double)
             {
                 ref var entry = ref _doubleStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply float From value to a {handle.Kind} tween.");
+        }
+
+        internal void SetFromDouble(TweenHandle handle, double value)
+        {
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Double)
+            {
+                ref var entry = ref _doubleStorage.GetRef(handle.Index);
+                entry.StartValue = value;
+                entry.Common.HasExplicitFrom = true;
+                return;
+            }
+
+            throw new InvalidOperationException($"Cannot apply double From value to a {handle.Kind} tween.");
         }
 
         internal void SetFromInt(TweenHandle handle, int value)
         {
-            if (handle.Kind == StorageKind.Int && _intStorage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Int)
             {
                 ref var entry = ref _intStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            if (handle.Kind == StorageKind.Float)
+            {
+                ref var entry = ref _floatStorage.GetRef(handle.Index);
+                entry.StartValue = value;
+                entry.Common.HasExplicitFrom = true;
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Double)
+            {
+                ref var entry = ref _doubleStorage.GetRef(handle.Index);
+                entry.StartValue = value;
+                entry.Common.HasExplicitFrom = true;
+                return;
+            }
+
+            throw new InvalidOperationException($"Cannot apply int From value to a {handle.Kind} tween.");
         }
 
 #if UNITY_5_3_OR_NEWER
         internal void SetFromVector2(TweenHandle handle, Vector2 value)
         {
-            if (handle.Kind == StorageKind.Vector2 && _vector2Storage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Vector2)
             {
                 ref var entry = ref _vector2Storage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply Vector2 From value to a {handle.Kind} tween.");
         }
 
         internal void SetFromVector3(TweenHandle handle, Vector3 value)
         {
-            if (handle.Kind == StorageKind.Vector3 && _vector3Storage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Vector3)
             {
                 ref var entry = ref _vector3Storage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply Vector3 From value to a {handle.Kind} tween.");
+        }
+
+        internal void SetFromVector4(TweenHandle handle, Vector4 value)
+        {
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Vector4)
+            {
+                ref var entry = ref _vector4Storage.GetRef(handle.Index);
+                entry.StartValue = value;
+                entry.Common.HasExplicitFrom = true;
+                return;
+            }
+
+            throw new InvalidOperationException($"Cannot apply Vector4 From value to a {handle.Kind} tween.");
         }
 
         internal void SetFromQuaternion(TweenHandle handle, Quaternion value)
         {
-            if (handle.Kind == StorageKind.Quaternion && _quaternionStorage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Quaternion)
             {
                 ref var entry = ref _quaternionStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply Quaternion From value to a {handle.Kind} tween.");
         }
 
         internal void SetFromColor(TweenHandle handle, Color value)
         {
-            if (handle.Kind == StorageKind.Color && _colorStorage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Color)
             {
                 ref var entry = ref _colorStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply Color From value to a {handle.Kind} tween.");
         }
 
         internal void SetFromRect(TweenHandle handle, Rect value)
         {
-            if (handle.Kind == StorageKind.Rect && _rectStorage.IsValid(handle.Index, handle.Version))
+            if (!IsActive(handle))
+            {
+                return;
+            }
+
+            if (handle.Kind == StorageKind.Rect)
             {
                 ref var entry = ref _rectStorage.GetRef(handle.Index);
                 entry.StartValue = value;
                 entry.Common.HasExplicitFrom = true;
+                return;
             }
+
+            throw new InvalidOperationException($"Cannot apply Rect From value to a {handle.Kind} tween.");
         }
 
         internal void SetCancelOnDetach(TweenHandle handle)
@@ -396,6 +519,27 @@ namespace UnityKits.Tween
             TweenUnityBindings.InitializeDetachTracking(ref common);
         }
 #endif
+
+        internal void ValidateSequenceChild(TweenHandle handle)
+        {
+            if (handle.RunnerId != _runnerId)
+            {
+                throw new ArgumentException(
+                    "Child tween must belong to the same TweenRunner as the sequence.",
+                    nameof(handle)
+                );
+            }
+
+            if (handle.Kind == StorageKind.Sequence)
+            {
+                throw new NotSupportedException("Nested sequences are not supported.");
+            }
+
+            if (IsActive(handle) && GetCommonRefUnsafe(handle).Loops < 0)
+            {
+                throw new NotSupportedException("Infinite-loop tweens cannot be added to a sequence.");
+            }
+        }
 
         internal void MarkManagedBySequence(TweenHandle handle)
         {
@@ -422,8 +566,6 @@ namespace UnityKits.Tween
         internal TweenHandle StartSequence(
             SequenceData data,
             float delay,
-            int loops,
-            LoopType loopType,
             TweenTimeMode timeMode,
             TweenUpdateTiming timing,
             ITweenClock? clock,
@@ -438,8 +580,8 @@ namespace UnityKits.Tween
             ref var entry = ref _sequenceStorage.GetRef(index);
             entry.Common.Duration = data.TotalDuration;
             entry.Common.Delay = delay;
-            entry.Common.Loops = loops == 0 ? 1 : loops;
-            entry.Common.LoopType = loopType;
+            entry.Common.Loops = 1;
+            entry.Common.LoopType = LoopType.Restart;
             entry.Common.TimeMode = timeMode;
             entry.Common.UpdateTiming = timeMode == TweenTimeMode.Fixed ? TweenUpdateTiming.FixedUpdate : timing;
             entry.Common.Clock = clock;
@@ -449,6 +591,7 @@ namespace UnityKits.Tween
             if (linkTarget is not null)
             {
                 entry.Common.TargetKey = TargetKey.FromObject(linkTarget);
+                entry.Common.Target = linkTarget;
 #if UNITY_5_3_OR_NEWER
                 entry.Common.LinkedUnityObject = linkTarget as UnityEngine.Object;
 #endif
@@ -493,6 +636,9 @@ namespace UnityKits.Tween
                 case StorageKind.Vector3:
                     CancelEntry(_vector3Storage, StorageKind.Vector3, handle.Index);
                     break;
+                case StorageKind.Vector4:
+                    CancelEntry(_vector4Storage, StorageKind.Vector4, handle.Index);
+                    break;
                 case StorageKind.Quaternion:
                     CancelEntry(_quaternionStorage, StorageKind.Quaternion, handle.Index);
                     break;
@@ -520,74 +666,152 @@ namespace UnityKits.Tween
                     break;
                 case StorageKind.Float:
                 {
-                    ref var entry = ref _floatStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateFloat(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyFloat(in entry.Common, val);
+                        ref var entry = ref _floatStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartFloat(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateFloat(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyFloat(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_floatStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_floatStorage, StorageKind.Float, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_floatStorage, StorageKind.Float, handle.Index);
                     break;
                 }
                 case StorageKind.Double:
                 {
-                    ref var entry = ref _doubleStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateDouble(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyDouble(in entry.Common, val);
+                        ref var entry = ref _doubleStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartDouble(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateDouble(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyDouble(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_doubleStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_doubleStorage, StorageKind.Double, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_doubleStorage, StorageKind.Double, handle.Index);
                     break;
                 }
                 case StorageKind.Int:
                 {
-                    ref var entry = ref _intStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateInt(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyInt(in entry.Common, val);
+                        ref var entry = ref _intStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartInt(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateInt(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyInt(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_intStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_intStorage, StorageKind.Int, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_intStorage, StorageKind.Int, handle.Index);
                     break;
                 }
                 case StorageKind.Sequence:
                 {
                     var seqData = _sequenceStorage.GetRef(handle.Index).Common.State as SequenceData;
-                    CompleteSequenceChildren(seqData);
-                    if (_sequenceStorage.IsValid(handle.Index, handle.Version))
+                    try
                     {
-                        CompleteEntryWithoutApply(_sequenceStorage, StorageKind.Sequence, handle.Index);
+                        CompleteSequenceChildren(seqData);
+                    }
+                    finally
+                    {
+                        if (_sequenceStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_sequenceStorage, StorageKind.Sequence, handle.Index);
+                        }
                     }
 
                     break;
@@ -595,101 +819,266 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
                 case StorageKind.Vector2:
                 {
-                    ref var entry = ref _vector2Storage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateVector2(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyVector2(in entry.Common, val);
+                        ref var entry = ref _vector2Storage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartVector2(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateVector2(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyVector2(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_vector2Storage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_vector2Storage, StorageKind.Vector2, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_vector2Storage, StorageKind.Vector2, handle.Index);
                     break;
                 }
                 case StorageKind.Vector3:
                 {
-                    ref var entry = ref _vector3Storage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateVector3(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyVector3(in entry.Common, val);
+                        ref var entry = ref _vector3Storage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartVector3(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateVector3(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyVector3(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_vector3Storage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_vector3Storage, StorageKind.Vector3, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_vector3Storage, StorageKind.Vector3, handle.Index);
+                    break;
+                }
+                case StorageKind.Vector4:
+                {
+                    try
+                    {
+                        ref var entry = ref _vector4Storage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartVector4(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateVector4(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyVector4(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_vector4Storage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_vector4Storage, StorageKind.Vector4, handle.Index);
+                        }
+                    }
+
                     break;
                 }
                 case StorageKind.Quaternion:
                 {
-                    ref var entry = ref _quaternionStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = Quaternion.SlerpUnclamped(entry.StartValue, entry.EndValue, eased);
-                        ApplyQuaternion(in entry.Common, val);
+                        ref var entry = ref _quaternionStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartQuaternion(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = Quaternion.SlerpUnclamped(entry.StartValue, entry.EndValue, eased);
+                            ApplyQuaternion(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_quaternionStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_quaternionStorage, StorageKind.Quaternion, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_quaternionStorage, StorageKind.Quaternion, handle.Index);
                     break;
                 }
                 case StorageKind.Color:
                 {
-                    ref var entry = ref _colorStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateColor(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyColor(in entry.Common, val);
+                        ref var entry = ref _colorStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartColor(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateColor(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyColor(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_colorStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_colorStorage, StorageKind.Color, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_colorStorage, StorageKind.Color, handle.Index);
                     break;
                 }
                 case StorageKind.Rect:
                 {
-                    ref var entry = ref _rectStorage.GetRef(handle.Index);
-                    if (!IsLinkedTargetDead(ref entry.Common))
+                    try
                     {
-                        var loopIndex = entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
-                        var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
-                        var eased = EvaluateEase(in entry.Common, finalT);
-                        var val = InterpolateRect(
-                            entry.StartValue,
-                            entry.EndValue,
-                            eased,
-                            loopIndex,
-                            entry.Common.LoopType
-                        );
-                        ApplyRect(in entry.Common, val);
+                        ref var entry = ref _rectStorage.GetRef(handle.Index);
+                        if (!IsLinkedTargetDead(ref entry.Common))
+                        {
+                            if (!entry.Common.IsInitialized)
+                            {
+                                if (!entry.Common.HasExplicitFrom)
+                                {
+                                    entry.StartValue = ReadStartRect(in entry.Common);
+                                }
+
+                                entry.Common.IsInitialized = true;
+                            }
+
+                            var loopIndex =
+                                entry.Common.Loops > 0 ? entry.Common.Loops - 1 : entry.Common.CompletedLoops;
+                            var finalT = entry.Common.LoopType == LoopType.Yoyo && (loopIndex & 1) == 1 ? 0f : 1f;
+                            var eased = EvaluateEase(in entry.Common, finalT);
+                            var val = InterpolateRect(
+                                entry.StartValue,
+                                entry.EndValue,
+                                eased,
+                                loopIndex,
+                                entry.Common.LoopType
+                            );
+                            ApplyRect(in entry.Common, val);
+                        }
+                    }
+                    catch (Exception ex)
+                    {
+                        ReportException(ex);
+                    }
+                    finally
+                    {
+                        if (_rectStorage.IsValid(handle.Index, handle.Version))
+                        {
+                            CompleteEntryWithoutApply(_rectStorage, StorageKind.Rect, handle.Index);
+                        }
                     }
 
-                    CompleteEntryWithoutApply(_rectStorage, StorageKind.Rect, handle.Index);
                     break;
                 }
 #endif
@@ -710,14 +1099,24 @@ namespace UnityKits.Tween
             var waiterHead = entry.Common.WaiterHead;
             if (entry.Common.IsSlotRegistered)
             {
-                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, handle);
+                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, entry.Common.AuxInt, handle);
             }
 
             storage.Release(index, _isTicking);
             _totalCompletedCount++;
 
             NotifyWaiters(waiterHead, completed: true);
-            onComplete?.Invoke();
+            if (onComplete is not null)
+            {
+                try
+                {
+                    onComplete.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
+            }
         }
 
         private void CancelEntry<TValue>(TweenStorage<TValue> storage, StorageKind kind, int index)
@@ -734,14 +1133,24 @@ namespace UnityKits.Tween
             var waiterHead = entry.Common.WaiterHead;
             if (entry.Common.IsSlotRegistered)
             {
-                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, handle);
+                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, entry.Common.AuxInt, handle);
             }
 
             storage.Release(index, _isTicking);
             _totalCanceledCount++;
 
             NotifyWaiters(waiterHead, completed: false);
-            onCancel?.Invoke();
+            if (onCancel is not null)
+            {
+                try
+                {
+                    onCancel.Invoke();
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
+            }
         }
 
         private void SilentRelease<TValue>(TweenStorage<TValue> storage, StorageKind kind, int index)
@@ -757,7 +1166,7 @@ namespace UnityKits.Tween
             var waiterHead = entry.Common.WaiterHead;
             if (entry.Common.IsSlotRegistered)
             {
-                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, handle);
+                _slotTable.RemoveIfMatches(entry.Common.TargetKey, entry.Common.Property, entry.Common.AuxInt, handle);
             }
 
             storage.Release(index, _isTicking);
@@ -774,7 +1183,11 @@ namespace UnityKits.Tween
             }
 
             var node = TweenValueTaskSource.Rent(handle, cancelTweenOnToken, cancellationToken);
-            AttachWaiter(handle, node);
+            if (!AttachWaiter(handle, node))
+            {
+                node.NotifyCanceled();
+            }
+
             return new ValueTask(node, node.Version);
         }
 
@@ -793,77 +1206,85 @@ namespace UnityKits.Tween
 
         internal void CancelTargetProperty(TargetKey targetKey, TweenProperty property)
         {
-            if (_slotTable.TryGet(targetKey, property, out var slotted) && IsActive(slotted))
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                Cancel(slotted);
-                return;
+                AppendTargetHandles(targetKey, property, _scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Cancel(_scratchHandles[i]);
+                }
             }
-
-            CollectTargetHandles(targetKey, property, _scratchHandles);
-            if (_scratchHandles.Count == 0)
+            finally
             {
-                return;
-            }
-
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                Cancel(snapshot[i]);
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
         internal void CompleteTargetProperty(TargetKey targetKey, TweenProperty property)
         {
-            if (_slotTable.TryGet(targetKey, property, out var slotted) && IsActive(slotted))
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                Complete(slotted);
-                return;
+                AppendTargetHandles(targetKey, property, _scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Complete(_scratchHandles[i]);
+                }
             }
-
-            CollectTargetHandles(targetKey, property, _scratchHandles);
-            if (_scratchHandles.Count == 0)
+            finally
             {
-                return;
-            }
-
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-            for (var i = 0; i < snapshot.Length; i++)
-            {
-                Complete(snapshot[i]);
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
         internal void CancelTargetAll(TargetKey targetKey)
         {
-            CollectTargetHandles(targetKey, TweenProperty.None, _scratchHandles);
-            if (_scratchHandles.Count == 0)
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                return;
+                AppendTargetHandles(targetKey, TweenProperty.None, _scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Cancel(_scratchHandles[i]);
+                }
             }
-
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-            for (var i = 0; i < snapshot.Length; i++)
+            finally
             {
-                Cancel(snapshot[i]);
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
         internal void CompleteTargetAll(TargetKey targetKey)
         {
-            CollectTargetHandles(targetKey, TweenProperty.None, _scratchHandles);
-            if (_scratchHandles.Count == 0)
+            var startIndex = _scratchHandles.Count;
+            try
             {
-                return;
+                AppendTargetHandles(targetKey, TweenProperty.None, _scratchHandles);
+                var endIndex = _scratchHandles.Count;
+                for (var i = startIndex; i < endIndex; i++)
+                {
+                    Complete(_scratchHandles[i]);
+                }
             }
-
-            var snapshot = _scratchHandles.ToArray();
-            _scratchHandles.Clear();
-            for (var i = 0; i < snapshot.Length; i++)
+            finally
             {
-                Complete(snapshot[i]);
+                if (_scratchHandles.Count > startIndex)
+                {
+                    _scratchHandles.RemoveRange(startIndex, _scratchHandles.Count - startIndex);
+                }
             }
         }
 
@@ -878,6 +1299,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             count += CountTargetInStorage(_vector2Storage, targetKey);
             count += CountTargetInStorage(_vector3Storage, targetKey);
+            count += CountTargetInStorage(_vector4Storage, targetKey);
             count += CountTargetInStorage(_quaternionStorage, targetKey);
             count += CountTargetInStorage(_colorStorage, targetKey);
             count += CountTargetInStorage(_rectStorage, targetKey);
@@ -885,26 +1307,126 @@ namespace UnityKits.Tween
             return count;
         }
 
-        internal async ValueTask WaitTargetAllAsync(TargetKey targetKey, CancellationToken cancellationToken)
+        internal ValueTask WaitTargetAllAsync(TargetKey targetKey, CancellationToken cancellationToken)
+        {
+            if (cancellationToken.IsCancellationRequested)
+            {
+                return new ValueTask(Task.FromCanceled(cancellationToken));
+            }
+
+            if (!TryFindFirstTargetHandle(targetKey, out var first))
+            {
+                return default;
+            }
+
+            return WaitTargetAllCoreAsync(targetKey, first, cancellationToken);
+        }
+
+        private async ValueTask WaitTargetAllCoreAsync(
+            TargetKey targetKey,
+            TweenHandle current,
+            CancellationToken cancellationToken
+        )
         {
             while (true)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                CollectTargetHandles(targetKey, TweenProperty.None, _scratchHandles);
-                if (_scratchHandles.Count == 0)
+                await ToValueTask(current, cancelTweenOnToken: false, cancellationToken);
+                if (_disposed || !TryFindFirstTargetHandle(targetKey, out current))
                 {
                     return;
                 }
-
-                var first = _scratchHandles[0];
-                _scratchHandles.Clear();
-                await ToValueTask(first, cancelTweenOnToken: false, cancellationToken).ConfigureAwait(false);
             }
         }
 
-        private void CollectAllActiveHandles(List<TweenHandle> destination)
+        private bool TryFindFirstTargetHandle(TargetKey targetKey, out TweenHandle handle)
         {
-            destination.Clear();
+            if (TryFindFirstTargetInStorage(_delayStorage, StorageKind.Delay, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_floatStorage, StorageKind.Float, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_doubleStorage, StorageKind.Double, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_intStorage, StorageKind.Int, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_sequenceStorage, StorageKind.Sequence, targetKey, out handle))
+            {
+                return true;
+            }
+
+#if UNITY_5_3_OR_NEWER
+            if (TryFindFirstTargetInStorage(_vector2Storage, StorageKind.Vector2, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_vector3Storage, StorageKind.Vector3, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_vector4Storage, StorageKind.Vector4, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_quaternionStorage, StorageKind.Quaternion, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_colorStorage, StorageKind.Color, targetKey, out handle))
+            {
+                return true;
+            }
+
+            if (TryFindFirstTargetInStorage(_rectStorage, StorageKind.Rect, targetKey, out handle))
+            {
+                return true;
+            }
+#endif
+            handle = default;
+            return false;
+        }
+
+        private bool TryFindFirstTargetInStorage<TValue>(
+            TweenStorage<TValue> storage,
+            StorageKind kind,
+            TargetKey targetKey,
+            out TweenHandle handle
+        )
+            where TValue : struct
+        {
+            var count = storage.ActiveIndexCount;
+            for (var i = 0; i < count; i++)
+            {
+                var idx = storage.GetActiveIndexAt(i);
+                ref var entry = ref storage.GetRef(idx);
+                if (entry.Common.IsActive && entry.Common.TargetKey == targetKey)
+                {
+                    handle = new TweenHandle(idx, entry.Common.Version, kind, _runnerId);
+                    return true;
+                }
+            }
+
+            handle = default;
+            return false;
+        }
+
+        private void AppendAllActiveHandles(List<TweenHandle> destination)
+        {
             CollectStorageHandles(_delayStorage, StorageKind.Delay, destination);
             CollectStorageHandles(_floatStorage, StorageKind.Float, destination);
             CollectStorageHandles(_doubleStorage, StorageKind.Double, destination);
@@ -913,6 +1435,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             CollectStorageHandles(_vector2Storage, StorageKind.Vector2, destination);
             CollectStorageHandles(_vector3Storage, StorageKind.Vector3, destination);
+            CollectStorageHandles(_vector4Storage, StorageKind.Vector4, destination);
             CollectStorageHandles(_quaternionStorage, StorageKind.Quaternion, destination);
             CollectStorageHandles(_colorStorage, StorageKind.Color, destination);
             CollectStorageHandles(_rectStorage, StorageKind.Rect, destination);
@@ -938,9 +1461,8 @@ namespace UnityKits.Tween
             }
         }
 
-        private void CollectTargetHandles(TargetKey targetKey, TweenProperty property, List<TweenHandle> destination)
+        private void AppendTargetHandles(TargetKey targetKey, TweenProperty property, List<TweenHandle> destination)
         {
-            destination.Clear();
             CollectTargetInStorage(_delayStorage, StorageKind.Delay, targetKey, property, destination);
             CollectTargetInStorage(_floatStorage, StorageKind.Float, targetKey, property, destination);
             CollectTargetInStorage(_doubleStorage, StorageKind.Double, targetKey, property, destination);
@@ -949,6 +1471,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             CollectTargetInStorage(_vector2Storage, StorageKind.Vector2, targetKey, property, destination);
             CollectTargetInStorage(_vector3Storage, StorageKind.Vector3, targetKey, property, destination);
+            CollectTargetInStorage(_vector4Storage, StorageKind.Vector4, targetKey, property, destination);
             CollectTargetInStorage(_quaternionStorage, StorageKind.Quaternion, targetKey, property, destination);
             CollectTargetInStorage(_colorStorage, StorageKind.Color, targetKey, property, destination);
             CollectTargetInStorage(_rectStorage, StorageKind.Rect, targetKey, property, destination);

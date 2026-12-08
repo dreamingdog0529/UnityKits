@@ -85,6 +85,7 @@ namespace UnityKits.Tween.Debug
                         sequence = _runner.SequenceActiveCount,
                         vector2 = _runner.Vector2ActiveCount,
                         vector3 = _runner.Vector3ActiveCount,
+                        vector4 = _runner.Vector4ActiveCount,
                         quaternion = _runner.QuaternionActiveCount,
                         color = _runner.ColorActiveCount,
                         rect = _runner.RectActiveCount,

@@ -84,9 +84,17 @@ namespace UnityKits.Tween
         private static void ClearAll()
         {
             _defaultRegistered = false;
+            for (var i = _extraRunners.Count - 1; i >= 0; i--)
+            {
+                var runner = _extraRunners[i];
+                if (!runner.IsDisposed)
+                {
+                    runner.ClearWithoutCallbacks();
+                }
+            }
+
             _extraRunners.Clear();
             TweenRunner.ResetDefaultStaticState();
-            TweenAwaitablePool.ClearPool();
 
             if (_isInstalled)
             {
@@ -117,17 +125,18 @@ namespace UnityKits.Tween
 
         private static void TickAll(float deltaTime, float unscaledDeltaTime, TweenUpdateTiming timing)
         {
-            if (_defaultRegistered)
+            if (_defaultRegistered && TweenRunner.TryGetDefault(out var defaultRunner))
             {
-                var defaultRunner = TweenRunner.Default;
-                if (defaultRunner.ActiveCount > 0)
-                {
-                    defaultRunner.Tick(deltaTime, unscaledDeltaTime, timing);
-                }
+                defaultRunner.Tick(deltaTime, unscaledDeltaTime, timing);
             }
 
             for (var i = _extraRunners.Count - 1; i >= 0; i--)
             {
+                if (i >= _extraRunners.Count)
+                {
+                    continue;
+                }
+
                 var runner = _extraRunners[i];
                 if (runner.IsDisposed)
                 {
@@ -135,10 +144,7 @@ namespace UnityKits.Tween
                     continue;
                 }
 
-                if (runner.ActiveCount > 0)
-                {
-                    runner.Tick(deltaTime, unscaledDeltaTime, timing);
-                }
+                runner.Tick(deltaTime, unscaledDeltaTime, timing);
             }
         }
 

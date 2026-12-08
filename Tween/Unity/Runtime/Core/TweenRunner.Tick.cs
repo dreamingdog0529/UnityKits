@@ -27,7 +27,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepDelayEntry(idx, dt);
+                try
+                {
+                    StepDelayEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -70,7 +77,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepFloatEntry(idx, dt);
+                try
+                {
+                    StepFloatEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -88,18 +102,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (!entry.Common.IsInitialized)
-            {
-                if (!entry.Common.HasExplicitFrom)
-                {
-#if UNITY_5_3_OR_NEWER
-                    entry.StartValue = TweenUnityBindings.ReadFloat(in entry.Common);
-#endif
-                }
-
-                entry.Common.IsInitialized = true;
-            }
-
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -107,10 +110,27 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateFloat(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyFloat(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartFloat(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateFloat(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
+                ApplyFloat(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _floatStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_floatStorage, StorageKind.Float, idx);
             }
@@ -134,7 +154,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepDoubleEntry(idx, dt);
+                try
+                {
+                    StepDoubleEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -152,7 +179,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            entry.Common.IsInitialized = true;
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -160,10 +187,33 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateDouble(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyDouble(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartDouble(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateDouble(
+                    entry.StartValue,
+                    entry.EndValue,
+                    eased,
+                    loopIndex,
+                    entry.Common.LoopType
+                );
+                ApplyDouble(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _doubleStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_doubleStorage, StorageKind.Double, idx);
             }
@@ -187,7 +237,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepIntEntry(idx, dt);
+                try
+                {
+                    StepIntEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -205,7 +262,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            entry.Common.IsInitialized = true;
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -213,10 +270,27 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateInt(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyInt(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartInt(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateInt(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
+                ApplyInt(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _intStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_intStorage, StorageKind.Int, idx);
             }
@@ -241,7 +315,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepVector2Entry(idx, dt);
+                try
+                {
+                    StepVector2Entry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -259,16 +340,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (!entry.Common.IsInitialized)
-            {
-                if (!entry.Common.HasExplicitFrom)
-                {
-                    entry.StartValue = TweenUnityBindings.ReadVector2(in entry.Common);
-                }
-
-                entry.Common.IsInitialized = true;
-            }
-
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -276,10 +348,33 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateVector2(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyVector2(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartVector2(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateVector2(
+                    entry.StartValue,
+                    entry.EndValue,
+                    eased,
+                    loopIndex,
+                    entry.Common.LoopType
+                );
+                ApplyVector2(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _vector2Storage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_vector2Storage, StorageKind.Vector2, idx);
             }
@@ -303,7 +398,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepVector3Entry(idx, dt);
+                try
+                {
+                    StepVector3Entry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -321,16 +423,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (!entry.Common.IsInitialized)
-            {
-                if (!entry.Common.HasExplicitFrom)
-                {
-                    entry.StartValue = TweenUnityBindings.ReadVector3(in entry.Common);
-                }
-
-                entry.Common.IsInitialized = true;
-            }
-
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -338,12 +431,118 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateVector3(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyVector3(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartVector3(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateVector3(
+                    entry.StartValue,
+                    entry.EndValue,
+                    eased,
+                    loopIndex,
+                    entry.Common.LoopType
+                );
+                ApplyVector3(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _vector3Storage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_vector3Storage, StorageKind.Vector3, idx);
+            }
+        }
+
+        private void TickVector4Storage(float deltaTime, float unscaledDeltaTime, TweenUpdateTiming timing)
+        {
+            var count = _vector4Storage.ActiveIndexCount;
+            for (var i = 0; i < count; i++)
+            {
+                var idx = _vector4Storage.GetActiveIndexAt(i);
+                ref var entry = ref _vector4Storage.GetRef(idx);
+                if (!entry.Common.IsActive || entry.Common.IsPaused || entry.Common.ManagedBySequence)
+                {
+                    continue;
+                }
+
+                if (entry.Common.UpdateTiming != timing)
+                {
+                    continue;
+                }
+
+                var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
+                try
+                {
+                    StepVector4Entry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
+            }
+        }
+
+        private void StepVector4Entry(int idx, float dt)
+        {
+            ref var entry = ref _vector4Storage.GetRef(idx);
+            if (!entry.Common.IsActive)
+            {
+                return;
+            }
+
+            if (IsLinkedTargetDead(ref entry.Common))
+            {
+                SilentRelease(_vector4Storage, StorageKind.Vector4, idx);
+                return;
+            }
+
+            var version = entry.Common.Version;
+            var wasDelayed = entry.Common.Delay > 0f;
+            var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
+            if (wasDelayed && entry.Common.Delay > 0f)
+            {
+                return;
+            }
+
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartVector4(in entry.Common);
+                    }
+
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateVector4(
+                    entry.StartValue,
+                    entry.EndValue,
+                    eased,
+                    loopIndex,
+                    entry.Common.LoopType
+                );
+                ApplyVector4(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _vector4Storage.IsValid(idx, version))
+            {
+                CompleteEntryWithoutApply(_vector4Storage, StorageKind.Vector4, idx);
             }
         }
 
@@ -365,7 +564,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepQuaternionEntry(idx, dt);
+                try
+                {
+                    StepQuaternionEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -383,16 +589,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (!entry.Common.IsInitialized)
-            {
-                if (!entry.Common.HasExplicitFrom)
-                {
-                    entry.StartValue = TweenUnityBindings.ReadQuaternion(in entry.Common);
-                }
-
-                entry.Common.IsInitialized = true;
-            }
-
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out _);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -400,10 +597,27 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = Quaternion.SlerpUnclamped(entry.StartValue, entry.EndValue, eased);
-            ApplyQuaternion(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartQuaternion(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = Quaternion.SlerpUnclamped(entry.StartValue, entry.EndValue, eased);
+                ApplyQuaternion(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _quaternionStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_quaternionStorage, StorageKind.Quaternion, idx);
             }
@@ -427,7 +641,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepColorEntry(idx, dt);
+                try
+                {
+                    StepColorEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -445,16 +666,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            if (!entry.Common.IsInitialized)
-            {
-                if (!entry.Common.HasExplicitFrom)
-                {
-                    entry.StartValue = TweenUnityBindings.ReadColor(in entry.Common);
-                }
-
-                entry.Common.IsInitialized = true;
-            }
-
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -462,10 +674,27 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateColor(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyColor(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartColor(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateColor(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
+                ApplyColor(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _colorStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_colorStorage, StorageKind.Color, idx);
             }
@@ -489,7 +718,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepRectEntry(idx, dt);
+                try
+                {
+                    StepRectEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -507,7 +743,7 @@ namespace UnityKits.Tween
                 return;
             }
 
-            entry.Common.IsInitialized = true;
+            var version = entry.Common.Version;
             var wasDelayed = entry.Common.Delay > 0f;
             var completed = AdvanceTiming(ref entry.Common, dt, out var eased, out var loopIndex);
             if (wasDelayed && entry.Common.Delay > 0f)
@@ -515,10 +751,27 @@ namespace UnityKits.Tween
                 return;
             }
 
-            var value = InterpolateRect(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
-            ApplyRect(in entry.Common, value);
+            try
+            {
+                if (!entry.Common.IsInitialized)
+                {
+                    if (!entry.Common.HasExplicitFrom)
+                    {
+                        entry.StartValue = ReadStartRect(in entry.Common);
+                    }
 
-            if (completed && entry.Common.IsActive)
+                    entry.Common.IsInitialized = true;
+                }
+
+                var value = InterpolateRect(entry.StartValue, entry.EndValue, eased, loopIndex, entry.Common.LoopType);
+                ApplyRect(in entry.Common, value);
+            }
+            catch (Exception ex)
+            {
+                ReportException(ex);
+            }
+
+            if (completed && _rectStorage.IsValid(idx, version))
             {
                 CompleteEntryWithoutApply(_rectStorage, StorageKind.Rect, idx);
             }
@@ -550,7 +803,14 @@ namespace UnityKits.Tween
                 }
 
                 var dt = ResolveDeltaTime(in entry.Common, deltaTime, unscaledDeltaTime);
-                StepSequenceEntry(idx, dt);
+                try
+                {
+                    StepSequenceEntry(idx, dt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
         }
 
@@ -562,6 +822,7 @@ namespace UnityKits.Tween
                 return;
             }
 
+            var version = entry.Common.Version;
             var seqData = entry.Common.State as SequenceData;
             if (seqData is null)
             {
@@ -587,10 +848,11 @@ namespace UnityKits.Tween
             var nextTime = prevTime + dt;
             entry.Common.Elapsed = nextTime;
 
+            // Do not use `entry` after this point: user callbacks or child steps may resize _sequenceStorage.
             var items = seqData.Items;
             for (var i = 0; i < items.Length; i++)
             {
-                if (!entry.Common.IsActive)
+                if (!_sequenceStorage.IsValid(idx, version))
                 {
                     return;
                 }
@@ -606,7 +868,14 @@ namespace UnityKits.Tween
                     if (!item.Triggered)
                     {
                         item.Triggered = true;
-                        item.Callback!.Invoke();
+                        try
+                        {
+                            item.Callback!.Invoke();
+                        }
+                        catch (Exception ex)
+                        {
+                            ReportException(ex);
+                        }
                     }
 
                     continue;
@@ -620,10 +889,17 @@ namespace UnityKits.Tween
 
                 var stepDt = item.Triggered ? dt : MathF.Max(0f, nextTime - item.StartTime);
                 item.Triggered = true;
-                StepManagedChild(item.ChildHandle, stepDt);
+                try
+                {
+                    StepManagedChild(item.ChildHandle, stepDt);
+                }
+                catch (Exception ex)
+                {
+                    ReportException(ex);
+                }
             }
 
-            if (!entry.Common.IsActive)
+            if (!_sequenceStorage.IsValid(idx, version))
             {
                 return;
             }
@@ -673,6 +949,12 @@ namespace UnityKits.Tween
                     if (_vector3Storage.IsValid(handle.Index, handle.Version))
                     {
                         StepVector3Entry(handle.Index, dt);
+                    }
+                    break;
+                case StorageKind.Vector4:
+                    if (_vector4Storage.IsValid(handle.Index, handle.Version))
+                    {
+                        StepVector4Entry(handle.Index, dt);
                     }
                     break;
                 case StorageKind.Quaternion:
@@ -744,7 +1026,14 @@ namespace UnityKits.Tween
                     if (!item.Triggered)
                     {
                         item.Triggered = true;
-                        item.Callback!.Invoke();
+                        try
+                        {
+                            item.Callback!.Invoke();
+                        }
+                        catch (Exception ex)
+                        {
+                            ReportException(ex);
+                        }
                     }
                 }
                 else if (IsActive(item.ChildHandle))
@@ -753,6 +1042,138 @@ namespace UnityKits.Tween
                 }
             }
         }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static float ReadStartFloat(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, float>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+#if UNITY_5_3_OR_NEWER
+            return TweenUnityBindings.ReadFloat(in common);
+#else
+            return 0f;
+#endif
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static double ReadStartDouble(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, double>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return 0.0;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static int ReadStartInt(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, int>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return 0;
+        }
+
+#if UNITY_5_3_OR_NEWER
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector2 ReadStartVector2(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Vector2>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return TweenUnityBindings.ReadVector2(in common);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector3 ReadStartVector3(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Vector3>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return TweenUnityBindings.ReadVector3(in common);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector4 ReadStartVector4(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Vector4>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return TweenUnityBindings.ReadVector4(in common);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Quaternion ReadStartQuaternion(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Quaternion>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return TweenUnityBindings.ReadQuaternion(in common);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Color ReadStartColor(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Color>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return TweenUnityBindings.ReadColor(in common);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Rect ReadStartRect(in TweenCommonData common)
+        {
+            if (common.Getter is not null)
+            {
+                return ((Func<Delegate, object, Rect>)common.StatefulGetterInvoker!).Invoke(
+                    common.Getter,
+                    common.State!
+                );
+            }
+
+            return default;
+        }
+#endif
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static bool IsLinkedTargetDead(ref TweenCommonData common)
@@ -798,12 +1219,23 @@ namespace UnityKits.Tween
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static int InterpolateInt(int start, int end, float eased, int loopIndex, LoopType loopType)
         {
-            var delta = (double)(end - start);
+            var delta = (double)end - start;
             var raw =
                 loopType == LoopType.Incremental && loopIndex > 0
                     ? start + delta * (loopIndex + (double)eased)
                     : start + delta * eased;
-            return (int)Math.Round(raw, MidpointRounding.AwayFromZero);
+            var rounded = Math.Round(raw, MidpointRounding.AwayFromZero);
+            if (rounded >= int.MaxValue)
+            {
+                return int.MaxValue;
+            }
+
+            if (rounded <= int.MinValue)
+            {
+                return int.MinValue;
+            }
+
+            return (int)rounded;
         }
 
 #if UNITY_5_3_OR_NEWER
@@ -829,6 +1261,24 @@ namespace UnityKits.Tween
         private static Vector3 InterpolateVector3(
             Vector3 start,
             Vector3 end,
+            float eased,
+            int loopIndex,
+            LoopType loopType
+        )
+        {
+            var delta = end - start;
+            if (loopType == LoopType.Incremental && loopIndex > 0)
+            {
+                return start + delta * (loopIndex + eased);
+            }
+
+            return start + delta * eased;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static Vector4 InterpolateVector4(
+            Vector4 start,
+            Vector4 end,
             float eased,
             int loopIndex,
             LoopType loopType
@@ -971,6 +1421,27 @@ namespace UnityKits.Tween
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void ApplyVector4(in TweenCommonData common, Vector4 value)
+        {
+            switch (common.BindingKind)
+            {
+                case TargetBindingKind.CustomDelegate:
+                    ((Action<Vector4>)common.Setter!).Invoke(value);
+                    break;
+                case TargetBindingKind.CustomStatefulDelegate:
+                    ((Action<Delegate, object, Vector4>)common.StatefulInvoker!).Invoke(
+                        common.Setter!,
+                        common.State!,
+                        value
+                    );
+                    break;
+                default:
+                    TweenUnityBindings.ApplyVector4(in common, value);
+                    break;
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
         private static void ApplyQuaternion(in TweenCommonData common, Quaternion value)
         {
             switch (common.BindingKind)
@@ -1041,6 +1512,7 @@ namespace UnityKits.Tween
 #if UNITY_5_3_OR_NEWER
             NotifyStorageWaitersCanceled(_vector2Storage);
             NotifyStorageWaitersCanceled(_vector3Storage);
+            NotifyStorageWaitersCanceled(_vector4Storage);
             NotifyStorageWaitersCanceled(_quaternionStorage);
             NotifyStorageWaitersCanceled(_colorStorage);
             NotifyStorageWaitersCanceled(_rectStorage);

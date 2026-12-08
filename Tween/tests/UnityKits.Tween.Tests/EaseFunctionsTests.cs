@@ -65,19 +65,52 @@ namespace UnityKits.Tween.Tests
         {
             var inBackMin = 0f;
             var outBackMax = 0f;
+            var inOutBackMin = 0f;
+            var inOutBackMax = 0f;
+            var inElasticMin = 0f;
             var outElasticMax = 0f;
+            var inOutElasticMin = 0f;
+            var inOutElasticMax = 0f;
 
             for (var i = 1; i < 100; i++)
             {
                 var t = i / 100f;
                 inBackMin = MathF.Min(inBackMin, EaseFunctions.Evaluate(Ease.InBack, t));
                 outBackMax = MathF.Max(outBackMax, EaseFunctions.Evaluate(Ease.OutBack, t));
+                inOutBackMin = MathF.Min(inOutBackMin, EaseFunctions.Evaluate(Ease.InOutBack, t));
+                inOutBackMax = MathF.Max(inOutBackMax, EaseFunctions.Evaluate(Ease.InOutBack, t));
+                inElasticMin = MathF.Min(inElasticMin, EaseFunctions.Evaluate(Ease.InElastic, t));
                 outElasticMax = MathF.Max(outElasticMax, EaseFunctions.Evaluate(Ease.OutElastic, t));
+                inOutElasticMin = MathF.Min(inOutElasticMin, EaseFunctions.Evaluate(Ease.InOutElastic, t));
+                inOutElasticMax = MathF.Max(inOutElasticMax, EaseFunctions.Evaluate(Ease.InOutElastic, t));
             }
 
             Assert.That(inBackMin, Is.LessThan(0f));
             Assert.That(outBackMax, Is.GreaterThan(1f));
+            Assert.That(inOutBackMin, Is.LessThan(0f));
+            Assert.That(inOutBackMax, Is.GreaterThan(1f));
+            Assert.That(inElasticMin, Is.LessThan(0f));
             Assert.That(outElasticMax, Is.GreaterThan(1f));
+            Assert.That(inOutElasticMin, Is.LessThan(0f));
+            Assert.That(inOutElasticMax, Is.GreaterThan(1f));
+        }
+
+        [Test]
+        public void Evaluate_NaNInfinityAndOutOfRangeEnum_AreSafe()
+        {
+            foreach (var ease in Enum.GetValues<Ease>())
+            {
+                Assert.That(EaseFunctions.Evaluate(ease, float.NaN), Is.EqualTo(0f), $"{ease} NaN");
+                Assert.That(EaseFunctions.Evaluate(ease, float.NegativeInfinity), Is.EqualTo(0f), $"{ease} -Inf");
+                Assert.That(EaseFunctions.Evaluate(ease, float.PositiveInfinity), Is.EqualTo(1f), $"{ease} +Inf");
+            }
+
+            Assert.That(EaseFunctions.Evaluate((Ease)255, 0.35f), Is.EqualTo(0.35f).Within(1e-6f));
+            Assert.That(EaseFunctions.Evaluate(Ease.Linear, 0.42f), Is.EqualTo(0.42f).Within(1e-6f));
+            Assert.That(
+                EaseFunctions.Evaluate(Ease.InQuad, 0.3f) + EaseFunctions.Evaluate(Ease.OutQuad, 0.7f),
+                Is.EqualTo(1f).Within(1e-5f)
+            );
         }
 
         [Test]

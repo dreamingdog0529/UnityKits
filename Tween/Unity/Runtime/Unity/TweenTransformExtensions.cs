@@ -44,7 +44,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformPositionX,
-                TweenProperty.Position
+                TweenProperty.PositionX
             );
         }
 
@@ -65,7 +65,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformPositionY,
-                TweenProperty.Position
+                TweenProperty.PositionY
             );
         }
 
@@ -107,7 +107,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformLocalPositionX,
-                TweenProperty.LocalPosition
+                TweenProperty.LocalPositionX
             );
         }
 
@@ -128,7 +128,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformLocalPositionY,
-                TweenProperty.LocalPosition
+                TweenProperty.LocalPositionY
             );
         }
 
@@ -233,7 +233,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformLocalScaleX,
-                TweenProperty.LocalScale
+                TweenProperty.LocalScaleX
             );
         }
 
@@ -254,7 +254,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.TransformLocalScaleY,
-                TweenProperty.LocalScale
+                TweenProperty.LocalScaleY
             );
         }
 
@@ -296,7 +296,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.RectTransformAnchoredPositionX,
-                TweenProperty.AnchoredPosition
+                TweenProperty.AnchoredPositionX
             );
         }
 
@@ -317,7 +317,7 @@ namespace UnityKits.Tween
                 to,
                 duration,
                 TargetBindingKind.RectTransformAnchoredPositionY,
-                TweenProperty.AnchoredPosition
+                TweenProperty.AnchoredPositionY
             );
         }
 
