@@ -1,18 +1,19 @@
 using System;
 using System.Text.Json;
 using System.Threading;
-using UnityEngine.InputSystem;
 using UnityKits.Debug;
 
 namespace UnityKits.Input.Debug
 {
     public static class InputDebugExtensions
     {
+        public const string DefaultSectionName = "input";
+
         public static IDisposable BindDebug(
             this InputService input,
             DebugHub hub,
-            string sectionName = "input",
-            string controlPrefix = "input"
+            string sectionName = DefaultSectionName,
+            string controlPrefix = DefaultSectionName
         )
         {
             if (input is null)
@@ -138,13 +139,18 @@ namespace UnityKits.Input.Debug
                 }
 
                 var overrideCount = 0;
-                foreach (var action in _input.Asset)
+                var maps = _input.Asset.actionMaps;
+                for (var m = 0; m < maps.Count; m++)
                 {
-                    var bindings = action.bindings;
-                    for (var i = 0; i < bindings.Count; i++)
+                    var actions = maps[m].actions;
+                    for (var a = 0; a < actions.Count; a++)
                     {
-                        if (!string.IsNullOrEmpty(bindings[i].overridePath))
-                            overrideCount++;
+                        var bindings = actions[a].bindings;
+                        for (var b = 0; b < bindings.Count; b++)
+                        {
+                            if (!string.IsNullOrEmpty(bindings[b].overridePath))
+                                overrideCount++;
+                        }
                     }
                 }
 

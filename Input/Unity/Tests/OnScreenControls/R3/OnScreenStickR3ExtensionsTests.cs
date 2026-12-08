@@ -4,19 +4,20 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
 namespace UnityKits.Input.OnScreenControls.R3.Tests
 {
-    public sealed class OnScreenStickR3ExtensionsTests
+    public sealed class OnScreenStickR3ExtensionsTests : InputTestFixture
     {
         private GameObject? _hostObject;
         private PanelSettings? _panelSettings;
         private UIDocument? _uiDocument;
 
         [UnitySetUp]
-        public IEnumerator SetUp()
+        public IEnumerator UnitySetUp()
         {
             _hostObject = new GameObject("OnScreenStickR3TestsHost");
             _panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
@@ -26,8 +27,10 @@ namespace UnityKits.Input.OnScreenControls.R3.Tests
         }
 
         [UnityTearDown]
-        public IEnumerator TearDown()
+        public IEnumerator UnityTearDown()
         {
+            OnScreenDevicePool.ResetStaticState();
+
             if (_hostObject != null)
             {
                 UnityEngine.Object.Destroy(_hostObject);
@@ -107,6 +110,102 @@ namespace UnityKits.Input.OnScreenControls.R3.Tests
 
             Assert.Throws<ArgumentNullException>(() => stick!.ObserveValue());
             Assert.Throws<ArgumentNullException>(() => stick!.ObserveIsPressed());
+        }
+
+        [UnityTest]
+        public IEnumerator CoexistenceWithR3_DeliversValuesToBothR3AndInputAction()
+        {
+            var stick = CreateStick();
+            yield return null;
+
+            var r3Values = new List<Vector2>();
+            using var r3Sub = stick.ObserveValue(replayCurrent: false).Subscribe(r3Values.Add);
+            using var binding = stick.BindToInputSystem();
+
+            var moveAction = new InputAction("Move", InputActionType.Value, binding: "<Gamepad>/leftStick");
+            moveAction.Enable();
+
+            try
+            {
+                SendPointerDown(stick, pointerId: 1, position: new Vector2(150f, 150f));
+                SendPointerMove(stick, pointerId: 1, position: new Vector2(200f, 150f));
+                InputSystem.Update();
+
+                Assert.That(r3Values, Has.Count.EqualTo(1));
+                Assert.That(r3Values[0].x, Is.EqualTo(1f).Within(1e-3f));
+                Assert.That(moveAction.ReadValue<Vector2>().x, Is.EqualTo(1f).Within(1e-3f));
+
+                SendPointerUp(stick, pointerId: 1, position: new Vector2(200f, 150f));
+                InputSystem.Update();
+
+                Assert.That(r3Values, Has.Count.EqualTo(2));
+                Assert.That(r3Values[1], Is.EqualTo(Vector2.zero));
+                Assert.That(moveAction.ReadValue<Vector2>(), Is.EqualTo(Vector2.zero));
+            }
+            finally
+            {
+                moveAction.Disable();
+                moveAction.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator ReplayCurrent_WhenInitialOnNextThrows_DoesNotLeakSubscription()
+        {
+            var stick = CreateStick();
+            yield return null;
+
+            var valueCalls = 0;
+            UnityEngine.TestTools.LogAssert.Expect(
+                LogType.Exception,
+                new System.Text.RegularExpressions.Regex("InvalidOperationException: boom")
+            );
+            var s1 = stick
+                .ObserveValue(replayCurrent: true)
+                .Subscribe(_ =>
+                {
+                    valueCalls++;
+                    throw new InvalidOperationException("boom");
+                });
+            s1.Dispose();
+
+            var pressedCalls = 0;
+            UnityEngine.TestTools.LogAssert.Expect(
+                LogType.Exception,
+                new System.Text.RegularExpressions.Regex("InvalidOperationException: boom")
+            );
+            var s2 = stick
+                .ObserveIsPressed(replayCurrent: true)
+                .Subscribe(_ =>
+                {
+                    pressedCalls++;
+                    throw new InvalidOperationException("boom");
+                });
+            s2.Dispose();
+
+            SendPointerDown(stick, 1, new Vector2(150f, 150f));
+            SendPointerMove(stick, 1, new Vector2(200f, 150f));
+            SendPointerUp(stick, 1, new Vector2(200f, 150f));
+
+            Assert.That(valueCalls, Is.EqualTo(1));
+            Assert.That(pressedCalls, Is.EqualTo(1));
+        }
+
+        [UnityTest]
+        public IEnumerator DoubleDispose_IsIdempotent()
+        {
+            var stick = CreateStick();
+            yield return null;
+
+            var values = new List<Vector2>();
+            var sub = stick.ObserveValue(replayCurrent: false).Subscribe(values.Add);
+            sub.Dispose();
+            sub.Dispose();
+
+            SendPointerDown(stick, 1, new Vector2(150f, 150f));
+            SendPointerMove(stick, 1, new Vector2(200f, 150f));
+
+            Assert.That(values, Is.Empty);
         }
 
         private OnScreenStickElement CreateStick()

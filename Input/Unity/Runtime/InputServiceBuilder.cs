@@ -14,10 +14,8 @@ namespace UnityKits.Input
         private ILogger<InputService>? _logger;
         private bool _ownsAsset;
         private bool _loadBindings;
-        private List<InputActionMap>? _initialMaps;
-        private List<string>? _initialMapNames;
-        private List<InputActionMap>? _overlayMaps;
-        private List<string>? _overlayMapNames;
+        private List<(InputActionMap? Map, string? Name)>? _initialMaps;
+        private List<(InputActionMap? Map, string? Name)>? _overlayMaps;
 
         internal InputServiceBuilder(InputActionAsset sourceAsset, bool cloneTemplate)
         {
@@ -61,11 +59,10 @@ namespace UnityKits.Input
 
         public InputServiceBuilder WithInitialMap(InputActionMap map)
         {
-            if (map is null)
-                throw new ArgumentNullException(nameof(map));
+            ValidateMap(map);
 
-            _initialMaps ??= new List<InputActionMap>(2);
-            _initialMaps.Add(map);
+            _initialMaps ??= new List<(InputActionMap? Map, string? Name)>(2);
+            _initialMaps.Add((map, null));
             return this;
         }
 
@@ -76,18 +73,17 @@ namespace UnityKits.Input
             if (string.IsNullOrWhiteSpace(mapName))
                 throw new ArgumentException("マップ名が空または空白のみです。", nameof(mapName));
 
-            _initialMapNames ??= new List<string>(2);
-            _initialMapNames.Add(mapName);
+            _initialMaps ??= new List<(InputActionMap? Map, string? Name)>(2);
+            _initialMaps.Add((null, mapName));
             return this;
         }
 
         public InputServiceBuilder WithOverlayMap(InputActionMap map)
         {
-            if (map is null)
-                throw new ArgumentNullException(nameof(map));
+            ValidateMap(map);
 
-            _overlayMaps ??= new List<InputActionMap>(2);
-            _overlayMaps.Add(map);
+            _overlayMaps ??= new List<(InputActionMap? Map, string? Name)>(2);
+            _overlayMaps.Add((map, null));
             return this;
         }
 
@@ -98,8 +94,8 @@ namespace UnityKits.Input
             if (string.IsNullOrWhiteSpace(mapName))
                 throw new ArgumentException("マップ名が空または空白のみです。", nameof(mapName));
 
-            _overlayMapNames ??= new List<string>(2);
-            _overlayMapNames.Add(mapName);
+            _overlayMaps ??= new List<(InputActionMap? Map, string? Name)>(2);
+            _overlayMaps.Add((null, mapName));
             return this;
         }
 
@@ -113,44 +109,32 @@ namespace UnityKits.Input
                 if (_loadBindings)
                     service.Bindings.Load();
 
-                if (_initialMaps is not null || _initialMapNames is not null)
+                if (_initialMaps is not null && _initialMaps.Count > 0)
                 {
-                    var maps = new List<InputActionMap>((_initialMaps?.Count ?? 0) + (_initialMapNames?.Count ?? 0));
-
-                    if (_initialMaps is not null)
+                    var maps = new InputActionMap[_initialMaps.Count];
+                    for (var i = 0; i < _initialMaps.Count; i++)
                     {
-                        for (var i = 0; i < _initialMaps.Count; i++)
-                        {
-                            var map = _initialMaps[i];
-                            maps.Add(_cloneTemplate ? service.GetMap(map.name) : map);
-                        }
+                        var entry = _initialMaps[i];
+                        maps[i] = entry.Map is not null
+                            ? (_cloneTemplate ? service.GetMap(entry.Map.name) : entry.Map)
+                            : service.GetMap(entry.Name!);
                     }
 
-                    if (_initialMapNames is not null)
-                    {
-                        for (var i = 0; i < _initialMapNames.Count; i++)
-                        {
-                            maps.Add(service.GetMap(_initialMapNames[i]));
-                        }
-                    }
-
-                    service.SwitchMaps(maps.ToArray());
+                    service.SwitchMaps(maps);
                 }
 
                 if (_overlayMaps is not null)
                 {
                     for (var i = 0; i < _overlayMaps.Count; i++)
                     {
-                        var map = _overlayMaps[i];
-                        _ = _cloneTemplate ? service.EnableOverlayMap(map.name) : service.EnableOverlayMap(map);
-                    }
-                }
-
-                if (_overlayMapNames is not null)
-                {
-                    for (var i = 0; i < _overlayMapNames.Count; i++)
-                    {
-                        _ = service.EnableOverlayMap(_overlayMapNames[i]);
+                        var entry = _overlayMaps[i];
+                        _ = entry.Map is not null
+                            ? (
+                                _cloneTemplate
+                                    ? service.EnableOverlayMap(entry.Map.name)
+                                    : service.EnableOverlayMap(entry.Map)
+                            )
+                            : service.EnableOverlayMap(entry.Name!);
                     }
                 }
 
@@ -161,6 +145,17 @@ namespace UnityKits.Input
                 service.Dispose();
                 throw;
             }
+        }
+
+        private void ValidateMap(InputActionMap map)
+        {
+            if (map is null)
+                throw new ArgumentNullException(nameof(map));
+            if (!ReferenceEquals(map.asset, _sourceAsset))
+                throw new ArgumentException(
+                    "指定されたアクションマップはこのビルダーのアセットに属していません。",
+                    nameof(map)
+                );
         }
     }
 }

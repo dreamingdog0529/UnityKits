@@ -180,7 +180,26 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(router));
 
             EnsureValid();
-            return OnPerformed(() => DispatchBack(router, onError, cancellationToken), cancellationToken);
+            _mapState!.Service.ThrowIfDisposed();
+
+            if (cancellationToken.IsCancellationRequested)
+                return NoOpDisposable.Instance;
+
+            var cts = cancellationToken.CanBeCanceled
+                ? CancellationTokenSource.CreateLinkedTokenSource(cancellationToken)
+                : new CancellationTokenSource();
+
+            try
+            {
+                var token = cts.Token;
+                var subscription = OnPerformed(() => DispatchBack(router, onError, token), token);
+                return new BackRouterBinding(subscription, cts);
+            }
+            catch
+            {
+                cts.Dispose();
+                throw;
+            }
         }
 
         private static async void DispatchBack(
@@ -199,7 +218,10 @@ namespace UnityKits.Input
             }
             catch (Exception ex)
             {
-                onError?.Invoke(ex);
+                if (onError is not null)
+                    onError(ex);
+                else
+                    UnityEngine.Debug.LogException(ex);
             }
         }
 
@@ -207,6 +229,38 @@ namespace UnityKits.Input
         {
             if (_action is null || _mapState is null)
                 throw new InvalidOperationException("未初期化の InputButton には購読できません。");
+        }
+
+        private sealed class BackRouterBinding : IDisposable
+        {
+            private IDisposable? _subscription;
+            private CancellationTokenSource? _cts;
+
+            internal BackRouterBinding(IDisposable subscription, CancellationTokenSource cts)
+            {
+                _subscription = subscription;
+                _cts = cts;
+            }
+
+            public void Dispose()
+            {
+                var subscription = Interlocked.Exchange(ref _subscription, null);
+                var cts = Interlocked.Exchange(ref _cts, null);
+
+                subscription?.Dispose();
+
+                if (cts is not null)
+                {
+                    try
+                    {
+                        cts.Cancel();
+                    }
+                    finally
+                    {
+                        cts.Dispose();
+                    }
+                }
+            }
         }
     }
 }

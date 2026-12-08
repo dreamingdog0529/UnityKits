@@ -8,11 +8,13 @@
     <IsPackable>false</IsPackable>
   </PropertyGroup>
   <ItemGroup>
-    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
     <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="BackInputRouter.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="IInputBindingStore.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingPathRules.cs" Link="InputBindingPathRules.cs" />
     <Compile Include="..\..\Unity\Runtime\NoOpDisposable.cs" Link="NoOpDisposable.cs" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.Input.Core.Tests" />
   </ItemGroup>
 </Project>

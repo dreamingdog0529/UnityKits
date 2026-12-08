@@ -34,6 +34,11 @@ namespace UnityEngine
         public static bool isPlaying => true;
     }
 
+    public static class Debug
+    {
+        public static void LogException(Exception exception) { }
+    }
+
     public static class PlayerPrefs
     {
         private static readonly Dictionary<string, string> _values = new();
@@ -61,6 +66,9 @@ namespace UnityEngine.InputSystem
         public static Utilities.IObservable<InputControl> onAnyButtonPress { get; } = new DummyControlObservable();
 
         public static void AdvanceUpdateStep() => onBeforeUpdate?.Invoke();
+
+        public static bool IsFirstLayoutBasedOnSecond(string firstLayoutName, string secondLayoutName) =>
+            string.Equals(firstLayoutName, secondLayoutName, StringComparison.OrdinalIgnoreCase);
 
         private sealed class DummyControlObservable : Utilities.IObservable<InputControl>
         {
@@ -304,6 +312,8 @@ namespace UnityEngine.InputSystem
 
         public sealed class RebindingOperation : IDisposable
         {
+            public InputControl? selectedControl { get; }
+
             public RebindingOperation WithControlsExcluding(string path) => this;
 
             public RebindingOperation WithCancelingThrough(string path) => this;

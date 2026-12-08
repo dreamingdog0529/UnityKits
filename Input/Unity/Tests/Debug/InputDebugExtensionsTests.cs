@@ -35,10 +35,30 @@ namespace UnityKits.Input.Debug.Tests
 
                 var afterReset = hub.CaptureSection("input")!.Data!.Value;
                 Assert.That(afterReset.GetProperty("overrideCount").GetInt32(), Is.EqualTo(0));
+
+                var unSuppressResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(false));
+                Assert.That(unSuppressResult.IsSuccess, Is.True);
+                Assert.That(service.IsSuppressed, Is.False);
             }
 
             // Debug 登録を Dispose するとデバッグ由来の抑止も解除される
             Assert.That(service.IsSuppressed, Is.False);
+        }
+
+        [Test]
+        public void BindDebug_AfterServiceDispose_ReportsDisposedAndDoesNotThrowOnCommands()
+        {
+            var master = new TestInputMaster();
+            var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
+            var hub = new DebugHub();
+            using var debugBinding = service.BindDebug(hub);
+
+            service.Dispose();
+
+            var section = hub.CaptureSection("input")!.Data!.Value;
+            Assert.That(section.GetProperty("disposed").GetBoolean(), Is.True);
+            Assert.DoesNotThrow(() => hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true)));
+            Assert.DoesNotThrow(() => hub.Invoke("input.resetBindings"));
         }
     }
 }

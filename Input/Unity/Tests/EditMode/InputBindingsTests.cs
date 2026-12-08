@@ -464,6 +464,79 @@ namespace UnityKits.Input.Tests
             Assert.Throws<ObjectDisposedException>(() => service.Bindings.RebindAsync(master.Player.Jump, 0));
         }
 
+        [Test]
+        public void Load_WithCorruptedJson_LogsWarningAndKeepsDefaults()
+        {
+            var store = new FakeStore();
+            store.SaveOverridesJson("{ invalid json");
+            var logger = new FakeLogger();
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, store, ownsAsset: false, logger);
+            var changedCount = 0;
+            service.Bindings.Changed += () => changedCount++;
+
+            Assert.DoesNotThrow(() => service.Bindings.Load());
+
+            var jump = master.Player.Jump;
+            var index = FindBindingIndex(jump, JumpKeyboardPath);
+            Assert.That(jump.bindings[index].overridePath, Is.Null);
+            Assert.That(changedCount, Is.EqualTo(0));
+            Assert.That(logger.Entries, Has.Count.EqualTo(1));
+            Assert.That(logger.Entries[0].Level, Is.EqualTo(LogLevel.Warning));
+        }
+
+        [Test]
+        public void Rebind_CompositeBinding_ThrowsImmediatelyBeforeStartAsync()
+        {
+            var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, new FakeStore());
+            var move = master.Player.Move;
+            var compositeIndex = -1;
+            for (var i = 0; i < move.bindings.Count; i++)
+            {
+                if (move.bindings[i].isComposite)
+                {
+                    compositeIndex = i;
+                    break;
+                }
+            }
+
+            Assert.That(compositeIndex, Is.GreaterThanOrEqualTo(0));
+            Assert.Throws<ArgumentException>(() => service.Bindings.Rebind(move, compositeIndex));
+        }
+
+        [Test]
+        public void DefaultRebindBuilder_ThrowsInvalidOperationException()
+        {
+            RebindBuilder builder = default;
+
+            Assert.Throws<InvalidOperationException>(() => builder.CancelWith("<Keyboard>/escape"));
+            Assert.Throws<InvalidOperationException>(() => builder.WithoutCancel());
+            Assert.Throws<InvalidOperationException>(() => builder.Exclude("<Mouse>/scroll"));
+            Assert.Throws<InvalidOperationException>(() => builder.SuppressInput(false));
+            Assert.Throws<InvalidOperationException>(() => builder.Configure(_ => { }));
+            Assert.Throws<InvalidOperationException>(() => builder.StartAsync());
+        }
+
+        [Test]
+        public void RebindOptions_WithExcludedControlsAndConfigure_ProtectInvariantsAndCombine()
+        {
+            var source = new List<string> { "<Mouse>/scroll" };
+            var options = RebindOptions.Default.WithExcludedControls(source);
+            source.Add("<Keyboard>/a");
+
+            Assert.That(options.ExcludedControls, Has.Count.EqualTo(1));
+            Assert.Throws<ArgumentException>(() => RebindOptions.Default.WithExcludedControl(" "));
+            Assert.Throws<ArgumentException>(() => RebindOptions.Default.WithExcludedControls(new[] { "" }));
+
+            var calls = 0;
+            var builderOptions = RebindOptions
+                .Default.WithConfigureOperation(_ => calls += 1)
+                .WithConfigureOperation(_ => calls += 10);
+            builderOptions.ConfigureOperation!(null!);
+            Assert.That(calls, Is.EqualTo(11));
+        }
+
         private sealed class FakeStore : IInputBindingStore
         {
             public string? Json { get; private set; }
@@ -478,6 +551,7 @@ namespace UnityKits.Input.Tests
         private sealed class FakeLogger : ILogger<InputService>
         {
             public List<string> Messages { get; } = new();
+            public List<(LogLevel Level, EventId EventId, string Message)> Entries { get; } = new();
 
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
@@ -492,7 +566,9 @@ namespace UnityKits.Input.Tests
                 Func<TState, Exception?, string> formatter
             )
             {
-                Messages.Add(formatter(state, exception));
+                var msg = formatter(state, exception);
+                Messages.Add(msg);
+                Entries.Add((logLevel, eventId, msg));
             }
         }
     }

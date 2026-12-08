@@ -6,12 +6,14 @@ namespace UnityKits.Input
 {
     public sealed record RebindOptions
     {
+        public const string DefaultCancelControlPath = "<Keyboard>/escape";
+
         public static IReadOnlyList<string> DefaultExcludedControls { get; } =
             Array.AsReadOnly(new[] { "<Pointer>/position", "<Pointer>/delta", "<Mouse>/scroll" });
 
         public static RebindOptions Default { get; } = new();
 
-        public string? CancelControlPath { get; init; } = "<Keyboard>/escape";
+        public string? CancelControlPath { get; init; } = DefaultCancelControlPath;
 
         public IReadOnlyList<string> ExcludedControls { get; init; } = DefaultExcludedControls;
 
@@ -28,7 +30,7 @@ namespace UnityKits.Input
             if (string.IsNullOrWhiteSpace(controlPath))
                 throw new ArgumentException("除外コントロールパスが空または空白のみです。", nameof(controlPath));
 
-            var current = ExcludedControls;
+            var current = ExcludedControls ?? Array.Empty<string>();
             var next = new string[current.Count + 1];
             for (var i = 0; i < current.Count; i++)
             {
@@ -44,9 +46,25 @@ namespace UnityKits.Input
             if (excludedControls is null)
                 throw new ArgumentNullException(nameof(excludedControls));
 
+            if (excludedControls.Count == 0)
+                return this with { ExcludedControls = Array.Empty<string>() };
+
+            var copy = new string[excludedControls.Count];
+            for (var i = 0; i < excludedControls.Count; i++)
+            {
+                var controlPath = excludedControls[i];
+                if (string.IsNullOrWhiteSpace(controlPath))
+                    throw new ArgumentException(
+                        "除外コントロールパスに空または空白のみの要素を含めることはできません。",
+                        nameof(excludedControls)
+                    );
+
+                copy[i] = controlPath;
+            }
+
             return this with
             {
-                ExcludedControls = excludedControls,
+                ExcludedControls = Array.AsReadOnly(copy),
             };
         }
 
@@ -54,6 +72,12 @@ namespace UnityKits.Input
 
         public RebindOptions WithConfigureOperation(
             Action<InputActionRebindingExtensions.RebindingOperation>? configureOperation
-        ) => this with { ConfigureOperation = configureOperation };
+        ) =>
+            this with
+            {
+                ConfigureOperation = ConfigureOperation is null
+                    ? configureOperation
+                    : ConfigureOperation + configureOperation,
+            };
     }
 }

@@ -1,5 +1,7 @@
+using System;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityKits.Input.Tests;
 using VContainer;
 
@@ -56,6 +58,47 @@ namespace UnityKits.Input.VContainer.Tests
 
             Assert.That(master.Asset != null, Is.True);
             UnityEngine.Object.DestroyImmediate(master.Asset);
+        }
+
+        [Test]
+        public void RegisterInput_WhenConfigureThrows_DisposesServiceAndClonedAsset()
+        {
+            var templateMaster = new TestInputMaster();
+            var beforeCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
+            var builder = new ContainerBuilder();
+            builder.RegisterInput(templateMaster.Asset).Configure(_ => throw new InvalidOperationException("boom"));
+
+            using var container = builder.Build();
+            Assert.Throws<InvalidOperationException>(() => container.Resolve<InputService>());
+
+            var afterCount = Resources.FindObjectsOfTypeAll<InputActionAsset>().Length;
+            Assert.That(afterCount, Is.EqualTo(beforeCount));
+            UnityEngine.Object.DestroyImmediate(templateMaster.Asset);
+        }
+
+        [Test]
+        public void RegisterInputAsset_WithOwnsAssetTrue_DestroysAssetOnContainerDispose()
+        {
+            var master = new TestInputMaster();
+            var asset = master.Asset;
+            var builder = new ContainerBuilder();
+            builder.RegisterInputAsset(asset, ownsAsset: true).WithInitialMap("Player");
+
+            using (var container = builder.Build())
+            {
+                var service = container.Resolve<InputService>();
+                Assert.That(service.Asset, Is.SameAs(asset));
+            }
+
+            Assert.That(asset == null, Is.True);
+        }
+
+        [Test]
+        public void RegisterInput_NullArguments_ThrowArgumentNullException()
+        {
+            var builder = new ContainerBuilder();
+            Assert.Throws<ArgumentNullException>(() => builder.RegisterInput(null!));
+            Assert.Throws<ArgumentNullException>(() => builder.RegisterInputAsset(null!));
         }
     }
 }

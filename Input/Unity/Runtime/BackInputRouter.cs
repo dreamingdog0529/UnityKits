@@ -11,6 +11,7 @@ namespace UnityKits.Input
         public const int ScenePriority = 0;
 
         private readonly List<HandlerEntry> _entries = new();
+        private readonly List<HandlerEntry> _dispatchBuffer = new();
         private long _nextSequence;
         private int _dispatching;
 
@@ -68,16 +69,21 @@ namespace UnityKits.Input
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var snapshot = _entries.Count > 0 ? _entries.ToArray() : Array.Empty<HandlerEntry>();
-                for (var i = 0; i < snapshot.Length; i++)
+                _dispatchBuffer.Clear();
+                for (var i = 0; i < _entries.Count; i++)
+                {
+                    _dispatchBuffer.Add(_entries[i]);
+                }
+
+                for (var i = 0; i < _dispatchBuffer.Count; i++)
                 {
                     cancellationToken.ThrowIfCancellationRequested();
 
-                    var entry = snapshot[i];
+                    var entry = _dispatchBuffer[i];
                     if (entry.IsDisposed)
                         continue;
 
-                    if (await entry.Handler(cancellationToken).ConfigureAwait(false))
+                    if (await entry.Handler(cancellationToken))
                     {
                         handled = true;
                         break;
@@ -86,6 +92,7 @@ namespace UnityKits.Input
             }
             finally
             {
+                _dispatchBuffer.Clear();
                 Volatile.Write(ref _dispatching, 0);
             }
 

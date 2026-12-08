@@ -6,7 +6,10 @@ namespace UnityKits.Input
 
         public sealed record Completed(string Path) : RebindResult;
 
-        public sealed record Canceled() : RebindResult;
+        public sealed record Canceled() : RebindResult
+        {
+            internal static Canceled Instance { get; } = new();
+        }
 
         public sealed record Conflicted(InputBindingConflict Conflict) : RebindResult;
 

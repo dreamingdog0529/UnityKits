@@ -13,12 +13,22 @@ namespace UnityKits.Input.OnScreenControls
         public const string PressedUssClassName = "uk-onscreen-stick--pressed";
         public const string HiddenUssClassName = "uk-onscreen-stick--hidden";
 
+        private const long EnabledWatchIntervalMs = 16;
+
         private readonly OnScreenStickSettings _settings;
         private readonly OnScreenStickState _state;
         private readonly IVisualElementScheduledItem _enabledWatchItem;
 
         private int _activePointerId = PointerId.invalidPointerId;
         private bool _showOnlyWhenPressed;
+        private Vector2 _lastPointerLocal;
+        private Vector2 _lastNotifiedValue;
+        private bool _lastNotifiedPressed;
+        private bool _hasVisualCache;
+        private Vector2 _cachedOriginDelta;
+        private Vector2 _cachedHandleOffset;
+        private bool _cachedIsPressed;
+        private bool _cachedIsHidden;
 
         public OnScreenStickElement()
         {
@@ -41,7 +51,7 @@ namespace UnityKits.Input.OnScreenControls
             BackgroundElement.Add(HandleElement);
             Add(BackgroundElement);
 
-            _enabledWatchItem = schedule.Execute(CheckEnabledState).Every(16);
+            _enabledWatchItem = schedule.Execute(CheckEnabledState).Every(EnabledWatchIntervalMs);
             _enabledWatchItem.Pause();
 
             RegisterCallback<PointerDownEvent>(OnPointerDown);
@@ -63,49 +73,108 @@ namespace UnityKits.Input.OnScreenControls
         public OnScreenStickMode Mode
         {
             get => _settings.Mode;
-            set => _settings.Mode = value;
+            set
+            {
+                if (_settings.Mode == value)
+                {
+                    return;
+                }
+
+                _settings.Mode = value;
+                OnSettingsChanged();
+            }
         }
 
         [UxmlAttribute]
         public OnScreenStickAxis Axis
         {
             get => _settings.Axis;
-            set => _settings.Axis = value;
+            set
+            {
+                if (_settings.Axis == value)
+                {
+                    return;
+                }
+
+                _settings.Axis = value;
+                OnSettingsChanged();
+            }
         }
 
         [UxmlAttribute]
         public float MovementRange
         {
             get => _settings.MovementRange;
-            set => _settings.MovementRange = value;
+            set
+            {
+                var previous = _settings.MovementRange;
+                _settings.MovementRange = value;
+                if (_settings.MovementRange != previous)
+                {
+                    OnSettingsChanged();
+                }
+            }
         }
 
         [UxmlAttribute]
         public float DeadZone
         {
             get => _settings.DeadZone;
-            set => _settings.DeadZone = value;
+            set
+            {
+                var previous = _settings.DeadZone;
+                _settings.DeadZone = value;
+                if (_settings.DeadZone != previous)
+                {
+                    OnSettingsChanged();
+                }
+            }
         }
 
         [UxmlAttribute]
         public bool RemapDeadZone
         {
             get => _settings.RemapDeadZone;
-            set => _settings.RemapDeadZone = value;
+            set
+            {
+                if (_settings.RemapDeadZone == value)
+                {
+                    return;
+                }
+
+                _settings.RemapDeadZone = value;
+                OnSettingsChanged();
+            }
         }
 
         [UxmlAttribute]
         public float Sensitivity
         {
             get => _settings.Sensitivity;
-            set => _settings.Sensitivity = value;
+            set
+            {
+                var previous = _settings.Sensitivity;
+                _settings.Sensitivity = value;
+                if (_settings.Sensitivity != previous)
+                {
+                    OnSettingsChanged();
+                }
+            }
         }
 
         [UxmlAttribute]
         public float ResponseExponent
         {
             get => _settings.ResponseExponent;
-            set => _settings.ResponseExponent = value;
+            set
+            {
+                var previous = _settings.ResponseExponent;
+                _settings.ResponseExponent = value;
+                if (_settings.ResponseExponent != previous)
+                {
+                    OnSettingsChanged();
+                }
+            }
         }
 
         [UxmlAttribute]
@@ -128,7 +197,16 @@ namespace UnityKits.Input.OnScreenControls
         public bool ClampOriginToBounds
         {
             get => _settings.ClampOriginToBounds;
-            set => _settings.ClampOriginToBounds = value;
+            set
+            {
+                if (_settings.ClampOriginToBounds == value)
+                {
+                    return;
+                }
+
+                _settings.ClampOriginToBounds = value;
+                OnSettingsChanged();
+            }
         }
 
         public event Action<Vector2>? ValueChanged;
@@ -160,9 +238,6 @@ namespace UnityKits.Input.OnScreenControls
                 return;
             }
 
-            var prevValue = _state.OutputValue;
-            var prevPressed = _state.IsPressed;
-
             _activePointerId = evt.pointerId;
             if (panel != null)
             {
@@ -172,13 +247,14 @@ namespace UnityKits.Input.OnScreenControls
             var bounds = GetLocalBounds();
             var fixedOrigin = GetFixedOrigin(bounds);
             var localPos = new Vector2(evt.localPosition.x, evt.localPosition.y);
+            _lastPointerLocal = localPos;
 
             _state.Begin(localPos, bounds, fixedOrigin);
             _enabledWatchItem.Resume();
-            UpdateVisuals();
+            UpdateVisuals(bounds);
             evt.StopPropagation();
 
-            NotifyChanges(prevValue, prevPressed);
+            NotifyChanges();
         }
 
         private void OnPointerMove(PointerMoveEvent evt)
@@ -188,23 +264,21 @@ namespace UnityKits.Input.OnScreenControls
                 return;
             }
 
-            if (!enabledInHierarchy)
+            if (!IsInteractable())
             {
                 ResetInternal(releasePointer: true);
                 return;
             }
 
-            var prevValue = _state.OutputValue;
-            var prevPressed = _state.IsPressed;
-
             var bounds = GetLocalBounds();
             var localPos = new Vector2(evt.localPosition.x, evt.localPosition.y);
+            _lastPointerLocal = localPos;
 
             _state.Move(localPos, bounds);
-            UpdateVisuals();
+            UpdateVisuals(bounds);
             evt.StopPropagation();
 
-            NotifyChanges(prevValue, prevPressed);
+            NotifyChanges();
         }
 
         private void OnPointerUp(PointerUpEvent evt)
@@ -250,8 +324,9 @@ namespace UnityKits.Input.OnScreenControls
         {
             if (!_state.IsPressed)
             {
-                _state.SetOrigin(GetFixedOrigin(GetLocalBounds()));
-                UpdateVisuals();
+                var bounds = GetLocalBounds();
+                _state.SetOrigin(GetFixedOrigin(bounds));
+                UpdateVisuals(bounds);
             }
         }
 
@@ -263,19 +338,41 @@ namespace UnityKits.Input.OnScreenControls
                 return;
             }
 
-            if (!enabledInHierarchy)
+            if (!IsInteractable())
             {
                 ResetInternal(releasePointer: true);
             }
         }
 
+        private bool IsInteractable()
+        {
+            return enabledInHierarchy && visible && resolvedStyle.display != DisplayStyle.None && panel != null;
+        }
+
+        private void OnSettingsChanged()
+        {
+            var bounds = GetLocalBounds();
+            if (_state.IsPressed)
+            {
+                if (_settings.Mode == OnScreenStickMode.Fixed)
+                {
+                    _state.SetOrigin(GetFixedOrigin(bounds));
+                }
+
+                _state.Move(_lastPointerLocal, bounds);
+                UpdateVisuals(bounds);
+                NotifyChanges();
+                return;
+            }
+
+            UpdateVisuals(bounds);
+        }
+
         private void ResetInternal(bool releasePointer)
         {
-            var prevValue = _state.OutputValue;
-            var prevPressed = _state.IsPressed;
-
             var pointerId = _activePointerId;
             _activePointerId = PointerId.invalidPointerId;
+            _lastPointerLocal = Vector2.zero;
             _enabledWatchItem.Pause();
 
             if (
@@ -288,61 +385,100 @@ namespace UnityKits.Input.OnScreenControls
                 this.ReleasePointer(pointerId);
             }
 
-            _state.End(GetFixedOrigin(GetLocalBounds()));
-            UpdateVisuals();
+            var bounds = GetLocalBounds();
+            _state.End(GetFixedOrigin(bounds));
+            UpdateVisuals(bounds);
 
-            NotifyChanges(prevValue, prevPressed);
+            NotifyChanges();
         }
 
-        private void NotifyChanges(Vector2 prevValue, bool prevPressed)
+        private void NotifyChanges()
         {
-            var currentValue = _state.OutputValue;
             var currentPressed = _state.IsPressed;
-
-            if (currentPressed != prevPressed)
+            if (currentPressed != _lastNotifiedPressed)
             {
+                _lastNotifiedPressed = currentPressed;
                 PressedChanged?.Invoke(currentPressed);
             }
 
-            if (currentValue != prevValue)
+            var currentValue = _state.OutputValue;
+            if (currentValue != _lastNotifiedValue)
             {
+                _lastNotifiedValue = currentValue;
                 ValueChanged?.Invoke(currentValue);
             }
         }
 
         private void UpdateVisuals()
         {
-            var fixedOrigin = GetFixedOrigin(GetLocalBounds());
+            UpdateVisuals(GetLocalBounds());
+        }
+
+        private void UpdateVisuals(Rect bounds)
+        {
+            var fixedOrigin = GetFixedOrigin(bounds);
             var originDelta = _state.OriginLocal - fixedOrigin;
             var handleOffset = _state.HandleOffsetLocal;
+            var isPressed = _state.IsPressed;
+            var isHidden = _showOnlyWhenPressed && !isPressed;
 
-            BackgroundElement.style.translate = new Translate(
-                new Length(originDelta.x, LengthUnit.Pixel),
-                new Length(originDelta.y, LengthUnit.Pixel)
-            );
-            HandleElement.style.translate = new Translate(
-                new Length(handleOffset.x, LengthUnit.Pixel),
-                new Length(handleOffset.y, LengthUnit.Pixel)
-            );
+            if (!_hasVisualCache || _cachedOriginDelta != originDelta)
+            {
+                _cachedOriginDelta = originDelta;
+                BackgroundElement.style.translate = new Translate(
+                    new Length(originDelta.x, LengthUnit.Pixel),
+                    new Length(originDelta.y, LengthUnit.Pixel)
+                );
+            }
 
-            EnableInClassList(PressedUssClassName, _state.IsPressed);
-            UpdateVisibilityClass();
+            if (!_hasVisualCache || _cachedHandleOffset != handleOffset)
+            {
+                _cachedHandleOffset = handleOffset;
+                HandleElement.style.translate = new Translate(
+                    new Length(handleOffset.x, LengthUnit.Pixel),
+                    new Length(handleOffset.y, LengthUnit.Pixel)
+                );
+            }
+
+            if (!_hasVisualCache || _cachedIsPressed != isPressed)
+            {
+                _cachedIsPressed = isPressed;
+                EnableInClassList(PressedUssClassName, isPressed);
+            }
+
+            if (!_hasVisualCache || _cachedIsHidden != isHidden)
+            {
+                _cachedIsHidden = isHidden;
+                EnableInClassList(HiddenUssClassName, isHidden);
+            }
+
+            _hasVisualCache = true;
         }
 
         private void UpdateVisibilityClass()
         {
-            EnableInClassList(HiddenUssClassName, _showOnlyWhenPressed && !_state.IsPressed);
+            var isHidden = _showOnlyWhenPressed && !_state.IsPressed;
+            if (!_hasVisualCache || _cachedIsHidden != isHidden)
+            {
+                _cachedIsHidden = isHidden;
+                EnableInClassList(HiddenUssClassName, isHidden);
+            }
         }
 
         private Rect GetLocalBounds()
         {
             var rect = contentRect;
-            if (float.IsNaN(rect.width) || float.IsNaN(rect.height))
+            if (!IsFinite(rect.x) || !IsFinite(rect.y) || !IsFinite(rect.width) || !IsFinite(rect.height))
             {
                 return Rect.zero;
             }
 
             return rect;
+        }
+
+        private static bool IsFinite(float value)
+        {
+            return !float.IsNaN(value) && !float.IsInfinity(value);
         }
 
         private static Vector2 GetFixedOrigin(Rect bounds)

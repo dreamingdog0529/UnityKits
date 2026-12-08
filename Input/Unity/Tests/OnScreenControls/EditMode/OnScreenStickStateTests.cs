@@ -270,5 +270,46 @@ namespace UnityKits.Input.OnScreenControls.Tests
             Assert.AreEqual(Vector2.zero, state.OutputValue);
             Assert.AreEqual(Vector2.zero, state.HandleOffsetLocal);
         }
+
+        [Test]
+        public void DynamicMode_WithHorizontalAxis_DoesNotDriftOriginVertically()
+        {
+            var settings = new OnScreenStickSettings
+            {
+                Mode = OnScreenStickMode.Dynamic,
+                Axis = OnScreenStickAxis.Horizontal,
+                MovementRange = 50f,
+                DeadZone = 0f,
+            };
+            var state = new OnScreenStickState(settings);
+
+            state.Begin(DefaultFixedOrigin, DefaultBounds, DefaultFixedOrigin);
+            state.Move(new Vector2(220f, 30f), DefaultBounds);
+
+            Assert.AreEqual(170f, state.OriginLocal.x, 1e-4f);
+            Assert.AreEqual(DefaultFixedOrigin.y, state.OriginLocal.y, 1e-4f);
+            Assert.AreEqual(1f, state.OutputValue.x, 1e-4f);
+            Assert.AreEqual(0f, state.OutputValue.y, 1e-4f);
+        }
+
+        [Test]
+        public void NonFiniteInputs_AreIgnoredSafely()
+        {
+            var settings = new OnScreenStickSettings
+            {
+                Mode = OnScreenStickMode.Fixed,
+                MovementRange = 50f,
+                DeadZone = 0f,
+            };
+            var state = new OnScreenStickState(settings);
+
+            state.Begin(new Vector2(float.NaN, 150f), DefaultBounds, DefaultFixedOrigin);
+            Assert.IsTrue(state.IsPressed);
+            Assert.AreEqual(Vector2.zero, state.OutputValue);
+
+            state.Begin(DefaultFixedOrigin, DefaultBounds, DefaultFixedOrigin);
+            state.Move(new Vector2(float.PositiveInfinity, 150f), DefaultBounds);
+            Assert.AreEqual(Vector2.zero, state.OutputValue);
+        }
     }
 }

@@ -4,7 +4,7 @@ using UnityEngine;
 namespace UnityKits.Input.OnScreenControls
 {
     [Serializable]
-    public sealed class OnScreenStickSettings
+    public sealed class OnScreenStickSettings : ISerializationCallbackReceiver
     {
         public const float DefaultMovementRange = 50f;
         public const float MinMovementRange = 1f;
@@ -96,6 +96,13 @@ namespace UnityKits.Input.OnScreenControls
             DeadZone = _deadZone;
             Sensitivity = _sensitivity;
             ResponseExponent = _responseExponent;
+        }
+
+        public void OnBeforeSerialize() { }
+
+        public void OnAfterDeserialize()
+        {
+            Validate();
         }
 
         internal static float SanitizeMovementRange(float value)
