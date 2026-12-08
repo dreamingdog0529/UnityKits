@@ -1,14 +1,32 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using UnityKits.Debug;
 
 namespace UnityKits.Logging.Debug
 {
+    /// <summary>
+    /// <see cref="LogLevelFilter"/> および <see cref="LogBuffer"/> を <see cref="DebugHub"/> へ接続する拡張メソッド群。
+    /// </summary>
     public static class LoggingDebugExtensions
     {
+        /// <summary>
+        /// スナップショットに含める直近ログ件数の既定値。
+        /// </summary>
         public const int DefaultMaxRecentEntries = 50;
+
+        /// <summary>
+        /// デバッグセクション名の既定値。
+        /// </summary>
+        public const string DefaultSectionName = "logging";
+
+        /// <summary>
+        /// デバッグコントロール接頭辞の既定値。
+        /// </summary>
+        public const string DefaultControlPrefix = "logging";
 
         private static readonly string[] _logLevelNames =
         {
@@ -21,13 +39,26 @@ namespace UnityKits.Logging.Debug
             nameof(LogLevel.None),
         };
 
+        /// <summary>
+        /// <see cref="LogLevelFilter"/>（および任意の <see cref="LogBuffer"/>）を <see cref="DebugHub"/> へ登録します。
+        /// </summary>
+        /// <param name="filter">公開するログレベルフィルタ。</param>
+        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="buffer">あわせて公開する任意の <see cref="LogBuffer"/>。</param>
+        /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
+        /// <param name="sectionName">登録するデバッグセクション名。</param>
+        /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
+        /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="filter"/> または <paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
+        /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogLevelFilter filter,
             DebugHub hub,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
-            string sectionName = "logging",
-            string controlPrefix = "logging"
+            string sectionName = DefaultSectionName,
+            string controlPrefix = DefaultControlPrefix
         )
         {
             if (filter is null)
@@ -38,13 +69,26 @@ namespace UnityKits.Logging.Debug
             return BindDebug(hub, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
         }
 
+        /// <summary>
+        /// <see cref="LogBuffer"/>（および任意の <see cref="LogLevelFilter"/>）を <see cref="DebugHub"/> へ登録します。
+        /// </summary>
+        /// <param name="buffer">公開するログバッファ。</param>
+        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="filter">あわせて公開する任意の <see cref="LogLevelFilter"/>。</param>
+        /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
+        /// <param name="sectionName">登録するデバッグセクション名。</param>
+        /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
+        /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="buffer"/> または <paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
+        /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogBuffer buffer,
             DebugHub hub,
             LogLevelFilter? filter = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
-            string sectionName = "logging",
-            string controlPrefix = "logging"
+            string sectionName = DefaultSectionName,
+            string controlPrefix = DefaultControlPrefix
         )
         {
             if (buffer is null)
@@ -55,13 +99,26 @@ namespace UnityKits.Logging.Debug
             return BindDebug(hub, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
         }
 
+        /// <summary>
+        /// <see cref="LogLevelFilter"/> と <see cref="LogBuffer"/> のいずれかまたは両方を <see cref="DebugHub"/> へ登録します。
+        /// </summary>
+        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="filter">公開する任意の <see cref="LogLevelFilter"/>。</param>
+        /// <param name="buffer">公開する任意の <see cref="LogBuffer"/>。</param>
+        /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
+        /// <param name="sectionName">登録するデバッグセクション名。</param>
+        /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
+        /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
+        /// <exception cref="ArgumentNullException"><paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
+        /// <exception cref="ArgumentException"><paramref name="filter"/> と <paramref name="buffer"/> が両方 <see langword="null"/>、または <paramref name="sectionName"/> / <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             DebugHub hub,
             LogLevelFilter? filter = null,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
-            string sectionName = "logging",
-            string controlPrefix = "logging"
+            string sectionName = DefaultSectionName,
+            string controlPrefix = DefaultControlPrefix
         )
         {
             if (hub is null)
@@ -71,7 +128,7 @@ namespace UnityKits.Logging.Debug
 
             if (filter is null && buffer is null)
             {
-                throw new ArgumentException("At least one of filter or buffer must be provided.");
+                throw new ArgumentException("At least one of filter or buffer must be provided.", nameof(filter));
             }
 
             if (maxRecentEntries < 0)
@@ -83,14 +140,24 @@ namespace UnityKits.Logging.Debug
                 );
             }
 
+            if (sectionName is null)
+            {
+                throw new ArgumentNullException(nameof(sectionName));
+            }
+
             if (string.IsNullOrWhiteSpace(sectionName))
             {
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+                throw new ArgumentException("Section name must not be empty or white space.", nameof(sectionName));
+            }
+
+            if (controlPrefix is null)
+            {
+                throw new ArgumentNullException(nameof(controlPrefix));
             }
 
             if (string.IsNullOrWhiteSpace(controlPrefix))
             {
-                throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
+                throw new ArgumentException("Control prefix must not be empty or white space.", nameof(controlPrefix));
             }
 
             var controls = new List<DebugControl>();
@@ -100,10 +167,13 @@ namespace UnityKits.Logging.Debug
                     new DebugSelect(
                         $"{controlPrefix}.minimumLevel",
                         _logLevelNames,
-                        () => filter.MinimumLevel.ToString(),
+                        () => GetLogLevelName(filter.MinimumLevel),
                         v =>
                         {
-                            if (Enum.TryParse<LogLevel>(v, ignoreCase: false, out var parsed))
+                            if (
+                                Enum.TryParse<LogLevel>(v, ignoreCase: false, out var parsed)
+                                && Enum.IsDefined(typeof(LogLevel), parsed)
+                            )
                             {
                                 filter.MinimumLevel = parsed;
                             }
@@ -135,6 +205,17 @@ namespace UnityKits.Logging.Debug
             return hub.Register(new LoggingDebugSection(filter, buffer, maxRecentEntries, sectionName), controls);
         }
 
+        private static string GetLogLevelName(LogLevel level)
+        {
+            var index = (int)level;
+            if ((uint)index < (uint)_logLevelNames.Length)
+            {
+                return _logLevelNames[index];
+            }
+
+            return index.ToString(CultureInfo.InvariantCulture);
+        }
+
         private sealed class LoggingDebugSection : IDebugSection
         {
             private readonly LogLevelFilter? _filter;
@@ -153,72 +234,95 @@ namespace UnityKits.Logging.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                string? minimumLevel = _filter?.MinimumLevel.ToString();
-                Dictionary<string, string>? categoryOverrides = null;
-                if (_filter is not null)
+                using var stream = new MemoryStream(512);
+                using (var writer = new Utf8JsonWriter(stream))
                 {
-                    var raw = _filter.GetCategoryLevels();
-                    categoryOverrides = new Dictionary<string, string>(raw.Count, StringComparer.Ordinal);
-                    foreach (var pair in raw)
+                    writer.WriteStartObject();
+
+                    if (_filter is not null)
                     {
-                        categoryOverrides[pair.Key] = pair.Value.ToString();
+                        writer.WriteString("minimumLevel", GetLogLevelName(_filter.MinimumLevel));
+                        writer.WritePropertyName("categoryOverrides");
+                        writer.WriteStartObject();
+                        var categoryLevels = _filter.GetCategoryLevels();
+                        foreach (var pair in categoryLevels)
+                        {
+                            writer.WriteString(pair.Key, GetLogLevelName(pair.Value));
+                        }
+
+                        writer.WriteEndObject();
                     }
+                    else
+                    {
+                        writer.WriteNull("minimumLevel");
+                        writer.WriteNull("categoryOverrides");
+                    }
+
+                    if (_buffer is not null)
+                    {
+                        var all = _buffer.GetSnapshot();
+                        var warningCount = 0;
+                        var errorCount = 0;
+                        for (var i = 0; i < all.Count; i++)
+                        {
+                            var level = all[i].Level;
+                            if (level == LogLevel.Warning)
+                            {
+                                warningCount++;
+                            }
+                            else if (level >= LogLevel.Error && level != LogLevel.None)
+                            {
+                                errorCount++;
+                            }
+                        }
+
+                        var take = Math.Min(all.Count, _maxRecentEntries);
+                        var start = all.Count - take;
+
+                        writer.WritePropertyName("buffer");
+                        writer.WriteStartObject();
+                        writer.WriteNumber("count", all.Count);
+                        writer.WriteNumber("capacity", _buffer.Capacity);
+                        writer.WriteNumber("warningCount", warningCount);
+                        writer.WriteNumber("errorCount", errorCount);
+                        writer.WritePropertyName("recentEntries");
+                        writer.WriteStartArray();
+                        for (var i = 0; i < take; i++)
+                        {
+                            var entry = all[start + i];
+                            writer.WriteStartObject();
+                            writer.WriteString("timestamp", entry.Timestamp);
+                            writer.WriteString("level", GetLogLevelName(entry.Level));
+                            writer.WriteString("category", entry.Category);
+                            writer.WriteString("message", entry.Message);
+                            writer.WriteNumber("eventId", entry.EventId.Id);
+                            if (entry.Exception is not null)
+                            {
+                                writer.WriteString("exception", entry.Exception.ToString());
+                            }
+                            else
+                            {
+                                writer.WriteNull("exception");
+                            }
+
+                            writer.WriteEndObject();
+                        }
+
+                        writer.WriteEndArray();
+                        writer.WriteEndObject();
+                    }
+                    else
+                    {
+                        writer.WriteNull("buffer");
+                    }
+
+                    writer.WriteEndObject();
+                    writer.Flush();
                 }
 
-                object? bufferSnapshot = null;
-                if (_buffer is not null)
-                {
-                    var all = _buffer.GetSnapshot();
-                    var warningCount = 0;
-                    var errorCount = 0;
-                    for (var i = 0; i < all.Count; i++)
-                    {
-                        var level = all[i].Level;
-                        if (level == LogLevel.Warning)
-                        {
-                            warningCount++;
-                        }
-                        else if (level >= LogLevel.Error && level != LogLevel.None)
-                        {
-                            errorCount++;
-                        }
-                    }
-
-                    var take = Math.Min(all.Count, _maxRecentEntries);
-                    var start = all.Count - take;
-                    var recent = new object[take];
-                    for (var i = 0; i < take; i++)
-                    {
-                        var entry = all[start + i];
-                        recent[i] = new
-                        {
-                            timestamp = entry.Timestamp,
-                            level = entry.Level.ToString(),
-                            category = entry.Category,
-                            message = entry.Message,
-                            eventId = entry.EventId.Id,
-                            exception = entry.Exception?.ToString(),
-                        };
-                    }
-
-                    bufferSnapshot = new
-                    {
-                        count = all.Count,
-                        capacity = _buffer.Capacity,
-                        warningCount,
-                        errorCount,
-                        recentEntries = recent,
-                    };
-                }
-
-                return JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        minimumLevel,
-                        categoryOverrides,
-                        buffer = bufferSnapshot,
-                    }
-                );
+                stream.Position = 0;
+                using var document = JsonDocument.Parse(stream);
+                return document.RootElement.Clone();
             }
         }
     }

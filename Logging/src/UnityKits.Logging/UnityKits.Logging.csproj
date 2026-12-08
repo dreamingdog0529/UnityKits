@@ -5,6 +5,7 @@
     <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
   </PropertyGroup>
   <PropertyGroup>
     <PackageId>UnityKits.Logging</PackageId>
@@ -20,7 +21,6 @@
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
-    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
     <Compile Include="..\..\Unity\Runtime\LogEntry.cs" Link="LogEntry.cs" />
     <Compile Include="..\..\Unity\Runtime\LogBuffer.cs" Link="LogBuffer.cs" />
     <Compile Include="..\..\Unity\Runtime\LogBufferProvider.cs" Link="LogBufferProvider.cs" />

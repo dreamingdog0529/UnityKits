@@ -16,7 +16,7 @@ UPM で入れる。
 "com.dreamingdog0529.logging": "https://github.com/dreamingdog0529/UnityKits.git?path=/Logging/Unity"
 ```
 
-ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は `ZLogger` 2.6.2、`Microsoft.Extensions.Logging` 8.0.0、`Microsoft.Extensions.DependencyInjection` 8.0.0、`Microsoft.Bcl.TimeProvider` 8.0.0 など。
+ファイル出力には NuGet の ZLogger などを使うため、導入先では NuGetForUnity で対象パッケージを入れておく前提。対象は `ZLogger` 2.6.2、`Microsoft.Extensions.Logging` 8.0.0、`Microsoft.Extensions.DependencyInjection` 8.0.0、`Microsoft.Bcl.TimeProvider` 8.0.0（および推移依存の `Utf8StringInterpolation`、`Microsoft.Bcl.AsyncInterfaces`）で、`System.Text.Json` は不要。
 
 ## アセンブリ構成
 
@@ -34,7 +34,7 @@ UPM で入れる。
 - `UnityKitsLoggingBuilderExtensions` — MEL の `ILoggingBuilder` に対する拡張メソッド群（`AddRollingFile`、`AddLogBuffer`、`AddLogLevelFilter`）。Unity 環境では `AddRollingFile` で `LogDirectory` を省略すると `UnityLoggingPaths.DefaultLogDirectory`（`Application.persistentDataPath/Logs`）が自動補完される。
 - `UnityLoggingPaths` — `DefaultLogDirectory`（`Application.persistentDataPath/Logs`）。
 - `RollingFileLoggerOptions` — ローリングファイル出力の設定。`WithLogDirectory`、`WithMaxTotalBytes`（既定 32 MiB）、`WithRollingSizeKB`（既定 1024 KB）、`WithRollingInterval`（既定 `Day`）、`WithFileNamePrefix`（既定 `"app"`）、`WithTimeProvider`、`WithZLogger` を Fluent に構成できる。
-- `LogLevelFilter` — 実行時のレベルフィルタ。`MinimumLevel` プロパティとカテゴリ接頭辞ごとの上書き（`SetCategoryLevel` / `RemoveCategoryLevel` / `ClearCategoryLevels` / `GetCategoryLevels`）を管理し、`Changed` / `MinimumLevelChanged` C# イベントを発火する。一時的な変更には `PushMinimumLevel` / `PushCategoryLevel` スコープを提供。
+- `LogLevelFilter` — 実行時のレベルフィルタ。`MinimumLevel` プロパティとドット階層境界一致によるカテゴリ接頭辞ごとの上書き（`SetCategoryLevel` / `RemoveCategoryLevel` / `ClearCategoryLevels` / `GetCategoryLevels`）を管理し、`Changed` / `MinimumLevelChanged` C# イベントをロック外で発火する。一時的な変更には `PushMinimumLevel` / `PushCategoryLevel` スコープ（LIFO 順破棄）を提供。
 - `LogBuffer` — 直近ログのリングバッファ（既定容量 512）。`Added` / `Cleared` C# イベント、`GetSnapshot()` / `GetSnapshot(LogLevel)`、`CountByLevel(LogLevel)`、`TryGetLatest`、`FormatSnapshot` / `WriteTo` を提供。
 - `LogEntry` — バッファに残る 1 件のログ。`Timestamp`、`Level`、`Category`、`Message`、`Exception`、`EventId` を保持する。
 - `UnityKits.Logging.UI.LogViewerModel` / `LogViewerView` / `LogViewerViewOptions` — UI Toolkit ベースのログビューア。

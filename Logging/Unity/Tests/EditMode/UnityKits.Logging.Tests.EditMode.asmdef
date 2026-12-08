@@ -3,13 +3,6 @@
   "rootNamespace": "UnityKits.Logging.Tests",
   "references": [
     "UnityKits.Logging",
-    "UnityKits.Logging.R3",
-    "UnityKits.Logging.VContainer",
-    "UnityKits.Logging.Debug",
-    "UnityKits.Debug",
-    "UnityKits.UI.Testing",
-    "VContainer",
-    "R3.Unity",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
@@ -21,13 +14,11 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "R3.dll",
     "ZLogger.dll",
     "Utf8StringInterpolation.dll",
     "Microsoft.Extensions.Logging.dll",
     "Microsoft.Extensions.Logging.Abstractions.dll",
-    "Microsoft.Bcl.TimeProvider.dll",
-    "System.Text.Json.dll"
+    "Microsoft.Bcl.TimeProvider.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [

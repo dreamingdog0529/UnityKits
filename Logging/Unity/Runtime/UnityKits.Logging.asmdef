@@ -14,8 +14,7 @@
     "Microsoft.Extensions.DependencyInjection.dll",
     "Microsoft.Extensions.DependencyInjection.Abstractions.dll",
     "Microsoft.Bcl.AsyncInterfaces.dll",
-    "Microsoft.Bcl.TimeProvider.dll",
-    "System.Text.Json.dll"
+    "Microsoft.Bcl.TimeProvider.dll"
   ],
   "autoReferenced": true,
   "defineConstraints": [],

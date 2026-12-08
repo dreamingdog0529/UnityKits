@@ -2,8 +2,7 @@
   "name": "UnityKits.Logging.R3",
   "rootNamespace": "UnityKits.Logging",
   "references": [
-    "UnityKits.Logging",
-    "R3.Unity"
+    "UnityKits.Logging"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

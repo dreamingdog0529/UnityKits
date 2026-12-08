@@ -1,5 +1,6 @@
 using System;
 using System.Collections;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
@@ -11,6 +12,8 @@ namespace UnityKits.Logging.Tests
 {
     public sealed class LogViewerViewTests
     {
+        private static readonly DateTimeOffset FixedTimestamp = new(2026, 4, 1, 12, 34, 56, TimeSpan.FromHours(9));
+
         [UnityTest]
         public IEnumerator Show_DisplaysOnlyEntriesMatchingFilters()
         {
@@ -18,8 +21,8 @@ namespace UnityKits.Logging.Tests
             var filter = new LogLevelFilter(LogLevel.Information);
             using var model = new LogViewerModel(buffer, filter);
 
-            buffer.Add(new LogEntry(DateTimeOffset.Now, LogLevel.Debug, "Example.Audio", "デバッグ詳細"));
-            buffer.Add(new LogEntry(DateTimeOffset.Now, LogLevel.Information, "Example.Audio", "表示される情報"));
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Debug, "Example.Audio", "デバッグ詳細"));
+            buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "Example.Audio", "表示される情報"));
 
             var gameObject = new GameObject("LogViewerViewTests", typeof(LogViewerView));
             PanelSettings? ownedSettings = null;
@@ -48,7 +51,10 @@ namespace UnityKits.Logging.Tests
             }
             finally
             {
-                UnityEngine.Object.Destroy(gameObject);
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
             }
 
             yield return null;
@@ -64,7 +70,7 @@ namespace UnityKits.Logging.Tests
 
             buffer.Add(
                 new LogEntry(
-                    DateTimeOffset.Now,
+                    FixedTimestamp,
                     LogLevel.Error,
                     "Example.Audio",
                     "再生に失敗",
@@ -86,8 +92,13 @@ namespace UnityKits.Logging.Tests
             }
             finally
             {
-                UnityEngine.Object.Destroy(gameObject);
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
             }
+
+            yield return null;
         }
 
         [UnityTest]
@@ -136,8 +147,13 @@ namespace UnityKits.Logging.Tests
             }
             finally
             {
-                UnityEngine.Object.Destroy(gameObject);
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
             }
+
+            yield return null;
         }
 
         [UnityTest]
@@ -177,6 +193,87 @@ namespace UnityKits.Logging.Tests
                     UnityEngine.Object.Destroy(externalSettings);
                 }
             }
+        }
+
+        [UnityTest]
+        public IEnumerator Initialize_WithExternalPanelSettingsAndNullSortingOrder_PreservesExternalSortingOrder()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var externalSettings = ScriptableObject.CreateInstance<PanelSettings>();
+            externalSettings.sortingOrder = 1234;
+            var gameObject = new GameObject("LogViewerViewPreserveSortingOrderTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+                view.Initialize(model, new LogViewerViewOptions { PanelSettings = externalSettings });
+
+                Assert.That(externalSettings.sortingOrder, Is.EqualTo(1234));
+                Assert.That(view.SortingOrder, Is.EqualTo(1234));
+
+                UnityEngine.Object.Destroy(gameObject);
+                yield return null;
+                Assert.That(externalSettings != null, Is.True);
+            }
+            finally
+            {
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
+
+                if (externalSettings != null)
+                {
+                    UnityEngine.Object.Destroy(externalSettings);
+                }
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator WorkerThreadBufferAdd_FlushesOnUpdate()
+        {
+            var buffer = new LogBuffer();
+            var filter = new LogLevelFilter(LogLevel.Trace);
+            using var model = new LogViewerModel(buffer, filter);
+
+            var gameObject = new GameObject("LogViewerViewWorkerUpdateTests", typeof(LogViewerView));
+            try
+            {
+                var view = gameObject.GetComponent<LogViewerView>();
+                view.Initialize(model);
+                view.Show();
+                yield return null;
+
+                var addTask = Task.Run(() =>
+                    buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App.Worker", "非同期ログ"))
+                );
+                while (!addTask.IsCompleted)
+                {
+                    yield return null;
+                }
+
+                addTask.GetAwaiter().GetResult();
+
+                // Update() による FlushPendingRefresh() 実行を 1 フレーム待つ
+                yield return null;
+
+                var body = view.RootVisualElement?.Q<VisualElement>(LogViewerVisualTree.BodyContainerName);
+                Assert.That(body, Is.Not.Null);
+                Assert.That(body!.childCount, Is.EqualTo(1));
+                Assert.That(body[0].Q<Label>("Message")?.text, Is.EqualTo("非同期ログ"));
+                Assert.That(view.DisplayedText, Does.Contain("非同期ログ"));
+            }
+            finally
+            {
+                if (gameObject != null)
+                {
+                    UnityEngine.Object.Destroy(gameObject);
+                }
+            }
+
+            yield return null;
         }
     }
 }

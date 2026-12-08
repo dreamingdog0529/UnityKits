@@ -17,8 +17,7 @@
     "Microsoft.Extensions.Logging.dll",
     "Microsoft.Extensions.Logging.Abstractions.dll",
     "Microsoft.Bcl.AsyncInterfaces.dll",
-    "Microsoft.Bcl.TimeProvider.dll",
-    "System.Text.Json.dll"
+    "Microsoft.Bcl.TimeProvider.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [

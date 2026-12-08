@@ -1,6 +1,7 @@
 using System;
 using System.Collections;
 using System.IO;
+using System.Text;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityEngine;
@@ -38,13 +39,16 @@ namespace UnityKits.Logging.Tests
                 var wait = new WaitForSecondsRealtime(0.1f);
                 for (var i = 0; i < 50 && found is null; i++)
                 {
-                    foreach (var file in Directory.GetFiles(directory, "*.log"))
+                    if (Directory.Exists(directory))
                     {
-                        var text = File.ReadAllText(file);
-                        if (text.Contains(marker))
+                        foreach (var file in Directory.GetFiles(directory, "*.log"))
                         {
-                            found = text;
-                            break;
+                            var text = TryReadAllTextShared(file);
+                            if (text is not null && text.Contains(marker))
+                            {
+                                found = text;
+                                break;
+                            }
                         }
                     }
 
@@ -62,6 +66,25 @@ namespace UnityKits.Logging.Tests
                 {
                     Directory.Delete(directory, recursive: true);
                 }
+            }
+        }
+
+        private static string? TryReadAllTextShared(string path)
+        {
+            try
+            {
+                using var stream = new FileStream(
+                    path,
+                    FileMode.Open,
+                    FileAccess.Read,
+                    FileShare.ReadWrite | FileShare.Delete
+                );
+                using var reader = new StreamReader(stream, Encoding.UTF8);
+                return reader.ReadToEnd();
+            }
+            catch (IOException)
+            {
+                return null;
             }
         }
     }
