@@ -29,8 +29,7 @@ namespace UnityKits.Tween
         private static TweenRunner? _defaultRunner;
 
         /// <summary>
-        /// ユーザーのトゥイーンセッター、コールバック、またはウェイターの継続処理が例外をスローしたときに呼び出される任意のフック。
-        /// Unity では未設定の場合、例外は <see cref="UnityEngine.Debug.LogException(Exception)"/> で記録される。
+        /// ユーザーのトゥイーンセッター、コールバック、またはウェイターの継続処理が例外をスローしたときに呼び出される任意のフック（Unity では未設定の場合、例外は <see cref="UnityEngine.Debug.LogException(Exception)"/> で記録）
         /// </summary>
         public static Action<Exception>? UnhandledException { get; set; }
 

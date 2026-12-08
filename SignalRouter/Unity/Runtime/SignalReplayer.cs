@@ -6,52 +6,52 @@ using System.Threading.Tasks;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// <see cref="SignalRecording"/> の再生の全体的な結果を示す。
+    /// <see cref="SignalRecording"/> の再生の全体的な結果
     /// </summary>
     public enum SignalReplayStatus
     {
-        /// <summary>検証された全ての結果と状態スナップショットが記録と一致した。</summary>
+        /// <summary>検証された全ての結果と状態スナップショットが記録と一致</summary>
         Matched = 0,
 
-        /// <summary>コマンドの結果または状態スナップショットが記録と異なった。</summary>
+        /// <summary>コマンドの結果または状態スナップショットと記録との相違</summary>
         Mismatched = 1,
 
-        /// <summary>再生を実行できなかった。記録が見つからない場合などに該当する。</summary>
+        /// <summary>再生の実行不可（記録が見つからない場合など）</summary>
         Failed = 2,
     }
 
     /// <summary>
-    /// <see cref="SignalReplayer"/> の検証オプションを構成する。
+    /// <see cref="SignalReplayer"/> の検証オプションの構成
     /// </summary>
     public sealed class SignalReplayOptions
     {
-        /// <summary>省略可能なスナップショット比較オプションを取得する。</summary>
+        /// <summary>省略可能なスナップショット比較オプションの取得</summary>
         public SignalComparisonOptions? Comparison { get; private set; }
 
-        /// <summary>ステップを再生する前に初期ホストスナップショットを検証するかどうかを示す値を取得する。</summary>
+        /// <summary>ステップを再生する前に初期ホストスナップショットを検証するかどうかを示す値の取得</summary>
         public bool VerifyInitialSnapshot { get; private set; } = true;
 
-        /// <summary>各ステップの後に中間スナップショットを検証するかどうかを示す値を取得する。</summary>
+        /// <summary>各ステップの後に中間スナップショットを検証するかどうかを示す値の取得</summary>
         public bool VerifyIntermediateSnapshots { get; private set; } = true;
 
-        /// <summary>既定の設定で <see cref="SignalReplayOptions"/> の新しいインスタンスを作成する。</summary>
+        /// <summary>既定の設定で <see cref="SignalReplayOptions"/> の新しいインスタンスの作成</summary>
         public static SignalReplayOptions Create() => new SignalReplayOptions();
 
-        /// <summary>スナップショット検証時に使う <see cref="SignalComparisonOptions"/> を設定する。</summary>
+        /// <summary>スナップショット検証時に使う <see cref="SignalComparisonOptions"/> の設定</summary>
         public SignalReplayOptions WithComparison(SignalComparisonOptions? comparison)
         {
             Comparison = comparison;
             return this;
         }
 
-        /// <summary>ステップを実行する前に初期スナップショットを検証するかどうかを設定する。</summary>
+        /// <summary>ステップを実行する前に初期スナップショットを検証するかどうかの設定</summary>
         public SignalReplayOptions WithVerifyInitialSnapshot(bool verify)
         {
             VerifyInitialSnapshot = verify;
             return this;
         }
 
-        /// <summary>再生された各ステップの後にスナップショットを検証するかどうかを設定する。</summary>
+        /// <summary>再生された各ステップの後にスナップショットを検証するかどうかの設定</summary>
         public SignalReplayOptions WithVerifyIntermediateSnapshots(bool verify)
         {
             VerifyIntermediateSnapshots = verify;
@@ -60,11 +60,11 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// <see cref="SignalRecording"/> の再生の結果を表す。
+    /// <see cref="SignalRecording"/> の再生の結果
     /// </summary>
     public sealed class SignalReplayResult
     {
-        /// <summary><see cref="SignalReplayResult"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalReplayResult"/> の新しいインスタンスの初期化</summary>
         public SignalReplayResult(
             string recordingId,
             SignalReplayStatus status,
@@ -109,37 +109,37 @@ namespace UnityKits.SignalRouter
             Error = error;
         }
 
-        /// <summary>再生された記録の識別子を取得する。</summary>
+        /// <summary>再生された記録の識別子の取得</summary>
         public string RecordingId { get; }
 
-        /// <summary>再生の状態を取得する。</summary>
+        /// <summary>再生の状態の取得</summary>
         public SignalReplayStatus Status { get; }
 
-        /// <summary><see cref="Status"/> が <see cref="SignalReplayStatus.Matched"/> かどうかを示す値を取得する。</summary>
+        /// <summary><see cref="Status"/> が <see cref="SignalReplayStatus.Matched"/> かどうかを示す値の取得</summary>
         public bool IsMatch => Status == SignalReplayStatus.Matched;
 
-        /// <summary>再生が終了または分岐するまでに完了したステップ数を取得する。</summary>
+        /// <summary>再生が終了または分岐するまでに完了したステップ数の取得</summary>
         public int CompletedSteps { get; }
 
-        /// <summary>記録内のステップの総数を取得する。</summary>
+        /// <summary>記録内のステップの総数の取得</summary>
         public int TotalSteps { get; }
 
-        /// <summary>失敗または分岐したステップの連番を、該当する場合に取得する。</summary>
+        /// <summary>失敗または分岐したステップの連番（該当する場合）の取得</summary>
         public int? FailedStepSequence { get; }
 
-        /// <summary>検出された差異の読み取り専用リストを取得する。</summary>
+        /// <summary>検出された差異の読み取り専用リストの取得</summary>
         public IReadOnlyList<SignalDiffEntry> Differences { get; }
 
-        /// <summary>省略可能なエラーの説明を取得する。</summary>
+        /// <summary>省略可能なエラーの説明の取得</summary>
         public string? Error { get; }
     }
 
     /// <summary>
-    /// 新しい <see cref="SignalHost"/> に対して <see cref="SignalRecording"/> セッションを再生し、決定性を検証する。
+    /// 新しい <see cref="SignalHost"/> に対する <see cref="SignalRecording"/> セッションの再生と、決定性の検証
     /// </summary>
     public static class SignalReplayer
     {
-        /// <summary><paramref name="hostFactory"/> が作成したホストに対して、指定した <paramref name="recording"/> を再生する。</summary>
+        /// <summary><paramref name="hostFactory"/> が作成したホストに対して、指定した <paramref name="recording"/> の再生</summary>
         public static async Task<SignalReplayResult> ReplayAsync(
             SignalRecording recording,
             Func<SignalHost> hostFactory,
@@ -265,7 +265,7 @@ namespace UnityKits.SignalRouter
             );
         }
 
-        /// <summary><paramref name="store"/> から <paramref name="recordingId"/> で記録を読み込み、再生する。</summary>
+        /// <summary><paramref name="store"/> から <paramref name="recordingId"/> で記録を読み込み、再生</summary>
         public static Task<SignalReplayResult> ReplayAsync(
             ISignalRecordingStore store,
             string recordingId,

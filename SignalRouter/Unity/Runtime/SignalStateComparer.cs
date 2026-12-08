@@ -5,26 +5,26 @@ using System.Globalization;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンス間で見つかった差異を分類する。
+    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンス間で見つかった差異の分類
     /// </summary>
     public enum SignalDiffKind
     {
-        /// <summary>期待される項目またはフィールドが実際のスナップショットに存在しなかった。</summary>
+        /// <summary>実際のスナップショットに存在しない、期待される項目またはフィールド</summary>
         Missing = 0,
 
-        /// <summary>予期しない項目またはフィールドが実際のスナップショットに存在した。</summary>
+        /// <summary>実際のスナップショットに存在する、予期しない項目またはフィールド</summary>
         Unexpected = 1,
 
-        /// <summary>項目またはフィールドの値が期待されるスナップショットと実際のスナップショットで異なった。</summary>
+        /// <summary>期待されるスナップショットと実際のスナップショットで異なる、項目またはフィールドの値</summary>
         Changed = 2,
     }
 
     /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較時に検出された 1 件の差異を表す。
+    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較時に検出された 1 件の差異
     /// </summary>
     public sealed class SignalDiffEntry : IEquatable<SignalDiffEntry>
     {
-        /// <summary><see cref="SignalDiffEntry"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary><see cref="SignalDiffEntry"/> の新しいインスタンスの初期化</summary>
         public SignalDiffEntry(string path, SignalDiffKind kind, string? expected, string? actual)
         {
             Path = path ?? throw new ArgumentNullException(nameof(path));
@@ -33,16 +33,16 @@ namespace UnityKits.SignalRouter
             Actual = actual;
         }
 
-        /// <summary>異なる要素のドット区切りパスを取得する。</summary>
+        /// <summary>異なる要素のドット区切りパスの取得</summary>
         public string Path { get; }
 
-        /// <summary>差異の種類を取得する。</summary>
+        /// <summary>差異の種類の取得</summary>
         public SignalDiffKind Kind { get; }
 
-        /// <summary>期待される文字列表現を、存在する場合に取得する。</summary>
+        /// <summary>期待される文字列表現（存在する場合）の取得</summary>
         public string? Expected { get; }
 
-        /// <summary>実際の文字列表現を、存在する場合に取得する。</summary>
+        /// <summary>実際の文字列表現（存在する場合）の取得</summary>
         public string? Actual { get; }
 
         /// <inheritdoc />
@@ -71,22 +71,22 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// <see cref="SignalStateComparer"/> の比較動作を構成する。
+    /// <see cref="SignalStateComparer"/> の比較動作の構成
     /// </summary>
     public sealed class SignalComparisonOptions
     {
         private HashSet<string>? _ignoredPaths;
 
-        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスの集合を取得する。</summary>
+        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスの集合の取得</summary>
         public ISet<string>? IgnoredPaths => _ignoredPaths;
 
-        /// <summary>浮動小数点値を比較する際に使う数値許容誤差を取得する。</summary>
+        /// <summary>浮動小数点値を比較する際に使う数値許容誤差の取得</summary>
         public double FloatTolerance { get; private set; }
 
-        /// <summary><see cref="SignalComparisonOptions"/> の新しいインスタンスを作成する。</summary>
+        /// <summary><see cref="SignalComparisonOptions"/> の新しいインスタンスの作成</summary>
         public static SignalComparisonOptions Create() => new SignalComparisonOptions();
 
-        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスを追加する。</summary>
+        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスの追加</summary>
         public SignalComparisonOptions IgnorePath(string path)
         {
             if (string.IsNullOrWhiteSpace(path))
@@ -99,7 +99,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>比較時に無視する複数のドット区切りパスまたはプレフィックスを追加する。</summary>
+        /// <summary>比較時に無視する複数のドット区切りパスまたはプレフィックスの追加</summary>
         public SignalComparisonOptions IgnorePaths(IEnumerable<string> paths)
         {
             if (paths is null)
@@ -115,7 +115,7 @@ namespace UnityKits.SignalRouter
             return this;
         }
 
-        /// <summary>浮動小数点比較のための非負の有限な許容誤差を設定する。</summary>
+        /// <summary>浮動小数点比較のための非負の有限な許容誤差の設定</summary>
         public SignalComparisonOptions WithFloatTolerance(double tolerance)
         {
             if (double.IsNaN(tolerance) || double.IsInfinity(tolerance) || tolerance < 0.0)
@@ -132,15 +132,15 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較結果を表す。
+    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較結果
     /// </summary>
     public sealed class SignalComparisonResult
     {
-        /// <summary>差異ゼロを表す共有の <see cref="SignalComparisonResult"/> を取得する。</summary>
+        /// <summary>差異ゼロを表す共有の <see cref="SignalComparisonResult"/> の取得</summary>
         public static SignalComparisonResult Equal { get; } =
             new SignalComparisonResult(Array.Empty<SignalDiffEntry>());
 
-        /// <summary>指定した差異で <see cref="SignalComparisonResult"/> の新しいインスタンスを初期化する。</summary>
+        /// <summary>指定した差異で <see cref="SignalComparisonResult"/> の新しいインスタンスの初期化</summary>
         public SignalComparisonResult(IReadOnlyList<SignalDiffEntry> differences)
         {
             if (differences is null)
@@ -175,19 +175,19 @@ namespace UnityKits.SignalRouter
             Differences = differences;
         }
 
-        /// <summary>比較されたスナップショットが等しいかどうかを示す値を取得する。</summary>
+        /// <summary>比較されたスナップショットが等しいかどうかを示す値の取得</summary>
         public bool IsEqual => Differences.Count == 0;
 
-        /// <summary>検出された差異の読み取り専用リストを取得する。</summary>
+        /// <summary>検出された差異の読み取り専用リストの取得</summary>
         public IReadOnlyList<SignalDiffEntry> Differences { get; }
     }
 
     /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスを比較し、構造または値の差異を報告する。
+    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較と、構造または値の差異の報告
     /// </summary>
     public static class SignalStateComparer
     {
-        /// <summary><paramref name="expected"/> スナップショットと <paramref name="actual"/> スナップショットを比較する。</summary>
+        /// <summary><paramref name="expected"/> スナップショットと <paramref name="actual"/> スナップショットの比較</summary>
         public static SignalComparisonResult Compare(
             SignalStateSnapshot expected,
             SignalStateSnapshot actual,

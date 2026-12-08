@@ -5,12 +5,12 @@ using System.Globalization;
 namespace UnityKits.SignalRouter
 {
     /// <summary>
-    /// スライダーのようなコントロール向けの、両端を含む数値範囲と任意のステップ増分を定義する。
+    /// スライダーのようなコントロール向けの、両端を含む数値範囲と任意のステップ増分の定義
     /// </summary>
     public sealed class SignalRange : IEquatable<SignalRange>
     {
         /// <summary>
-        /// 指定した境界と任意のステップで <see cref="SignalRange"/> の新しいインスタンスを初期化する。
+        /// 指定した境界と任意のステップで <see cref="SignalRange"/> の新しいインスタンスの初期化
         /// </summary>
         public SignalRange(double min, double max, double? step = null)
         {
@@ -39,16 +39,16 @@ namespace UnityKits.SignalRouter
             Step = step;
         }
 
-        /// <summary>範囲に含まれる最小値を取得する。</summary>
+        /// <summary>範囲に含まれる最小値の取得</summary>
         public double Min { get; }
 
-        /// <summary>範囲に含まれる最大値を取得する。</summary>
+        /// <summary>範囲に含まれる最大値の取得</summary>
         public double Max { get; }
 
-        /// <summary>任意の正のステップ増分を取得する。</summary>
+        /// <summary>任意の正のステップ増分の取得</summary>
         public double? Step { get; }
 
-        /// <summary>数値の <see cref="SignalValue"/> をこの範囲に対して検証し、正規化する。</summary>
+        /// <summary>数値の <see cref="SignalValue"/> のこの範囲に対する検証と正規化</summary>
         public bool TryNormalize(SignalValue value, out double normalized, out string error)
         {
             normalized = 0;
@@ -105,14 +105,14 @@ namespace UnityKits.SignalRouter
     }
 
     /// <summary>
-    /// 選択のようなコントロール向けの、一意な選択肢識別子の順序付き集合を定義する。
+    /// 選択のようなコントロール向けの、一意な選択肢識別子の順序付き集合の定義
     /// </summary>
     public sealed class SignalOptions : IEquatable<SignalOptions>
     {
         private readonly string[] _items;
 
         /// <summary>
-        /// 一意な選択肢文字列の空でないシーケンスから <see cref="SignalOptions"/> の新しいインスタンスを初期化する。
+        /// 一意な選択肢文字列の空でないシーケンスから <see cref="SignalOptions"/> の新しいインスタンスの初期化
         /// </summary>
         public SignalOptions(IEnumerable<string> items)
         {
@@ -146,10 +146,10 @@ namespace UnityKits.SignalRouter
             _items = list.ToArray();
         }
 
-        /// <summary>許可される選択肢識別子の順序付きリストを取得する。</summary>
+        /// <summary>許可される選択肢識別子の順序付きリストの取得</summary>
         public IReadOnlyList<string> Items => _items;
 
-        /// <summary><paramref name="value"/> が <see cref="Items"/> のいずれかに一致する文字列であることを検証する。</summary>
+        /// <summary><paramref name="value"/> が <see cref="Items"/> のいずれかに一致する文字列であることの検証</summary>
         public bool TryValidate(SignalValue value, out string option, out string error)
         {
             option = string.Empty;
