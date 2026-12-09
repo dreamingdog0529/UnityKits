@@ -221,7 +221,8 @@ namespace UnityKits.Movement
 
         public static SlopeLimitOverrideData FromDegrees(float degrees)
         {
-            var clamped = math.clamp(degrees, 0f, 90f);
+            var sanitized = math.isfinite(degrees) ? degrees : 50f;
+            var clamped = math.clamp(sanitized, 0f, 90f);
             return new SlopeLimitOverrideData
             {
                 SlopeLimitDegrees = clamped,

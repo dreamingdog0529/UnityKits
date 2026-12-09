@@ -10,7 +10,7 @@ using DotsRaycastHit = Unity.Physics.RaycastHit;
 
 namespace UnityKits.Movement
 {
-    internal sealed unsafe class MovementPhysics
+    internal sealed unsafe class MovementPhysics : IDisposable
     {
         private const int BufferSize = 16;
         private const int SurfacePruneThreshold = 64;
@@ -27,15 +27,42 @@ namespace UnityKits.Movement
         private readonly List<Entity> _staleKeys = new List<Entity>(16);
         private World _cachedWorld;
         private EntityQuery _physicsWorldQuery;
+        private bool _hasPhysicsWorldQuery;
+        private int _nextSurfacePruneCount = SurfacePruneThreshold;
 
         public MovementPhysics(CharacterMotor motor)
         {
             _motor = motor;
         }
 
+        public void Dispose()
+        {
+            DisposePhysicsWorldQuery();
+            _surfaces.Clear();
+            _staleKeys.Clear();
+            _nextSurfacePruneCount = SurfacePruneThreshold;
+        }
+
         public void ClearSurfaces()
         {
             _surfaces.Clear();
+            _nextSurfacePruneCount = SurfacePruneThreshold;
+        }
+
+        private void DisposePhysicsWorldQuery()
+        {
+            if (_hasPhysicsWorldQuery)
+            {
+                if (_cachedWorld != null && _cachedWorld.IsCreated)
+                {
+                    _physicsWorldQuery.Dispose();
+                }
+
+                _physicsWorldQuery = default;
+                _hasPhysicsWorldQuery = false;
+            }
+
+            _cachedWorld = null;
         }
 
         private static CollisionFilter CreateFilter(int layerMask)
@@ -53,16 +80,19 @@ namespace UnityKits.Movement
             world = World.DefaultGameObjectInjectionWorld;
             if (world == null || !world.IsCreated)
             {
+                DisposePhysicsWorldQuery();
                 collisionWorld = default;
                 return false;
             }
 
             if (_cachedWorld != world)
             {
+                DisposePhysicsWorldQuery();
                 _cachedWorld = world;
                 _physicsWorldQuery = world.EntityManager.CreateEntityQuery(
                     ComponentType.ReadOnly<PhysicsWorldSingleton>()
                 );
+                _hasPhysicsWorldQuery = true;
             }
 
             if (_physicsWorldQuery.IsEmptyIgnoreFilter)
@@ -105,6 +135,10 @@ namespace UnityKits.Movement
                 0f,
                 colFilter
             );
+            if (!blob.IsCreated)
+            {
+                return false;
+            }
 
             for (var iteration = 0; iteration < MaxDepenetrationIterations; iteration++)
             {
@@ -181,6 +215,10 @@ namespace UnityKits.Movement
                 0f,
                 colFilter
             );
+            if (!blob.IsCreated)
+            {
+                return 0;
+            }
 
             var start = (float3)center;
             var input = new ColliderCastInput
@@ -262,6 +300,10 @@ namespace UnityKits.Movement
                 0f,
                 colFilter
             );
+            if (!blob.IsCreated)
+            {
+                return false;
+            }
 
             var input = new ColliderDistanceInput
             {
@@ -328,6 +370,10 @@ namespace UnityKits.Movement
                 0f,
                 colFilter
             );
+            if (!blob.IsCreated)
+            {
+                return 0;
+            }
 
             var start = (float3)center;
             var input = new ColliderCastInput
@@ -489,6 +535,10 @@ namespace UnityKits.Movement
                 0f,
                 colFilter
             );
+            if (!blob.IsCreated)
+            {
+                return 0;
+            }
 
             var input = new ColliderDistanceInput
             {
@@ -563,7 +613,7 @@ namespace UnityKits.Movement
                 _surfaces.Remove(entity);
             }
 
-            if (_surfaces.Count >= SurfacePruneThreshold)
+            if (_surfaces.Count >= _nextSurfacePruneCount)
             {
                 PruneDestroyedSurfaces();
             }
@@ -590,6 +640,7 @@ namespace UnityKits.Movement
             }
 
             _staleKeys.Clear();
+            _nextSurfacePruneCount = _surfaces.Count + SurfacePruneThreshold;
         }
 
         private static bool IsNonSolid(in Unity.Physics.Material material)

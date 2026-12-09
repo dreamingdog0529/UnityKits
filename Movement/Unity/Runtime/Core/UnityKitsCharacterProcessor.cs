@@ -142,12 +142,22 @@ namespace UnityKits.Movement
                 body.GroundHit = default;
             }
 
-            // Detect grounding change before velocity computation for jump count refill
-            if (HasJumpState && body.IsGrounded != wasGroundedBeforeStep)
+            // Detect grounding change before velocity computation for jump count refill and landing capture
+            var groundedAfterProbe = body.IsGrounded;
+            var landedDuringGrounding = !wasGroundedBeforeStep && groundedAfterProbe;
+            var preLandingVelocityY = state.DynamicVelocity.y;
+            if (groundedAfterProbe != wasGroundedBeforeStep)
             {
-                if (JumpState.OnGroundedChanged(body.IsGrounded, in settings.Jump))
+                EventChangedMask |= MotorEventFlags.MaskGroundedChanged;
+                if (HasJumpState && JumpState.OnGroundedChanged(groundedAfterProbe, in settings.Jump))
                 {
                     EventChangedMask |= MotorEventFlags.MaskJumpsChanged;
+                }
+
+                if (landedDuringGrounding && preLandingVelocityY < 0f)
+                {
+                    state.ImpactVelocityY = preLandingVelocityY;
+                    RecordLanding(preLandingVelocityY, in body.GroundHit);
                 }
             }
 
@@ -179,8 +189,13 @@ namespace UnityKits.Movement
                 new float3(0f, settings.Gravity, 0f)
             );
 
-            // Save pre-collision vertical speed for LandingInfo
-            state.ImpactVelocityY = body.RelativeVelocity.y;
+            // Save pre-collision vertical speed for LandingInfo when grounding happens during movement
+            if (!landedDuringGrounding)
+            {
+                state.ImpactVelocityY = body.RelativeVelocity.y;
+            }
+
+            var preMovePlanar = new float3(body.RelativeVelocity.x, 0f, body.RelativeVelocity.z);
 
             KinematicCharacterUtilities.Update_MovementAndDecollisions(
                 in this,
@@ -225,6 +240,13 @@ namespace UnityKits.Movement
                 }
             }
 
+            // Sync post-collision planar velocity back into KinematicVelocity / DynamicVelocity
+            var postMovePlanar = new float3(body.RelativeVelocity.x, 0f, body.RelativeVelocity.z);
+            if (math.lengthsq(postMovePlanar - preMovePlanar) > 1e-6f)
+            {
+                SyncPostCollisionPlanarVelocity(in postMovePlanar, ref state);
+            }
+
             // Sync post-collision vertical velocity back into DynamicVelocity
             if (!body.IsGrounded)
             {
@@ -240,8 +262,8 @@ namespace UnityKits.Movement
                 state.JumpAscending = false;
             }
 
-            // Events: GroundedChanged / Landed
-            if (body.IsGrounded != wasGroundedBeforeStep)
+            // Events: GroundedChanged / Landed for transitions occurring after the initial ground probe
+            if (body.IsGrounded != groundedAfterProbe)
             {
                 EventChangedMask |= MotorEventFlags.MaskGroundedChanged;
                 if (HasJumpState && JumpState.OnGroundedChanged(body.IsGrounded, in settings.Jump))
@@ -249,14 +271,14 @@ namespace UnityKits.Movement
                     EventChangedMask |= MotorEventFlags.MaskJumpsChanged;
                 }
 
-                if (!wasGroundedBeforeStep && body.IsGrounded && state.ImpactVelocityY < 0f)
+                if (
+                    !groundedAfterProbe
+                    && body.IsGrounded
+                    && state.ImpactVelocityY < 0f
+                    && (EventChangedMask & MotorEventFlags.MaskLanded) == 0
+                )
                 {
-                    EventChangedMask |= MotorEventFlags.MaskLanded;
-                    LandingImpactSpeed = -state.ImpactVelocityY;
-                    LandingPoint = body.GroundHit.Position;
-                    LandingNormal = body.GroundHit.Normal;
-                    LandingSurface = body.GroundHit.Entity;
-                    LandingSlopeDegrees = math.degrees(math.acos(math.clamp(body.GroundHit.Normal.y, -1f, 1f)));
+                    RecordLanding(state.ImpactVelocityY, in body.GroundHit);
                 }
             }
 
@@ -287,6 +309,36 @@ namespace UnityKits.Movement
             }
 
             CharacterDataAccess.LocalTransform.ValueRW.Rotation = quaternion.RotateY(math.radians(state.Yaw));
+        }
+
+        private void RecordLanding(float impactVelocityY, in BasicHit groundHit)
+        {
+            EventChangedMask |= MotorEventFlags.MaskLanded;
+            LandingImpactSpeed = -impactVelocityY;
+            LandingPoint = groundHit.Position;
+            LandingNormal = groundHit.Normal;
+            LandingSurface = groundHit.Entity;
+            LandingSlopeDegrees = math.degrees(math.acos(math.clamp(groundHit.Normal.y, -1f, 1f)));
+        }
+
+        private static void SyncPostCollisionPlanarVelocity(in float3 postPlanar, ref MotorGameplayState state)
+        {
+            if (math.lengthsq(postPlanar) <= 1e-8f)
+            {
+                state.KinematicVelocity = float3.zero;
+                state.DynamicVelocity.x = 0f;
+                state.DynamicVelocity.z = 0f;
+                return;
+            }
+
+            var kinLen = math.length(new float3(state.KinematicVelocity.x, 0f, state.KinematicVelocity.z));
+            var dynLen = math.length(new float3(state.DynamicVelocity.x, 0f, state.DynamicVelocity.z));
+            var totalLen = kinLen + dynLen;
+            var kinRatio = totalLen > 1e-6f ? kinLen / totalLen : 1f;
+            state.KinematicVelocity = postPlanar * kinRatio;
+            var dynPlanar = postPlanar * (1f - kinRatio);
+            state.DynamicVelocity.x = dynPlanar.x;
+            state.DynamicVelocity.z = dynPlanar.z;
         }
 
         private void HandleVelocity(
@@ -337,6 +389,19 @@ namespace UnityKits.Movement
             }
 
             var desiredDir = new float3(Input.DesiredDirection.x, 0f, Input.DesiredDirection.z);
+            if (!math.all(math.isfinite(desiredDir)))
+            {
+                desiredDir = float3.zero;
+            }
+            else
+            {
+                var desiredDirSq = math.lengthsq(desiredDir);
+                if (desiredDirSq > 1f)
+                {
+                    desiredDir *= math.rsqrt(desiredDirSq);
+                }
+            }
+
             MotorMathBurst.StepLocomotionVelocities(
                 in desiredDir,
                 ref state.KinematicVelocity,
@@ -518,11 +583,19 @@ namespace UnityKits.Movement
                 hitPoint.y + EdgeNormalRayLift,
                 hitPoint.z + inward.z * EdgeNormalInwardOffset
             );
+            var collisionLayers = Config.Settings.Value.CollisionLayers;
+            var layerMask = collisionLayers != 0u ? collisionLayers : ~0u;
+            var filter = new CollisionFilter
+            {
+                BelongsTo = layerMask,
+                CollidesWith = layerMask,
+                GroupIndex = 0,
+            };
             var input = new RaycastInput
             {
                 Start = start,
                 End = start + new float3(0f, -EdgeNormalRayDistance, 0f),
-                Filter = CollisionFilter.Default,
+                Filter = filter,
             };
 
             var collector = new EntityOnlyRayCollector(hitEntity, CharacterDataAccess.CharacterEntity);
@@ -666,7 +739,7 @@ namespace UnityKits.Movement
         )
         {
             var mass = Config.Settings.Value.Mass;
-            if (mass > 0.001f)
+            if (mass >= 0.001f)
             {
                 characterMass.InverseMass = 1f / mass;
             }

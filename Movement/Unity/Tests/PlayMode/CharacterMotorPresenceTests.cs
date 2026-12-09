@@ -10,6 +10,7 @@ namespace UnityKits.Movement.Tests
     {
         private DotsPhysicsTestWorld _world;
         private readonly List<string> _closestPointWarnings = new List<string>();
+        private readonly List<TerrainData> _createdTerrainData = new List<TerrainData>();
 
         [SetUp]
         public void SetUp()
@@ -23,6 +24,15 @@ namespace UnityKits.Movement.Tests
             Application.logMessageReceived -= OnLogMessageReceived;
             _world?.Dispose();
             _world = null;
+            for (var i = 0; i < _createdTerrainData.Count; i++)
+            {
+                if (_createdTerrainData[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(_createdTerrainData[i]);
+                }
+            }
+
+            _createdTerrainData.Clear();
             _closestPointWarnings.Clear();
         }
 
@@ -67,6 +77,7 @@ namespace UnityKits.Movement.Tests
         public IEnumerator Step_PenetratingTerrain_DoesNotLogClosestPointWarning()
         {
             var terrainData = new TerrainData { size = new Vector3(20f, 1f, 20f) };
+            _createdTerrainData.Add(terrainData);
             terrainData.SetHeights(0, 0, new float[terrainData.heightmapResolution, terrainData.heightmapResolution]);
             _world.CreateTerrain(new Vector3(-10f, 0f, -10f), terrainData);
 

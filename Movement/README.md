@@ -18,11 +18,11 @@ UPM で導入する。
 "com.dreamingdog0529.movement": "https://github.com/dreamingdog0529/UnityKits.git?path=/Movement/Unity"
 ```
 
-必須依存として Unity 公式パッケージ `com.unity.entities` (`6.6.0`)、`com.unity.physics` (`6.6.0`)、`com.unity.charactercontroller` (`1.4.5`)、`com.unity.inputsystem` (`1.20.1`)、`com.unity.burst` (`2.0.0`)、`com.unity.collections` (`6.6.0`)、`com.unity.mathematics` (`1.4.0`) を使用する。サードパーティ・他パッケージ向け任意アダプタは導入環境でのみ自動的に有効になる。
+必須依存として Unity 公式パッケージ `com.unity.entities` (`6.6.0`)、`com.unity.physics` (`6.6.0`)、`com.unity.charactercontroller` (`1.4.5`)、`com.unity.inputsystem` (`1.20.1`)、`com.unity.burst` (`2.0.0`)、`com.unity.collections` (`6.6.0`)、`com.unity.mathematics` (`1.4.0`)、`com.unity.modules.ai` (`1.0.0`) を使用する。また、事前コンパイル済み DLL として本体は `Microsoft.Extensions.Logging.Abstractions.dll`、任意アダプタは `UnityKits.Movement.R3` で `R3.dll`、`UnityKits.Movement.Debug` で `System.Text.Json.dll` がプロジェクト内に配置されている前提となっている。サードパーティ・他パッケージ向け任意アダプタは導入環境でのみ自動的に有効になる。
 
 ### アセンブリ構成
 
-- `UnityKits.Movement` — 本体ランタイムアセンブリ（`autoReferenced: false`、名前空間 `UnityKits.Movement`）。ECS ネイティブコア（`MotorInput`, `MotorGameplayState`, `MotorShapeMeta`, `MotorColliderCache`, `MotorSettingsBlob`, `SlopeLimitOverrideData`, `MovementGameObjectRef`, `UnityKitsCharacterProcessor`, `MovementSystemGroup`, `MotorEntityFactory`, `MotorAuthoring`）、`CharacterMotor`、`MotorSettings`、`MovementAbility`、`MotorInputDriver`、`NavMeshDriver`、`RootMotionDriver`、`SlopeLimitOverride` を提供。Unity Physics `CollisionWorld` へ直接クエリし、PhysX に依存しない。
+- `UnityKits.Movement` — 本体ランタイムアセンブリ（`autoReferenced: true`、名前空間 `UnityKits.Movement`）。ECS ネイティブコア（`MotorInput`, `MotorGameplayState`, `MotorShapeMeta`, `MotorColliderCache`, `MotorSettingsBlob`, `SlopeLimitOverrideData`, `MovementGameObjectRef`, `UnityKitsCharacterProcessor`, `MovementSystemGroup`, `MotorEntityFactory`, `MotorAuthoring`）、`CharacterMotor`、`MotorSettings`、`MovementAbility`、`MotorInputDriver`、`NavMeshDriver`、`RootMotionDriver`、`SlopeLimitOverride` を提供。Unity Physics `CollisionWorld` へ直接クエリし、PhysX に依存しない。
 - `UnityKits.Movement.R3` — `com.cysharp.r3` 導入時に有効になる任意アダプタ（`CharacterMotorR3Extensions` / `NavMeshDriverR3Extensions`）。名前空間は `UnityKits.Movement.R3`
 - `UnityKits.Movement.VContainer` — `jp.hadashikick.vcontainer` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.VContainer`
 - `UnityKits.Movement.Debug` — `com.dreamingdog0529.debug` 導入時に有効になる任意アダプタ。名前空間は `UnityKits.Movement.Debug`
@@ -64,7 +64,7 @@ entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new floa
 - `MovementAbility` / `AbilityContext` — ダッシュや水泳などのゲーム固有の速度オーバーライドを担う抽象基底と読み取り専用ステップ文脈
 - `GroundInfo` / `LandingInfo` / `MotorContact` / `ContactPhase` — 接地・着地・接触イベントの値型とフェーズ列挙
 - `MotorInputDriver` — Unity Input System の `MoveAction`、`JumpAction`、`CrouchAction` および `BindAbility<TAbility>` を `CharacterMotor` へ接続するコンポーネント
-- `NavMeshDriver` — `SetDestination` と `Stop` で NavMesh 経路に沿って `CharacterMotor.MoveWorld` を駆動するコンポーネント
+- `NavMeshDriver` — `SetDestination` と `Stop` で NavMesh 経路に沿って `CharacterMotor.MoveWorld` を駆動するコンポーネント。現在状態プロパティ（`IsNavigating`, `RemainingDistance`）と経路追従状態変化イベント（`NavigatingChanged`）を公開する
 - `RootMotionDriver` — `Animator` のルートモーションを `CharacterMotor.ApplyRootMotion` へ橋渡しするコンポーネント
 - `SlopeLimitOverride` — GameObject 単位で歩行可能な坂角度の上限を上書きするコンポーネント
 

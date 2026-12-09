@@ -1,6 +1,6 @@
+using System;
 using System.Collections.Generic;
 using NUnit.Framework;
-using UnityEngine.Profiling;
 
 namespace UnityKits.Movement.Tests
 {
@@ -64,16 +64,16 @@ namespace UnityKits.Movement.Tests
 
             const int iterations = 20000;
             var retained = new List<MovementAbility[]>(iterations);
-            System.GC.Collect();
-            var beforeBytes = Profiler.GetMonoUsedSizeLong();
+            var beforeBytes = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < iterations; i++)
             {
                 retained.Add(set.Snapshot());
             }
 
-            var allocatedPerCall = (double)(Profiler.GetMonoUsedSizeLong() - beforeBytes) / iterations;
+            var afterBytes = GC.GetAllocatedBytesForCurrentThread();
+            var allocatedPerCall = (double)(afterBytes - beforeBytes) / iterations;
             Assert.That(retained.Count, Is.EqualTo(iterations));
-            Assert.That(allocatedPerCall, Is.LessThan(5.0), $"allocated per call: {allocatedPerCall:F2} bytes");
+            Assert.That(allocatedPerCall, Is.LessThan(1.0), $"allocated per call: {allocatedPerCall:F4} bytes");
         }
 
         [Test]

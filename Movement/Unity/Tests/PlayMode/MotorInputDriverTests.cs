@@ -26,6 +26,7 @@ namespace UnityKits.Movement.Tests
         private readonly List<GameObject> _created = new List<GameObject>();
         private readonly List<Entity> _entities = new List<Entity>();
         private readonly List<BlobAssetReference<DotsCollider>> _blobs = new List<BlobAssetReference<DotsCollider>>();
+        private readonly List<InputActionReference> _actionReferences = new List<InputActionReference>();
         private Keyboard _keyboard;
 
         [OnEnteringPlayMode]
@@ -130,13 +131,30 @@ namespace UnityKits.Movement.Tests
             }
 
             _blobs.Clear();
+            for (var i = 0; i < _actionReferences.Count; i++)
+            {
+                if (_actionReferences[i] != null)
+                {
+                    Object.DestroyImmediate(_actionReferences[i]);
+                }
+            }
+
+            _actionReferences.Clear();
+            _dashActionRef = null;
             if (_asset != null)
             {
-                Object.Destroy(_asset);
+                Object.DestroyImmediate(_asset);
                 _asset = null;
             }
 
             base.TearDown();
+        }
+
+        private InputActionReference CreateActionReference(InputAction action)
+        {
+            var reference = InputActionReference.Create(action);
+            _actionReferences.Add(reference);
+            return reference;
         }
 
         private IEnumerator SetUpScene()
@@ -184,7 +202,7 @@ namespace UnityKits.Movement.Tests
             var crouch = map.AddAction("crouch", InputActionType.Button, "<Keyboard>/c");
             _crouchAction = crouch;
             var dash = map.AddAction("dash", InputActionType.Button, "<Keyboard>/g");
-            _dashActionRef = InputActionReference.Create(dash);
+            _dashActionRef = CreateActionReference(dash);
 
             var obj = new GameObject("Motor");
             _created.Add(obj);
@@ -193,9 +211,9 @@ namespace UnityKits.Movement.Tests
             _motor = obj.AddComponent<CharacterMotor>();
             _input = obj.AddComponent<MotorInputDriver>();
             _input.Motor = _motor;
-            _input.MoveAction = InputActionReference.Create(move);
-            _input.JumpAction = InputActionReference.Create(jump);
-            _input.CrouchAction = InputActionReference.Create(crouch);
+            _input.MoveAction = CreateActionReference(move);
+            _input.JumpAction = CreateActionReference(jump);
+            _input.CrouchAction = CreateActionReference(crouch);
             obj.SetActive(true);
 
             for (var i = 0; i < 3; i++)

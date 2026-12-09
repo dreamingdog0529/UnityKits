@@ -36,6 +36,7 @@ namespace UnityKits.Movement
         {
             var state = motor.State;
             state.BeginStep();
+            motor.Hits.Clear();
 
             // 希望方向はステップの先頭で一度だけ求め、全経路で同じ値を使う
             if (state.UseWorldInput)
@@ -115,7 +116,6 @@ namespace UnityKits.Movement
             var carryDelta = carried - state.Position;
             if (carryDelta.sqrMagnitude > 0f)
             {
-                motor.Hits.Clear();
                 state.Position = motor.Solver.SlideMove(
                     motor.Physics,
                     state.Position,
@@ -217,7 +217,6 @@ namespace UnityKits.Movement
         private static void MoveAndResolveCollisions(CharacterMotor motor, float dt)
         {
             var state = motor.State;
-            motor.Hits.Clear();
 
             var displacement = state.Velocity * dt + state.RootMotionDelta;
             state.RootMotionDelta = Vector3.zero;

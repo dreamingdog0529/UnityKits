@@ -10,6 +10,7 @@ namespace UnityKits.Movement
         private const float DefaultCornerReachDistance = 0.3f;
         private const float DefaultOffPathDistance = 1.5f;
         private const float MinLengthSquared = 0.0001f;
+        private const int InitialCornerBufferSize = 32;
 
         [SerializeField]
         private CharacterMotor _motor;
@@ -24,6 +25,7 @@ namespace UnityKits.Movement
         private float _offPathDistance = DefaultOffPathDistance;
 
         private readonly PathFollower _follower = new PathFollower();
+        private Vector3[] _cornerBuffer = new Vector3[InitialCornerBufferSize];
         private NavMeshPath _path;
         private Vector3 _destination;
         private bool _isNavigating;
@@ -72,6 +74,14 @@ namespace UnityKits.Movement
             _path = new NavMeshPath();
         }
 
+        private void OnDisable()
+        {
+            if (_isNavigating)
+            {
+                Stop();
+            }
+        }
+
         public bool SetDestination(Vector3 target)
         {
             if (_motor == null)
@@ -114,10 +124,16 @@ namespace UnityKits.Movement
                 return;
             }
 
-            if (DistanceFromCurrentSegment(position) > _offPathDistance && !CalculatePathTo(_destination))
+            if (DistanceFromCurrentSegment(position) > _offPathDistance)
             {
-                Stop();
-                return;
+                if (
+                    !CalculatePathTo(_destination)
+                    || _follower.Advance(position, _cornerReachDistance, _stoppingDistance)
+                )
+                {
+                    Stop();
+                    return;
+                }
             }
 
             var corner = _follower.CurrentCorner;
@@ -139,7 +155,7 @@ namespace UnityKits.Movement
                 && _path.status == NavMeshPathStatus.PathComplete
             )
             {
-                _follower.SetPath(_path.corners);
+                ApplyCalculatedPath();
                 return true;
             }
 
@@ -167,11 +183,23 @@ namespace UnityKits.Movement
                 && _path.status == NavMeshPathStatus.PathComplete
             )
             {
-                _follower.SetPath(_path.corners);
+                ApplyCalculatedPath();
                 return true;
             }
 
             return false;
+        }
+
+        private void ApplyCalculatedPath()
+        {
+            var count = _path.GetCornersNonAlloc(_cornerBuffer);
+            while (count == _cornerBuffer.Length)
+            {
+                _cornerBuffer = new Vector3[_cornerBuffer.Length * 2];
+                count = _path.GetCornersNonAlloc(_cornerBuffer);
+            }
+
+            _follower.SetPath(_cornerBuffer, count);
         }
 
         private float DistanceFromCurrentSegment(Vector3 position)

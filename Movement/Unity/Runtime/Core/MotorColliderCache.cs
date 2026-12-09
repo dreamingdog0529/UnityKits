@@ -71,15 +71,18 @@ namespace UnityKits.Movement
         private static readonly object s_Lock = new object();
         private static bool s_QuittingHookRegistered;
 
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InitializeOnSubsystemRegistration()
+        {
+            Clear();
+            EnsureQuittingHookRegistered();
+        }
+
         [UnityEngine.OnEnteringPlayMode]
         private static void ResetOnEnteringPlayMode()
         {
             Clear();
-            if (!s_QuittingHookRegistered)
-            {
-                s_QuittingHookRegistered = true;
-                UnityEngine.Application.quitting += Clear;
-            }
+            EnsureQuittingHookRegistered();
         }
 
         [UnityEngine.OnExitingPlayMode]
@@ -92,10 +95,25 @@ namespace UnityKits.Movement
         private static void CleanupOnCodeUnloading()
         {
             Clear();
-            if (s_QuittingHookRegistered)
+            lock (s_Lock)
             {
-                UnityEngine.Application.quitting -= Clear;
-                s_QuittingHookRegistered = false;
+                if (s_QuittingHookRegistered)
+                {
+                    UnityEngine.Application.quitting -= Clear;
+                    s_QuittingHookRegistered = false;
+                }
+            }
+        }
+
+        private static void EnsureQuittingHookRegistered()
+        {
+            lock (s_Lock)
+            {
+                if (!s_QuittingHookRegistered)
+                {
+                    s_QuittingHookRegistered = true;
+                    UnityEngine.Application.quitting += Clear;
+                }
             }
         }
 
@@ -143,23 +161,31 @@ namespace UnityKits.Movement
             CollisionFilter filter
         )
         {
-            var dims = type switch
-            {
-                MotorShapeType.Capsule => new float3(radius, height, 0f),
-                MotorShapeType.Sphere => new float3(radius, 0f, 0f),
-                MotorShapeType.Box => halfExtents * 2f,
-                _ => new float3(radius, height, 0f),
-            };
+            NormalizeDimensions(
+                type,
+                halfExtents,
+                radius,
+                height,
+                bevelRadius,
+                out var clampedDims,
+                out var clampedBevel
+            );
 
-            var key = new CacheKey(type, dims, bevelRadius, filter);
+            var key = new CacheKey(type, clampedDims, clampedBevel, filter);
             lock (s_Lock)
             {
+                if (!s_QuittingHookRegistered)
+                {
+                    s_QuittingHookRegistered = true;
+                    UnityEngine.Application.quitting += Clear;
+                }
+
                 if (s_Cache.TryGetValue(key, out var existing) && existing.IsCreated)
                 {
                     return existing;
                 }
 
-                var created = CreateColliderBlob(type, halfExtents, radius, height, bevelRadius, filter);
+                var created = CreateColliderBlobFromNormalized(type, clampedDims, clampedBevel, filter);
                 s_Cache[key] = created;
                 return created;
             }
@@ -181,7 +207,7 @@ namespace UnityKits.Movement
             }
         }
 
-        private static BlobAssetReference<Collider> CreateColliderBlob(
+        internal static BlobAssetReference<Collider> CreateColliderBlob(
             MotorShapeType type,
             float3 halfExtents,
             float radius,
@@ -190,13 +216,77 @@ namespace UnityKits.Movement
             CollisionFilter filter
         )
         {
+            NormalizeDimensions(
+                type,
+                halfExtents,
+                radius,
+                height,
+                bevelRadius,
+                out var clampedDims,
+                out var clampedBevel
+            );
+            return CreateColliderBlobFromNormalized(type, clampedDims, clampedBevel, filter);
+        }
+
+        private static void NormalizeDimensions(
+            MotorShapeType type,
+            float3 halfExtents,
+            float radius,
+            float height,
+            float bevelRadius,
+            out float3 clampedDims,
+            out float clampedBevel
+        )
+        {
+            switch (type)
+            {
+                case MotorShapeType.Capsule:
+                {
+                    var r = math.isfinite(radius) ? math.max(0.01f, radius) : 0.01f;
+                    var h = math.isfinite(height) ? math.max(r * 2f, height) : r * 2f;
+                    clampedDims = new float3(r, h, 0f);
+                    clampedBevel = 0f;
+                    return;
+                }
+                case MotorShapeType.Sphere:
+                {
+                    var r = math.isfinite(radius) ? math.max(0.01f, radius) : 0.01f;
+                    clampedDims = new float3(r, 0f, 0f);
+                    clampedBevel = 0f;
+                    return;
+                }
+                case MotorShapeType.Box:
+                {
+                    var rawSize = halfExtents * 2f;
+                    var size = new float3(
+                        math.isfinite(rawSize.x) ? math.max(0.02f, rawSize.x) : 0.02f,
+                        math.isfinite(rawSize.y) ? math.max(0.02f, rawSize.y) : 0.02f,
+                        math.isfinite(rawSize.z) ? math.max(0.02f, rawSize.z) : 0.02f
+                    );
+                    var maxBevel = math.min(math.min(size.x, size.y), size.z) * 0.25f;
+                    clampedDims = size;
+                    clampedBevel = math.isfinite(bevelRadius) ? math.clamp(bevelRadius, 0f, maxBevel) : 0f;
+                    return;
+                }
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(type), type, "Unsupported MotorShapeType.");
+            }
+        }
+
+        private static BlobAssetReference<Collider> CreateColliderBlobFromNormalized(
+            MotorShapeType type,
+            float3 clampedDims,
+            float clampedBevel,
+            CollisionFilter filter
+        )
+        {
             var material = Material.Default;
             switch (type)
             {
                 case MotorShapeType.Capsule:
                 {
-                    var r = math.max(0.01f, radius);
-                    var h = math.max(r * 2f, height);
+                    var r = clampedDims.x;
+                    var h = clampedDims.y;
                     var halfSegment = math.max(0f, h * 0.5f - r);
                     return CapsuleCollider.Create(
                         new CapsuleGeometry
@@ -211,25 +301,21 @@ namespace UnityKits.Movement
                 }
                 case MotorShapeType.Sphere:
                 {
-                    var r = math.max(0.01f, radius);
                     return SphereCollider.Create(
-                        new SphereGeometry { Center = float3.zero, Radius = r },
+                        new SphereGeometry { Center = float3.zero, Radius = clampedDims.x },
                         filter,
                         material
                     );
                 }
                 case MotorShapeType.Box:
                 {
-                    var size = math.max(new float3(0.02f), halfExtents * 2f);
-                    var maxBevel = math.min(math.min(size.x, size.y), size.z) * 0.25f;
-                    var bevel = math.clamp(bevelRadius, 0f, maxBevel);
                     return BoxCollider.Create(
                         new BoxGeometry
                         {
                             Center = float3.zero,
                             Orientation = quaternion.identity,
-                            Size = size,
-                            BevelRadius = bevel,
+                            Size = clampedDims,
+                            BevelRadius = clampedBevel,
                         },
                         filter,
                         material

@@ -9,22 +9,187 @@ namespace UnityKits.Movement
 {
     public sealed class MotorAuthoring : MonoBehaviour
     {
+        private const float DefaultRadius = 0.5f;
+        private const float DefaultStandingHeight = 2.0f;
+        private const float DefaultBoxWidth = 1.0f;
+        private const float DefaultBoxHeight = 2.0f;
+        private const float DefaultBoxDepth = 1.0f;
+        private const float DefaultBoxBevelRadius = 0.01f;
+        private const float DefaultCrouchHeight = 1.25f;
+        private const float DefaultMaxSpeed = 5f;
+        private const float DefaultAcceleration = 20f;
+        private const float DefaultGroundFriction = 8f;
+        private const float DefaultGravity = -9.81f;
+        private const float DefaultMaxStepHeight = 0.45f;
+        private const float DefaultSlopeLimitDegrees = 50f;
+        private const float DefaultMass = 1f;
+
         public MotorShapeType ShapeType = MotorShapeType.Capsule;
-        public float Radius = 0.5f;
-        public float StandingHeight = 2.0f;
-        public Vector3 BoxSize = new Vector3(1.0f, 2.0f, 1.0f);
-        public float BoxBevelRadius = 0.01f;
+        public float Radius = DefaultRadius;
+        public float StandingHeight = DefaultStandingHeight;
+        public Vector3 BoxSize = new Vector3(DefaultBoxWidth, DefaultBoxHeight, DefaultBoxDepth);
+        public float BoxBevelRadius = DefaultBoxBevelRadius;
         public bool CrouchEnabled = true;
-        public float CrouchHeight = 1.25f;
-        public float MaxSpeed = 5f;
-        public float Acceleration = 20f;
-        public float GroundFriction = 8f;
-        public float Gravity = -9.81f;
-        public float MaxStepHeight = 0.45f;
-        public float SlopeLimitDegrees = 50f;
-        public float Mass = 1f;
+        public float CrouchHeight = DefaultCrouchHeight;
+        public float MaxSpeed = DefaultMaxSpeed;
+        public float Acceleration = DefaultAcceleration;
+        public float GroundFriction = DefaultGroundFriction;
+        public float Gravity = DefaultGravity;
+        public float MaxStepHeight = DefaultMaxStepHeight;
+        public float SlopeLimitDegrees = DefaultSlopeLimitDegrees;
+        public float Mass = DefaultMass;
         public bool LightweightCrowdMode;
         public bool SimulateDynamicBody = true;
+
+        internal readonly struct SanitizedValues
+        {
+            public readonly float Radius;
+            public readonly float StandingHeight;
+            public readonly float3 BoxSize;
+            public readonly float BoxBevelRadius;
+            public readonly float CrouchHeight;
+            public readonly float MaxSpeed;
+            public readonly float Acceleration;
+            public readonly float GroundFriction;
+            public readonly float Gravity;
+            public readonly float MaxStepHeight;
+            public readonly float SlopeLimitDegrees;
+            public readonly float Mass;
+
+            public SanitizedValues(
+                float radius,
+                float standingHeight,
+                float3 boxSize,
+                float boxBevelRadius,
+                float crouchHeight,
+                float maxSpeed,
+                float acceleration,
+                float groundFriction,
+                float gravity,
+                float maxStepHeight,
+                float slopeLimitDegrees,
+                float mass
+            )
+            {
+                Radius = radius;
+                StandingHeight = standingHeight;
+                BoxSize = boxSize;
+                BoxBevelRadius = boxBevelRadius;
+                CrouchHeight = crouchHeight;
+                MaxSpeed = maxSpeed;
+                Acceleration = acceleration;
+                GroundFriction = groundFriction;
+                Gravity = gravity;
+                MaxStepHeight = maxStepHeight;
+                SlopeLimitDegrees = slopeLimitDegrees;
+                Mass = mass;
+            }
+        }
+
+        private void OnValidate()
+        {
+            var sanitized = ComputeSanitized();
+            Radius = sanitized.Radius;
+            StandingHeight = sanitized.StandingHeight;
+            BoxSize = new Vector3(sanitized.BoxSize.x, sanitized.BoxSize.y, sanitized.BoxSize.z);
+            BoxBevelRadius = sanitized.BoxBevelRadius;
+            CrouchHeight = sanitized.CrouchHeight;
+            MaxSpeed = sanitized.MaxSpeed;
+            Acceleration = sanitized.Acceleration;
+            GroundFriction = sanitized.GroundFriction;
+            Gravity = sanitized.Gravity;
+            MaxStepHeight = sanitized.MaxStepHeight;
+            SlopeLimitDegrees = sanitized.SlopeLimitDegrees;
+            Mass = sanitized.Mass;
+        }
+
+        internal SanitizedValues ComputeSanitized()
+        {
+            var radius = SanitizeMin(Radius, 0.01f, DefaultRadius);
+            var minCapsuleHeight = radius * 2f;
+            var standingHeight = SanitizeMin(
+                StandingHeight,
+                minCapsuleHeight,
+                math.max(minCapsuleHeight, DefaultStandingHeight)
+            );
+
+            var boxSize = new float3(
+                SanitizeMin(BoxSize.x, 0.02f, DefaultBoxWidth),
+                SanitizeMin(BoxSize.y, 0.02f, DefaultBoxHeight),
+                SanitizeMin(BoxSize.z, 0.02f, DefaultBoxDepth)
+            );
+            var maxBevel = math.min(math.min(boxSize.x, boxSize.y), boxSize.z) * 0.25f;
+            var boxBevel = SanitizeRange(BoxBevelRadius, 0f, maxBevel, math.min(DefaultBoxBevelRadius, maxBevel));
+
+            float crouchHeight;
+            switch (ShapeType)
+            {
+                case MotorShapeType.Sphere:
+                    crouchHeight = radius * 2f;
+                    break;
+                case MotorShapeType.Box:
+                    crouchHeight = SanitizeRange(
+                        CrouchHeight,
+                        0.02f,
+                        boxSize.y,
+                        math.clamp(DefaultCrouchHeight, 0.02f, boxSize.y)
+                    );
+                    break;
+                default:
+                    crouchHeight = SanitizeRange(
+                        CrouchHeight,
+                        minCapsuleHeight,
+                        standingHeight,
+                        math.clamp(DefaultCrouchHeight, minCapsuleHeight, standingHeight)
+                    );
+                    break;
+            }
+
+            return new SanitizedValues(
+                radius,
+                standingHeight,
+                boxSize,
+                boxBevel,
+                crouchHeight,
+                SanitizeMin(MaxSpeed, 0f, DefaultMaxSpeed),
+                SanitizeMin(Acceleration, 0f, DefaultAcceleration),
+                SanitizeMin(GroundFriction, 0f, DefaultGroundFriction),
+                SanitizeMax(Gravity, 0f, DefaultGravity),
+                SanitizeMin(MaxStepHeight, 0f, DefaultMaxStepHeight),
+                SanitizeRange(SlopeLimitDegrees, 0f, 90f, DefaultSlopeLimitDegrees),
+                SanitizeMin(Mass, 0.001f, DefaultMass)
+            );
+        }
+
+        private static float SanitizeMin(float value, float min, float fallback)
+        {
+            if (!math.isfinite(value))
+            {
+                return math.max(min, fallback);
+            }
+
+            return math.max(min, value);
+        }
+
+        private static float SanitizeMax(float value, float max, float fallback)
+        {
+            if (!math.isfinite(value))
+            {
+                return math.min(max, fallback);
+            }
+
+            return math.min(max, value);
+        }
+
+        private static float SanitizeRange(float value, float min, float max, float fallback)
+        {
+            if (!math.isfinite(value))
+            {
+                return math.clamp(fallback, min, max);
+            }
+
+            return math.clamp(value, min, max);
+        }
     }
 
     public sealed class MotorAuthoringBaker : Baker<MotorAuthoring>
@@ -32,20 +197,21 @@ namespace UnityKits.Movement
         public override void Bake(MotorAuthoring authoring)
         {
             var entity = GetEntity(TransformUsageFlags.Dynamic);
+            var sanitized = authoring.ComputeSanitized();
 
             var shape = authoring.ShapeType switch
             {
-                MotorShapeType.Sphere => MotorShapeMeta.CreateSphere(authoring.Radius),
+                MotorShapeType.Sphere => MotorShapeMeta.CreateSphere(sanitized.Radius),
                 MotorShapeType.Box => MotorShapeMeta.CreateBox(
-                    authoring.BoxSize,
-                    authoring.CrouchHeight,
-                    authoring.BoxBevelRadius,
+                    sanitized.BoxSize,
+                    sanitized.CrouchHeight,
+                    sanitized.BoxBevelRadius,
                     authoring.CrouchEnabled
                 ),
                 _ => MotorShapeMeta.CreateCapsule(
-                    authoring.Radius,
-                    authoring.StandingHeight,
-                    authoring.CrouchHeight,
+                    sanitized.Radius,
+                    sanitized.StandingHeight,
+                    sanitized.CrouchHeight,
                     authoring.CrouchEnabled
                 ),
             };
@@ -53,21 +219,49 @@ namespace UnityKits.Movement
             var settings = MotorSettingsBlob.CreateDefault();
             settings.Radius = shape.Radius;
             settings.Height = shape.StandingHeight;
-            settings.Locomotion.MaxSpeed = math.max(0f, authoring.MaxSpeed);
-            settings.Locomotion.Acceleration = math.max(0f, authoring.Acceleration);
-            settings.Locomotion.GroundFriction = math.max(0f, authoring.GroundFriction);
-            settings.Gravity = authoring.Gravity;
-            settings.Step.MaxStepHeight = math.max(0f, authoring.MaxStepHeight);
-            settings.SlopeLimitDegrees = math.clamp(authoring.SlopeLimitDegrees, 0f, 90f);
+            settings.Locomotion.MaxSpeed = sanitized.MaxSpeed;
+            settings.Locomotion.Acceleration = sanitized.Acceleration;
+            settings.Locomotion.GroundFriction = sanitized.GroundFriction;
+            settings.Gravity = sanitized.Gravity;
+            settings.Step.MaxStepHeight = sanitized.MaxStepHeight;
+            settings.SlopeLimitDegrees = sanitized.SlopeLimitDegrees;
             settings.SlopeLimitCos = MotorMathBurst.SlopeLimitCos(settings.SlopeLimitDegrees);
-            settings.Mass = math.max(0.001f, authoring.Mass);
+            settings.Mass = sanitized.Mass;
             settings.Crouch.Enabled = (byte)(authoring.CrouchEnabled ? 1 : 0);
             settings.Crouch.Height = shape.CrouchHeight;
 
             var settingsBlob = MotorSettingsBlob.CreateBlob(in settings, Allocator.Persistent);
             AddBlobAsset(ref settingsBlob, out _);
 
-            var colliderSet = MotorColliderCache.GetOrCreateSet(in shape, CollisionFilter.Default);
+            var standingCollider = MotorColliderCache.CreateColliderBlob(
+                shape.Type,
+                shape.HalfExtents,
+                shape.Radius,
+                shape.StandingHeight,
+                shape.BevelRadius,
+                CollisionFilter.Default
+            );
+            AddBlobAsset(ref standingCollider, out _);
+
+            var crouchingCollider = standingCollider;
+            if (shape.CanCrouch)
+            {
+                crouchingCollider = MotorColliderCache.CreateColliderBlob(
+                    shape.Type,
+                    new float3(shape.HalfExtents.x, shape.CrouchHeight * 0.5f, shape.HalfExtents.z),
+                    shape.Radius,
+                    shape.CrouchHeight,
+                    shape.BevelRadius,
+                    CollisionFilter.Default
+                );
+                AddBlobAsset(ref crouchingCollider, out _);
+            }
+
+            var colliderSet = new MotorColliderSet
+            {
+                StandingCollider = standingCollider,
+                CrouchingCollider = crouchingCollider,
+            };
 
             var authoringProps = AuthoringKinematicCharacterProperties.GetDefault();
             authoringProps.EvaluateGrounding = true;

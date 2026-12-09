@@ -46,7 +46,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var driver = Interlocked.Exchange(ref _driver, null);
-                if (driver != null)
+                if (!ReferenceEquals(driver, null))
                 {
                     driver.NavigatingChanged -= handler;
                 }

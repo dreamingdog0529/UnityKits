@@ -47,7 +47,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var motor = Interlocked.Exchange(ref _motor, null);
-                if (motor != null)
+                if (!ReferenceEquals(motor, null))
                 {
                     motor.GroundedChanged -= handler;
                 }
@@ -97,7 +97,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var motor = Interlocked.Exchange(ref _motor, null);
-                if (motor != null)
+                if (!ReferenceEquals(motor, null))
                 {
                     motor.CrouchingChanged -= handler;
                 }
@@ -147,7 +147,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var motor = Interlocked.Exchange(ref _motor, null);
-                if (motor != null)
+                if (!ReferenceEquals(motor, null))
                 {
                     motor.RemainingJumpsChanged -= handler;
                 }
@@ -190,7 +190,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var motor = Interlocked.Exchange(ref _motor, null);
-                if (motor != null)
+                if (!ReferenceEquals(motor, null))
                 {
                     motor.Landed -= handler;
                 }
@@ -233,7 +233,7 @@ namespace UnityKits.Movement.R3
                 }
 
                 var motor = Interlocked.Exchange(ref _motor, null);
-                if (motor != null)
+                if (!ReferenceEquals(motor, null))
                 {
                     motor.ContactChanged -= handler;
                 }

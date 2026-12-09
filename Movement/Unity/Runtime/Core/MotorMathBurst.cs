@@ -20,6 +20,19 @@ namespace UnityKits.Movement
             out float3 result
         )
         {
+            if (
+                !math.isfinite(deltaTime)
+                || deltaTime <= 0f
+                || !math.isfinite(acceleration)
+                || !math.isfinite(friction)
+                || !math.all(math.isfinite(current))
+                || !math.all(math.isfinite(desired))
+            )
+            {
+                result = math.all(math.isfinite(current)) ? current : float3.zero;
+                return;
+            }
+
             var cur = current;
             if (friction > 0f)
             {
@@ -27,7 +40,7 @@ namespace UnityKits.Movement
             }
 
             var delta = desired - cur;
-            var maxDelta = acceleration * deltaTime;
+            var maxDelta = math.max(0f, acceleration) * deltaTime;
             var deltaSq = math.lengthsq(delta);
             if (deltaSq <= maxDelta * maxDelta)
             {
@@ -80,6 +93,20 @@ namespace UnityKits.Movement
             out float3 result
         )
         {
+            if (
+                !math.isfinite(radius)
+                || radius <= 0f
+                || !math.isfinite(mass)
+                || mass <= 0f
+                || !math.isfinite(force)
+                || !math.all(math.isfinite(position))
+                || !math.all(math.isfinite(origin))
+            )
+            {
+                result = float3.zero;
+                return;
+            }
+
             var offset = position - origin;
             var distance = math.length(offset);
             if (distance >= radius)
@@ -100,8 +127,23 @@ namespace UnityKits.Movement
             out float3 result
         )
         {
+            var totalMass = pusherMass + targetMass;
+            if (
+                !math.isfinite(totalMass)
+                || totalMass <= 0f
+                || !math.isfinite(pusherMass)
+                || pusherMass <= 0f
+                || !math.isfinite(targetMass)
+                || targetMass < 0f
+                || !math.all(math.isfinite(pusherVelocity))
+            )
+            {
+                result = float3.zero;
+                return;
+            }
+
             var planar = new float3(pusherVelocity.x, 0f, pusherVelocity.z);
-            result = planar * (pusherMass / (pusherMass + targetMass));
+            result = planar * (pusherMass / totalMass);
         }
 
         [BurstCompile]
@@ -120,17 +162,26 @@ namespace UnityKits.Movement
         )
         {
             var invPrev = math.inverse(previousPlatformRotation);
-            var localAnchor = math.rotate(invPrev, characterPosition - previousPlatformPosition);
-            var targetPosition = currentPlatformPosition + math.rotate(currentPlatformRotation, localAnchor);
-
             var rotationDelta = math.mul(currentPlatformRotation, invPrev);
-            var linearDelta = currentPlatformPosition - previousPlatformPosition;
-            ToAngleAxisRadians(rotationDelta, out var angleRadians, out var axis);
-            var angularVelocity = dt > 0f ? axis * (angleRadians / dt) : float3.zero;
-            pointVelocity =
-                dt > 0f
-                    ? linearDelta / dt + math.cross(angularVelocity, targetPosition - currentPlatformPosition)
-                    : float3.zero;
+
+            if (followMovement)
+            {
+                var localAnchor = math.rotate(invPrev, characterPosition - previousPlatformPosition);
+                var targetPosition = currentPlatformPosition + math.rotate(currentPlatformRotation, localAnchor);
+                var linearDelta = currentPlatformPosition - previousPlatformPosition;
+                ToAngleAxisRadians(rotationDelta, out var angleRadians, out var axis);
+                var angularVelocity = dt > 0f ? axis * (angleRadians / dt) : float3.zero;
+                pointVelocity =
+                    dt > 0f
+                        ? linearDelta / dt + math.cross(angularVelocity, targetPosition - currentPlatformPosition)
+                        : float3.zero;
+                carriedPosition = targetPosition;
+            }
+            else
+            {
+                pointVelocity = float3.zero;
+                carriedPosition = characterPosition;
+            }
 
             if (followRotation)
             {
@@ -141,8 +192,6 @@ namespace UnityKits.Movement
             {
                 yawDeltaDegrees = 0f;
             }
-
-            carriedPosition = followMovement ? targetPosition : characterPosition;
         }
 
         [BurstCompile]
