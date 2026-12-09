@@ -1,45 +1,51 @@
-# .NET build artifacts
+# .NET ビルド成果物
 **/bin/
 **/obj/
 *.user
 *.suo
 
-# Unity generated state
+# Unity 生成ファイル
 [Ll]ibrary/
 [Tt]emp/
 [Ll]ogs/
 [Uu]ser[Ss]ettings/
 [Mm]emoryCaptures/
 
-# IDE project files Unity regenerates (sandbox root only)
-UnityKits.Unity/*.csproj
-UnityKits.Unity/*.sln
-UnityKits.Unity/*.slnx
-UnityKits.Unity/Build/
+# Unity 再生成 IDE プロジェクトファイル（sandbox ルート）
+sandbox/*.csproj
+sandbox/*.sln
+sandbox/*.slnx
+sandbox/Build/
 
-# NuGetForUnity restored packages (local only)
+# NuGetForUnity 復元パッケージ
 **/Assets/Packages/
 **/Assets/Packages.meta
 
-# NuGet local feeds and packed output (local only)
+# NuGet ローカルフィード・パッケージ出力
 .local-feed/
 *.nupkg
 *.snupkg
-SaveData/nupkgs/
 
-# Test run artifacts
+# テスト結果
+TestResults/
+test-results.xml
 **/test-results*.xml
 
-# BenchmarkDotNet output
+# BenchmarkDotNet 出力
 BenchmarkDotNet.Artifacts/
 
-# Logs and dumps
+# SignalRouter 実行時ファイル
+signalrouter.json
+signalrouter.json.*.tmp
+
+# ログ・クラッシュダンプ
 *.log
 *.dmp
 crash_*.txt
 mono_crash.*
+mono_crash.mem.*.blob
 
-# IDE and editors
+# IDE・エディタ
 .vs/
 .idea/
 .vscode/
@@ -47,28 +53,17 @@ mono_crash.*
 *~
 *.code-workspace
 
-# OS
+# OS 生成ファイル
 .DS_Store
 Thumbs.db
 Desktop.ini
 
-# Local tool caches
-.lefthook/
-.task/
+# ローカルツールキャッシュ
 
-# Environment files
+# 環境変数ファイル
 .env
 .env.local
 
-# SignalRouter build output directories
-SignalRouter/.artifacts/
-SignalRouter/dist/
-SignalRouter/build/
-SignalRouter/out/
-SignalRouter/target/
-SignalRouter/[Dd]ebug/
-SignalRouter/[Rr]elease/
-
-# SaveData work directories
-SaveData/plans/
-SaveData/spike/
+# Python
+__pycache__/
+*.py[cod]

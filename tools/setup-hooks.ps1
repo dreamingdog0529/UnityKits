@@ -1,4 +1,4 @@
-# clone ごとに一度だけ実行する: pre-commit フック（tools/lint.sh）を有効化する。
+# clone ごとに一度だけ実行する: Git フック（pre-commit・commit-msg）を有効化する。
 $ErrorActionPreference = 'Stop'
 Set-Location (Join-Path $PSScriptRoot "..")
 git config core.hooksPath .githooks

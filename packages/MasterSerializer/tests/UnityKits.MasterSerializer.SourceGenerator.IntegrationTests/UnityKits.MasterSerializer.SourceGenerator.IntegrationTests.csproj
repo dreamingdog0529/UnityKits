@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSerializer.SourceGenerator.IntegrationTests</AssemblyName>
+    <RootNamespace>UnityKits.MasterSerializer.SourceGenerator.IntegrationTests</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <IsPackable>false</IsPackable>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.7.0" />
+    <PackageReference Include="NUnit" Version="4.6.1" />
+    <PackageReference Include="NUnit3TestAdapter" Version="6.2.0" />
+    <PackageReference Include="MasterMemory" Version="3.0.4" />
+    <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
+    <PackageReference Include="MessagePack" Version="3.1.10" />
+    <!-- Consumes packed UnityKits.MasterSerializer 0.3.0 from .local-feed so analyzers/dotnet/cs embedding is verified E2E. -->
+    <PackageReference Include="UnityKits.MasterSerializer" Version="$(Version)" />
+  </ItemGroup>
+</Project>

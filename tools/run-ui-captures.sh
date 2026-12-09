@@ -267,7 +267,7 @@ log=$(mktemp)
 report=$(mktemp)
 trap 'rm -f "$log" "$report"' EXIT
 
-"$UNITY_BIN" -batchmode -projectPath UnityKits.Unity \
+"$UNITY_BIN" -batchmode -projectPath sandbox \
   -executeMethod UnityKits.UiCaptureRunner.Run \
   -uiCaptureDir "$output_dir" \
   -uiCaptureTargets "$targets_csv" \
