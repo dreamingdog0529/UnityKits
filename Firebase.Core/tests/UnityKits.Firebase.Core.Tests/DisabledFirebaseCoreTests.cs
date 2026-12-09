@@ -63,5 +63,32 @@ namespace UnityKits.Firebase.Core.Tests
         {
             Assert.DoesNotThrow(() => FirebaseCore.Disabled.StartBackgroundInitialization());
         }
+
+        [Test]
+        public void GetStats_ReturnsFailedZeroedStatsWithDisabledLastResult()
+        {
+            var stats = FirebaseCore.Disabled.GetStats();
+
+            Assert.That(stats.State, Is.EqualTo(FirebaseInitState.Failed));
+            Assert.That(stats.TotalRuns, Is.EqualTo(0));
+            Assert.That(stats.TotalDependencyCheckAttempts, Is.EqualTo(0));
+            Assert.That(stats.DedupHits, Is.EqualTo(0));
+            Assert.That(stats.CacheHits, Is.EqualTo(0));
+            Assert.That(stats.TotalFailures, Is.EqualTo(0));
+            Assert.That(stats.LastResult.HasValue, Is.True);
+            Assert.That(stats.LastResult!.Value.IsSuccess, Is.False);
+            Assert.That(stats.LastResult.Value.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+        }
+
+        [Test]
+        public void WaitUntilReadyAsync_WhenCanceled_ReturnsCanceledTask()
+        {
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            Assert.ThrowsAsync<TaskCanceledException>(async () =>
+                await FirebaseCore.Disabled.WaitUntilReadyAsync(cts.Token)
+            );
+        }
     }
 }

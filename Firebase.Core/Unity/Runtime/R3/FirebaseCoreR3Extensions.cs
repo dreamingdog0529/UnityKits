@@ -70,14 +70,51 @@ namespace UnityKits.Firebase.Core
 
         protected override IDisposable SubscribeCore(Observer<FirebaseInitState> observer)
         {
-            if (_replayCurrent)
+            var gate = new object();
+            var disposed = false;
+
+            void OnStateChanged(FirebaseInitState state)
             {
-                observer.OnNext(_core.State);
+                lock (gate)
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+
+                    observer.OnNext(state);
+                }
             }
 
-            Action<FirebaseInitState> handler = observer.OnNext;
-            _core.StateChanged += handler;
-            return new UnsubscribeAction(() => _core.StateChanged -= handler);
+            Action<FirebaseInitState> handler = OnStateChanged;
+
+            lock (gate)
+            {
+                _core.StateChanged += handler;
+                if (_replayCurrent && !disposed)
+                {
+                    try
+                    {
+                        observer.OnNext(_core.State);
+                    }
+                    catch
+                    {
+                        disposed = true;
+                        _core.StateChanged -= handler;
+                        throw;
+                    }
+                }
+            }
+
+            return new UnsubscribeAction(() =>
+            {
+                lock (gate)
+                {
+                    disposed = true;
+                }
+
+                _core.StateChanged -= handler;
+            });
         }
     }
 
@@ -94,26 +131,60 @@ namespace UnityKits.Firebase.Core
 
         protected override IDisposable SubscribeCore(Observer<bool> observer)
         {
-            var lastValue = _core.IsReady;
-            if (_replayCurrent)
+            var gate = new object();
+            var disposed = false;
+            var lastValue = false;
+
+            void OnStateChanged(FirebaseInitState state)
             {
-                observer.OnNext(lastValue);
+                lock (gate)
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+
+                    var isReady = state == FirebaseInitState.Ready;
+                    if (isReady == lastValue)
+                    {
+                        return;
+                    }
+
+                    lastValue = isReady;
+                    observer.OnNext(isReady);
+                }
             }
 
-            Action<FirebaseInitState> handler = state =>
+            Action<FirebaseInitState> handler = OnStateChanged;
+
+            lock (gate)
             {
-                var isReady = state == FirebaseInitState.Ready;
-                if (isReady == lastValue)
+                _core.StateChanged += handler;
+                lastValue = _core.IsReady;
+                if (_replayCurrent && !disposed)
                 {
-                    return;
+                    try
+                    {
+                        observer.OnNext(lastValue);
+                    }
+                    catch
+                    {
+                        disposed = true;
+                        _core.StateChanged -= handler;
+                        throw;
+                    }
+                }
+            }
+
+            return new UnsubscribeAction(() =>
+            {
+                lock (gate)
+                {
+                    disposed = true;
                 }
 
-                lastValue = isReady;
-                observer.OnNext(isReady);
-            };
-
-            _core.StateChanged += handler;
-            return new UnsubscribeAction(() => _core.StateChanged -= handler);
+                _core.StateChanged -= handler;
+            });
         }
     }
 
@@ -130,14 +201,51 @@ namespace UnityKits.Firebase.Core
 
         protected override IDisposable SubscribeCore(Observer<FirebaseCoreStats> observer)
         {
-            if (_replayCurrent)
+            var gate = new object();
+            var disposed = false;
+
+            void OnStatsChanged(FirebaseCoreStats stats)
             {
-                observer.OnNext(_core.GetStats());
+                lock (gate)
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+
+                    observer.OnNext(stats);
+                }
             }
 
-            Action<FirebaseCoreStats> handler = observer.OnNext;
-            _core.StatsChanged += handler;
-            return new UnsubscribeAction(() => _core.StatsChanged -= handler);
+            Action<FirebaseCoreStats> handler = OnStatsChanged;
+
+            lock (gate)
+            {
+                _core.StatsChanged += handler;
+                if (_replayCurrent && !disposed)
+                {
+                    try
+                    {
+                        observer.OnNext(_core.GetStats());
+                    }
+                    catch
+                    {
+                        disposed = true;
+                        _core.StatsChanged -= handler;
+                        throw;
+                    }
+                }
+            }
+
+            return new UnsubscribeAction(() =>
+            {
+                lock (gate)
+                {
+                    disposed = true;
+                }
+
+                _core.StatsChanged -= handler;
+            });
         }
     }
 
@@ -152,9 +260,34 @@ namespace UnityKits.Firebase.Core
 
         protected override IDisposable SubscribeCore(Observer<FirebaseInitResult> observer)
         {
-            Action<FirebaseInitResult> handler = observer.OnNext;
+            var gate = new object();
+            var disposed = false;
+
+            void OnInitialized(FirebaseInitResult result)
+            {
+                lock (gate)
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+
+                    observer.OnNext(result);
+                }
+            }
+
+            Action<FirebaseInitResult> handler = OnInitialized;
             _core.Initialized += handler;
-            return new UnsubscribeAction(() => _core.Initialized -= handler);
+
+            return new UnsubscribeAction(() =>
+            {
+                lock (gate)
+                {
+                    disposed = true;
+                }
+
+                _core.Initialized -= handler;
+            });
         }
     }
 
@@ -169,9 +302,34 @@ namespace UnityKits.Firebase.Core
 
         protected override IDisposable SubscribeCore(Observer<FirebaseInitResult> observer)
         {
-            Action<FirebaseInitResult> handler = observer.OnNext;
+            var gate = new object();
+            var disposed = false;
+
+            void OnInitializationFailed(FirebaseInitResult result)
+            {
+                lock (gate)
+                {
+                    if (disposed)
+                    {
+                        return;
+                    }
+
+                    observer.OnNext(result);
+                }
+            }
+
+            Action<FirebaseInitResult> handler = OnInitializationFailed;
             _core.InitializationFailed += handler;
-            return new UnsubscribeAction(() => _core.InitializationFailed -= handler);
+
+            return new UnsubscribeAction(() =>
+            {
+                lock (gate)
+                {
+                    disposed = true;
+                }
+
+                _core.InitializationFailed -= handler;
+            });
         }
     }
 

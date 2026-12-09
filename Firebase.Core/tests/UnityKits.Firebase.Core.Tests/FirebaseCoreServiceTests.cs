@@ -8,6 +8,26 @@ namespace UnityKits.Firebase.Core.Tests
 {
     public sealed class FirebaseCoreServiceTests
     {
+        private static readonly string[] _expectedSuccessNotifications =
+        {
+            "state:Initializing",
+            "stats:Initializing",
+            "state:Ready",
+            "initialized",
+            "stats:Ready",
+            "onReady",
+        };
+
+        private static readonly string[] _expectedFailureNotifications =
+        {
+            "state:Initializing",
+            "stats:Initializing",
+            "failureHandler",
+            "state:Failed",
+            "failed",
+            "stats:Failed",
+        };
+
         [Test]
         public async Task StartBackgroundInitialization_ReturnsImmediatelyWithoutBlocking()
         {
@@ -224,10 +244,20 @@ namespace UnityKits.Firebase.Core.Tests
         {
             var backend = new FakeFirebaseBackend
             {
-                OnCheckDependencies = async (_, ct) =>
+                OnCheckDependencies = (_, ct) =>
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(10), ct);
-                    return FirebaseDependencyStatus.Available;
+                    var tcs = new TaskCompletionSource<FirebaseDependencyStatus>(
+                        TaskCreationOptions.RunContinuationsAsynchronously
+                    );
+                    var registration = ct.Register(() => tcs.TrySetCanceled(ct));
+                    tcs.Task.ContinueWith(
+                        static (_, state) => ((CancellationTokenRegistration)state!).Dispose(),
+                        registration,
+                        CancellationToken.None,
+                        TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default
+                    );
+                    return new ValueTask<FirebaseDependencyStatus>(tcs.Task);
                 },
             };
 
@@ -367,6 +397,630 @@ namespace UnityKits.Firebase.Core.Tests
             Assert.Throws<ArgumentNullException>(() => FirebaseCore.Create(backend).OnInitialized(null!));
             Assert.Throws<ArgumentNullException>(() => FirebaseCore.Create(backend).OnInitializationFailed(null!));
             Assert.Throws<ArgumentNullException>(() => FirebaseCore.Create(backend).OnStatsChanged(null!));
+        }
+
+        [Test]
+        public async Task EnsureInitializedAsync_CompletesAfterAllEventsAndOnReadyCallbacks()
+        {
+            var gate = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(gate.Task),
+            };
+
+            var observed = new List<string>();
+            using var core = FirebaseCore
+                .Create(backend)
+                .OnStateChanged(state => observed.Add($"state:{state}"))
+                .OnInitialized(_ => observed.Add("initialized"))
+                .OnStatsChanged(stats => observed.Add($"stats:{stats.State}"))
+                .Build();
+            using var sub = core.OnReady(() => observed.Add("onReady"));
+
+            var initTask = core.EnsureInitializedAsync().AsTask();
+            gate.SetResult(FirebaseDependencyStatus.Available);
+            var result = await initTask;
+
+            Assert.That(result.IsSuccess, Is.True);
+            Assert.That(observed, Is.EqualTo(_expectedSuccessNotifications));
+        }
+
+        [Test]
+        public async Task EnsureInitializedAsync_FailureCompletesAfterFailureHandlerAndEvents()
+        {
+            var gate = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(gate.Task),
+            };
+
+            var observed = new List<string>();
+            using var core = FirebaseCore
+                .Create(backend)
+                .WithFailureHandler(_ => observed.Add("failureHandler"))
+                .OnStateChanged(state => observed.Add($"state:{state}"))
+                .OnInitializationFailed(_ => observed.Add("failed"))
+                .OnStatsChanged(stats => observed.Add($"stats:{stats.State}"))
+                .Build();
+
+            var initTask = core.EnsureInitializedAsync().AsTask();
+            gate.SetResult(FirebaseDependencyStatus.UnavailableDisabled);
+            var result = await initTask;
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(observed, Is.EqualTo(_expectedFailureNotifications));
+        }
+
+        [Test]
+        public async Task Dispose_DuringInFlightInitialization_CancelsAndSuppressesNotifications()
+        {
+            var gate = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(gate.Task),
+            };
+
+            var postDisposeNotifications = 0;
+            var disposed = false;
+            var core = FirebaseCore
+                .Create(backend)
+                .WithFailureHandler(_ =>
+                {
+                    if (disposed)
+                    {
+                        postDisposeNotifications++;
+                    }
+                })
+                .OnStateChanged(_ =>
+                {
+                    if (disposed)
+                    {
+                        postDisposeNotifications++;
+                    }
+                })
+                .OnInitialized(_ =>
+                {
+                    if (disposed)
+                    {
+                        postDisposeNotifications++;
+                    }
+                })
+                .OnInitializationFailed(_ =>
+                {
+                    if (disposed)
+                    {
+                        postDisposeNotifications++;
+                    }
+                })
+                .OnStatsChanged(_ =>
+                {
+                    if (disposed)
+                    {
+                        postDisposeNotifications++;
+                    }
+                })
+                .Build();
+            using var sub = core.OnReady(() => postDisposeNotifications++);
+
+            var initTask = core.EnsureInitializedAsync().AsTask();
+
+            disposed = true;
+            core.Dispose();
+
+            var result = await initTask;
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+            Assert.That(core.IsDisposed, Is.True);
+            Assert.That(core.IsReady, Is.False);
+            Assert.That(core.State, Is.EqualTo(FirebaseInitState.Failed));
+            Assert.That(postDisposeNotifications, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task Dispose_DuringBackendCompletionBeforeLock_SuppressesReadyTransition()
+        {
+            FirebaseCoreService? core = null;
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) =>
+                    new ValueTask<FirebaseDependencyStatus>(FirebaseDependencyStatus.Available),
+                OnEnsureAppCreated = (_, _) =>
+                {
+                    core!.Dispose();
+                    return new ValueTask<bool>(true);
+                },
+            };
+
+            var initializedCalled = false;
+            var readyCalled = false;
+            core = FirebaseCore.Create(backend).OnInitialized(_ => initializedCalled = true).Build();
+            using var sub = core.OnReady(() => readyCalled = true);
+
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+            Assert.That(core.IsDisposed, Is.True);
+            Assert.That(core.IsReady, Is.False);
+            Assert.That(core.State, Is.Not.EqualTo(FirebaseInitState.Ready));
+            Assert.That(initializedCalled, Is.False);
+            Assert.That(readyCalled, Is.False);
+        }
+
+        [Test]
+        public async Task Dispose_AfterReady_MarksNotReadyReturnsDisabledAndSkipsOnReady()
+        {
+            var backend = new FakeFirebaseBackend();
+            var core = FirebaseCore.Create(backend).Build();
+
+            var initial = await core.EnsureInitializedAsync();
+            Assert.That(initial.IsSuccess, Is.True);
+            Assert.That(core.IsReady, Is.True);
+
+            core.Dispose();
+
+            Assert.That(core.IsDisposed, Is.True);
+            Assert.That(core.IsReady, Is.False);
+
+            var afterDispose = await core.EnsureInitializedAsync();
+            Assert.That(afterDispose.IsSuccess, Is.False);
+            Assert.That(afterDispose.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+            Assert.That(await core.WaitUntilReadyAsync(), Is.False);
+
+            var onReadyCalled = false;
+            using var sub = core.OnReady(() => onReadyCalled = true);
+            Assert.That(onReadyCalled, Is.False);
+        }
+
+        [Test]
+        public async Task Dispose_CalledMultipleTimes_IsIdempotent()
+        {
+            var idle = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
+            Assert.DoesNotThrow(() =>
+            {
+                idle.Dispose();
+                idle.Dispose();
+            });
+
+            var ready = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
+            await ready.EnsureInitializedAsync();
+            Assert.DoesNotThrow(() =>
+            {
+                ready.Dispose();
+                ready.Dispose();
+            });
+
+            var gate = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var inFlight = FirebaseCore
+                .Create(
+                    new FakeFirebaseBackend
+                    {
+                        OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(gate.Task),
+                    }
+                )
+                .Build();
+            var runTask = inFlight.EnsureInitializedAsync().AsTask();
+            Assert.DoesNotThrow(() =>
+            {
+                inFlight.Dispose();
+                inFlight.Dispose();
+            });
+            var result = await runTask;
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+        }
+
+        [Test]
+        public async Task Timeout_WhenCheckDependenciesIgnoresCancellationToken_TimesOutAndObservesFault()
+        {
+            var hanging = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(hanging.Task),
+            };
+
+            using var core = FirebaseCore.Create(backend).WithTimeout(TimeSpan.FromMilliseconds(30)).Build();
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.TimedOut));
+            Assert.That(core.State, Is.EqualTo(FirebaseInitState.Failed));
+
+            var unobserved = new List<Exception>();
+            EventHandler<UnobservedTaskExceptionEventArgs> handler = (_, args) =>
+            {
+                unobserved.Add(args.Exception);
+                args.SetObserved();
+            };
+
+            TaskScheduler.UnobservedTaskException += handler;
+            try
+            {
+                hanging.SetException(new InvalidOperationException("Detached fault"));
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+            }
+            finally
+            {
+                TaskScheduler.UnobservedTaskException -= handler;
+            }
+
+            Assert.That(unobserved, Is.Empty);
+        }
+
+        [Test]
+        public async Task Timeout_WhenEnsureAppCreatedIgnoresCancellationToken_TimesOut()
+        {
+            var hanging = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeFirebaseBackend { OnEnsureAppCreated = (_, _) => new ValueTask<bool>(hanging.Task) };
+
+            using var core = FirebaseCore.Create(backend).WithTimeout(TimeSpan.FromMilliseconds(30)).Build();
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.TimedOut));
+            Assert.That(core.State, Is.EqualTo(FirebaseInitState.Failed));
+        }
+
+        [Test]
+        public async Task CheckDependencies_ExternalOperationCanceledException_ClassifiedAsDependencyCheckFailed()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => throw new OperationCanceledException("Backend internal cancel"),
+            };
+
+            using var core = FirebaseCore.Create(backend).WithTimeout(TimeSpan.FromSeconds(5)).Build();
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.DependencyCheckFailed));
+            Assert.That(result.Exception, Is.TypeOf<OperationCanceledException>());
+            Assert.That(result.Attempts, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task EnsureAppCreated_ExternalOperationCanceledException_ClassifiedAsAppCreationFailed()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnEnsureAppCreated = (_, _) => throw new OperationCanceledException("App internal cancel"),
+            };
+
+            using var core = FirebaseCore.Create(backend).WithTimeout(TimeSpan.FromSeconds(5)).Build();
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.AppCreationFailed));
+            Assert.That(result.Exception, Is.TypeOf<OperationCanceledException>());
+        }
+
+        [Test]
+        public async Task NonRetryableException_FailsImmediatelyWithoutRetrying()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => throw new ArgumentException("Fatal misconfiguration"),
+            };
+
+            using var core = FirebaseCore.Create(backend).WithMaxRetryAttempts(5).WithRetryDelay(TimeSpan.Zero).Build();
+
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.DependencyCheckFailed));
+            Assert.That(result.Attempts, Is.EqualTo(1));
+            Assert.That(result.Exception, Is.TypeOf<ArgumentException>());
+            Assert.That(backend.CheckCallCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task CustomRetryPredicate_RetriesMatchingExceptionAndStopsOnNonMatching()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (attempt, _) =>
+                {
+                    if (attempt == 1)
+                    {
+                        throw new TimeoutException("Retryable timeout");
+                    }
+
+                    throw new InvalidOperationException("Non-retryable under custom predicate");
+                },
+            };
+
+            using var core = FirebaseCore
+                .Create(backend)
+                .WithMaxRetryAttempts(5)
+                .WithRetryDelay(TimeSpan.Zero)
+                .WithRetryPredicate(ex => ex is TimeoutException)
+                .Build();
+
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.DependencyCheckFailed));
+            Assert.That(result.Attempts, Is.EqualTo(2));
+            Assert.That(result.Exception, Is.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public async Task EnsureAppCreated_ThrowsException_ReturnsAppCreationFailedWithException()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnEnsureAppCreated = (_, _) => throw new InvalidOperationException("App creation boom"),
+            };
+
+            using var core = FirebaseCore.Create(backend).Build();
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.AppCreationFailed));
+            Assert.That(result.DependencyStatus, Is.EqualTo(FirebaseDependencyStatus.Available));
+            Assert.That(result.Exception, Is.TypeOf<InvalidOperationException>());
+        }
+
+        [Test]
+        public async Task DelayProvider_DisposedDuringRetryDelay_ReturnsDisabled()
+        {
+            var delayEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var delayGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => throw new InvalidOperationException("Transient"),
+            };
+
+            var core = FirebaseCore
+                .Create(backend)
+                .WithMaxRetryAttempts(3)
+                .WithDelayProvider(
+                    (_, _) =>
+                    {
+                        delayEntered.TrySetResult(true);
+                        return delayGate.Task;
+                    }
+                )
+                .Build();
+
+            var initTask = core.EnsureInitializedAsync().AsTask();
+            await delayEntered.Task;
+
+            core.Dispose();
+            var result = await initTask;
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.Disabled));
+            Assert.That(core.IsDisposed, Is.True);
+        }
+
+        [Test]
+        public async Task DelayProvider_TimeoutDuringRetryDelay_ReturnsTimedOut()
+        {
+            var delayGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => throw new InvalidOperationException("Transient"),
+            };
+
+            using var core = FirebaseCore
+                .Create(backend)
+                .WithMaxRetryAttempts(3)
+                .WithTimeout(TimeSpan.FromMilliseconds(30))
+                .WithDelayProvider((_, _) => delayGate.Task)
+                .Build();
+
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.TimedOut));
+        }
+
+        [Test]
+        public async Task DelayProvider_ExternalOperationCanceledException_ClassifiedAsFailureNotTimedOut()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => throw new InvalidOperationException("Transient"),
+            };
+
+            using var core = FirebaseCore
+                .Create(backend)
+                .WithMaxRetryAttempts(3)
+                .WithTimeout(TimeSpan.FromSeconds(5))
+                .WithDelayProvider((_, _) => throw new OperationCanceledException("Delay internal cancel"))
+                .Build();
+
+            var result = await core.EnsureInitializedAsync();
+
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.FailureReason, Is.EqualTo(FirebaseInitFailureReason.DependencyCheckFailed));
+            Assert.That(result.Exception, Is.TypeOf<OperationCanceledException>());
+        }
+
+        [Test]
+        public async Task EnsureInitializedAsync_ConcurrentMultiThreadedCalls_ExecutesBackendOnce()
+        {
+            const int callerCount = 16;
+            var gate = new TaskCompletionSource<FirebaseDependencyStatus>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) => new ValueTask<FirebaseDependencyStatus>(gate.Task),
+            };
+
+            using var core = FirebaseCore.Create(backend).Build();
+            using var startSignal = new ManualResetEventSlim(false);
+
+            var callers = new Task<FirebaseInitResult>[callerCount];
+            for (var i = 0; i < callerCount; i++)
+            {
+                callers[i] = Task.Run(async () =>
+                {
+                    startSignal.Wait();
+                    return await core.EnsureInitializedAsync();
+                });
+            }
+
+            startSignal.Set();
+
+            while (core.GetStats().TotalRuns == 0 || core.GetStats().DedupHits < callerCount - 1)
+            {
+                await Task.Yield();
+            }
+
+            gate.SetResult(FirebaseDependencyStatus.Available);
+            var results = await Task.WhenAll(callers);
+
+            for (var i = 0; i < callerCount; i++)
+            {
+                Assert.That(results[i].IsSuccess, Is.True);
+                Assert.That(results[i], Is.EqualTo(results[0]));
+            }
+
+            Assert.That(backend.CheckCallCount, Is.EqualTo(1));
+            Assert.That(backend.CreateAppCallCount, Is.EqualTo(1));
+            var stats = core.GetStats();
+            Assert.That(stats.TotalRuns, Is.EqualTo(1));
+            Assert.That(stats.DedupHits, Is.EqualTo(callerCount - 1));
+        }
+
+        [Test]
+        public async Task OnReady_WhenAlreadyReady_IsolatesCallbackException()
+        {
+            using var core = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
+            await core.EnsureInitializedAsync();
+
+            Assert.DoesNotThrow(() =>
+            {
+                using var sub = core.OnReady(() => throw new InvalidOperationException("Sync OnReady boom"));
+            });
+            Assert.That(core.IsReady, Is.True);
+        }
+
+        [Test]
+        public void ExecuteWhenReadyAsync_ValidatesArguments()
+        {
+            using var core = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
+
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await ((IFirebaseCore)null!).ExecuteWhenReadyAsync(() => { })
+            );
+            Assert.ThrowsAsync<ArgumentNullException>(async () => await core.ExecuteWhenReadyAsync((Action)null!));
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await ((IFirebaseCore)null!).ExecuteWhenReadyAsync(_ => default)
+            );
+            Assert.ThrowsAsync<ArgumentNullException>(async () =>
+                await core.ExecuteWhenReadyAsync((Func<CancellationToken, ValueTask>)null!)
+            );
+        }
+
+        [Test]
+        public async Task ExecuteWhenReadyAsync_WhenInitializationFails_DoesNotInvokeAction()
+        {
+            var backend = new FakeFirebaseBackend
+            {
+                OnCheckDependencies = (_, _) =>
+                    new ValueTask<FirebaseDependencyStatus>(FirebaseDependencyStatus.UnavailableDisabled),
+            };
+            using var core = FirebaseCore.Create(backend).Build();
+
+            var syncRan = false;
+            var asyncRan = false;
+
+            Assert.That(await core.ExecuteWhenReadyAsync(() => syncRan = true), Is.False);
+            Assert.That(
+                await core.ExecuteWhenReadyAsync(_ =>
+                {
+                    asyncRan = true;
+                    return default;
+                }),
+                Is.False
+            );
+            Assert.That(syncRan, Is.False);
+            Assert.That(asyncRan, Is.False);
+        }
+
+        [Test]
+        public void ExecuteWhenReadyAsync_SyncAction_WhenCanceledAfterWaitUntilReady_ThrowsWithoutInvokingAction()
+        {
+            using var cts = new CancellationTokenSource();
+            var stub = new CancelOnWaitFirebaseCore(cts);
+            var actionRan = false;
+
+            Assert.ThrowsAsync<OperationCanceledException>(async () =>
+                await stub.ExecuteWhenReadyAsync(() => actionRan = true, cts.Token)
+            );
+            Assert.That(actionRan, Is.False);
+        }
+
+        private sealed class CancelOnWaitFirebaseCore : IFirebaseCore
+        {
+            private readonly CancellationTokenSource _cts;
+
+            public CancelOnWaitFirebaseCore(CancellationTokenSource cts)
+            {
+                _cts = cts;
+            }
+
+            public FirebaseInitState State => FirebaseInitState.Ready;
+
+            public bool IsReady => true;
+
+            public FirebaseInitResult? LastResult => FirebaseInitResult.Succeeded(1, TimeSpan.Zero);
+
+            public event Action<FirebaseInitState>? StateChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public event Action<FirebaseInitResult>? Initialized
+            {
+                add { }
+                remove { }
+            }
+
+            public event Action<FirebaseInitResult>? InitializationFailed
+            {
+                add { }
+                remove { }
+            }
+
+            public event Action<FirebaseCoreStats>? StatsChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public FirebaseCoreStats GetStats() => new(FirebaseInitState.Ready, 1, 1, 0, 0, 0, LastResult);
+
+            public void StartBackgroundInitialization() { }
+
+            public ValueTask<FirebaseInitResult> EnsureInitializedAsync(
+                CancellationToken cancellationToken = default
+            ) => new(LastResult!.Value);
+
+            public ValueTask<bool> WaitUntilReadyAsync(CancellationToken cancellationToken = default)
+            {
+                _cts.Cancel();
+                return new ValueTask<bool>(true);
+            }
+
+            public IDisposable OnReady(Action callback) => DisabledFirebaseCore.Instance.OnReady(callback);
         }
     }
 }

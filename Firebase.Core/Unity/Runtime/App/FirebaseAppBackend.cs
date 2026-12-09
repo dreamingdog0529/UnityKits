@@ -7,11 +7,12 @@ using UnityEngine;
 
 namespace UnityKits.Firebase.Core.App
 {
-    public sealed partial class FirebaseAppBackend : IFirebaseBackend
+    public sealed class FirebaseAppBackend : IFirebaseBackend
     {
         private readonly AppOptions? _options;
         private readonly string? _appName;
         private readonly LogLevel? _logLevel;
+        private volatile FirebaseApp? _appInstance;
 
         public FirebaseAppBackend(AppOptions? options = null, string? appName = null, LogLevel? logLevel = null)
         {
@@ -35,7 +36,11 @@ namespace UnityKits.Firebase.Core.App
 
         public static FirebaseAppBackend Default { get; } = new();
 
-        public FirebaseApp? AppInstance { get; private set; }
+        public FirebaseApp? AppInstance
+        {
+            get => _appInstance;
+            private set => _appInstance = value;
+        }
 
         [OnEnteringPlayMode]
         [OnExitingPlayMode]
@@ -91,7 +96,33 @@ namespace UnityKits.Firebase.Core.App
         )
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var status = await FirebaseApp.CheckAndFixDependenciesAsync();
+            var checkTask = FirebaseApp.CheckAndFixDependenciesAsync();
+            DependencyStatus status;
+            if (checkTask.IsCompleted || !cancellationToken.CanBeCanceled)
+            {
+                status = await checkTask;
+            }
+            else
+            {
+                var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (
+                    cancellationToken.Register(
+                        static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
+                        cancelTcs
+                    )
+                )
+                {
+                    var completed = await Task.WhenAny(checkTask, cancelTcs.Task);
+                    if (!ReferenceEquals(completed, checkTask))
+                    {
+                        ObserveDetachedTask(checkTask);
+                        cancellationToken.ThrowIfCancellationRequested();
+                    }
+                }
+
+                status = await checkTask;
+            }
+
             return MapDependencyStatus(status);
         }
 
@@ -111,7 +142,7 @@ namespace UnityKits.Firebase.Core.App
             }
             else if (_options is not null)
             {
-                app = FirebaseApp.Create(_options);
+                app = FirebaseApp.DefaultInstance ?? FirebaseApp.Create(_options);
             }
             else
             {
@@ -120,6 +151,16 @@ namespace UnityKits.Firebase.Core.App
 
             AppInstance = app;
             return new ValueTask<bool>(app is not null);
+        }
+
+        private static void ObserveDetachedTask(Task task)
+        {
+            _ = task.ContinueWith(
+                static t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
         }
 
         internal static FirebaseDependencyStatus MapDependencyStatus(DependencyStatus status) =>
