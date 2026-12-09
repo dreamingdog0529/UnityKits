@@ -1,8 +1,0 @@
-﻿# API surface of UnityKits.SignalRouter.R3
-
-static class UnityKits.SignalRouter.SignalRouterR3Extensions
-  method ObserveCommandCompleted(UnityKits.SignalRouter.SignalHost host) : R3.Observable<UnityKits.SignalRouter.SignalCommandResult>
-  method ObserveIsRecording(UnityKits.SignalRouter.SignalHost host, System.Boolean replayCurrent) : R3.Observable<System.Boolean>
-  method ObserveNodeRegistered(UnityKits.SignalRouter.SignalHost host) : R3.Observable<UnityKits.SignalRouter.SignalNodeSnapshot>
-  method ObserveNodeUnregistered(UnityKits.SignalRouter.SignalHost host) : R3.Observable<System.String>
-  method ObserveRevision(UnityKits.SignalRouter.SignalHost host, System.Boolean replayCurrent) : R3.Observable<System.Int64>

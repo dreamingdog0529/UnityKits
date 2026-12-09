@@ -40,9 +40,9 @@ test-results.xml
 # BenchmarkDotNet 出力
 BenchmarkDotNet.Artifacts/
 
-# SignalRouter 実行時ファイル
-signalrouter.json
-signalrouter.json.*.tmp
+# Debug HTTP 実行時ファイル
+unitykits-debug.json
+unitykits-debug.json.*.tmp
 
 # ログ・クラッシュダンプ
 *.log

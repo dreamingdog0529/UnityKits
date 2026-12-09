@@ -1,0 +1,27 @@
+{
+    "allowUnsafeCode": false,
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_UI_DEBUG"
+    ],
+    "excludePlatforms": [],
+    "includePlatforms": [],
+    "name": "UnityKits.UI.Debug",
+    "noEngineReferences": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "references": [
+        "UnityKits.UI",
+        "UnityKits.Debug"
+    ],
+    "rootNamespace": "UnityKits.UI.Debug",
+    "versionDefines": [
+        {
+            "define": "UNITYKITS_UI_DEBUG",
+            "expression": "",
+            "name": "com.dreamingdog0529.debug"
+        }
+    ]
+}

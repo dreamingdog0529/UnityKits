@@ -1,12 +1,12 @@
 # UnityKits.UI
 
-UI Toolkit (`UnityEngine.UIElements`) 向けの**依存ゼロ極小コア**と、任意アダプタ（R3 / Navigation / SignalRouter）および自動レイアウト検査基盤（Testing）を提供する Unity パッケージ。バージョンは `0.5.0`（前提: Unity `6000.6` 以上）。
+UI Toolkit (`UnityEngine.UIElements`) 向けの**依存ゼロ極小コア**と、任意アダプタ（R3 / Navigation / Debug）および自動レイアウト検査基盤（Testing）を提供する Unity パッケージ。バージョンは `0.5.0`（前提: Unity `6000.6` 以上）。
 
 ## 設計方針
 
 - **構造は UXML とプレハブが正、コードは振る舞いの接続だけ**: C# ビルダーや継承基底クラスを持たず、`PanelRenderer` / `VisualElementReference<T>` / `VisualElement` へイベント購読・入力遮断・フォーカス閉じ込め・再読込フックを後付け接続する。
 - **USS 非同梱・ヘッドレス**: 見た目（色・フォント・サイズ）を持つ `.uss` を同梱せず、セマンティッククラス契約（`.uk-input-blocked`, `.uk-screen-hidden`）とレイアウト検査基盤のみを提供する。
-- **依存ゼロの極小コア＋任意アダプタ**: コア `UnityKits.UI` は `UnityEngine.UIElements` のみに依存し、外部パッケージへの必須依存を持たない。`R3` / `Navigation` / `SignalRouter` 連携は `versionDefines` + `defineConstraints` による任意アダプタとして自動有効化される。
+- **依存ゼロの極小コア＋任意アダプタ**: コア `UnityKits.UI` は `UnityEngine.UIElements` のみに依存し、外部パッケージへの必須依存を持たない。`R3` / `Navigation` / `Debug` 連携は `versionDefines` + `defineConstraints` による任意アダプタとして自動有効化される。
 
 ## 入れ方
 
@@ -16,14 +16,14 @@ UPM で導入する。
 "com.dreamingdog0529.ui": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/UI/Unity"
 ```
 
-必須依存はなし。`com.cysharp.r3`、`com.dreamingdog0529.navigation`、`com.dreamingdog0529.signalrouter` は対応する任意アダプタを使う環境でのみ必要になる。
+必須依存はなし。`com.cysharp.r3`、`com.dreamingdog0529.navigation`、`com.dreamingdog0529.debug` は対応する任意アダプタを使う環境でのみ必要になる。
 
 ### アセンブリ構成
 
 - `UnityKits.UI` (`Runtime/`) — 外部依存ゼロの極小コア（入力遮断・フォーカス閉じ込め・パネル再読込フック）。名前空間は `UnityKits.UI`
 - `UnityKits.UI.R3` (`Runtime/R3/`) — `com.cysharp.r3` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.R3`
 - `UnityKits.UI.Navigation` (`Runtime/Navigation/`) — `com.dreamingdog0529.navigation` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Navigation`
-- `UnityKits.UI.SignalRouter` (`Runtime/SignalRouter/`) — `com.dreamingdog0529.signalrouter` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.SignalRouter`
+- `UnityKits.UI.Debug` (`Runtime/Debug/`) — `com.dreamingdog0529.debug` 導入時のみ有効になる任意アダプタ。名前空間は `UnityKits.UI.Debug`
 - `UnityKits.UI.Testing` (`Editor/Testing/`) — Editor 専用の解像度横断レイアウト崩れ検査基盤（`UnityEngine.UIElements` のみ依存）。名前空間は `UnityKits.UI.Testing`
 
 ## コア API (`UnityKits.UI`)
@@ -71,13 +71,16 @@ using var binding = buttonRef.BindWhileResolved((button, disposables) =>
 using var presentation = new PanelScreenPresentation(panelRenderer, hideWithDisplayNone: true);
 ```
 
-### SignalRouter アダプタ (`UnityKits.UI.SignalRouter`)
+### Debug アダプタ (`UnityKits.UI.Debug`)
 
-`com.dreamingdog0529.signalrouter` 導入時に自動有効化される。
+`com.dreamingdog0529.debug` 導入時に自動有効化される。
 
 - `UiToolkitSignalBinder` — `SignalHost` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`ToggleButtonGroup` をノードとして登録するバインダ
 
 ```csharp
+using UnityKits.Debug.Signals;
+using UnityKits.UI.Debug;
+
 var host = new SignalHost();
 using var binder = new UiToolkitSignalBinder(host);
 

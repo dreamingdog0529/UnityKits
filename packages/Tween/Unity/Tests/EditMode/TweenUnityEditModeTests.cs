@@ -12,10 +12,6 @@ using R3;
 #if UNITYKITS_TWEEN_VCONTAINER
 using VContainer;
 #endif
-#if UNITYKITS_TWEEN_DEBUG
-using UnityKits.Debug;
-using UnityKits.Tween.Debug;
-#endif
 
 namespace UnityKits.Tween.Unity.Tests.EditMode
 {
@@ -229,25 +225,6 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
             container.Dispose();
             Assert.That(runner.IsDisposed, Is.True);
             Assert.That(handle.IsActive, Is.False);
-        }
-#endif
-
-#if UNITYKITS_TWEEN_DEBUG
-        [Test]
-        public void DebugAdapter_ReportsSnapshotAndCancelsAll()
-        {
-            using var runner = new TweenRunner();
-            var hub = new DebugHub();
-            using var binding = runner.BindDebug(hub);
-
-            runner.To(0f, 1f, 1f, _ => { });
-            var section = hub.CaptureSection("tween");
-            Assert.That(section, Is.Not.Null);
-            Assert.That(section!.Data.HasValue, Is.True);
-            Assert.That(section.Data!.Value.GetProperty("activeCount").GetInt32(), Is.EqualTo(1));
-
-            hub.Invoke("tween.cancelAll");
-            Assert.That(runner.ActiveCount, Is.EqualTo(0));
         }
 #endif
 

@@ -25,6 +25,7 @@
   <Folder Name="/Debug/">
     <Project Path="packages/Debug/src/UnityKits.Debug/UnityKits.Debug.csproj" />
     <Project Path="packages/Debug/src/UnityKits.Debug.Http/UnityKits.Debug.Http.csproj" />
+    <Project Path="packages/Debug/src/UnityKits.Debug.Cli/UnityKits.Debug.Cli.csproj" />
     <Project Path="packages/Debug/src/UnityKits.Debug.R3/UnityKits.Debug.R3.csproj" />
     <Project Path="packages/Debug/tests/UnityKits.Debug.Tests/UnityKits.Debug.Tests.csproj" />
     <Project Path="packages/Debug/tests/UnityKits.Debug.Adapters.Tests/UnityKits.Debug.Adapters.Tests.csproj" />
@@ -90,16 +91,6 @@
     <Project Path="packages/SaveData/tests/UnityKits.SaveData.SourceGenerator.Tests/UnityKits.SaveData.SourceGenerator.Tests.csproj" />
     <Project Path="packages/SaveData/tests/UnityKits.SaveData.SourceGenerator.IntegrationTests/UnityKits.SaveData.SourceGenerator.IntegrationTests.csproj" />
     <Project Path="packages/SaveData/sandbox/SaveData.Benchmarks/SaveData.Benchmarks.csproj" />
-  </Folder>
-  <Folder Name="/SignalRouter/">
-    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
-    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.Cli/UnityKits.SignalRouter.Cli.csproj" />
-    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />
-    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.R3/UnityKits.SignalRouter.R3.csproj" />
-    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.Tests/UnityKits.SignalRouter.Tests.csproj" />
-    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.ApiSurface.Tests/UnityKits.SignalRouter.ApiSurface.Tests.csproj" />
-    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.Http.Tests/UnityKits.SignalRouter.Http.Tests.csproj" />
-    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.R3.Tests/UnityKits.SignalRouter.R3.Tests.csproj" />
   </Folder>
   <Folder Name="/Tween/">
     <Project Path="packages/Tween/src/UnityKits.Tween/UnityKits.Tween.csproj" />

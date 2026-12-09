@@ -140,12 +140,6 @@
         "com.unity.nuget.newtonsoft-json": "3.2.1"
       }
     },
-    "com.dreamingdog0529.signalrouter": {
-      "version": "file:../../packages/SignalRouter/Unity",
-      "depth": 0,
-      "source": "local",
-      "dependencies": {}
-    },
     "com.dreamingdog0529.tween": {
       "version": "file:../../packages/Tween/Unity",
       "depth": 0,

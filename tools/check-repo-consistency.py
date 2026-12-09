@@ -6,6 +6,7 @@
 2. 各キットの Directory.Build.props の <Version> と Unity/package.json の version の一致
 3. SourceGenerator 以外の全プロジェクトで netstandard2.0 が混入していないこと
 4. ルートおよび sandbox/ の Directory.Packages.props の存在と packages/ 配下での重複禁止
+5. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
 """
 
 import json
@@ -14,6 +15,8 @@ import sys
 import xml.etree.ElementTree as ET
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+DEBUG_PACKAGE_NAME = "com.dreamingdog0529.debug"
+DEPRECATED_PACKAGE_NAMES = {"com.dreamingdog0529.signalrouter"}
 
 
 def check_slnx_coverage(errors: list[str]) -> int:
@@ -46,8 +49,6 @@ def check_versions(errors: list[str]) -> int:
             errors.append(f"{dbp.relative_to(ROOT)} に <Version> が未定義 (package.json={pkg_ver})")
             continue
         dbp_ver = ver_el.text.strip()
-        if "ReadAllText" in dbp_ver and (kit_dir / "VERSION").exists():
-            dbp_ver = (kit_dir / "VERSION").read_text(encoding="utf-8").strip()
         if dbp_ver != pkg_ver:
             errors.append(
                 f"{kit_dir.name}: Directory.Build.props の Version ({dbp_ver}) と package.json ({pkg_ver}) が不一致"
@@ -81,12 +82,69 @@ def check_cpm_layout(errors: list[str]) -> None:
         errors.append(f"packages/ 配下に個別の Directory.Packages.props が残存: {nested}")
 
 
+def check_layer_boundaries(errors: list[str]) -> int:
+    checked_asmdefs = 0
+    if (ROOT / "packages" / "SignalRouter").exists():
+        errors.append("廃止済みパッケージ packages/SignalRouter が残存")
+
+    for pjson in sorted(ROOT.glob("packages/**/package.json")):
+        data = json.loads(pjson.read_text(encoding="utf-8"))
+        deps = data.get("dependencies") or {}
+        rel = pjson.relative_to(ROOT).as_posix()
+        for dep in deps:
+            if dep in DEPRECATED_PACKAGE_NAMES:
+                errors.append(f"{rel} が廃止パッケージ {dep} に依存")
+        kit_name = pjson.relative_to(ROOT / "packages").parts[0]
+        if kit_name == "Core":
+            for dep in deps:
+                if dep.startswith("com.dreamingdog0529."):
+                    errors.append(f"Layer 1 ({rel}) が他 UnityKits パッケージ {dep} に依存")
+        elif kit_name != "Debug":
+            if DEBUG_PACKAGE_NAME in deps:
+                errors.append(f"Layer 2 ({rel}) が {DEBUG_PACKAGE_NAME} を必須依存に含めている")
+
+    for asmdef in sorted(ROOT.glob("packages/**/*.asmdef")):
+        checked_asmdefs += 1
+        data = json.loads(asmdef.read_text(encoding="utf-8"))
+        rel = asmdef.relative_to(ROOT).as_posix()
+        parts = asmdef.relative_to(ROOT / "packages").parts
+        kit_name = parts[0]
+        is_test = "Tests" in parts
+        refs = data.get("references") or []
+        version_defines = data.get("versionDefines") or []
+        define_constraints = set(data.get("defineConstraints") or [])
+
+        if kit_name == "Core" and not is_test:
+            for ref in refs:
+                if ref.startswith("UnityKits.") and not ref.startswith("UnityKits.Core"):
+                    errors.append(f"Layer 1 ランタイム ({rel}) が他キットアセンブリ {ref} を参照")
+
+        references_debug = any(r == "UnityKits.Debug" or r.startswith("UnityKits.Debug.") for r in refs)
+        if kit_name not in ("Core", "Debug") and references_debug:
+            debug_defines = [
+                vd.get("define", "")
+                for vd in version_defines
+                if vd.get("name") == DEBUG_PACKAGE_NAME and vd.get("define")
+            ]
+            if not debug_defines:
+                errors.append(
+                    f"Layer 2 ({rel}) が UnityKits.Debug 系アセンブリを参照しているが {DEBUG_PACKAGE_NAME} の versionDefines ガードが未設定"
+                )
+            elif not any(d in define_constraints for d in debug_defines):
+                errors.append(
+                    f"Layer 2 ({rel}) が UnityKits.Debug 系アセンブリを参照しているが defineConstraints に {debug_defines} が未設定"
+                )
+
+    return checked_asmdefs
+
+
 def main() -> int:
     errors: list[str] = []
     csproj_count = check_slnx_coverage(errors)
     ver_count = check_versions(errors)
     tf_count = check_target_frameworks(errors)
     check_cpm_layout(errors)
+    asmdef_count = check_layer_boundaries(errors)
 
     if errors:
         for err in errors:
@@ -95,7 +153,8 @@ def main() -> int:
 
     print(
         f"check-repo-consistency: OK ({csproj_count} プロジェクト収録一致 / "
-        f"{ver_count} キット版数一致 / {tf_count} 非SGプロジェクト TFM 適合 / CPM 構成正常)"
+        f"{ver_count} キット版数一致 / {tf_count} 非SGプロジェクト TFM 適合 / "
+        f"CPM 構成正常 / {asmdef_count} asmdef 3層境界適合)"
     )
     return 0
 

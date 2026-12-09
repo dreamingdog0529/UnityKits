@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Debug.Cli</AssemblyName>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Debug.Cli</PackageId>
+    <RootNamespace>UnityKits.Debug.Cli</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>unitykits-debug</ToolCommandName>
+    <Description>UnityKits.Debug 統合観測・遠隔制御ホスト向けの CLI ツール。</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.Debug.Http\UnityKits.Debug.Http.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.Debug.Http.Tests" />
+  </ItemGroup>
+</Project>

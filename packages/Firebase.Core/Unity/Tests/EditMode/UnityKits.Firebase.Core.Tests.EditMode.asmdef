@@ -4,8 +4,6 @@
   "references": [
     "UnityKits.Firebase.Core",
     "UnityKits.Firebase.Core.R3",
-    "UnityKits.Firebase.Core.Debug",
-    "UnityKits.Debug",
     "R3.Unity",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
@@ -18,8 +16,7 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "R3.dll",
-    "System.Text.Json.dll"
+    "R3.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
@@ -30,11 +27,6 @@
       "name": "com.cysharp.r3",
       "expression": "",
       "define": "UNITYKITS_FIREBASECORE_R3"
-    },
-    {
-      "name": "com.dreamingdog0529.debug",
-      "expression": "",
-      "define": "UNITYKITS_FIREBASECORE_DEBUG"
     }
   ],
   "noEngineReferences": false

@@ -1,0 +1,35 @@
+{
+  "name": "UnityKits.SaveData.Debug.Tests.EditMode",
+  "rootNamespace": "UnityKits.SaveData.Unity.Tests.EditMode",
+  "references": [
+    "UnityKits.SaveData",
+    "UnityKits.SaveData.Debug",
+    "UnityKits.SaveData.Unity.Tests.EditMode",
+    "UnityKits.Debug",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll",
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_SAVEDATA_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_SAVEDATA_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -3,10 +3,8 @@
     "rootNamespace": "UnityKits.Projectiles.Tests",
     "references": [
         "UnityKits.Projectiles",
-        "UnityKits.Projectiles.Debug",
         "UnityKits.Movement",
         "UnityKits.Core",
-        "UnityKits.Debug",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Entities",
@@ -22,8 +20,7 @@
     "allowUnsafeCode": true,
     "overrideReferences": true,
     "precompiledReferences": [
-        "nunit.framework.dll",
-        "System.Text.Json.dll"
+        "nunit.framework.dll"
     ],
     "autoReferenced": false,
     "defineConstraints": [

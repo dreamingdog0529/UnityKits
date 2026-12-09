@@ -1,8 +1,8 @@
 {
   "name": "com.dreamingdog0529.debug",
-  "version": "0.5.0",
+  "version": "0.6.0",
   "displayName": "UnityKits Debug",
-  "description": "デバッグ情報の登録と取得を担うパッケージ",
+  "description": "診断スナップショット、デバッグ操作、非同期シグナル遠隔制御・録画再生を統合提供する観測・遠隔制御パッケージ",
   "unity": "6000.6",
   "dependencies": {}
 }
