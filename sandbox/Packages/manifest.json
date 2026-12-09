@@ -6,12 +6,9 @@
     "com.dreamingdog0529.firebasecrashlytics": "file:../../packages/Firebase.Crashlytics/Unity",
     "com.dreamingdog0529.debug": "file:../../packages/Debug/Unity",
     "com.dreamingdog0529.firebasecore": "file:../../packages/Firebase.Core/Unity",
-    "com.dreamingdog0529.foundation": "file:../../packages/Foundation/Unity",
     "com.dreamingdog0529.graphics": "file:../../packages/Graphics/Unity",
     "com.dreamingdog0529.input": "file:../../packages/Input/Unity",
     "com.dreamingdog0529.inspector": "file:../../packages/Inspector/Unity",
-    "com.dreamingdog0529.lifecycle": "file:../../packages/Lifecycle/Unity",
-    "com.dreamingdog0529.logging": "file:../../packages/Logging/Unity",
     "com.dreamingdog0529.masterserializer": "file:../../packages/MasterSerializer/Unity",
     "com.dreamingdog0529.movement": "file:../../packages/Movement/Unity",
     "com.dreamingdog0529.pathfinding": "file:../../packages/Pathfinding/Unity",
@@ -21,7 +18,6 @@
     "com.dreamingdog0529.ui": "file:../../packages/UI/Unity",
     "com.dreamingdog0529.navigation": "file:../../packages/Navigation/Unity",
     "com.dreamingdog0529.signalrouter": "file:../../packages/SignalRouter/Unity",
-    "com.dreamingdog0529.time": "file:../../packages/Time/Unity",
     "com.dreamingdog0529.tween": "file:../../packages/Tween/Unity",
     "com.github-glitchenzo.nugetforunity": "https://github.com/GlitchEnzo/NuGetForUnity.git?path=/src/NuGetForUnity",
     "com.unity.addressables": "2.11.2",
@@ -69,16 +65,14 @@
     "com.unity.modules.video": "1.0.0",
     "com.unity.modules.wind": "1.0.0",
     "com.unity.modules.xr": "1.0.0",
-    "com.dreamingdog0529.pooling": "file:../../packages/Pooling/Unity"
+    "com.dreamingdog0529.core": "file:../../packages/Core/Unity"
   },
   "testables": [
     "com.dreamingdog0529.assetloading",
     "com.dreamingdog0529.firebasecrashlytics",
     "com.dreamingdog0529.debug",
     "com.dreamingdog0529.firebasecore",
-    "com.dreamingdog0529.foundation",
     "com.dreamingdog0529.graphics",
-    "com.dreamingdog0529.logging",
     "com.dreamingdog0529.movement",
     "com.dreamingdog0529.pathfinding",
     "com.dreamingdog0529.projectiles",
@@ -92,8 +86,6 @@
     "com.dreamingdog0529.masterserializer",
     "com.dreamingdog0529.ui",
     "com.dreamingdog0529.tween",
-    "com.dreamingdog0529.time",
-    "com.dreamingdog0529.pooling",
-    "com.dreamingdog0529.lifecycle"
+    "com.dreamingdog0529.core"
   ]
 }

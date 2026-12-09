@@ -3,7 +3,8 @@
   "rootNamespace": "UnityKits.AssetLoading",
   "references": [
     "Unity.Addressables",
-    "Unity.ResourceManager"
+    "Unity.ResourceManager",
+    "UnityKits.Core"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

@@ -1,0 +1,71 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Core</AssemblyName>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Core</PackageId>
+    <Description>汎用プリミティブ・ライフサイクル・階層時間管理・ロギング・オブジェクトプールを統合した共通基盤層。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" />
+    <PackageReference Include="Microsoft.Extensions.Logging" />
+    <PackageReference Include="ZLogger" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\Foundation\Disposables\*.cs"
+      Link="Foundation\Disposables\%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\..\Unity\Runtime\Foundation\Internal\*.cs"
+      Link="Foundation\Internal\%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\..\Unity\Runtime\Foundation\Progress\*.cs"
+      Link="Foundation\Progress\%(Filename)%(Extension)"
+    />
+    <Compile
+      Include="..\..\Unity\Runtime\Foundation\Threading\*.cs"
+      Link="Foundation\Threading\%(Filename)%(Extension)"
+    />
+    <Compile Include="..\..\Unity\Runtime\Lifecycle\*.cs" Link="Lifecycle\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Time\*.cs" Link="Time\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Logging\*.cs" Link="Logging\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Pooling\*.cs" Link="Pooling\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Pooling\Internal\*.cs" Link="Pooling\Internal\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="..\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+    />
+  </ItemGroup>
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_PackTimeSourceGenerator</TargetsForTfmSpecificContentInPackage>
+    <TimeSourceGeneratorDll>$(MSBuildThisFileDirectory)..\UnityKits.Time.SourceGenerator\bin\$(Configuration)\netstandard2.0\UnityKits.Time.SourceGenerator.dll</TimeSourceGeneratorDll>
+  </PropertyGroup>
+  <Target Name="_PackTimeSourceGenerator" DependsOnTargets="ResolveProjectReferences">
+    <Error
+      Condition="!Exists('$(TimeSourceGeneratorDll)')"
+      Text="Generator DLL not found at $(TimeSourceGeneratorDll); build UnityKits.Time.SourceGenerator first."
+    />
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="$(TimeSourceGeneratorDll)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
+</Project>

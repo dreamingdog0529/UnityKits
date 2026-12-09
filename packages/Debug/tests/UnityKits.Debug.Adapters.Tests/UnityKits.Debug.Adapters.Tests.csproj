@@ -15,24 +15,22 @@
   <ItemGroup>
     <ProjectReference Include="..\..\src\UnityKits.Debug\UnityKits.Debug.csproj" />
     <ProjectReference Include="..\..\src\UnityKits.Debug.Http\UnityKits.Debug.Http.csproj" />
-    <ProjectReference Include="..\..\..\Time\src\UnityKits.Time\UnityKits.Time.csproj" />
-    <ProjectReference Include="..\..\..\Lifecycle\src\UnityKits.Lifecycle\UnityKits.Lifecycle.csproj" />
-    <ProjectReference Include="..\..\..\Pooling\src\UnityKits.Pooling\UnityKits.Pooling.csproj" />
+    <ProjectReference Include="..\..\..\Core\src\UnityKits.Core\UnityKits.Core.csproj" />
     <ProjectReference Include="..\..\..\Graphics\src\UnityKits.Graphics\UnityKits.Graphics.csproj" />
     <ProjectReference Include="..\..\..\AssetLoading\src\UnityKits.AssetLoading\UnityKits.AssetLoading.csproj" />
     <ProjectReference Include="..\..\..\Firebase.Core\src\UnityKits.Firebase.Core\UnityKits.Firebase.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
     <Compile
-      Include="..\..\..\Time\Unity\Runtime\Debug\TimeDebugExtensions.cs"
+      Include="..\..\..\Core\Unity\Runtime\Debug\TimeDebugExtensions.cs"
       Link="Adapters\TimeDebugExtensions.cs"
     />
     <Compile
-      Include="..\..\..\Lifecycle\Unity\Runtime\Debug\LifecycleDebugExtensions.cs"
+      Include="..\..\..\Core\Unity\Runtime\Debug\LifecycleDebugExtensions.cs"
       Link="Adapters\LifecycleDebugExtensions.cs"
     />
     <Compile
-      Include="..\..\..\Pooling\Unity\Runtime\Debug\PoolingDebugExtensions.cs"
+      Include="..\..\..\Core\Unity\Runtime\Debug\PoolingDebugExtensions.cs"
       Link="Adapters\PoolingDebugExtensions.cs"
     />
     <Compile

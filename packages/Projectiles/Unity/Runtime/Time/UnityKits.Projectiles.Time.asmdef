@@ -3,7 +3,7 @@
     "rootNamespace": "UnityKits.Projectiles.Time",
     "references": [
         "UnityKits.Projectiles",
-        "UnityKits.Time",
+        "UnityKits.Core",
         "Unity.Collections",
         "Unity.Entities"
     ],
@@ -18,7 +18,7 @@
     ],
     "versionDefines": [
         {
-            "name": "com.dreamingdog0529.time",
+            "name": "com.dreamingdog0529.core",
             "expression": "",
             "define": "UNITYKITS_PROJECTILES_TIME"
         }

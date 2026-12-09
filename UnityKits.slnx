@@ -13,6 +13,15 @@
     <Project Path="packages/Audio/tests/UnityKits.Audio.R3.Tests/UnityKits.Audio.R3.Tests.csproj" />
     <Project Path="packages/Audio/tests/UnityKits.Audio.SourceGenerator.Tests/UnityKits.Audio.SourceGenerator.Tests.csproj" />
   </Folder>
+  <Folder Name="/Core/">
+    <Project Path="packages/Core/src/UnityKits.Core/UnityKits.Core.csproj" />
+    <Project Path="packages/Core/src/UnityKits.Core.R3/UnityKits.Core.R3.csproj" />
+    <Project Path="packages/Core/src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj" />
+    <Project Path="packages/Core/tests/UnityKits.Core.Tests/UnityKits.Core.Tests.csproj" />
+    <Project Path="packages/Core/tests/UnityKits.Core.R3.Tests/UnityKits.Core.R3.Tests.csproj" />
+    <Project Path="packages/Core/tests/UnityKits.Time.SourceGenerator.Tests/UnityKits.Time.SourceGenerator.Tests.csproj" />
+    <Project Path="packages/Core/benchmarks/UnityKits.Time.Benchmarks/UnityKits.Time.Benchmarks.csproj" />
+  </Folder>
   <Folder Name="/Debug/">
     <Project Path="packages/Debug/src/UnityKits.Debug/UnityKits.Debug.csproj" />
     <Project Path="packages/Debug/src/UnityKits.Debug.Http/UnityKits.Debug.Http.csproj" />
@@ -34,12 +43,6 @@
     <Project Path="packages/Firebase.Crashlytics/tests/UnityKits.Firebase.Crashlytics.Tests/UnityKits.Firebase.Crashlytics.Tests.csproj" />
     <Project Path="packages/Firebase.Crashlytics/tests/UnityKits.Firebase.Crashlytics.R3.Tests/UnityKits.Firebase.Crashlytics.R3.Tests.csproj" />
   </Folder>
-  <Folder Name="/Foundation/">
-    <Project Path="packages/Foundation/src/UnityKits.Foundation/UnityKits.Foundation.csproj" />
-    <Project Path="packages/Foundation/src/UnityKits.Foundation.R3/UnityKits.Foundation.R3.csproj" />
-    <Project Path="packages/Foundation/tests/UnityKits.Foundation.Tests/UnityKits.Foundation.Tests.csproj" />
-    <Project Path="packages/Foundation/tests/UnityKits.Foundation.R3.Tests/UnityKits.Foundation.R3.Tests.csproj" />
-  </Folder>
   <Folder Name="/Graphics/">
     <Project Path="packages/Graphics/src/UnityKits.Graphics/UnityKits.Graphics.csproj" />
     <Project Path="packages/Graphics/src/UnityKits.Graphics.R3/UnityKits.Graphics.R3.csproj" />
@@ -50,18 +53,6 @@
     <Project Path="packages/Input/src/UnityKits.Input.Core/UnityKits.Input.Core.csproj" />
     <Project Path="packages/Input/tests/UnityKits.Input.Core.Tests/UnityKits.Input.Core.Tests.csproj" />
     <Project Path="packages/Input/benchmarks/UnityKits.Input.Benchmarks/UnityKits.Input.Benchmarks.csproj" />
-  </Folder>
-  <Folder Name="/Lifecycle/">
-    <Project Path="packages/Lifecycle/src/UnityKits.Lifecycle/UnityKits.Lifecycle.csproj" />
-    <Project Path="packages/Lifecycle/src/UnityKits.Lifecycle.R3/UnityKits.Lifecycle.R3.csproj" />
-    <Project Path="packages/Lifecycle/tests/UnityKits.Lifecycle.Tests/UnityKits.Lifecycle.Tests.csproj" />
-    <Project Path="packages/Lifecycle/tests/UnityKits.Lifecycle.R3.Tests/UnityKits.Lifecycle.R3.Tests.csproj" />
-  </Folder>
-  <Folder Name="/Logging/">
-    <Project Path="packages/Logging/src/UnityKits.Logging/UnityKits.Logging.csproj" />
-    <Project Path="packages/Logging/src/UnityKits.Logging.R3/UnityKits.Logging.R3.csproj" />
-    <Project Path="packages/Logging/tests/UnityKits.Logging.Tests/UnityKits.Logging.Tests.csproj" />
-    <Project Path="packages/Logging/tests/UnityKits.Logging.R3.Tests/UnityKits.Logging.R3.Tests.csproj" />
   </Folder>
   <Folder Name="/MasterSerializer/">
     <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj" />
@@ -90,12 +81,6 @@
     <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.Tests/UnityKits.Pathfinding.Tests.csproj" />
     <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.R3.Tests/UnityKits.Pathfinding.R3.Tests.csproj" />
   </Folder>
-  <Folder Name="/Pooling/">
-    <Project Path="packages/Pooling/src/UnityKits.Pooling/UnityKits.Pooling.csproj" />
-    <Project Path="packages/Pooling/src/UnityKits.Pooling.R3/UnityKits.Pooling.R3.csproj" />
-    <Project Path="packages/Pooling/tests/UnityKits.Pooling.Tests/UnityKits.Pooling.Tests.csproj" />
-    <Project Path="packages/Pooling/tests/UnityKits.Pooling.R3.Tests/UnityKits.Pooling.R3.Tests.csproj" />
-  </Folder>
   <Folder Name="/SaveData/">
     <Project Path="packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj" />
     <Project Path="packages/SaveData/src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj" />
@@ -115,15 +100,6 @@
     <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.ApiSurface.Tests/UnityKits.SignalRouter.ApiSurface.Tests.csproj" />
     <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.Http.Tests/UnityKits.SignalRouter.Http.Tests.csproj" />
     <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.R3.Tests/UnityKits.SignalRouter.R3.Tests.csproj" />
-  </Folder>
-  <Folder Name="/Time/">
-    <Project Path="packages/Time/src/UnityKits.Time/UnityKits.Time.csproj" />
-    <Project Path="packages/Time/src/UnityKits.Time.R3/UnityKits.Time.R3.csproj" />
-    <Project Path="packages/Time/src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj" />
-    <Project Path="packages/Time/tests/UnityKits.Time.Tests/UnityKits.Time.Tests.csproj" />
-    <Project Path="packages/Time/tests/UnityKits.Time.R3.Tests/UnityKits.Time.R3.Tests.csproj" />
-    <Project Path="packages/Time/tests/UnityKits.Time.SourceGenerator.Tests/UnityKits.Time.SourceGenerator.Tests.csproj" />
-    <Project Path="packages/Time/benchmarks/UnityKits.Time.Benchmarks/UnityKits.Time.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Tween/">
     <Project Path="packages/Tween/src/UnityKits.Tween/UnityKits.Tween.csproj" />

@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Core.R3",
+  "rootNamespace": "UnityKits",
+  "references": [
+    "UnityKits.Core",
+    "R3.Unity"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_CORE_R3"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.cysharp.r3",
+      "expression": "",
+      "define": "UNITYKITS_CORE_R3"
+    }
+  ],
+  "noEngineReferences": false
+}

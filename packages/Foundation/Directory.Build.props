@@ -1,8 +1,0 @@
-<Project>
-  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
-  <PropertyGroup>
-    <Version>0.4.0</Version>
-    <PackageProjectUrl>https://github.com/dreamingdog0529/UnityKits/tree/main/packages/Foundation</PackageProjectUrl>
-    <PackageTags>foundation;utilities;unity</PackageTags>
-  </PropertyGroup>
-</Project>
