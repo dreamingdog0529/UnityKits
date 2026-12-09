@@ -13,7 +13,7 @@
   </PropertyGroup>
   <ItemGroup>
     <!-- Unity 6000.6 requires source generators to reference Microsoft.CodeAnalysis.CSharp 4.3.0. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
   <ItemGroup>
     <AdditionalFiles Include="AnalyzerReleases.Shipped.md" />

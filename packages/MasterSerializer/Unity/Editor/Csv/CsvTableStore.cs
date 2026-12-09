@@ -38,9 +38,9 @@ public sealed class CsvTableStore : IMasterTableStore
         }
 
         if (
-            tableName.IndexOf('/') >= 0
-            || tableName.IndexOf('\\') >= 0
-            || tableName.IndexOf("..", StringComparison.Ordinal) >= 0
+            tableName.Contains('/')
+            || tableName.Contains('\\')
+            || tableName.Contains("..", StringComparison.Ordinal)
             || tableName.IndexOfAny(Path.GetInvalidFileNameChars()) >= 0
         )
         {

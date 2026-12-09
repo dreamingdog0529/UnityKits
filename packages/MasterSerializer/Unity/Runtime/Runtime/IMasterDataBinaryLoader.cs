@@ -101,7 +101,7 @@ namespace UnityKits.MasterSerializer
             while (offset < buffer.Length)
             {
                 var read = await stream
-                    .ReadAsync(buffer, offset, buffer.Length - offset, cancellationToken)
+                    .ReadAsync(buffer.AsMemory(offset, buffer.Length - offset), cancellationToken)
                     .ConfigureAwait(false);
                 if (read == 0)
                 {

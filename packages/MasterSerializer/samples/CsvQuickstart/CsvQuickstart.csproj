@@ -10,9 +10,9 @@
     <RootNamespace>UnityKits.MasterSerializer.Samples.CsvQuickstart</RootNamespace>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="MasterMemory" Version="3.0.4" />
-    <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
-    <PackageReference Include="MessagePack" Version="3.1.10" />
+    <PackageReference Include="MasterMemory" />
+    <PackageReference Include="MasterMemory.Annotations" />
+    <PackageReference Include="MessagePack" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\..\src\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />

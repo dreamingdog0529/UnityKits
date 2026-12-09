@@ -224,6 +224,13 @@ if [ "${#uss_files[@]}" -gt 0 ] && [ -f "tools/check-uss.py" ]; then
   fi
 fi
 
+# 6.8. リポジトリ整合性検査（slnx 網羅性・版数一致・TFM・CPM 構成）
+if [ -f "tools/check-repo-consistency.py" ]; then
+  if ! python3 tools/check-repo-consistency.py; then
+    exit 1
+  fi
+fi
+
 # 7. 影響するソリューションのビルド（スナップショット内）
 nbuilt=0
 for sln in "${!affected[@]}"; do

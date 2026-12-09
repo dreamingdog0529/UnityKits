@@ -1,0 +1,6 @@
+<Project>
+  <!-- Unity 自動生成 .csproj へのルート中央パッケージ管理波及による NU1008 防止 -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

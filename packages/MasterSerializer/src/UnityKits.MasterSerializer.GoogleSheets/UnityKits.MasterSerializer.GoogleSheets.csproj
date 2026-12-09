@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.MasterSerializer.GoogleSheets</AssemblyName>
     <RootNamespace>UnityKits.MasterSerializer.GoogleSheets</RootNamespace>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
     <IsPackable>true</IsPackable>
@@ -15,12 +15,12 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="PolySharp" Version="1.16.0">
+    <PackageReference Include="PolySharp">
       <PrivateAssets>all</PrivateAssets>
       <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
     </PackageReference>
-    <PackageReference Include="Google.Apis.Sheets.v4" Version="1.75.0.4178" />
-    <PackageReference Include="Google.Apis.Drive.v3" Version="1.75.0.4192" />
+    <PackageReference Include="Google.Apis.Sheets.v4" />
+    <PackageReference Include="Google.Apis.Drive.v3" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
