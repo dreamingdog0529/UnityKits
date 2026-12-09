@@ -71,7 +71,22 @@ for f in "${fmt_paths[@]}"; do
   esac
 done
 
-# 3. 影響するソリューションの判定（packages/*/*.slnx を動的解決）
+# 3. インデックスのスナップショットを作り、その中で影響解決と全検査を実行する
+snap=$(mktemp -d) || exit 1
+log_dir=$(mktemp -d) || { rm -rf "$snap"; exit 1; }
+trap 'rm -rf "$snap" "$log_dir"' EXIT
+if ! git checkout-index -a -f --prefix="$snap/"; then
+  echo "lint: インデックスのスナップショットを作成できませんでした"
+  exit 1
+fi
+if [ -d "$ROOT/.local-feed" ] && [ ! -e "$snap/.local-feed" ]; then
+  ln -s "$ROOT/.local-feed" "$snap/.local-feed"
+else
+  mkdir -p "$snap/.local-feed"
+fi
+cd "$snap" || exit 1
+
+# 4. 影響するソリューションの判定（スナップショット上の packages/*/*.slnx を動的解決）
 declare -a all_solutions=()
 for s in packages/*/*.slnx; do
   [ -f "$s" ] && all_solutions+=("$s")
@@ -94,10 +109,16 @@ for f in "${all_paths[@]}"; do
     packages/*/*)
       kit="${f#packages/}"
       kit="${kit%%/*}"
-      mark "packages/$kit/$kit.slnx"
+      if [ -f "packages/$kit/$kit.slnx" ]; then
+        mark "packages/$kit/$kit.slnx"
+      elif [ "$kit" = "Core" ]; then
+        for c in packages/Core/src/*/*.csproj packages/Core/tests/*/*.csproj packages/Core/benchmarks/*/*.csproj; do
+          mark "$c"
+        done
+      fi
       # Debug.Adapters.Tests が横断参照するキットの変更は Debug.slnx も再ビルド
       case "$kit" in
-        Time | Lifecycle | Pooling | Graphics | AssetLoading | Firebase.Core)
+        Core | Graphics | AssetLoading | Firebase.Core)
           mark "packages/Debug/Debug.slnx"
           ;;
       esac
@@ -121,20 +142,6 @@ if [ "${#cs_files[@]}" -eq 0 ] && [ "${#uss_files[@]}" -eq 0 ] && [ "${#affected
   echo "lint: 対象の .cs / .uss 変更もビルド入力の変更もないためスキップします"
   exit 0
 fi
-
-# 4. インデックスのスナップショットを作り、その中で全検査を実行する
-snap=$(mktemp -d)
-trap 'rm -rf "$snap"' EXIT
-if ! git checkout-index -a -f --prefix="$snap/"; then
-  echo "lint: インデックスのスナップショットを作成できませんでした"
-  exit 1
-fi
-if [ -d "$ROOT/.local-feed" ] && [ ! -e "$snap/.local-feed" ]; then
-  ln -s "$ROOT/.local-feed" "$snap/.local-feed"
-else
-  mkdir -p "$snap/.local-feed"
-fi
-cd "$snap" || exit 1
 
 # 5. カバレッジガード: スナップショット上で所属プロジェクトが個別 .slnx と UnityKits.slnx に含まれることを確認
 declare -A sln_cache=()
@@ -199,22 +206,19 @@ fi
 
 # 6. フォーマット検査（ツール未復元なら一度だけ復元して再試行する）
 if [ "${#cs_files[@]}" -gt 0 ]; then
-  fmt_out=$(mktemp)
+  fmt_out="$log_dir/fmt.log"
   if ! dotnet csharpier check "${cs_files[@]}" > "$fmt_out" 2>&1; then
     if grep -qi "not found" "$fmt_out"; then
       dotnet tool restore > /dev/null 2>&1
       if ! dotnet csharpier check "${cs_files[@]}" > "$fmt_out" 2>&1; then
         cat "$fmt_out"
-        rm -f "$fmt_out"
         exit 1
       fi
     else
       cat "$fmt_out"
-      rm -f "$fmt_out"
       exit 1
     fi
   fi
-  rm -f "$fmt_out"
 fi
 
 # 6.5. USS ルール検査（タイプセレクタ禁止・色/文字サイズは CSS 変数のみ）
@@ -234,14 +238,12 @@ fi
 # 7. 影響するソリューションのビルド（スナップショット内）
 nbuilt=0
 for sln in "${!affected[@]}"; do
-  build_out=$(mktemp)
-  if ! dotnet build "$sln" --nologo -v q > "$build_out" 2>&1; then
+  build_out="$log_dir/build.log"
+  if ! dotnet build "$sln" --nologo -v q --disable-build-servers > "$build_out" 2>&1; then
     echo "lint: ビルドに失敗しました: $sln"
     tail -30 "$build_out"
-    rm -f "$build_out"
     exit 1
   fi
-  rm -f "$build_out"
   nbuilt=$((nbuilt + 1))
 done
 

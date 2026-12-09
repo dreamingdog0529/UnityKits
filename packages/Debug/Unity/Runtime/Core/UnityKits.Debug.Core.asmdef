@@ -1,24 +1,27 @@
 {
-  "name": "UnityKits.Tween.Time",
-  "rootNamespace": "UnityKits.Tween",
+  "name": "UnityKits.Debug.Core",
+  "rootNamespace": "UnityKits",
   "references": [
-    "UnityKits.Tween",
+    "UnityKits.Debug",
     "UnityKits.Core"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll",
+    "Microsoft.Extensions.Logging.Abstractions.dll"
+  ],
   "autoReferenced": true,
   "defineConstraints": [
-    "UNITYKITS_TWEEN_TIME"
+    "UNITYKITS_DEBUG_CORE"
   ],
   "versionDefines": [
     {
       "name": "com.dreamingdog0529.core",
       "expression": "",
-      "define": "UNITYKITS_TWEEN_TIME"
+      "define": "UNITYKITS_DEBUG_CORE"
     }
   ],
   "noEngineReferences": false

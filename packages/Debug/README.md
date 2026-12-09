@@ -4,11 +4,12 @@
 
 ## 概要
 
-機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得・操作するための基盤。コア (`UnityKits.Debug`) に HTTP JSON API サーバ・Unity ホスト・UI Toolkit パネルを単一アセンブリとして統合し、C# イベントと `Task` / `ValueTask` を標準とする。サードパーティ依存の R3 と VContainer のみを `versionDefines` による任意アダプタとして分離している。
+機能ごとの状態セクションと実行中の操作コントロールを登録し、例外を隔離した JSON スナップショットとして一括取得・操作するための基盤。コア (`UnityKits.Debug`) に HTTP JSON API サーバ・Unity ホスト・UI Toolkit パネルを単一アセンブリとして統合し、C# イベントと `Task` / `ValueTask` を標準とする。任意依存となる `UnityKits.Core`・R3・VContainer 向けの連携のみを `versionDefines` による任意アダプタとして分離している。
 
 ## 構成
 
 - `Unity/Runtime/` (`UnityKits.Debug`) — コア・HTTP サーバ（`DebugHttpServer` / `UnityDebugHttpHost`）・UI Toolkit パネル（`DebugPanelModel` / `DebugPanelView`）
+- `Unity/Runtime/Core/` (`UnityKits.Debug.Core`) — 任意アダプタ（`com.dreamingdog0529.core` 導入時に `UNITYKITS_DEBUG_CORE` で自動有効化）
 - `Unity/Runtime/R3/` (`UnityKits.Debug.R3`) — 任意アダプタ（`com.cysharp.r3` 導入時に `UNITYKITS_DEBUG_R3` で自動有効化）
 - `Unity/Runtime/VContainer/` (`UnityKits.Debug.VContainer`) — 任意アダプタ（`jp.hadashikick.vcontainer` 導入時に `UNITYKITS_DEBUG_VCONTAINER` で自動有効化）
 

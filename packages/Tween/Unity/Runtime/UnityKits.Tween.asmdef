@@ -1,7 +1,9 @@
 {
   "name": "UnityKits.Tween",
   "rootNamespace": "UnityKits.Tween",
-  "references": [],
+  "references": [
+    "UnityKits.Core"
+  ],
   "includePlatforms": [],
   "excludePlatforms": [],
   "allowUnsafeCode": false,
