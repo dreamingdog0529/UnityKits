@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
 
@@ -20,7 +21,7 @@ namespace UnityKits.Time.Debug.Tests.EditMode
         private const float Tolerance = 0.0001f;
 
         [Test]
-        public void BindDebug_ControlsAndSnapshotAndDispose_WorkEndToEnd()
+        public async Task BindDebug_ControlsAndSnapshotAndDispose_WorkEndToEnd()
         {
             var time = new Time<DebugEditModeTimeChannels>();
             using var hub = SignalHost.Create().Build();
@@ -29,20 +30,20 @@ namespace UnityKits.Time.Debug.Tests.EditMode
             try
             {
                 // コントロール操作: PauseAll -> StepFrame -> ResumeAll -> Channel Scale/Paused -> ResetAll
-                Assert.That(hub.Invoke("time.pauseAll").IsSuccess, Is.True);
+                Assert.That((await hub.InvokeAsync("time.pauseAll")).IsSuccess, Is.True);
                 Assert.That(time.IsGloballyPaused, Is.True);
 
-                Assert.That(hub.Invoke("time.stepFrame").IsSuccess, Is.True);
+                Assert.That((await hub.InvokeAsync("time.stepFrame")).IsSuccess, Is.True);
                 Assert.That(time.Channels.Gameplay.ElapsedTime, Is.EqualTo(0.25d).Within(Tolerance));
 
-                Assert.That(hub.Invoke("time.resumeAll").IsSuccess, Is.True);
+                Assert.That((await hub.InvokeAsync("time.resumeAll")).IsSuccess, Is.True);
                 Assert.That(time.IsGloballyPaused, Is.False);
 
-                Assert.That(hub.SetValue("time.Gameplay.scale", 0.5).IsSuccess, Is.True);
+                Assert.That((await hub.SetValueAsync("time.Gameplay.scale", 0.5)).IsSuccess, Is.True);
                 Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(Tolerance));
                 Assert.That(time.Channels.Gameplay.Hud.EffectiveScale, Is.EqualTo(0.5f).Within(Tolerance));
 
-                Assert.That(hub.SetValue("time.Gameplay.paused", true).IsSuccess, Is.True);
+                Assert.That((await hub.SetValueAsync("time.Gameplay.paused", true)).IsSuccess, Is.True);
                 Assert.That(time.Channels.Gameplay.IsPaused, Is.True);
 
                 // スナップショット JSON の内容検証
@@ -68,7 +69,7 @@ namespace UnityKits.Time.Debug.Tests.EditMode
                 Assert.That(hud.GetProperty("parentPath").GetString(), Is.EqualTo("Gameplay"));
                 Assert.That(hud.GetProperty("isEffectivelyPaused").GetBoolean(), Is.True);
 
-                Assert.That(hub.Invoke("time.resetAll").IsSuccess, Is.True);
+                Assert.That((await hub.InvokeAsync("time.resetAll")).IsSuccess, Is.True);
                 Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1f).Within(Tolerance));
                 Assert.That(time.Channels.Gameplay.IsPaused, Is.False);
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Text.Json;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
 using UnityKits.Pooling.Debug;
@@ -116,7 +117,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
         }
 
         [Test]
-        public void ClearControl_InteractabilityExecutionAndDisposeSafety()
+        public async Task ClearControl_InteractabilityExecutionAndDisposeSafety()
         {
             var pool = ObjectPool.Create<BulletItem>().WithMaxCapacity(4).Build();
             using var hub = SignalHost.Create().Build();
@@ -126,14 +127,14 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
             Assert.That(clearNode!.Kind, Is.EqualTo(SignalNodeKind.Button));
             Assert.That(clearNode.IsEnabled, Is.False);
 
-            var notReadyResult = hub.Invoke("pooling.bullets.clear");
+            var notReadyResult = await hub.InvokeAsync("pooling.bullets.clear");
             Assert.That(notReadyResult.IsSuccess, Is.False);
             Assert.That(notReadyResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
             pool.Prewarm(2);
             Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && clearNode!.IsEnabled, Is.True);
 
-            var clearResult = hub.Invoke("pooling.bullets.clear");
+            var clearResult = await hub.InvokeAsync("pooling.bullets.clear");
             Assert.That(clearResult.IsSuccess, Is.True);
             Assert.That(pool.CountInactive, Is.EqualTo(0));
             Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && !clearNode!.IsEnabled, Is.True);
@@ -142,12 +143,9 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
             pool.Dispose();
 
             Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && !clearNode!.IsEnabled, Is.True);
-            Assert.DoesNotThrow(() =>
-            {
-                var afterDisposeHub = hub.Invoke("pooling.bullets.clear");
-                Assert.That(afterDisposeHub.IsSuccess, Is.False);
-                Assert.That(afterDisposeHub.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
-            });
+            var afterDisposeHub = await hub.InvokeAsync("pooling.bullets.clear");
+            Assert.That(afterDisposeHub.IsSuccess, Is.False);
+            Assert.That(afterDisposeHub.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
             Assert.That(hub.TryGetSection("pooling.bullets", out var disposedSnapshotSec), Is.True);
             var disposedSnapshot = disposedSnapshotSec!.Data!.Value;

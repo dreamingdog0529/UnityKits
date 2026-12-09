@@ -149,7 +149,7 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
         }
 
         [Test]
-        public void Controls_ExecuteStateChangesAndUpdateInteractabilityOnQuit()
+        public async Task Controls_ExecuteStateChangesAndUpdateInteractabilityOnQuit()
         {
             using var lifecycle = new AppLifecycle();
             using var hub = SignalHost.Create().Build();
@@ -172,30 +172,30 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             Assert.That(lowMemoryNode.IsEnabled, Is.True);
             Assert.That(quitNode.IsEnabled, Is.True);
 
-            var pauseResult = hub.SetValue("lifecycle.paused", true);
+            var pauseResult = await hub.SetValueAsync("lifecycle.paused", true);
             Assert.That(pauseResult.IsSuccess, Is.True);
             Assert.That(lifecycle.IsPaused, Is.True);
             Assert.That(lifecycle.IsActive, Is.False);
 
-            var unpauseResult = hub.SetValue("lifecycle.paused", false);
+            var unpauseResult = await hub.SetValueAsync("lifecycle.paused", false);
             Assert.That(unpauseResult.IsSuccess, Is.True);
             Assert.That(lifecycle.IsPaused, Is.False);
 
-            var unfocusResult = hub.SetValue("lifecycle.focused", false);
+            var unfocusResult = await hub.SetValueAsync("lifecycle.focused", false);
             Assert.That(unfocusResult.IsSuccess, Is.True);
             Assert.That(lifecycle.IsFocused, Is.False);
             Assert.That(lifecycle.IsActive, Is.False);
 
-            var focusResult = hub.SetValue("lifecycle.focused", true);
+            var focusResult = await hub.SetValueAsync("lifecycle.focused", true);
             Assert.That(focusResult.IsSuccess, Is.True);
             Assert.That(lifecycle.IsFocused, Is.True);
             Assert.That(lifecycle.IsActive, Is.True);
 
-            var lowMemoryResult = hub.Invoke("lifecycle.lowMemory");
+            var lowMemoryResult = await hub.InvokeAsync("lifecycle.lowMemory");
             Assert.That(lowMemoryResult.IsSuccess, Is.True);
             Assert.That(lowMemoryCount, Is.EqualTo(1));
 
-            var quitResult = hub.Invoke("lifecycle.quit");
+            var quitResult = await hub.InvokeAsync("lifecycle.quit");
             Assert.That(quitResult.IsSuccess, Is.True);
             Assert.That(lifecycle.IsQuitting, Is.True);
             Assert.That(quittingCount, Is.EqualTo(1));
@@ -203,12 +203,12 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             Assert.That(hub.TryGetNode("lifecycle.lowMemory", out var lowMemAfter) && !lowMemAfter!.IsEnabled, Is.True);
             Assert.That(hub.TryGetNode("lifecycle.quit", out var quitAfter) && !quitAfter!.IsEnabled, Is.True);
 
-            var lowMemoryAfterQuit = hub.Invoke("lifecycle.lowMemory");
+            var lowMemoryAfterQuit = await hub.InvokeAsync("lifecycle.lowMemory");
             Assert.That(lowMemoryAfterQuit.IsSuccess, Is.False);
             Assert.That(lowMemoryAfterQuit.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
             Assert.That(lowMemoryCount, Is.EqualTo(1));
 
-            var quitAfterQuit = hub.Invoke("lifecycle.quit");
+            var quitAfterQuit = await hub.InvokeAsync("lifecycle.quit");
             Assert.That(quitAfterQuit.IsSuccess, Is.False);
             Assert.That(quitAfterQuit.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
             Assert.That(quittingCount, Is.EqualTo(1));

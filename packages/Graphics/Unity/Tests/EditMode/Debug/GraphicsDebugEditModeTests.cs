@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
 using UnityKits.Graphics.Debug;
@@ -33,7 +34,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
         }
 
         [Test]
-        public void BindDebug_CapturesFullSnapshotMutatesControlsAndUnregistersOnDispose()
+        public async Task BindDebug_CapturesFullSnapshotMutatesControlsAndUnregistersOnDispose()
         {
             var display = new FakeDisplaySource();
             var service = new GraphicsService(new FakeApplier(), display);
@@ -60,24 +61,24 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
                 Assert.That(data.GetProperty("availableResolutions").GetArrayLength(), Is.EqualTo(2));
                 Assert.That(data.GetProperty("availableQualityLevels").GetArrayLength(), Is.EqualTo(3));
 
-                hub.SetValue("graphics.fullScreen", true);
+                await hub.SetValueAsync("graphics.fullScreen", true);
                 Assert.That(service.IsFullScreen, Is.True);
 
-                hub.SetValue("graphics.fullScreenMode", "ExclusiveFullScreen");
+                await hub.SetValueAsync("graphics.fullScreenMode", "ExclusiveFullScreen");
                 Assert.That(service.FullScreenMode, Is.EqualTo(DisplayFullScreenMode.ExclusiveFullScreen));
 
                 // Reject numeric and undefined enum strings without throwing
-                hub.SetValue("graphics.fullScreenMode", "999");
-                hub.SetValue("graphics.fullScreenMode", "-1");
+                await hub.SetValueAsync("graphics.fullScreenMode", "999");
+                await hub.SetValueAsync("graphics.fullScreenMode", "-1");
                 Assert.That(service.FullScreenMode, Is.EqualTo(DisplayFullScreenMode.ExclusiveFullScreen));
 
-                hub.SetValue("graphics.vSync", true);
+                await hub.SetValueAsync("graphics.vSync", true);
                 Assert.That(service.VSyncEnabled, Is.True);
 
-                hub.SetValue("graphics.vSyncCount", 2.6);
+                await hub.SetValueAsync("graphics.vSyncCount", 2.6);
                 Assert.That(service.VSyncCount, Is.EqualTo(3));
 
-                hub.SetValue("graphics.targetFrameRate", 143.6);
+                await hub.SetValueAsync("graphics.targetFrameRate", 143.6);
                 Assert.That(service.TargetFrameRate, Is.EqualTo(144));
 
                 // Reject NaN and Infinity on sliders
@@ -85,28 +86,38 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
                 Assert.That(vSyncNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
                 Assert.That(hub.TryGetNode("graphics.targetFrameRate", out var fpsNode), Is.True);
                 Assert.That(fpsNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
-                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("graphics.vSyncCount", double.NaN));
-                Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    hub.SetValue("graphics.vSyncCount", double.PositiveInfinity)
+                static async Task AssertThrowsOutOfRangeAsync(Func<Task> action)
+                {
+                    try
+                    {
+                        await action();
+                        Assert.Fail("Expected ArgumentOutOfRangeException was not thrown.");
+                    }
+                    catch (ArgumentOutOfRangeException) { }
+                }
+
+                await AssertThrowsOutOfRangeAsync(() => hub.SetValueAsync("graphics.vSyncCount", double.NaN));
+                await AssertThrowsOutOfRangeAsync(() =>
+                    hub.SetValueAsync("graphics.vSyncCount", double.PositiveInfinity)
                 );
-                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("graphics.targetFrameRate", double.NaN));
-                Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    hub.SetValue("graphics.targetFrameRate", double.NegativeInfinity)
+                await AssertThrowsOutOfRangeAsync(() => hub.SetValueAsync("graphics.targetFrameRate", double.NaN));
+                await AssertThrowsOutOfRangeAsync(() =>
+                    hub.SetValueAsync("graphics.targetFrameRate", double.NegativeInfinity)
                 );
                 Assert.That(service.VSyncCount, Is.EqualTo(3));
                 Assert.That(service.TargetFrameRate, Is.EqualTo(144));
 
-                hub.SetValue("graphics.qualityLevel", "High");
+                await hub.SetValueAsync("graphics.qualityLevel", "High");
                 Assert.That(service.QualityLevel, Is.EqualTo(2));
 
-                hub.SetValue("graphics.resolution", "1920x1080");
+                await hub.SetValueAsync("graphics.resolution", "1920x1080");
                 Assert.That(
                     service.Resolution,
                     Is.EqualTo(new DisplayResolution(1920, 1080, DisplayRefreshRate.FromHz(120)))
                 );
 
                 display.CurrentTargetFrameRate = 30;
-                hub.Invoke("graphics.refresh");
+                await hub.InvokeAsync("graphics.refresh");
                 Assert.That(service.TargetFrameRate, Is.EqualTo(30));
             }
 

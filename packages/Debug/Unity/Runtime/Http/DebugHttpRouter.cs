@@ -178,8 +178,7 @@ namespace UnityKits.Debug.Http
         {
             if (queryParams.TryGetValue("section", out var sectionName) && !string.IsNullOrWhiteSpace(sectionName))
             {
-                var section = _host.CaptureSection(sectionName);
-                if (section is null)
+                if (!_host.TryGetSection(sectionName, out var section))
                 {
                     return DebugHttpRouteResponse.Error(404, "SectionNotFound", $"Section '{sectionName}' not found.");
                 }
@@ -221,8 +220,7 @@ namespace UnityKits.Debug.Http
                 return DebugHttpRouteResponse.Error(400, "InvalidSection", "Section name must not be empty.");
             }
 
-            var section = _host.CaptureSection(sectionName);
-            return section is null
+            return !_host.TryGetSection(sectionName, out var section)
                 ? DebugHttpRouteResponse.Error(404, "SectionNotFound", $"Section '{sectionName}' not found.")
                 : DebugHttpRouteResponse.Json(200, DebugSectionDto.FromSnapshot(section));
         }

@@ -138,12 +138,11 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void WithHttpServer_RespectsMaxHttpRequestsPerFrame()
+        public void WithHttpServer_RespectsMaxRequestsPerStep()
         {
             using var unityHost = UnityDebugHost
                 .Create()
-                .WithHttpServer()
-                .WithMaxHttpRequestsPerFrame(1)
+                .WithHttpServer(builder => builder.WithMaxRequestsPerStep(1))
                 .Build()
                 .Start();
 
@@ -161,9 +160,6 @@ namespace UnityKits.Debug.Tests
             // Give the loopback listener thread time to enqueue all four requests before stepping.
             Thread.Sleep(100);
 
-            // ProcessFrame calls ProcessPendingRequests before and after Host.ProcessPending,
-            // so with MaxRequestsPerStep(1) and no WithMaxHttpRequestsPerFrame override,
-            // at most 2 HTTP requests can be handled in a single frame.
             var firstFrameProcessed = unityHost.ProcessFrame();
             Assert.That(firstFrameProcessed, Is.InRange(1, 2));
 

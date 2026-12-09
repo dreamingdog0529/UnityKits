@@ -1,6 +1,7 @@
 using System;
 using System.Linq;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
@@ -13,7 +14,7 @@ namespace UnityKits.Logging.Tests
         private static readonly DateTimeOffset FixedTimestamp = new(2026, 4, 1, 9, 10, 11, TimeSpan.FromHours(9));
 
         [Test]
-        public void BindDebug_ExposesSnapshotAndControls()
+        public async Task BindDebug_ExposesSnapshotAndControls()
         {
             using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
@@ -41,13 +42,13 @@ namespace UnityKits.Logging.Tests
             Assert.That(bufferNode.GetProperty("warningCount").GetInt32(), Is.EqualTo(1));
             Assert.That(bufferNode.GetProperty("errorCount").GetInt32(), Is.EqualTo(1));
 
-            Assert.That(hub.SetValue("logging.minimumLevel", "Error").IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("logging.minimumLevel", "Error")).IsSuccess, Is.True);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Error));
 
-            Assert.That(hub.Invoke("logging.clearCategoryOverrides").IsSuccess, Is.True);
+            Assert.That((await hub.InvokeAsync("logging.clearCategoryOverrides")).IsSuccess, Is.True);
             Assert.That(filter.GetCategoryLevels(), Is.Empty);
 
-            Assert.That(hub.Invoke("logging.buffer.clear").IsSuccess, Is.True);
+            Assert.That((await hub.InvokeAsync("logging.buffer.clear")).IsSuccess, Is.True);
             Assert.That(buffer.Count, Is.EqualTo(0));
         }
 
@@ -97,7 +98,7 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void BindDebug_Dispose_UnregistersSectionAndControls()
+        public async Task BindDebug_Dispose_UnregistersSectionAndControls()
         {
             using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
@@ -114,8 +115,8 @@ namespace UnityKits.Logging.Tests
             Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.False);
             Assert.That(hub.TryGetNode("logging.clearCategoryOverrides", out _), Is.False);
             Assert.That(hub.TryGetNode("logging.buffer.clear", out _), Is.False);
-            Assert.That(hub.SetValue("logging.minimumLevel", "Error").IsSuccess, Is.False);
-            Assert.That(hub.Invoke("logging.buffer.clear").IsSuccess, Is.False);
+            Assert.That((await hub.SetValueAsync("logging.minimumLevel", "Error")).IsSuccess, Is.False);
+            Assert.That((await hub.InvokeAsync("logging.buffer.clear")).IsSuccess, Is.False);
         }
 
         [Test]
@@ -212,22 +213,22 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void BindDebug_MinimumLevelControl_RejectsInvalidAndUndefinedValues()
+        public async Task BindDebug_MinimumLevelControl_RejectsInvalidAndUndefinedValues()
         {
             using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
 
             using var binding = filter.BindDebug(hub);
 
-            var invalidResult = hub.SetValue("logging.minimumLevel", "NotALevel");
+            var invalidResult = await hub.SetValueAsync("logging.minimumLevel", "NotALevel");
             Assert.That(invalidResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            var numericResult = hub.SetValue("logging.minimumLevel", "99");
+            var numericResult = await hub.SetValueAsync("logging.minimumLevel", "99");
             Assert.That(numericResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            var lowercaseResult = hub.SetValue("logging.minimumLevel", "error");
+            var lowercaseResult = await hub.SetValueAsync("logging.minimumLevel", "error");
             Assert.That(lowercaseResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
         }
@@ -275,7 +276,7 @@ namespace UnityKits.Logging.Tests
         }
 
         [Test]
-        public void BindDebug_CustomSectionNameAndControlPrefix_RegistersUnderSpecifiedNames()
+        public async Task BindDebug_CustomSectionNameAndControlPrefix_RegistersUnderSpecifiedNames()
         {
             using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Debug);
@@ -293,7 +294,7 @@ namespace UnityKits.Logging.Tests
             Assert.That(hub.TryGetNode("app.logs.buffer.clear", out _), Is.True);
             Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.False);
 
-            Assert.That(hub.SetValue("app.logs.minimumLevel", "Warning").IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("app.logs.minimumLevel", "Warning")).IsSuccess, Is.True);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Warning));
         }
 

@@ -54,7 +54,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
         }
 
         [Test]
-        public void BindDebug_ReloadControl_UpdatesLoadCountAndLastError()
+        public async Task BindDebug_ReloadControl_UpdatesLoadCountAndLastError()
         {
             var shouldFail = false;
             var version = 0;
@@ -78,7 +78,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
             using var hub = SignalHost.Create().Build();
             using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
 
-            _ = hub.Invoke("master.reload");
+            _ = await hub.InvokeAsync("master.reload");
             Assert.That(hub.TryGetSection("master", out var loadedSec), Is.True);
             var loaded = loadedSec!.Data!.Value;
             Assert.That(loaded.GetProperty("isLoaded").GetBoolean(), Is.True);
@@ -86,7 +86,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
             Assert.That(loaded.GetProperty("lastError").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
             shouldFail = true;
-            _ = hub.Invoke("master.reload");
+            _ = await hub.InvokeAsync("master.reload");
             Assert.That(hub.TryGetSection("master", out var failedSec), Is.True);
             var failed = failedSec!.Data!.Value;
             Assert.That(failed.GetProperty("isLoaded").GetBoolean(), Is.True);
@@ -95,7 +95,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
         }
 
         [Test]
-        public void BindDebug_UnloadControl_UnloadsAndSwallowsObjectDisposedAfterDispose()
+        public async Task BindDebug_UnloadControl_UnloadsAndSwallowsObjectDisposedAfterDispose()
         {
             var provider = MasterDataProvider
                 .Create(Parse)
@@ -106,14 +106,14 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
             using var hub = SignalHost.Create().Build();
             using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
 
-            _ = provider.LoadAsync().GetAwaiter().GetResult();
+            _ = await provider.LoadAsync();
             Assert.That(provider.IsLoaded, Is.True);
 
-            _ = hub.Invoke("master.unload");
+            _ = await hub.InvokeAsync("master.unload");
             Assert.That(provider.IsLoaded, Is.False);
 
             provider.Dispose();
-            Assert.DoesNotThrow(() => _ = hub.Invoke("master.unload"));
+            _ = await hub.InvokeAsync("master.unload");
         }
     }
 }

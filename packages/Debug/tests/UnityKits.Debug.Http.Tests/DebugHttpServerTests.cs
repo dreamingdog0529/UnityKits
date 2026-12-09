@@ -303,7 +303,7 @@ namespace UnityKits.Debug.Http.Tests
                 pumpThreadId = Environment.CurrentManagedThreadId;
                 while (!stopPump.IsCancellationRequested)
                 {
-                    var processed = server.Pump();
+                    var processed = server.ProcessPendingRequests();
                     if (processed == 0)
                     {
                         Thread.Sleep(2);
@@ -711,7 +711,7 @@ namespace UnityKits.Debug.Http.Tests
             using var reg = host.RegisterButton("btn.rec", () => { }, "Rec");
 
             host.StartRecording("rec-1");
-            host.Invoke("btn.rec");
+            await host.InvokeAsync("btn.rec");
             host.StopRecording();
 
             using var server = DebugHttpServer.Create(host).WithAutoDispatch().Build().Start();

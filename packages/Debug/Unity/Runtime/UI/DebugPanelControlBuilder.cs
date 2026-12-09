@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
 using UnityEngine.UIElements;
 using UnityKits.Debug.Signals;
 
@@ -15,24 +17,29 @@ namespace UnityKits.Debug.UI
         private readonly DebugPanelModel _model;
         private readonly VisualElement _controlList;
         private readonly Action<SignalCommandResult, bool> _applyResult;
+        private readonly CancellationToken _disposeToken;
+        private int _renderGeneration;
 
         public DebugPanelControlBuilder(
             DebugPanelUiFactory uiFactory,
             DebugPanelModel model,
             VisualElement controlList,
-            Action<SignalCommandResult, bool> applyResult
+            Action<SignalCommandResult, bool> applyResult,
+            CancellationToken disposeToken = default
         )
         {
             _uiFactory = uiFactory;
             _model = model;
             _controlList = controlList;
             _applyResult = applyResult;
+            _disposeToken = disposeToken;
         }
 
         public int DisplayedCount => _controlList.childCount;
 
         public void Render(IReadOnlyList<SignalNodeSnapshot> nodes)
         {
+            _renderGeneration++;
             _controlList.Clear();
 
             for (var i = 0; i < nodes.Count; i++)
@@ -84,7 +91,7 @@ namespace UnityKits.Debug.UI
             var row = InstantiateRow(_uiFactory.ButtonRowTemplate, snapshot);
             var button = row.Q<Button>("Button_実行")
                 ?? throw new InvalidOperationException("Missing required Button 'Button_実行' in button row template.");
-            button.clicked += () => _applyResult(_model.Invoke(snapshot.Id), true);
+            button.clicked += () => DispatchCommand(ct => _model.InvokeAsync(snapshot.Id, ct), true);
             button.SetEnabled(snapshot.IsEnabled);
         }
 
@@ -95,9 +102,16 @@ namespace UnityKits.Debug.UI
                 ?? throw new InvalidOperationException("Missing required Toggle 'Toggle' in toggle row template.");
             toggle.SetValueWithoutNotify(snapshot.Value.TryGetBool(out var current) && current);
             toggle.SetEnabled(snapshot.IsEnabled);
+            var latestRequestSeq = 0;
             toggle.RegisterValueChangedCallback(evt =>
-                _applyResult(_model.SetValue(snapshot.Id, SignalValue.FromBool(evt.newValue)), true)
-            );
+            {
+                var requestSeq = ++latestRequestSeq;
+                DispatchCommand(
+                    ct => _model.SetValueAsync(snapshot.Id, SignalValue.FromBool(evt.newValue), ct),
+                    true,
+                    isCurrent: () => requestSeq == latestRequestSeq
+                );
+            });
         }
 
         private void BuildSliderRow(SignalNodeSnapshot snapshot, SignalRange range)
@@ -122,6 +136,7 @@ namespace UnityKits.Debug.UI
             valueLabel.text = DebugPanelFormatter.FormatNodeValue(snapshot.Value);
 
             // ドラッグ中に行を作り直すと操作が途切れるため、スライダーだけは再描画せず値ラベルだけを追従させる
+            var latestRequestSeq = 0;
             slider.RegisterValueChangedCallback(evt =>
             {
                 var raw = (double)evt.newValue;
@@ -131,12 +146,19 @@ namespace UnityKits.Debug.UI
                 }
 
                 var snapped = SnapToRange(ClampToRange(raw, range), range);
-                var result = _model.SetValue(snapshot.Id, SignalValue.FromNumber(snapped));
-                _applyResult(result, false);
-                if (result.IsSuccess)
-                {
-                    valueLabel.text = snapped.ToString("0.##", CultureInfo.InvariantCulture);
-                }
+                var requestSeq = ++latestRequestSeq;
+                DispatchCommand(
+                    ct => _model.SetValueAsync(snapshot.Id, SignalValue.FromNumber(snapped), ct),
+                    false,
+                    result =>
+                    {
+                        if (result.IsSuccess)
+                        {
+                            valueLabel.text = snapped.ToString("0.##", CultureInfo.InvariantCulture);
+                        }
+                    },
+                    isCurrent: () => requestSeq == latestRequestSeq
+                );
             });
         }
 
@@ -163,7 +185,7 @@ namespace UnityKits.Debug.UI
                 }
 
                 var next = options[(index + 1) % options.Count];
-                _applyResult(_model.SetValue(snapshot.Id, SignalValue.FromString(next)), true);
+                DispatchCommand(ct => _model.SetValueAsync(snapshot.Id, SignalValue.FromString(next), ct), true);
             };
             button.SetEnabled(snapshot.IsEnabled);
         }
@@ -175,9 +197,16 @@ namespace UnityKits.Debug.UI
                 ?? throw new InvalidOperationException("Missing required TextField 'Input' in input row template.");
             input.SetValueWithoutNotify(DebugPanelFormatter.FormatNodeValue(snapshot.Value));
             input.SetEnabled(snapshot.IsEnabled);
+            var latestRequestSeq = 0;
             input.RegisterValueChangedCallback(evt =>
-                _applyResult(_model.SetValue(snapshot.Id, SignalValue.FromString(evt.newValue)), false)
-            );
+            {
+                var requestSeq = ++latestRequestSeq;
+                DispatchCommand(
+                    ct => _model.SetValueAsync(snapshot.Id, SignalValue.FromString(evt.newValue), ct),
+                    false,
+                    isCurrent: () => requestSeq == latestRequestSeq
+                );
+            });
         }
 
         private void BuildCustomRow(SignalNodeSnapshot snapshot, bool canInvoke, bool canSetValue)
@@ -194,7 +223,12 @@ namespace UnityKits.Debug.UI
             {
                 input.SetValueWithoutNotify(DebugPanelFormatter.FormatRawJson(snapshot.Value));
                 input.SetEnabled(snapshot.IsEnabled);
-                input.RegisterValueChangedCallback(evt => ApplyCustomJson(snapshot.Id, evt.newValue));
+                var latestRequestSeq = 0;
+                input.RegisterValueChangedCallback(evt =>
+                {
+                    var requestSeq = ++latestRequestSeq;
+                    ApplyCustomJson(snapshot.Id, evt.newValue, () => requestSeq == latestRequestSeq);
+                });
                 valueLabel.AddToClassList(HiddenClassName);
             }
             else if (!snapshot.Value.IsNone)
@@ -210,12 +244,12 @@ namespace UnityKits.Debug.UI
 
             if (canInvoke)
             {
-                button.clicked += () => _applyResult(_model.Invoke(snapshot.Id), true);
+                button.clicked += () => DispatchCommand(ct => _model.InvokeAsync(snapshot.Id, ct), true);
                 button.SetEnabled(snapshot.IsEnabled);
             }
             else if (snapshot.SupportsAction(SignalActions.Close))
             {
-                button.clicked += () => _applyResult(_model.Close(snapshot.Id), true);
+                button.clicked += () => DispatchCommand(ct => _model.CloseAsync(snapshot.Id, ct), true);
                 button.SetEnabled(snapshot.IsEnabled);
             }
             else
@@ -224,8 +258,13 @@ namespace UnityKits.Debug.UI
             }
         }
 
-        private void ApplyCustomJson(string id, string rawJson)
+        private void ApplyCustomJson(string id, string rawJson, Func<bool> isCurrent)
         {
+            if (_disposeToken.IsCancellationRequested)
+            {
+                return;
+            }
+
             SignalValue parsed;
             try
             {
@@ -241,11 +280,108 @@ namespace UnityKits.Debug.UI
                     0,
                     DateTimeOffset.UtcNow
                 );
-                _applyResult(failed, false);
+                ApplyCompletedResult(failed, false, _renderGeneration, null, isCurrent);
                 return;
             }
 
-            _applyResult(_model.SetValue(id, parsed), false);
+            DispatchCommand(ct => _model.SetValueAsync(id, parsed, ct), false, isCurrent: isCurrent);
+        }
+
+        private void DispatchCommand(
+            Func<CancellationToken, Task<SignalCommandResult>> commandFactory,
+            bool refreshAfter,
+            Action<SignalCommandResult>? onCompleted = null,
+            Func<bool>? isCurrent = null
+        )
+        {
+            if (_disposeToken.IsCancellationRequested)
+            {
+                return;
+            }
+
+            var generation = _renderGeneration;
+            Task<SignalCommandResult> task;
+            try
+            {
+                task = commandFactory(_disposeToken);
+            }
+            catch (OperationCanceledException)
+            {
+                return;
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+                return;
+            }
+
+            if (task.IsCompleted)
+            {
+                if (task.Status == TaskStatus.RanToCompletion)
+                {
+                    ApplyCompletedResult(task.Result, refreshAfter, generation, onCompleted, isCurrent);
+                }
+                else if (task.IsFaulted && task.Exception is not null)
+                {
+                    UnityEngine.Debug.LogException(task.Exception.GetBaseException());
+                }
+
+                return;
+            }
+
+            ObserveCommandAsync(task, refreshAfter, generation, onCompleted, isCurrent);
+        }
+
+        private async void ObserveCommandAsync(
+            Task<SignalCommandResult> task,
+            bool refreshAfter,
+            int generation,
+            Action<SignalCommandResult>? onCompleted,
+            Func<bool>? isCurrent
+        )
+        {
+            try
+            {
+                var result = await task;
+                ApplyCompletedResult(result, refreshAfter, generation, onCompleted, isCurrent);
+            }
+            catch (OperationCanceledException)
+            {
+                // 破棄やキャンセルによる中断は正常終了扱い
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
+        }
+
+        private void ApplyCompletedResult(
+            SignalCommandResult result,
+            bool refreshAfter,
+            int generation,
+            Action<SignalCommandResult>? onCompleted,
+            Func<bool>? isCurrent
+        )
+        {
+            if (_disposeToken.IsCancellationRequested || generation != _renderGeneration)
+            {
+                return;
+            }
+
+            if (isCurrent is not null && !isCurrent())
+            {
+                return;
+            }
+
+            try
+            {
+                _applyResult(result, refreshAfter);
+                onCompleted?.Invoke(result);
+            }
+            catch (Exception ex)
+            {
+                UnityEngine.Debug.LogException(ex);
+            }
         }
 
         private static bool IsWithinFloatRange(double value) =>

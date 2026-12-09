@@ -160,10 +160,11 @@ namespace UnityKits.Pathfinding.Tests
             }
 
             Assert.That(
-                hub.CaptureSection("pathfinding"),
-                Is.Null,
+                hub.TryGetSection("pathfinding", out var unregisteredSection),
+                Is.False,
                 "Section should be unregistered after binding.Dispose()"
             );
+            Assert.That(unregisteredSection, Is.Null);
 
             var disposedWorld = PathfindingWorld
                 .Empty(new Bounds(new Vector3(4f, 4f, 4f), new Vector3(8f, 8f, 8f)), 0.5f)
