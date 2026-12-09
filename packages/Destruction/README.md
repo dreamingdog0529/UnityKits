@@ -27,7 +27,7 @@ Unity Package Manager から `packages/Destruction/Unity/package.json` を追加
 
 ## データ設計
 
-- **`DestructibleGraphBlob`**: 破片ノード（`ChunkNode`: ローカル姿勢・`HalfExtents`・質量・ひずみ閾値・Anchor フラグ）と隣接エッジ（`ChunkEdge`: `ChunkA` / `ChunkB` / 結合強度）を不変 `BlobAsset` として保持します。`DestructibleGraphBuilder.Build` が OBB の軸投影 AABB 距離から近接エッジを構築します。コライダー生成ヘルパとして `CreateChunkBoxCollider` と `CreateChunkConvexCollider`（頂点数 4 未満は `default` を返却）を提供します。
+- **`DestructibleGraphBlob`**: 破片ノード（`ChunkNode`: ローカル姿勢・`HalfExtents`・質量・ひずみ閾値・Anchor フラグ）と隣接エッジ（`ChunkEdge`: `ChunkA` / `ChunkB` / 結合強度）を不変 `BlobAsset` として保持します。`DestructibleGraphBuilder.Build` が OBB の軸投影 AABB 距離から近接エッジを構築します。コライダー生成ヘルパとして `CreateChunkBoxCollider` と `CreateChunkConvexCollider`（未確保配列・頂点数 4 未満・非有限値を含む頂点がある場合は `default` を返却）を提供します。
 - **`DestructibleCluster`**: クラスタ親 Entity に付与される設定・状態コンポーネント（グラフ参照、初期／残存質量、衝突ダメージ係数、デブリ寿命・スリープ設定、ダーティフラグ、静的／動的フラグ、アンカー無視フラグ `IgnoreAnchors`）。ランタイム再構築した `CompoundCollider` の所有権は `RuntimeColliderCleanup`（`ICleanupComponentData`）で安全に管理・遅延解放されます。
 - **`ClusterChunkElement` / `ActiveEdgeElement`**: 親クラスタの `DynamicBuffer` として各破片 Entity・個別コライダー参照・蓄積ひずみ・インパルス・状態（`Attached` / `PendingDetach` / `Detached`）・分離連結グループ ID（`DetachmentGroupId`）および有効エッジフラグを管理します。
 - **`ChunkTag`**: 各破片 Entity から親クラスタ Entity と自身のインデックスを逆引きします。
@@ -39,12 +39,12 @@ Unity Package Manager から `packages/Destruction/Unity/package.json` を追加
 `AfterPhysicsSystemGroup` 配下の `DestructionSystemGroup` で以下の 5 システムが順次実行されます。
 
 1. **`DestructionFieldSystem`**: `DestructionFieldRequest`（Sphere / Box）を `IJobEntity`（`ScheduleParallel`）で並列評価し、範囲内の破片へ減衰付きひずみ・インパルスを蓄積してリクエスト Entity を破棄します。
-2. **`CollisionDamageSystem`**: Unity Physics の衝突イベント（`CollisionResponsePolicy.CollideRaiseCollisionEvents`）からインパルスを算出し、最小閾値を超える衝突について該当破片へひずみを蓄積します。
-3. **`ClusterEvaluationSystem`**: `IJobEntity`（`ScheduleParallel`）で並列評価します。ひずみ閾値を超えた破片のエッジを切断して連結性を評価し、Anchor ありクラスタ（`IgnoreAnchors == 0`）では Anchor 非連結成分を、Anchor なし／`IgnoreAnchors != 0` クラスタでは最大連結成分以外を `PendingDetach` へ遷移させます。さらに `PendingDetach` 破片群を生存エッジで連結成分分解し、各グループへ `DetachmentGroupId`（`1, 2, ...`）を割り当てます。
+2. **`CollisionDamageSystem`**: Unity Physics の衝突イベント（`CollisionResponsePolicy.CollideRaiseCollisionEvents`）からインパルスを算出し、最小閾値以上の衝突について該当破片へひずみを蓄積します。
+3. **`ClusterEvaluationSystem`**: `IJobEntity`（`ScheduleParallel`）で並列評価します。ひずみ閾値以上に達した破片のエッジ、または両端破片の最大蓄積ひずみがエッジ結合強度（`ConnectionStrength`）以上に達したエッジを切断して連結性を評価し、Anchor ありクラスタ（`IgnoreAnchors == 0`）では Anchor 非連結成分を、Anchor なし／`IgnoreAnchors != 0` クラスタでは最大連結成分以外を `PendingDetach` へ遷移させます。さらに `PendingDetach` 破片群を生存エッジで連結成分分解し、各グループへ `DetachmentGroupId`（`1, 2, ...`）を割り当てます。
 4. **`ChunkDetachmentSystem`**: `PendingDetach` 破片を `DetachmentGroupId` ごとに分離します。
    - **グループサイズ 1**: `Parent` を外してワールド姿勢と親の並進・角速度由来速度を継承させ、単体剛体デブリ・`DebrisLifetime` を付与します。
    - **グループサイズ 2 以上（部分クラスタ分離・階層破壊）**: 親と同一姿勢の動的サブクラスタ Entity（`IsStaticCluster = 0`, `IgnoreAnchors = 1`）を生成し、グラフ参照を共有しつつ所属破片・生存エッジを移管します。新規 `CompoundCollider` と質量・合成速度（重心基準の並進・角速度と蓄積インパルスの慣性空間変換）および `DebrisLifetime` を付与するため、分離後のサブクラスタもさらに 2 次破壊できます。
-   - 残存破片に対して親の `CompoundCollider` と質量をバッチ再構築し、全破片分離時は親の `PhysicsCollider` を削除します（旧ランタイム `CompoundCollider` は安全に遅延解放されます）。
+   - 残存破片に対して親の `CompoundCollider` と質量をバッチ再構築し、全破片分離時は親の `PhysicsCollider` を削除します（`IgnoreAnchors != 0` のサブクラスタではクラスタ Entity 自体も破棄し、通常の親クラスタ Entity は残存します。旧ランタイム `CompoundCollider` は安全に遅延解放されます）。
 5. **`DebrisCleanupSystem`**: `IJobEntity`（`ScheduleParallel`）で分離済みデブリ・サブクラスタの速度と経過時間を監視し、低速継続で `MakeStatic`（`PhysicsVelocity` / `PhysicsMass` 削除）または `Destroy`、`MaxLifetime` 超過で破棄します。サブクラスタを破棄する際は、所属する生存子破片 Entity も同時に破棄して孤立破片を防止します。
 
 ## 使用例
@@ -91,6 +91,12 @@ entityManager.AddComponentData(
 
 ## テストの実行
 
+EditMode テスト（`UnityKits.Destruction.Tests.EditMode`）と PlayMode テスト（`UnityKits.Destruction.Tests.PlayMode`、パフォーマンステストを含む）を実行できます。
+
 ```bash
+# EditMode テスト
 tools/check-unity-tests.sh --filter "UnityKits.Destruction"
+
+# PlayMode テスト
+Unity -batchmode -nographics -projectPath sandbox -runTests -testPlatform PlayMode -assemblyNames "UnityKits.Destruction.Tests.PlayMode" -testResults /tmp/destruction-playmode.xml
 ```
