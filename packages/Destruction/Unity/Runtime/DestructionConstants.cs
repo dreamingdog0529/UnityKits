@@ -3,6 +3,8 @@ namespace UnityKits.Destruction
     public static class DestructionConstants
     {
         public const float MinColliderExtent = 0.001f;
+        public const float ChunkColliderInset = 0.002f;
+        public const float MaxChunkColliderInsetRatio = 0.05f;
         public const float MinMass = 0.01f;
         public const float MinStrainThreshold = 0.001f;
         public const float MinRadius = 0.001f;

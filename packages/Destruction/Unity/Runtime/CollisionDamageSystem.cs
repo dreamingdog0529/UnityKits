@@ -93,7 +93,6 @@ namespace UnityKits.Destruction
                         collisionEvent.BodyIndexA,
                         collisionEvent.ColliderKeyA,
                         estimatedImpulse,
-                        collisionEvent.Normal,
                         details.AverageContactPointPosition
                     );
                 }
@@ -105,7 +104,6 @@ namespace UnityKits.Destruction
                         collisionEvent.BodyIndexB,
                         collisionEvent.ColliderKeyB,
                         estimatedImpulse,
-                        -collisionEvent.Normal,
                         details.AverageContactPointPosition
                     );
                 }
@@ -116,7 +114,6 @@ namespace UnityKits.Destruction
                 int bodyIndex,
                 ColliderKey colliderKey,
                 float estimatedImpulse,
-                float3 impulseNormal,
                 float3 contactPoint
             )
             {
@@ -151,9 +148,8 @@ namespace UnityKits.Destruction
                     return;
                 }
 
-                var normalDir = math.normalizesafe(impulseNormal, math.up());
+                // 物理ソルバが衝突応答を剛体速度へ適用済みのため、衝突インパルスの二重加算は不採用
                 chunk.AccumulatedStrain += estimatedImpulse * cluster.CollisionDamageScale;
-                chunk.AccumulatedLinearImpulse += normalDir * estimatedImpulse;
                 chunks[chunkIndex] = chunk;
 
                 cluster.IsDirty = 1;

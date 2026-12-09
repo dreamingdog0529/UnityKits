@@ -243,7 +243,18 @@ namespace UnityKits.Destruction
                         }
                     }
 
-                    RebuildParentCollider(ref ecb, clusterEntity, ref cluster, remainingChildren, remainingMass);
+                    RebuildParentCollider(
+                        ref ecb,
+                        clusterEntity,
+                        ref cluster,
+                        in clusterTransform,
+                        hasParentVelocity,
+                        parentLinear,
+                        parentWorldAngular,
+                        parentComWorld,
+                        remainingChildren,
+                        remainingMass
+                    );
                     clusterRef.ValueRW = cluster;
                 }
                 finally
@@ -585,6 +596,11 @@ namespace UnityKits.Destruction
             ref EntityCommandBuffer ecb,
             Entity clusterEntity,
             ref DestructibleCluster cluster,
+            in LocalTransform clusterTransform,
+            bool hasParentVelocity,
+            float3 parentLinear,
+            float3 parentWorldAngular,
+            float3 parentComWorld,
             NativeList<CompoundCollider.ColliderBlobInstance> remainingChildren,
             float remainingMass
         )
@@ -616,6 +632,20 @@ namespace UnityKits.Destruction
                 {
                     var newMass = PhysicsMass.CreateDynamic(newCompound.Value.MassProperties, cluster.RemainingMass);
                     ecb.SetComponent(clusterEntity, newMass);
+
+                    if (hasParentVelocity)
+                    {
+                        var newComWorld = clusterTransform.TransformPoint(newMass.CenterOfMass);
+                        var newInertiaWorldRot = math.normalizesafe(
+                            math.mul(clusterTransform.Rotation, newMass.InertiaOrientation)
+                        );
+                        var newLinear = parentLinear + math.cross(parentWorldAngular, newComWorld - parentComWorld);
+                        var newLocalAngular = math.rotate(math.inverse(newInertiaWorldRot), parentWorldAngular);
+                        ecb.SetComponent(
+                            clusterEntity,
+                            new PhysicsVelocity { Linear = newLinear, Angular = newLocalAngular }
+                        );
+                    }
                 }
             }
             else

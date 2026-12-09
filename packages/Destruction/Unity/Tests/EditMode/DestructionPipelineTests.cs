@@ -1124,6 +1124,201 @@ namespace UnityKits.Destruction.Tests
             }
         }
 
+        [Test]
+        public void DynamicCluster_PartialDetachment_UpdatesParentVelocityForNewCenterOfMass()
+        {
+            const float chunkHalfExtent = 0.5f;
+            const float chunkMass = 1f;
+            const float strainThreshold = 10f;
+            const float detachFieldRadius = 0.4f;
+            const float detachFieldStrain = 50f;
+            const float clusterRotationYRadians = 0.7f;
+            const float clusterRotationZRadians = 0.4f;
+            var initialLinear = new float3(1f, 2f, -0.5f);
+            var initialWorldAngular = new float3(1.5f, -2f, 3f);
+
+            var settings = ClusterCreationSettings.Default;
+            settings.IsStaticCluster = false;
+            settings.WorldRotation = math.normalizesafe(
+                math.mul(quaternion.RotateY(clusterRotationYRadians), quaternion.RotateZ(clusterRotationZRadians))
+            );
+
+            var em = _testWorld.EntityManager;
+            var inputs = new NativeArray<ChunkBuildInput>(4, Allocator.Temp);
+            RuntimeClusterHandle handle;
+            try
+            {
+                var halfExtents = new float3(chunkHalfExtent);
+                inputs[0] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = halfExtents,
+                    Mass = chunkMass,
+                    StrainThreshold = strainThreshold,
+                };
+                inputs[1] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(1f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = halfExtents,
+                    Mass = chunkMass,
+                    StrainThreshold = strainThreshold,
+                };
+                inputs[2] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0f, 1f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = halfExtents,
+                    Mass = chunkMass,
+                    StrainThreshold = strainThreshold,
+                };
+                inputs[3] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0f, 2f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = halfExtents,
+                    Mass = chunkMass,
+                    StrainThreshold = strainThreshold,
+                };
+                handle = _testWorld.Track(DestructionFactory.CreateCluster(em, inputs, settings));
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+
+            var clusterTransform = em.GetComponentData<LocalTransform>(handle.ClusterEntity);
+            var initialMass = em.GetComponentData<PhysicsMass>(handle.ClusterEntity);
+            var initialComWorld = clusterTransform.TransformPoint(initialMass.CenterOfMass);
+            var initialInertiaWorldRot = math.normalizesafe(
+                math.mul(clusterTransform.Rotation, initialMass.InertiaOrientation)
+            );
+            var initialLocalAngular = math.rotate(math.inverse(initialInertiaWorldRot), initialWorldAngular);
+
+            em.SetComponentData(
+                handle.ClusterEntity,
+                new PhysicsVelocity { Linear = initialLinear, Angular = initialLocalAngular }
+            );
+
+            var detachWorldPos = clusterTransform.TransformPoint(new float3(1f, 0f, 0f));
+            SpawnSphereField(center: detachWorldPos, radius: detachFieldRadius, strainAmount: detachFieldStrain);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            var updatedMass = em.GetComponentData<PhysicsMass>(handle.ClusterEntity);
+            var updatedVelocity = em.GetComponentData<PhysicsVelocity>(handle.ClusterEntity);
+            var updatedComWorld = clusterTransform.TransformPoint(updatedMass.CenterOfMass);
+            var expectedLinear = initialLinear + math.cross(initialWorldAngular, updatedComWorld - initialComWorld);
+
+            Assert.That(math.length(updatedComWorld - initialComWorld), Is.GreaterThan(0.1f));
+            Assert.That(
+                math.abs(math.dot(initialMass.InertiaOrientation.value, updatedMass.InertiaOrientation.value)),
+                Is.LessThan(0.999f)
+            );
+            Assert.That(updatedVelocity.Linear.x, Is.EqualTo(expectedLinear.x).Within(1e-3f));
+            Assert.That(updatedVelocity.Linear.y, Is.EqualTo(expectedLinear.y).Within(1e-3f));
+            Assert.That(updatedVelocity.Linear.z, Is.EqualTo(expectedLinear.z).Within(1e-3f));
+
+            var updatedInertiaWorldRot = math.normalizesafe(
+                math.mul(clusterTransform.Rotation, updatedMass.InertiaOrientation)
+            );
+            var updatedWorldAngular = math.rotate(updatedInertiaWorldRot, updatedVelocity.Angular);
+            Assert.That(updatedWorldAngular.x, Is.EqualTo(initialWorldAngular.x).Within(1e-3f));
+            Assert.That(updatedWorldAngular.y, Is.EqualTo(initialWorldAngular.y).Within(1e-3f));
+            Assert.That(updatedWorldAngular.z, Is.EqualTo(initialWorldAngular.z).Within(1e-3f));
+        }
+
+        [Test]
+        public void CollisionDamage_DynamicClusterImpact_DoesNotDoubleApplyImpulse()
+        {
+            const float highStrainThreshold = 1000f;
+            const float collisionDamageScale = 1f;
+            const float minimumCollisionImpulse = 0.5f;
+            const float projectileHalfExtent = 0.4f;
+            const float projectileMass = 10f;
+            const float projectileSpeed = 20f;
+            const int impactSteps = 15;
+
+            var settings = ClusterCreationSettings.Default;
+            settings.IsStaticCluster = false;
+            settings.CollisionDamageScale = collisionDamageScale;
+            settings.MinimumCollisionImpulse = minimumCollisionImpulse;
+
+            var em = _testWorld.EntityManager;
+            var handle = _testWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    em,
+                    new int3(1, 2, 1),
+                    new float3(1f),
+                    settings,
+                    anchorBottomLayer: false,
+                    chunkMass: 1f,
+                    strainThreshold: highStrainThreshold
+                )
+            );
+
+            _testWorld.CreateDynamicProjectileBox(
+                position: new float3(-2f, 0.5f, 0f),
+                halfExtents: new float3(projectileHalfExtent),
+                mass: projectileMass,
+                linearVelocity: new float3(projectileSpeed, 0f, 0f),
+                gravityFactor: 0f
+            );
+
+            for (var i = 0; i < impactSteps; i++)
+            {
+                _testWorld.StepWithPhysics(FixedDt);
+            }
+
+            var chunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var totalStrain = 0f;
+            for (var i = 0; i < chunks.Length; i++)
+            {
+                totalStrain += chunks[i].AccumulatedStrain;
+                Assert.That(math.length(chunks[i].AccumulatedLinearImpulse), Is.EqualTo(0f).Within(1e-5f));
+            }
+
+            Assert.That(totalStrain, Is.GreaterThan(0f));
+        }
+
+        [Test]
+        public unsafe void CreateGridCluster_BoxCollider_AppliesClearanceInset()
+        {
+            const float chunkSize = 0.8f;
+            const float tinyHalfExtent = 0.01f;
+            var em = _testWorld.EntityManager;
+            var handle = _testWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    em,
+                    new int3(2, 1, 1),
+                    new float3(chunkSize),
+                    ClusterCreationSettings.Default,
+                    anchorBottomLayer: true
+                )
+            );
+
+            var chunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var chunkCollider = chunks[0].ChunkCollider;
+            Assert.That(chunkCollider.IsCreated, Is.True);
+
+            var boxCollider = (Unity.Physics.BoxCollider*)chunkCollider.GetUnsafePtr();
+            var expectedSize = chunkSize - (DestructionConstants.ChunkColliderInset * 2f);
+            Assert.That(boxCollider->Size.x, Is.EqualTo(expectedSize).Within(1e-5f));
+            Assert.That(boxCollider->Size.y, Is.EqualTo(expectedSize).Within(1e-5f));
+            Assert.That(boxCollider->Size.z, Is.EqualTo(expectedSize).Within(1e-5f));
+
+            var tinyInset = DestructibleGraphBuilder.ComputeInsetHalfExtents(new float3(tinyHalfExtent));
+            var expectedTiny = tinyHalfExtent * (1f - DestructionConstants.MaxChunkColliderInsetRatio);
+            Assert.That(tinyInset.x, Is.EqualTo(expectedTiny).Within(1e-6f));
+
+            var minClamped = DestructibleGraphBuilder.ComputeInsetHalfExtents(
+                new float3(DestructionConstants.MinColliderExtent, float.NaN, float.PositiveInfinity)
+            );
+            Assert.That(minClamped.x, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
+            Assert.That(minClamped.y, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
+            Assert.That(minClamped.z, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
+        }
+
         private static Entity FindSingleSubCluster(EntityManager em, Entity parentClusterEntity)
         {
             using var query = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());

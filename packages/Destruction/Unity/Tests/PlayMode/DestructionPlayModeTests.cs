@@ -39,6 +39,18 @@ namespace UnityKits.Destruction.Tests.PlayMode
         private const float ShortDebrisMaxLifetime = 0.25f;
         private const float ShortDebrisSleepDuration = 0.1f;
         private const int CleanupFlushSteps = 25;
+        private const float DemoFixedDt = 0.02f;
+        private const float DemoFloorHalfExtentXZ = 30f;
+        private const float DemoChunkSize = 0.8f;
+        private const int DemoGridSize = 5;
+        private const float DemoBlastRadius = 2.92f;
+        private const float DemoBlastStrain = 25f;
+        private const float DemoBlastImpulse = 8f;
+        private const float DemoCollisionDamageScale = 1.5f;
+        private const float DemoMinimumCollisionImpulse = 0.25f;
+        private const int DemoSimulationSteps = 120;
+        private const float MaxAllowedLinearSpeed = 12f;
+        private const float MaxAllowedDetachmentSpeedJump = 0.5f;
 
         private DestructionPlayModeTestWorld _testWorld;
 
@@ -323,6 +335,203 @@ namespace UnityKits.Destruction.Tests.PlayMode
 
             Assert.That(detachedCount, Is.GreaterThan(0));
             Assert.DoesNotThrow(() => isolatedWorld.Dispose());
+        }
+
+        [Test]
+        public void Demo5x5x5CenterBlast_Radius292_SubClusterBreakHasNoAbnormalEjection()
+        {
+            using var isolatedWorld = new DestructionPlayModeTestWorld("Demo5x5x5ReproWorld");
+            var em = isolatedWorld.EntityManager;
+
+            isolatedWorld.CreateStaticFloor(
+                FloorY,
+                new float3(DemoFloorHalfExtentXZ, FloorHalfExtentY, DemoFloorHalfExtentXZ)
+            );
+
+            var halfHeight = DemoGridSize * DemoChunkSize * 0.5f;
+            var center = new float3(0f, halfHeight, 0f);
+
+            var settings = ClusterCreationSettings.Default;
+            settings.WorldPosition = center;
+            settings.IsStaticCluster = true;
+            settings.CollisionDamageScale = DemoCollisionDamageScale;
+            settings.MinimumCollisionImpulse = DemoMinimumCollisionImpulse;
+            settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
+
+            isolatedWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    em,
+                    new int3(DemoGridSize, DemoGridSize, DemoGridSize),
+                    new float3(DemoChunkSize),
+                    settings,
+                    anchorBottomLayer: true
+                )
+            );
+
+            isolatedWorld.SpawnSphereField(center, DemoBlastRadius, DemoBlastStrain, DemoBlastImpulse);
+
+            using var velocityQuery = em.CreateEntityQuery(ComponentType.ReadOnly<PhysicsVelocity>());
+            using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+
+            var physicsGroup = isolatedWorld.World.GetExistingSystemManaged<Unity.Physics.Systems.PhysicsSystemGroup>();
+            var afterPhysicsGroup =
+                isolatedWorld.World.GetExistingSystemManaged<Unity.Physics.Systems.AfterPhysicsSystemGroup>();
+            var endFixedEcb =
+                isolatedWorld.World.GetExistingSystemManaged<EndFixedStepSimulationEntityCommandBufferSystem>();
+
+            var elapsed = 0.0;
+            var peakSubClusterCount = 0;
+            var subClusterBroken = false;
+            var maxLinearSpeed = 0f;
+            var maxDetachmentSpeedJump = 0f;
+            var maxDetachmentUpwardJump = 0f;
+            var maxPostBreakSolverSpeedJump = 0f;
+            var detachedPreviousStep = false;
+
+            const int initialVelocityMapCapacity = 256;
+            var prevVelocities = new NativeHashMap<Entity, float3>(initialVelocityMapCapacity, Allocator.Temp);
+            try
+            {
+                for (var step = 0; step < DemoSimulationSteps; step++)
+                {
+                    elapsed += DemoFixedDt;
+                    isolatedWorld.World.SetTime(new Unity.Core.TimeData(elapsed, DemoFixedDt));
+
+                    physicsGroup.Update();
+                    em.CompleteAllTrackedJobs();
+
+                    var postPhysMax = MeasureMaxLinearSpeed(velocityQuery);
+                    var postPhysMaxUp = MeasureMaxUpwardSpeed(velocityQuery);
+
+                    if (detachedPreviousStep)
+                    {
+                        using var entities = velocityQuery.ToEntityArray(Allocator.Temp);
+                        using var velocities = velocityQuery.ToComponentDataArray<PhysicsVelocity>(Allocator.Temp);
+                        for (var i = 0; i < entities.Length; i++)
+                        {
+                            if (prevVelocities.TryGetValue(entities[i], out var prevVel))
+                            {
+                                var solverJump = math.length(velocities[i].Linear) - math.length(prevVel);
+                                if (solverJump > maxPostBreakSolverSpeedJump)
+                                {
+                                    maxPostBreakSolverSpeedJump = solverJump;
+                                }
+                            }
+                        }
+                    }
+
+                    var preDestBodyCount = velocityQuery.CalculateEntityCount();
+
+                    afterPhysicsGroup.Update();
+                    endFixedEcb.Update();
+                    em.CompleteAllTrackedJobs();
+
+                    var postDestBodyCount = velocityQuery.CalculateEntityCount();
+                    detachedPreviousStep = step > 0 && postDestBodyCount > preDestBodyCount;
+
+                    var postDestMax = MeasureMaxLinearSpeed(velocityQuery);
+                    if (postDestMax > maxLinearSpeed)
+                    {
+                        maxLinearSpeed = postDestMax;
+                    }
+
+                    if (step > 0)
+                    {
+                        var speedJump = postDestMax - postPhysMax;
+                        if (speedJump > maxDetachmentSpeedJump)
+                        {
+                            maxDetachmentSpeedJump = speedJump;
+                        }
+
+                        var upwardJump = MeasureMaxUpwardSpeed(velocityQuery) - postPhysMaxUp;
+                        if (upwardJump > maxDetachmentUpwardJump)
+                        {
+                            maxDetachmentUpwardJump = upwardJump;
+                        }
+                    }
+
+                    prevVelocities.Clear();
+                    using (var entities = velocityQuery.ToEntityArray(Allocator.Temp))
+                    using (var velocities = velocityQuery.ToComponentDataArray<PhysicsVelocity>(Allocator.Temp))
+                    {
+                        for (var i = 0; i < entities.Length; i++)
+                        {
+                            prevVelocities[entities[i]] = velocities[i].Linear;
+                        }
+                    }
+
+                    var subClusterCount = CountSubClusters(clusterQuery);
+                    if (subClusterCount > peakSubClusterCount)
+                    {
+                        peakSubClusterCount = subClusterCount;
+                    }
+                    else if (peakSubClusterCount > 0 && subClusterCount < peakSubClusterCount)
+                    {
+                        subClusterBroken = true;
+                    }
+                }
+            }
+            finally
+            {
+                prevVelocities.Dispose();
+            }
+
+            Assert.That(
+                peakSubClusterCount,
+                Is.GreaterThan(0),
+                "Expected dynamic sub-clusters from 5x5x5 center blast."
+            );
+            Assert.That(subClusterBroken, Is.True, "Expected dynamic sub-clusters to break during simulation.");
+            Assert.That(maxLinearSpeed, Is.LessThan(MaxAllowedLinearSpeed));
+            Assert.That(maxDetachmentSpeedJump, Is.LessThan(MaxAllowedDetachmentSpeedJump));
+            Assert.That(maxDetachmentUpwardJump, Is.LessThan(MaxAllowedDetachmentSpeedJump));
+            Assert.That(maxPostBreakSolverSpeedJump, Is.LessThan(MaxAllowedLinearSpeed * 0.5f));
+        }
+
+        private static float MeasureMaxLinearSpeed(EntityQuery velocityQuery)
+        {
+            using var velocities = velocityQuery.ToComponentDataArray<PhysicsVelocity>(Allocator.Temp);
+            var maxSpeed = 0f;
+            for (var i = 0; i < velocities.Length; i++)
+            {
+                var speed = math.length(velocities[i].Linear);
+                if (speed > maxSpeed)
+                {
+                    maxSpeed = speed;
+                }
+            }
+
+            return maxSpeed;
+        }
+
+        private static float MeasureMaxUpwardSpeed(EntityQuery velocityQuery)
+        {
+            using var velocities = velocityQuery.ToComponentDataArray<PhysicsVelocity>(Allocator.Temp);
+            var maxUp = 0f;
+            for (var i = 0; i < velocities.Length; i++)
+            {
+                if (velocities[i].Linear.y > maxUp)
+                {
+                    maxUp = velocities[i].Linear.y;
+                }
+            }
+
+            return maxUp;
+        }
+
+        private static int CountSubClusters(EntityQuery clusterQuery)
+        {
+            using var clusters = clusterQuery.ToComponentDataArray<DestructibleCluster>(Allocator.Temp);
+            var count = 0;
+            for (var i = 0; i < clusters.Length; i++)
+            {
+                if (clusters[i].IgnoreAnchors != 0)
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
 
         private static Entity FindSubClusterEntity(EntityManager em, Entity parentClusterEntity)
