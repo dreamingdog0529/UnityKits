@@ -1,0 +1,27 @@
+{
+  "name": "com.dreamingdog0529.health",
+  "version": "0.1.0",
+  "displayName": "UnityKits Health",
+  "description": "DOTS（Unity Entities + Burst）ベースの体力・ダメージ・回復・シールド・無敵・死亡および蘇生ライフサイクル基盤パッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "health",
+    "damage",
+    "heal",
+    "shield",
+    "dots",
+    "entities",
+    "burst"
+  ],
+  "dependencies": {
+    "com.unity.burst": "2.0.0",
+    "com.unity.collections": "6.6.0",
+    "com.unity.entities": "6.6.0",
+    "com.unity.mathematics": "1.4.0"
+  }
+}

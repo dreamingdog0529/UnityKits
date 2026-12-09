@@ -1,0 +1,29 @@
+{
+    "name": "UnityKits.Health.Debug",
+    "rootNamespace": "UnityKits.Health.Debug",
+    "references": [
+        "UnityKits.Health",
+        "UnityKits.Debug",
+        "Unity.Collections",
+        "Unity.Entities"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_HEALTH_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_HEALTH_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}

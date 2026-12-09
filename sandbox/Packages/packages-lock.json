@@ -68,6 +68,17 @@
       "source": "local",
       "dependencies": {}
     },
+    "com.dreamingdog0529.health": {
+      "version": "file:../../packages/Health/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.burst": "2.0.0",
+        "com.unity.collections": "6.6.0",
+        "com.unity.entities": "6.6.0",
+        "com.unity.mathematics": "1.4.0"
+      }
+    },
     "com.dreamingdog0529.input": {
       "version": "file:../../packages/Input/Unity",
       "depth": 0,
