@@ -224,7 +224,11 @@ namespace UnityKits.Destruction
                 }
             }
 
-            return DestructibleGraphBuilder.CreateChunkBoxCollider(halfExtents, filter, material);
+            return DestructibleGraphBuilder.CreateChunkBoxCollider(
+                DestructibleGraphBuilder.ComputeInsetHalfExtents(halfExtents),
+                filter,
+                material
+            );
         }
 
         private static float3 ResolveHalfExtents(DestructibleChunkAuthoring chunkAuthoring)

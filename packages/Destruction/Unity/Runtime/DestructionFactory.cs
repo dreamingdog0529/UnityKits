@@ -138,7 +138,7 @@ namespace UnityKits.Destruction
                 }
 
                 var sharedBoxCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
-                    halfExtents,
+                    DestructibleGraphBuilder.ComputeInsetHalfExtents(halfExtents),
                     CollisionFilter.Default,
                     DestructibleGraphBuilder.CreateCollisionEventMaterial()
                 );
@@ -244,7 +244,7 @@ namespace UnityKits.Destruction
                         else
                         {
                             chunkCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
-                                node.HalfExtents,
+                                DestructibleGraphBuilder.ComputeInsetHalfExtents(node.HalfExtents),
                                 filter,
                                 material
                             );

@@ -145,6 +145,18 @@ namespace UnityKits.Destruction
             return math.lengthsq(delta);
         }
 
+        public static float3 ComputeInsetHalfExtents(float3 halfExtents)
+        {
+            var minExtent = new float3(DestructionConstants.MinColliderExtent);
+            var finiteExtents = math.select(minExtent, halfExtents, math.isfinite(halfExtents));
+            var clamped = math.max(minExtent, finiteExtents);
+            var inset = math.min(
+                new float3(DestructionConstants.ChunkColliderInset),
+                clamped * DestructionConstants.MaxChunkColliderInsetRatio
+            );
+            return math.max(minExtent, clamped - inset);
+        }
+
         public static BlobAssetReference<Collider> CreateChunkBoxCollider(
             float3 halfExtents,
             CollisionFilter filter,
