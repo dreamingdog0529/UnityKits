@@ -18,13 +18,26 @@ namespace UnityKits.Firebase.Crashlytics.ZLogger
 
         public void Post(IZLoggerEntry log)
         {
+            if (log is null)
+                throw new ArgumentNullException(nameof(log));
+
             try
             {
+                if (_minimumLogLevel == LogLevel.None || _reporter is NullCrashReporter)
+                    return;
+
                 var logInfo = log.LogInfo;
+                if (logInfo.LogLevel < _minimumLogLevel)
+                    return;
+
                 if (logInfo.Exception is not null)
                     _reporter.RecordException(logInfo.Exception);
-                if (logInfo.LogLevel >= _minimumLogLevel)
-                    _reporter.Log(log.ToString());
+
+                _reporter.Log(log.ToString() ?? string.Empty);
+            }
+            catch (Exception)
+            {
+                // クラッシュレポーター側の異常で呼び出し元のロギング処理を止めない
             }
             finally
             {

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using UnityEngine;
 
 namespace UnityKits.Firebase.Crashlytics
@@ -9,37 +10,44 @@ namespace UnityKits.Firebase.Crashlytics
         private static bool _isForwarding;
 
         private readonly ICrashReporter _reporter;
-        private readonly UnityLogForwarderOptions _options;
-        private bool _disposed;
+        private readonly bool _includeInfoLogs;
+        private readonly bool _includeWarnings;
+        private readonly bool _includeStackTraceOnErrors;
+        private int _disposed;
 
         public UnityLogForwarder(ICrashReporter reporter, UnityLogForwarderOptions? options = null)
         {
             _reporter = reporter ?? throw new ArgumentNullException(nameof(reporter));
-            _options = options ?? new UnityLogForwarderOptions();
+            var resolvedOptions = options ?? new UnityLogForwarderOptions();
+            _includeInfoLogs = resolvedOptions.IncludeInfoLogs;
+            _includeWarnings = resolvedOptions.IncludeWarnings;
+            _includeStackTraceOnErrors = resolvedOptions.IncludeStackTraceOnErrors;
             Application.logMessageReceivedThreaded += OnLogMessageReceived;
         }
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
                 return;
 
-            _disposed = true;
             Application.logMessageReceivedThreaded -= OnLogMessageReceived;
         }
 
         private void OnLogMessageReceived(string condition, string stackTrace, LogType type)
         {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+
             // 転送先がログを出す実装だと、転送が自分自身を拾い続けて止まらなくなるため、転送中の呼び出しは拾わない
-            if (_isForwarding || !_options.ShouldForward(type))
+            if (_isForwarding || !ShouldForward(type))
                 return;
 
             _isForwarding = true;
             try
             {
-                _reporter.Log(condition);
+                _reporter.Log(condition ?? string.Empty);
                 if (
-                    _options.IncludeStackTraceOnErrors
+                    _includeStackTraceOnErrors
                     && !string.IsNullOrEmpty(stackTrace)
                     && type is LogType.Error or LogType.Exception or LogType.Assert
                 )
@@ -54,5 +62,13 @@ namespace UnityKits.Firebase.Crashlytics
                 _isForwarding = false;
             }
         }
+
+        private bool ShouldForward(LogType type) =>
+            type switch
+            {
+                LogType.Log => _includeInfoLogs,
+                LogType.Warning => _includeWarnings,
+                _ => true,
+            };
     }
 }

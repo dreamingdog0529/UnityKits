@@ -9,6 +9,7 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
     {
         private readonly CrashlyticsCoordinator _coordinator;
         private readonly CancellationTokenSource _cts = new();
+        private int _disposed;
 
         public FirebaseCrashlyticsEntryPoint(CrashlyticsCoordinator coordinator)
         {
@@ -17,11 +18,17 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
 
         public void Start()
         {
+            if (Volatile.Read(ref _disposed) != 0)
+                return;
+
             _coordinator.StartInBackground(_cts.Token);
         }
 
         public void Dispose()
         {
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                return;
+
             _cts.Cancel();
             _cts.Dispose();
         }

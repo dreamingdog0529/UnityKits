@@ -24,6 +24,8 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             LogAssert.Expect(LogType.Log, "Crashlytics user id: ");
 
             reporter.CollectionEnabled = false;
+            reporter.CollectionEnabled = false;
+            reporter.ReportUncaughtExceptionsAsFatal = true;
             reporter.ReportUncaughtExceptionsAsFatal = true;
             reporter.Log("hello");
             reporter.RecordException(new InvalidOperationException("boom"));

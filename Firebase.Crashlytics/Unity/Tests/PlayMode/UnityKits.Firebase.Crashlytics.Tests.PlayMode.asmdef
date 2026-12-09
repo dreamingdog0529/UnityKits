@@ -3,8 +3,7 @@
     "rootNamespace": "UnityKits.Firebase.Crashlytics.Tests",
     "references": [
         "UnityKits.Firebase.Crashlytics",
-        "UnityEngine.TestRunner",
-        "UnityEditor.TestRunner"
+        "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
