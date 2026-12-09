@@ -703,6 +703,446 @@ namespace UnityKits.Destruction.Tests
             Assert.That(em.HasComponent<PhysicsVelocity>(debris), Is.True);
         }
 
+        [Test]
+        public void PartialClusterDetachment_SpawnsDynamicSubClusterWithInheritedPoseAndEdges()
+        {
+            var handle = _testWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    _testWorld.EntityManager,
+                    new int3(1, 4, 1),
+                    new float3(1f, 1f, 1f),
+                    ClusterCreationSettings.Default,
+                    anchorBottomLayer: true,
+                    chunkMass: 2f,
+                    strainThreshold: 10f
+                )
+            );
+
+            var em = _testWorld.EntityManager;
+            var initialChunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var chunk1Entity = initialChunks[1].ChunkEntity;
+            var chunk2Entity = initialChunks[2].ChunkEntity;
+            var chunk3Entity = initialChunks[3].ChunkEntity;
+
+            // Grid (1,4,1) centers: y=-1.5 (0, anchor), y=-0.5 (1), y=0.5 (2), y=1.5 (3).
+            SpawnSphereField(center: new float3(0f, -0.5f, 0f), radius: 0.4f, strainAmount: 50f);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            var parentChunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            Assert.That(parentChunks[0].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(parentChunks[1].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(parentChunks[2].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(parentChunks[3].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(
+                em.GetComponentData<DestructibleCluster>(handle.ClusterEntity).RemainingMass,
+                Is.EqualTo(2f).Within(1e-3f)
+            );
+
+            Assert.That(em.HasComponent<Parent>(chunk1Entity), Is.False);
+            Assert.That(em.HasComponent<DebrisLifetime>(chunk1Entity), Is.True);
+
+            var subClusterEntity = FindSingleSubCluster(em, handle.ClusterEntity);
+            Assert.That(subClusterEntity, Is.Not.EqualTo(Entity.Null));
+
+            var parentCluster = em.GetComponentData<DestructibleCluster>(handle.ClusterEntity);
+            var subCluster = em.GetComponentData<DestructibleCluster>(subClusterEntity);
+            Assert.That(subCluster.Graph == parentCluster.Graph, Is.True);
+            Assert.That(subCluster.IsStaticCluster, Is.EqualTo((byte)0));
+            Assert.That(subCluster.IgnoreAnchors, Is.EqualTo((byte)1));
+            Assert.That(subCluster.InitialTotalMass, Is.EqualTo(4f).Within(1e-3f));
+            Assert.That(subCluster.RemainingMass, Is.EqualTo(4f).Within(1e-3f));
+
+            Assert.That(em.HasComponent<DebrisLifetime>(subClusterEntity), Is.True);
+            Assert.That(em.HasComponent<RuntimeColliderCleanup>(subClusterEntity), Is.True);
+            Assert.That(em.HasComponent<PhysicsVelocity>(subClusterEntity), Is.True);
+            Assert.That(em.HasComponent<PhysicsMass>(subClusterEntity), Is.True);
+
+            var subCollider = em.GetComponentData<PhysicsCollider>(subClusterEntity).Value;
+            Assert.That(subCollider.IsCreated, Is.True);
+            unsafe
+            {
+                var compound = (CompoundCollider*)subCollider.GetUnsafePtr();
+                Assert.That(compound->Type, Is.EqualTo(ColliderType.Compound));
+                Assert.That(compound->NumChildren, Is.EqualTo(2));
+            }
+
+            var subChunks = em.GetBuffer<ClusterChunkElement>(subClusterEntity);
+            Assert.That(subChunks.Length, Is.EqualTo(4));
+            Assert.That(subChunks[0].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(subChunks[0].ChunkEntity, Is.EqualTo(Entity.Null));
+            Assert.That(subChunks[1].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(subChunks[1].ChunkEntity, Is.EqualTo(Entity.Null));
+            Assert.That(subChunks[2].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(subChunks[2].ChunkEntity, Is.EqualTo(chunk2Entity));
+            Assert.That(subChunks[3].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(subChunks[3].ChunkEntity, Is.EqualTo(chunk3Entity));
+
+            Assert.That(em.GetComponentData<Parent>(chunk2Entity).Value, Is.EqualTo(subClusterEntity));
+            Assert.That(em.GetComponentData<Parent>(chunk3Entity).Value, Is.EqualTo(subClusterEntity));
+            Assert.That(em.GetComponentData<ChunkTag>(chunk2Entity).ClusterEntity, Is.EqualTo(subClusterEntity));
+            Assert.That(em.GetComponentData<ChunkTag>(chunk2Entity).ChunkIndex, Is.EqualTo(2));
+            Assert.That(em.GetComponentData<ChunkTag>(chunk3Entity).ClusterEntity, Is.EqualTo(subClusterEntity));
+            Assert.That(em.GetComponentData<ChunkTag>(chunk3Entity).ChunkIndex, Is.EqualTo(3));
+
+            var subEdges = em.GetBuffer<ActiveEdgeElement>(subClusterEntity);
+            var activeEdgeCount = 0;
+            for (var i = 0; i < subEdges.Length; i++)
+            {
+                if (subEdges[i].IsActive != 0)
+                {
+                    activeEdgeCount++;
+                }
+            }
+
+            Assert.That(activeEdgeCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void SubCluster_SecondaryDestruction_BreaksIntoSingleDebrisAndRebuildsCollider()
+        {
+            var handle = _testWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    _testWorld.EntityManager,
+                    new int3(1, 5, 1),
+                    new float3(1f, 1f, 1f),
+                    ClusterCreationSettings.Default,
+                    anchorBottomLayer: true,
+                    chunkMass: 2f,
+                    strainThreshold: 10f
+                )
+            );
+
+            var em = _testWorld.EntityManager;
+            var initialChunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var chunk4Entity = initialChunks[4].ChunkEntity;
+
+            // Grid (1,5,1) centers: y=-2 (0, anchor), y=-1 (1), y=0 (2), y=1 (3), y=2 (4).
+            SpawnSphereField(center: new float3(0f, -1f, 0f), radius: 0.4f, strainAmount: 50f);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            var subClusterEntity = FindSingleSubCluster(em, handle.ClusterEntity);
+            Assert.That(subClusterEntity, Is.Not.EqualTo(Entity.Null));
+            var initialSubCollider = em.GetComponentData<PhysicsCollider>(subClusterEntity).Value;
+
+            // Secondary destruction on chunk 4 (y=2) inside the sub-cluster.
+            SpawnSphereField(center: new float3(0f, 2f, 0f), radius: 0.4f, strainAmount: 50f);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            var subChunks = em.GetBuffer<ClusterChunkElement>(subClusterEntity);
+            Assert.That(subChunks[2].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(subChunks[3].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(subChunks[4].State, Is.EqualTo(ChunkState.Detached));
+
+            Assert.That(em.HasComponent<Parent>(chunk4Entity), Is.False);
+            Assert.That(em.HasComponent<DebrisLifetime>(chunk4Entity), Is.True);
+
+            var subCluster = em.GetComponentData<DestructibleCluster>(subClusterEntity);
+            Assert.That(subCluster.RemainingMass, Is.EqualTo(4f).Within(1e-3f));
+
+            var rebuiltSubCollider = em.GetComponentData<PhysicsCollider>(subClusterEntity).Value;
+            Assert.That(rebuiltSubCollider.IsCreated, Is.True);
+            Assert.That(rebuiltSubCollider != initialSubCollider, Is.True);
+            unsafe
+            {
+                var compound = (CompoundCollider*)rebuiltSubCollider.GetUnsafePtr();
+                Assert.That(compound->Type, Is.EqualTo(ColliderType.Compound));
+                Assert.That(compound->NumChildren, Is.EqualTo(2));
+            }
+        }
+
+        [Test]
+        public void CreateGridCluster_SharesSingleBoxColliderAcrossAllChunks()
+        {
+            using var isolatedWorld = new DestructionTestWorld("SharedBoxColliderWorld");
+            var em = isolatedWorld.EntityManager;
+            var handle = isolatedWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    em,
+                    new int3(3, 3, 3),
+                    new float3(1f, 1f, 1f),
+                    ClusterCreationSettings.Default,
+                    anchorBottomLayer: true
+                )
+            );
+
+            Assert.That(handle.OwnedColliderCount, Is.EqualTo(2));
+
+            var chunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            Assert.That(chunks.Length, Is.EqualTo(27));
+            var sharedCollider = chunks[0].ChunkCollider;
+            Assert.That(sharedCollider.IsCreated, Is.True);
+
+            for (var i = 1; i < chunks.Length; i++)
+            {
+                Assert.That(chunks[i].ChunkCollider == sharedCollider, Is.True);
+            }
+
+            // Detach a top corner chunk (1, 1, 1) and verify it uses the shared collider.
+            SpawnSphereField(em, center: new float3(1f, 1f, 1f), radius: 0.4f, strainAmount: 50f);
+            isolatedWorld.StepDestructionOnly(FixedDt);
+
+            chunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var detachedChunkEntity = chunks[26].ChunkEntity;
+            Assert.That(chunks[26].State, Is.EqualTo(ChunkState.Detached));
+            Assert.That(em.GetComponentData<PhysicsCollider>(detachedChunkEntity).Value == sharedCollider, Is.True);
+
+            Assert.DoesNotThrow(() => isolatedWorld.Dispose());
+        }
+
+        [Test]
+        public void ConvexColliderCluster_DetachesWithCustomConvexColliderWithoutDoubleDispose()
+        {
+            using var isolatedWorld = new DestructionTestWorld("ConvexColliderWorld");
+            var em = isolatedWorld.EntityManager;
+            var material = DestructibleGraphBuilder.CreateCollisionEventMaterial();
+
+            var insufficientVertices = new NativeArray<float3>(3, Allocator.Temp);
+            try
+            {
+                insufficientVertices[0] = new float3(0f, 0f, 0f);
+                insufficientVertices[1] = new float3(1f, 0f, 0f);
+                insufficientVertices[2] = new float3(0f, 1f, 0f);
+                var invalidConvex = DestructibleGraphBuilder.CreateChunkConvexCollider(
+                    insufficientVertices,
+                    CollisionFilter.Default,
+                    material
+                );
+                Assert.That(invalidConvex.IsCreated, Is.False);
+            }
+            finally
+            {
+                insufficientVertices.Dispose();
+            }
+
+            var tetraVertices = new NativeArray<float3>(4, Allocator.Temp);
+            BlobAssetReference<Collider> customConvex;
+            try
+            {
+                tetraVertices[0] = new float3(-0.5f, -0.5f, -0.5f);
+                tetraVertices[1] = new float3(0.5f, -0.5f, -0.5f);
+                tetraVertices[2] = new float3(0f, -0.5f, 0.5f);
+                tetraVertices[3] = new float3(0f, 0.5f, 0f);
+                customConvex = isolatedWorld.TrackBlob(
+                    DestructibleGraphBuilder.CreateChunkConvexCollider(tetraVertices, CollisionFilter.Default, material)
+                );
+            }
+            finally
+            {
+                tetraVertices.Dispose();
+            }
+
+            Assert.That(customConvex.IsCreated, Is.True);
+
+            var inputs = new NativeArray<ChunkBuildInput>(2, Allocator.Temp);
+            RuntimeClusterHandle handle;
+            try
+            {
+                inputs[0] = new ChunkBuildInput
+                {
+                    LocalPosition = float3.zero,
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                    IsAnchor = true,
+                    CustomCollider = customConvex,
+                };
+                inputs[1] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0f, 1f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                    IsAnchor = false,
+                    CustomCollider = customConvex,
+                };
+
+                handle = isolatedWorld.Track(
+                    DestructionFactory.CreateCluster(em, inputs, ClusterCreationSettings.Default)
+                );
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+
+            Assert.That(handle.OwnedColliderCount, Is.EqualTo(1));
+
+            SpawnSphereField(em, center: new float3(0f, 1f, 0f), radius: 0.4f, strainAmount: 50f);
+            isolatedWorld.StepDestructionOnly(FixedDt);
+
+            var chunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            Assert.That(chunks[0].State, Is.EqualTo(ChunkState.Attached));
+            Assert.That(chunks[1].State, Is.EqualTo(ChunkState.Detached));
+
+            var detachedCollider = em.GetComponentData<PhysicsCollider>(chunks[1].ChunkEntity).Value;
+            Assert.That(detachedCollider == customConvex, Is.True);
+            unsafe
+            {
+                Assert.That(detachedCollider.Value.Type, Is.EqualTo(ColliderType.Convex));
+            }
+
+            Assert.DoesNotThrow(() => isolatedWorld.Dispose());
+        }
+
+        [Test]
+        public void SubCluster_DebrisLifetimeExpiration_DestroysSubClusterAttachedChunksAndCleansUpCollider()
+        {
+            var settings = ClusterCreationSettings.Default;
+            settings.DebrisMaxLifetime = 0.5f;
+            settings.DebrisSleepDuration = 10f;
+
+            var handle = _testWorld.Track(
+                DestructionFactory.CreateGridCluster(
+                    _testWorld.EntityManager,
+                    new int3(1, 4, 1),
+                    new float3(1f, 1f, 1f),
+                    settings,
+                    anchorBottomLayer: true,
+                    chunkMass: 1f,
+                    strainThreshold: 10f
+                )
+            );
+
+            var em = _testWorld.EntityManager;
+            var initialChunks = em.GetBuffer<ClusterChunkElement>(handle.ClusterEntity);
+            var chunk0Entity = initialChunks[0].ChunkEntity;
+            var chunk2Entity = initialChunks[2].ChunkEntity;
+            var chunk3Entity = initialChunks[3].ChunkEntity;
+
+            SpawnSphereField(center: new float3(0f, -0.5f, 0f), radius: 0.4f, strainAmount: 50f);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            var subClusterEntity = FindSingleSubCluster(em, handle.ClusterEntity);
+            Assert.That(subClusterEntity, Is.Not.EqualTo(Entity.Null));
+
+            for (var i = 0; i < 6; i++)
+            {
+                _testWorld.StepDestructionOnly(0.1f);
+            }
+
+            Assert.That(em.Exists(chunk0Entity), Is.True);
+            Assert.That(em.Exists(chunk2Entity), Is.False);
+            Assert.That(em.Exists(chunk3Entity), Is.False);
+
+            // Flush orphaned RuntimeColliderCleanup removal and deferred collider disposal.
+            _testWorld.StepDestructionOnly(FixedDt);
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            Assert.That(em.Exists(subClusterEntity), Is.False);
+        }
+
+        [Test]
+        public void PartialClusterDetachment_MultipleDisconnectedGroups_SpawnsDistinctSubClustersInSameFrame()
+        {
+            var settings = ClusterCreationSettings.Default;
+            settings.IsStaticCluster = true;
+
+            var em = _testWorld.EntityManager;
+            var inputs = new NativeArray<ChunkBuildInput>(7, Allocator.Temp);
+            RuntimeClusterHandle anchoredHandle;
+            try
+            {
+                for (var i = 0; i < 7; i++)
+                {
+                    inputs[i] = new ChunkBuildInput
+                    {
+                        LocalPosition = new float3(i - 3, 0f, 0f),
+                        LocalRotation = quaternion.identity,
+                        HalfExtents = new float3(0.5f),
+                        Mass = 1f,
+                        StrainThreshold = 10f,
+                        IsAnchor = i == 3,
+                    };
+                }
+
+                anchoredHandle = _testWorld.Track(DestructionFactory.CreateCluster(em, inputs, settings));
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+
+            SpawnSphereField(new float3(-1f, 0f, 0f), 0.4f, 50f);
+            SpawnSphereField(new float3(1f, 0f, 0f), 0.4f, 50f);
+
+            _testWorld.StepDestructionOnly(FixedDt);
+
+            using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+            using var clusterEntities = clusterQuery.ToEntityArray(Allocator.Temp);
+
+            var subClusterCount = 0;
+            for (var i = 0; i < clusterEntities.Length; i++)
+            {
+                if (clusterEntities[i] == anchoredHandle.ClusterEntity)
+                {
+                    continue;
+                }
+
+                subClusterCount++;
+                var subCluster = em.GetComponentData<DestructibleCluster>(clusterEntities[i]);
+                Assert.That(subCluster.IgnoreAnchors, Is.EqualTo((byte)1));
+                var subChunks = em.GetBuffer<ClusterChunkElement>(clusterEntities[i]);
+                var attachedInSub = 0;
+                for (var c = 0; c < subChunks.Length; c++)
+                {
+                    if (subChunks[c].State == ChunkState.Attached)
+                    {
+                        attachedInSub++;
+                    }
+                }
+
+                Assert.That(attachedInSub, Is.EqualTo(2));
+            }
+
+            Assert.That(subClusterCount, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void ConvexCollider_NonFiniteVertices_ReturnsNullReference()
+        {
+            var vertices = new NativeArray<float3>(4, Allocator.Temp);
+            try
+            {
+                vertices[0] = new float3(0f, 0f, 0f);
+                vertices[1] = new float3(1f, 0f, 0f);
+                vertices[2] = new float3(0f, 1f, 0f);
+                vertices[3] = new float3(float.NaN, 0f, 1f);
+
+                var collider = DestructibleGraphBuilder.CreateChunkConvexCollider(
+                    vertices,
+                    CollisionFilter.Default,
+                    DestructibleGraphBuilder.CreateCollisionEventMaterial()
+                );
+
+                Assert.That(collider.IsCreated, Is.False);
+            }
+            finally
+            {
+                vertices.Dispose();
+            }
+        }
+
+        private static Entity FindSingleSubCluster(EntityManager em, Entity parentClusterEntity)
+        {
+            using var query = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+            using var entities = query.ToEntityArray(Allocator.Temp);
+            var found = Entity.Null;
+            for (var i = 0; i < entities.Length; i++)
+            {
+                if (entities[i] == parentClusterEntity)
+                {
+                    continue;
+                }
+
+                Assert.That(found, Is.EqualTo(Entity.Null), "Expected exactly one sub-cluster entity.");
+                found = entities[i];
+            }
+
+            return found;
+        }
+
         private void SpawnSphereField(
             float3 center,
             float radius,

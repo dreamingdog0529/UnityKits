@@ -23,35 +23,47 @@ namespace UnityKits.Destruction
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            var requestEntities = _requestQuery.ToEntityArray(Allocator.Temp);
-            var requests = _requestQuery.ToComponentDataArray<DestructionFieldRequest>(Allocator.Temp);
+            var requests = _requestQuery.ToComponentDataArray<DestructionFieldRequest>(Allocator.TempJob);
+            using var requestEntities = _requestQuery.ToEntityArray(Allocator.Temp);
 
             var ecbSingleton = SystemAPI.GetSingleton<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>();
             var ecb = ecbSingleton.CreateCommandBuffer(state.WorldUnmanaged);
 
-            foreach (
-                var (clusterRef, clusterTransform, chunks) in SystemAPI.Query<
-                    RefRW<DestructibleCluster>,
-                    RefRO<LocalTransform>,
-                    DynamicBuffer<ClusterChunkElement>
-                >()
+            for (var r = 0; r < requestEntities.Length; r++)
+            {
+                ecb.DestroyEntity(requestEntities[r]);
+            }
+
+            var job = new ApplyDestructionFieldJob { Requests = requests };
+            state.Dependency = job.ScheduleParallel(state.Dependency);
+        }
+
+        [BurstCompile]
+        private partial struct ApplyDestructionFieldJob : IJobEntity
+        {
+            [ReadOnly]
+            [DeallocateOnJobCompletion]
+            public NativeArray<DestructionFieldRequest> Requests;
+
+            private void Execute(
+                ref DestructibleCluster cluster,
+                in LocalTransform clusterTransform,
+                DynamicBuffer<ClusterChunkElement> chunks
             )
             {
-                var graph = clusterRef.ValueRO.Graph;
+                var graph = cluster.Graph;
                 if (!graph.IsCreated)
                 {
-                    continue;
+                    return;
                 }
 
                 ref var nodes = ref graph.Value.Nodes;
                 var chunkCount = math.min(chunks.Length, nodes.Length);
-                var transform = clusterTransform.ValueRO;
-                var chunkBuffer = chunks;
                 var dirty = false;
 
-                for (var r = 0; r < requests.Length; r++)
+                for (var r = 0; r < Requests.Length; r++)
                 {
-                    var request = requests[r];
+                    var request = Requests[r];
                     if (
                         !math.all(math.isfinite(request.Center))
                         || !math.isfinite(request.StrainAmount)
@@ -93,13 +105,13 @@ namespace UnityKits.Destruction
 
                     for (var i = 0; i < chunkCount; i++)
                     {
-                        var chunk = chunkBuffer[i];
+                        var chunk = chunks[i];
                         if (chunk.State != ChunkState.Attached)
                         {
                             continue;
                         }
 
-                        var chunkWorldPos = transform.TransformPoint(nodes[i].LocalPosition);
+                        var chunkWorldPos = clusterTransform.TransformPoint(nodes[i].LocalPosition);
                         var delta = chunkWorldPos - request.Center;
                         var distSq = math.lengthsq(delta);
 
@@ -139,20 +151,15 @@ namespace UnityKits.Destruction
 
                         chunk.AccumulatedStrain += strainAmount * falloff;
                         chunk.AccumulatedLinearImpulse += direction * (impulseStrength * falloff);
-                        chunkBuffer[i] = chunk;
+                        chunks[i] = chunk;
                         dirty = true;
                     }
                 }
 
                 if (dirty)
                 {
-                    clusterRef.ValueRW.IsDirty = 1;
+                    cluster.IsDirty = 1;
                 }
-            }
-
-            for (var r = 0; r < requestEntities.Length; r++)
-            {
-                ecb.DestroyEntity(requestEntities[r]);
             }
         }
     }

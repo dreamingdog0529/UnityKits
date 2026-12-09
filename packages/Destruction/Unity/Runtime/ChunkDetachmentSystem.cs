@@ -25,7 +25,7 @@ namespace UnityKits.Destruction
             _liveRuntimeColliders = new NativeList<BlobAssetReference<Collider>>(16, Allocator.Persistent);
             _pendingDisposeColliders = new NativeList<BlobAssetReference<Collider>>(16, Allocator.Persistent);
             _velocityLookup = state.GetComponentLookup<PhysicsVelocity>(true);
-            _massLookup = state.GetComponentLookup<PhysicsMass>(false);
+            _massLookup = state.GetComponentLookup<PhysicsMass>(true);
             _cleanupLookup = state.GetComponentLookup<RuntimeColliderCleanup>(true);
             _orphanedCleanupQuery = SystemAPI
                 .QueryBuilder()
@@ -61,6 +61,7 @@ namespace UnityKits.Destruction
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
+            state.CompleteDependency();
             DisposePendingColliders();
 
             if (!SystemAPI.TryGetSingleton<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>(out var ecbRef))
@@ -88,8 +89,13 @@ namespace UnityKits.Destruction
             _cleanupLookup.Update(ref state);
 
             foreach (
-                var (clusterRef, clusterTransformRef, chunks, clusterEntity) in SystemAPI
-                    .Query<RefRW<DestructibleCluster>, RefRO<LocalTransform>, DynamicBuffer<ClusterChunkElement>>()
+                var (clusterRef, clusterTransformRef, chunks, activeEdges, clusterEntity) in SystemAPI
+                    .Query<
+                        RefRW<DestructibleCluster>,
+                        RefRO<LocalTransform>,
+                        DynamicBuffer<ClusterChunkElement>,
+                        DynamicBuffer<ActiveEdgeElement>
+                    >()
                     .WithEntityAccess()
             )
             {
@@ -103,12 +109,17 @@ namespace UnityKits.Destruction
                 var chunkCount = math.min(chunks.Length, nodes.Length);
 
                 var hasPendingDetach = false;
+                var maxGroupId = DestructionConstants.UnassignedDetachmentGroupId;
                 for (var i = 0; i < chunkCount; i++)
                 {
-                    if (chunks[i].State == ChunkState.PendingDetach)
+                    var chunk = chunks[i];
+                    if (chunk.State == ChunkState.PendingDetach)
                     {
                         hasPendingDetach = true;
-                        break;
+                        if (chunk.DetachmentGroupId > maxGroupId)
+                        {
+                            maxGroupId = chunk.DetachmentGroupId;
+                        }
                     }
                 }
 
@@ -128,7 +139,9 @@ namespace UnityKits.Destruction
                 if (hasParentVelocity)
                 {
                     var inertiaOrientation = hasParentMass ? parentMass.InertiaOrientation : quaternion.identity;
-                    var parentInertiaWorldRot = math.mul(clusterTransform.Rotation, inertiaOrientation);
+                    var parentInertiaWorldRot = math.normalizesafe(
+                        math.mul(clusterTransform.Rotation, inertiaOrientation)
+                    );
                     parentWorldAngular = math.rotate(parentInertiaWorldRot, parentVelocity.Angular);
                     if (hasParentMass)
                     {
@@ -145,6 +158,55 @@ namespace UnityKits.Destruction
 
                 try
                 {
+                    if (maxGroupId >= DestructionConstants.FirstDetachmentGroupId)
+                    {
+                        var groupCounts = new NativeArray<int>(maxGroupId + 1, Allocator.Temp);
+                        try
+                        {
+                            for (var i = 0; i < chunkCount; i++)
+                            {
+                                var chunk = chunkBuffer[i];
+                                if (
+                                    chunk.State == ChunkState.PendingDetach
+                                    && chunk.DetachmentGroupId >= DestructionConstants.FirstDetachmentGroupId
+                                    && chunk.DetachmentGroupId <= maxGroupId
+                                )
+                                {
+                                    groupCounts[chunk.DetachmentGroupId]++;
+                                }
+                            }
+
+                            for (
+                                var groupId = DestructionConstants.FirstDetachmentGroupId;
+                                groupId <= maxGroupId;
+                                groupId++
+                            )
+                            {
+                                if (groupCounts[groupId] >= DestructionConstants.MinSubClusterChunkCount)
+                                {
+                                    SpawnSubCluster(
+                                        ref ecb,
+                                        groupId,
+                                        groupCounts[groupId],
+                                        ref cluster.Graph.Value,
+                                        in cluster,
+                                        in clusterTransform,
+                                        chunkBuffer,
+                                        activeEdges,
+                                        chunkCount,
+                                        parentLinear,
+                                        parentWorldAngular,
+                                        parentComWorld
+                                    );
+                                }
+                            }
+                        }
+                        finally
+                        {
+                            groupCounts.Dispose();
+                        }
+                    }
+
                     for (var i = 0; i < chunkCount; i++)
                     {
                         var chunk = chunkBuffer[i];
@@ -188,6 +250,225 @@ namespace UnityKits.Destruction
                 {
                     remainingChildren.Dispose();
                 }
+            }
+        }
+
+        private unsafe void SpawnSubCluster(
+            ref EntityCommandBuffer ecb,
+            int groupId,
+            int groupSize,
+            ref DestructibleGraphBlob graph,
+            in DestructibleCluster parentCluster,
+            in LocalTransform clusterTransform,
+            DynamicBuffer<ClusterChunkElement> parentChunks,
+            DynamicBuffer<ActiveEdgeElement> parentEdges,
+            int chunkCount,
+            float3 parentLinear,
+            float3 parentWorldAngular,
+            float3 parentComWorld
+        )
+        {
+            ref var nodes = ref graph.Nodes;
+            ref var graphEdges = ref graph.Edges;
+
+            var subCompoundChildren = new NativeList<CompoundCollider.ColliderBlobInstance>(groupSize, Allocator.Temp);
+            try
+            {
+                var subTotalMass = 0f;
+                for (var i = 0; i < chunkCount; i++)
+                {
+                    var chunk = parentChunks[i];
+                    if (chunk.State != ChunkState.PendingDetach || chunk.DetachmentGroupId != groupId)
+                    {
+                        continue;
+                    }
+
+                    ref var node = ref nodes[i];
+                    subTotalMass += math.max(DestructionConstants.MinMass, node.Mass);
+
+                    if (chunk.ChunkCollider.IsCreated)
+                    {
+                        subCompoundChildren.Add(
+                            new CompoundCollider.ColliderBlobInstance
+                            {
+                                Collider = chunk.ChunkCollider,
+                                CompoundFromChild = new RigidTransform(node.LocalRotation, node.LocalPosition),
+                                Entity = chunk.ChunkEntity,
+                            }
+                        );
+                    }
+                }
+
+                if (subCompoundChildren.Length == 0)
+                {
+                    return;
+                }
+
+                subTotalMass = math.max(DestructionConstants.MinMass, subTotalMass);
+                var subCompound = CompoundCollider.Create(subCompoundChildren.AsArray());
+                _liveRuntimeColliders.Add(subCompound);
+
+                var subClusterEntity = ecb.CreateEntity();
+                ecb.AddComponent(subClusterEntity, clusterTransform);
+                ecb.AddComponent(subClusterEntity, new LocalToWorld { Value = clusterTransform.ToMatrix() });
+                ecb.AddComponent(
+                    subClusterEntity,
+                    new DestructibleCluster
+                    {
+                        Graph = parentCluster.Graph,
+                        InitialTotalMass = subTotalMass,
+                        RemainingMass = subTotalMass,
+                        CollisionDamageScale = parentCluster.CollisionDamageScale,
+                        MinimumCollisionImpulse = parentCluster.MinimumCollisionImpulse,
+                        DebrisMaxLifetime = parentCluster.DebrisMaxLifetime,
+                        DebrisSleepSpeedThreshold = parentCluster.DebrisSleepSpeedThreshold,
+                        DebrisSleepAngularSpeedThreshold = parentCluster.DebrisSleepAngularSpeedThreshold,
+                        DebrisSleepDuration = parentCluster.DebrisSleepDuration,
+                        DebrisRestBehavior = parentCluster.DebrisRestBehavior,
+                        IsDirty = 0,
+                        IsStaticCluster = 0,
+                        IgnoreAnchors = 1,
+                    }
+                );
+
+                var subMass = PhysicsMass.CreateDynamic(subCompound.Value.MassProperties, subTotalMass);
+                var subComWorld = clusterTransform.TransformPoint(subMass.CenterOfMass);
+                var subInertiaWorldRot = math.normalizesafe(
+                    math.mul(clusterTransform.Rotation, subMass.InertiaOrientation)
+                );
+                var invSubInertiaWorldRot = math.inverse(subInertiaWorldRot);
+
+                var totalLinearImpulse = float3.zero;
+                var totalWorldAngularImpulse = float3.zero;
+
+                var subChunks = ecb.AddBuffer<ClusterChunkElement>(subClusterEntity);
+                subChunks.ResizeUninitialized(parentChunks.Length);
+
+                for (var i = 0; i < parentChunks.Length; i++)
+                {
+                    if (i < chunkCount)
+                    {
+                        var chunk = parentChunks[i];
+                        if (chunk.State == ChunkState.PendingDetach && chunk.DetachmentGroupId == groupId)
+                        {
+                            var chunkWorldPos = clusterTransform.TransformPoint(nodes[i].LocalPosition);
+                            var radial = chunkWorldPos - subComWorld;
+                            totalLinearImpulse += chunk.AccumulatedLinearImpulse;
+                            totalWorldAngularImpulse +=
+                                math.cross(radial, chunk.AccumulatedLinearImpulse) + chunk.AccumulatedAngularImpulse;
+
+                            subChunks[i] = new ClusterChunkElement
+                            {
+                                ChunkEntity = chunk.ChunkEntity,
+                                ChunkCollider = chunk.ChunkCollider,
+                                AccumulatedStrain = 0f,
+                                AccumulatedLinearImpulse = float3.zero,
+                                AccumulatedAngularImpulse = float3.zero,
+                                State = ChunkState.Attached,
+                                DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId,
+                            };
+                            continue;
+                        }
+                    }
+
+                    subChunks[i] = new ClusterChunkElement
+                    {
+                        ChunkEntity = Entity.Null,
+                        ChunkCollider = default,
+                        AccumulatedStrain = 0f,
+                        AccumulatedLinearImpulse = float3.zero,
+                        AccumulatedAngularImpulse = float3.zero,
+                        State = ChunkState.Detached,
+                        DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId,
+                    };
+                }
+
+                var subEdges = ecb.AddBuffer<ActiveEdgeElement>(subClusterEntity);
+                subEdges.ResizeUninitialized(parentEdges.Length);
+                var edgeCount = math.min(parentEdges.Length, graphEdges.Length);
+                for (var e = 0; e < parentEdges.Length; e++)
+                {
+                    byte isActive = 0;
+                    if (e < edgeCount && parentEdges[e].IsActive != 0)
+                    {
+                        ref var edge = ref graphEdges[e];
+                        var a = edge.ChunkA;
+                        var b = edge.ChunkB;
+                        if (
+                            a >= 0
+                            && a < chunkCount
+                            && b >= 0
+                            && b < chunkCount
+                            && parentChunks[a].State == ChunkState.PendingDetach
+                            && parentChunks[a].DetachmentGroupId == groupId
+                            && parentChunks[b].State == ChunkState.PendingDetach
+                            && parentChunks[b].DetachmentGroupId == groupId
+                        )
+                        {
+                            isActive = 1;
+                        }
+                    }
+
+                    subEdges[e] = new ActiveEdgeElement { IsActive = isActive };
+                }
+
+                for (var i = 0; i < chunkCount; i++)
+                {
+                    var chunk = parentChunks[i];
+                    if (chunk.State != ChunkState.PendingDetach || chunk.DetachmentGroupId != groupId)
+                    {
+                        continue;
+                    }
+
+                    if (chunk.ChunkEntity != Entity.Null)
+                    {
+                        ecb.SetComponent(chunk.ChunkEntity, new Parent { Value = subClusterEntity });
+                        ecb.SetComponent(
+                            chunk.ChunkEntity,
+                            new ChunkTag { ClusterEntity = subClusterEntity, ChunkIndex = i }
+                        );
+                    }
+
+                    chunk.State = ChunkState.Detached;
+                    chunk.DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId;
+                    chunk.AccumulatedStrain = 0f;
+                    chunk.AccumulatedLinearImpulse = float3.zero;
+                    chunk.AccumulatedAngularImpulse = float3.zero;
+                    parentChunks[i] = chunk;
+                }
+
+                var inheritedLinear = parentLinear + math.cross(parentWorldAngular, subComWorld - parentComWorld);
+                var subLinear = inheritedLinear + (totalLinearImpulse / subTotalMass);
+                var inheritedLocalAngular = math.rotate(invSubInertiaWorldRot, parentWorldAngular);
+                var localAngularImpulse = math.rotate(invSubInertiaWorldRot, totalWorldAngularImpulse);
+                var subLocalAngular = inheritedLocalAngular + (localAngularImpulse * subMass.InverseInertia);
+
+                ecb.AddComponent(subClusterEntity, new PhysicsCollider { Value = subCompound });
+                ecb.AddComponent(subClusterEntity, new RuntimeColliderCleanup { Collider = subCompound });
+                ecb.AddSharedComponent(subClusterEntity, new PhysicsWorldIndex());
+                ecb.AddComponent(subClusterEntity, subMass);
+                ecb.AddComponent(
+                    subClusterEntity,
+                    new PhysicsVelocity { Linear = subLinear, Angular = subLocalAngular }
+                );
+                ecb.AddComponent(
+                    subClusterEntity,
+                    new DebrisLifetime
+                    {
+                        ElapsedTime = 0f,
+                        MaxLifetime = parentCluster.DebrisMaxLifetime,
+                        LowSpeedElapsed = 0f,
+                        SleepSpeedThreshold = parentCluster.DebrisSleepSpeedThreshold,
+                        SleepAngularSpeedThreshold = parentCluster.DebrisSleepAngularSpeedThreshold,
+                        SleepDuration = parentCluster.DebrisSleepDuration,
+                        RestBehavior = parentCluster.DebrisRestBehavior,
+                        IsSettled = 0,
+                    }
+                );
+            }
+            finally
+            {
+                subCompoundChildren.Dispose();
             }
         }
 
@@ -240,6 +521,7 @@ namespace UnityKits.Destruction
         )
         {
             chunk.State = ChunkState.Detached;
+            chunk.DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId;
 
             var chunkEntity = chunk.ChunkEntity;
             if (chunkEntity == Entity.Null)
@@ -260,19 +542,23 @@ namespace UnityKits.Destruction
             var radial = worldPos - parentComWorld;
             var childLinear =
                 parentLinear + math.cross(parentWorldAngular, radial) + (chunk.AccumulatedLinearImpulse / mass);
-            var childWorldAngular = parentWorldAngular + chunk.AccumulatedAngularImpulse;
 
             var childInertiaOrientation = quaternion.identity;
+            var childInverseInertia = new float3(1f);
             if (chunk.ChunkCollider.IsCreated)
             {
                 ecb.AddComponent(chunkEntity, new PhysicsCollider { Value = chunk.ChunkCollider });
                 var childMass = PhysicsMass.CreateDynamic(chunk.ChunkCollider.Value.MassProperties, mass);
                 childInertiaOrientation = childMass.InertiaOrientation;
+                childInverseInertia = childMass.InverseInertia;
                 ecb.AddComponent(chunkEntity, childMass);
             }
 
-            var childInertiaWorldRot = math.mul(worldRot, childInertiaOrientation);
-            var childLocalAngular = math.rotate(math.inverse(childInertiaWorldRot), childWorldAngular);
+            var childInertiaWorldRot = math.normalizesafe(math.mul(worldRot, childInertiaOrientation));
+            var invChildInertiaWorldRot = math.inverse(childInertiaWorldRot);
+            var inheritedLocalAngular = math.rotate(invChildInertiaWorldRot, parentWorldAngular);
+            var localAngularImpulse = math.rotate(invChildInertiaWorldRot, chunk.AccumulatedAngularImpulse);
+            var childLocalAngular = inheritedLocalAngular + (localAngularImpulse * childInverseInertia);
 
             ecb.AddComponent(chunkEntity, new PhysicsVelocity { Linear = childLinear, Angular = childLocalAngular });
             ecb.AddSharedComponent(chunkEntity, new PhysicsWorldIndex());
@@ -339,6 +625,11 @@ namespace UnityKits.Destruction
                 if (hasExistingCleanup)
                 {
                     ecb.RemoveComponent<RuntimeColliderCleanup>(clusterEntity);
+                }
+
+                if (cluster.IgnoreAnchors != 0)
+                {
+                    ecb.DestroyEntity(clusterEntity);
                 }
             }
         }

@@ -24,6 +24,12 @@ namespace UnityKits.Destruction
         Destroy = 1,
     }
 
+    public enum ChunkColliderShape : byte
+    {
+        Box = 0,
+        ConvexMesh = 1,
+    }
+
     public struct DestructibleCluster : IComponentData
     {
         public BlobAssetReference<DestructibleGraphBlob> Graph;
@@ -38,6 +44,7 @@ namespace UnityKits.Destruction
         public DebrisRestBehavior DebrisRestBehavior;
         public byte IsDirty;
         public byte IsStaticCluster;
+        public byte IgnoreAnchors;
     }
 
     internal struct RuntimeColliderCleanup : ICleanupComponentData
@@ -53,6 +60,7 @@ namespace UnityKits.Destruction
         public float3 AccumulatedLinearImpulse;
         public float3 AccumulatedAngularImpulse;
         public ChunkState State;
+        public int DetachmentGroupId;
     }
 
     public struct ActiveEdgeElement : IBufferElementData

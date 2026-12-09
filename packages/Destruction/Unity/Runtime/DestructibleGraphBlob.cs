@@ -36,6 +36,7 @@ namespace UnityKits.Destruction
         public float Mass;
         public float StrainThreshold;
         public bool IsAnchor;
+        public BlobAssetReference<Collider> CustomCollider;
     }
 
     public static class DestructibleGraphBuilder
@@ -162,6 +163,28 @@ namespace UnityKits.Destruction
                 filter,
                 material
             );
+        }
+
+        public static BlobAssetReference<Collider> CreateChunkConvexCollider(
+            NativeArray<float3> vertices,
+            CollisionFilter filter,
+            Material material
+        )
+        {
+            if (!vertices.IsCreated || vertices.Length < DestructionConstants.MinConvexHullVertexCount)
+            {
+                return default;
+            }
+
+            for (var i = 0; i < vertices.Length; i++)
+            {
+                if (!math.all(math.isfinite(vertices[i])))
+                {
+                    return default;
+                }
+            }
+
+            return ConvexCollider.Create(vertices, ConvexHullGenerationParameters.Default, filter, material);
         }
 
         public static Material CreateCollisionEventMaterial()
