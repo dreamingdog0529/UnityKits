@@ -12,7 +12,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
     public sealed class CrashlyticsDebugTests
     {
         [Test]
-        public void BindDebug_OnReporter_ExposesSnapshotControlsAndUnregistersOnDispose()
+        public async Task BindDebug_OnReporter_ExposesSnapshotControlsAndUnregistersOnDispose()
         {
             using var hub = SignalHost.Create().Build();
             var reporter = new BufferedCrashReporter(bufferCapacity: 32);
@@ -27,9 +27,9 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(section.Data.Value.GetProperty("bufferCapacity").GetInt32(), Is.EqualTo(32));
             Assert.That(snapshot.Nodes.Count, Is.EqualTo(3));
 
-            hub.SetValue("crashlytics.collectionEnabled", false);
-            hub.SetValue("crashlytics.reportUncaughtAsFatal", true);
-            hub.Invoke("crashlytics.testLog");
+            await hub.SetValueAsync("crashlytics.collectionEnabled", false);
+            await hub.SetValueAsync("crashlytics.reportUncaughtAsFatal", true);
+            await hub.InvokeAsync("crashlytics.testLog");
 
             Assert.That(reporter.CollectionEnabled, Is.False);
             Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);

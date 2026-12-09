@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
@@ -132,7 +133,7 @@ namespace UnityKits.Debug.UI.Tests
         }
 
         [Test]
-        public void InvokeAndSetValue_UpdateHostAndEmitResults()
+        public async Task InvokeAndSetValue_UpdateHostAndEmitResults()
         {
             using var host = SignalHost.Create().Build();
             var count = 0;
@@ -146,8 +147,8 @@ namespace UnityKits.Debug.UI.Tests
             var results = new List<SignalCommandResult>();
             model.ResultReceived += results.Add;
 
-            var r1 = model.Invoke("test.btn");
-            var r2 = model.SetValue("test.toggle", SignalValue.From(true));
+            var r1 = await model.InvokeAsync("test.btn");
+            var r2 = await model.SetValueAsync("test.toggle", SignalValue.From(true));
 
             Assert.That(r1.IsSuccess, Is.True);
             Assert.That(r2.IsSuccess, Is.True);

@@ -1,4 +1,5 @@
 using System;
+using System.Threading;
 using UnityEngine;
 using UnityEngine.UIElements;
 using UnityKits.Debug.Signals;
@@ -25,6 +26,7 @@ namespace UnityKits.Debug.UI
         private readonly Label _statusLabel;
         private readonly DebugPanelSectionRenderer _sectionRenderer;
         private readonly DebugPanelControlBuilder _controlBuilder;
+        private readonly CancellationTokenSource _disposeCts;
         private bool _disposed;
 
         private DebugPanelVisualTree(
@@ -35,7 +37,8 @@ namespace UnityKits.Debug.UI
             Action onClose,
             Label statusLabel,
             DebugPanelSectionRenderer sectionRenderer,
-            DebugPanelControlBuilder controlBuilder
+            DebugPanelControlBuilder controlBuilder,
+            CancellationTokenSource disposeCts
         )
         {
             _model = model;
@@ -47,6 +50,7 @@ namespace UnityKits.Debug.UI
             _statusLabel = statusLabel;
             _sectionRenderer = sectionRenderer;
             _controlBuilder = controlBuilder;
+            _disposeCts = disposeCts;
 
             _refreshButton.clicked += _onRefreshClicked;
             _closeButton.clicked += _onCloseClicked;
@@ -110,24 +114,39 @@ namespace UnityKits.Debug.UI
             statusLabel.AddToClassList(HiddenClassName);
 
             DebugPanelVisualTree? tree = null;
-            var sectionRenderer = new DebugPanelSectionRenderer(uiFactory, sectionScroll.contentContainer, sectionText);
-            var controlBuilder = new DebugPanelControlBuilder(
-                uiFactory,
-                model,
-                controlScroll.contentContainer,
-                (r, refresh) => tree?.ApplyResult(r, refresh)
-            );
-            tree = new DebugPanelVisualTree(
-                model,
-                panel,
-                refreshButton,
-                closeButton,
-                onClose,
-                statusLabel,
-                sectionRenderer,
-                controlBuilder
-            );
-            return tree;
+            var disposeCts = new CancellationTokenSource();
+            try
+            {
+                var sectionRenderer = new DebugPanelSectionRenderer(
+                    uiFactory,
+                    sectionScroll.contentContainer,
+                    sectionText
+                );
+                var controlBuilder = new DebugPanelControlBuilder(
+                    uiFactory,
+                    model,
+                    controlScroll.contentContainer,
+                    (r, refresh) => tree?.ApplyResult(r, refresh),
+                    disposeCts.Token
+                );
+                tree = new DebugPanelVisualTree(
+                    model,
+                    panel,
+                    refreshButton,
+                    closeButton,
+                    onClose,
+                    statusLabel,
+                    sectionRenderer,
+                    controlBuilder,
+                    disposeCts
+                );
+                return tree;
+            }
+            catch
+            {
+                disposeCts.Dispose();
+                throw;
+            }
         }
 
         public void SetVisible(bool visible)
@@ -146,6 +165,8 @@ namespace UnityKits.Debug.UI
                 return;
 
             _disposed = true;
+            _disposeCts.Cancel();
+            _disposeCts.Dispose();
             _refreshButton.clicked -= _onRefreshClicked;
             _closeButton.clicked -= _onCloseClicked;
             _panel.UnregisterCallback<GeometryChangedEvent>(OnPanelGeometryChanged);

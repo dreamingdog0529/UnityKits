@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
+using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityKits.Debug.Signals;
@@ -141,38 +143,42 @@ namespace UnityKits.Debug.UI
             return snapshot;
         }
 
-        public SignalCommandResult Invoke(string nodeId)
+        public async Task<SignalCommandResult> InvokeAsync(string nodeId, CancellationToken cancellationToken = default)
         {
             if (nodeId is null)
             {
                 throw new ArgumentNullException(nameof(nodeId));
             }
 
-            var result = _host.Invoke(nodeId);
+            var result = await _host.InvokeAsync(nodeId, cancellationToken);
             RecordResult(nodeId, result);
             return result;
         }
 
-        public SignalCommandResult SetValue(string nodeId, SignalValue value)
+        public async Task<SignalCommandResult> SetValueAsync(
+            string nodeId,
+            SignalValue value,
+            CancellationToken cancellationToken = default
+        )
         {
             if (nodeId is null)
             {
                 throw new ArgumentNullException(nameof(nodeId));
             }
 
-            var result = _host.SetValue(nodeId, value);
+            var result = await _host.SetValueAsync(nodeId, value, cancellationToken);
             RecordResult(nodeId, result);
             return result;
         }
 
-        public SignalCommandResult Close(string nodeId)
+        public async Task<SignalCommandResult> CloseAsync(string nodeId, CancellationToken cancellationToken = default)
         {
             if (nodeId is null)
             {
                 throw new ArgumentNullException(nameof(nodeId));
             }
 
-            var result = _host.Close(nodeId);
+            var result = await _host.CloseAsync(nodeId, cancellationToken);
             RecordResult(nodeId, result);
             return result;
         }

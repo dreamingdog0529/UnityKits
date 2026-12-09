@@ -10,7 +10,6 @@ namespace UnityKits.Debug.Unity
     public sealed class UnityDebugHostBuilder
     {
         public const int DefaultMaxCommandsPerFrame = 64;
-        public const int DefaultMaxHttpRequestsPerFrame = 16;
 
         private TimeProvider _timeProvider = TimeProvider.System;
         private ILoggerFactory? _loggerFactory;
@@ -18,7 +17,6 @@ namespace UnityKits.Debug.Unity
         private bool _enableHttpServer;
         private Action<DebugHttpServerBuilder>? _configureHttpServer;
         private int _maxCommandsPerFrame = DefaultMaxCommandsPerFrame;
-        private int? _maxHttpRequestsPerFrame;
 
         internal UnityDebugHostBuilder() { }
 
@@ -62,21 +60,6 @@ namespace UnityKits.Debug.Unity
             return this;
         }
 
-        public UnityDebugHostBuilder WithMaxHttpRequestsPerFrame(int maxHttpRequestsPerFrame)
-        {
-            if (maxHttpRequestsPerFrame < 1)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(maxHttpRequestsPerFrame),
-                    maxHttpRequestsPerFrame,
-                    "Must be at least 1."
-                );
-            }
-
-            _maxHttpRequestsPerFrame = maxHttpRequestsPerFrame;
-            return this;
-        }
-
         public UnityDebugHost Build() =>
             new(
                 _timeProvider,
@@ -84,8 +67,7 @@ namespace UnityKits.Debug.Unity
                 _recordingStore,
                 _enableHttpServer,
                 _configureHttpServer,
-                _maxCommandsPerFrame,
-                _maxHttpRequestsPerFrame
+                _maxCommandsPerFrame
             );
     }
 
@@ -94,14 +76,12 @@ namespace UnityKits.Debug.Unity
         private readonly bool _enableHttpServer;
         private readonly Action<DebugHttpServerBuilder>? _configureHttpServer;
         private readonly int _maxCommandsPerFrame;
-        private readonly int? _maxHttpRequestsPerFrame;
         private DebugHttpServer? _httpServer;
         private bool _started;
         private int _disposed;
 
         public UnityDebugHost()
-            : this(TimeProvider.System, null, null, false, null, UnityDebugHostBuilder.DefaultMaxCommandsPerFrame, null)
-        { }
+            : this(TimeProvider.System, null, null, false, null, UnityDebugHostBuilder.DefaultMaxCommandsPerFrame) { }
 
         internal UnityDebugHost(
             TimeProvider timeProvider,
@@ -109,14 +89,12 @@ namespace UnityKits.Debug.Unity
             ISignalRecordingStore? recordingStore,
             bool enableHttpServer,
             Action<DebugHttpServerBuilder>? configureHttpServer,
-            int maxCommandsPerFrame,
-            int? maxHttpRequestsPerFrame
+            int maxCommandsPerFrame
         )
         {
             _enableHttpServer = enableHttpServer;
             _configureHttpServer = configureHttpServer;
             _maxCommandsPerFrame = maxCommandsPerFrame;
-            _maxHttpRequestsPerFrame = maxHttpRequestsPerFrame;
 
             Signals = SignalHost
                 .Create()
@@ -151,9 +129,7 @@ namespace UnityKits.Debug.Unity
             {
                 if (_enableHttpServer && IsDevelopmentAllowed())
                 {
-                    var builder = DebugHttpServer
-                        .Create(Signals)
-                        .WithMaxRequestsPerStep(UnityDebugHostBuilder.DefaultMaxHttpRequestsPerFrame);
+                    var builder = DebugHttpServer.Create(Signals);
                     _configureHttpServer?.Invoke(builder);
                     builder.WithAutoDispatch(false);
                     server = builder.Build();
@@ -185,7 +161,7 @@ namespace UnityKits.Debug.Unity
             var httpServer = Volatile.Read(ref _httpServer);
             if (httpServer is not null)
             {
-                processed += httpServer.ProcessPendingRequests(_maxHttpRequestsPerFrame);
+                processed += httpServer.ProcessPendingRequests();
             }
 
             processed += Signals.ProcessPending(_maxCommandsPerFrame);

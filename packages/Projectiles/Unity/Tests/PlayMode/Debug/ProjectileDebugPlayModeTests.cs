@@ -1,4 +1,5 @@
 #if UNITYKITS_PROJECTILES_DEBUG
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -39,7 +40,7 @@ namespace UnityKits.Projectiles.Tests
         }
 
         [Test]
-        public void DebugAdapter_CapturesSnapshotAndExecutesControls()
+        public async Task DebugAdapter_CapturesSnapshotAndExecutesControls()
         {
             var world = World.DefaultGameObjectInjectionWorld;
             Assert.That(world, Is.Not.Null);
@@ -59,15 +60,15 @@ namespace UnityKits.Projectiles.Tests
                 Assert.That(section.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(2));
                 Assert.That(section.Data.Value.GetProperty("worldCreated").GetBoolean(), Is.True);
 
-                var scaleResult = hub.SetValue("projectiles.timeScale", 0.5);
+                var scaleResult = await hub.SetValueAsync("projectiles.timeScale", 0.5);
                 Assert.That(scaleResult.IsSuccess, Is.True);
                 Assert.That(em.GetComponentData<ProjectileTimeScale>(singleton).Scale, Is.EqualTo(0.5f).Within(1e-4f));
 
-                var pauseResult = hub.SetValue("projectiles.paused", true);
+                var pauseResult = await hub.SetValueAsync("projectiles.paused", true);
                 Assert.That(pauseResult.IsSuccess, Is.True);
                 Assert.That(em.GetComponentData<ProjectileTimeScale>(singleton).IsPaused, Is.True);
 
-                var clearResult = hub.Invoke("projectiles.clearAll");
+                var clearResult = await hub.InvokeAsync("projectiles.clearAll");
                 Assert.That(clearResult.IsSuccess, Is.True);
 
                 hub.TryGetSection("projectiles", out var afterClear);

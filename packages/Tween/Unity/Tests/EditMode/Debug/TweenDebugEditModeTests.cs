@@ -1,4 +1,5 @@
 #if UNITYKITS_TWEEN_DEBUG
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
 using UnityKits.Tween.Debug;
@@ -9,7 +10,7 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
     public sealed class TweenDebugEditModeTests
     {
         [Test]
-        public void DebugAdapter_ReportsSnapshotAndCancelsAll()
+        public async Task DebugAdapter_ReportsSnapshotAndCancelsAll()
         {
             using var runner = new TweenRunner();
             using var hub = SignalHost.Create().Build();
@@ -21,7 +22,7 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
             Assert.That(section!.Data.HasValue, Is.True);
             Assert.That(section.Data!.Value.GetProperty("activeCount").GetInt32(), Is.EqualTo(1));
 
-            hub.Invoke("tween.cancelAll");
+            await hub.InvokeAsync("tween.cancelAll");
             Assert.That(runner.ActiveCount, Is.EqualTo(0));
         }
     }

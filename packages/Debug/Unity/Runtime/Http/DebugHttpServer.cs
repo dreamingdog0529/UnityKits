@@ -296,8 +296,6 @@ namespace UnityKits.Debug.Http
             }
         }
 
-        public int Pump(int? maxRequests = null) => ProcessPendingRequests(maxRequests);
-
         public int ProcessPendingRequests(int? maxCount = null)
         {
             if (maxCount.HasValue && maxCount.Value < 1)

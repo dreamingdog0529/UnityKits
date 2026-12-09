@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityKits.Debug.Signals;
@@ -47,34 +48,34 @@ namespace UnityKits.Movement.Debug.Tests
         }
 
         [Test]
-        public void BindDebug_SlidersAndToggle_UpdateMotorSettingsAndState()
+        public async Task BindDebug_SlidersAndToggle_UpdateMotorSettingsAndState()
         {
             var motor = CreateMotor();
             using var hub = SignalHost.Create().Build();
 
             using var registration = motor.BindDebug(hub, sectionName: "player.move", controlPrefix: "player");
 
-            Assert.That(hub.SetValue("player.maxSpeed", 12.5).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.maxSpeed", 12.5)).IsSuccess, Is.True);
             Assert.That(motor.Settings.Locomotion.MaxSpeed, Is.EqualTo(12.5f).Within(0.001f));
 
-            Assert.That(hub.SetValue("player.acceleration", 35.0).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.acceleration", 35.0)).IsSuccess, Is.True);
             Assert.That(motor.Settings.Locomotion.Acceleration, Is.EqualTo(35f).Within(0.001f));
 
-            Assert.That(hub.SetValue("player.gravity", -15.5).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.gravity", -15.5)).IsSuccess, Is.True);
             Assert.That(motor.Settings.Gravity, Is.EqualTo(-15.5f).Within(0.001f));
 
-            Assert.That(hub.SetValue("player.slopeLimitDegrees", 90.0).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.slopeLimitDegrees", 90.0)).IsSuccess, Is.True);
             Assert.That(motor.Settings.SlopeLimitDegrees, Is.EqualTo(90f).Within(0.001f));
 
-            Assert.That(hub.SetValue("player.groundConstraint", false).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.groundConstraint", false)).IsSuccess, Is.True);
             Assert.That(motor.GroundConstraintEnabled, Is.False);
 
-            Assert.That(hub.SetValue("player.groundConstraint", true).IsSuccess, Is.True);
+            Assert.That((await hub.SetValueAsync("player.groundConstraint", true)).IsSuccess, Is.True);
             Assert.That(motor.GroundConstraintEnabled, Is.True);
         }
 
         [Test]
-        public void BindDebug_AfterMotorDestroyed_ControlsAreGuardedAndNotInteractable()
+        public async Task BindDebug_AfterMotorDestroyed_ControlsAreGuardedAndNotInteractable()
         {
             var motor = CreateMotor();
             using var hub = SignalHost.Create().Build();
@@ -83,11 +84,11 @@ namespace UnityKits.Movement.Debug.Tests
 
             UnityEngine.Object.DestroyImmediate(motor.gameObject);
 
-            var sliderResult = hub.SetValue("movement.maxSpeed", 10.0);
+            var sliderResult = await hub.SetValueAsync("movement.maxSpeed", 10.0);
             Assert.That(sliderResult.IsSuccess, Is.False);
             Assert.That(sliderResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
-            var toggleResult = hub.SetValue("movement.groundConstraint", false);
+            var toggleResult = await hub.SetValueAsync("movement.groundConstraint", false);
             Assert.That(toggleResult.IsSuccess, Is.False);
             Assert.That(toggleResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
@@ -169,7 +170,7 @@ namespace UnityKits.Movement.Debug.Tests
         }
 
         [Test]
-        public void Dispose_UnregistersSectionAndAllControls()
+        public async Task Dispose_UnregistersSectionAndAllControls()
         {
             var motor = CreateMotor();
             using var hub = SignalHost.Create().Build();
@@ -182,7 +183,7 @@ namespace UnityKits.Movement.Debug.Tests
 
             Assert.That(hub.TryGetSection("movement", out _), Is.False);
             Assert.That(hub.CaptureSnapshot().Nodes, Is.Empty);
-            var result = hub.SetValue("movement.maxSpeed", 10.0);
+            var result = await hub.SetValueAsync("movement.maxSpeed", 10.0);
             Assert.That(result.IsSuccess, Is.False);
             Assert.That(result.Result.ErrorCode, Is.EqualTo("NodeNotFound"));
         }

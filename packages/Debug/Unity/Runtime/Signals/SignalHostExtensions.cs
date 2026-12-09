@@ -143,45 +143,6 @@ namespace UnityKits.Debug.Signals
             return host.RegisterNode(SignalNode.Dialog(id, onClose, label, isEnabled, parentId));
         }
 
-        public static SignalCommandResult Invoke(this SignalHost host, string nodeId)
-        {
-            if (host is null)
-            {
-                throw new ArgumentNullException(nameof(host));
-            }
-
-            return host.Execute(SignalCommand.Invoke(nodeId));
-        }
-
-        public static SignalCommandResult SetValue(this SignalHost host, string nodeId, SignalValue value)
-        {
-            if (host is null)
-            {
-                throw new ArgumentNullException(nameof(host));
-            }
-
-            return host.Execute(SignalCommand.SetValue(nodeId, value));
-        }
-
-        public static SignalCommandResult SetValue(this SignalHost host, string nodeId, bool value) =>
-            SetValue(host, nodeId, SignalValue.FromBool(value));
-
-        public static SignalCommandResult SetValue(this SignalHost host, string nodeId, double value) =>
-            SetValue(host, nodeId, SignalValue.FromNumber(value));
-
-        public static SignalCommandResult SetValue(this SignalHost host, string nodeId, string? value) =>
-            SetValue(host, nodeId, SignalValue.FromString(value));
-
-        public static SignalCommandResult Close(this SignalHost host, string nodeId)
-        {
-            if (host is null)
-            {
-                throw new ArgumentNullException(nameof(host));
-            }
-
-            return host.Execute(SignalCommand.Close(nodeId));
-        }
-
         public static Task<SignalCommandResult> InvokeAsync(
             this SignalHost host,
             string nodeId,

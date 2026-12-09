@@ -80,7 +80,7 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
         }
 
         [Test]
-        public void BindDebug_CapturesFullSnapshotMutatesControlsAndUnregistersOnDispose()
+        public async Task BindDebug_CapturesFullSnapshotMutatesControlsAndUnregistersOnDispose()
         {
             var backend = new FakeBackend();
             using var audio = new Audio<DebugEditModeAudioChannels>(backend);
@@ -111,30 +111,30 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
                 Assert.That(bgmDto.GetProperty("isPlaying").GetBoolean(), Is.True);
                 Assert.That(bgmDto.GetProperty("currentAddress").GetString(), Is.EqualTo("bgm/title"));
 
-                hub.SetValue("audio.General.Bgm.volume", 0.4);
+                await hub.SetValueAsync("audio.General.Bgm.volume", 0.4);
                 Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.4f).Within(Delta));
 
-                hub.SetValue("audio.General.Bgm.pitch", 1.5);
+                await hub.SetValueAsync("audio.General.Bgm.pitch", 1.5);
                 Assert.That(audio.Channels.General.Bgm.Pitch, Is.EqualTo(1.5f).Within(Delta));
 
-                hub.SetValue("audio.General.Bgm.muted", true);
+                await hub.SetValueAsync("audio.General.Bgm.muted", true);
                 Assert.That(audio.Channels.General.Bgm.IsMuted, Is.True);
 
-                hub.SetValue("audio.General.Bgm.paused", true);
+                await hub.SetValueAsync("audio.General.Bgm.paused", true);
                 Assert.That(audio.Channels.General.Bgm.IsPaused, Is.True);
 
-                hub.Invoke("audio.General.Bgm.stop");
+                await hub.InvokeAsync("audio.General.Bgm.stop");
                 Assert.That(backend.StoppedChannels, Contains.Item(audio.Channels.General.Bgm));
 
-                hub.SetValue("audio.muteAll", true);
-                hub.SetValue("audio.pauseAll", true);
+                await hub.SetValueAsync("audio.muteAll", true);
+                await hub.SetValueAsync("audio.pauseAll", true);
                 Assert.That(audio.Channels.IsMuted, Is.True);
                 Assert.That(audio.Channels.IsPaused, Is.True);
 
-                hub.Invoke("audio.stopAll");
+                await hub.InvokeAsync("audio.stopAll");
                 Assert.That(backend.StopAllCount, Is.EqualTo(1));
 
-                hub.Invoke("audio.resetAll");
+                await hub.InvokeAsync("audio.resetAll");
                 Assert.That(audio.Channels.IsMuted, Is.False);
                 Assert.That(audio.Channels.IsPaused, Is.False);
                 Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(1f).Within(Delta));
@@ -148,7 +148,7 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
         }
 
         [Test]
-        public void BindDebug_SlidersIgnoreNonFiniteAndClampOutOfRangeValues()
+        public async Task BindDebug_SlidersIgnoreNonFiniteAndClampOutOfRangeValues()
         {
             using var audio = new Audio<DebugEditModeAudioChannels>(new FakeBackend());
             using var hub = SignalHost.Create().Build();
@@ -163,27 +163,43 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
                 audio.Channels.General.Bgm.SetVolume(0.5f);
                 audio.Channels.General.Bgm.SetPitch(1.2f);
 
-                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("audio.General.Bgm.volume", double.NaN));
-                Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    hub.SetValue("audio.General.Bgm.volume", double.PositiveInfinity)
+                static async Task AssertThrowsOutOfRangeAsync(Func<Task> action)
+                {
+                    try
+                    {
+                        await action();
+                        Assert.Fail("Expected ArgumentOutOfRangeException was not thrown.");
+                    }
+                    catch (ArgumentOutOfRangeException) { }
+                }
+
+                await AssertThrowsOutOfRangeAsync(() => hub.SetValueAsync("audio.General.Bgm.volume", double.NaN));
+                await AssertThrowsOutOfRangeAsync(() =>
+                    hub.SetValueAsync("audio.General.Bgm.volume", double.PositiveInfinity)
                 );
-                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("audio.General.Bgm.pitch", double.NaN));
-                Assert.Throws<ArgumentOutOfRangeException>(() =>
-                    hub.SetValue("audio.General.Bgm.pitch", double.NegativeInfinity)
+                await AssertThrowsOutOfRangeAsync(() => hub.SetValueAsync("audio.General.Bgm.pitch", double.NaN));
+                await AssertThrowsOutOfRangeAsync(() =>
+                    hub.SetValueAsync("audio.General.Bgm.pitch", double.NegativeInfinity)
                 );
-                Assert.That(hub.SetValue("audio.General.Bgm.pitch", 0.0).IsSuccess, Is.False);
-                Assert.That(hub.SetValue("audio.General.Bgm.pitch", 10.0).IsSuccess, Is.False);
+                Assert.That((await hub.SetValueAsync("audio.General.Bgm.pitch", 0.0)).IsSuccess, Is.False);
+                Assert.That((await hub.SetValueAsync("audio.General.Bgm.pitch", 10.0)).IsSuccess, Is.False);
 
                 Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.5f).Within(Delta));
                 Assert.That(audio.Channels.General.Bgm.Pitch, Is.EqualTo(1.2f).Within(Delta));
 
-                Assert.That(hub.SetValue("audio.General.Bgm.pitch", AudioDebugExtensions.MinPitch).IsSuccess, Is.True);
+                Assert.That(
+                    (await hub.SetValueAsync("audio.General.Bgm.pitch", AudioDebugExtensions.MinPitch)).IsSuccess,
+                    Is.True
+                );
                 Assert.That(
                     audio.Channels.General.Bgm.Pitch,
                     Is.EqualTo((float)AudioDebugExtensions.MinPitch).Within(Delta)
                 );
 
-                Assert.That(hub.SetValue("audio.General.Bgm.pitch", AudioDebugExtensions.MaxPitch).IsSuccess, Is.True);
+                Assert.That(
+                    (await hub.SetValueAsync("audio.General.Bgm.pitch", AudioDebugExtensions.MaxPitch)).IsSuccess,
+                    Is.True
+                );
                 Assert.That(
                     audio.Channels.General.Bgm.Pitch,
                     Is.EqualTo((float)AudioDebugExtensions.MaxPitch).Within(Delta)
