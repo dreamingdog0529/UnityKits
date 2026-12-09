@@ -3,7 +3,6 @@
     "rootNamespace": "UnityKits.Projectiles.Tests",
     "references": [
         "UnityKits.Projectiles",
-        "UnityKits.Projectiles.Time",
         "UnityKits.Projectiles.Debug",
         "UnityKits.Movement",
         "UnityKits.Core",

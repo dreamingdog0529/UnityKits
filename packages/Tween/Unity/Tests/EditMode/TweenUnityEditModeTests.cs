@@ -2,9 +2,7 @@ using System;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.UIElements;
-#if UNITYKITS_TWEEN_TIME
 using UnityKits.Time;
-#endif
 #if UNITYKITS_TWEEN_UGUI
 using UnityEngine.UI;
 #endif
@@ -138,7 +136,6 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
             Assert.That(runner.ActiveCount, Is.EqualTo(0));
         }
 
-#if UNITYKITS_TWEEN_TIME
         private sealed class TestChannelSet : ITimeChannelSet
         {
             private readonly RootChannel _root = new RootChannel();
@@ -173,7 +170,6 @@ namespace UnityKits.Tween.Unity.Tests.EditMode
             runner.Tick(1f);
             Assert.That(value, Is.EqualTo(5f).Within(1e-3f));
         }
-#endif
 
 #if UNITYKITS_TWEEN_UGUI
         [Test]

@@ -11,8 +11,8 @@ DOTS（`com.unity.entities` + `com.unity.physics` + `com.unity.burst`）を前�
 - **反射・貫通・大きさの動的変更**: 1 ステップ内のサブステップループで複数回の反射・貫通（レイヤーマスク別応答、貫通履歴による二重ヒット防止）を解決します。判定半径の動的変更と `LocalTransform.Scale` 同期もゼロアロケーションで行います。
 - **即着レーザー / ヒットスキャン**: `ProjectileBeamRequest` バッファ経由で Entity 生成なしに全射程の反射・貫通を解決し、`ProjectileHitEvent` と描画用 `ProjectileBeamSegment` を出力します。
 - **ゼロアロケーションのカスタム積み荷（Payload）受け渡し**: 発射物 Entity に利用側独自の `struct : IComponentData` を直接付与でき、着弾・寿命切れ Entity は同ステップ内の `ProjectileEventConsumptionSystemGroup` 完了後（`ProjectileCleanupSystem`）まで生存するため、`ComponentLookup<T>` で安全に読み取れます。
+- **`UnityKits.Core`（`com.dreamingdog0529.core`）統合**: `UnityKits.Time.TimeChannel` を `ProjectileTimeScale` へ同期する機能（`BindProjectilesTime`）は `UnityKits.Projectiles` 本体アセンブリに標準統合されています。
 - **任意アダプタ**:
-  - `UnityKits.Projectiles.Time`: `UnityKits.Time` の `TimeChannel` を `ProjectileTimeScale` へ同期（`BindProjectilesTime`）。
   - `UnityKits.Projectiles.Debug`: `UnityKits.Debug` の `DebugHub` へアクティブ発射物数・スナップショット・タイムスケール制御・全消去ボタンを登録（`BindProjectilesDebug`）。
 
 ## クイックスタート
@@ -52,6 +52,6 @@ ecb.AddComponent(bullet, new WeaponDamagePayload { BaseDamage = 25f });
 ## テストの実行
 
 ```bash
-Unity -batchmode -nographics -projectPath sandbox -runTests -testPlatform EditMode -testFilter "UnityKits.Projectiles" -testResults projectiles-editmode.xml
+tools/check-unity-tests.sh --filter "UnityKits.Projectiles"
 Unity -batchmode -nographics -projectPath sandbox -runTests -testPlatform PlayMode -testFilter "UnityKits.Projectiles" -testResults projectiles-playmode.xml
 ```

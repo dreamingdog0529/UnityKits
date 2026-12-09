@@ -21,18 +21,12 @@
     <ProjectReference Include="..\..\..\Firebase.Core\src\UnityKits.Firebase.Core\UnityKits.Firebase.Core.csproj" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\Core\TimeDebugExtensions.cs" Link="Adapters\TimeDebugExtensions.cs" />
     <Compile
-      Include="..\..\..\Core\Unity\Runtime\Debug\TimeDebugExtensions.cs"
-      Link="Adapters\TimeDebugExtensions.cs"
-    />
-    <Compile
-      Include="..\..\..\Core\Unity\Runtime\Debug\LifecycleDebugExtensions.cs"
+      Include="..\..\Unity\Runtime\Core\LifecycleDebugExtensions.cs"
       Link="Adapters\LifecycleDebugExtensions.cs"
     />
-    <Compile
-      Include="..\..\..\Core\Unity\Runtime\Debug\PoolingDebugExtensions.cs"
-      Link="Adapters\PoolingDebugExtensions.cs"
-    />
+    <Compile Include="..\..\Unity\Runtime\Core\PoolingDebugExtensions.cs" Link="Adapters\PoolingDebugExtensions.cs" />
     <Compile
       Include="..\..\..\Graphics\Unity\Runtime\Debug\GraphicsDebugExtensions.cs"
       Link="Adapters\GraphicsDebugExtensions.cs"

@@ -3,7 +3,6 @@
   "rootNamespace": "UnityKits.Tween.Unity.Tests.EditMode",
   "references": [
     "UnityKits.Tween",
-    "UnityKits.Tween.Time",
     "UnityKits.Tween.UGUI",
     "UnityKits.Tween.R3",
     "UnityKits.Tween.VContainer",
@@ -32,11 +31,6 @@
     "UNITY_INCLUDE_TESTS"
   ],
   "versionDefines": [
-    {
-      "name": "com.dreamingdog0529.core",
-      "expression": "",
-      "define": "UNITYKITS_TWEEN_TIME"
-    },
     {
       "name": "com.unity.ugui",
       "expression": "",

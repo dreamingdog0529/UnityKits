@@ -25,13 +25,16 @@ await canvasGroup.TweenAlpha(0f, 0.3f)
     .ToAwaitable(destroyCancellationToken);
 ```
 
+## 必須依存と本体統合機能
+
+`com.dreamingdog0529.core`（`UnityKits.Core`）に必須依存しており、`UnityKits.Time.TimeChannel` 連携（`handle.WithTimeChannel(channel)`）は `UnityKits.Tween` 本体アセンブリに標準統合されています。
+
 ## 任意アダプタ
 
 対象パッケージ導入時に `versionDefines` で自動有効化されます。
 
 | アセンブリ | 対象パッケージ | 主な API |
 | --- | --- | --- |
-| `UnityKits.Tween.Time` | `com.dreamingdog0529.time` | `handle.WithTimeChannel(channel)` |
 | `UnityKits.Tween.UGUI` | `com.unity.ugui` | `Graphic.TweenColor/Alpha`, `Image.TweenFillAmount` |
 | `UnityKits.Tween.R3` | `com.cysharp.r3` | `handle.AddTo(disposables)`, `handle.ObserveCompleted()` |
 | `UnityKits.Tween.VContainer` | `jp.hadashikick.vcontainer` | `builder.RegisterTweenRunner(Lifetime.Scoped)` |

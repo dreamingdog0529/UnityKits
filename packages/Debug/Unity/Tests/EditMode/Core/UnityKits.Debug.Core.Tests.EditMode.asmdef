@@ -1,10 +1,10 @@
 {
-  "name": "UnityKits.Core.Debug.Tests.EditMode",
-  "rootNamespace": "UnityKits.Core.Tests",
+  "name": "UnityKits.Debug.Core.Tests.EditMode",
+  "rootNamespace": "UnityKits.Debug.Core.Tests",
   "references": [
-    "UnityKits.Core",
-    "UnityKits.Core.Debug",
+    "UnityKits.Debug.Core",
     "UnityKits.Debug",
+    "UnityKits.Core",
     "UnityEngine.TestRunner",
     "UnityEditor.TestRunner"
   ],
@@ -16,18 +16,19 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "Microsoft.Extensions.Logging.Abstractions.dll"
+    "Microsoft.Extensions.Logging.Abstractions.dll",
+    "System.Text.Json.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS",
-    "UNITYKITS_CORE_DEBUG"
+    "UNITYKITS_DEBUG_CORE"
   ],
   "versionDefines": [
     {
-      "name": "com.dreamingdog0529.debug",
+      "name": "com.dreamingdog0529.core",
       "expression": "",
-      "define": "UNITYKITS_CORE_DEBUG"
+      "define": "UNITYKITS_DEBUG_CORE"
     }
   ],
   "noEngineReferences": false

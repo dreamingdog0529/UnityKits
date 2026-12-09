@@ -1,6 +1,6 @@
 #!/bin/bash
 # UnityKits UI キャプチャ CLI。
-# Logging.UI の LogViewer、Debug.UI の DebugPanel、UnityKits.UI の UiShowcase を
+# Core の LogViewer、Debug.UI の DebugPanel、UnityKits.UI の UiShowcase を
 # 指定した解像度（または全対象・全解像度）で RenderTexture へ描画し、PNG を保存する。
 # 保存先規約: <output_dir>/<対象名>/<幅>x<高さ>.png（既定: ../ui-captures）
 #

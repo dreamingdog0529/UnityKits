@@ -2,6 +2,7 @@
     "name": "UnityKits.Projectiles",
     "rootNamespace": "UnityKits.Projectiles",
     "references": [
+        "UnityKits.Core",
         "Unity.Burst",
         "Unity.Collections",
         "Unity.Entities",
