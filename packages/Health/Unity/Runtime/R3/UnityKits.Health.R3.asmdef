@@ -1,0 +1,29 @@
+{
+    "name": "UnityKits.Health.R3",
+    "rootNamespace": "UnityKits.Health.R3",
+    "references": [
+        "UnityKits.Health",
+        "Unity.Collections",
+        "Unity.Entities",
+        "R3.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "R3.dll"
+    ],
+    "autoReferenced": true,
+    "defineConstraints": [
+        "UNITYKITS_HEALTH_R3"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.cysharp.r3",
+            "expression": "",
+            "define": "UNITYKITS_HEALTH_R3"
+        }
+    ],
+    "noEngineReferences": false
+}
