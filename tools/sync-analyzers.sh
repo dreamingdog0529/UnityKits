@@ -30,7 +30,7 @@ for entry in "${GENERATORS[@]}"; do
   name="$(basename "$csproj" .csproj)"
   src_dll="$(dirname "$csproj")/bin/Release/netstandard2.0/${name}.dll"
 
-  dotnet build "$csproj" -c Release -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:PathMap="${ROOT}=/src" --nologo -v:quiet --disable-build-servers
+  dotnet build "$csproj" -c Release -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:IncludeSourceRevisionInInformationalVersion=false -p:DebugType=none -p:DebugSymbols=false -p:PathMap="${ROOT}=/src" --nologo -v:quiet --disable-build-servers
 
   if [ ! -f "$src_dll" ]; then
     echo "sync-analyzers: ビルド成果物が見つからない: $src_dll" >&2
