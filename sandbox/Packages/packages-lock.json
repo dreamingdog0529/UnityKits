@@ -36,6 +36,18 @@
       "source": "local",
       "dependencies": {}
     },
+    "com.dreamingdog0529.destruction": {
+      "version": "file:../../packages/Destruction/Unity",
+      "depth": 0,
+      "source": "local",
+      "dependencies": {
+        "com.unity.burst": "2.0.0",
+        "com.unity.collections": "6.6.0",
+        "com.unity.entities": "6.6.0",
+        "com.unity.mathematics": "1.4.0",
+        "com.unity.physics": "6.6.0"
+      }
+    },
     "com.dreamingdog0529.firebasecore": {
       "version": "file:../../packages/Firebase.Core/Unity",
       "depth": 0,

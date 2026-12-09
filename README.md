@@ -5,7 +5,7 @@ Unity / C# 向けの自作ライブラリをまとめたモノレポ。
 
 ## パッケージ一覧
 
-全 17 キット（18 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
+全 18 キット（19 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
 
 UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/packages/<Kit>/Unity` の形式で導入できます（詳細は各パッケージの README を参照）。
 
@@ -15,6 +15,7 @@ UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/pack
 | UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](packages/Audio/README.md) |
 | UnityKits.Core | 汎用プリミティブ・ライフサイクル・階層時間管理・構造化ログ・オブジェクトプールを提供する共通基盤パッケージ | [README](packages/Core/README.md) |
 | UnityKits.Debug | 動的ハブ・シグナル操作と録画リプレイ・統合 HTTP/CLI 遠隔制御・各パッケージ標準アダプタによる観測と遠隔制御基盤 | [README](packages/Debug/README.md) |
+| UnityKits.Destruction | DOTS ベースの事前破砕・クラスタ分離型メッシュ破壊パッケージ | [README](packages/Destruction/README.md) |
 | UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](packages/Firebase.Core/README.md) |
 | UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](packages/Firebase.Crashlytics/README.md) |
 | UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](packages/Graphics/README.md) |

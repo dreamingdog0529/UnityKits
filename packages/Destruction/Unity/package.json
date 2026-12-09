@@ -1,0 +1,27 @@
+{
+  "name": "com.dreamingdog0529.destruction",
+  "version": "0.1.0",
+  "displayName": "UnityKits Destruction",
+  "description": "DOTS（Unity Entities + Unity Physics）ベースの事前破砕・クラスタ分離型メッシュ破壊パッケージ",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "destruction",
+    "fracture",
+    "chaos",
+    "dots",
+    "entities",
+    "physics"
+  ],
+  "dependencies": {
+    "com.unity.burst": "2.0.0",
+    "com.unity.collections": "6.6.0",
+    "com.unity.entities": "6.6.0",
+    "com.unity.mathematics": "1.4.0",
+    "com.unity.physics": "6.6.0"
+  }
+}
