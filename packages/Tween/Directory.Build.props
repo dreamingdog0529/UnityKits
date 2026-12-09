@@ -1,6 +1,7 @@
 <Project>
   <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
   <PropertyGroup>
+    <Version>0.1.0</Version>
     <PackageProjectUrl>https://github.com/dreamingdog0529/UnityKits/tree/main/packages/Tween</PackageProjectUrl>
     <PackageTags>tween;animation;easing;unity</PackageTags>
   </PropertyGroup>

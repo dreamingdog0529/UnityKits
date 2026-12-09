@@ -20,7 +20,7 @@
          4.14.0 built fine with dotnet CLI (see ST-1) but the generator silently produced nothing
          inside Unity - no CS9057, no console warning, just no generated members - confirming this
          is a hard requirement, not just a floor. -->
-    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" PrivateAssets="all" />
   </ItemGroup>
 
   <ItemGroup>

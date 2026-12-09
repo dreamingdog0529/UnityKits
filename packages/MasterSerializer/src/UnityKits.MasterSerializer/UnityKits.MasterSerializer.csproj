@@ -2,7 +2,7 @@
   <PropertyGroup>
     <AssemblyName>UnityKits.MasterSerializer</AssemblyName>
     <RootNamespace>UnityKits.MasterSerializer</RootNamespace>
-    <TargetFramework>netstandard2.0</TargetFramework>
+    <TargetFramework>netstandard2.1</TargetFramework>
     <LangVersion>11.0</LangVersion>
     <Nullable>enable</Nullable>
     <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
@@ -29,12 +29,12 @@
     <Compile Include="..\..\Unity\Runtime\Validation\*.cs" Link="Validation\%(Filename)%(Extension)" />
   </ItemGroup>
   <ItemGroup>
-    <PackageReference Include="MasterMemory" Version="3.0.4" />
-    <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
-    <PackageReference Include="MessagePack" Version="3.1.10" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
-    <PackageReference Include="System.Text.Json" Version="8.0.5" />
-    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.5.4" />
+    <PackageReference Include="MasterMemory" />
+    <PackageReference Include="MasterMemory.Annotations" />
+    <PackageReference Include="MessagePack" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+    <PackageReference Include="System.Text.Json" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference
@@ -47,17 +47,15 @@
   </ItemGroup>
   <PropertyGroup>
     <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToPackage</TargetsForTfmSpecificContentInPackage>
+    <MasterSerializerGeneratorDll>$(MSBuildThisFileDirectory)..\UnityKits.MasterSerializer.SourceGenerator\bin\$(Configuration)\netstandard2.0\UnityKits.MasterSerializer.SourceGenerator.dll</MasterSerializerGeneratorDll>
   </PropertyGroup>
-  <Target Name="_AddAnalyzersToPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
-    <MSBuild
-      Projects="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
-      Targets="Build"
-      Properties="Configuration=$(Configuration)"
-    >
-      <Output TaskParameter="TargetOutputs" ItemName="_AnalyzerTargetPath" />
-    </MSBuild>
+  <Target Name="_AddAnalyzersToPackage" DependsOnTargets="ResolveProjectReferences">
+    <Error
+      Condition="!Exists('$(MasterSerializerGeneratorDll)')"
+      Text="Generator DLL not found at $(MasterSerializerGeneratorDll); build UnityKits.MasterSerializer.SourceGenerator first."
+    />
     <ItemGroup>
-      <TfmSpecificPackageFile Include="@(_AnalyzerTargetPath)" PackagePath="analyzers/dotnet/cs/" />
+      <TfmSpecificPackageFile Include="$(MasterSerializerGeneratorDll)" PackagePath="analyzers/dotnet/cs/" />
     </ItemGroup>
   </Target>
 </Project>

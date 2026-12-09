@@ -10,8 +10,8 @@
     <NoWarn>$(NoWarn);CA1707;CA1510;CA1513;CA1051;CA1001;IDE1006</NoWarn>
   </PropertyGroup>
   <ItemGroup>
-    <PackageReference Include="BenchmarkDotNet" Version="0.15.8" />
-    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+    <PackageReference Include="BenchmarkDotNet" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="Runtime\BackInputRouter.cs" />

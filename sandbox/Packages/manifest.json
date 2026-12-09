@@ -1,7 +1,6 @@
 {
   "dependencies": {
     "com.cysharp.r3": "https://github.com/Cysharp/R3.git?path=src/R3.Unity/Assets/R3.Unity",
-    "com.cysharp.unitask": "https://github.com/Cysharp/UniTask.git?path=src/UniTask/Assets/Plugins/UniTask",
     "com.dreamingdog0529.assetloading": "file:../../packages/AssetLoading/Unity",
     "com.dreamingdog0529.audio": "file:../../packages/Audio/Unity",
     "com.dreamingdog0529.firebasecrashlytics": "file:../../packages/Firebase.Crashlytics/Unity",

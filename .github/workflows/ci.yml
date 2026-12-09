@@ -50,23 +50,8 @@ jobs:
       - name: USS 静的検証
         run: python3 tools/check-uss.py
 
-      - name: ソリューション収録網羅性検証
-        run: |
-          python3 - << 'EOF'
-          import pathlib, sys, xml.etree.ElementTree as ET
-          root = pathlib.Path(".")
-          all_csprojs = sorted(p.as_posix() for p in root.glob("packages/**/*.csproj"))
-          root_sln = sorted(
-              el.attrib["Path"].replace("\\", "/")
-              for el in ET.parse("UnityKits.slnx").getroot().iter("Project")
-          )
-          if all_csprojs != root_sln:
-              print("UnityKits.slnx と packages/**/*.csproj が不一致", file=sys.stderr)
-              print("不足:", sorted(set(all_csprojs) - set(root_sln)), file=sys.stderr)
-              print("余剰:", sorted(set(root_sln) - set(all_csprojs)), file=sys.stderr)
-              sys.exit(1)
-          print(f"OK ({len(all_csprojs)} プロジェクト一致)")
-          EOF
+      - name: リポジトリ整合性検証
+        run: python3 tools/check-repo-consistency.py
 
       - name: 統合テスト用ローカルフィード生成
         run: |

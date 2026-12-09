@@ -170,6 +170,5 @@ internal sealed class DriveLayoutManager
         return await _driveService.CreateFolderAsync(parentFolderId, name, cancellationToken).ConfigureAwait(false);
     }
 
-    static string VersionFolderName(string version) =>
-        version.StartsWith("v", StringComparison.Ordinal) ? version : "v" + version;
+    static string VersionFolderName(string version) => version.StartsWith('v') ? version : "v" + version;
 }
