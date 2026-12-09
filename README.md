@@ -5,7 +5,7 @@ Unity / C# 向けの自作ライブラリをまとめたモノレポ。
 
 ## パッケージ一覧
 
-全 18 キット（19 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
+全 17 キット（18 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
 
 UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/packages/<Kit>/Unity` の形式で導入できます（詳細は各パッケージの README を参照）。
 
@@ -14,7 +14,7 @@ UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/pack
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](packages/AssetLoading/README.md) |
 | UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](packages/Audio/README.md) |
 | UnityKits.Core | 汎用プリミティブ・ライフサイクル・階層時間管理・構造化ログ・オブジェクトプールを提供する共通基盤パッケージ | [README](packages/Core/README.md) |
-| UnityKits.Debug | 動的ハブ・リモート HTTP 制御・各パッケージ標準アダプタによるライブ観測基盤 | [README](packages/Debug/README.md) |
+| UnityKits.Debug | 動的ハブ・シグナル操作と録画リプレイ・統合 HTTP/CLI 遠隔制御・各パッケージ標準アダプタによる観測と遠隔制御基盤 | [README](packages/Debug/README.md) |
 | UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](packages/Firebase.Core/README.md) |
 | UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](packages/Firebase.Crashlytics/README.md) |
 | UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](packages/Graphics/README.md) |
@@ -26,7 +26,6 @@ UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/pack
 | UnityKits.Pathfinding | 地面・壁面・空中を共通ボリュームで探索する 3D 経路探索パッケージ | [README](packages/Pathfinding/README.md) |
 | UnityKits.Projectiles | DOTS ベースの発射物（直進・放物線・追尾・即着レーザー・反射・貫通・起爆）管理パッケージ | [README](packages/Projectiles/README.md) |
 | UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ（エディタ拡張 `packages/SaveData/Unity.Editor` を同梱） | [README](packages/SaveData/README.md) |
-| UnityKits.SignalRouter | UI 操作のシミュレーションとリプレイを担うパッケージ | [README](packages/SignalRouter/README.md) |
 | UnityKits.Tween | Transform・UI Toolkit・マテリアル・任意プロパティの補間アニメーションを担うパッケージ | [README](packages/Tween/README.md) |
 | UnityKits.UI | UI Toolkit 向けリアクティブ拡張・入力遮断・フォーカス境界・画面 DI スコープを担うパッケージ | [README](packages/UI/README.md) |
 
@@ -62,7 +61,7 @@ clone したら一度だけ、コミット時フックを有効化する。
 | `tools/setup-hooks.sh` / `tools/setup-hooks.ps1` | Git フック（`pre-commit`・`commit-msg`）を有効化する（clone 後に 1 回実行） |
 | `tools/lint.sh` | ステージ済み変更に対する CSharpier 検査、`tools/check-uss.py`、`.slnx` カバレッジ検査、`tools/check-repo-consistency.py`、影響範囲の `dotnet build` を実行する（`bash tools/lint.sh`） |
 | `tools/check-uss.py` | `.uss` ファイルの静的ルール（タイプセレクタ禁止・色/文字サイズの CSS 変数使用）を検査する（`python3 tools/check-uss.py <file.uss>...`） |
-| `tools/check-repo-consistency.py` | `UnityKits.slnx` 網羅性・`Directory.Build.props` と `package.json` の版数一致・非 SourceGenerator の TFM・CPM 構成を検査する（`python3 tools/check-repo-consistency.py`） |
+| `tools/check-repo-consistency.py` | `UnityKits.slnx` 網羅性・`Directory.Build.props` と `package.json` の版数一致・非 SourceGenerator の TFM・CPM 構成・3 層依存境界（Layer 1 独立性・Layer 2 の Debug 任意参照ガード・廃止パッケージ不在）を検査する（`python3 tools/check-repo-consistency.py`） |
 | `tools/sync-analyzers.sh` | 4 つの Roslyn SourceGenerator を Release ビルドし、各キットの `Unity/Analyzers/*.dll` へ同期する（`--check` で差分検査のみ） |
 | `tools/install-unity-analyzers.sh` | `eng/analyzers/Microsoft.Unity.Analyzers.dll` を `sandbox/Assets/RoslynAnalyzers/` へ配置する（`sh tools/install-unity-analyzers.sh`） |
 | `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元する（`sh tools/restore-unity-packages.sh`） |

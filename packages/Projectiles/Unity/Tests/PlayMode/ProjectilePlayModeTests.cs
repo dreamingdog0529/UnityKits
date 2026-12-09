@@ -10,9 +10,7 @@ using Unity.Physics.Systems;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Debug;
 using UnityKits.Movement;
-using UnityKits.Projectiles.Debug;
 using UnityKits.Projectiles.Time;
 using UnityKits.Time;
 using DotsBoxCollider = Unity.Physics.BoxCollider;
@@ -378,65 +376,6 @@ namespace UnityKits.Projectiles.Tests
             channel.Scale = 2.0f;
             var afterDispose = em.GetComponentData<ProjectileTimeScale>(singleton);
             Assert.That(afterDispose.Scale, Is.EqualTo(0.25f).Within(1e-5f));
-        }
-
-        [Test]
-        public void DebugAdapter_CapturesSnapshotAndExecutesControls()
-        {
-            var world = World.DefaultGameObjectInjectionWorld;
-            Assert.That(world, Is.Not.Null);
-            var em = world.EntityManager;
-            var singleton = ProjectileFactory.EnsureSingleton(em);
-
-            var desc = ProjectileDesc.Bullet(float3.zero, new float3(0f, 0f, 10f), maxLifetime: 5f);
-            ProjectileFactory.Create(em, in desc);
-            ProjectileFactory.Create(em, in desc);
-
-            var hub = new DebugHub();
-            using (hub.BindProjectilesDebug(world))
-            {
-                var section = hub.CaptureSection("projectiles");
-                Assert.That(section, Is.Not.Null);
-                Assert.That(section.Data.HasValue, Is.True);
-                Assert.That(section.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(2));
-                Assert.That(section.Data.Value.GetProperty("worldCreated").GetBoolean(), Is.True);
-
-                var scaleResult = hub.SetValue("projectiles.timeScale", 0.5);
-                Assert.That(scaleResult.IsSuccess, Is.True);
-                Assert.That(em.GetComponentData<ProjectileTimeScale>(singleton).Scale, Is.EqualTo(0.5f).Within(1e-4f));
-
-                var pauseResult = hub.SetValue("projectiles.paused", true);
-                Assert.That(pauseResult.IsSuccess, Is.True);
-                Assert.That(em.GetComponentData<ProjectileTimeScale>(singleton).IsPaused, Is.True);
-
-                var clearResult = hub.Invoke("projectiles.clearAll");
-                Assert.That(clearResult.IsSuccess, Is.True);
-
-                var afterClear = hub.CaptureSection("projectiles");
-                Assert.That(afterClear.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(0));
-            }
-        }
-
-        [Test]
-        public void DebugAdapter_ReadOnlyCapture_DoesNotCreateSingletonInEmptyWorld()
-        {
-            using var emptyWorld = new World("EmptyDebugCheckWorld");
-            var hub = new DebugHub();
-            using (hub.BindProjectilesDebug(emptyWorld))
-            {
-                var section = hub.CaptureSection("projectiles");
-                Assert.That(section, Is.Not.Null);
-                Assert.That(section.Data.HasValue, Is.True);
-                Assert.That(section.Data.Value.GetProperty("worldCreated").GetBoolean(), Is.True);
-                Assert.That(section.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(0));
-                Assert.That(section.Data.Value.GetProperty("timeScale").GetDouble(), Is.EqualTo(1.0).Within(1e-5));
-                Assert.That(section.Data.Value.GetProperty("paused").GetBoolean(), Is.False);
-                Assert.That(
-                    ProjectileFactory.TryGetSingletonEntity(emptyWorld.EntityManager, out _),
-                    Is.False,
-                    "読み取り専用スナップショットでシングルトンが副作用生成されないこと"
-                );
-            }
         }
 
         private sealed class TestTimeChannel : TimeChannel

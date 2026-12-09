@@ -2,7 +2,7 @@
   "name": "com.dreamingdog0529.ui",
   "version": "0.5.0",
   "displayName": "UnityKits UI",
-  "description": "UI Toolkit 向けの依存ゼロ極小コア（入力遮断・フォーカス閉じ込め・パネル再読込）と任意アダプタ（R3 / Navigation / SignalRouter）およびレイアウト検査基盤",
+  "description": "UI Toolkit 向けの依存ゼロ極小コア（入力遮断・フォーカス閉じ込め・パネル再読込）と任意アダプタ（R3 / Navigation / Debug）およびレイアウト検査基盤",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

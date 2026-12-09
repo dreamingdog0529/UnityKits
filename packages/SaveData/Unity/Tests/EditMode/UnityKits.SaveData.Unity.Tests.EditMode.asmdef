@@ -5,8 +5,6 @@
     "UnityKits.SaveData",
     "UnityKits.SaveData.R3",
     "UnityKits.SaveData.VContainer",
-    "UnityKits.SaveData.Debug",
-    "UnityKits.Debug",
     "VContainer",
     "R3.Unity",
     "UnityEngine.TestRunner",

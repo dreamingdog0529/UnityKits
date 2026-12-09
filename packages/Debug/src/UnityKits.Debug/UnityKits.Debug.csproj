@@ -9,13 +9,16 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Debug</PackageId>
-    <Description>デバッグ状態の収集と操作コントロールの登録を担う Pure C# 基盤。</Description>
+    <Description>診断状態の収集・操作コントロール登録および決定論的シグナル遠隔制御・録画再生を担う Pure C# 基盤。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Microsoft.Bcl.TimeProvider" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Signals\*.cs" Link="Signals\%(Filename)%(Extension)" />
   </ItemGroup>
 </Project>

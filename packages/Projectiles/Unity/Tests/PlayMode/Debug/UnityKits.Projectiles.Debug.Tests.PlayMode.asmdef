@@ -1,0 +1,36 @@
+{
+    "name": "UnityKits.Projectiles.Debug.Tests.PlayMode",
+    "rootNamespace": "UnityKits.Projectiles.Tests",
+    "references": [
+        "UnityKits.Projectiles",
+        "UnityKits.Projectiles.Debug",
+        "UnityKits.Debug",
+        "Unity.Collections",
+        "Unity.Entities",
+        "Unity.Mathematics",
+        "Unity.Physics",
+        "UnityEngine.TestRunner",
+        "UnityEditor.TestRunner"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "nunit.framework.dll",
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_PROJECTILES_DEBUG"
+    ],
+    "versionDefines": [
+        {
+            "name": "com.dreamingdog0529.debug",
+            "expression": "",
+            "define": "UNITYKITS_PROJECTILES_DEBUG"
+        }
+    ],
+    "noEngineReferences": false
+}

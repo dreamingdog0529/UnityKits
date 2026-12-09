@@ -6,9 +6,7 @@
     "UnityKits.Tween.UGUI",
     "UnityKits.Tween.R3",
     "UnityKits.Tween.VContainer",
-    "UnityKits.Tween.Debug",
     "UnityKits.Core",
-    "UnityKits.Debug",
     "UnityEngine.UI",
     "R3.Unity",
     "VContainer",
@@ -23,8 +21,7 @@
   "overrideReferences": true,
   "precompiledReferences": [
     "nunit.framework.dll",
-    "R3.dll",
-    "System.Text.Json.dll"
+    "R3.dll"
   ],
   "autoReferenced": false,
   "defineConstraints": [
@@ -45,11 +42,6 @@
       "name": "jp.hadashikick.vcontainer",
       "expression": "",
       "define": "UNITYKITS_TWEEN_VCONTAINER"
-    },
-    {
-      "name": "com.dreamingdog0529.debug",
-      "expression": "",
-      "define": "UNITYKITS_TWEEN_DEBUG"
     }
   ],
   "noEngineReferences": false
