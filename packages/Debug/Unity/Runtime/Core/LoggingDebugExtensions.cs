@@ -4,12 +4,12 @@ using System.Globalization;
 using System.IO;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Logging.Debug
 {
     /// <summary>
-    /// <see cref="LogLevelFilter"/> および <see cref="LogBuffer"/> を <see cref="DebugHub"/> へ接続する拡張メソッド群。
+    /// <see cref="LogLevelFilter"/> および <see cref="LogBuffer"/> を <see cref="SignalHost"/> へ接続する拡張メソッド群。
     /// </summary>
     public static class LoggingDebugExtensions
     {
@@ -40,10 +40,10 @@ namespace UnityKits.Logging.Debug
         };
 
         /// <summary>
-        /// <see cref="LogLevelFilter"/>（および任意の <see cref="LogBuffer"/>）を <see cref="DebugHub"/> へ登録します。
+        /// <see cref="LogLevelFilter"/>（および任意の <see cref="LogBuffer"/>）を <see cref="SignalHost"/> へ登録します。
         /// </summary>
         /// <param name="filter">公開するログレベルフィルタ。</param>
-        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="buffer">あわせて公開する任意の <see cref="LogBuffer"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
         /// <param name="sectionName">登録するデバッグセクション名。</param>
@@ -54,7 +54,7 @@ namespace UnityKits.Logging.Debug
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogLevelFilter filter,
-            DebugHub hub,
+            SignalHost hub,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
             string sectionName = DefaultSectionName,
@@ -70,10 +70,10 @@ namespace UnityKits.Logging.Debug
         }
 
         /// <summary>
-        /// <see cref="LogBuffer"/>（および任意の <see cref="LogLevelFilter"/>）を <see cref="DebugHub"/> へ登録します。
+        /// <see cref="LogBuffer"/>（および任意の <see cref="LogLevelFilter"/>）を <see cref="SignalHost"/> へ登録します。
         /// </summary>
         /// <param name="buffer">公開するログバッファ。</param>
-        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="filter">あわせて公開する任意の <see cref="LogLevelFilter"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
         /// <param name="sectionName">登録するデバッグセクション名。</param>
@@ -84,7 +84,7 @@ namespace UnityKits.Logging.Debug
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogBuffer buffer,
-            DebugHub hub,
+            SignalHost hub,
             LogLevelFilter? filter = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
             string sectionName = DefaultSectionName,
@@ -100,9 +100,9 @@ namespace UnityKits.Logging.Debug
         }
 
         /// <summary>
-        /// <see cref="LogLevelFilter"/> と <see cref="LogBuffer"/> のいずれかまたは両方を <see cref="DebugHub"/> へ登録します。
+        /// <see cref="LogLevelFilter"/> と <see cref="LogBuffer"/> のいずれかまたは両方を <see cref="SignalHost"/> へ登録します。
         /// </summary>
-        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="filter">公開する任意の <see cref="LogLevelFilter"/>。</param>
         /// <param name="buffer">公開する任意の <see cref="LogBuffer"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
@@ -113,7 +113,7 @@ namespace UnityKits.Logging.Debug
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="filter"/> と <paramref name="buffer"/> が両方 <see langword="null"/>、または <paramref name="sectionName"/> / <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
-            DebugHub hub,
+            SignalHost hub,
             LogLevelFilter? filter = null,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
@@ -160,11 +160,11 @@ namespace UnityKits.Logging.Debug
                 throw new ArgumentException("Control prefix must not be empty or white space.", nameof(controlPrefix));
             }
 
-            var controls = new List<DebugControl>();
+            var controls = new List<ISignalNode>();
             if (filter is not null)
             {
                 controls.Add(
-                    new DebugSelect(
+                    SignalNode.Select(
                         $"{controlPrefix}.minimumLevel",
                         _logLevelNames,
                         () => GetLogLevelName(filter.MinimumLevel),
@@ -180,7 +180,7 @@ namespace UnityKits.Logging.Debug
                     )
                 );
                 controls.Add(
-                    new DebugButton(
+                    SignalNode.Button(
                         $"{controlPrefix}.clearCategoryOverrides",
                         () => filter.ClearCategoryLevels(),
                         label: "Clear Category Overrides"
@@ -191,11 +191,11 @@ namespace UnityKits.Logging.Debug
             if (buffer is not null)
             {
                 controls.Add(
-                    new DebugButton(
+                    SignalNode.Button(
                         $"{controlPrefix}.buffer.clear",
                         () => buffer.Clear(),
                         label: "Clear Log Buffer",
-                        isInteractable: () => buffer.Count > 0
+                        isEnabled: () => buffer.Count > 0
                     )
                 );
             }
@@ -214,7 +214,7 @@ namespace UnityKits.Logging.Debug
             return index.ToString(CultureInfo.InvariantCulture);
         }
 
-        private sealed class LoggingDebugSection : IDebugSection
+        private sealed class LoggingDebugSection : ISignalSection
         {
             private readonly LogLevelFilter? _filter;
             private readonly LogBuffer? _buffer;

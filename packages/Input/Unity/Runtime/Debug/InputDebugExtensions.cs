@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using System.Threading;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Input.Debug
 {
@@ -11,7 +11,7 @@ namespace UnityKits.Input.Debug
 
         public static IDisposable BindDebug(
             this InputService input,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultSectionName
         )
@@ -31,14 +31,14 @@ namespace UnityKits.Input.Debug
             var suppressHolder = new DebugSuppressHolder(input);
             var registration = hub.Register(
                 new InputDebugSection(input, sectionName),
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.suppressed",
                     () => suppressHolder.IsSuppressed,
                     value => suppressHolder.SetSuppressed(value),
                     label: "Suppressed",
-                    isInteractable: () => !input.IsDisposed
+                    isEnabled: () => !input.IsDisposed
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.resetBindings",
                     () =>
                     {
@@ -46,7 +46,7 @@ namespace UnityKits.Input.Debug
                             input.Bindings.ResetAll();
                     },
                     label: "Reset Bindings",
-                    isInteractable: () => !input.IsDisposed && !input.Bindings.IsRebinding
+                    isEnabled: () => !input.IsDisposed && !input.Bindings.IsRebinding
                 )
             );
 
@@ -130,7 +130,7 @@ namespace UnityKits.Input.Debug
             }
         }
 
-        private sealed class InputDebugSection : IDebugSection
+        private sealed class InputDebugSection : ISignalSection
         {
             private readonly InputService _input;
 

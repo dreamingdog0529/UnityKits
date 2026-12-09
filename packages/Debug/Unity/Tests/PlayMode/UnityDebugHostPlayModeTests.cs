@@ -3,10 +3,10 @@ using System.Collections;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
+using System.Text;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.TestTools;
-using UnityKits.Debug.Http;
 using UnityKits.Debug.Unity;
 
 namespace UnityKits.Debug.Tests
@@ -26,7 +26,7 @@ namespace UnityKits.Debug.Tests
             try
             {
                 using var reg = host
-                    .Hub.Scope()
+                    .Signals.Scope()
                     .AddSection("playmode", () =>
                     {
                         sectionThreadId = Environment.CurrentManagedThreadId;
@@ -53,25 +53,25 @@ namespace UnityKits.Debug.Tests
                     host.HttpServer.Token
                 );
 
-                var getTask = client.GetAsync(DebugHttpRoutes.DebugSectionByName("playmode"));
+                var getTask = client.GetAsync("/v1/sections/playmode");
                 var deadline = DateTime.UtcNow.AddSeconds(5);
                 while (!getTask.IsCompleted && DateTime.UtcNow < deadline)
                 {
                     yield return null;
                 }
 
-                Assert.That(
-                    getTask.IsCompleted,
-                    Is.True,
-                    "GET /v1/debug/sections/playmode did not complete within 5s."
-                );
+                Assert.That(getTask.IsCompleted, Is.True, "GET /v1/sections/playmode did not complete within 5s.");
                 using var response = getTask.GetAwaiter().GetResult();
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 Assert.That(sectionThreadId, Is.EqualTo(mainThreadId));
 
                 var postTask = client.PostAsync(
-                    DebugHttpRoutes.DebugControlInvoke("playmode.ping"),
-                    new StringContent(string.Empty)
+                    "/v1/commands",
+                    new StringContent(
+                        "{\"nodeId\":\"playmode.ping\",\"action\":\"invoke\",\"wait\":true}",
+                        Encoding.UTF8,
+                        "application/json"
+                    )
                 );
                 deadline = DateTime.UtcNow.AddSeconds(5);
                 while (!postTask.IsCompleted && DateTime.UtcNow < deadline)
@@ -82,7 +82,7 @@ namespace UnityKits.Debug.Tests
                 Assert.That(
                     postTask.IsCompleted,
                     Is.True,
-                    "POST /v1/debug/controls/playmode.ping/invoke did not complete within 5s."
+                    "POST /v1/commands (playmode.ping) did not complete within 5s."
                 );
                 using var postResponse = postTask.GetAwaiter().GetResult();
                 Assert.That(postResponse.StatusCode, Is.EqualTo(HttpStatusCode.OK));

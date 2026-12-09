@@ -2,7 +2,7 @@ using System;
 using System.Buffers;
 using System.Text.Json;
 using System.Threading.Tasks;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Navigation.Debug
 {
@@ -10,7 +10,7 @@ namespace UnityKits.Navigation.Debug
     {
         public static IDisposable BindDebug(
             this ISceneNavigator navigator,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "navigation",
             string controlPrefix = "navigation"
         )
@@ -33,20 +33,20 @@ namespace UnityKits.Navigation.Debug
                     $"{normalizedPrefix}.back",
                     () => FireAndForget(navigator.TryGoBackAsync),
                     label: "Go Back",
-                    isInteractable: () => !navigator.IsTransitioning
+                    isEnabled: () => !navigator.IsTransitioning
                 )
                 .AddButton(
                     $"{normalizedPrefix}.pop",
                     () => FireAndForget(navigator.TryPopAsync),
                     label: "Pop Scene",
-                    isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
+                    isEnabled: () => navigator.CanGoBack && !navigator.IsTransitioning
                 )
                 .Build();
         }
 
         public static IDisposable BindDebug(
             this IScreenNavigator navigator,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "navigation.screens",
             string controlPrefix = "navigation.screens"
         )
@@ -69,13 +69,13 @@ namespace UnityKits.Navigation.Debug
                     $"{normalizedPrefix}.back",
                     () => FireAndForget(navigator.TryGoBackAsync),
                     label: "Screen Back",
-                    isInteractable: () => !navigator.IsTransitioning
+                    isEnabled: () => !navigator.IsTransitioning
                 )
                 .AddButton(
                     $"{normalizedPrefix}.pop",
                     () => FireAndForget(navigator.TryPopAsync),
                     label: "Pop Screen",
-                    isInteractable: () => navigator.CanGoBack && !navigator.IsTransitioning
+                    isEnabled: () => navigator.CanGoBack && !navigator.IsTransitioning
                 )
                 .Build();
         }

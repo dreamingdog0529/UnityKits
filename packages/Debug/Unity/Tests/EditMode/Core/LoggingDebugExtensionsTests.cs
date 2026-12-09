@@ -3,7 +3,7 @@ using System.Linq;
 using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Logging.Debug;
 
 namespace UnityKits.Logging.Tests
@@ -15,7 +15,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_ExposesSnapshotAndControls()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
             filter.SetCategoryLevel("Example.Audio", LogLevel.Error);
             var buffer = new LogBuffer();
@@ -41,23 +41,20 @@ namespace UnityKits.Logging.Tests
             Assert.That(bufferNode.GetProperty("warningCount").GetInt32(), Is.EqualTo(1));
             Assert.That(bufferNode.GetProperty("errorCount").GetInt32(), Is.EqualTo(1));
 
-            Assert.That(
-                hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("Error")).IsSuccess,
-                Is.True
-            );
+            Assert.That(hub.SetValue("logging.minimumLevel", "Error").IsSuccess, Is.True);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Error));
 
-            Assert.That(hub.Controls.Invoke("logging.clearCategoryOverrides").IsSuccess, Is.True);
+            Assert.That(hub.Invoke("logging.clearCategoryOverrides").IsSuccess, Is.True);
             Assert.That(filter.GetCategoryLevels(), Is.Empty);
 
-            Assert.That(hub.Controls.Invoke("logging.buffer.clear").IsSuccess, Is.True);
+            Assert.That(hub.Invoke("logging.buffer.clear").IsSuccess, Is.True);
             Assert.That(buffer.Count, Is.EqualTo(0));
         }
 
         [Test]
         public void BindDebug_BufferOnlyExtension_Works()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "hello"));
 
@@ -83,7 +80,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_FilterOnlyExtension_OmitsBufferSectionAndBufferControls()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Warning);
 
             using var binding = filter.BindDebug(hub);
@@ -94,40 +91,37 @@ namespace UnityKits.Logging.Tests
             Assert.That(sectionSnapshot!.Data!.Value.GetProperty("minimumLevel").GetString(), Is.EqualTo("Warning"));
             Assert.That(sectionSnapshot.Data.Value.GetProperty("buffer").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
-            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.True);
-            Assert.That(hub.Controls.Contains("logging.clearCategoryOverrides"), Is.True);
-            Assert.That(hub.Controls.Contains("logging.buffer.clear"), Is.False);
+            Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.True);
+            Assert.That(hub.TryGetNode("logging.clearCategoryOverrides", out _), Is.True);
+            Assert.That(hub.TryGetNode("logging.buffer.clear", out _), Is.False);
         }
 
         [Test]
         public void BindDebug_Dispose_UnregistersSectionAndControls()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
             var buffer = new LogBuffer();
 
             var binding = filter.BindDebug(hub, buffer);
-            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.True);
-            Assert.That(hub.Controls.Contains("logging.buffer.clear"), Is.True);
+            Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.True);
+            Assert.That(hub.TryGetNode("logging.buffer.clear", out _), Is.True);
 
             binding.Dispose();
 
             var snapshot = hub.CaptureSnapshot();
             Assert.That(snapshot.Sections.Any(s => s.Name == "logging"), Is.False);
-            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.False);
-            Assert.That(hub.Controls.Contains("logging.clearCategoryOverrides"), Is.False);
-            Assert.That(hub.Controls.Contains("logging.buffer.clear"), Is.False);
-            Assert.That(
-                hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("Error")).IsSuccess,
-                Is.False
-            );
-            Assert.That(hub.Controls.Invoke("logging.buffer.clear").IsSuccess, Is.False);
+            Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.False);
+            Assert.That(hub.TryGetNode("logging.clearCategoryOverrides", out _), Is.False);
+            Assert.That(hub.TryGetNode("logging.buffer.clear", out _), Is.False);
+            Assert.That(hub.SetValue("logging.minimumLevel", "Error").IsSuccess, Is.False);
+            Assert.That(hub.Invoke("logging.buffer.clear").IsSuccess, Is.False);
         }
 
         [Test]
         public void BindDebug_MaxRecentEntries_TrimsAndSerializesAllFields()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Trace, "Cat.1", "msg1"));
             buffer.Add(new LogEntry(FixedTimestamp.AddSeconds(1), LogLevel.Debug, "Cat.2", "msg2"));
@@ -181,7 +175,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_ErrorCount_IncludesCriticalAndExcludesNone()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Warning, "App", "w"));
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Error, "App", "e"));
@@ -200,46 +194,40 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_BufferClearControl_UpdatesIsInteractableWithBufferCount()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
 
             using var binding = buffer.BindDebug(hub);
 
-            var emptyControl = hub.CaptureSnapshot().Controls.Single(c => c.Id == "logging.buffer.clear");
-            Assert.That(emptyControl.IsInteractable, Is.False);
+            var emptyControl = hub.CaptureSnapshot().Nodes.Single(c => c.Id == "logging.buffer.clear");
+            Assert.That(emptyControl.IsEnabled, Is.False);
 
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "entry"));
-            var populatedControl = hub.CaptureSnapshot().Controls.Single(c => c.Id == "logging.buffer.clear");
-            Assert.That(populatedControl.IsInteractable, Is.True);
+            var populatedControl = hub.CaptureSnapshot().Nodes.Single(c => c.Id == "logging.buffer.clear");
+            Assert.That(populatedControl.IsEnabled, Is.True);
 
             buffer.Clear();
-            var clearedControl = hub.CaptureSnapshot().Controls.Single(c => c.Id == "logging.buffer.clear");
-            Assert.That(clearedControl.IsInteractable, Is.False);
+            var clearedControl = hub.CaptureSnapshot().Nodes.Single(c => c.Id == "logging.buffer.clear");
+            Assert.That(clearedControl.IsEnabled, Is.False);
         }
 
         [Test]
         public void BindDebug_MinimumLevelControl_RejectsInvalidAndUndefinedValues()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Information);
 
             using var binding = filter.BindDebug(hub);
 
-            var invalidResult = hub.Controls.SetValue(
-                "logging.minimumLevel",
-                JsonSerializer.SerializeToElement("NotALevel")
-            );
+            var invalidResult = hub.SetValue("logging.minimumLevel", "NotALevel");
             Assert.That(invalidResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            var numericResult = hub.Controls.SetValue("logging.minimumLevel", JsonSerializer.SerializeToElement("99"));
+            var numericResult = hub.SetValue("logging.minimumLevel", "99");
             Assert.That(numericResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
 
-            var lowercaseResult = hub.Controls.SetValue(
-                "logging.minimumLevel",
-                JsonSerializer.SerializeToElement("error")
-            );
+            var lowercaseResult = hub.SetValue("logging.minimumLevel", "error");
             Assert.That(lowercaseResult.IsSuccess, Is.False);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Information));
         }
@@ -247,7 +235,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_InvalidArguments_ThrowExpectedExceptions()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter();
             var buffer = new LogBuffer();
 
@@ -272,7 +260,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_MaxRecentEntriesZero_ReturnsEmptyRecentEntriesArray()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "msg1"));
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Warning, "App", "msg2"));
@@ -289,7 +277,7 @@ namespace UnityKits.Logging.Tests
         [Test]
         public void BindDebug_CustomSectionNameAndControlPrefix_RegistersUnderSpecifiedNames()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter(LogLevel.Debug);
             var buffer = new LogBuffer();
             buffer.Add(new LogEntry(FixedTimestamp, LogLevel.Information, "App", "hello"));
@@ -300,22 +288,19 @@ namespace UnityKits.Logging.Tests
             Assert.That(snapshot.Sections.Any(s => s.Name == "customLogs"), Is.True);
             Assert.That(snapshot.Sections.Any(s => s.Name == "logging"), Is.False);
 
-            Assert.That(hub.Controls.Contains("app.logs.minimumLevel"), Is.True);
-            Assert.That(hub.Controls.Contains("app.logs.clearCategoryOverrides"), Is.True);
-            Assert.That(hub.Controls.Contains("app.logs.buffer.clear"), Is.True);
-            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.False);
+            Assert.That(hub.TryGetNode("app.logs.minimumLevel", out _), Is.True);
+            Assert.That(hub.TryGetNode("app.logs.clearCategoryOverrides", out _), Is.True);
+            Assert.That(hub.TryGetNode("app.logs.buffer.clear", out _), Is.True);
+            Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.False);
 
-            Assert.That(
-                hub.Controls.SetValue("app.logs.minimumLevel", JsonSerializer.SerializeToElement("Warning")).IsSuccess,
-                Is.True
-            );
+            Assert.That(hub.SetValue("app.logs.minimumLevel", "Warning").IsSuccess, Is.True);
             Assert.That(filter.MinimumLevel, Is.EqualTo(LogLevel.Warning));
         }
 
         [Test]
         public void BindDebug_DisposeCalledTwice_IsIdempotent()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var filter = new LogLevelFilter();
             var buffer = new LogBuffer();
 
@@ -324,13 +309,13 @@ namespace UnityKits.Logging.Tests
             Assert.DoesNotThrow(() => binding.Dispose());
 
             Assert.That(hub.CaptureSnapshot().Sections.Any(s => s.Name == "logging"), Is.False);
-            Assert.That(hub.Controls.Contains("logging.minimumLevel"), Is.False);
+            Assert.That(hub.TryGetNode("logging.minimumLevel", out _), Is.False);
         }
 
         [Test]
         public void BindDebug_ThrowingExceptionToString_FallsBackToExceptionTypeName()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var buffer = new LogBuffer();
             buffer.Add(
                 new LogEntry(FixedTimestamp, LogLevel.Error, "App", "broken exception", new ThrowingToStringException())

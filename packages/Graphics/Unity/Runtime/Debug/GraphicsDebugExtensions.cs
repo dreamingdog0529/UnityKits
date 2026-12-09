@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Graphics.Debug
 {
@@ -25,7 +25,7 @@ namespace UnityKits.Graphics.Debug
 
         public static IDisposable BindDebug(
             this IGraphicsService graphics,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix,
             int maxTargetFrameRate = DefaultMaxTargetFrameRate
@@ -60,15 +60,15 @@ namespace UnityKits.Graphics.Debug
                 );
             }
 
-            var controls = new List<DebugControl>
+            var controls = new List<ISignalNode>
             {
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.fullScreen",
                     () => graphics.IsFullScreen,
                     v => graphics.SetFullScreen(v),
                     label: "Full Screen"
                 ),
-                new DebugSelect(
+                SignalNode.Select(
                     $"{controlPrefix}.fullScreenMode",
                     _fullScreenModeNames,
                     () => FormatFullScreenMode(graphics.FullScreenMode),
@@ -81,13 +81,13 @@ namespace UnityKits.Graphics.Debug
                     },
                     label: "Full Screen Mode"
                 ),
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.vSync",
                     () => graphics.VSyncEnabled,
                     v => graphics.SetVSyncEnabled(v),
                     label: "VSync"
                 ),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.vSyncCount",
                     GraphicsService.MinVSyncCount,
                     GraphicsService.MaxVSyncCount,
@@ -109,7 +109,7 @@ namespace UnityKits.Graphics.Debug
                     step: IntegerSliderStep,
                     label: "VSync Count"
                 ),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.targetFrameRate",
                     GraphicsService.UnlimitedFrameRate,
                     maxTargetFrameRate,
@@ -131,14 +131,14 @@ namespace UnityKits.Graphics.Debug
                     step: IntegerSliderStep,
                     label: "Target Frame Rate"
                 ),
-                new DebugButton($"{controlPrefix}.refresh", () => graphics.Refresh(), label: "Refresh From Display"),
+                SignalNode.Button($"{controlPrefix}.refresh", () => graphics.Refresh(), label: "Refresh From Display"),
             };
 
             var qualityNames = graphics.QualityLevelNames;
             if (qualityNames.Count > 0)
             {
                 controls.Add(
-                    new DebugSelect(
+                    SignalNode.Select(
                         $"{controlPrefix}.qualityLevel",
                         qualityNames,
                         () => graphics.QualityLevelName ?? qualityNames[0],
@@ -164,7 +164,7 @@ namespace UnityKits.Graphics.Debug
                 string? cachedResolutionLabel = null;
 
                 controls.Add(
-                    new DebugSelect(
+                    SignalNode.Select(
                         $"{controlPrefix}.resolution",
                         resolutionLabels,
                         () =>
@@ -238,7 +238,7 @@ namespace UnityKits.Graphics.Debug
         private static string FormatResolutionKey(DisplayResolution resolution) =>
             string.Format(CultureInfo.InvariantCulture, "{0}x{1}", resolution.Width, resolution.Height);
 
-        private sealed class GraphicsDebugSection : IDebugSection
+        private sealed class GraphicsDebugSection : ISignalSection
         {
             private readonly IGraphicsService _graphics;
 

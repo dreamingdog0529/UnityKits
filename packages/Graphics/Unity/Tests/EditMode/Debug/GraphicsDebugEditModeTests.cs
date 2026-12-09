@@ -2,7 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Graphics.Debug;
 
 namespace UnityKits.Graphics.Debug.Tests.EditMode
@@ -13,7 +13,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
         public void BindDebug_ValidatesArguments()
         {
             var service = new GraphicsService(new FakeApplier(), new FakeDisplaySource());
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             IGraphicsService? nullService = null;
 
             Assert.That(() => nullService!.BindDebug(hub), Throws.TypeOf<ArgumentNullException>());
@@ -37,7 +37,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
         {
             var display = new FakeDisplaySource();
             var service = new GraphicsService(new FakeApplier(), display);
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using (service.BindDebug(hub))
             {
@@ -81,14 +81,18 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
                 Assert.That(service.TargetFrameRate, Is.EqualTo(144));
 
                 // Reject NaN and Infinity on sliders
-                Assert.That(hub.Controls.TryGet("graphics.vSyncCount", out var vSyncCtrl), Is.True);
-                Assert.That(hub.Controls.TryGet("graphics.targetFrameRate", out var fpsCtrl), Is.True);
-                var vSyncSlider = (DebugSlider)vSyncCtrl!;
-                var fpsSlider = (DebugSlider)fpsCtrl!;
-                vSyncSlider.SetValue(double.NaN);
-                vSyncSlider.SetValue(double.PositiveInfinity);
-                fpsSlider.SetValue(double.NaN);
-                fpsSlider.SetValue(double.NegativeInfinity);
+                Assert.That(hub.TryGetNode("graphics.vSyncCount", out var vSyncNode), Is.True);
+                Assert.That(vSyncNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
+                Assert.That(hub.TryGetNode("graphics.targetFrameRate", out var fpsNode), Is.True);
+                Assert.That(fpsNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
+                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("graphics.vSyncCount", double.NaN));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    hub.SetValue("graphics.vSyncCount", double.PositiveInfinity)
+                );
+                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("graphics.targetFrameRate", double.NaN));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    hub.SetValue("graphics.targetFrameRate", double.NegativeInfinity)
+                );
                 Assert.That(service.VSyncCount, Is.EqualTo(3));
                 Assert.That(service.TargetFrameRate, Is.EqualTo(144));
 
@@ -107,7 +111,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
             }
 
             Assert.That(hub.CaptureSnapshot().Sections, Is.Empty);
-            Assert.That(hub.Controls.CaptureSnapshots(), Is.Empty);
+            Assert.That(hub.CaptureSnapshot().Nodes, Is.Empty);
         }
 
         [Test]
@@ -119,7 +123,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
                 QualityLevelNames = Array.Empty<string>(),
             };
             var service = new GraphicsService(new FakeApplier(), display);
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using (service.BindDebug(hub))
             {
@@ -127,7 +131,7 @@ namespace UnityKits.Graphics.Debug.Tests.EditMode
                 Assert.That(sectionData.HasValue, Is.True);
                 var data = sectionData!.Value;
                 Assert.That(data.GetProperty("refreshRateHz").ValueKind, Is.EqualTo(JsonValueKind.Null));
-                Assert.That(hub.Controls.TryGet("graphics.qualityLevel", out _), Is.False);
+                Assert.That(hub.TryGetNode("graphics.qualityLevel", out _), Is.False);
             }
         }
 

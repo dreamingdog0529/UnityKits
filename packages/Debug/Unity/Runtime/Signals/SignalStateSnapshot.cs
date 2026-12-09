@@ -1,38 +1,39 @@
 using System;
 using System.Collections.Generic;
-using System.Collections.ObjectModel;
-using System.IO;
-using System.Security.Cryptography;
-using System.Text;
-using System.Text.Encodings.Web;
+using System.Diagnostics.CodeAnalysis;
 using System.Text.Json;
-using System.Threading;
 
 namespace UnityKits.Debug.Signals
 {
-    /// <summary>
-    /// <see cref="SignalHost"/> 内の全てのノードと状態プロバイダーの、ある時点における不変のスナップショット
-    /// </summary>
     public sealed class SignalStateSnapshot
     {
-        private static readonly JsonWriterOptions _canonicalWriterOptions = new JsonWriterOptions
+        private static readonly JsonSerializerOptions _compactOptions = new()
         {
-            Indented = false,
-            Encoder = JavaScriptEncoder.UnsafeRelaxedJsonEscaping,
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = false,
         };
 
-        private readonly Lazy<(string Json, string Digest)> _canonical;
+        private static readonly JsonSerializerOptions _indentedOptions = new()
+        {
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            WriteIndented = true,
+        };
 
-        /// <summary>
-        /// <see cref="SignalStateSnapshot"/> の新しいインスタンスを初期化し、その正規 JSON と SHA-256 ダイジェストの計算
-        /// </summary>
+        private readonly Dictionary<string, SignalSectionSnapshot> _sectionsByName;
+        private readonly Dictionary<string, SignalNodeSnapshot> _nodesById;
+
         public SignalStateSnapshot(
             long revision,
             DateTimeOffset capturedAtUtc,
-            IReadOnlyList<SignalNodeSnapshot> nodes,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>>? states = null
+            IReadOnlyList<SignalSectionSnapshot> sections,
+            IReadOnlyList<SignalNodeSnapshot> nodes
         )
         {
+            if (sections is null)
+            {
+                throw new ArgumentNullException(nameof(sections));
+            }
+
             if (nodes is null)
             {
                 throw new ArgumentNullException(nameof(nodes));
@@ -41,236 +42,126 @@ namespace UnityKits.Debug.Signals
             Revision = revision;
             CapturedAtUtc = capturedAtUtc;
 
-            var sortedNodes = new List<SignalNodeSnapshot>(nodes.Count);
+            var sectionCopy = new SignalSectionSnapshot[sections.Count];
+            _sectionsByName = new Dictionary<string, SignalSectionSnapshot>(sections.Count, StringComparer.Ordinal);
+            for (var i = 0; i < sections.Count; i++)
+            {
+                var section = sections[i]
+                    ?? throw new ArgumentException("Sections must not contain null.", nameof(sections));
+                sectionCopy[i] = section;
+                _sectionsByName[section.Name] = section;
+            }
+
+            Array.Sort(sectionCopy, static (a, b) => string.CompareOrdinal(a.Name, b.Name));
+            Sections = Array.AsReadOnly(sectionCopy);
+
+            var nodeCopy = new SignalNodeSnapshot[nodes.Count];
+            _nodesById = new Dictionary<string, SignalNodeSnapshot>(nodes.Count, StringComparer.Ordinal);
             for (var i = 0; i < nodes.Count; i++)
             {
-                var node = nodes[i];
-                if (node is null)
-                {
-                    throw new ArgumentException("Nodes must not contain null elements.", nameof(nodes));
-                }
-
-                sortedNodes.Add(node);
+                var node = nodes[i] ?? throw new ArgumentException("Nodes must not contain null.", nameof(nodes));
+                nodeCopy[i] = node;
+                _nodesById[node.Id] = node;
             }
 
-            sortedNodes.Sort((left, right) => string.CompareOrdinal(left.Id, right.Id));
-            Nodes = sortedNodes.AsReadOnly();
-
-            var sortedStates = new SortedDictionary<string, IReadOnlyDictionary<string, SignalValue>>(
-                StringComparer.Ordinal
-            );
-            if (states is not null)
-            {
-                foreach (var source in states)
-                {
-                    if (string.IsNullOrWhiteSpace(source.Key) || source.Value is null)
-                    {
-                        continue;
-                    }
-
-                    var sortedFields = new SortedDictionary<string, SignalValue>(StringComparer.Ordinal);
-                    foreach (var field in source.Value)
-                    {
-                        if (!string.IsNullOrWhiteSpace(field.Key))
-                        {
-                            sortedFields[field.Key] = field.Value;
-                        }
-                    }
-
-                    sortedStates[source.Key] = new ReadOnlyDictionary<string, SignalValue>(sortedFields);
-                }
-            }
-
-            States = new ReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>>(sortedStates);
-            _canonical = new Lazy<(string Json, string Digest)>(
-                () => ComputeCanonicalRepresentation(Nodes, States),
-                LazyThreadSafetyMode.ExecutionAndPublication
-            );
+            Array.Sort(nodeCopy, static (a, b) => string.CompareOrdinal(a.Id, b.Id));
+            Nodes = Array.AsReadOnly(nodeCopy);
         }
 
-        /// <summary>このスナップショットが取得された時点のホストのリビジョンの取得</summary>
         public long Revision { get; }
 
-        /// <summary>このスナップショットが取得された UTC タイムスタンプの取得</summary>
         public DateTimeOffset CapturedAtUtc { get; }
 
-        /// <summary>序数順に並べ替えられたノードスナップショットのリストの取得</summary>
+        public IReadOnlyList<SignalSectionSnapshot> Sections { get; }
+
         public IReadOnlyList<SignalNodeSnapshot> Nodes { get; }
 
-        /// <summary>並べ替えられた状態プロバイダーのキーと値のマップの辞書の取得</summary>
-        public IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> States { get; }
-
-        /// <summary><see cref="Digest"/> の計算に使う正規 JSON 表現の取得</summary>
-        public string CanonicalJson => _canonical.Value.Json;
-
-        /// <summary><c>sha256:</c> を接頭辞とする <see cref="CanonicalJson"/> の SHA-256 コンテンツダイジェストの取得</summary>
-        public string Digest => _canonical.Value.Digest;
-
-        /// <summary>識別子によるノードスナップショットの検索の試行</summary>
-        public bool TryGetNode(string id, out SignalNodeSnapshot? node)
+        public bool TryGetSection(string name, [NotNullWhen(true)] out SignalSectionSnapshot? section)
         {
-            if (!string.IsNullOrEmpty(id))
+            if (string.IsNullOrWhiteSpace(name))
             {
-                var low = 0;
-                var high = Nodes.Count - 1;
-                while (low <= high)
-                {
-                    var mid = low + ((high - low) >> 1);
-                    var candidate = Nodes[mid];
-                    var comparison = string.CompareOrdinal(candidate.Id, id);
-                    if (comparison == 0)
-                    {
-                        node = candidate;
-                        return true;
-                    }
-
-                    if (comparison < 0)
-                    {
-                        low = mid + 1;
-                    }
-                    else
-                    {
-                        high = mid - 1;
-                    }
-                }
+                section = null;
+                return false;
             }
 
-            node = null;
-            return false;
+            return _sectionsByName.TryGetValue(name, out section);
         }
 
-        private static (string Json, string Digest) ComputeCanonicalRepresentation(
-            IReadOnlyList<SignalNodeSnapshot> nodes,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> states
-        )
+        public bool TryGetNode(string id, [NotNullWhen(true)] out SignalNodeSnapshot? node)
         {
-            using var buffer = new MemoryStream();
-            using (var writer = new Utf8JsonWriter(buffer, _canonicalWriterOptions))
+            if (string.IsNullOrWhiteSpace(id))
             {
-                writer.WriteStartObject();
-
-                writer.WriteStartArray("nodes");
-                for (var i = 0; i < nodes.Count; i++)
-                {
-                    WriteNode(writer, nodes[i]);
-                }
-
-                writer.WriteEndArray();
-
-                writer.WriteStartObject("states");
-                foreach (var source in states)
-                {
-                    writer.WriteStartObject(source.Key);
-                    foreach (var field in source.Value)
-                    {
-                        writer.WritePropertyName(field.Key);
-                        field.Value.WriteTo(writer);
-                    }
-
-                    writer.WriteEndObject();
-                }
-
-                writer.WriteEndObject();
-                writer.WriteEndObject();
+                node = null;
+                return false;
             }
 
-            if (!buffer.TryGetBuffer(out var segment) || segment.Array is null)
-            {
-                var fallback = buffer.ToArray();
-                var fallbackJson = Encoding.UTF8.GetString(fallback);
-                using var fallbackSha256 = SHA256.Create();
-                return (fallbackJson, FormatSha256(fallbackSha256.ComputeHash(fallback)));
-            }
-
-            var json = Encoding.UTF8.GetString(segment.Array, segment.Offset, segment.Count);
-            using var sha256 = SHA256.Create();
-            var hash = sha256.ComputeHash(segment.Array, segment.Offset, segment.Count);
-            var digest = FormatSha256(hash);
-            return (json, digest);
+            return _nodesById.TryGetValue(id, out node);
         }
 
-        private static void WriteNode(Utf8JsonWriter writer, SignalNodeSnapshot node)
+        public string ToJson(bool indented = false)
         {
-            writer.WriteStartObject();
-            writer.WriteString("id", node.Id);
-            writer.WriteString("kind", node.Kind.ToString());
-            writer.WriteBoolean("isEnabled", node.IsEnabled);
-
-            if (node.Label is not null)
-            {
-                writer.WriteString("label", node.Label);
-            }
-
-            if (node.ParentId is not null)
-            {
-                writer.WriteString("parentId", node.ParentId);
-            }
-
-            if (!node.Value.IsNull)
-            {
-                writer.WritePropertyName("value");
-                node.Value.WriteTo(writer);
-            }
-
-            writer.WriteStartArray("actions");
-            for (var i = 0; i < node.Actions.Count; i++)
-            {
-                writer.WriteStringValue(node.Actions[i]);
-            }
-
-            writer.WriteEndArray();
-
-            if (node.Range is not null)
-            {
-                writer.WriteStartObject("range");
-                writer.WriteNumber("min", node.Range.Min);
-                writer.WriteNumber("max", node.Range.Max);
-                if (node.Range.Step.HasValue)
-                {
-                    writer.WriteNumber("step", node.Range.Step.Value);
-                }
-
-                writer.WriteEndObject();
-            }
-
-            if (node.Options is not null)
-            {
-                writer.WriteStartArray("options");
-                for (var i = 0; i < node.Options.Items.Count; i++)
-                {
-                    writer.WriteStringValue(node.Options.Items[i]);
-                }
-
-                writer.WriteEndArray();
-            }
-
-            if (node.Attributes.Count > 0)
-            {
-                writer.WriteStartObject("attributes");
-                foreach (var attr in node.Attributes)
-                {
-                    writer.WritePropertyName(attr.Key);
-                    attr.Value.WriteTo(writer);
-                }
-
-                writer.WriteEndObject();
-            }
-
-            writer.WriteEndObject();
+            var payload = new SnapshotJsonPayload(this);
+            return JsonSerializer.Serialize(payload, indented ? _indentedOptions : _compactOptions);
         }
 
-        private static string FormatSha256(byte[] hash)
+        private sealed class SnapshotJsonPayload
         {
-            const string hex = "0123456789abcdef";
-            var chars = new char[7 + (hash.Length * 2)];
-            "sha256:".CopyTo(0, chars, 0, 7);
-            for (var i = 0; i < hash.Length; i++)
+            public SnapshotJsonPayload(SignalStateSnapshot snapshot)
             {
-                chars[7 + (i * 2)] = hex[hash[i] >> 4];
-                chars[7 + (i * 2) + 1] = hex[hash[i] & 0x0F];
+                Revision = snapshot.Revision;
+                CapturedAtUtc = snapshot.CapturedAtUtc;
+                Sections = snapshot.Sections;
+                Nodes = new NodeJsonPayload[snapshot.Nodes.Count];
+                for (var i = 0; i < snapshot.Nodes.Count; i++)
+                {
+                    Nodes[i] = new NodeJsonPayload(snapshot.Nodes[i]);
+                }
             }
 
-            return new string(chars);
+            public long Revision { get; }
+
+            public DateTimeOffset CapturedAtUtc { get; }
+
+            public IReadOnlyList<SignalSectionSnapshot> Sections { get; }
+
+            public NodeJsonPayload[] Nodes { get; }
+        }
+
+        private sealed class NodeJsonPayload
+        {
+            public NodeJsonPayload(SignalNodeSnapshot node)
+            {
+                Id = node.Id;
+                Label = node.Label;
+                Kind = node.Kind;
+                IsEnabled = node.IsEnabled;
+                Actions = node.Actions;
+                Value = node.Value.IsNone ? null : node.Value.ToJsonElement();
+                ParentId = node.ParentId;
+                Range = node.Range;
+                Options = node.Options?.Values;
+                Error = node.Error;
+            }
+
+            public string Id { get; }
+
+            public string Label { get; }
+
+            public SignalNodeKind Kind { get; }
+
+            public bool IsEnabled { get; }
+
+            public IReadOnlyList<string> Actions { get; }
+
+            public JsonElement? Value { get; }
+
+            public string? ParentId { get; }
+
+            public SignalRange? Range { get; }
+
+            public IReadOnlyList<string>? Options { get; }
+
+            public string? Error { get; }
         }
     }
 }

@@ -1,7 +1,7 @@
 using System;
 using System.Buffers;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Firebase.Crashlytics.Debug
 {
@@ -13,7 +13,7 @@ namespace UnityKits.Firebase.Crashlytics.Debug
 
         public static IDisposable BindDebug(
             this ICrashReporter reporter,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix
         )
@@ -31,7 +31,7 @@ namespace UnityKits.Firebase.Crashlytics.Debug
 
         public static IDisposable BindDebug(
             this CrashlyticsCoordinator coordinator,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix
         )
@@ -49,16 +49,12 @@ namespace UnityKits.Firebase.Crashlytics.Debug
                 $"{controlPrefix}.retryInit",
                 () => coordinator.StartInBackground(),
                 label: "Retry Initialize",
-                isInteractable: () => coordinator.State == CrashlyticsInitializationState.Failed
+                isEnabled: () => coordinator.State == CrashlyticsInitializationState.Failed
             );
             return scope.Build();
         }
 
-        private static void AddReporterControls(
-            DebugRegistrationBuilder scope,
-            ICrashReporter reporter,
-            string controlPrefix
-        )
+        private static void AddReporterControls(SignalScopeBuilder scope, ICrashReporter reporter, string controlPrefix)
         {
             scope
                 .AddToggle(

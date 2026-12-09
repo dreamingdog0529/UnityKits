@@ -2,7 +2,7 @@ using System;
 using System.Text.Json;
 using NUnit.Framework;
 using UnityEngine.InputSystem;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Input.Tests;
 
 namespace UnityKits.Input.Debug.Tests
@@ -16,10 +16,10 @@ namespace UnityKits.Input.Debug.Tests
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
             master.Player.Jump.ApplyBindingOverride(0, "<Keyboard>/j");
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using (service.BindDebug(hub))
             {
-                var section = hub.CaptureSection("input");
+                hub.TryGetSection("input", out var section);
                 Assert.That(section, Is.Not.Null);
                 var inputSection = section!.Data!.Value;
                 Assert.That(inputSection.GetProperty("disposed").GetBoolean(), Is.False);
@@ -28,17 +28,18 @@ namespace UnityKits.Input.Debug.Tests
                 Assert.That(inputSection.GetProperty("overrideCount").GetInt32(), Is.EqualTo(1));
                 Assert.That(inputSection.GetProperty("activeMaps")[0].GetString(), Is.EqualTo("Player"));
 
-                var toggleResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true));
+                var toggleResult = hub.SetValue("input.suppressed", true);
                 Assert.That(toggleResult.IsSuccess, Is.True);
                 Assert.That(service.IsSuppressed, Is.True);
 
                 var resetResult = hub.Invoke("input.resetBindings");
                 Assert.That(resetResult.IsSuccess, Is.True);
 
-                var afterReset = hub.CaptureSection("input")!.Data!.Value;
+                Assert.That(hub.TryGetSection("input", out var afterResetSec), Is.True);
+                var afterReset = afterResetSec!.Data!.Value;
                 Assert.That(afterReset.GetProperty("overrideCount").GetInt32(), Is.EqualTo(0));
 
-                var unSuppressResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(false));
+                var unSuppressResult = hub.SetValue("input.suppressed", false);
                 Assert.That(unSuppressResult.IsSuccess, Is.True);
                 Assert.That(service.IsSuppressed, Is.False);
             }
@@ -49,10 +50,10 @@ namespace UnityKits.Input.Debug.Tests
         {
             using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var debugBinding = service.BindDebug(hub);
 
-            var toggleResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true));
+            var toggleResult = hub.SetValue("input.suppressed", true);
             Assert.That(toggleResult.IsSuccess, Is.True);
             Assert.That(service.IsSuppressed, Is.True);
 
@@ -66,20 +67,24 @@ namespace UnityKits.Input.Debug.Tests
         {
             using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using var outer = service.Suppress();
             using (service.BindDebug(hub))
             {
-                Assert.That(hub.Controls.TryGet("input.suppressed", out var control), Is.True);
-                var toggle = (DebugToggle)control!;
-
-                Assert.That(toggle.Value, Is.False);
+                Assert.That(hub.TryGetNode("input.suppressed", out var toggleNode), Is.True);
+                Assert.That(toggleNode!.Kind, Is.EqualTo(SignalNodeKind.Toggle));
+                Assert.That(toggleNode.Value.TryGetBool(out var initialSuppressed) && !initialSuppressed, Is.True);
                 Assert.That(service.IsSuppressed, Is.True);
 
-                var enableResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true));
+                var enableResult = hub.SetValue("input.suppressed", true);
                 Assert.That(enableResult.IsSuccess, Is.True);
-                Assert.That(toggle.Value, Is.True);
+                Assert.That(
+                    hub.TryGetNode("input.suppressed", out toggleNode)
+                        && toggleNode!.Value.TryGetBool(out var nowSuppressed)
+                        && nowSuppressed,
+                    Is.True
+                );
             }
 
             Assert.That(service.IsSuppressed, Is.True);
@@ -93,33 +98,31 @@ namespace UnityKits.Input.Debug.Tests
         {
             using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).WithInitialMap("Player").Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var debugBinding = service.BindDebug(hub);
 
-            Assert.That(hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true)).IsSuccess, Is.True);
+            Assert.That(hub.SetValue("input.suppressed", true).IsSuccess, Is.True);
 
             service.Dispose();
 
-            var section = hub.CaptureSection("input")!.Data!.Value;
+            Assert.That(hub.TryGetSection("input", out var sectionSec), Is.True);
+            var section = sectionSec!.Data!.Value;
             Assert.That(section.GetProperty("disposed").GetBoolean(), Is.True);
             Assert.That(section.GetProperty("activeMaps").GetArrayLength(), Is.EqualTo(0));
             Assert.That(section.GetProperty("isSuppressed").GetBoolean(), Is.False);
             Assert.That(section.GetProperty("isRebinding").GetBoolean(), Is.False);
             Assert.That(section.GetProperty("overrideCount").GetInt32(), Is.EqualTo(0));
 
-            Assert.That(hub.Controls.TryGet("input.suppressed", out var control), Is.True);
-            var toggle = (DebugToggle)control!;
-            Assert.That(toggle.Value, Is.False);
-            Assert.That(toggle.IsInteractable, Is.False);
+            Assert.That(hub.TryGetNode("input.suppressed", out var toggleNode), Is.True);
+            Assert.That(toggleNode!.Value.TryGetBool(out var disposedVal) && !disposedVal, Is.True);
+            Assert.That(toggleNode.IsEnabled, Is.False);
 
-            DebugControlResult toggleResult = default;
-            DebugControlResult resetResult = default;
-            Assert.DoesNotThrow(() =>
-                toggleResult = hub.SetValue("input.suppressed", JsonSerializer.SerializeToElement(true))
-            );
+            SignalCommandResult? toggleResult = null;
+            SignalCommandResult? resetResult = null;
+            Assert.DoesNotThrow(() => toggleResult = hub.SetValue("input.suppressed", true));
             Assert.DoesNotThrow(() => resetResult = hub.Invoke("input.resetBindings"));
-            Assert.That(toggleResult.IsSuccess, Is.False);
-            Assert.That(resetResult.IsSuccess, Is.False);
+            Assert.That(toggleResult!.IsSuccess, Is.False);
+            Assert.That(resetResult!.IsSuccess, Is.False);
         }
 
         [Test]
@@ -127,7 +130,7 @@ namespace UnityKits.Input.Debug.Tests
         {
             using var master = new TestInputMaster();
             using var service = InputService.FromAsset(master.Asset).Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             Assert.Throws<ArgumentNullException>(() => InputDebugExtensions.BindDebug(null!, hub));
             Assert.Throws<ArgumentNullException>(() => service.BindDebug(null!));
@@ -144,12 +147,13 @@ namespace UnityKits.Input.Debug.Tests
         {
             using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, ownsAsset: false);
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var debugBinding = service.BindDebug(hub);
 
             UnityEngine.Object.DestroyImmediate(master.Asset);
 
-            var section = hub.CaptureSection("input")!.Data!.Value;
+            Assert.That(hub.TryGetSection("input", out var sectionSec), Is.True);
+            var section = sectionSec!.Data!.Value;
             Assert.That(section.GetProperty("disposed").GetBoolean(), Is.True);
             Assert.That(section.GetProperty("activeMaps").GetArrayLength(), Is.EqualTo(0));
             Assert.That(section.GetProperty("overrideCount").GetInt32(), Is.EqualTo(0));

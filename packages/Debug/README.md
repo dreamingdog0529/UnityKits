@@ -1,118 +1,102 @@
 # UnityKits.Debug
 
-デバッグ状態の収集・操作コントロールの登録・シグナル操作と録画リプレイ・統合 HTTP / CLI 遠隔制御を担う観測・遠隔制御パッケージ（v0.6.0）。
+UnityKits モノレポの統合観測・遠隔制御レイヤー（UPM パッケージ `com.dreamingdog0529.debug` 0.6.0）
 
-## 概要
-
-機能ごとの状態セクションと操作コントロールを扱う `DebugHub`、UI・ゲーム操作の決定的なコマンド実行と録画・リプレイを扱う `SignalHost`、両者を単一ループバック HTTP サーバ（`/v1/health`・`/v1/debug/*`・`/v1/signals/*`）で提供する `DebugHttpServer`、Unity メインスレッド駆動ホスト `UnityDebugHost` / `DebugHostBehaviour`、および UI Toolkit パネル `DebugPanelModel` / `DebugPanelView` を単一のランタイムアセンブリに統合している。任意依存となる `UnityKits.Core`・R3・VContainer 連携のみを `versionDefines` による任意アダプタとして分離し、外部操作用の .NET グローバルツール `unitykits-debug`（`UnityKits.Debug.Cli`）を同梱する。
+状態スナップショット（`ISignalSection`）と遠隔操作ノード（`ISignalNode`）を単一ホスト **`SignalHost`** に一本化し、**Signals**・**DebugHttpServer**・**CLI（`unitykits-debug`）** の 3 面と **DebugPanelView（UI Toolkit）** を提供する。
 
 ## 構成
 
-- `Unity/Runtime/` (`UnityKits.Debug`) — `DebugHub`・`Signals` (`SignalHost`)・`Http` (`DebugHttpServer` / `DebugHttpClient` / `DebugConnectionFile`)・`Unity` (`UnityDebugHost` / `DebugHostBehaviour`)・`UI` (`DebugPanelModel` / `DebugPanelView`)
-- `Unity/Runtime/Core/` (`UnityKits.Debug.Core`) — 任意アダプタ（`com.dreamingdog0529.core` 導入時に `UNITYKITS_DEBUG_CORE` で自動有効化）
-- `Unity/Runtime/R3/` (`UnityKits.Debug.R3`) — 任意アダプタ（`com.cysharp.r3` 導入時に `UNITYKITS_DEBUG_R3` で自動有効化）
-- `Unity/Runtime/VContainer/` (`UnityKits.Debug.VContainer`) — 任意アダプタ（`jp.hadashikick.vcontainer` 導入時に `UNITYKITS_DEBUG_VCONTAINER` で自動有効化）
-- `src/UnityKits.Debug.Cli/` (`unitykits-debug`) — 統合 HTTP サーバを操作する .NET CLI ツール
+| コンポーネント | 役割 | ターゲット |
+| --- | --- | --- |
+| `UnityKits.Debug` (`UnityKits.Debug.Signals`) | 単一ホスト `SignalHost`、セクション・ノード登録、コマンド実行・キュー、状態待機、記録・リプレイ・差分比較 | `netstandard2.1` |
+| `UnityKits.Debug.Http` (`UnityKits.Debug.Http`) | ループバック限定 HTTP/JSON サーバー `DebugHttpServer`、クライアント `DebugHttpClient`、接続ファイル `DebugConnectionFile` | `netstandard2.1` / `net10.0` |
+| `UnityKits.Debug.Cli` (`unitykits-debug`) | `DebugHttpServer` を操作する .NET ツール CLI | `net10.0` |
+| `UnityKits.Debug.R3` | `SignalHost` 向けの R3 `Observable<T>` 拡張 | `netstandard2.1` |
+| `UnityKits.Debug.Unity` | フレーム駆動ホスト `UnityDebugHost`、`DebugHostBehaviour` | Unity Runtime |
+| `UnityKits.Debug.UI` | UI Toolkit オーバーレイ `DebugPanelView`・`DebugPanelModel` | Unity Runtime |
+| `UnityKits.Debug.VContainer` | `RegisterDebug` DI 拡張 | Unity Runtime |
+| `UnityKits.Debug.Core` | `UnityKits.Core`（Time・Lifecycle・Pooling・Logging）向けアダプタ | Unity Runtime |
 
-## 入れ方
+## クイックスタート
 
-UPM で入れる。バージョンは `0.6.0`（Unity `6000.6`）。
-
-```json
-"com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Debug/Unity"
-```
-
-NuGetForUnity での依存パッケージ:
-
-- `UnityKits.Debug`: `System.Text.Json` 8.0.5 以上、`Microsoft.Extensions.Logging.Abstractions` 8.0.0 以上、`Microsoft.Bcl.TimeProvider` 8.0.0 以上
-
-## 使い方
-
-### Fluent スコープでセクションとコントロールを登録する
+### 1. SignalHost にセクションとノードを登録する
 
 ```csharp
-using UnityKits.Debug;
-
-var hub = new DebugHub();
-var speed = 5.0;
-var godMode = false;
-
-using var registration = hub.Scope()
-    .AddSection("player", () => new { speed, godMode })
-    .AddButton("player.reset", () => speed = 5.0, label: "Reset")
-    .AddToggle("player.god", () => godMode, v => godMode = v, label: "God Mode")
-    .AddSlider("player.speed", 0, 20, () => speed, v => speed = v, step: 0.5, label: "Speed")
-    .Build();
-
-var json = hub.CaptureJson(indented: true);
-var result = hub.SetValue("player.speed", 12.5);
-```
-
-### Unity 統合ホストと HTTP 遠隔制御（`UnityKits.Debug.Unity` / `UnityKits.Debug.Http`）
-
-```csharp
-using UnityKits.Debug.Unity;
-
-using var host = UnityDebugHost.Create()
-    .WithHttpServer(http => http.WithConnectionFile("./unitykits-debug.json"))
-    .Build()
-    .Start();
-
-// host.Hub（DebugHub）と host.Signals（SignalHost）を単一 HTTP サーバで同時公開
-// MonoBehaviour の Update / LateUpdate から host.ProcessFrame() を呼ぶ（または DebugHostBehaviour に Bind）
-```
-
-HTTP エンドポイント（Bearer 認証必須、`Origin` 拒否、`Host` 検証付き）:
-
-- `GET /v1/health`
-- `GET /v1/debug/snapshot[?section=<name>]`, `GET /v1/debug/sections`, `GET /v1/debug/sections/<name>`, `GET /v1/debug/controls`, `POST /v1/debug/controls/<id>/invoke`, `POST /v1/debug/controls/<id>/value`
-- `GET /v1/signals/nodes`, `GET /v1/signals/nodes/<id>`, `GET /v1/signals/snapshot`, `POST /v1/signals/commands`, `GET /v1/signals/commands/<id>`, `POST /v1/signals/commands/<id>/cancel`, `POST /v1/signals/wait`, `GET /v1/signals/recordings`, `POST /v1/signals/recordings/start`, `POST /v1/signals/recordings/stop`, `POST /v1/signals/replay`
-
-### CLI（`unitykits-debug`）
-
-環境変数 `UNITYKITS_DEBUG_URL`・`UNITYKITS_DEBUG_TOKEN`・`UNITYKITS_DEBUG_CONNECTION_FILE`（既定 `./unitykits-debug.json`）で接続先を解決する。
-
-```bash
-unitykits-debug status
-unitykits-debug debug sections
-unitykits-debug debug snapshot --section player
-unitykits-debug debug invoke player.reset
-unitykits-debug debug set player.speed 12.5
-unitykits-debug nodes
-unitykits-debug invoke menu.start
-```
-
-### VContainer 連携（`UnityKits.Debug.VContainer`）
-
-```csharp
-using UnityKits.Debug.VContainer;
-
-builder.RegisterDebug(host => host.WithHttpServer());
-// DebugHub / DebugSectionRegistry / DebugControlRegistry / SignalHost / UnityDebugHost / DebugHostEntryPoint を一括登録
-```
-
-### R3 任意アダプタ（`UnityKits.Debug.R3`）
-
-```csharp
-using R3;
-using UnityKits.Debug;
 using UnityKits.Debug.Signals;
 
-hub.ObserveControlExecuted().Subscribe(exec => Console.WriteLine(exec.ControlId));
-signals.ObserveRevision().Subscribe(rev => Console.WriteLine(rev));
+using var host = SignalHost.Create().Build();
+
+var paused = false;
+var scale = 1.0;
+
+using var scope = host.Scope()
+    .AddSection("game", () => new { paused, scale })
+    .AddButton("game.reset", () => { paused = false; scale = 1.0; }, "Reset")
+    .AddToggle("game.paused", () => paused, v => paused = v, "Paused")
+    .AddSlider("game.scale", 0, 4, () => scale, v => scale = v, step: 0.5, label: "Scale")
+    .Build();
+
+host.SetValue("game.scale", 0.5);
+var snapshot = host.CaptureSnapshot();
 ```
 
-### インゲーム UI パネル（`UnityKits.Debug.UI`）
+### 2. HTTP サーバーを起動する
 
 ```csharp
-using UnityEngine;
-using UnityKits.Debug.UI;
+using UnityKits.Debug.Http;
 
-var model = new DebugPanelModel(hub, logger);
-var root = new GameObject("DebugPanel", typeof(DebugPanelView));
-Object.DontDestroyOnLoad(root);
-
-var view = root.GetComponent<DebugPanelView>();
-view.Initialize(model, new DebugPanelViewOptions { SortingOrder = 2001 });
-view.Show();
+using var server = DebugHttpServer
+    .Create(host)
+    .WithAutoDispatch()
+    .WithConnectionFile(".unitykits-debug.json")
+    .Build()
+    .Start();
 ```
+
+Unity では `UnityDebugHost.Create().WithHttpServer().Build().Start()` と `DebugHostBehaviour`（または VContainer の `builder.RegisterDebug(...)`）でメインスレッド駆動のポンプを行う。
+
+### 3. CLI (`unitykits-debug`) で操作する
+
+```bash
+unitykits-debug --connection-file .unitykits-debug.json status
+unitykits-debug --connection-file .unitykits-debug.json snapshot
+unitykits-debug --connection-file .unitykits-debug.json sections
+unitykits-debug --connection-file .unitykits-debug.json section game
+unitykits-debug --connection-file .unitykits-debug.json nodes --prefix game.
+unitykits-debug --connection-file .unitykits-debug.json invoke game.reset
+unitykits-debug --connection-file .unitykits-debug.json set game.paused true
+unitykits-debug --connection-file .unitykits-debug.json wait game.paused --value true --timeout 3000
+unitykits-debug --connection-file .unitykits-debug.json record start --id smoke
+unitykits-debug --connection-file .unitykits-debug.json record stop
+unitykits-debug --connection-file .unitykits-debug.json replay --id smoke
+```
+
+接続先は `--url` / `--token`、環境変数 `UNITYKITS_DEBUG_URL` / `UNITYKITS_DEBUG_TOKEN`、`--connection-file` / `UNITYKITS_DEBUG_CONNECTION_FILE` で解決する。
+
+## HTTP API (`/v1/*`)
+
+すべてのエンドポイントは `Authorization: Bearer <token>` を必須とし、ループバック限定・`Origin` 拒否・`Host` 検証・`Cache-Control: no-store`・ボディサイズ上限・キュー上限・リクエストタイムアウトを強制する。
+
+| メソッド | パス | 用途 |
+| --- | --- | --- |
+| `GET` | `/v1/health` | 稼働状態・リビジョン・件数・記録状態 |
+| `GET` | `/v1/snapshot[?section=<name>]` | セクション・ノード統合スナップショット |
+| `GET` | `/v1/sections` | セクション一覧 |
+| `GET` | `/v1/sections/<name>` | 単一セクション取得 |
+| `GET` | `/v1/nodes[?kind=&prefix=&enabledOnly=]` | ノード一覧とフィルタ |
+| `GET` | `/v1/nodes/<id>` | 単一ノード取得 |
+| `POST` | `/v1/commands` | コマンド投入・実行（`wait: true/false`） |
+| `GET` | `/v1/commands/<id>` | コマンド実行結果取得 |
+| `POST` | `/v1/commands/<id>/cancel` | 待機コマンドのキャンセル |
+| `POST` | `/v1/wait` | ノード値・有効状態の条件待機 |
+| `GET` | `/v1/recordings` | 記録 ID 一覧 |
+| `POST` | `/v1/recordings/start` | 記録開始 |
+| `POST` | `/v1/recordings/stop` | 記録停止・保存 |
+| `POST` | `/v1/replay` | 記録のリプレイと最終スナップショット比較 |
+
+## 依存関係
+
+- `System.Text.Json` 8.0.6（.NET 側は `Directory.Packages.props` で一元管理、Unity sandbox 側は `sandbox/Assets/packages.config` の 8.0.5）
+- `Microsoft.Extensions.Logging.Abstractions`
+- `R3`（`UnityKits.Debug.R3`）
+- `VContainer`（`UnityKits.Debug.VContainer`）

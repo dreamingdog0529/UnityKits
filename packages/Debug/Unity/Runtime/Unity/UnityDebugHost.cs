@@ -12,9 +12,6 @@ namespace UnityKits.Debug.Unity
         public const int DefaultMaxCommandsPerFrame = 64;
         public const int DefaultMaxHttpRequestsPerFrame = 16;
 
-        private DebugHub? _debugHub;
-        private bool _bindSignalHostSection = true;
-        private string _signalSectionName = "signals";
         private TimeProvider _timeProvider = TimeProvider.System;
         private ILoggerFactory? _loggerFactory;
         private ISignalRecordingStore? _recordingStore;
@@ -24,24 +21,6 @@ namespace UnityKits.Debug.Unity
         private int? _maxHttpRequestsPerFrame;
 
         internal UnityDebugHostBuilder() { }
-
-        public UnityDebugHostBuilder WithDebugHub(DebugHub debugHub)
-        {
-            _debugHub = debugHub ?? throw new ArgumentNullException(nameof(debugHub));
-            return this;
-        }
-
-        public UnityDebugHostBuilder WithBindSignalHostSection(bool enabled = true, string sectionName = "signals")
-        {
-            if (enabled && string.IsNullOrWhiteSpace(sectionName))
-            {
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
-            }
-
-            _bindSignalHostSection = enabled;
-            _signalSectionName = sectionName;
-            return this;
-        }
 
         public UnityDebugHostBuilder WithTimeProvider(TimeProvider timeProvider)
         {
@@ -74,7 +53,8 @@ namespace UnityKits.Debug.Unity
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(maxCommandsPerFrame),
-                    "MaxCommandsPerFrame must be at least 1."
+                    maxCommandsPerFrame,
+                    "Must be at least 1."
                 );
             }
 
@@ -88,7 +68,8 @@ namespace UnityKits.Debug.Unity
             {
                 throw new ArgumentOutOfRangeException(
                     nameof(maxHttpRequestsPerFrame),
-                    "MaxHttpRequestsPerFrame must be at least 1."
+                    maxHttpRequestsPerFrame,
+                    "Must be at least 1."
                 );
             }
 
@@ -97,10 +78,7 @@ namespace UnityKits.Debug.Unity
         }
 
         public UnityDebugHost Build() =>
-            new UnityDebugHost(
-                _debugHub ?? new DebugHub(),
-                _bindSignalHostSection,
-                _signalSectionName,
+            new(
                 _timeProvider,
                 _loggerFactory,
                 _recordingStore,
@@ -117,29 +95,15 @@ namespace UnityKits.Debug.Unity
         private readonly Action<DebugHttpServerBuilder>? _configureHttpServer;
         private readonly int _maxCommandsPerFrame;
         private readonly int? _maxHttpRequestsPerFrame;
-        private IDisposable? _signalSectionBinding;
         private DebugHttpServer? _httpServer;
         private bool _started;
-        private bool _disposed;
+        private int _disposed;
 
         public UnityDebugHost()
-            : this(
-                new DebugHub(),
-                true,
-                "signals",
-                TimeProvider.System,
-                null,
-                null,
-                false,
-                null,
-                UnityDebugHostBuilder.DefaultMaxCommandsPerFrame,
-                null
-            ) { }
+            : this(TimeProvider.System, null, null, false, null, UnityDebugHostBuilder.DefaultMaxCommandsPerFrame, null)
+        { }
 
         internal UnityDebugHost(
-            DebugHub debugHub,
-            bool bindSignalHostSection,
-            string signalSectionName,
             TimeProvider timeProvider,
             ILoggerFactory? loggerFactory,
             ISignalRecordingStore? recordingStore,
@@ -149,7 +113,6 @@ namespace UnityKits.Debug.Unity
             int? maxHttpRequestsPerFrame
         )
         {
-            Hub = debugHub;
             _enableHttpServer = enableHttpServer;
             _configureHttpServer = configureHttpServer;
             _maxCommandsPerFrame = maxCommandsPerFrame;
@@ -162,22 +125,15 @@ namespace UnityKits.Debug.Unity
                 .WithRecordingStore(recordingStore)
                 .WithImmediateExecution(false)
                 .Build();
-
-            if (bindSignalHostSection && !Hub.Sections.Contains(signalSectionName))
-            {
-                _signalSectionBinding = Hub.BindSignalHost(Signals, signalSectionName);
-            }
         }
 
-        public static UnityDebugHostBuilder Create() => new UnityDebugHostBuilder();
-
-        public DebugHub Hub { get; }
+        public static UnityDebugHostBuilder Create() => new();
 
         public SignalHost Signals { get; }
 
         public DebugHttpServer? HttpServer => Volatile.Read(ref _httpServer);
 
-        public bool IsStarted => _started && !Volatile.Read(ref _disposed);
+        public bool IsStarted => _started && Volatile.Read(ref _disposed) == 0;
 
         public static bool IsDevelopmentAllowed() =>
             (Application.isEditor || UnityEngine.Debug.isDebugBuild) && System.Net.HttpListener.IsSupported;
@@ -187,7 +143,7 @@ namespace UnityKits.Debug.Unity
             ThrowIfDisposed();
             if (_started)
             {
-                throw new InvalidOperationException("The Unity debug host has already been started.");
+                throw new InvalidOperationException("UnityDebugHost is already started.");
             }
 
             DebugHttpServer? server = null;
@@ -195,12 +151,12 @@ namespace UnityKits.Debug.Unity
             {
                 if (_enableHttpServer && IsDevelopmentAllowed())
                 {
-                    var serverBuilder = DebugHttpServer
-                        .Create(Hub, Signals)
+                    var builder = DebugHttpServer
+                        .Create(Signals)
                         .WithMaxRequestsPerStep(UnityDebugHostBuilder.DefaultMaxHttpRequestsPerFrame);
-                    _configureHttpServer?.Invoke(serverBuilder);
-                    serverBuilder.WithAutoDispatch(false);
-                    server = serverBuilder.Build();
+                    _configureHttpServer?.Invoke(builder);
+                    builder.WithAutoDispatch(false);
+                    server = builder.Build();
                     server.Start();
                     Volatile.Write(ref _httpServer, server);
                     server = null;
@@ -211,9 +167,7 @@ namespace UnityKits.Debug.Unity
             catch
             {
                 server?.Dispose();
-                var startedServer = Interlocked.Exchange(ref _httpServer, null);
-                startedServer?.Dispose();
-
+                Interlocked.Exchange(ref _httpServer, null)?.Dispose();
                 throw;
             }
 
@@ -222,64 +176,37 @@ namespace UnityKits.Debug.Unity
 
         public int ProcessFrame()
         {
-            if (Volatile.Read(ref _disposed) || !_started)
+            if (Volatile.Read(ref _disposed) != 0 || !_started)
             {
                 return 0;
             }
 
-            var httpServer = Volatile.Read(ref _httpServer);
-            var httpProcessed = 0;
             var processed = 0;
+            var httpServer = Volatile.Read(ref _httpServer);
             if (httpServer is not null)
             {
-                httpProcessed = httpServer.ProcessPendingRequests(_maxHttpRequestsPerFrame);
-                processed += httpProcessed;
+                processed += httpServer.ProcessPendingRequests(_maxHttpRequestsPerFrame);
             }
 
             processed += Signals.ProcessPending(_maxCommandsPerFrame);
-
-            httpServer = Volatile.Read(ref _httpServer);
-            if (httpServer is not null && !Volatile.Read(ref _disposed))
-            {
-                if (_maxHttpRequestsPerFrame.HasValue)
-                {
-                    var remainingHttpBudget = _maxHttpRequestsPerFrame.Value - httpProcessed;
-                    if (remainingHttpBudget > 0)
-                    {
-                        processed += httpServer.ProcessPendingRequests(remainingHttpBudget);
-                    }
-                }
-                else
-                {
-                    processed += httpServer.ProcessPendingRequests();
-                }
-            }
-
             return processed;
         }
 
         public void Dispose()
         {
-            if (Volatile.Read(ref _disposed))
+            if (Interlocked.Exchange(ref _disposed, 1) != 0)
             {
                 return;
             }
 
-            Volatile.Write(ref _disposed, true);
             _started = false;
-
-            var httpServer = Interlocked.Exchange(ref _httpServer, null);
-            httpServer?.Dispose();
-
-            _signalSectionBinding?.Dispose();
-            _signalSectionBinding = null;
-
+            Interlocked.Exchange(ref _httpServer, null)?.Dispose();
             Signals.Dispose();
         }
 
         private void ThrowIfDisposed()
         {
-            if (Volatile.Read(ref _disposed))
+            if (Volatile.Read(ref _disposed) != 0)
             {
                 throw new ObjectDisposedException(nameof(UnityDebugHost));
             }

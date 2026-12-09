@@ -3,7 +3,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Lifecycle.Debug.Tests.EditMode
 {
@@ -53,7 +53,7 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
         public void BindDebug_InvalidArguments_Throw()
         {
             using var lifecycle = new AppLifecycle();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             Assert.Throws<ArgumentNullException>(() => _ = LifecycleDebugExtensions.BindDebug(null!, hub));
             Assert.Throws<ArgumentNullException>(() => _ = lifecycle.BindDebug(null!));
@@ -69,25 +69,25 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
         public void BindDebug_CustomNames_RegistersAndUnregistersOnDispose()
         {
             using var lifecycle = new AppLifecycle();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             var binding = lifecycle.BindDebug(hub, sectionName: "custom.lifecycle", controlPrefix: "custom.lc");
 
-            Assert.That(hub.CaptureSection("custom.lifecycle"), Is.Not.Null);
-            Assert.That(hub.Controls.Count, Is.EqualTo(4));
-            Assert.That(hub.Controls.Contains("custom.lc.paused"), Is.True);
-            Assert.That(hub.Controls.Contains("custom.lc.focused"), Is.True);
-            Assert.That(hub.Controls.Contains("custom.lc.lowMemory"), Is.True);
-            Assert.That(hub.Controls.Contains("custom.lc.quit"), Is.True);
+            Assert.That(hub.TryGetSection("custom.lifecycle", out _), Is.True);
+            Assert.That(hub.NodeCount, Is.EqualTo(4));
+            Assert.That(hub.TryGetNode("custom.lc.paused", out _), Is.True);
+            Assert.That(hub.TryGetNode("custom.lc.focused", out _), Is.True);
+            Assert.That(hub.TryGetNode("custom.lc.lowMemory", out _), Is.True);
+            Assert.That(hub.TryGetNode("custom.lc.quit", out _), Is.True);
 
             binding.Dispose();
 
-            Assert.That(hub.CaptureSection("custom.lifecycle"), Is.Null);
-            Assert.That(hub.Controls.Count, Is.EqualTo(0));
-            Assert.That(hub.Controls.Contains("custom.lc.paused"), Is.False);
-            Assert.That(hub.Controls.Contains("custom.lc.focused"), Is.False);
-            Assert.That(hub.Controls.Contains("custom.lc.lowMemory"), Is.False);
-            Assert.That(hub.Controls.Contains("custom.lc.quit"), Is.False);
+            Assert.That(hub.TryGetSection("custom.lifecycle", out _), Is.False);
+            Assert.That(hub.NodeCount, Is.EqualTo(0));
+            Assert.That(hub.TryGetNode("custom.lc.paused", out _), Is.False);
+            Assert.That(hub.TryGetNode("custom.lc.focused", out _), Is.False);
+            Assert.That(hub.TryGetNode("custom.lc.lowMemory", out _), Is.False);
+            Assert.That(hub.TryGetNode("custom.lc.quit", out _), Is.False);
         }
 
         [Test]
@@ -99,11 +99,11 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
                 IsFocused = true,
                 IsQuitting = false,
             };
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using var binding = readOnly.BindDebug(hub);
 
-            var snapshot = hub.CaptureSection("lifecycle");
+            hub.TryGetSection("lifecycle", out var snapshot);
             Assert.That(snapshot, Is.Not.Null);
             Assert.That(snapshot!.Data.HasValue, Is.True);
             var data = snapshot.Data!.Value;
@@ -111,17 +111,18 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             Assert.That(data.GetProperty("isFocused").GetBoolean(), Is.True);
             Assert.That(data.GetProperty("isQuitting").GetBoolean(), Is.False);
             Assert.That(data.GetProperty("isActive").GetBoolean(), Is.False);
-            Assert.That(hub.Controls.Count, Is.EqualTo(0));
+            Assert.That(hub.NodeCount, Is.EqualTo(0));
         }
 
         [Test]
         public void CaptureSnapshot_ExposesAllFourFieldsAcrossStateTransitions()
         {
             using var lifecycle = new AppLifecycle();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = lifecycle.BindDebug(hub);
 
-            var initial = hub.CaptureSection("lifecycle")!.Data!.Value;
+            Assert.That(hub.TryGetSection("lifecycle", out var initialSec), Is.True);
+            var initial = initialSec!.Data!.Value;
             Assert.That(initial.GetProperty("isPaused").GetBoolean(), Is.False);
             Assert.That(initial.GetProperty("isFocused").GetBoolean(), Is.True);
             Assert.That(initial.GetProperty("isQuitting").GetBoolean(), Is.False);
@@ -129,7 +130,8 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
 
             lifecycle.SetPaused(true);
             lifecycle.SetFocused(false);
-            var inactive = hub.CaptureSection("lifecycle")!.Data!.Value;
+            Assert.That(hub.TryGetSection("lifecycle", out var inactiveSec), Is.True);
+            var inactive = inactiveSec!.Data!.Value;
             Assert.That(inactive.GetProperty("isPaused").GetBoolean(), Is.True);
             Assert.That(inactive.GetProperty("isFocused").GetBoolean(), Is.False);
             Assert.That(inactive.GetProperty("isQuitting").GetBoolean(), Is.False);
@@ -138,7 +140,8 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             lifecycle.SetPaused(false);
             lifecycle.SetFocused(true);
             lifecycle.NotifyQuitting();
-            var quitting = hub.CaptureSection("lifecycle")!.Data!.Value;
+            Assert.That(hub.TryGetSection("lifecycle", out var quittingSec), Is.True);
+            var quitting = quittingSec!.Data!.Value;
             Assert.That(quitting.GetProperty("isPaused").GetBoolean(), Is.False);
             Assert.That(quitting.GetProperty("isFocused").GetBoolean(), Is.True);
             Assert.That(quitting.GetProperty("isQuitting").GetBoolean(), Is.True);
@@ -149,7 +152,7 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
         public void Controls_ExecuteStateChangesAndUpdateInteractabilityOnQuit()
         {
             using var lifecycle = new AppLifecycle();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = lifecycle.BindDebug(hub);
 
             var lowMemoryCount = 0;
@@ -157,20 +160,17 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             lifecycle.LowMemory += () => lowMemoryCount++;
             lifecycle.Quitting += () => quittingCount++;
 
-            Assert.That(hub.Controls.TryGet("lifecycle.paused", out var pausedControl), Is.True);
-            Assert.That(pausedControl, Is.InstanceOf<DebugToggle>());
-            Assert.That(hub.Controls.TryGet("lifecycle.focused", out var focusedControl), Is.True);
-            Assert.That(focusedControl, Is.InstanceOf<DebugToggle>());
-            Assert.That(hub.Controls.TryGet("lifecycle.lowMemory", out var lowMemoryControl), Is.True);
-            Assert.That(lowMemoryControl, Is.InstanceOf<DebugButton>());
-            Assert.That(hub.Controls.TryGet("lifecycle.quit", out var quitControl), Is.True);
-            Assert.That(quitControl, Is.InstanceOf<DebugButton>());
+            Assert.That(hub.TryGetNode("lifecycle.paused", out var pausedNode), Is.True);
+            Assert.That(pausedNode!.Kind, Is.EqualTo(SignalNodeKind.Toggle));
+            Assert.That(hub.TryGetNode("lifecycle.focused", out var focusedNode), Is.True);
+            Assert.That(focusedNode!.Kind, Is.EqualTo(SignalNodeKind.Toggle));
+            Assert.That(hub.TryGetNode("lifecycle.lowMemory", out var lowMemoryNode), Is.True);
+            Assert.That(lowMemoryNode!.Kind, Is.EqualTo(SignalNodeKind.Button));
+            Assert.That(hub.TryGetNode("lifecycle.quit", out var quitNode), Is.True);
+            Assert.That(quitNode!.Kind, Is.EqualTo(SignalNodeKind.Button));
 
-            var lowMemoryButton = (DebugButton)lowMemoryControl!;
-            var quitButton = (DebugButton)quitControl!;
-
-            Assert.That(lowMemoryButton.IsInteractable, Is.True);
-            Assert.That(quitButton.IsInteractable, Is.True);
+            Assert.That(lowMemoryNode.IsEnabled, Is.True);
+            Assert.That(quitNode.IsEnabled, Is.True);
 
             var pauseResult = hub.SetValue("lifecycle.paused", true);
             Assert.That(pauseResult.IsSuccess, Is.True);
@@ -200,17 +200,17 @@ namespace UnityKits.Lifecycle.Debug.Tests.EditMode
             Assert.That(lifecycle.IsQuitting, Is.True);
             Assert.That(quittingCount, Is.EqualTo(1));
 
-            Assert.That(lowMemoryButton.IsInteractable, Is.False);
-            Assert.That(quitButton.IsInteractable, Is.False);
+            Assert.That(hub.TryGetNode("lifecycle.lowMemory", out var lowMemAfter) && !lowMemAfter!.IsEnabled, Is.True);
+            Assert.That(hub.TryGetNode("lifecycle.quit", out var quitAfter) && !quitAfter!.IsEnabled, Is.True);
 
             var lowMemoryAfterQuit = hub.Invoke("lifecycle.lowMemory");
             Assert.That(lowMemoryAfterQuit.IsSuccess, Is.False);
-            Assert.That(lowMemoryAfterQuit.Error, Is.EqualTo(DebugControlError.NotInteractable));
+            Assert.That(lowMemoryAfterQuit.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
             Assert.That(lowMemoryCount, Is.EqualTo(1));
 
             var quitAfterQuit = hub.Invoke("lifecycle.quit");
             Assert.That(quitAfterQuit.IsSuccess, Is.False);
-            Assert.That(quitAfterQuit.Error, Is.EqualTo(DebugControlError.NotInteractable));
+            Assert.That(quitAfterQuit.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
             Assert.That(quittingCount, Is.EqualTo(1));
         }
 

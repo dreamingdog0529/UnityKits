@@ -1,190 +1,169 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics.CodeAnalysis;
 using System.Globalization;
 
 namespace UnityKits.Debug.Signals
 {
-    /// <summary>
-    /// スライダーのようなコントロール向けの、両端を含む数値範囲と任意のステップ増分の定義
-    /// </summary>
-    public sealed class SignalRange : IEquatable<SignalRange>
+    public readonly struct SignalRange : IEquatable<SignalRange>
     {
-        /// <summary>
-        /// 指定した境界と任意のステップで <see cref="SignalRange"/> の新しいインスタンスの初期化
-        /// </summary>
         public SignalRange(double min, double max, double? step = null)
         {
             if (double.IsNaN(min) || double.IsInfinity(min))
             {
-                throw new ArgumentOutOfRangeException(nameof(min), "Minimum must be a finite number.");
+                throw new ArgumentOutOfRangeException(nameof(min), min, "Min must be a finite number.");
             }
 
             if (double.IsNaN(max) || double.IsInfinity(max))
             {
-                throw new ArgumentOutOfRangeException(nameof(max), "Maximum must be a finite number.");
+                throw new ArgumentOutOfRangeException(nameof(max), max, "Max must be a finite number.");
             }
 
             if (min > max)
             {
-                throw new ArgumentException("Minimum must not exceed maximum.", nameof(min));
+                throw new ArgumentOutOfRangeException(nameof(max), max, "Max must be greater than or equal to Min.");
             }
 
-            if (step.HasValue && (double.IsNaN(step.Value) || double.IsInfinity(step.Value) || step.Value <= 0))
+            if (step.HasValue)
             {
-                throw new ArgumentOutOfRangeException(nameof(step), "Step must be a positive finite number.");
+                var stepValue = step.Value;
+                if (double.IsNaN(stepValue) || double.IsInfinity(stepValue) || stepValue <= 0d)
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(step),
+                        stepValue,
+                        "Step must be a positive finite number."
+                    );
+                }
             }
 
-            Min = min;
-            Max = max;
+            Min = min == 0d ? 0d : min;
+            Max = max == 0d ? 0d : max;
             Step = step;
         }
 
-        /// <summary>範囲に含まれる最小値の取得</summary>
         public double Min { get; }
 
-        /// <summary>範囲に含まれる最大値の取得</summary>
         public double Max { get; }
 
-        /// <summary>任意の正のステップ増分の取得</summary>
         public double? Step { get; }
 
-        /// <summary>数値の <see cref="SignalValue"/> のこの範囲に対する検証と正規化</summary>
-        public bool TryNormalize(SignalValue value, out double normalized, out string error)
-        {
-            normalized = 0;
-            error = string.Empty;
+        public bool Contains(double value) => !double.IsNaN(value) && value >= Min && value <= Max;
 
-            if (!value.TryGetDouble(out var number))
+        public bool TryValidate(SignalValue value, out double number, [NotNullWhen(false)] out string? error)
+        {
+            if (!value.TryGetNumber(out number))
             {
                 error = "Value must be a finite number.";
                 return false;
             }
 
-            if (number < Min || number > Max)
+            if (!Contains(number))
             {
-                error = string.Format(
-                    CultureInfo.InvariantCulture,
-                    "Value must be between {0} and {1}: {2}",
-                    Min,
-                    Max,
-                    number
-                );
+                error = $"Value {number.ToString("G", CultureInfo.InvariantCulture)} is outside range {this}.";
                 return false;
             }
 
-            if (Step.HasValue)
-            {
-                var steps = Math.Round((number - Min) / Step.Value, MidpointRounding.AwayFromZero);
-                number = Min + (steps * Step.Value);
-                if (number > Max)
-                {
-                    number = Max;
-                }
-            }
-
-            normalized = number == 0.0 ? 0.0 : number;
+            error = null;
             return true;
         }
 
-        /// <inheritdoc />
-        public bool Equals(SignalRange? other)
-        {
-            if (other is null)
-            {
-                return false;
-            }
+        public bool Equals(SignalRange other) =>
+            Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
 
-            return Min.Equals(other.Min) && Max.Equals(other.Max) && Nullable.Equals(Step, other.Step);
+        public override bool Equals(object? obj) => obj is SignalRange other && Equals(other);
+
+        public override int GetHashCode() => HashCode.Combine(Min, Max, Step);
+
+        public override string ToString()
+        {
+            var minText = Min.ToString("G", CultureInfo.InvariantCulture);
+            var maxText = Max.ToString("G", CultureInfo.InvariantCulture);
+            return Step.HasValue
+                ? $"[{minText}, {maxText}] (step {Step.Value.ToString("G", CultureInfo.InvariantCulture)})"
+                : $"[{minText}, {maxText}]";
         }
 
-        /// <inheritdoc />
-        public override bool Equals(object? obj) => Equals(obj as SignalRange);
+        public static bool operator ==(SignalRange left, SignalRange right) => left.Equals(right);
 
-        /// <inheritdoc />
-        public override int GetHashCode() => HashCode.Combine(Min, Max, Step);
+        public static bool operator !=(SignalRange left, SignalRange right) => !left.Equals(right);
     }
 
-    /// <summary>
-    /// 選択のようなコントロール向けの、一意な選択肢識別子の順序付き集合の定義
-    /// </summary>
     public sealed class SignalOptions : IEquatable<SignalOptions>
     {
-        private readonly string[] _items;
+        private readonly HashSet<string> _lookup;
 
-        /// <summary>
-        /// 一意な選択肢文字列の空でないシーケンスから <see cref="SignalOptions"/> の新しいインスタンスの初期化
-        /// </summary>
-        public SignalOptions(IEnumerable<string> items)
+        public SignalOptions(IReadOnlyList<string> values)
         {
-            if (items is null)
+            if (values is null)
             {
-                throw new ArgumentNullException(nameof(items));
+                throw new ArgumentNullException(nameof(values));
             }
 
-            var list = new List<string>();
-            var seen = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var item in items)
+            if (values.Count == 0)
             {
+                throw new ArgumentException("Options must contain at least one value.", nameof(values));
+            }
+
+            var list = new List<string>(values.Count);
+            var lookup = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < values.Count; i++)
+            {
+                var item = values[i];
                 if (string.IsNullOrWhiteSpace(item))
                 {
-                    throw new ArgumentException("Options must contain non-empty strings.", nameof(items));
+                    throw new ArgumentException("Option values must not be null or whitespace.", nameof(values));
                 }
 
-                if (!seen.Add(item))
+                if (!lookup.Add(item))
                 {
-                    throw new ArgumentException("Options must be unique: " + item, nameof(items));
+                    throw new ArgumentException($"Duplicate option value '{item}'.", nameof(values));
                 }
 
                 list.Add(item);
             }
 
-            if (list.Count == 0)
-            {
-                throw new ArgumentException("At least one option is required.", nameof(items));
-            }
-
-            _items = list.ToArray();
+            _lookup = lookup;
+            Values = list.AsReadOnly();
         }
 
-        /// <summary>許可される選択肢識別子の順序付きリストの取得</summary>
-        public IReadOnlyList<string> Items => _items;
+        public IReadOnlyList<string> Values { get; }
 
-        /// <summary><paramref name="value"/> が <see cref="Items"/> のいずれかに一致する文字列であることの検証</summary>
-        public bool TryValidate(SignalValue value, out string option, out string error)
+        public bool Contains(string value) => value is not null && _lookup.Contains(value);
+
+        public bool TryValidate(SignalValue value, out string option, [NotNullWhen(false)] out string? error)
         {
-            option = string.Empty;
-            error = string.Empty;
-
-            if (!value.TryGetString(out var candidate))
+            if (!value.TryGetString(out option))
             {
-                error = "Value must be an option id string.";
+                error = "Value must be a string option.";
                 return false;
             }
 
-            for (var i = 0; i < _items.Length; i++)
+            if (!Contains(option))
             {
-                if (string.Equals(_items[i], candidate, StringComparison.Ordinal))
-                {
-                    option = candidate;
-                    return true;
-                }
+                error = $"Option '{option}' is not in the allowed options.";
+                return false;
             }
 
-            error = "Unknown option: " + candidate;
-            return false;
+            error = null;
+            return true;
         }
 
-        /// <inheritdoc />
         public bool Equals(SignalOptions? other)
         {
-            if (other is null || _items.Length != other._items.Length)
+            if (ReferenceEquals(this, other))
+            {
+                return true;
+            }
+
+            if (other is null || Values.Count != other.Values.Count)
             {
                 return false;
             }
 
-            for (var i = 0; i < _items.Length; i++)
+            for (var i = 0; i < Values.Count; i++)
             {
-                if (!string.Equals(_items[i], other._items[i], StringComparison.Ordinal))
+                if (!string.Equals(Values[i], other.Values[i], StringComparison.Ordinal))
                 {
                     return false;
                 }
@@ -193,16 +172,14 @@ namespace UnityKits.Debug.Signals
             return true;
         }
 
-        /// <inheritdoc />
         public override bool Equals(object? obj) => Equals(obj as SignalOptions);
 
-        /// <inheritdoc />
         public override int GetHashCode()
         {
             var hash = new HashCode();
-            for (var i = 0; i < _items.Length; i++)
+            for (var i = 0; i < Values.Count; i++)
             {
-                hash.Add(_items[i], StringComparer.Ordinal);
+                hash.Add(Values[i], StringComparer.Ordinal);
             }
 
             return hash.ToHashCode();

@@ -1,17 +1,17 @@
 using System;
 using System.IO;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Lifecycle.Debug
 {
     /// <summary>
-    /// <see cref="IAppLifecycle"/> を <see cref="DebugHub"/> へ接続するための拡張メソッド群
+    /// <see cref="IAppLifecycle"/> を <see cref="SignalHost"/> へ接続するための拡張メソッド群
     /// </summary>
     public static class LifecycleDebugExtensions
     {
         /// <summary>
-        /// <see cref="IAppLifecycle"/> のスナップショットセクションと操作コントロール群を <see cref="DebugHub"/> へ登録する拡張メソッド
+        /// <see cref="IAppLifecycle"/> のスナップショットセクションと操作コントロール群を <see cref="SignalHost"/> へ登録する拡張メソッド
         /// </summary>
         /// <remarks>
         /// <paramref name="lifecycle"/> が <see cref="AppLifecycle"/> の場合はポーズ・フォーカス切替および低メモリ・終了通知の操作コントロールも登録
@@ -19,7 +19,7 @@ namespace UnityKits.Lifecycle.Debug
         /// 終了通知コントロール（<c>{controlPrefix}.quit</c>）は不可逆であり、実行後は終了状態へ遷移し元に戻せない点に注意
         /// </remarks>
         /// <param name="lifecycle">接続対象の <see cref="IAppLifecycle"/></param>
-        /// <param name="hub">登録先の <see cref="DebugHub"/></param>
+        /// <param name="hub">登録先の <see cref="SignalHost"/></param>
         /// <param name="sectionName">スナップショットのセクション名</param>
         /// <param name="controlPrefix">コントロール ID の接頭辞</param>
         /// <returns>破棄時にセクションとコントロール群の登録を解除するハンドル</returns>
@@ -31,7 +31,7 @@ namespace UnityKits.Lifecycle.Debug
         /// </exception>
         public static IDisposable BindDebug(
             this IAppLifecycle lifecycle,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "lifecycle",
             string controlPrefix = "lifecycle"
         )
@@ -66,40 +66,40 @@ namespace UnityKits.Lifecycle.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            DebugControl[] controls = lifecycle is AppLifecycle mutable
-                ? new DebugControl[]
+            ISignalNode[] controls = lifecycle is AppLifecycle mutable
+                ? new ISignalNode[]
                 {
-                    new DebugToggle(
+                    SignalNode.Toggle(
                         $"{controlPrefix}.paused",
                         () => mutable.IsPaused,
                         v => mutable.SetPaused(v),
                         label: "Paused"
                     ),
-                    new DebugToggle(
+                    SignalNode.Toggle(
                         $"{controlPrefix}.focused",
                         () => mutable.IsFocused,
                         v => mutable.SetFocused(v),
                         label: "Focused"
                     ),
-                    new DebugButton(
+                    SignalNode.Button(
                         $"{controlPrefix}.lowMemory",
                         () => mutable.NotifyLowMemory(),
                         label: "Notify Low Memory",
-                        isInteractable: () => !mutable.IsQuitting
+                        isEnabled: () => !mutable.IsQuitting
                     ),
-                    new DebugButton(
+                    SignalNode.Button(
                         $"{controlPrefix}.quit",
                         () => mutable.NotifyQuitting(),
                         label: "Notify Quitting",
-                        isInteractable: () => !mutable.IsQuitting
+                        isEnabled: () => !mutable.IsQuitting
                     ),
                 }
-                : Array.Empty<DebugControl>();
+                : Array.Empty<ISignalNode>();
 
             return hub.Register(new LifecycleDebugSection(lifecycle, sectionName), controls);
         }
 
-        private sealed class LifecycleDebugSection : IDebugSection
+        private sealed class LifecycleDebugSection : ISignalSection
         {
             private readonly IAppLifecycle _lifecycle;
 

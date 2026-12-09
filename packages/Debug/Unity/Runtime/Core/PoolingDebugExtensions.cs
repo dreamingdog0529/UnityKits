@@ -1,7 +1,7 @@
 using System;
 using System.IO;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Pooling.Debug
 {
@@ -9,7 +9,7 @@ namespace UnityKits.Pooling.Debug
     {
         public static IDisposable BindDebug<T>(
             this ObjectPool<T> pool,
-            DebugHub hub,
+            SignalHost hub,
             string poolName,
             string? sectionName = null,
             string? controlPrefix = null
@@ -50,7 +50,7 @@ namespace UnityKits.Pooling.Debug
 
             return hub.Register(
                 new PoolDebugSection<T>(pool, poolName, effectiveSection),
-                new DebugButton(
+                SignalNode.Button(
                     $"{effectivePrefix}.clear",
                     () =>
                     {
@@ -60,12 +60,12 @@ namespace UnityKits.Pooling.Debug
                         }
                     },
                     label: $"Clear {poolName}",
-                    isInteractable: () => !pool.IsDisposed && pool.CountInactive > 0
+                    isEnabled: () => !pool.IsDisposed && pool.CountInactive > 0
                 )
             );
         }
 
-        private sealed class PoolDebugSection<T> : IDebugSection
+        private sealed class PoolDebugSection<T> : ISignalSection
             where T : class
         {
             private readonly ObjectPool<T> _pool;

@@ -1,7 +1,7 @@
 #if UNITYKITS_SAVEDATA_DEBUG
 using System.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.SaveData.Debug;
 using UnityKits.SaveData.Persistence;
 
@@ -12,14 +12,14 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
         [Test]
         public async Task DebugAdapter_BindDebug_CapturesSnapshotAndInvokesResetControl()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var session = new UnityTestSession(SaveBackend.InMemory());
             using var binding = session.BindDebug(hub, sectionName: "savedata", controlPrefix: "savedata");
 
             await session.LoadAsync();
             session.Profile.Replace(new UnityTestProfile { Name = "DebugHero", Level = 33 });
 
-            var section = hub.CaptureSection("savedata");
+            hub.TryGetSection("savedata", out var section);
             Assert.That(section, Is.Not.Null);
             Assert.That(section!.Data.HasValue, Is.True);
             var elem = section.Data!.Value;
@@ -37,7 +37,7 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
         [Test]
         public async Task DebugAdapter_BindDebug_CommitReloadAndDisposeCleanup()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var backend = SaveBackend.InMemory();
             var session = new UnityTestSession(backend);
             var binding = session.BindDebug(hub, sectionName: "savedata", controlPrefix: "savedata");
@@ -64,7 +64,7 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
 
             binding.Dispose();
 
-            Assert.That(hub.CaptureSection("savedata"), Is.Null);
+            Assert.That(hub.TryGetSection("savedata", out _), Is.False);
             Assert.That(hub.Invoke("savedata.commit").IsSuccess, Is.False);
             Assert.That(hub.Invoke("savedata.reload").IsSuccess, Is.False);
             Assert.That(hub.Invoke("savedata.resetToDefaults").IsSuccess, Is.False);

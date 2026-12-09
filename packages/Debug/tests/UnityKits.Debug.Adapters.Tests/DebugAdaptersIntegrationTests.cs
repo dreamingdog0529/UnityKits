@@ -11,6 +11,7 @@ using NUnit.Framework;
 using UnityKits.AssetLoading;
 using UnityKits.AssetLoading.Debug;
 using UnityKits.Debug.Http;
+using UnityKits.Debug.Signals;
 using UnityKits.Firebase.Core;
 using UnityKits.Firebase.Core.Debug;
 using UnityKits.Graphics;
@@ -50,26 +51,54 @@ namespace UnityKits.Debug.Adapters.Tests
             public void OnDestroy(object item) { }
         }
 
+        private static Task<HttpResponseMessage> PostCommandAsync(
+            HttpClient client,
+            string nodeId,
+            string action,
+            object? value = null
+        )
+        {
+            var payload = value is null
+                ? JsonSerializer.Serialize(
+                    new
+                    {
+                        nodeId,
+                        action,
+                        wait = true,
+                    }
+                )
+                : JsonSerializer.Serialize(
+                    new
+                    {
+                        nodeId,
+                        action,
+                        arguments = new Dictionary<string, object> { [SignalActions.ValueArgument] = value },
+                        wait = true,
+                    }
+                );
+            return client.PostAsync("/v1/commands", new StringContent(payload, Encoding.UTF8, "application/json"));
+        }
+
         [Test]
         public async Task TimeLifecyclePoolingAdapters_EndToEndOverHttp_InspectAndMutateLiveState()
         {
-            var hub = new DebugHub();
+            using var host = SignalHost.Create().Build();
             var time = new Time<TestChannels>();
             using var lifecycle = new AppLifecycle();
             using var pool = new ObjectPool<object>(new DummyPolicy(), maxCapacity: 16);
             pool.Prewarm(3);
             var rented = pool.Rent();
 
-            using var timeBinding = time.BindDebug(hub);
-            using var lifecycleBinding = lifecycle.BindDebug(hub);
-            using var poolBinding = pool.BindDebug(hub, "bullets");
+            using var timeBinding = time.BindDebug(host);
+            using var lifecycleBinding = lifecycle.BindDebug(host);
+            using var poolBinding = pool.BindDebug(host, "bullets");
 
-            using var server = DebugHttpServer.Create(hub).WithAutoDispatch().Build().Start();
+            using var server = DebugHttpServer.Create(host).WithAutoDispatch().Build().Start();
             using var client = new HttpClient { BaseAddress = server.Endpoint };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", server.Token);
 
             // 1. Inspect full snapshot via HTTP
-            var snapResp = await client.GetAsync("/v1/debug/snapshot");
+            var snapResp = await client.GetAsync("/v1/snapshot");
             Assert.That(snapResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using (var doc = JsonDocument.Parse(await snapResp.Content.ReadAsStringAsync()))
             {
@@ -77,10 +106,7 @@ namespace UnityKits.Debug.Adapters.Tests
             }
 
             // 2. Mutate Time scale via HTTP and verify Tick honors new scale
-            var setScale = await client.PostAsync(
-                "/v1/debug/controls/time.Gameplay.scale/value",
-                new StringContent("{\"value\":0.5}", Encoding.UTF8, "application/json")
-            );
+            var setScale = await PostCommandAsync(client, "time.Gameplay.scale", SignalActions.SetValue, 0.5);
             Assert.That(setScale.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(0.5f).Within(0.001f));
 
@@ -88,25 +114,16 @@ namespace UnityKits.Debug.Adapters.Tests
             Assert.That(time.Channels.Gameplay.DeltaTime, Is.EqualTo(0.5f).Within(0.001f));
 
             // 3. Pause all, step frame, and reset all via HTTP
-            var pauseAll = await client.PostAsync(
-                "/v1/debug/controls/time.pauseAll/invoke",
-                new StringContent(string.Empty)
-            );
+            var pauseAll = await PostCommandAsync(client, "time.pauseAll", "invoke");
             Assert.That(pauseAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.IsGloballyPaused, Is.True);
 
             var elapsedBeforeStep = time.Channels.Gameplay.ElapsedTime;
-            var stepFrame = await client.PostAsync(
-                "/v1/debug/controls/time.stepFrame/invoke",
-                new StringContent(string.Empty)
-            );
+            var stepFrame = await PostCommandAsync(client, "time.stepFrame", "invoke");
             Assert.That(stepFrame.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.Channels.Gameplay.ElapsedTime, Is.GreaterThan(elapsedBeforeStep));
 
-            var resetAll = await client.PostAsync(
-                "/v1/debug/controls/time.resetAll/invoke",
-                new StringContent(string.Empty)
-            );
+            var resetAll = await PostCommandAsync(client, "time.resetAll", "invoke");
             Assert.That(resetAll.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(time.IsGloballyPaused, Is.False);
             Assert.That(time.Channels.Gameplay.Scale, Is.EqualTo(1.0f).Within(0.001f));
@@ -115,22 +132,16 @@ namespace UnityKits.Debug.Adapters.Tests
             var lowMemoryCount = 0;
             lifecycle.LowMemory += () => lowMemoryCount++;
 
-            var setPaused = await client.PostAsync(
-                "/v1/debug/controls/lifecycle.paused/value",
-                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
-            );
+            var setPaused = await PostCommandAsync(client, "lifecycle.paused", SignalActions.SetValue, true);
             Assert.That(setPaused.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(lifecycle.IsPaused, Is.True);
             Assert.That(lifecycle.IsActive, Is.False);
 
-            var lowMemoryResp = await client.PostAsync(
-                "/v1/debug/controls/lifecycle.lowMemory/invoke",
-                new StringContent(string.Empty)
-            );
+            var lowMemoryResp = await PostCommandAsync(client, "lifecycle.lowMemory", "invoke");
             Assert.That(lowMemoryResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(lowMemoryCount, Is.EqualTo(1));
 
-            var lifecycleSecResp = await client.GetAsync("/v1/debug/sections/lifecycle");
+            var lifecycleSecResp = await client.GetAsync("/v1/sections/lifecycle");
             Assert.That(lifecycleSecResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using (var doc = JsonDocument.Parse(await lifecycleSecResp.Content.ReadAsStringAsync()))
             {
@@ -140,7 +151,7 @@ namespace UnityKits.Debug.Adapters.Tests
             }
 
             // 5. Inspect Pooling counts and clear inactive via HTTP
-            var poolSecResp = await client.GetAsync("/v1/debug/sections/pooling.bullets");
+            var poolSecResp = await client.GetAsync("/v1/sections/pooling.bullets");
             Assert.That(poolSecResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using (var doc = JsonDocument.Parse(await poolSecResp.Content.ReadAsStringAsync()))
             {
@@ -152,10 +163,7 @@ namespace UnityKits.Debug.Adapters.Tests
                 Assert.That(data.GetProperty("totalCreated").GetInt64(), Is.EqualTo(3));
             }
 
-            var clearPool = await client.PostAsync(
-                "/v1/debug/controls/pooling.bullets.clear/invoke",
-                new StringContent(string.Empty)
-            );
+            var clearPool = await PostCommandAsync(client, "pooling.bullets.clear", "invoke");
             Assert.That(clearPool.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(pool.CountInactive, Is.EqualTo(0));
             Assert.That(pool.CountActive, Is.EqualTo(1));
@@ -194,45 +202,38 @@ namespace UnityKits.Debug.Adapters.Tests
         [Test]
         public async Task GraphicsAdapter_EndToEndOverHttp_InspectAndMutateLiveState()
         {
-            var hub = new DebugHub();
+            using var host = SignalHost.Create().Build();
             var display = new FakeGraphicsDisplaySource();
             var graphics = new GraphicsService(new FakeGraphicsApplier(), display);
-            using var binding = graphics.BindDebug(hub);
+            using var binding = graphics.BindDebug(host);
 
-            using var server = DebugHttpServer.Create(hub).WithAutoDispatch().Build().Start();
+            using var server = DebugHttpServer.Create(host).WithAutoDispatch().Build().Start();
             using var client = new HttpClient { BaseAddress = server.Endpoint };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", server.Token);
 
-            var setFullScreen = await client.PostAsync(
-                "/v1/debug/controls/graphics.fullScreen/value",
-                new StringContent("{\"value\":true}", Encoding.UTF8, "application/json")
-            );
+            var setFullScreen = await PostCommandAsync(client, "graphics.fullScreen", SignalActions.SetValue, true);
             Assert.That(setFullScreen.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(graphics.IsFullScreen, Is.True);
 
-            var setResolution = await client.PostAsync(
-                "/v1/debug/controls/graphics.resolution/value",
-                new StringContent("{\"value\":\"1920x1080\"}", Encoding.UTF8, "application/json")
+            var setResolution = await PostCommandAsync(
+                client,
+                "graphics.resolution",
+                SignalActions.SetValue,
+                "1920x1080"
             );
             Assert.That(setResolution.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(graphics.ResolutionWidth, Is.EqualTo(1920));
             Assert.That(graphics.ResolutionHeight, Is.EqualTo(1080));
 
-            var setVSync = await client.PostAsync(
-                "/v1/debug/controls/graphics.vSyncCount/value",
-                new StringContent("{\"value\":2}", Encoding.UTF8, "application/json")
-            );
+            var setVSync = await PostCommandAsync(client, "graphics.vSyncCount", SignalActions.SetValue, 2);
             Assert.That(setVSync.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(graphics.VSyncCount, Is.EqualTo(2));
 
-            var setQuality = await client.PostAsync(
-                "/v1/debug/controls/graphics.qualityLevel/value",
-                new StringContent("{\"value\":\"High\"}", Encoding.UTF8, "application/json")
-            );
+            var setQuality = await PostCommandAsync(client, "graphics.qualityLevel", SignalActions.SetValue, "High");
             Assert.That(setQuality.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             Assert.That(graphics.QualityLevel, Is.EqualTo(1));
 
-            var secResp = await client.GetAsync("/v1/debug/sections/graphics");
+            var secResp = await client.GetAsync("/v1/sections/graphics");
             Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using (var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync()))
             {
@@ -257,18 +258,18 @@ namespace UnityKits.Debug.Adapters.Tests
         [Test]
         public async Task AssetLoadingAdapter_EndToEndOverHttp_InspectsLoadedEntriesAndStats()
         {
-            var hub = new DebugHub();
+            using var host = SignalHost.Create().Build();
             using var loader = new AssetLoader(new FakeAssetBackend());
-            using var binding = loader.BindDebug(hub, "scene");
+            using var binding = loader.BindDebug(host, "scene");
 
             using var lease1 = await loader.LoadAsync<object>("ui/title");
             using var lease2 = lease1.Retain();
 
-            using var server = DebugHttpServer.Create(hub).WithAutoDispatch().Build().Start();
+            using var server = DebugHttpServer.Create(host).WithAutoDispatch().Build().Start();
             using var client = new HttpClient { BaseAddress = server.Endpoint };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", server.Token);
 
-            var secResp = await client.GetAsync("/v1/debug/sections/assetLoading.scene");
+            var secResp = await client.GetAsync("/v1/sections/assetLoading.scene");
             Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync());
             var data = doc.RootElement.GetProperty("data");
@@ -293,17 +294,17 @@ namespace UnityKits.Debug.Adapters.Tests
         [Test]
         public async Task FirebaseCoreAdapter_EndToEndOverHttp_InspectsInitStateAndStats()
         {
-            var hub = new DebugHub();
+            using var host = SignalHost.Create().Build();
             using var core = FirebaseCore.Create(new FakeFirebaseBackend()).Build();
-            using var binding = core.BindDebug(hub, "primary");
+            using var binding = core.BindDebug(host, "primary");
 
             await core.EnsureInitializedAsync();
 
-            using var server = DebugHttpServer.Create(hub).WithAutoDispatch().Build().Start();
+            using var server = DebugHttpServer.Create(host).WithAutoDispatch().Build().Start();
             using var client = new HttpClient { BaseAddress = server.Endpoint };
             client.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", server.Token);
 
-            var secResp = await client.GetAsync("/v1/debug/sections/firebaseCore.primary");
+            var secResp = await client.GetAsync("/v1/sections/firebaseCore.primary");
             Assert.That(secResp.StatusCode, Is.EqualTo(HttpStatusCode.OK));
             using var doc = JsonDocument.Parse(await secResp.Content.ReadAsStringAsync());
             var data = doc.RootElement.GetProperty("data");

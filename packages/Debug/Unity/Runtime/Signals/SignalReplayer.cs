@@ -5,302 +5,119 @@ using System.Threading.Tasks;
 
 namespace UnityKits.Debug.Signals
 {
-    /// <summary>
-    /// <see cref="SignalRecording"/> の再生の全体的な結果
-    /// </summary>
-    public enum SignalReplayStatus
-    {
-        /// <summary>検証された全ての結果と状態スナップショットが記録と一致</summary>
-        Matched = 0,
-
-        /// <summary>コマンドの結果または状態スナップショットと記録との相違</summary>
-        Mismatched = 1,
-
-        /// <summary>再生の実行不可（記録が見つからない場合など）</summary>
-        Failed = 2,
-    }
-
-    /// <summary>
-    /// <see cref="SignalReplayer"/> の検証オプションの構成
-    /// </summary>
     public sealed class SignalReplayOptions
     {
-        /// <summary>省略可能なスナップショット比較オプションの取得</summary>
-        public SignalComparisonOptions? Comparison { get; private set; }
+        public bool StopOnFailure { get; set; }
 
-        /// <summary>ステップを再生する前に初期ホストスナップショットを検証するかどうかを示す値の取得</summary>
-        public bool VerifyInitialSnapshot { get; private set; } = true;
-
-        /// <summary>各ステップの後に中間スナップショットを検証するかどうかを示す値の取得</summary>
-        public bool VerifyIntermediateSnapshots { get; private set; } = true;
-
-        /// <summary>既定の設定で <see cref="SignalReplayOptions"/> の新しいインスタンスの作成</summary>
-        public static SignalReplayOptions Create() => new SignalReplayOptions();
-
-        /// <summary>スナップショット検証時に使う <see cref="SignalComparisonOptions"/> の設定</summary>
-        public SignalReplayOptions WithComparison(SignalComparisonOptions? comparison)
-        {
-            Comparison = comparison;
-            return this;
-        }
-
-        /// <summary>ステップを実行する前に初期スナップショットを検証するかどうかの設定</summary>
-        public SignalReplayOptions WithVerifyInitialSnapshot(bool verify)
-        {
-            VerifyInitialSnapshot = verify;
-            return this;
-        }
-
-        /// <summary>再生された各ステップの後にスナップショットを検証するかどうかの設定</summary>
-        public SignalReplayOptions WithVerifyIntermediateSnapshots(bool verify)
-        {
-            VerifyIntermediateSnapshots = verify;
-            return this;
-        }
+        public bool CompareFinalSnapshot { get; set; } = true;
     }
 
-    /// <summary>
-    /// <see cref="SignalRecording"/> の再生の結果
-    /// </summary>
+    public sealed class SignalReplayStepResult
+    {
+        public SignalReplayStepResult(int index, SignalRecordingStep recordedStep, SignalCommandResult actualResult)
+        {
+            Index = index;
+            RecordedStep = recordedStep ?? throw new ArgumentNullException(nameof(recordedStep));
+            ActualResult = actualResult ?? throw new ArgumentNullException(nameof(actualResult));
+        }
+
+        public int Index { get; }
+
+        public SignalRecordingStep RecordedStep { get; }
+
+        public SignalCommandResult ActualResult { get; }
+
+        public bool StatusMatches => RecordedStep.Result.Status == ActualResult.Status;
+    }
+
     public sealed class SignalReplayResult
     {
-        /// <summary><see cref="SignalReplayResult"/> の新しいインスタンスの初期化</summary>
         public SignalReplayResult(
             string recordingId,
-            SignalReplayStatus status,
-            int completedSteps,
-            int totalSteps,
-            int? failedStepSequence = null,
-            IReadOnlyList<SignalDiffEntry>? differences = null,
-            string? error = null
+            IReadOnlyList<SignalReplayStepResult> steps,
+            SignalStateSnapshot finalSnapshot,
+            SignalStateComparisonResult? comparison
         )
         {
-            if (string.IsNullOrWhiteSpace(recordingId))
-            {
-                throw new ArgumentException("Recording id must not be empty.", nameof(recordingId));
-            }
-
             RecordingId = recordingId;
-            Status = status;
-            CompletedSteps = completedSteps;
-            TotalSteps = totalSteps;
-            FailedStepSequence = failedStepSequence;
-            if (differences is null || differences.Count == 0)
-            {
-                Differences = Array.Empty<SignalDiffEntry>();
-            }
-            else
-            {
-                var copy = new List<SignalDiffEntry>(differences.Count);
-                for (var i = 0; i < differences.Count; i++)
-                {
-                    var entry = differences[i];
-                    if (entry is null)
-                    {
-                        throw new ArgumentException("Differences must not contain null entries.", nameof(differences));
-                    }
-
-                    copy.Add(entry);
-                }
-
-                Differences = copy.AsReadOnly();
-            }
-
-            Error = error;
+            Steps = steps;
+            FinalSnapshot = finalSnapshot;
+            Comparison = comparison;
         }
 
-        /// <summary>再生された記録の識別子の取得</summary>
         public string RecordingId { get; }
 
-        /// <summary>再生の状態の取得</summary>
-        public SignalReplayStatus Status { get; }
+        public IReadOnlyList<SignalReplayStepResult> Steps { get; }
 
-        /// <summary><see cref="Status"/> が <see cref="SignalReplayStatus.Matched"/> かどうかを示す値の取得</summary>
-        public bool IsMatch => Status == SignalReplayStatus.Matched;
+        public SignalStateSnapshot FinalSnapshot { get; }
 
-        /// <summary>再生が終了または分岐するまでに完了したステップ数の取得</summary>
-        public int CompletedSteps { get; }
+        public SignalStateComparisonResult? Comparison { get; }
 
-        /// <summary>記録内のステップの総数の取得</summary>
-        public int TotalSteps { get; }
+        public bool IsSuccess
+        {
+            get
+            {
+                for (var i = 0; i < Steps.Count; i++)
+                {
+                    if (!Steps[i].StatusMatches)
+                    {
+                        return false;
+                    }
+                }
 
-        /// <summary>失敗または分岐したステップの連番（該当する場合）の取得</summary>
-        public int? FailedStepSequence { get; }
-
-        /// <summary>検出された差異の読み取り専用リストの取得</summary>
-        public IReadOnlyList<SignalDiffEntry> Differences { get; }
-
-        /// <summary>省略可能なエラーの説明の取得</summary>
-        public string? Error { get; }
+                return Comparison is null || Comparison.IsMatch;
+            }
+        }
     }
 
-    /// <summary>
-    /// 新しい <see cref="SignalHost"/> に対する <see cref="SignalRecording"/> セッションの再生と、決定性の検証
-    /// </summary>
     public static class SignalReplayer
     {
-        /// <summary><paramref name="hostFactory"/> が作成したホストに対して、指定した <paramref name="recording"/> の再生</summary>
         public static async Task<SignalReplayResult> ReplayAsync(
+            SignalHost targetHost,
             SignalRecording recording,
-            Func<SignalHost> hostFactory,
             SignalReplayOptions? options = null,
             CancellationToken cancellationToken = default
         )
         {
+            if (targetHost is null)
+            {
+                throw new ArgumentNullException(nameof(targetHost));
+            }
+
             if (recording is null)
             {
                 throw new ArgumentNullException(nameof(recording));
             }
 
-            if (hostFactory is null)
-            {
-                throw new ArgumentNullException(nameof(hostFactory));
-            }
-
-            var effective = options ?? SignalReplayOptions.Create();
-            using var host = hostFactory() ?? throw new InvalidOperationException("Host factory returned null.");
-
-            if (effective.VerifyInitialSnapshot)
-            {
-                var actualInitial = host.CaptureSnapshot();
-                var initialComparison = SignalStateComparer.Compare(
-                    recording.InitialSnapshot,
-                    actualInitial,
-                    effective.Comparison
-                );
-                if (!initialComparison.IsEqual)
-                {
-                    return new SignalReplayResult(
-                        recording.Id,
-                        SignalReplayStatus.Mismatched,
-                        0,
-                        recording.Steps.Count,
-                        failedStepSequence: 0,
-                        differences: initialComparison.Differences,
-                        error: "Initial state snapshot did not match recording."
-                    );
-                }
-            }
+            var opts = options ?? new SignalReplayOptions();
+            var stepResults = new List<SignalReplayStepResult>(recording.Steps.Count);
 
             for (var i = 0; i < recording.Steps.Count; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var step = recording.Steps[i];
-                var handle = host.Enqueue(step.Command, cancellationToken);
-                host.ProcessPending();
-                var actualResult = await handle.Completion.ConfigureAwait(false);
-
-                if (
-                    actualResult.Status != step.Result.Status
-                    || !string.Equals(actualResult.ErrorCode, step.Result.ErrorCode, StringComparison.Ordinal)
-                )
+                var recorded = recording.Steps[i];
+                var handle = targetHost.Enqueue(recorded.Command, cancellationToken);
+                if (!targetHost.ImmediateExecution)
                 {
-                    var diff = new[]
-                    {
-                        new SignalDiffEntry(
-                            "steps[" + step.Sequence + "].status",
-                            SignalDiffKind.Changed,
-                            FormatOutcome(step.Result.Status, step.Result.ErrorCode),
-                            FormatOutcome(actualResult.Status, actualResult.ErrorCode)
-                        ),
-                    };
-                    return new SignalReplayResult(
-                        recording.Id,
-                        SignalReplayStatus.Mismatched,
-                        i,
-                        recording.Steps.Count,
-                        failedStepSequence: step.Sequence,
-                        differences: diff,
-                        error: "Command outcome diverged at step " + step.Sequence + "."
-                    );
+                    targetHost.ProcessPending();
                 }
 
-                if (effective.VerifyIntermediateSnapshots)
+                var actual = await handle.Completion.ConfigureAwait(false);
+                var stepResult = new SignalReplayStepResult(i, recorded, actual);
+                stepResults.Add(stepResult);
+
+                if (opts.StopOnFailure && !stepResult.StatusMatches)
                 {
-                    var actualAfter = host.CaptureSnapshot();
-                    var stepComparison = SignalStateComparer.Compare(
-                        step.AfterSnapshot,
-                        actualAfter,
-                        effective.Comparison
-                    );
-                    if (!stepComparison.IsEqual)
-                    {
-                        return new SignalReplayResult(
-                            recording.Id,
-                            SignalReplayStatus.Mismatched,
-                            i + 1,
-                            recording.Steps.Count,
-                            failedStepSequence: step.Sequence,
-                            differences: stepComparison.Differences,
-                            error: "State snapshot diverged after step " + step.Sequence + "."
-                        );
-                    }
+                    break;
                 }
             }
 
-            var actualFinal = host.CaptureSnapshot();
-            var finalComparison = SignalStateComparer.Compare(
-                recording.FinalSnapshot,
-                actualFinal,
-                effective.Comparison
-            );
-            if (!finalComparison.IsEqual)
-            {
-                return new SignalReplayResult(
-                    recording.Id,
-                    SignalReplayStatus.Mismatched,
-                    recording.Steps.Count,
-                    recording.Steps.Count,
-                    failedStepSequence: recording.Steps.Count,
-                    differences: finalComparison.Differences,
-                    error: "Final state snapshot did not match recording."
-                );
-            }
+            var finalSnapshot = targetHost.CaptureSnapshot();
+            var comparison = opts.CompareFinalSnapshot
+                ? SignalStateComparer.Compare(recording.FinalSnapshot, finalSnapshot)
+                : null;
 
-            return new SignalReplayResult(
-                recording.Id,
-                SignalReplayStatus.Matched,
-                recording.Steps.Count,
-                recording.Steps.Count
-            );
+            return new SignalReplayResult(recording.Id, stepResults.AsReadOnly(), finalSnapshot, comparison);
         }
-
-        /// <summary><paramref name="store"/> から <paramref name="recordingId"/> で記録を読み込み、再生</summary>
-        public static Task<SignalReplayResult> ReplayAsync(
-            ISignalRecordingStore store,
-            string recordingId,
-            Func<SignalHost> hostFactory,
-            SignalReplayOptions? options = null,
-            CancellationToken cancellationToken = default
-        )
-        {
-            if (store is null)
-            {
-                throw new ArgumentNullException(nameof(store));
-            }
-
-            if (string.IsNullOrWhiteSpace(recordingId))
-            {
-                throw new ArgumentException("Recording id must not be empty.", nameof(recordingId));
-            }
-
-            if (!store.TryLoad(recordingId, out var recording) || recording is null)
-            {
-                return Task.FromResult(
-                    new SignalReplayResult(
-                        recordingId,
-                        SignalReplayStatus.Failed,
-                        0,
-                        0,
-                        error: "Recording not found: " + recordingId
-                    )
-                );
-            }
-
-            return ReplayAsync(recording, hostFactory, options, cancellationToken);
-        }
-
-        private static string FormatOutcome(SignalStatus status, string? errorCode) =>
-            string.IsNullOrEmpty(errorCode) ? status.ToString() : status + ":" + errorCode;
     }
 }

@@ -2,7 +2,7 @@ using System;
 using System.IO;
 using System.Text.Json;
 using UnityEngine;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Movement.Debug
 {
@@ -10,7 +10,7 @@ namespace UnityKits.Movement.Debug
     {
         public static IDisposable BindDebug(
             this CharacterMotor motor,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "movement",
             string controlPrefix = "movement"
         )
@@ -26,7 +26,7 @@ namespace UnityKits.Movement.Debug
 
             return hub.Register(
                 new MovementDebugSection(motor, sectionName),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.maxSpeed",
                     0.0,
                     30.0,
@@ -40,9 +40,9 @@ namespace UnityKits.Movement.Debug
                     },
                     step: 0.25,
                     label: "Max Speed",
-                    isInteractable: () => motor != null
+                    isEnabled: () => motor != null
                 ),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.acceleration",
                     0.0,
                     100.0,
@@ -56,9 +56,9 @@ namespace UnityKits.Movement.Debug
                     },
                     step: 1.0,
                     label: "Acceleration",
-                    isInteractable: () => motor != null
+                    isEnabled: () => motor != null
                 ),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.gravity",
                     -60.0,
                     0.0,
@@ -72,9 +72,9 @@ namespace UnityKits.Movement.Debug
                     },
                     step: 0.5,
                     label: "Gravity",
-                    isInteractable: () => motor != null
+                    isEnabled: () => motor != null
                 ),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.slopeLimitDegrees",
                     0.0,
                     90.0,
@@ -88,9 +88,9 @@ namespace UnityKits.Movement.Debug
                     },
                     step: 1.0,
                     label: "Slope Limit (deg)",
-                    isInteractable: () => motor != null
+                    isEnabled: () => motor != null
                 ),
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.groundConstraint",
                     () => motor != null && motor.GroundConstraintEnabled,
                     v =>
@@ -101,12 +101,12 @@ namespace UnityKits.Movement.Debug
                         }
                     },
                     label: "Ground Constraint",
-                    isInteractable: () => motor != null
+                    isEnabled: () => motor != null
                 )
             );
         }
 
-        private sealed class MovementDebugSection : IDebugSection
+        private sealed class MovementDebugSection : ISignalSection
         {
             private readonly CharacterMotor _motor;
 

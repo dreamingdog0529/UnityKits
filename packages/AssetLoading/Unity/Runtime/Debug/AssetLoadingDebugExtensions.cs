@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.AssetLoading.Debug
 {
@@ -9,7 +9,7 @@ namespace UnityKits.AssetLoading.Debug
     {
         public static IDisposable BindDebug(
             this IAssetLoader loader,
-            DebugHub hub,
+            SignalHost hub,
             string? loaderName = null,
             string? sectionName = null
         )
@@ -33,10 +33,10 @@ namespace UnityKits.AssetLoading.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.Register(new AssetLoaderDebugSection(loader, effectiveName, effectiveSection));
+            return hub.RegisterSection(new AssetLoaderDebugSection(loader, effectiveName, effectiveSection));
         }
 
-        private sealed class AssetLoaderDebugSection : IDebugSection
+        private sealed class AssetLoaderDebugSection : ISignalSection
         {
             private readonly IAssetLoader _loader;
             private readonly string _loaderName;

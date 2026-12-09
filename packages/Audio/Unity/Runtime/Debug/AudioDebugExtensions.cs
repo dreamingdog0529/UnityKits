@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Audio.Debug
 {
@@ -18,7 +18,7 @@ namespace UnityKits.Audio.Debug
 
         public static IDisposable BindDebug<TChannels>(
             this IAudio<TChannels> audio,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "audio",
             string controlPrefix = "audio",
             double volumeStep = DefaultVolumeStep,
@@ -65,22 +65,22 @@ namespace UnityKits.Audio.Debug
             }
 
             var channels = audio.AllChannels;
-            var controls = new List<DebugControl>(GlobalControlCount + (channels.Count * ControlsPerChannel))
+            var controls = new List<ISignalNode>(GlobalControlCount + (channels.Count * ControlsPerChannel))
             {
-                new DebugButton($"{controlPrefix}.stopAll", audio.StopAll, label: "Stop All Audio"),
-                new DebugToggle(
+                SignalNode.Button($"{controlPrefix}.stopAll", audio.StopAll, label: "Stop All Audio"),
+                SignalNode.Toggle(
                     $"{controlPrefix}.muteAll",
                     () => audio.Channels.IsMuted,
                     muted => audio.Channels.SetMuted(muted),
                     label: "Mute All Audio"
                 ),
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.pauseAll",
                     () => audio.Channels.IsPaused,
                     paused => audio.Channels.SetPaused(paused),
                     label: "Pause All Audio"
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.resetAll",
                     () =>
                     {
@@ -101,7 +101,7 @@ namespace UnityKits.Audio.Debug
                 var suffix = string.IsNullOrEmpty(channel.Path) ? "root" : channel.Path;
                 var idBase = $"{controlPrefix}.{suffix}";
                 controls.Add(
-                    new DebugSlider(
+                    SignalNode.Slider(
                         $"{idBase}.volume",
                         MinVolume,
                         MaxVolume,
@@ -120,7 +120,7 @@ namespace UnityKits.Audio.Debug
                     )
                 );
                 controls.Add(
-                    new DebugSlider(
+                    SignalNode.Slider(
                         $"{idBase}.pitch",
                         MinPitch,
                         MaxPitch,
@@ -139,7 +139,7 @@ namespace UnityKits.Audio.Debug
                     )
                 );
                 controls.Add(
-                    new DebugToggle(
+                    SignalNode.Toggle(
                         $"{idBase}.muted",
                         () => channel.IsMuted,
                         muted => channel.SetMuted(muted),
@@ -147,20 +147,20 @@ namespace UnityKits.Audio.Debug
                     )
                 );
                 controls.Add(
-                    new DebugToggle(
+                    SignalNode.Toggle(
                         $"{idBase}.paused",
                         () => channel.IsPaused,
                         paused => channel.SetPaused(paused),
                         label: $"{suffix} Paused"
                     )
                 );
-                controls.Add(new DebugButton($"{idBase}.stop", () => audio.Stop(channel), label: $"Stop {suffix}"));
+                controls.Add(SignalNode.Button($"{idBase}.stop", () => audio.Stop(channel), label: $"Stop {suffix}"));
             }
 
             return hub.Register(new AudioDebugSection<TChannels>(audio, sectionName), controls);
         }
 
-        private sealed class AudioDebugSection<TChannels> : IDebugSection
+        private sealed class AudioDebugSection<TChannels> : ISignalSection
             where TChannels : AudioChannel
         {
             private readonly IAudio<TChannels> _audio;

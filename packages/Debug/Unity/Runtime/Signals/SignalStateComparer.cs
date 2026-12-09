@@ -1,198 +1,54 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
+using System.Text.Json;
+using System.Text.Json.Serialization;
 
 namespace UnityKits.Debug.Signals
 {
-    /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンス間で見つかった差異の分類
-    /// </summary>
-    public enum SignalDiffKind
+    [JsonConverter(typeof(CamelCaseEnumJsonConverter))]
+    public enum SignalStateDiffKind
     {
-        /// <summary>実際のスナップショットに存在しない、期待される項目またはフィールド</summary>
-        Missing = 0,
-
-        /// <summary>実際のスナップショットに存在する、予期しない項目またはフィールド</summary>
-        Unexpected = 1,
-
-        /// <summary>期待されるスナップショットと実際のスナップショットで異なる、項目またはフィールドの値</summary>
-        Changed = 2,
+        MissingNode = 0,
+        ExtraNode = 1,
+        NodeKindMismatch = 2,
+        NodeEnabledMismatch = 3,
+        NodeValueMismatch = 4,
+        MissingSection = 5,
+        ExtraSection = 6,
+        SectionDataMismatch = 7,
     }
 
-    /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較時に検出された 1 件の差異
-    /// </summary>
-    public sealed class SignalDiffEntry : IEquatable<SignalDiffEntry>
+    public sealed class SignalStateDiff
     {
-        /// <summary><see cref="SignalDiffEntry"/> の新しいインスタンスの初期化</summary>
-        public SignalDiffEntry(string path, SignalDiffKind kind, string? expected, string? actual)
+        public SignalStateDiff(SignalStateDiffKind kind, string targetId, string message)
         {
-            Path = path ?? throw new ArgumentNullException(nameof(path));
             Kind = kind;
-            Expected = expected;
-            Actual = actual;
+            TargetId = targetId;
+            Message = message;
         }
 
-        /// <summary>異なる要素のドット区切りパスの取得</summary>
-        public string Path { get; }
+        public SignalStateDiffKind Kind { get; }
 
-        /// <summary>差異の種類の取得</summary>
-        public SignalDiffKind Kind { get; }
+        public string TargetId { get; }
 
-        /// <summary>期待される文字列表現（存在する場合）の取得</summary>
-        public string? Expected { get; }
-
-        /// <summary>実際の文字列表現（存在する場合）の取得</summary>
-        public string? Actual { get; }
-
-        /// <inheritdoc />
-        public bool Equals(SignalDiffEntry? other)
-        {
-            if (other is null)
-            {
-                return false;
-            }
-
-            return Kind == other.Kind
-                && string.Equals(Path, other.Path, StringComparison.Ordinal)
-                && string.Equals(Expected, other.Expected, StringComparison.Ordinal)
-                && string.Equals(Actual, other.Actual, StringComparison.Ordinal);
-        }
-
-        /// <inheritdoc />
-        public override bool Equals(object? obj) => Equals(obj as SignalDiffEntry);
-
-        /// <inheritdoc />
-        public override int GetHashCode() => HashCode.Combine(Path, Kind, Expected, Actual);
-
-        /// <inheritdoc />
-        public override string ToString() =>
-            Path + " [" + Kind + "] expected=" + (Expected ?? "<none>") + " actual=" + (Actual ?? "<none>");
+        public string Message { get; }
     }
 
-    /// <summary>
-    /// <see cref="SignalStateComparer"/> の比較動作の構成
-    /// </summary>
-    public sealed class SignalComparisonOptions
+    public sealed class SignalStateComparisonResult
     {
-        private HashSet<string>? _ignoredPaths;
-
-        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスの集合の取得</summary>
-        public ISet<string>? IgnoredPaths => _ignoredPaths;
-
-        /// <summary>浮動小数点値を比較する際に使う数値許容誤差の取得</summary>
-        public double FloatTolerance { get; private set; }
-
-        /// <summary><see cref="SignalComparisonOptions"/> の新しいインスタンスの作成</summary>
-        public static SignalComparisonOptions Create() => new SignalComparisonOptions();
-
-        /// <summary>比較時に無視するドット区切りパスまたはプレフィックスの追加</summary>
-        public SignalComparisonOptions IgnorePath(string path)
+        public SignalStateComparisonResult(IReadOnlyList<SignalStateDiff> diffs)
         {
-            if (string.IsNullOrWhiteSpace(path))
-            {
-                throw new ArgumentException("Path must not be empty.", nameof(path));
-            }
-
-            _ignoredPaths ??= new HashSet<string>(StringComparer.Ordinal);
-            _ignoredPaths.Add(path);
-            return this;
+            Diffs = diffs ?? throw new ArgumentNullException(nameof(diffs));
         }
 
-        /// <summary>比較時に無視する複数のドット区切りパスまたはプレフィックスの追加</summary>
-        public SignalComparisonOptions IgnorePaths(IEnumerable<string> paths)
-        {
-            if (paths is null)
-            {
-                throw new ArgumentNullException(nameof(paths));
-            }
+        public IReadOnlyList<SignalStateDiff> Diffs { get; }
 
-            foreach (var path in paths)
-            {
-                IgnorePath(path);
-            }
-
-            return this;
-        }
-
-        /// <summary>浮動小数点比較のための非負の有限な許容誤差の設定</summary>
-        public SignalComparisonOptions WithFloatTolerance(double tolerance)
-        {
-            if (double.IsNaN(tolerance) || double.IsInfinity(tolerance) || tolerance < 0.0)
-            {
-                throw new ArgumentOutOfRangeException(
-                    nameof(tolerance),
-                    "FloatTolerance must be a non-negative finite number."
-                );
-            }
-
-            FloatTolerance = tolerance;
-            return this;
-        }
+        public bool IsMatch => Diffs.Count == 0;
     }
 
-    /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較結果
-    /// </summary>
-    public sealed class SignalComparisonResult
-    {
-        /// <summary>差異ゼロを表す共有の <see cref="SignalComparisonResult"/> の取得</summary>
-        public static SignalComparisonResult Equal { get; } =
-            new SignalComparisonResult(Array.Empty<SignalDiffEntry>());
-
-        /// <summary>指定した差異で <see cref="SignalComparisonResult"/> の新しいインスタンスの初期化</summary>
-        public SignalComparisonResult(IReadOnlyList<SignalDiffEntry> differences)
-        {
-            if (differences is null)
-            {
-                throw new ArgumentNullException(nameof(differences));
-            }
-
-            if (differences.Count == 0)
-            {
-                Differences = Array.Empty<SignalDiffEntry>();
-            }
-            else
-            {
-                var copy = new List<SignalDiffEntry>(differences.Count);
-                for (var i = 0; i < differences.Count; i++)
-                {
-                    var entry = differences[i];
-                    if (entry is null)
-                    {
-                        throw new ArgumentException("Differences must not contain null entries.", nameof(differences));
-                    }
-
-                    copy.Add(entry);
-                }
-
-                Differences = copy.AsReadOnly();
-            }
-        }
-
-        internal SignalComparisonResult(IReadOnlyList<SignalDiffEntry> differences, bool trustReadOnly)
-        {
-            Differences = differences;
-        }
-
-        /// <summary>比較されたスナップショットが等しいかどうかを示す値の取得</summary>
-        public bool IsEqual => Differences.Count == 0;
-
-        /// <summary>検出された差異の読み取り専用リストの取得</summary>
-        public IReadOnlyList<SignalDiffEntry> Differences { get; }
-    }
-
-    /// <summary>
-    /// 2 つの <see cref="SignalStateSnapshot"/> インスタンスの比較と、構造または値の差異の報告
-    /// </summary>
     public static class SignalStateComparer
     {
-        /// <summary><paramref name="expected"/> スナップショットと <paramref name="actual"/> スナップショットの比較</summary>
-        public static SignalComparisonResult Compare(
-            SignalStateSnapshot expected,
-            SignalStateSnapshot actual,
-            SignalComparisonOptions? options = null
-        )
+        public static SignalStateComparisonResult Compare(SignalStateSnapshot expected, SignalStateSnapshot actual)
         {
             if (expected is null)
             {
@@ -204,451 +60,198 @@ namespace UnityKits.Debug.Signals
                 throw new ArgumentNullException(nameof(actual));
             }
 
-            if (options is null && string.Equals(expected.Digest, actual.Digest, StringComparison.Ordinal))
-            {
-                return SignalComparisonResult.Equal;
-            }
-
-            var diffs = new List<SignalDiffEntry>();
-            var ignored = options?.IgnoredPaths;
-            var tolerance = options?.FloatTolerance ?? 0.0;
-
-            CompareNodes(expected.Nodes, actual.Nodes, ignored, tolerance, diffs);
-            CompareStates(expected.States, actual.States, ignored, tolerance, diffs);
-
-            return diffs.Count == 0
-                ? SignalComparisonResult.Equal
-                : new SignalComparisonResult(diffs.AsReadOnly(), trustReadOnly: true);
+            var diffs = new List<SignalStateDiff>();
+            CompareNodes(expected, actual, diffs);
+            CompareSections(expected, actual, diffs);
+            return new SignalStateComparisonResult(diffs.AsReadOnly());
         }
 
         private static void CompareNodes(
-            IReadOnlyList<SignalNodeSnapshot> expectedNodes,
-            IReadOnlyList<SignalNodeSnapshot> actualNodes,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
+            SignalStateSnapshot expected,
+            SignalStateSnapshot actual,
+            List<SignalStateDiff> diffs
         )
         {
-            var i = 0;
-            var j = 0;
-            while (i < expectedNodes.Count && j < actualNodes.Count)
+            for (var i = 0; i < expected.Nodes.Count; i++)
             {
-                var exp = expectedNodes[i];
-                var act = actualNodes[j];
-                var cmp = string.CompareOrdinal(exp.Id, act.Id);
-                if (cmp < 0)
-                {
-                    var prefix = "nodes." + exp.Id;
-                    if (!IsIgnored(prefix, ignored))
-                    {
-                        diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, exp.Kind.ToString(), null));
-                    }
-
-                    i++;
-                }
-                else if (cmp > 0)
-                {
-                    var prefix = "nodes." + act.Id;
-                    if (!IsIgnored(prefix, ignored))
-                    {
-                        diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, act.Kind.ToString()));
-                    }
-
-                    j++;
-                }
-                else
-                {
-                    var prefix = "nodes." + exp.Id;
-                    if (!IsIgnored(prefix, ignored))
-                    {
-                        CompareSingleNode(prefix, exp, act, ignored, tolerance, diffs);
-                    }
-
-                    i++;
-                    j++;
-                }
-            }
-
-            while (i < expectedNodes.Count)
-            {
-                var exp = expectedNodes[i++];
-                var prefix = "nodes." + exp.Id;
-                if (!IsIgnored(prefix, ignored))
-                {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, exp.Kind.ToString(), null));
-                }
-            }
-
-            while (j < actualNodes.Count)
-            {
-                var act = actualNodes[j++];
-                var prefix = "nodes." + act.Id;
-                if (!IsIgnored(prefix, ignored))
-                {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, act.Kind.ToString()));
-                }
-            }
-        }
-
-        private static void CompareSingleNode(
-            string prefix,
-            SignalNodeSnapshot expected,
-            SignalNodeSnapshot actual,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            CompareText(prefix + ".kind", expected.Kind.ToString(), actual.Kind.ToString(), ignored, diffs);
-            CompareText(
-                prefix + ".isEnabled",
-                expected.IsEnabled ? "true" : "false",
-                actual.IsEnabled ? "true" : "false",
-                ignored,
-                diffs
-            );
-            CompareText(prefix + ".label", expected.Label, actual.Label, ignored, diffs);
-            CompareText(prefix + ".parentId", expected.ParentId, actual.ParentId, ignored, diffs);
-            CompareValue(prefix + ".value", expected.Value, actual.Value, ignored, tolerance, diffs);
-            CompareText(
-                prefix + ".actions",
-                string.Join(",", expected.Actions),
-                string.Join(",", actual.Actions),
-                ignored,
-                diffs
-            );
-            CompareRange(prefix + ".range", expected.Range, actual.Range, ignored, tolerance, diffs);
-            CompareOptions(prefix + ".options", expected.Options, actual.Options, ignored, diffs);
-            CompareValueMap(prefix + ".attributes", expected.Attributes, actual.Attributes, ignored, tolerance, diffs);
-        }
-
-        private static void CompareRange(
-            string prefix,
-            SignalRange? expected,
-            SignalRange? actual,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            if (expected is null && actual is null)
-            {
-                return;
-            }
-
-            if (IsIgnored(prefix, ignored))
-            {
-                return;
-            }
-
-            if (expected is not null && actual is null)
-            {
-                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, FormatRange(expected), null));
-                return;
-            }
-
-            if (expected is null && actual is not null)
-            {
-                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, FormatRange(actual)));
-                return;
-            }
-
-            CompareDouble(prefix + ".min", expected!.Min, actual!.Min, ignored, tolerance, diffs);
-            CompareDouble(prefix + ".max", expected.Max, actual.Max, ignored, tolerance, diffs);
-
-            var stepPath = prefix + ".step";
-            if (!IsIgnored(stepPath, ignored))
-            {
-                if (expected.Step.HasValue && !actual.Step.HasValue)
+                var exp = expected.Nodes[i];
+                if (!actual.TryGetNode(exp.Id, out var act))
                 {
                     diffs.Add(
-                        new SignalDiffEntry(
-                            stepPath,
-                            SignalDiffKind.Missing,
-                            expected.Step.Value.ToString("R", CultureInfo.InvariantCulture),
-                            null
+                        new SignalStateDiff(SignalStateDiffKind.MissingNode, exp.Id, $"Node '{exp.Id}' missing.")
+                    );
+                    continue;
+                }
+
+                if (exp.Kind != act.Kind)
+                {
+                    diffs.Add(
+                        new SignalStateDiff(
+                            SignalStateDiffKind.NodeKindMismatch,
+                            exp.Id,
+                            $"Node '{exp.Id}' kind expected {exp.Kind}, got {act.Kind}."
                         )
                     );
                 }
-                else if (!expected.Step.HasValue && actual.Step.HasValue)
+
+                if (exp.IsEnabled != act.IsEnabled)
                 {
                     diffs.Add(
-                        new SignalDiffEntry(
-                            stepPath,
-                            SignalDiffKind.Unexpected,
-                            null,
-                            actual.Step.Value.ToString("R", CultureInfo.InvariantCulture)
+                        new SignalStateDiff(
+                            SignalStateDiffKind.NodeEnabledMismatch,
+                            exp.Id,
+                            $"Node '{exp.Id}' enabled expected {exp.IsEnabled}, got {act.IsEnabled}."
                         )
                     );
                 }
-                else if (expected.Step.HasValue && actual.Step.HasValue)
+
+                if (!exp.Value.Equals(act.Value))
                 {
-                    CompareDouble(stepPath, expected.Step.Value, actual.Step.Value, ignored, tolerance, diffs);
+                    diffs.Add(
+                        new SignalStateDiff(
+                            SignalStateDiffKind.NodeValueMismatch,
+                            exp.Id,
+                            $"Node '{exp.Id}' value expected '{exp.Value}', got '{act.Value}'."
+                        )
+                    );
+                }
+            }
+
+            for (var i = 0; i < actual.Nodes.Count; i++)
+            {
+                var act = actual.Nodes[i];
+                if (!expected.TryGetNode(act.Id, out _))
+                {
+                    diffs.Add(
+                        new SignalStateDiff(SignalStateDiffKind.ExtraNode, act.Id, $"Unexpected node '{act.Id}'.")
+                    );
                 }
             }
         }
 
-        private static void CompareOptions(
-            string prefix,
-            SignalOptions? expected,
-            SignalOptions? actual,
-            ISet<string>? ignored,
-            List<SignalDiffEntry> diffs
+        private static void CompareSections(
+            SignalStateSnapshot expected,
+            SignalStateSnapshot actual,
+            List<SignalStateDiff> diffs
         )
         {
-            if (expected is null && actual is null)
+            for (var i = 0; i < expected.Sections.Count; i++)
             {
-                return;
-            }
-
-            if (IsIgnored(prefix, ignored))
-            {
-                return;
-            }
-
-            if (expected is not null && actual is null)
-            {
-                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, string.Join(",", expected.Items), null));
-                return;
-            }
-
-            if (expected is null && actual is not null)
-            {
-                diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, string.Join(",", actual.Items)));
-                return;
-            }
-
-            if (!expected!.Equals(actual))
-            {
-                diffs.Add(
-                    new SignalDiffEntry(
-                        prefix,
-                        SignalDiffKind.Changed,
-                        string.Join(",", expected.Items),
-                        string.Join(",", actual!.Items)
-                    )
-                );
-            }
-        }
-
-        private static void CompareDouble(
-            string path,
-            double expected,
-            double actual,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            if (IsIgnored(path, ignored))
-            {
-                return;
-            }
-
-            if (expected.Equals(actual))
-            {
-                return;
-            }
-
-            if (tolerance > 0 && Math.Abs(expected - actual) <= tolerance)
-            {
-                return;
-            }
-
-            diffs.Add(
-                new SignalDiffEntry(
-                    path,
-                    SignalDiffKind.Changed,
-                    expected.ToString("R", CultureInfo.InvariantCulture),
-                    actual.ToString("R", CultureInfo.InvariantCulture)
-                )
-            );
-        }
-
-        private static string FormatRange(SignalRange range)
-        {
-            if (range.Step.HasValue)
-            {
-                return string.Format(
-                    CultureInfo.InvariantCulture,
-                    "[{0:R}, {1:R}] step={2:R}",
-                    range.Min,
-                    range.Max,
-                    range.Step.Value
-                );
-            }
-
-            return string.Format(CultureInfo.InvariantCulture, "[{0:R}, {1:R}]", range.Min, range.Max);
-        }
-
-        private static void CompareStates(
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> expectedStates,
-            IReadOnlyDictionary<string, IReadOnlyDictionary<string, SignalValue>> actualStates,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            var allSources = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var key in expectedStates.Keys)
-            {
-                allSources.Add(key);
-            }
-
-            foreach (var key in actualStates.Keys)
-            {
-                allSources.Add(key);
-            }
-
-            foreach (var source in allSources)
-            {
-                var prefix = "states." + source;
-                if (IsIgnored(prefix, ignored))
+                var exp = expected.Sections[i];
+                if (!actual.TryGetSection(exp.Name, out var act))
                 {
+                    diffs.Add(
+                        new SignalStateDiff(
+                            SignalStateDiffKind.MissingSection,
+                            exp.Name,
+                            $"Section '{exp.Name}' missing."
+                        )
+                    );
                     continue;
                 }
 
-                var hasExpected = expectedStates.TryGetValue(source, out var expFields);
-                var hasActual = actualStates.TryGetValue(source, out var actFields);
-
-                if (hasExpected && !hasActual)
+                if (!string.Equals(exp.Error, act.Error, StringComparison.Ordinal) || !JsonEquals(exp.Data, act.Data))
                 {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Missing, "present", null));
-                    continue;
+                    diffs.Add(
+                        new SignalStateDiff(
+                            SignalStateDiffKind.SectionDataMismatch,
+                            exp.Name,
+                            $"Section '{exp.Name}' content mismatch."
+                        )
+                    );
                 }
-
-                if (!hasExpected && hasActual)
-                {
-                    diffs.Add(new SignalDiffEntry(prefix, SignalDiffKind.Unexpected, null, "present"));
-                    continue;
-                }
-
-                CompareValueMap(prefix, expFields!, actFields!, ignored, tolerance, diffs);
-            }
-        }
-
-        private static void CompareValueMap(
-            string prefix,
-            IReadOnlyDictionary<string, SignalValue> expected,
-            IReadOnlyDictionary<string, SignalValue> actual,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            var keys = new SortedSet<string>(StringComparer.Ordinal);
-            foreach (var key in expected.Keys)
-            {
-                keys.Add(key);
             }
 
-            foreach (var key in actual.Keys)
+            for (var i = 0; i < actual.Sections.Count; i++)
             {
-                keys.Add(key);
-            }
-
-            foreach (var key in keys)
-            {
-                var path = prefix + "." + key;
-                if (IsIgnored(path, ignored))
+                var act = actual.Sections[i];
+                if (!expected.TryGetSection(act.Name, out _))
                 {
-                    continue;
-                }
-
-                var hasExp = expected.TryGetValue(key, out var expVal);
-                var hasAct = actual.TryGetValue(key, out var actVal);
-
-                if (hasExp && !hasAct)
-                {
-                    diffs.Add(new SignalDiffEntry(path, SignalDiffKind.Missing, expVal.ToString(), null));
-                }
-                else if (!hasExp && hasAct)
-                {
-                    diffs.Add(new SignalDiffEntry(path, SignalDiffKind.Unexpected, null, actVal.ToString()));
-                }
-                else
-                {
-                    CompareValue(path, expVal, actVal, ignored, tolerance, diffs);
+                    diffs.Add(
+                        new SignalStateDiff(
+                            SignalStateDiffKind.ExtraSection,
+                            act.Name,
+                            $"Unexpected section '{act.Name}'."
+                        )
+                    );
                 }
             }
         }
 
-        private static void CompareValue(
-            string path,
-            SignalValue expected,
-            SignalValue actual,
-            ISet<string>? ignored,
-            double tolerance,
-            List<SignalDiffEntry> diffs
-        )
+        private static bool JsonEquals(JsonElement? a, JsonElement? b)
         {
-            if (IsIgnored(path, ignored))
-            {
-                return;
-            }
-
-            if (SignalValue.NumericEquals(expected, actual))
-            {
-                return;
-            }
-
-            if (
-                tolerance > 0
-                && expected.TryGetDouble(out var expNum)
-                && actual.TryGetDouble(out var actNum)
-                && Math.Abs(expNum - actNum) <= tolerance
-            )
-            {
-                return;
-            }
-
-            diffs.Add(new SignalDiffEntry(path, SignalDiffKind.Changed, expected.ToString(), actual.ToString()));
-        }
-
-        private static void CompareText(
-            string path,
-            string? expected,
-            string? actual,
-            ISet<string>? ignored,
-            List<SignalDiffEntry> diffs
-        )
-        {
-            if (IsIgnored(path, ignored))
-            {
-                return;
-            }
-
-            if (!string.Equals(expected, actual, StringComparison.Ordinal))
-            {
-                diffs.Add(new SignalDiffEntry(path, SignalDiffKind.Changed, expected, actual));
-            }
-        }
-
-        private static bool IsIgnored(string path, ISet<string>? ignored)
-        {
-            if (ignored is null || ignored.Count == 0)
-            {
-                return false;
-            }
-
-            if (ignored.Contains(path))
+            if (a is null && b is null)
             {
                 return true;
             }
 
-            foreach (var entry in ignored)
+            if (a is null || b is null)
             {
-                if (
-                    path.Length > entry.Length
-                    && path[entry.Length] == '.'
-                    && path.StartsWith(entry, StringComparison.Ordinal)
-                )
-                {
-                    return true;
-                }
+                return false;
             }
 
-            return false;
+            return JsonElementEquals(a.Value, b.Value);
+        }
+
+        private static bool JsonElementEquals(JsonElement left, JsonElement right)
+        {
+            if (left.ValueKind != right.ValueKind)
+            {
+                return false;
+            }
+
+            switch (left.ValueKind)
+            {
+                case JsonValueKind.Null:
+                case JsonValueKind.Undefined:
+                case JsonValueKind.True:
+                case JsonValueKind.False:
+                    return true;
+                case JsonValueKind.Number:
+                    return left.GetDouble().Equals(right.GetDouble());
+                case JsonValueKind.String:
+                    return string.Equals(left.GetString(), right.GetString(), StringComparison.Ordinal);
+                case JsonValueKind.Array:
+                    if (left.GetArrayLength() != right.GetArrayLength())
+                    {
+                        return false;
+                    }
+
+                    var leftEnum = left.EnumerateArray();
+                    var rightEnum = right.EnumerateArray();
+                    while (leftEnum.MoveNext() && rightEnum.MoveNext())
+                    {
+                        if (!JsonElementEquals(leftEnum.Current, rightEnum.Current))
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                case JsonValueKind.Object:
+                    var leftCount = 0;
+                    foreach (var prop in left.EnumerateObject())
+                    {
+                        leftCount++;
+                        if (
+                            !right.TryGetProperty(prop.Name, out var rightProp)
+                            || !JsonElementEquals(prop.Value, rightProp)
+                        )
+                        {
+                            return false;
+                        }
+                    }
+
+                    var rightCount = 0;
+                    foreach (var _ in right.EnumerateObject())
+                    {
+                        rightCount++;
+                    }
+
+                    return leftCount == rightCount;
+                default:
+                    return false;
+            }
         }
     }
 }
