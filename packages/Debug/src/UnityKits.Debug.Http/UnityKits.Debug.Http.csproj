@@ -9,7 +9,7 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Debug.Http</PackageId>
-    <Description>DebugHub の診断・操作および SignalHost の遠隔制御・待機・録画再生を統合提供する HTTP サーバおよびクライアント。</Description>
+    <Description>SignalHost の診断・操作・遠隔制御・待機・録画再生を統合提供する HTTP サーバおよびクライアント。</Description>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
   <ItemGroup>

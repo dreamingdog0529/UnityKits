@@ -36,7 +36,7 @@ using var scope = host.Scope()
     .AddSlider("game.scale", 0, 4, () => scale, v => scale = v, step: 0.5, label: "Scale")
     .Build();
 
-host.SetValue("game.scale", 0.5);
+await host.SetValueAsync("game.scale", 0.5);
 var snapshot = host.CaptureSnapshot();
 ```
 

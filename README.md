@@ -14,7 +14,7 @@ UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/pack
 | UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](packages/AssetLoading/README.md) |
 | UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](packages/Audio/README.md) |
 | UnityKits.Core | 汎用プリミティブ・ライフサイクル・階層時間管理・構造化ログ・オブジェクトプールを提供する共通基盤パッケージ | [README](packages/Core/README.md) |
-| UnityKits.Debug | 動的ハブ・シグナル操作と録画リプレイ・統合 HTTP/CLI 遠隔制御・各パッケージ標準アダプタによる観測と遠隔制御基盤 | [README](packages/Debug/README.md) |
+| UnityKits.Debug | SignalHost ベースの観測・シグナル操作と録画リプレイ・統合 HTTP/CLI 遠隔制御・各パッケージ標準アダプタによるデバッグ基盤 | [README](packages/Debug/README.md) |
 | UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](packages/Firebase.Core/README.md) |
 | UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](packages/Firebase.Crashlytics/README.md) |
 | UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](packages/Graphics/README.md) |
@@ -71,12 +71,14 @@ clone したら一度だけ、コミット時フックを有効化する。
 
 ### Unity 側のテストとサンドボックス
 
-Unity 側のテストと動作確認は、リポジトリ直下の `sandbox` プロジェクトに集約している。各ライブラリの UPM パッケージをまとめてローカル参照しており、開けば全ライブラリを同時に試せる。NuGet の DLL やアナライザは、プロジェクトを開く前に次のスクリプトで準備しておく。
+Unity 側のテストと動作確認は、リポジトリ直下の `sandbox` プロジェクトに集約している。各ライブラリの UPM パッケージをまとめてローカル参照しており、開けば全ライブラリを同時に試せる。初回セットアップ時はプロジェクトを開く前に次のスクリプトで NuGet DLL とアナライザを準備し、Unity エディタでインポートして `.meta` を確定させる。
 
 ```bash
 sh tools/restore-unity-packages.sh
 sh tools/install-unity-analyzers.sh
 ```
+
+`git worktree` で作業用ワークツリーを作成する場合は、`nugetforunity` CLI 単体復元では Roslyn アナライザ DLL の Editor 無効化 `.meta` が欠落し Editor アセンブリ全体がロード失敗するため、`tools/restore-unity-packages.sh` 単体復元を代替にせず、メインリポジトリ側の正常インポート済み `sandbox/Assets/Packages` を `.meta` ごと補完コピーする（正本 `/home/user/work/_shared/scripts/init-worktree.sh` は既定で元リポジトリから自動同期する）。
 
 EditMode テストは標準ゲートスクリプト `tools/check-unity-tests.sh` で実行・結果検証できる。特定のテストアセンブリや名前空間・テスト名だけを実行したい場合は `--assembly` / `--filter`（または Unity の `-assemblyNames` / `-testFilter`）を指定する。
 
