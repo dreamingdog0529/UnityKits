@@ -4,7 +4,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Firebase.Crashlytics.Debug;
 
 namespace UnityKits.Firebase.Crashlytics.Tests
@@ -14,7 +14,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         [Test]
         public void BindDebug_OnReporter_ExposesSnapshotControlsAndUnregistersOnDispose()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var reporter = new BufferedCrashReporter(bufferCapacity: 32);
             reporter.Log("hello");
 
@@ -25,7 +25,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(section.Data.HasValue, Is.True);
             Assert.That(section.Data!.Value.GetProperty("bufferedCount").GetInt32(), Is.EqualTo(1));
             Assert.That(section.Data.Value.GetProperty("bufferCapacity").GetInt32(), Is.EqualTo(32));
-            Assert.That(snapshot.Controls.Count, Is.EqualTo(3));
+            Assert.That(snapshot.Nodes.Count, Is.EqualTo(3));
 
             hub.SetValue("crashlytics.collectionEnabled", false);
             hub.SetValue("crashlytics.reportUncaughtAsFatal", true);
@@ -38,13 +38,13 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             binding.Dispose();
             var afterDispose = hub.CaptureSnapshot();
             Assert.That(afterDispose.Sections, Is.Empty);
-            Assert.That(afterDispose.Controls, Is.Empty);
+            Assert.That(afterDispose.Nodes, Is.Empty);
         }
 
         [Test]
         public void BindDebug_OnNonBufferedReporter_ExposesMinimalSnapshot()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = NullCrashReporter.Instance.BindDebug(hub);
             var snapshot = hub.CaptureSnapshot();
             var section = snapshot.Sections.Single(s => s.Name == "crashlytics");
@@ -60,32 +60,32 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         [Test]
         public async Task BindDebug_OnCoordinator_ExposesStateSnapshotAndRetryInteractability()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var coordinator = new CrashlyticsCoordinator(new NullBackend());
 
             using var binding = coordinator.BindDebug(hub);
             var initialSnapshot = hub.CaptureSnapshot();
             var section = initialSnapshot.Sections.Single(s => s.Name == "crashlytics");
-            var retryBeforeFail = initialSnapshot.Controls.Single(c => c.Id == "crashlytics.retryInit");
+            var retryBeforeFail = initialSnapshot.Nodes.Single(c => c.Id == "crashlytics.retryInit");
 
             Assert.That(section.Data.HasValue, Is.True);
             Assert.That(section.Data!.Value.GetProperty("state").GetString(), Is.EqualTo("Uninitialized"));
             Assert.That(section.Data.Value.GetProperty("isInitialized").GetBoolean(), Is.False);
             Assert.That(section.Data.Value.GetProperty("attemptCount").GetInt32(), Is.EqualTo(0));
-            Assert.That(initialSnapshot.Controls.Count, Is.EqualTo(4));
-            Assert.That(retryBeforeFail.IsInteractable, Is.False);
+            Assert.That(initialSnapshot.Nodes.Count, Is.EqualTo(4));
+            Assert.That(retryBeforeFail.IsEnabled, Is.False);
 
             await coordinator.InitializeAsync();
 
             var failedSnapshot = hub.CaptureSnapshot();
-            var retryAfterFail = failedSnapshot.Controls.Single(c => c.Id == "crashlytics.retryInit");
-            Assert.That(retryAfterFail.IsInteractable, Is.True);
+            var retryAfterFail = failedSnapshot.Nodes.Single(c => c.Id == "crashlytics.retryInit");
+            Assert.That(retryAfterFail.IsEnabled, Is.True);
         }
 
         [Test]
         public void BindDebug_InvalidArguments_Throw()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var reporter = NullCrashReporter.Instance;
             using var coordinator = new CrashlyticsCoordinator(new NullBackend());
 

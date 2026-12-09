@@ -4,7 +4,7 @@ using System.Diagnostics;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.SaveData.Sessions;
 
 namespace UnityKits.SaveData.Debug;
@@ -13,7 +13,7 @@ public static class SaveDataDebugExtensions
 {
     public static IDisposable BindDebug(
         this ISaveSession session,
-        DebugHub hub,
+        SignalHost hub,
         string sectionName = "savedata",
         string controlPrefix = "savedata"
     )
@@ -29,21 +29,21 @@ public static class SaveDataDebugExtensions
 
         var section = new SaveDataDebugSection(session, sectionName);
         var actionGate = new AsyncActionGate();
-        var controls = new List<DebugControl>
+        var controls = new List<ISignalNode>
         {
-            new DebugButton(
+            SignalNode.Button(
                 $"{controlPrefix}.commit",
                 () => actionGate.Run(() => session.CommitAsync()),
                 label: "Commit",
-                isInteractable: () => session.IsDirty && !actionGate.IsRunning
+                isEnabled: () => session.IsDirty && !actionGate.IsRunning
             ),
-            new DebugButton(
+            SignalNode.Button(
                 $"{controlPrefix}.reload",
                 () => actionGate.Run(async () => await session.LoadAsync().ConfigureAwait(false)),
                 label: "Reload",
-                isInteractable: () => !actionGate.IsRunning
+                isEnabled: () => !actionGate.IsRunning
             ),
-            new DebugButton(
+            SignalNode.Button(
                 $"{controlPrefix}.resetToDefaults",
                 () => session.ResetToDefaults(),
                 label: "Reset To Defaults"
@@ -85,7 +85,7 @@ public static class SaveDataDebugExtensions
         }
     }
 
-    private sealed class SaveDataDebugSection : IDebugSection, IDisposable
+    private sealed class SaveDataDebugSection : ISignalSection, IDisposable
     {
         private readonly ISaveSession _session;
         private int _loadCount;

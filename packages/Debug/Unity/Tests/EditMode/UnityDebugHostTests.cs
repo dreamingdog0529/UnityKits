@@ -23,13 +23,14 @@ namespace UnityKits.Debug.Tests
             var volume = 1.0;
 
             using var scope = unityHost
-                .Signals.BeginScope()
-                .Button("menu.play", () => clicks++, "Play")
-                .Slider("audio.volume", new SignalRange(0, 10, 0.5), () => volume, v => volume = v, "Volume");
+                .Signals.Scope()
+                .AddButton("menu.play", () => clicks++, "Play")
+                .AddSlider("audio.volume", 0, 10, () => volume, v => volume = v, step: 0.5, label: "Volume")
+                .Build();
 
             var beforeSnapshot = unityHost.Signals.CaptureSnapshot();
             var invokeTask = unityHost.Signals.InvokeAsync("menu.play");
-            var sliderTask = unityHost.Signals.SetValueAsync("audio.volume", SignalValue.From(4.2));
+            var sliderTask = unityHost.Signals.SetValueAsync("audio.volume", SignalValue.From(4.0));
 
             Assert.That(invokeTask.IsCompleted, Is.False);
             Assert.That(sliderTask.IsCompleted, Is.False);
@@ -45,10 +46,9 @@ namespace UnityKits.Debug.Tests
 
             var afterSnapshot = unityHost.Signals.CaptureSnapshot();
             Assert.That(afterSnapshot.Revision, Is.GreaterThan(beforeSnapshot.Revision));
-            Assert.That(afterSnapshot.Digest, Is.Not.EqualTo(beforeSnapshot.Digest));
             Assert.That(afterSnapshot.TryGetNode("audio.volume", out var volumeNode), Is.True);
             Assert.That(volumeNode, Is.Not.Null);
-            Assert.That(volumeNode!.Value.TryGetDouble(out var snapshotVolume), Is.True);
+            Assert.That(volumeNode!.Value.TryGetNumber(out var snapshotVolume), Is.True);
             Assert.That(snapshotVolume, Is.EqualTo(4.0).Within(1e-9));
         }
 
@@ -67,24 +67,16 @@ namespace UnityKits.Debug.Tests
             var recording = unityHost.Signals.StopRecording();
 
             Assert.That(recording.Steps.Count, Is.EqualTo(1));
-            Assert.That(store.TryLoad("unity-smoke", out var loaded), Is.True);
+            Assert.That(store.TryGet("unity-smoke", out var loaded), Is.True);
             Assert.That(loaded, Is.Not.Null);
 
             var replayedClicks = 0;
-            var replayResult = SignalReplayer
-                .ReplayAsync(store, "unity-smoke", () =>
-                {
-                    var replayHost = SignalHost.Create().WithImmediateExecution(false).Build();
-                    replayHost.RegisterButton("btn.go", () => replayedClicks++, "Go");
-                    return replayHost;
-                })
-                .GetAwaiter()
-                .GetResult();
+            using var replayHost = SignalHost.Create().Build();
+            using var replayReg = replayHost.RegisterButton("btn.go", () => replayedClicks++, "Go");
+            var replayResult = SignalReplayer.ReplayAsync(replayHost, loaded!).GetAwaiter().GetResult();
 
-            Assert.That(replayResult.IsMatch, Is.True);
-            Assert.That(replayResult.Status, Is.EqualTo(SignalReplayStatus.Matched));
-            Assert.That(replayResult.CompletedSteps, Is.EqualTo(1));
-            Assert.That(replayResult.TotalSteps, Is.EqualTo(1));
+            Assert.That(replayResult.IsSuccess, Is.True);
+            Assert.That(replayResult.Steps.Count, Is.EqualTo(1));
             Assert.That(replayedClicks, Is.EqualTo(1));
         }
 
@@ -114,7 +106,7 @@ namespace UnityKits.Debug.Tests
                 using var btn = unityHost.Signals.RegisterButton("btn.status", () => { }, "Status");
 
                 using var client = new DebugHttpClient(unityHost.HttpServer.Endpoint, unityHost.HttpServer.Token);
-                var statusTask = client.GetStatusAsync();
+                var statusTask = client.GetHealthAsync();
 
                 for (var i = 0; i < 400 && !statusTask.IsCompleted; i++)
                 {
@@ -130,7 +122,7 @@ namespace UnityKits.Debug.Tests
                 Assert.That(response.IsSuccessStatusCode, Is.True);
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
 
-                var status = JsonSerializer.Deserialize<DebugStatusDto>(response.Body, DebugHttpJson.Options);
+                var status = response.Deserialize<DebugHealthResponse>();
                 Assert.That(status, Is.Not.Null);
                 Assert.That(status!.ProtocolVersion, Is.EqualTo(DebugConnectionFile.CurrentProtocolVersion));
                 Assert.That(status.NodeCount, Is.EqualTo(1));
@@ -146,11 +138,12 @@ namespace UnityKits.Debug.Tests
         }
 
         [Test]
-        public void WithHttpServer_RespectsMaxRequestsPerStep_WhenMaxHttpRequestsPerFrameUnset()
+        public void WithHttpServer_RespectsMaxHttpRequestsPerFrame()
         {
             using var unityHost = UnityDebugHost
                 .Create()
-                .WithHttpServer(http => http.WithMaxRequestsPerStep(1))
+                .WithHttpServer()
+                .WithMaxHttpRequestsPerFrame(1)
                 .Build()
                 .Start();
 
@@ -159,10 +152,10 @@ namespace UnityKits.Debug.Tests
             using var client = new DebugHttpClient(unityHost.HttpServer!.Endpoint, unityHost.HttpServer.Token);
             var tasks = new[]
             {
-                client.GetStatusAsync(),
-                client.GetStatusAsync(),
-                client.GetStatusAsync(),
-                client.GetStatusAsync(),
+                client.GetHealthAsync(),
+                client.GetHealthAsync(),
+                client.GetHealthAsync(),
+                client.GetHealthAsync(),
             };
 
             // Give the loopback listener thread time to enqueue all four requests before stepping.

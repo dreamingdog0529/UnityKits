@@ -3,7 +3,7 @@ using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Firebase.Core.Debug;
 
 namespace UnityKits.Firebase.Core.Tests
@@ -20,10 +20,10 @@ namespace UnityKits.Firebase.Core.Tests
             using var core = FirebaseCore.Create(new TestBackend(gate)).Build();
             await core.EnsureInitializedAsync();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = core.BindDebug(hub);
 
-            var snapshot = hub.CaptureSection("firebaseCore");
+            hub.TryGetSection("firebaseCore", out var snapshot);
             Assert.That(snapshot, Is.Not.Null);
             Assert.That(snapshot!.Data.HasValue, Is.True);
             Assert.That(snapshot.Data!.Value.GetProperty("isReady").GetBoolean(), Is.True);
@@ -38,10 +38,10 @@ namespace UnityKits.Firebase.Core.Tests
             );
             using var core = FirebaseCore.Create(new TestBackend(gate)).Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = core.BindDebug(hub);
 
-            var snapshot = hub.CaptureSection("firebaseCore");
+            hub.TryGetSection("firebaseCore", out var snapshot);
             Assert.That(snapshot, Is.Not.Null);
             Assert.That(snapshot!.Data.HasValue, Is.True);
 
@@ -64,10 +64,10 @@ namespace UnityKits.Firebase.Core.Tests
             using var core = FirebaseCore.Create(new TestBackend(gate)).Build();
             await core.EnsureInitializedAsync();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = core.BindDebug(hub, "auth");
 
-            var snapshot = hub.CaptureSection("firebaseCore.auth");
+            hub.TryGetSection("firebaseCore.auth", out var snapshot);
             Assert.That(snapshot, Is.Not.Null);
             Assert.That(snapshot!.Data.HasValue, Is.True);
 
@@ -93,12 +93,12 @@ namespace UnityKits.Firebase.Core.Tests
             );
             using var core = FirebaseCore.Create(new TestBackend(gate)).Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var binding = core.BindDebug(hub);
-            Assert.That(hub.CaptureSection("firebaseCore"), Is.Not.Null);
+            Assert.That(hub.TryGetSection("firebaseCore", out _), Is.True);
 
             binding.Dispose();
-            Assert.That(hub.CaptureSection("firebaseCore"), Is.Null);
+            Assert.That(hub.TryGetSection("firebaseCore", out _), Is.False);
         }
 
         private sealed class TestBackend : IFirebaseBackend

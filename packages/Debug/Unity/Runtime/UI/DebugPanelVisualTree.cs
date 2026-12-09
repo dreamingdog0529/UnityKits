@@ -1,6 +1,7 @@
 using System;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Debug.UI
 {
@@ -161,25 +162,33 @@ namespace UnityKits.Debug.UI
             _panel.EnableInClassList(CompactClassName, isCompact);
         }
 
-        private void OnSnapshotChanged(DebugSnapshot snapshot)
+        private void OnSnapshotChanged(SignalStateSnapshot snapshot)
         {
             if (_disposed || !IsVisible)
+            {
                 return;
+            }
 
             _sectionRenderer.Render(_model.GetFilteredSections());
-            _controlBuilder.Render(_model.GetFilteredControls());
+            _controlBuilder.Render(_model.GetFilteredNodes());
         }
 
-        private void ApplyResult(DebugControlResult result, bool refreshAfter)
+        private void ApplyResult(SignalCommandResult result, bool refreshAfter)
         {
             if (_disposed)
+            {
                 return;
+            }
 
-            var message = result.IsSuccess ? string.Empty : result.ErrorMessage ?? result.Error.ToString();
+            var message = result.IsSuccess
+                ? string.Empty
+                : result.Result.Message ?? result.Result.ErrorCode ?? result.Status.ToString();
             _statusLabel.text = message;
             _statusLabel.EnableInClassList(HiddenClassName, string.IsNullOrEmpty(message));
             if (refreshAfter)
+            {
                 _model.Refresh();
+            }
         }
     }
 }

@@ -235,7 +235,7 @@ namespace UnityKits.UI.Debug
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
-                if (!value.TryGetBoolean(out var requested))
+                if (!value.TryGetBool(out var requested))
                 {
                     var reason = "Control '" + Id + "' requires a boolean value.";
                     _logOperationRefused(_logger, Id, reason, null);
@@ -296,7 +296,7 @@ namespace UnityKits.UI.Debug
                     return SignalResult.Rejected("NotInteractable", reason);
                 }
 
-                if (!CreateRange().TryNormalize(value, out var normalized, out var error))
+                if (!CreateRange().TryValidate(value, out var normalized, out var error))
                 {
                     _logOperationRefused(_logger, Id, error, null);
                     return SignalResult.Rejected("InvalidValue", error);
@@ -352,7 +352,7 @@ namespace UnityKits.UI.Debug
                     return SignalResult.Rejected("NotInteractable", reason);
                 }
 
-                if (!CreateRange().TryNormalize(value, out var normalized, out var error))
+                if (!CreateRange().TryValidate(value, out var normalized, out var error))
                 {
                     _logOperationRefused(_logger, Id, error, null);
                     return SignalResult.Rejected("InvalidValue", error);
@@ -399,9 +399,9 @@ namespace UnityKits.UI.Debug
             public override SignalNodeSnapshot CaptureSnapshot()
             {
                 var current =
-                    _target.value >= 0 && _target.value < _options.Items.Count
-                        ? SignalValue.From(_options.Items[_target.value])
-                        : SignalValue.Null;
+                    _target.value >= 0 && _target.value < _options.Values.Count
+                        ? SignalValue.From(_options.Values[_target.value])
+                        : SignalValue.None;
                 return new(
                     Id,
                     SignalNodeKind.Select,
@@ -428,9 +428,9 @@ namespace UnityKits.UI.Debug
                     return SignalResult.Rejected("InvalidValue", error);
                 }
 
-                for (var i = 0; i < _options.Items.Count; i++)
+                for (var i = 0; i < _options.Values.Count; i++)
                 {
-                    if (string.Equals(_options.Items[i], optionId, StringComparison.Ordinal))
+                    if (string.Equals(_options.Values[i], optionId, StringComparison.Ordinal))
                     {
                         _target.value = i;
                         return SignalResult.Succeeded();
@@ -479,7 +479,7 @@ namespace UnityKits.UI.Debug
                     }
                 }
 
-                var current = string.IsNullOrEmpty(_target.value) ? SignalValue.Null : SignalValue.From(_target.value);
+                var current = string.IsNullOrEmpty(_target.value) ? SignalValue.None : SignalValue.From(_target.value);
                 return new(
                     Id,
                     SignalNodeKind.Select,
@@ -546,13 +546,13 @@ namespace UnityKits.UI.Debug
             public override SignalNodeSnapshot CaptureSnapshot()
             {
                 var state = _target.value;
-                var current = SignalValue.Null;
+                var current = SignalValue.None;
                 if (state.length > 0)
                 {
                     Span<int> buffer = stackalloc int[state.length];
                     var active = state.GetActiveOptions(buffer);
-                    if (active.Length > 0 && active[0] >= 0 && active[0] < _options.Items.Count)
-                        current = SignalValue.From(_options.Items[active[0]]);
+                    if (active.Length > 0 && active[0] >= 0 && active[0] < _options.Values.Count)
+                        current = SignalValue.From(_options.Values[active[0]]);
                 }
 
                 return new(
@@ -581,11 +581,11 @@ namespace UnityKits.UI.Debug
                     return SignalResult.Rejected("InvalidValue", error);
                 }
 
-                for (var i = 0; i < _options.Items.Count; i++)
+                for (var i = 0; i < _options.Values.Count; i++)
                 {
-                    if (string.Equals(_options.Items[i], optionId, StringComparison.Ordinal))
+                    if (string.Equals(_options.Values[i], optionId, StringComparison.Ordinal))
                     {
-                        var length = Math.Max(_target.value.length, _options.Items.Count);
+                        var length = Math.Max(_target.value.length, _options.Values.Count);
                         var nextState = new ToggleButtonGroupState(0UL, length);
                         nextState[i] = true;
                         _target.value = nextState;

@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Debug.UI
 {
@@ -15,7 +16,7 @@ namespace UnityKits.Debug.UI
         private readonly VisualElement _sectionList;
         private readonly Label _sectionText;
         private readonly List<Button> _sectionButtons = new();
-        private IReadOnlyList<DebugSectionSnapshot> _sections = Array.Empty<DebugSectionSnapshot>();
+        private IReadOnlyList<SignalSectionSnapshot> _sections = Array.Empty<SignalSectionSnapshot>();
         private string? _selectedSectionName;
 
         public DebugPanelSectionRenderer(DebugPanelUiFactory uiFactory, VisualElement sectionList, Label sectionText)
@@ -32,7 +33,7 @@ namespace UnityKits.Debug.UI
                 ? DebugPanelUiFactory.ErrorTextColor
                 : DebugPanelUiFactory.DefaultTextColor;
 
-        public void Render(IReadOnlyList<DebugSectionSnapshot> sections)
+        public void Render(IReadOnlyList<SignalSectionSnapshot> sections)
         {
             _sections = sections;
             _sectionList.Clear();
@@ -78,14 +79,16 @@ namespace UnityKits.Debug.UI
             }
         }
 
-        private DebugSectionSnapshot FindSelectedSection()
+        private SignalSectionSnapshot FindSelectedSection()
         {
             if (_selectedSectionName is not null)
             {
                 for (var i = 0; i < _sections.Count; i++)
                 {
                     if (string.Equals(_sections[i].Name, _selectedSectionName, StringComparison.Ordinal))
+                    {
                         return _sections[i];
+                    }
                 }
             }
 

@@ -1,5 +1,6 @@
 using System.Text.Encodings.Web;
 using System.Text.Json;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Debug.UI
 {
@@ -13,7 +14,7 @@ namespace UnityKits.Debug.UI
             PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
         };
 
-        public static string FormatSection(DebugSectionSnapshot section)
+        public static string FormatSection(SignalSectionSnapshot section)
         {
             if (section.IsError)
             {
@@ -31,28 +32,10 @@ namespace UnityKits.Debug.UI
             return JsonSerializer.Serialize(data, _indentedOptions);
         }
 
-        public static string FormatControlValue(JsonElement? value)
-        {
-            if (value is null)
-                return string.Empty;
+        public static string FormatNodeValue(SignalValue value) => value.ToDisplayString();
 
-            var element = value.Value;
-            return element.ValueKind switch
-            {
-                JsonValueKind.String => element.GetString() ?? string.Empty,
-                JsonValueKind.Null => string.Empty,
-                JsonValueKind.Undefined => string.Empty,
-                _ => element.GetRawText(),
-            };
-        }
-
-        public static string FormatRawJson(JsonElement? value)
-        {
-            if (value is not { } element || element.ValueKind == JsonValueKind.Undefined)
-                return string.Empty;
-
-            return element.GetRawText();
-        }
+        public static string FormatRawJson(SignalValue value) =>
+            value.IsNone ? string.Empty : value.ToJsonElement().GetRawText();
 
         private sealed class SectionErrorPayload
         {

@@ -2,7 +2,7 @@
 using NUnit.Framework;
 using Unity.Entities;
 using Unity.Mathematics;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Projectiles.Debug;
 
 namespace UnityKits.Projectiles.Tests
@@ -50,10 +50,10 @@ namespace UnityKits.Projectiles.Tests
             ProjectileFactory.Create(em, in desc);
             ProjectileFactory.Create(em, in desc);
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using (hub.BindProjectilesDebug(world))
             {
-                var section = hub.CaptureSection("projectiles");
+                hub.TryGetSection("projectiles", out var section);
                 Assert.That(section, Is.Not.Null);
                 Assert.That(section.Data.HasValue, Is.True);
                 Assert.That(section.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(2));
@@ -70,7 +70,7 @@ namespace UnityKits.Projectiles.Tests
                 var clearResult = hub.Invoke("projectiles.clearAll");
                 Assert.That(clearResult.IsSuccess, Is.True);
 
-                var afterClear = hub.CaptureSection("projectiles");
+                hub.TryGetSection("projectiles", out var afterClear);
                 Assert.That(afterClear.Data.Value.GetProperty("activeProjectiles").GetInt32(), Is.EqualTo(0));
             }
         }
@@ -79,10 +79,10 @@ namespace UnityKits.Projectiles.Tests
         public void DebugAdapter_ReadOnlyCapture_DoesNotCreateSingletonInEmptyWorld()
         {
             using var emptyWorld = new World("EmptyDebugCheckWorld");
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using (hub.BindProjectilesDebug(emptyWorld))
             {
-                var section = hub.CaptureSection("projectiles");
+                hub.TryGetSection("projectiles", out var section);
                 Assert.That(section, Is.Not.Null);
                 Assert.That(section.Data.HasValue, Is.True);
                 Assert.That(section.Data.Value.GetProperty("worldCreated").GetBoolean(), Is.True);

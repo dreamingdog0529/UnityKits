@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Pooling.Debug;
 
 namespace UnityKits.Pooling.Debug.Tests.EditMode
@@ -14,7 +14,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
         public void BindDebug_InvalidArguments_Throw()
         {
             using var pool = ObjectPool.Create<BulletItem>().Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             Assert.Throws<ArgumentNullException>(() =>
                 _ = PoolingDebugExtensions.BindDebug<BulletItem>(null!, hub, "bullets")
@@ -34,7 +34,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
         {
             using var poolA = ObjectPool.Create<BulletItem>().Build();
             using var poolB = ObjectPool.Create<BulletItem>().Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             var defaultBinding = poolA.BindDebug(hub, "bullets");
             var customBinding = poolB.BindDebug(
@@ -44,19 +44,19 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
                 controlPrefix: "custom.ctrl"
             );
 
-            Assert.That(hub.CaptureSection("pooling.bullets"), Is.Not.Null);
-            Assert.That(hub.Controls.Contains("pooling.bullets.clear"), Is.True);
-            Assert.That(hub.CaptureSection("custom.section"), Is.Not.Null);
-            Assert.That(hub.Controls.Contains("custom.ctrl.clear"), Is.True);
+            Assert.That(hub.TryGetSection("pooling.bullets", out _), Is.True);
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out _), Is.True);
+            Assert.That(hub.TryGetSection("custom.section", out _), Is.True);
+            Assert.That(hub.TryGetNode("custom.ctrl.clear", out _), Is.True);
 
             defaultBinding.Dispose();
-            Assert.That(hub.CaptureSection("pooling.bullets"), Is.Null);
-            Assert.That(hub.Controls.Contains("pooling.bullets.clear"), Is.False);
-            Assert.That(hub.CaptureSection("custom.section"), Is.Not.Null);
+            Assert.That(hub.TryGetSection("pooling.bullets", out _), Is.False);
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out _), Is.False);
+            Assert.That(hub.TryGetSection("custom.section", out _), Is.True);
 
             customBinding.Dispose();
-            Assert.That(hub.CaptureSection("custom.section"), Is.Null);
-            Assert.That(hub.Controls.Contains("custom.ctrl.clear"), Is.False);
+            Assert.That(hub.TryGetSection("custom.section", out _), Is.False);
+            Assert.That(hub.TryGetNode("custom.ctrl.clear", out _), Is.False);
         }
 
         [Test]
@@ -70,7 +70,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
                 .WithPrewarm(2)
                 .Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var bindingA = unboundedPool.BindDebug(hub, "unbounded");
             using var bindingB = boundedPool.BindDebug(hub, "bounded");
 
@@ -79,7 +79,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
             h2.Return();
             boundedPool.TrimExcess(0);
 
-            var unboundedSnapshot = hub.CaptureSection("pooling.unbounded");
+            hub.TryGetSection("pooling.unbounded", out var unboundedSnapshot);
             Assert.That(unboundedSnapshot, Is.Not.Null);
             Assert.That(unboundedSnapshot!.Data.HasValue, Is.True);
             var unboundedData = unboundedSnapshot.Data!.Value;
@@ -96,7 +96,7 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
             Assert.That(unboundedData.GetProperty("totalCreated").GetInt64(), Is.EqualTo(2));
             Assert.That(unboundedData.GetProperty("totalDestroyed").GetInt64(), Is.EqualTo(0));
 
-            var boundedSnapshot = hub.CaptureSection("pooling.bounded");
+            hub.TryGetSection("pooling.bounded", out var boundedSnapshot);
             Assert.That(boundedSnapshot, Is.Not.Null);
             var boundedData = boundedSnapshot!.Data!.Value;
             Assert.That(boundedData.GetProperty("poolName").GetString(), Is.EqualTo("bounded"));
@@ -119,42 +119,38 @@ namespace UnityKits.Pooling.Debug.Tests.EditMode
         public void ClearControl_InteractabilityExecutionAndDisposeSafety()
         {
             var pool = ObjectPool.Create<BulletItem>().WithMaxCapacity(4).Build();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = pool.BindDebug(hub, "bullets");
 
-            Assert.That(hub.Controls.TryGet("pooling.bullets.clear", out var control), Is.True);
-            Assert.That(control, Is.InstanceOf<DebugButton>());
-            var button = (DebugButton)control!;
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out var clearNode), Is.True);
+            Assert.That(clearNode!.Kind, Is.EqualTo(SignalNodeKind.Button));
+            Assert.That(clearNode.IsEnabled, Is.False);
 
-            Assert.That(button.IsInteractable, Is.False);
             var notReadyResult = hub.Invoke("pooling.bullets.clear");
             Assert.That(notReadyResult.IsSuccess, Is.False);
-            Assert.That(notReadyResult.Error, Is.EqualTo(DebugControlError.NotInteractable));
+            Assert.That(notReadyResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
             pool.Prewarm(2);
-            Assert.That(button.IsInteractable, Is.True);
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && clearNode!.IsEnabled, Is.True);
 
             var clearResult = hub.Invoke("pooling.bullets.clear");
             Assert.That(clearResult.IsSuccess, Is.True);
             Assert.That(pool.CountInactive, Is.EqualTo(0));
-            Assert.That(button.IsInteractable, Is.False);
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && !clearNode!.IsEnabled, Is.True);
 
             pool.Prewarm(1);
             pool.Dispose();
 
-            Assert.That(button.IsInteractable, Is.False);
+            Assert.That(hub.TryGetNode("pooling.bullets.clear", out clearNode) && !clearNode!.IsEnabled, Is.True);
             Assert.DoesNotThrow(() =>
             {
                 var afterDisposeHub = hub.Invoke("pooling.bullets.clear");
                 Assert.That(afterDisposeHub.IsSuccess, Is.False);
-                Assert.That(afterDisposeHub.Error, Is.EqualTo(DebugControlError.NotInteractable));
-
-                var afterDisposeDirect = button.Invoke();
-                Assert.That(afterDisposeDirect.IsSuccess, Is.False);
-                Assert.That(afterDisposeDirect.Error, Is.EqualTo(DebugControlError.NotInteractable));
+                Assert.That(afterDisposeHub.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
             });
 
-            var disposedSnapshot = hub.CaptureSection("pooling.bullets")!.Data!.Value;
+            Assert.That(hub.TryGetSection("pooling.bullets", out var disposedSnapshotSec), Is.True);
+            var disposedSnapshot = disposedSnapshotSec!.Data!.Value;
             Assert.That(disposedSnapshot.GetProperty("isDisposed").GetBoolean(), Is.True);
         }
     }

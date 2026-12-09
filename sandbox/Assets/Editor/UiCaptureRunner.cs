@@ -11,16 +11,12 @@ using UnityEngine.UIElements;
 using UnityKits.Logging;
 using UnityKits.Logging.UI;
 using UnityKits.UI.Testing;
-using DebugButton = UnityKits.Debug.DebugButton;
-using DebugControlRegistry = UnityKits.Debug.DebugControlRegistry;
-using DebugInput = UnityKits.Debug.DebugInput;
 using DebugPanelModel = UnityKits.Debug.UI.DebugPanelModel;
 using DebugPanelView = UnityKits.Debug.UI.DebugPanelView;
 using DebugPanelViewOptions = UnityKits.Debug.UI.DebugPanelViewOptions;
-using DebugSelect = UnityKits.Debug.DebugSelect;
-using DebugSlider = UnityKits.Debug.DebugSlider;
-using DebugToggle = UnityKits.Debug.DebugToggle;
-using IDebugSection = UnityKits.Debug.IDebugSection;
+using ISignalSection = UnityKits.Debug.Signals.ISignalSection;
+using SignalHost = UnityKits.Debug.Signals.SignalHost;
+using SignalNode = UnityKits.Debug.Signals.SignalNode;
 
 namespace UnityKits
 {
@@ -778,6 +774,7 @@ namespace UnityKits
         private sealed class DebugPanelCaptureJob : CaptureJob
         {
             private GameObject _host;
+            private SignalHost _signalHost;
             private DebugPanelModel _model;
             private readonly List<IDisposable> _registrations = new List<IDisposable>();
 
@@ -789,25 +786,25 @@ namespace UnityKits
 
             protected override void SetupPanel(PanelSettings settings)
             {
-                var registry = new DebugControlRegistry();
+                _signalHost = SignalHost.Create().WithImmediateExecution().Build();
                 var toggleValue = true;
                 var sliderValue = 3.5;
                 var selectValue = "通常";
                 var inputValue = "初期値";
-                _registrations.Add(registry.Register(new DebugButton("sample.reload", () => { })));
+                _registrations.Add(_signalHost.RegisterNode(SignalNode.Button("sample.reload", () => { })));
                 _registrations.Add(
-                    registry.Register(
-                        new DebugToggle("sample.godmode", () => toggleValue, value => toggleValue = value)
+                    _signalHost.RegisterNode(
+                        SignalNode.Toggle("sample.godmode", () => toggleValue, value => toggleValue = value)
                     )
                 );
                 _registrations.Add(
-                    registry.Register(
-                        new DebugSlider("sample.timescale", 0, 5, () => sliderValue, value => sliderValue = value)
+                    _signalHost.RegisterNode(
+                        SignalNode.Slider("sample.timescale", 0, 5, () => sliderValue, value => sliderValue = value)
                     )
                 );
                 _registrations.Add(
-                    registry.Register(
-                        new DebugSelect(
+                    _signalHost.RegisterNode(
+                        SignalNode.Select(
                             "sample.difficulty",
                             new[] { "簡単", "通常", "難しい" },
                             () => selectValue,
@@ -816,17 +813,15 @@ namespace UnityKits
                     )
                 );
                 _registrations.Add(
-                    registry.Register(
-                        new DebugInput("sample.playername", () => inputValue, value => inputValue = value)
+                    _signalHost.RegisterNode(
+                        SignalNode.Input("sample.playername", () => inputValue, value => inputValue = value)
                     )
                 );
 
-                var sections = new IDebugSection[]
-                {
-                    new CaptureSection("アプリ状態", new AppState()),
-                    new CaptureSection("プレイヤー", new PlayerState()),
-                };
-                _model = new DebugPanelModel(sections, registry);
+                _registrations.Add(_signalHost.RegisterSection(new CaptureSection("アプリ状態", new AppState())));
+                _registrations.Add(_signalHost.RegisterSection(new CaptureSection("プレイヤー", new PlayerState())));
+
+                _model = new DebugPanelModel(_signalHost);
                 _model.Refresh();
 
                 _host = new GameObject("UiCapture.DebugPanel");
@@ -849,6 +844,8 @@ namespace UnityKits
                 foreach (IDisposable registration in _registrations)
                     registration.Dispose();
                 _registrations.Clear();
+                _signalHost?.Dispose();
+                _signalHost = null;
                 base.Teardown();
             }
 
@@ -868,7 +865,7 @@ namespace UnityKits
                 public string Position { get; set; } = "(123.4, 0.0, -56.7)";
             }
 
-            private sealed class CaptureSection : IDebugSection
+            private sealed class CaptureSection : ISignalSection
             {
                 private readonly object _state;
 

@@ -4,7 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Audio.Debug;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Audio.Tests.EditMode.Debug
 {
@@ -58,7 +58,7 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
         public void BindDebug_ValidatesArguments()
         {
             using var audio = new Audio<DebugEditModeAudioChannels>(new FakeBackend());
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             IAudio<DebugEditModeAudioChannels>? nullAudio = null;
 
             Assert.That(() => nullAudio!.BindDebug(hub), Throws.TypeOf<ArgumentNullException>());
@@ -88,7 +88,7 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
             audio.Channels.General.Bgm.SetPitch(1.25f);
             audio.PlayExclusive(audio.Channels.General.Bgm, "bgm/title").StartAsync().GetAwaiter().GetResult();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using (audio.BindDebug(hub))
             {
                 var snapshot = hub.CaptureSnapshot();
@@ -144,42 +144,46 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
             }
 
             Assert.That(hub.CaptureSnapshot().Sections, Is.Empty);
-            Assert.That(hub.Controls.CaptureSnapshots(), Is.Empty);
+            Assert.That(hub.CaptureSnapshot().Nodes, Is.Empty);
         }
 
         [Test]
         public void BindDebug_SlidersIgnoreNonFiniteAndClampOutOfRangeValues()
         {
             using var audio = new Audio<DebugEditModeAudioChannels>(new FakeBackend());
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using (audio.BindDebug(hub))
             {
-                Assert.That(hub.Controls.TryGet("audio.General.Bgm.volume", out var volCtrl), Is.True);
-                Assert.That(hub.Controls.TryGet("audio.General.Bgm.pitch", out var pitchCtrl), Is.True);
-                var volSlider = (DebugSlider)volCtrl!;
-                var pitchSlider = (DebugSlider)pitchCtrl!;
+                Assert.That(hub.TryGetNode("audio.General.Bgm.volume", out var volNode), Is.True);
+                Assert.That(volNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
+                Assert.That(hub.TryGetNode("audio.General.Bgm.pitch", out var pitchNode), Is.True);
+                Assert.That(pitchNode!.Kind, Is.EqualTo(SignalNodeKind.Slider));
 
                 audio.Channels.General.Bgm.SetVolume(0.5f);
                 audio.Channels.General.Bgm.SetPitch(1.2f);
 
-                Assert.That(volSlider.SetValue(double.NaN).IsSuccess, Is.False);
-                Assert.That(volSlider.SetValue(double.PositiveInfinity).IsSuccess, Is.False);
-                Assert.That(pitchSlider.SetValue(double.NaN).IsSuccess, Is.False);
-                Assert.That(pitchSlider.SetValue(double.NegativeInfinity).IsSuccess, Is.False);
-                Assert.That(pitchSlider.SetValue(0.0).IsSuccess, Is.False);
-                Assert.That(pitchSlider.SetValue(10.0).IsSuccess, Is.False);
+                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("audio.General.Bgm.volume", double.NaN));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    hub.SetValue("audio.General.Bgm.volume", double.PositiveInfinity)
+                );
+                Assert.Throws<ArgumentOutOfRangeException>(() => hub.SetValue("audio.General.Bgm.pitch", double.NaN));
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    hub.SetValue("audio.General.Bgm.pitch", double.NegativeInfinity)
+                );
+                Assert.That(hub.SetValue("audio.General.Bgm.pitch", 0.0).IsSuccess, Is.False);
+                Assert.That(hub.SetValue("audio.General.Bgm.pitch", 10.0).IsSuccess, Is.False);
 
                 Assert.That(audio.Channels.General.Bgm.Volume, Is.EqualTo(0.5f).Within(Delta));
                 Assert.That(audio.Channels.General.Bgm.Pitch, Is.EqualTo(1.2f).Within(Delta));
 
-                Assert.That(pitchSlider.SetValue(AudioDebugExtensions.MinPitch).IsSuccess, Is.True);
+                Assert.That(hub.SetValue("audio.General.Bgm.pitch", AudioDebugExtensions.MinPitch).IsSuccess, Is.True);
                 Assert.That(
                     audio.Channels.General.Bgm.Pitch,
                     Is.EqualTo((float)AudioDebugExtensions.MinPitch).Within(Delta)
                 );
 
-                Assert.That(pitchSlider.SetValue(AudioDebugExtensions.MaxPitch).IsSuccess, Is.True);
+                Assert.That(hub.SetValue("audio.General.Bgm.pitch", AudioDebugExtensions.MaxPitch).IsSuccess, Is.True);
                 Assert.That(
                     audio.Channels.General.Bgm.Pitch,
                     Is.EqualTo((float)AudioDebugExtensions.MaxPitch).Within(Delta)

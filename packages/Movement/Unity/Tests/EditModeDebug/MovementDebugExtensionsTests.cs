@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Text.Json;
 using NUnit.Framework;
 using UnityEngine;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Movement.Debug.Tests
 {
@@ -36,7 +36,7 @@ namespace UnityKits.Movement.Debug.Tests
         public void BindDebug_InvalidArguments_ThrowExpectedExceptions()
         {
             var motor = CreateMotor();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             Assert.Throws<ArgumentNullException>(() => ((CharacterMotor)null).BindDebug(hub));
             Assert.Throws<ArgumentNullException>(() => motor.BindDebug(null));
@@ -50,7 +50,7 @@ namespace UnityKits.Movement.Debug.Tests
         public void BindDebug_SlidersAndToggle_UpdateMotorSettingsAndState()
         {
             var motor = CreateMotor();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using var registration = motor.BindDebug(hub, sectionName: "player.move", controlPrefix: "player");
 
@@ -77,7 +77,7 @@ namespace UnityKits.Movement.Debug.Tests
         public void BindDebug_AfterMotorDestroyed_ControlsAreGuardedAndNotInteractable()
         {
             var motor = CreateMotor();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using var registration = motor.BindDebug(hub);
 
@@ -85,18 +85,18 @@ namespace UnityKits.Movement.Debug.Tests
 
             var sliderResult = hub.SetValue("movement.maxSpeed", 10.0);
             Assert.That(sliderResult.IsSuccess, Is.False);
-            Assert.That(sliderResult.Error, Is.EqualTo(DebugControlError.NotInteractable));
+            Assert.That(sliderResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
             var toggleResult = hub.SetValue("movement.groundConstraint", false);
             Assert.That(toggleResult.IsSuccess, Is.False);
-            Assert.That(toggleResult.Error, Is.EqualTo(DebugControlError.NotInteractable));
+            Assert.That(toggleResult.Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
             var snapshot = hub.CaptureSnapshot();
-            Assert.That(snapshot.Controls.Count, Is.EqualTo(5));
-            foreach (var control in snapshot.Controls)
+            Assert.That(snapshot.Nodes.Count, Is.EqualTo(5));
+            foreach (var control in snapshot.Nodes)
             {
-                Assert.That(control.IsInteractable, Is.False, $"Control '{control.Id}' should not be interactable.");
-                Assert.That(control.IsError, Is.False, $"Control '{control.Id}' should not error: {control.Error}");
+                Assert.That(control.IsEnabled, Is.False, $"Control '{control.Id}' should not be interactable.");
+                Assert.That(control.Error, Is.Null, $"Control '{control.Id}' should not error: {control.Error}");
             }
         }
 
@@ -111,10 +111,10 @@ namespace UnityKits.Movement.Debug.Tests
             motor.Settings.SlopeLimitDegrees = 55f;
             motor.GroundConstraintEnabled = false;
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var registration = motor.BindDebug(hub);
 
-            var section = hub.CaptureSection("movement");
+            hub.TryGetSection("movement", out var section);
             Assert.That(section, Is.Not.Null);
             Assert.That(section.IsError, Is.False);
             Assert.That(section.Data.HasValue, Is.True);
@@ -156,12 +156,12 @@ namespace UnityKits.Movement.Debug.Tests
         public void CaptureSnapshot_DestroyedMotor_ReturnsDestroyedTrue()
         {
             var motor = CreateMotor();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             using var registration = motor.BindDebug(hub);
             UnityEngine.Object.DestroyImmediate(motor.gameObject);
 
-            var section = hub.CaptureSection("movement");
+            hub.TryGetSection("movement", out var section);
             Assert.That(section, Is.Not.Null);
             Assert.That(section.IsError, Is.False);
             Assert.That(section.Data.HasValue, Is.True);
@@ -172,19 +172,19 @@ namespace UnityKits.Movement.Debug.Tests
         public void Dispose_UnregistersSectionAndAllControls()
         {
             var motor = CreateMotor();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             var registration = motor.BindDebug(hub);
-            Assert.That(hub.CaptureSection("movement"), Is.Not.Null);
-            Assert.That(hub.CaptureSnapshot().Controls.Count, Is.EqualTo(5));
+            Assert.That(hub.TryGetSection("movement", out _), Is.True);
+            Assert.That(hub.CaptureSnapshot().Nodes.Count, Is.EqualTo(5));
 
             registration.Dispose();
 
-            Assert.That(hub.CaptureSection("movement"), Is.Null);
-            Assert.That(hub.CaptureSnapshot().Controls, Is.Empty);
+            Assert.That(hub.TryGetSection("movement", out _), Is.False);
+            Assert.That(hub.CaptureSnapshot().Nodes, Is.Empty);
             var result = hub.SetValue("movement.maxSpeed", 10.0);
             Assert.That(result.IsSuccess, Is.False);
-            Assert.That(result.Error, Is.EqualTo(DebugControlError.NotFound));
+            Assert.That(result.Result.ErrorCode, Is.EqualTo("NodeNotFound"));
         }
     }
 }

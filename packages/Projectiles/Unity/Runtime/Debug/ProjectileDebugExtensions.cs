@@ -2,14 +2,14 @@ using System;
 using System.Buffers;
 using System.Text.Json;
 using Unity.Entities;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Projectiles.Debug
 {
     public static class ProjectileDebugExtensions
     {
         public static IDisposable BindProjectilesDebug(
-            this DebugHub hub,
+            this SignalHost hub,
             World world,
             string sectionName = "projectiles",
             string controlPrefix = "projectiles"
@@ -37,7 +37,7 @@ namespace UnityKits.Projectiles.Debug
 
             return hub.Register(
                 new ProjectilesDebugSection(world, sectionName),
-                new DebugSlider(
+                SignalNode.Slider(
                     $"{controlPrefix}.timeScale",
                     0.0,
                     4.0,
@@ -45,20 +45,20 @@ namespace UnityKits.Projectiles.Debug
                     v => SetTimeScale(world, (float)v, null),
                     step: 0.05,
                     label: "Time Scale",
-                    isInteractable: () => world.IsCreated
+                    isEnabled: () => world.IsCreated
                 ),
-                new DebugToggle(
+                SignalNode.Toggle(
                     $"{controlPrefix}.paused",
                     () => GetTimeScale(world).IsPaused,
                     v => SetTimeScale(world, null, v),
                     label: "Paused",
-                    isInteractable: () => world.IsCreated
+                    isEnabled: () => world.IsCreated
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.clearAll",
                     () => ClearAllProjectiles(world),
                     label: "Clear All Projectiles",
-                    isInteractable: () => world.IsCreated
+                    isEnabled: () => world.IsCreated
                 )
             );
         }
@@ -161,7 +161,7 @@ namespace UnityKits.Projectiles.Debug
             return doc.RootElement.Clone();
         }
 
-        private sealed class ProjectilesDebugSection : IDebugSection
+        private sealed class ProjectilesDebugSection : ISignalSection
         {
             private readonly World _world;
 

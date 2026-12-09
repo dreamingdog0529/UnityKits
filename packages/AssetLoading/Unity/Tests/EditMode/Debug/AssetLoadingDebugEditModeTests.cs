@@ -4,7 +4,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
 using UnityKits.AssetLoading.Debug;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.AssetLoading.Tests.EditMode.Debug
 {
@@ -47,7 +47,7 @@ namespace UnityKits.AssetLoading.Tests.EditMode.Debug
         {
             var backend = new FakeUnityBackend();
             using var loader = new AssetLoader(backend);
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var binding = loader.BindDebug(hub, " scene ");
 
             using (var lease1 = await loader.LoadAsync<DummyUnityAsset>("hero"))
@@ -101,7 +101,7 @@ namespace UnityKits.AssetLoading.Tests.EditMode.Debug
         [Test]
         public void DebugAdapter_ValidatesArgumentsAndDefaultNames()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var loader = new AssetLoader(new FakeUnityBackend());
 
             Assert.Throws<ArgumentNullException>(() => ((IAssetLoader)null!).BindDebug(hub));

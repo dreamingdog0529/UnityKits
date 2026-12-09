@@ -7,7 +7,7 @@ using NUnit.Framework;
 using R3;
 using Unity.Mathematics;
 using UnityEngine;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.Debug;
 using UnityKits.Pathfinding.R3;
@@ -98,7 +98,7 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void DebugAdapter_BindsCapturesAllFieldsUnregistersAndHandlesDisposedAndInvalidArgs()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var world = PathfindingWorld
                 .Empty(new Bounds(new Vector3(4f, 4f, 4f), new Vector3(8f, 8f, 8f)), 0.5f)
                 .Build();
@@ -128,7 +128,7 @@ namespace UnityKits.Pathfinding.Tests
             var binding = world.BindDebug(hub, "pathfinding");
             try
             {
-                var section = hub.CaptureSection("pathfinding");
+                hub.TryGetSection("pathfinding", out var section);
                 Assert.That(section, Is.Not.Null);
                 Assert.That(section.Data.HasValue, Is.True);
 
@@ -171,7 +171,7 @@ namespace UnityKits.Pathfinding.Tests
             using var disposedBinding = disposedWorld.BindDebug(hub, "pathfinding-disposed");
             disposedWorld.Dispose();
 
-            var disposedSection = hub.CaptureSection("pathfinding-disposed");
+            hub.TryGetSection("pathfinding-disposed", out var disposedSection);
             Assert.That(disposedSection, Is.Not.Null);
             Assert.That(disposedSection.Data.HasValue, Is.True);
             Assert.That(disposedSection.Data.Value.TryGetProperty("disposed", out var disposedProp), Is.True);

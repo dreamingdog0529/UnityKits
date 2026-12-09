@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Tween.Debug
 {
@@ -9,7 +9,7 @@ namespace UnityKits.Tween.Debug
     {
         public static IDisposable BindDebug(
             this TweenRunner runner,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "tween",
             string controlPrefix = "tween"
         )
@@ -34,26 +34,26 @@ namespace UnityKits.Tween.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            var controls = new List<DebugControl>
+            var controls = new List<ISignalNode>
             {
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.cancelAll",
                     () => runner.CancelAll(),
                     label: "Cancel All",
-                    isInteractable: () => runner.ActiveCount > 0
+                    isEnabled: () => runner.ActiveCount > 0
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.completeAll",
                     () => runner.CompleteAll(),
                     label: "Complete All",
-                    isInteractable: () => runner.ActiveCount > 0
+                    isEnabled: () => runner.ActiveCount > 0
                 ),
             };
 
             return hub.Register(new TweenDebugSection(runner, sectionName), controls);
         }
 
-        private sealed class TweenDebugSection : IDebugSection
+        private sealed class TweenDebugSection : ISignalSection
         {
             private readonly TweenRunner _runner;
 

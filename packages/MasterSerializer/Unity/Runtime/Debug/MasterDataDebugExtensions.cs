@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
 using System.Threading.Tasks;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.MasterSerializer.Debug
 {
@@ -11,7 +11,7 @@ namespace UnityKits.MasterSerializer.Debug
     {
         public static IDisposable BindDebug(
             this IMasterDataProvider provider,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "masterData",
             string controlPrefix = "masterData"
         )
@@ -36,14 +36,14 @@ namespace UnityKits.MasterSerializer.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            var controls = new List<DebugControl>
+            var controls = new List<ISignalNode>
             {
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.reload",
                     () => _ = ReloadSafelyAsync(provider),
                     label: "Reload Master Data"
                 ),
-                new DebugButton($"{controlPrefix}.unload", () => UnloadSafely(provider), label: "Unload Master Data"),
+                SignalNode.Button($"{controlPrefix}.unload", () => UnloadSafely(provider), label: "Unload Master Data"),
             };
 
             return hub.Register(new MasterDataDebugSection(provider, sectionName), controls);
@@ -73,7 +73,7 @@ namespace UnityKits.MasterSerializer.Debug
             }
         }
 
-        private sealed class MasterDataDebugSection : IDebugSection
+        private sealed class MasterDataDebugSection : ISignalSection
         {
             private readonly IMasterDataProvider _provider;
 

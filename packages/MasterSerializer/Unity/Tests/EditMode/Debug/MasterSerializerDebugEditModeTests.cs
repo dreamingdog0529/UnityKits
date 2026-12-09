@@ -3,7 +3,7 @@ using System.Text;
 using System.Text.Json;
 using System.Threading.Tasks;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
 {
@@ -27,10 +27,10 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
             var payload = Encoding.UTF8.GetBytes("debug-payload");
             using var provider = MasterDataProvider.Create(Parse).WithKey("DebugMaster").WithBytes(payload).Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
 
-            var before = hub.CaptureSection("master");
+            hub.TryGetSection("master", out var before);
             Assert.That(before, Is.Not.Null);
             Assert.That(before!.Data.HasValue, Is.True);
             var beforeData = before.Data!.Value;
@@ -43,7 +43,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
 
             _ = provider.LoadAsync().GetAwaiter().GetResult();
 
-            var after = hub.CaptureSection("master");
+            hub.TryGetSection("master", out var after);
             Assert.That(after, Is.Not.Null);
             var afterData = after!.Data!.Value;
             Assert.That(afterData.GetProperty("isLoaded").GetBoolean(), Is.True);
@@ -75,18 +75,20 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
                 )
                 .Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
 
             _ = hub.Invoke("master.reload");
-            var loaded = hub.CaptureSection("master")!.Data!.Value;
+            Assert.That(hub.TryGetSection("master", out var loadedSec), Is.True);
+            var loaded = loadedSec!.Data!.Value;
             Assert.That(loaded.GetProperty("isLoaded").GetBoolean(), Is.True);
             Assert.That(loaded.GetProperty("loadCount").GetInt32(), Is.EqualTo(1));
             Assert.That(loaded.GetProperty("lastError").ValueKind, Is.EqualTo(JsonValueKind.Null));
 
             shouldFail = true;
             _ = hub.Invoke("master.reload");
-            var failed = hub.CaptureSection("master")!.Data!.Value;
+            Assert.That(hub.TryGetSection("master", out var failedSec), Is.True);
+            var failed = failedSec!.Data!.Value;
             Assert.That(failed.GetProperty("isLoaded").GetBoolean(), Is.True);
             Assert.That(failed.GetProperty("lastError").ValueKind, Is.EqualTo(JsonValueKind.String));
             Assert.That(failed.GetProperty("lastError").GetString(), Does.Contain("ReloadableMaster"));
@@ -101,7 +103,7 @@ namespace UnityKits.MasterSerializer.Debug.Tests.EditMode
                 .WithBytes(Encoding.UTF8.GetBytes("data"))
                 .Build();
 
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var binding = provider.BindDebug(hub, sectionName: "master", controlPrefix: "master");
 
             _ = provider.LoadAsync().GetAwaiter().GetResult();

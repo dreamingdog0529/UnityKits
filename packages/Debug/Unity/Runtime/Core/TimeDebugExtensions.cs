@@ -2,12 +2,12 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Time.Debug
 {
     /// <summary>
-    /// <see cref="Time{TChannels}"/> を <see cref="DebugHub"/> へ接続するための拡張メソッド群です。
+    /// <see cref="Time{TChannels}"/> を <see cref="SignalHost"/> へ接続するための拡張メソッド群です。
     /// </summary>
     public static class TimeDebugExtensions
     {
@@ -27,11 +27,11 @@ namespace UnityKits.Time.Debug
         public const float DefaultStepFrameDeltaTime = 1f / 60f;
 
         /// <summary>
-        /// <see cref="Time{TChannels}"/> のスナップショットセクションと操作コントロール群を <see cref="DebugHub"/> へ登録します。
+        /// <see cref="Time{TChannels}"/> のスナップショットセクションと操作コントロール群を <see cref="SignalHost"/> へ登録します。
         /// </summary>
         /// <typeparam name="TChannels">チャネル定義型。</typeparam>
         /// <param name="time">接続対象の <see cref="Time{TChannels}"/>。</param>
-        /// <param name="hub">登録先の <see cref="DebugHub"/>。</param>
+        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="sectionName">スナップショットのセクション名。</param>
         /// <param name="controlPrefix">コントロール ID の接頭辞。</param>
         /// <param name="maxScale">倍率スライダーの最大値（正の有限値かつ <see cref="float.MaxValue"/> 以下）。</param>
@@ -43,7 +43,7 @@ namespace UnityKits.Time.Debug
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxScale"/>、<paramref name="scaleStep"/>、または <paramref name="stepFrameDeltaTime"/> が有効範囲外の場合。</exception>
         public static IDisposable BindDebug<TChannels>(
             this Time<TChannels> time,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "time",
             string controlPrefix = "time",
             double maxScale = DefaultMaxScale,
@@ -79,26 +79,26 @@ namespace UnityKits.Time.Debug
                     "Step frame delta time must be a non-negative finite number."
                 );
 
-            var controls = new List<DebugControl>
+            var controls = new List<ISignalNode>
             {
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.pauseAll",
                     () => time.PauseAll(),
                     label: "Pause All",
-                    isInteractable: () => !time.IsGloballyPaused
+                    isEnabled: () => !time.IsGloballyPaused
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.resumeAll",
                     () => time.ResumeAll(),
                     label: "Resume All",
-                    isInteractable: () => time.IsGloballyPaused
+                    isEnabled: () => time.IsGloballyPaused
                 ),
-                new DebugButton(
+                SignalNode.Button(
                     $"{controlPrefix}.stepFrame",
                     () => time.StepFrame(stepFrameDeltaTime),
                     label: "Step Frame"
                 ),
-                new DebugButton($"{controlPrefix}.resetAll", () => time.ResetAll(), label: "Reset All"),
+                SignalNode.Button($"{controlPrefix}.resetAll", () => time.ResetAll(), label: "Reset All"),
             };
 
             var channels = time.AllChannels;
@@ -107,7 +107,7 @@ namespace UnityKits.Time.Debug
                 var channel = channels[i];
                 var idBase = $"{controlPrefix}.{channel.Path}";
                 controls.Add(
-                    new DebugToggle(
+                    SignalNode.Toggle(
                         $"{idBase}.paused",
                         () => channel.IsPaused,
                         v => channel.IsPaused = v,
@@ -115,7 +115,7 @@ namespace UnityKits.Time.Debug
                     )
                 );
                 controls.Add(
-                    new DebugSlider(
+                    SignalNode.Slider(
                         $"{idBase}.scale",
                         0.0,
                         maxScale,
@@ -130,7 +130,7 @@ namespace UnityKits.Time.Debug
             return hub.Register(new TimeDebugSection<TChannels>(time, sectionName), controls);
         }
 
-        private sealed class TimeDebugSection<TChannels> : IDebugSection
+        private sealed class TimeDebugSection<TChannels> : ISignalSection
             where TChannels : class, ITimeChannelSet, new()
         {
             private readonly Time<TChannels> _time;

@@ -1,153 +1,138 @@
 using System;
 using System.Collections.Generic;
-using System.Text.Json;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Debug.UI
 {
     public sealed class DebugPanelModel
     {
-        private readonly Func<DebugSnapshot> _snapshotProvider;
-        private readonly DebugControlRegistry? _controls;
+        private static readonly Action<ILogger, string, string, Exception?> _logSectionError = LoggerMessage.Define<
+            string,
+            string
+        >(
+            LogLevel.Error,
+            new EventId(1, nameof(DebugPanelModel)),
+            "Failed to capture debug section '{SectionName}': {Error}"
+        );
+
+        private static readonly Action<ILogger, string, string, Exception?> _logCommandFailure = LoggerMessage.Define<
+            string,
+            string
+        >(
+            LogLevel.Error,
+            new EventId(2, nameof(DebugPanelModel)),
+            "Failed to execute debug node '{NodeId}': {Message}"
+        );
+
+        private readonly SignalHost _host;
         private readonly ILogger<DebugPanelModel> _logger;
-        private DebugSnapshot _snapshot;
+        private SignalStateSnapshot _snapshot;
         private string? _sectionFilter;
-        private string? _controlFilter;
+        private string? _nodeFilter;
 
-        public DebugPanelModel(DebugHub hub, ILogger<DebugPanelModel>? logger = null)
+        public DebugPanelModel(SignalHost host, ILogger<DebugPanelModel>? logger = null)
         {
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
-
-            _snapshotProvider = hub.CaptureSnapshot;
-            _controls = hub.Controls;
+            _host = host ?? throw new ArgumentNullException(nameof(host));
             _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
-            _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
+            _snapshot = new SignalStateSnapshot(
+                0,
+                DateTimeOffset.MinValue,
+                Array.Empty<SignalSectionSnapshot>(),
+                Array.Empty<SignalNodeSnapshot>()
+            );
         }
 
-        public DebugPanelModel(
-            DebugSectionRegistry sections,
-            DebugControlRegistry? controls = null,
-            ILogger<DebugPanelModel>? logger = null
-        )
-        {
-            if (sections is null)
-                throw new ArgumentNullException(nameof(sections));
+        public event Action<SignalStateSnapshot>? SnapshotChanged;
 
-            _snapshotProvider = () => DebugSnapshot.Capture(sections.Sections, controls);
-            _controls = controls;
-            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
-            _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
-        }
+        public event Action<SignalCommandResult>? ResultReceived;
 
-        public DebugPanelModel(
-            IEnumerable<IDebugSection> sections,
-            DebugControlRegistry? controls = null,
-            ILogger<DebugPanelModel>? logger = null
-        )
-        {
-            if (sections is null)
-                throw new ArgumentNullException(nameof(sections));
+        public SignalStateSnapshot Snapshot => _snapshot;
 
-            var sectionList = new List<IDebugSection>();
-            foreach (var section in sections)
-            {
-                if (section is null)
-                    throw new ArgumentException("Sections must not contain null.", nameof(sections));
-
-                sectionList.Add(section);
-            }
-
-            _snapshotProvider = () => DebugSnapshot.Capture(sectionList, controls);
-            _controls = controls;
-            _logger = logger ?? NullLogger<DebugPanelModel>.Instance;
-            _snapshot = DebugSnapshot.Capture(Array.Empty<IDebugSection>());
-        }
-
-        public event Action<DebugSnapshot>? SnapshotChanged;
-
-        public event Action<DebugControlResult>? ResultReceived;
-
-        public DebugSnapshot Snapshot => _snapshot;
-
-        public DebugControlResult? LastResult { get; private set; }
+        public SignalCommandResult? LastResult { get; private set; }
 
         public string? SectionFilter => _sectionFilter;
 
-        public string? ControlFilter => _controlFilter;
+        public string? NodeFilter => _nodeFilter;
 
         public void SetSectionFilter(string? filter)
         {
             var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
             if (string.Equals(_sectionFilter, normalized, StringComparison.Ordinal))
+            {
                 return;
+            }
 
             _sectionFilter = normalized;
             SnapshotChanged?.Invoke(_snapshot);
         }
 
-        public void SetControlFilter(string? filter)
+        public void SetNodeFilter(string? filter)
         {
             var normalized = string.IsNullOrWhiteSpace(filter) ? null : filter.Trim();
-            if (string.Equals(_controlFilter, normalized, StringComparison.Ordinal))
+            if (string.Equals(_nodeFilter, normalized, StringComparison.Ordinal))
+            {
                 return;
+            }
 
-            _controlFilter = normalized;
+            _nodeFilter = normalized;
             SnapshotChanged?.Invoke(_snapshot);
         }
 
-        public IReadOnlyList<DebugSectionSnapshot> GetFilteredSections()
+        public IReadOnlyList<SignalSectionSnapshot> GetFilteredSections()
         {
             var all = _snapshot.Sections;
             if (string.IsNullOrEmpty(_sectionFilter) || all.Count == 0)
+            {
                 return all;
+            }
 
-            var filtered = new List<DebugSectionSnapshot>(all.Count);
+            var filtered = new List<SignalSectionSnapshot>(all.Count);
             for (var i = 0; i < all.Count; i++)
             {
                 if (all[i].Name.IndexOf(_sectionFilter, StringComparison.OrdinalIgnoreCase) >= 0)
-                    filtered.Add(all[i]);
-            }
-
-            return filtered.AsReadOnly();
-        }
-
-        public IReadOnlyList<DebugControlSnapshot> GetFilteredControls()
-        {
-            var all = _snapshot.Controls;
-            if (string.IsNullOrEmpty(_controlFilter) || all.Count == 0)
-                return all;
-
-            var filtered = new List<DebugControlSnapshot>(all.Count);
-            for (var i = 0; i < all.Count; i++)
-            {
-                var control = all[i];
-                if (
-                    control.Id.IndexOf(_controlFilter, StringComparison.OrdinalIgnoreCase) >= 0
-                    || control.Label.IndexOf(_controlFilter, StringComparison.OrdinalIgnoreCase) >= 0
-                )
                 {
-                    filtered.Add(control);
+                    filtered.Add(all[i]);
                 }
             }
 
             return filtered.AsReadOnly();
         }
 
-        public DebugSnapshot Refresh()
+        public IReadOnlyList<SignalNodeSnapshot> GetFilteredNodes()
         {
-            var snapshot = _snapshotProvider();
+            var all = _snapshot.Nodes;
+            if (string.IsNullOrEmpty(_nodeFilter) || all.Count == 0)
+            {
+                return all;
+            }
+
+            var filtered = new List<SignalNodeSnapshot>(all.Count);
+            for (var i = 0; i < all.Count; i++)
+            {
+                var node = all[i];
+                if (
+                    node.Id.IndexOf(_nodeFilter, StringComparison.OrdinalIgnoreCase) >= 0
+                    || node.Label.IndexOf(_nodeFilter, StringComparison.OrdinalIgnoreCase) >= 0
+                )
+                {
+                    filtered.Add(node);
+                }
+            }
+
+            return filtered.AsReadOnly();
+        }
+
+        public SignalStateSnapshot Refresh()
+        {
+            var snapshot = _host.CaptureSnapshot();
             for (var i = 0; i < snapshot.Sections.Count; i++)
             {
                 var section = snapshot.Sections[i];
                 if (section.IsError)
                 {
-                    _logger.LogError(
-                        section.Exception,
-                        "Failed to capture debug section '{SectionName}'.",
-                        section.Name
-                    );
+                    _logSectionError(_logger, section.Name, section.Error ?? string.Empty, null);
                 }
             }
 
@@ -156,64 +141,51 @@ namespace UnityKits.Debug.UI
             return snapshot;
         }
 
-        public DebugControlResult Invoke(string id)
+        public SignalCommandResult Invoke(string nodeId)
         {
-            if (id is null)
-                throw new ArgumentNullException(nameof(id));
-
-            var result = _controls is null
-                ? DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.")
-                : _controls.Invoke(id);
-
-            if (result.Error == DebugControlError.OperationFailed)
+            if (nodeId is null)
             {
-                _logger.LogError(result.Exception, "Failed to invoke debug control '{ControlId}'.", id);
+                throw new ArgumentNullException(nameof(nodeId));
+            }
+
+            var result = _host.Invoke(nodeId);
+            RecordResult(nodeId, result);
+            return result;
+        }
+
+        public SignalCommandResult SetValue(string nodeId, SignalValue value)
+        {
+            if (nodeId is null)
+            {
+                throw new ArgumentNullException(nameof(nodeId));
+            }
+
+            var result = _host.SetValue(nodeId, value);
+            RecordResult(nodeId, result);
+            return result;
+        }
+
+        public SignalCommandResult Close(string nodeId)
+        {
+            if (nodeId is null)
+            {
+                throw new ArgumentNullException(nameof(nodeId));
+            }
+
+            var result = _host.Close(nodeId);
+            RecordResult(nodeId, result);
+            return result;
+        }
+
+        private void RecordResult(string nodeId, SignalCommandResult result)
+        {
+            if (result.Status == SignalCommandStatus.Failed)
+            {
+                _logCommandFailure(_logger, nodeId, result.Result.Message ?? result.Result.ErrorCode ?? "Failed", null);
             }
 
             LastResult = result;
             ResultReceived?.Invoke(result);
-            return result;
-        }
-
-        public DebugControlResult SetValue(string id, JsonElement value)
-        {
-            if (id is null)
-                throw new ArgumentNullException(nameof(id));
-
-            var result = _controls is null
-                ? DebugControlResult.Fail(DebugControlError.NotFound, $"Control '{id}' is not registered.")
-                : _controls.SetValue(id, value);
-
-            if (result.Error == DebugControlError.OperationFailed)
-            {
-                _logger.LogError(result.Exception, "Failed to set value for debug control '{ControlId}'.", id);
-            }
-
-            LastResult = result;
-            ResultReceived?.Invoke(result);
-            return result;
-        }
-
-        public DebugControlResult SetValue<T>(string id, T value)
-        {
-            if (id is null)
-                throw new ArgumentNullException(nameof(id));
-
-            JsonElement element;
-            try
-            {
-                element = JsonSerializer.SerializeToElement(value);
-            }
-            catch (Exception ex) when (ex is ArgumentException or JsonException or NotSupportedException)
-            {
-                var result = DebugControlResult.Fail(DebugControlError.InvalidValue, ex.Message);
-                _logger.LogWarning(ex, "Failed to serialize value for debug control '{ControlId}'.", id);
-                LastResult = result;
-                ResultReceived?.Invoke(result);
-                return result;
-            }
-
-            return SetValue(id, element);
         }
     }
 }

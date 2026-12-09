@@ -1,7 +1,7 @@
 using System;
 using System.Buffers;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Pathfinding.Debug
 {
@@ -9,7 +9,7 @@ namespace UnityKits.Pathfinding.Debug
     {
         public static IDisposable BindDebug(
             this IPathfindingWorld world,
-            DebugHub hub,
+            SignalHost hub,
             string sectionName = "pathfinding"
         )
         {
@@ -28,7 +28,7 @@ namespace UnityKits.Pathfinding.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.Register(new PathfindingDebugSection(world, sectionName));
+            return hub.RegisterSection(new PathfindingDebugSection(world, sectionName));
         }
 
         private static JsonElement WriteDisposedJson()
@@ -86,7 +86,7 @@ namespace UnityKits.Pathfinding.Debug
             return doc.RootElement.Clone();
         }
 
-        private sealed class PathfindingDebugSection : IDebugSection
+        private sealed class PathfindingDebugSection : ISignalSection
         {
             private readonly IPathfindingWorld _world;
 

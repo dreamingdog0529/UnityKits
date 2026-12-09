@@ -2,105 +2,40 @@ using System;
 using System.Collections.Generic;
 using System.Text.Json;
 using System.Text.Json.Serialization;
-using UnityKits.Debug;
 using UnityKits.Debug.Signals;
 
 namespace UnityKits.Debug.Http
 {
-    public static class DebugHttpRoutes
+    internal static class DebugHttpJson
     {
-        public const string Health = "/v1/health";
-
-        public const string DebugSnapshot = "/v1/debug/snapshot";
-        public const string DebugSections = "/v1/debug/sections";
-        public const string DebugControls = "/v1/debug/controls";
-
-        public const string SignalNodes = "/v1/signals/nodes";
-        public const string SignalSnapshot = "/v1/signals/snapshot";
-        public const string SignalCommands = "/v1/signals/commands";
-        public const string SignalWait = "/v1/signals/wait";
-        public const string SignalRecordings = "/v1/signals/recordings";
-        public const string SignalRecordingStart = "/v1/signals/recordings/start";
-        public const string SignalRecordingStop = "/v1/signals/recordings/stop";
-        public const string SignalReplay = "/v1/signals/replay";
-
-        public static string DebugSectionByName(string sectionName)
+        public static readonly JsonSerializerOptions Options = new()
         {
-            if (string.IsNullOrWhiteSpace(sectionName))
-            {
-                throw new ArgumentException("Section name must not be empty.", nameof(sectionName));
-            }
+            PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+            PropertyNameCaseInsensitive = true,
+            DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+        };
 
-            return DebugSections + "/" + Uri.EscapeDataString(sectionName);
-        }
+        public static string Serialize<T>(T value) => JsonSerializer.Serialize(value, Options);
 
-        public static string DebugControlInvoke(string controlId)
-        {
-            if (string.IsNullOrWhiteSpace(controlId))
-            {
-                throw new ArgumentException("Control id must not be empty.", nameof(controlId));
-            }
-
-            return DebugControls + "/" + Uri.EscapeDataString(controlId) + "/invoke";
-        }
-
-        public static string DebugControlValue(string controlId)
-        {
-            if (string.IsNullOrWhiteSpace(controlId))
-            {
-                throw new ArgumentException("Control id must not be empty.", nameof(controlId));
-            }
-
-            return DebugControls + "/" + Uri.EscapeDataString(controlId) + "/value";
-        }
-
-        public static string SignalNodeById(string nodeId)
-        {
-            if (string.IsNullOrWhiteSpace(nodeId))
-            {
-                throw new ArgumentException("Node id must not be empty.", nameof(nodeId));
-            }
-
-            return SignalNodes + "/" + Uri.EscapeDataString(nodeId);
-        }
-
-        public static string SignalCommandById(string commandId)
-        {
-            if (string.IsNullOrWhiteSpace(commandId))
-            {
-                throw new ArgumentException("Command id must not be empty.", nameof(commandId));
-            }
-
-            return SignalCommands + "/" + Uri.EscapeDataString(commandId);
-        }
-
-        public static string CancelSignalCommandById(string commandId) => SignalCommandById(commandId) + "/cancel";
+        public static T? Deserialize<T>(string json) => JsonSerializer.Deserialize<T>(json, Options);
     }
 
-    public static class DebugHttpJson
+    public sealed class DebugHttpErrorResponse
     {
-        public static JsonSerializerOptions Options { get; } =
-            new JsonSerializerOptions
-            {
-                PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-                PropertyNameCaseInsensitive = true,
-                DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
-            };
+        public string Code { get; set; } = string.Empty;
+
+        public string Message { get; set; } = string.Empty;
     }
 
-    public sealed class DebugStatusDto
+    public sealed class DebugHealthResponse
     {
-        public int ProtocolVersion { get; set; }
+        public string Status { get; set; } = "ok";
 
-        public bool HasDebugHub { get; set; }
-
-        public int SectionCount { get; set; }
-
-        public int ControlCount { get; set; }
-
-        public bool HasSignalHost { get; set; }
+        public int ProtocolVersion { get; set; } = DebugConnectionFile.CurrentProtocolVersion;
 
         public long Revision { get; set; }
+
+        public int SectionCount { get; set; }
 
         public int NodeCount { get; set; }
 
@@ -111,408 +46,331 @@ namespace UnityKits.Debug.Http
         public string? CurrentRecordingId { get; set; }
 
         public string? LastRecordingId { get; set; }
-
-        public DateTimeOffset StartedAtUtc { get; set; }
     }
 
-    public sealed class DebugSectionsResponseDto
+    public sealed class DebugSectionDto
     {
-        public List<string> Sections { get; set; } = new List<string>();
+        public string Name { get; set; } = string.Empty;
+
+        public JsonElement? Data { get; set; }
+
+        public string? Error { get; set; }
+
+        internal static DebugSectionDto FromSnapshot(SignalSectionSnapshot section) =>
+            new()
+            {
+                Name = section.Name,
+                Data = section.Data,
+                Error = section.Error,
+            };
     }
 
-    public sealed class DebugControlsResponseDto
+    public sealed class DebugRangeDto
     {
-        public List<DebugControlSnapshot> Controls { get; set; } = new List<DebugControlSnapshot>();
-    }
-
-    /// <summary>
-    /// 範囲付きシグナルノードの数値範囲メタデータ
-    /// </summary>
-    public sealed class SignalRangeDto
-    {
-        /// <summary>
-        /// 許容される最小値の取得と設定
-        /// </summary>
         public double Min { get; set; }
 
-        /// <summary>
-        /// 許容される最大値の取得と設定
-        /// </summary>
         public double Max { get; set; }
 
-        /// <summary>
-        /// 値の間の任意のステップ増分の取得と設定
-        /// </summary>
         public double? Step { get; set; }
     }
 
-    /// <summary>
-    /// 単一シグナルノードのシリアル化済みスナップショット
-    /// </summary>
-    public sealed class SignalNodeDto
+    public sealed class DebugNodeDto
     {
-        /// <summary>
-        /// 一意なノード識別子の取得と設定
-        /// </summary>
         public string Id { get; set; } = string.Empty;
 
-        /// <summary>
-        /// ノード種別の文字列表現の取得と設定
-        /// </summary>
-        public string Kind { get; set; } = string.Empty;
+        public string Label { get; set; } = string.Empty;
 
-        /// <summary>
-        /// ノードが現在有効かどうかを示す値の取得と設定
-        /// </summary>
+        public SignalNodeKind Kind { get; set; }
+
         public bool IsEnabled { get; set; }
 
-        /// <summary>
-        /// ノードの現在の値の取得と設定
-        /// </summary>
-        public SignalValue Value { get; set; }
+        public IReadOnlyList<string> Actions { get; set; } = Array.Empty<string>();
 
-        /// <summary>
-        /// ノードの任意の人間可読なラベルの取得と設定
-        /// </summary>
-        public string? Label { get; set; }
+        public JsonElement? Value { get; set; }
 
-        /// <summary>
-        /// 任意の親ノード識別子の取得と設定
-        /// </summary>
         public string? ParentId { get; set; }
 
-        /// <summary>
-        /// ノードがサポートするアクション名の一覧の取得と設定
-        /// </summary>
-        public List<string> Actions { get; set; } = new List<string>();
+        public DebugRangeDto? Range { get; set; }
 
-        /// <summary>
-        /// ノードに関連付けられた任意のカスタム属性の取得と設定
-        /// </summary>
-        public Dictionary<string, SignalValue>? Attributes { get; set; }
+        public IReadOnlyList<string>? Options { get; set; }
 
-        /// <summary>
-        /// ノードの任意の数値範囲制約の取得と設定
-        /// </summary>
-        public SignalRangeDto? Range { get; set; }
+        public Dictionary<string, JsonElement>? Attributes { get; set; }
 
-        /// <summary>
-        /// ノードの任意の選択可能なオプション値の取得と設定
-        /// </summary>
-        public List<string>? Options { get; set; }
+        public string? Error { get; set; }
+
+        internal static DebugNodeDto FromSnapshot(SignalNodeSnapshot node)
+        {
+            Dictionary<string, JsonElement>? attrs = null;
+            if (node.Attributes.Count > 0)
+            {
+                attrs = new Dictionary<string, JsonElement>(node.Attributes.Count, StringComparer.Ordinal);
+                foreach (var pair in node.Attributes)
+                {
+                    attrs[pair.Key] = pair.Value.ToJsonElement();
+                }
+            }
+
+            return new DebugNodeDto
+            {
+                Id = node.Id,
+                Label = node.Label,
+                Kind = node.Kind,
+                IsEnabled = node.IsEnabled,
+                Actions = node.Actions,
+                Value = node.Value.IsNone ? null : node.Value.ToJsonElement(),
+                ParentId = node.ParentId,
+                Range = node.Range is { } range
+                    ? new DebugRangeDto
+                    {
+                        Min = range.Min,
+                        Max = range.Max,
+                        Step = range.Step,
+                    }
+                    : null,
+                Options = node.Options?.Values,
+                Attributes = attrs,
+                Error = node.Error,
+            };
+        }
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalNodes"/> が返す応答ペイロード
-    /// </summary>
-    public sealed class SignalNodesResponseDto
+    public sealed class DebugSnapshotResponse
     {
-        /// <summary>
-        /// 一致するシグナルノードの一覧の取得と設定
-        /// </summary>
-        public List<SignalNodeDto> Nodes { get; set; } = new List<SignalNodeDto>();
-    }
-
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalSnapshot"/> が返す応答ペイロード
-    /// </summary>
-    public sealed class SignalSnapshotResponseDto
-    {
-        /// <summary>
-        /// スナップショット取得時点のホストリビジョンの取得と設定
-        /// </summary>
         public long Revision { get; set; }
 
-        /// <summary>
-        /// スナップショットが取得された UTC タイムスタンプの取得と設定
-        /// </summary>
         public DateTimeOffset CapturedAtUtc { get; set; }
 
-        /// <summary>
-        /// スナップショットの決定的なダイジェストハッシュの取得と設定
-        /// </summary>
-        public string Digest { get; set; } = string.Empty;
+        public IReadOnlyList<DebugSectionDto> Sections { get; set; } = Array.Empty<DebugSectionDto>();
 
-        /// <summary>
-        /// スナップショットに含まれる登録済みの全ノードの取得と設定
-        /// </summary>
-        public List<SignalNodeDto> Nodes { get; set; } = new List<SignalNodeDto>();
+        public IReadOnlyList<DebugNodeDto> Nodes { get; set; } = Array.Empty<DebugNodeDto>();
 
-        /// <summary>
-        /// スナップショットに取得された任意のカスタム状態プロバイダーエントリの取得と設定
-        /// </summary>
-        public Dictionary<string, Dictionary<string, SignalValue>>? States { get; set; }
+        internal static DebugSnapshotResponse FromSnapshot(SignalStateSnapshot snapshot)
+        {
+            var sections = new DebugSectionDto[snapshot.Sections.Count];
+            for (var i = 0; i < snapshot.Sections.Count; i++)
+            {
+                sections[i] = DebugSectionDto.FromSnapshot(snapshot.Sections[i]);
+            }
+
+            var nodes = new DebugNodeDto[snapshot.Nodes.Count];
+            for (var i = 0; i < snapshot.Nodes.Count; i++)
+            {
+                nodes[i] = DebugNodeDto.FromSnapshot(snapshot.Nodes[i]);
+            }
+
+            return new DebugSnapshotResponse
+            {
+                Revision = snapshot.Revision,
+                CapturedAtUtc = snapshot.CapturedAtUtc,
+                Sections = sections,
+                Nodes = nodes,
+            };
+        }
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalCommands"/> へコマンドを送信するための要求ペイロード
-    /// </summary>
-    public sealed class SignalCommandRequestDto
+    public sealed class DebugSectionsResponse
     {
-        /// <summary>
-        /// 対象シグナルノード識別子の取得と設定
-        /// </summary>
+        public long Revision { get; set; }
+
+        public IReadOnlyList<DebugSectionDto> Sections { get; set; } = Array.Empty<DebugSectionDto>();
+    }
+
+    public sealed class DebugNodesResponse
+    {
+        public long Revision { get; set; }
+
+        public IReadOnlyList<DebugNodeDto> Nodes { get; set; } = Array.Empty<DebugNodeDto>();
+    }
+
+    public sealed class DebugCommandRequest
+    {
         public string NodeId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// ノードで実行するアクション名の取得と設定
-        /// </summary>
         public string Action { get; set; } = string.Empty;
 
-        /// <summary>
-        /// アクション用の任意の名前付き引数の取得と設定
-        /// </summary>
-        public Dictionary<string, SignalValue>? Arguments { get; set; }
+        public Dictionary<string, JsonElement>? Arguments { get; set; }
 
-        /// <summary>
-        /// トレース用の任意の相関識別子の取得と設定
-        /// </summary>
-        public string? CorrelationId { get; set; }
-
-        /// <summary>
-        /// HTTP 要求が応答前にコマンドの完了を待つかどうかを示す値の取得と設定
-        /// </summary>
-        public bool WaitForCompletion { get; set; } = true;
+        public bool? Wait { get; set; }
     }
 
-    /// <summary>
-    /// 送信済みまたは完了済みのコマンドを表す応答ペイロード
-    /// </summary>
-    public sealed class SignalCommandResponseDto
+    public sealed class DebugCommandResponse
     {
-        /// <summary>
-        /// 一意なコマンド識別子の取得と設定
-        /// </summary>
         public string CommandId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 対象ノード識別子の取得と設定
-        /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 要求されたアクション名の取得と設定
-        /// </summary>
         public string Action { get; set; } = string.Empty;
 
-        /// <summary>
-        /// コマンド状態の文字列表現の取得と設定
-        /// </summary>
-        public string Status { get; set; } = string.Empty;
+        public SignalCommandStatus Status { get; set; }
 
-        /// <summary>
-        /// コマンドが失敗または拒否された場合の機械可読なエラーコードの取得と設定
-        /// </summary>
+        public bool IsSuccess { get; set; }
+
         public string? ErrorCode { get; set; }
 
-        /// <summary>
-        /// コマンドが失敗または拒否された場合の人間可読なエラーメッセージの取得と設定
-        /// </summary>
-        public string? ErrorMessage { get; set; }
+        public string? Message { get; set; }
+
+        public long Revision { get; set; }
+
+        public DateTimeOffset CompletedAtUtc { get; set; }
+
+        public Dictionary<string, JsonElement>? Payload { get; set; }
+
+        internal static DebugCommandResponse FromResult(SignalCommandResult result)
+        {
+            Dictionary<string, JsonElement>? payload = null;
+            if (result.Result.Payload.Count > 0)
+            {
+                payload = new Dictionary<string, JsonElement>(result.Result.Payload.Count, StringComparer.Ordinal);
+                foreach (var pair in result.Result.Payload)
+                {
+                    payload[pair.Key] = pair.Value.ToJsonElement();
+                }
+            }
+
+            return new DebugCommandResponse
+            {
+                CommandId = result.CommandId,
+                NodeId = result.Command.NodeId,
+                Action = result.Command.Action,
+                Status = result.Status,
+                IsSuccess = result.IsSuccess,
+                ErrorCode = result.Result.ErrorCode,
+                Message = result.Result.Message,
+                Revision = result.Revision,
+                CompletedAtUtc = result.CompletedAtUtc,
+                Payload = payload,
+            };
+        }
+
+        internal static DebugCommandResponse Pending(string commandId, SignalCommand command, long revision) =>
+            new()
+            {
+                CommandId = commandId,
+                NodeId = command.NodeId,
+                Action = command.Action,
+                Status = SignalCommandStatus.Pending,
+                IsSuccess = false,
+                Revision = revision,
+            };
     }
 
-    /// <summary>
-    /// コマンドのキャンセルを試みたときに返される応答ペイロード
-    /// </summary>
-    public sealed class SignalCancelCommandResponseDto
+    public sealed class DebugCancelCommandResponse
     {
-        /// <summary>
-        /// キャンセルが要求されたコマンドの識別子の取得と設定
-        /// </summary>
         public string CommandId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// コマンドがキャンセルされたかどうかを示す値の取得と設定
-        /// </summary>
         public bool Cancelled { get; set; }
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalWait"/> 経由でシグナルノードを待機するための要求ペイロード
-    /// </summary>
-    public sealed class SignalWaitRequestDto
+    public sealed class DebugWaitRequest
     {
-        /// <summary>
-        /// 観察するノードの識別子の取得と設定
-        /// </summary>
         public string NodeId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// <see cref="ExpectedValue"/> を照合対象とするかどうかを示す値の取得と設定
-        /// </summary>
-        public bool HasExpectedValue { get; set; }
+        public JsonElement? Value { get; set; }
 
-        /// <summary>
-        /// <see cref="HasExpectedValue"/> が <see langword="true"/> の場合の期待されるノード値の取得と設定
-        /// </summary>
-        public SignalValue ExpectedValue { get; set; }
+        public bool? Enabled { get; set; }
 
-        /// <summary>
-        /// ノードの任意の期待される有効状態の取得と設定
-        /// </summary>
-        public bool? ExpectedEnabled { get; set; }
-
-        /// <summary>
-        /// 最大待機時間（ミリ秒単位）の取得と設定
-        /// </summary>
-        public int TimeoutMs { get; set; } = 5000;
+        public int? TimeoutMs { get; set; }
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalWait"/> が返す応答ペイロード
-    /// </summary>
-    public sealed class SignalWaitResponseDto
+    public sealed class DebugWaitResponse
     {
-        /// <summary>
-        /// 観察されたノードの識別子の取得と設定
-        /// </summary>
-        public string NodeId { get; set; } = string.Empty;
-
-        /// <summary>
-        /// 待機条件がタイムアウト前に満たされたかどうかを示す値の取得と設定
-        /// </summary>
         public bool Matched { get; set; }
 
-        /// <summary>
-        /// ノードの最新のスナップショットの取得と設定（存在する場合）
-        /// </summary>
-        public SignalNodeDto? Node { get; set; }
+        public long Revision { get; set; }
+
+        public DebugNodeDto? Node { get; set; }
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalRecordingStart"/> 経由で記録を開始するための要求ペイロード
-    /// </summary>
-    public sealed class SignalRecordingStartRequestDto
+    public sealed class DebugRecordingStartRequest
     {
-        /// <summary>
-        /// 任意の明示的な記録識別子の取得と設定
-        /// </summary>
         public string? RecordingId { get; set; }
     }
 
-    /// <summary>
-    /// 記録の開始時または停止時に返される応答ペイロード
-    /// </summary>
-    public sealed class SignalRecordingResponseDto
+    public sealed class DebugRecordingStartResponse
     {
-        /// <summary>
-        /// 記録識別子の取得と設定
-        /// </summary>
         public string RecordingId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 記録が現在アクティブかどうかを示す値の取得と設定
-        /// </summary>
+        public bool IsRecording { get; set; } = true;
+    }
+
+    public sealed class DebugRecordingStopResponse
+    {
+        public string RecordingId { get; set; } = string.Empty;
+
+        public int StepCount { get; set; }
+
+        public DateTimeOffset StartedAtUtc { get; set; }
+
+        public DateTimeOffset EndedAtUtc { get; set; }
+    }
+
+    public sealed class DebugRecordingsResponse
+    {
         public bool IsRecording { get; set; }
 
-        /// <summary>
-        /// 記録されたステップ数の取得と設定
-        /// </summary>
-        public int StepCount { get; set; }
+        public string? CurrentRecordingId { get; set; }
+
+        public string? LastRecordingId { get; set; }
+
+        public IReadOnlyList<string> RecordingIds { get; set; } = Array.Empty<string>();
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalRecordings"/> が返す応答ペイロード
-    /// </summary>
-    public sealed class SignalRecordingsResponseDto
+    public sealed class DebugReplayRequest
     {
-        /// <summary>
-        /// 保存された記録識別子の一覧の取得と設定
-        /// </summary>
-        public List<string> Recordings { get; set; } = new List<string>();
-    }
-
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalReplay"/> 経由で記録を再生するための要求ペイロード
-    /// </summary>
-    public sealed class SignalReplayRequestDto
-    {
-        /// <summary>
-        /// 再生する任意の記録識別子の取得と設定（省略した場合は最後に完了した記録を使用）
-        /// </summary>
         public string? RecordingId { get; set; }
+
+        public bool StopOnFailure { get; set; }
+
+        public bool CompareFinalSnapshot { get; set; } = true;
     }
 
-    /// <summary>
-    /// 記録の再生中に検出された単一の状態差分
-    /// </summary>
-    public sealed class SignalDiffEntryDto
+    public sealed class DebugReplayDiffDto
     {
-        /// <summary>
-        /// 差分が発生した状態パスの取得と設定
-        /// </summary>
-        public string Path { get; set; } = string.Empty;
+        public SignalStateDiffKind Kind { get; set; }
 
-        /// <summary>
-        /// 差分の種類の文字列表現の取得と設定
-        /// </summary>
-        public string Kind { get; set; } = string.Empty;
+        public string TargetId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 期待されるシリアル化された値の取得と設定（該当する場合）
-        /// </summary>
-        public string? Expected { get; set; }
-
-        /// <summary>
-        /// 実際のシリアル化された値の取得と設定（該当する場合）
-        /// </summary>
-        public string? Actual { get; set; }
+        public string Message { get; set; } = string.Empty;
     }
 
-    /// <summary>
-    /// <see cref="DebugHttpRoutes.SignalReplay"/> が返す応答ペイロード
-    /// </summary>
-    public sealed class SignalReplayResponseDto
+    public sealed class DebugReplayResponse
     {
-        /// <summary>
-        /// 再生された記録の識別子の取得と設定
-        /// </summary>
         public string RecordingId { get; set; } = string.Empty;
 
-        /// <summary>
-        /// 再生状態の文字列表現の取得と設定
-        /// </summary>
-        public string Status { get; set; } = string.Empty;
+        public bool IsSuccess { get; set; }
 
-        /// <summary>
-        /// 再生中に完了したステップ数の取得と設定
-        /// </summary>
-        public int CompletedSteps { get; set; }
+        public int ExecutedStepCount { get; set; }
 
-        /// <summary>
-        /// 記録内の総ステップ数の取得と設定
-        /// </summary>
-        public int TotalSteps { get; set; }
+        public bool SnapshotMatched { get; set; }
 
-        /// <summary>
-        /// 再生が失敗した場合の失敗したステップのシーケンス番号の取得と設定
-        /// </summary>
-        public int? FailedStepSequence { get; set; }
+        public IReadOnlyList<DebugReplayDiffDto> Diffs { get; set; } = Array.Empty<DebugReplayDiffDto>();
 
-        /// <summary>
-        /// 再生が失敗した場合のエラーメッセージの取得と設定
-        /// </summary>
-        public string? Error { get; set; }
+        internal static DebugReplayResponse FromResult(SignalReplayResult result)
+        {
+            var diffs = Array.Empty<DebugReplayDiffDto>();
+            if (result.Comparison is { Diffs.Count: > 0 } comparison)
+            {
+                diffs = new DebugReplayDiffDto[comparison.Diffs.Count];
+                for (var i = 0; i < comparison.Diffs.Count; i++)
+                {
+                    var d = comparison.Diffs[i];
+                    diffs[i] = new DebugReplayDiffDto
+                    {
+                        Kind = d.Kind,
+                        TargetId = d.TargetId,
+                        Message = d.Message,
+                    };
+                }
+            }
 
-        /// <summary>
-        /// 再生後に検出された状態差分の一覧の取得と設定（存在する場合）
-        /// </summary>
-        public List<SignalDiffEntryDto>? Differences { get; set; }
-    }
-
-    /// <summary>
-    /// HTTP サーバーが返す構造化エラーペイロード
-    /// </summary>
-    public sealed class DebugErrorResponseDto
-    {
-        /// <summary>
-        /// 機械可読なエラーコードの取得と設定
-        /// </summary>
-        public string Code { get; set; } = string.Empty;
-
-        /// <summary>
-        /// 人間可読なエラーメッセージの取得と設定
-        /// </summary>
-        public string Error { get; set; } = string.Empty;
+            return new DebugReplayResponse
+            {
+                RecordingId = result.RecordingId,
+                IsSuccess = result.IsSuccess,
+                ExecutedStepCount = result.Steps.Count,
+                SnapshotMatched = result.Comparison is null || result.Comparison.IsMatch,
+                Diffs = diffs,
+            };
+        }
     }
 }

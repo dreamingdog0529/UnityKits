@@ -1,7 +1,7 @@
 using System;
 using System.Text.Json;
 using NUnit.Framework;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Time.Debug.Tests.EditMode
 {
@@ -23,7 +23,7 @@ namespace UnityKits.Time.Debug.Tests.EditMode
         public void BindDebug_ControlsAndSnapshotAndDispose_WorkEndToEnd()
         {
             var time = new Time<DebugEditModeTimeChannels>();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             var registration = time.BindDebug(hub, stepFrameDeltaTime: 0.25f);
             try
@@ -46,7 +46,7 @@ namespace UnityKits.Time.Debug.Tests.EditMode
                 Assert.That(time.Channels.Gameplay.IsPaused, Is.True);
 
                 // スナップショット JSON の内容検証
-                var section = hub.CaptureSection("time");
+                hub.TryGetSection("time", out var section);
                 Assert.That(section, Is.Not.Null);
                 Assert.That(section!.Data.HasValue, Is.True);
 
@@ -77,14 +77,14 @@ namespace UnityKits.Time.Debug.Tests.EditMode
                 registration.Dispose();
             }
 
-            Assert.That(hub.CaptureSection("time"), Is.Null);
+            Assert.That(hub.TryGetSection("time", out _), Is.False);
         }
 
         [Test]
         public void BindDebug_InvalidArguments_ThrowExpectedExceptions()
         {
             var time = new Time<DebugEditModeTimeChannels>();
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
 
             Assert.Throws<ArgumentNullException>(() => ((Time<DebugEditModeTimeChannels>)null!).BindDebug(hub));
             Assert.Throws<ArgumentNullException>(() => time.BindDebug(null!));

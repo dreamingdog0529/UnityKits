@@ -6,7 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine.TestTools;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 using UnityKits.Navigation.Debug;
 
 namespace UnityKits.Navigation.Tests.EditMode.Debug
@@ -105,13 +105,13 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
             ) => new(_enterGate);
         }
 
-        private static DebugControlSnapshot? FindControl(DebugSnapshot snapshot, string id)
+        private static SignalNodeSnapshot? FindControl(SignalStateSnapshot snapshot, string id)
         {
-            for (var i = 0; i < snapshot.Controls.Count; i++)
+            for (var i = 0; i < snapshot.Nodes.Count; i++)
             {
-                if (snapshot.Controls[i].Id == id)
+                if (snapshot.Nodes[i].Id == id)
                 {
-                    return snapshot.Controls[i];
+                    return snapshot.Nodes[i];
                 }
             }
 
@@ -121,7 +121,7 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
         [Test]
         public void BindDebug_BindsSceneAndScreenNavigators_TrimsNamesAndUnbindsOnDispose()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             using var sceneNav = new SceneNavigator(new FakeBackend());
             sceneNav.PushAsync(new FakeSceneSource("Title")).AsTask().GetAwaiter().GetResult();
             sceneNav.PushAsync(new FakeSceneSource("Game")).AsTask().GetAwaiter().GetResult();
@@ -139,8 +139,8 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
                 using (screenNav.BindDebug(hub, "  nav.screen  ", "  nav.screen  "))
                 {
                     var snapshot = hub.CaptureSnapshot();
-                    DebugSectionSnapshot? navSection = null;
-                    DebugSectionSnapshot? screenSection = null;
+                    SignalSectionSnapshot? navSection = null;
+                    SignalSectionSnapshot? screenSection = null;
                     foreach (var s in snapshot.Sections)
                     {
                         if (s.Name == "nav.scene")
@@ -162,19 +162,19 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
                         Is.EqualTo(nameof(SampleRoute))
                     );
 
-                    Assert.That(FindControl(snapshot, "nav.scene.back")?.IsInteractable, Is.True);
-                    Assert.That(FindControl(snapshot, "nav.scene.pop")?.IsInteractable, Is.True);
-                    Assert.That(FindControl(snapshot, "nav.screen.back")?.IsInteractable, Is.True);
-                    Assert.That(FindControl(snapshot, "nav.screen.pop")?.IsInteractable, Is.False);
-                    Assert.That(hub.Invoke("nav.screen.pop").Error, Is.EqualTo(DebugControlError.NotInteractable));
+                    Assert.That(FindControl(snapshot, "nav.scene.back")?.IsEnabled, Is.True);
+                    Assert.That(FindControl(snapshot, "nav.scene.pop")?.IsEnabled, Is.True);
+                    Assert.That(FindControl(snapshot, "nav.screen.back")?.IsEnabled, Is.True);
+                    Assert.That(FindControl(snapshot, "nav.screen.pop")?.IsEnabled, Is.False);
+                    Assert.That(hub.Invoke("nav.screen.pop").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
                     var sceneBackResult = hub.Invoke("nav.scene.back");
                     Assert.That(sceneBackResult.IsSuccess, Is.True);
                     Assert.That(sceneNav.Current?.Name, Is.EqualTo("Title"));
 
                     var afterSceneBack = hub.CaptureSnapshot();
-                    Assert.That(FindControl(afterSceneBack, "nav.scene.pop")?.IsInteractable, Is.False);
-                    Assert.That(hub.Invoke("nav.scene.pop").Error, Is.EqualTo(DebugControlError.NotInteractable));
+                    Assert.That(FindControl(afterSceneBack, "nav.scene.pop")?.IsEnabled, Is.False);
+                    Assert.That(hub.Invoke("nav.scene.pop").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
                     sceneNav.PushAsync(new FakeSceneSource("Battle")).AsTask().GetAwaiter().GetResult();
                     var scenePopResult = hub.Invoke("nav.scene.pop");
@@ -182,7 +182,7 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
                     Assert.That(sceneNav.Current?.Name, Is.EqualTo("Title"));
 
                     screenNav.PushAsync(new DetailRoute()).AsTask().GetAwaiter().GetResult();
-                    Assert.That(FindControl(hub.CaptureSnapshot(), "nav.screen.pop")?.IsInteractable, Is.True);
+                    Assert.That(FindControl(hub.CaptureSnapshot(), "nav.screen.pop")?.IsEnabled, Is.True);
                     var screenPopResult = hub.Invoke("nav.screen.pop");
                     Assert.That(screenPopResult.IsSuccess, Is.True);
                     Assert.That(screenNav.Count, Is.EqualTo(1));
@@ -197,11 +197,11 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
 
                 var disposedSnapshot = hub.CaptureSnapshot();
                 Assert.That(disposedSnapshot.Sections.Count, Is.EqualTo(0));
-                Assert.That(disposedSnapshot.Controls.Count, Is.EqualTo(0));
-                Assert.That(hub.Invoke("nav.scene.back").Error, Is.EqualTo(DebugControlError.NotFound));
-                Assert.That(hub.Invoke("nav.scene.pop").Error, Is.EqualTo(DebugControlError.NotFound));
-                Assert.That(hub.Invoke("nav.screen.back").Error, Is.EqualTo(DebugControlError.NotFound));
-                Assert.That(hub.Invoke("nav.screen.pop").Error, Is.EqualTo(DebugControlError.NotFound));
+                Assert.That(disposedSnapshot.Nodes.Count, Is.EqualTo(0));
+                Assert.That(hub.Invoke("nav.scene.back").Result.ErrorCode, Is.EqualTo("NodeNotFound"));
+                Assert.That(hub.Invoke("nav.scene.pop").Result.ErrorCode, Is.EqualTo("NodeNotFound"));
+                Assert.That(hub.Invoke("nav.screen.back").Result.ErrorCode, Is.EqualTo("NodeNotFound"));
+                Assert.That(hub.Invoke("nav.screen.pop").Result.ErrorCode, Is.EqualTo("NodeNotFound"));
             }
             finally
             {
@@ -232,7 +232,7 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
         public IEnumerator BindDebug_DisablesButtonsWhileTransitioning() =>
             RunAsync(async () =>
             {
-                var hub = new DebugHub();
+                using var hub = SignalHost.Create().Build();
                 var backend = new BlockingBackend();
                 using var sceneNav = new SceneNavigator(backend);
                 await sceneNav.PushAsync(new FakeSceneSource("Title"));
@@ -258,14 +258,14 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
                 var pendingScreenPush = screenNav.PushAsync(new BlockingRoute()).AsTask();
 
                 var snapshot = hub.CaptureSnapshot();
-                Assert.That(FindControl(snapshot, "nav.scene.back")?.IsInteractable, Is.False);
-                Assert.That(FindControl(snapshot, "nav.scene.pop")?.IsInteractable, Is.False);
-                Assert.That(FindControl(snapshot, "nav.screen.back")?.IsInteractable, Is.False);
-                Assert.That(FindControl(snapshot, "nav.screen.pop")?.IsInteractable, Is.False);
-                Assert.That(hub.Invoke("nav.scene.back").Error, Is.EqualTo(DebugControlError.NotInteractable));
-                Assert.That(hub.Invoke("nav.scene.pop").Error, Is.EqualTo(DebugControlError.NotInteractable));
-                Assert.That(hub.Invoke("nav.screen.back").Error, Is.EqualTo(DebugControlError.NotInteractable));
-                Assert.That(hub.Invoke("nav.screen.pop").Error, Is.EqualTo(DebugControlError.NotInteractable));
+                Assert.That(FindControl(snapshot, "nav.scene.back")?.IsEnabled, Is.False);
+                Assert.That(FindControl(snapshot, "nav.scene.pop")?.IsEnabled, Is.False);
+                Assert.That(FindControl(snapshot, "nav.screen.back")?.IsEnabled, Is.False);
+                Assert.That(FindControl(snapshot, "nav.screen.pop")?.IsEnabled, Is.False);
+                Assert.That(hub.Invoke("nav.scene.back").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
+                Assert.That(hub.Invoke("nav.scene.pop").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
+                Assert.That(hub.Invoke("nav.screen.back").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
+                Assert.That(hub.Invoke("nav.screen.pop").Result.ErrorCode, Is.EqualTo("NodeDisabled"));
 
                 backend.CompletePending("Loading");
                 screenEnterGate.TrySetResult(true);
@@ -273,16 +273,16 @@ namespace UnityKits.Navigation.Tests.EditMode.Debug
                 await pendingScreenPush;
 
                 var afterSnapshot = hub.CaptureSnapshot();
-                Assert.That(FindControl(afterSnapshot, "nav.scene.back")?.IsInteractable, Is.True);
-                Assert.That(FindControl(afterSnapshot, "nav.scene.pop")?.IsInteractable, Is.True);
-                Assert.That(FindControl(afterSnapshot, "nav.screen.back")?.IsInteractable, Is.True);
-                Assert.That(FindControl(afterSnapshot, "nav.screen.pop")?.IsInteractable, Is.True);
+                Assert.That(FindControl(afterSnapshot, "nav.scene.back")?.IsEnabled, Is.True);
+                Assert.That(FindControl(afterSnapshot, "nav.scene.pop")?.IsEnabled, Is.True);
+                Assert.That(FindControl(afterSnapshot, "nav.screen.back")?.IsEnabled, Is.True);
+                Assert.That(FindControl(afterSnapshot, "nav.screen.pop")?.IsEnabled, Is.True);
             });
 
         [Test]
         public void BindDebug_ValidatesArguments_AndAbsorbsDisposedNavigatorErrorsOnButtonInvoke()
         {
-            var hub = new DebugHub();
+            using var hub = SignalHost.Create().Build();
             var sceneNav = new SceneNavigator(new FakeBackend());
             var screenNav = ScreenNavigator.Create().Build();
 

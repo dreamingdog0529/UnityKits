@@ -73,8 +73,8 @@ namespace UnityKits.UI.Tests
             Assert.That(blockedNode!.IsEnabled, Is.False);
 
             var refused = router.InvokeAsync("ui.ok").GetAwaiter().GetResult();
-            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
-            Assert.That(refused.ErrorMessage, Does.Contain("not interactable"));
+            Assert.That(refused.Status, Is.EqualTo(SignalCommandStatus.Rejected));
+            Assert.That(refused.Result.Message, Does.Contain("not interactable"));
             Assert.That(logger.WarningCount, Is.EqualTo(1));
         }
 
@@ -92,8 +92,8 @@ namespace UnityKits.UI.Tests
             using var reg = binder.BindToggle("ui.toggle.a", toggle);
 
             var wrongType = router.SetValueAsync("ui.toggle.a", SignalValue.From("invalid")).GetAwaiter().GetResult();
-            Assert.That(wrongType.Status, Is.EqualTo(SignalStatus.Rejected));
-            Assert.That(wrongType.ErrorMessage, Does.Contain("boolean"));
+            Assert.That(wrongType.Status, Is.EqualTo(SignalCommandStatus.Rejected));
+            Assert.That(wrongType.Result.Message, Does.Contain("boolean"));
 
             var ok = router.SetValueAsync("ui.toggle.a", SignalValue.From(true)).GetAwaiter().GetResult();
             Assert.That(ok.IsSuccess, Is.True);
@@ -101,8 +101,8 @@ namespace UnityKits.UI.Tests
 
             blocker.IsBlocked = true;
             var refused = router.SetValueAsync("ui.toggle.a", SignalValue.From(false)).GetAwaiter().GetResult();
-            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
-            Assert.That(refused.ErrorMessage, Does.Contain("not interactable"));
+            Assert.That(refused.Status, Is.EqualTo(SignalCommandStatus.Rejected));
+            Assert.That(refused.Result.Message, Does.Contain("not interactable"));
         }
 
         [Test]
@@ -217,7 +217,7 @@ namespace UnityKits.UI.Tests
             using var reg = binder.BindTextField("ui.name", field);
 
             var wrongType = router.SetValueAsync("ui.name", SignalValue.From(123)).GetAwaiter().GetResult();
-            Assert.That(wrongType.Status, Is.EqualTo(SignalStatus.Rejected));
+            Assert.That(wrongType.Status, Is.EqualTo(SignalCommandStatus.Rejected));
 
             var ok = router.SetValueAsync("ui.name", SignalValue.From("Alice")).GetAwaiter().GetResult();
             Assert.That(ok.IsSuccess, Is.True);
@@ -225,7 +225,7 @@ namespace UnityKits.UI.Tests
 
             blocker.IsBlocked = true;
             var refused = router.SetValueAsync("ui.name", SignalValue.From("Bob")).GetAwaiter().GetResult();
-            Assert.That(refused.Status, Is.EqualTo(SignalStatus.Rejected));
+            Assert.That(refused.Status, Is.EqualTo(SignalCommandStatus.Rejected));
         }
 
         private sealed class RecordingLogger<T> : ILogger<T>

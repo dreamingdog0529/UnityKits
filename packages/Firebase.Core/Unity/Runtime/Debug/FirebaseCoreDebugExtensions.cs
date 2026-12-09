@@ -1,7 +1,7 @@
 using System;
 using System.Buffers;
 using System.Text.Json;
-using UnityKits.Debug;
+using UnityKits.Debug.Signals;
 
 namespace UnityKits.Firebase.Core.Debug
 {
@@ -12,7 +12,7 @@ namespace UnityKits.Firebase.Core.Debug
 
         public static IDisposable BindDebug(
             this IFirebaseCore core,
-            DebugHub hub,
+            SignalHost hub,
             string? instanceName = null,
             string? sectionName = null
         )
@@ -39,10 +39,10 @@ namespace UnityKits.Firebase.Core.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.Register(new FirebaseCoreDebugSection(core, effectiveName, effectiveSection));
+            return hub.RegisterSection(new FirebaseCoreDebugSection(core, effectiveName, effectiveSection));
         }
 
-        private sealed class FirebaseCoreDebugSection : IDebugSection
+        private sealed class FirebaseCoreDebugSection : ISignalSection
         {
             private readonly IFirebaseCore _core;
             private readonly string _instanceName;
