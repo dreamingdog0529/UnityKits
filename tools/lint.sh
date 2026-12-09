@@ -1,13 +1,20 @@
 #!/bin/bash
-# コミット前のチェック。ステージ済み .cs のフォーマット検査と、影響する .NET
-# ソリューションのビルドだけを行う。テストは実行しない（スイートは変更ごとの
-# 検証フローで回す）。Unity のコンパイルも行わない（Unity 側のゲートは
-# Task 3 のアナライザが通常のテスト実行時に担う）。
-#
-# 検査は作業ツリーではなくインデックスのスナップショットに対して行う。
-# 未ステージ・未追跡の変更はスナップショットに入らないため、部分ステージの
-# 状態でも「コミットされる内容そのもの」が検証できる。
+# コミット前のチェック。ステージ済み .cs のフォーマット検査、.uss 検査、
+# .slnx カバレッジ検証、および影響する .NET ソリューションのビルドを行う。
+# 検査はインデックスのスナップショットに対して実行する。
 # 使い方: tools/lint.sh [staged]（引数なしでも同じ動作）
+
+# sh 起動時の構文エラー防止のため bash で再実行
+if [ -z "${BASH_VERSION:-}" ]; then
+  exec bash "$0" "$@"
+fi
+
+# 非ログインシェルで dotnet が PATH にない場合の標準配置補完
+if ! command -v dotnet >/dev/null 2>&1 && [ -x "${HOME:-}/dotnet/dotnet" ]; then
+  export PATH="$HOME/dotnet:$PATH"
+  export DOTNET_ROOT="${DOTNET_ROOT:-$HOME/dotnet}"
+fi
+
 set -u
 cd "$(git rev-parse --show-toplevel)" || exit 1
 ROOT=$PWD
@@ -23,10 +30,7 @@ while IFS= read -r -d '' status; do
       IFS= read -r -d '' old_path || break
       IFS= read -r -d '' new_path || break
       all_paths+=("$old_path" "$new_path")
-      case "$status" in
-        R*) fmt_paths+=("$new_path") ;;
-        C*) fmt_paths+=("$new_path") ;;
-      esac
+      fmt_paths+=("$new_path")
       ;;
     D)
       IFS= read -r -d '' p || break
@@ -47,14 +51,14 @@ if [ "${#all_paths[@]}" -eq 0 ]; then
   exit 0
 fi
 
-# 2. フォーマット対象の .cs（.csharpierignore と同じ集合を除外する）と検査対象の .uss
+# 2. フォーマット対象の .cs と検査対象の .uss
 declare -a cs_files=()
 declare -a uss_files=()
 for f in "${fmt_paths[@]}"; do
   case "$f" in
     *.cs)
       case "$f" in
-        */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */Assets/Packages/*) ;;
+        */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */Assets/Packages/* | .claude/*) ;;
         *) cs_files+=("$f") ;;
       esac
       ;;
@@ -67,107 +71,72 @@ for f in "${fmt_paths[@]}"; do
   esac
 done
 
-# 3. 影響するソリューションの判定（全ステージ済みパスから。削除・非 .cs の
-#    ビルド入力・リネーム元も対象。ルートのビルド入力は全ソリューションに影響）
+# 3. 影響するソリューションの判定（packages/*/*.slnx を動的解決）
+declare -a all_solutions=()
+for s in packages/*/*.slnx; do
+  [ -f "$s" ] && all_solutions+=("$s")
+done
+
 declare -A affected=()
-mark() { affected["$1"]=1; }
+mark() {
+  [ -f "$1" ] && affected["$1"]=1
+}
+build_all=0
+mark_all() {
+  build_all=1
+}
+
 for f in "${all_paths[@]}"; do
   case "$f" in
-    .editorconfig | Directory.Build.props | Directory.Build.targets | .config/* | .csharpierrc)
-      mark SignalRouter/SignalRouter.slnx
-      mark SaveData/SaveData.slnx
-      mark MasterSerializer/MasterSerializer.slnx
-      mark Foundation/Foundation.slnx
-      mark Time/Time.slnx
-      mark Audio/Audio.slnx
-      mark Lifecycle/Lifecycle.slnx
-      mark Pooling/Pooling.slnx
-      mark Debug/Debug.slnx
-      mark Tween/Tween.slnx
-      mark Logging/Logging.slnx
-      mark Input/Input.slnx
-      mark Graphics/Graphics.slnx
-      mark AssetLoading/AssetLoading.slnx
-      mark Navigation/Navigation.slnx
-      mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
-      mark Firebase.Core/Firebase.Core.slnx
+    .editorconfig | Directory.Build.props | Directory.Build.targets | Directory.Packages.props | nuget.config | global.json | UnityKits.slnx | .config/* | .csharpierrc)
+      mark_all
       ;;
-    SignalRouter/Unity/*)
-      # Unity adapter changes still trigger a SignalRouter solution build
-      mark SignalRouter/SignalRouter.slnx
+    packages/*/*)
+      kit="${f#packages/}"
+      kit="${kit%%/*}"
+      mark "packages/$kit/$kit.slnx"
+      # Debug.Adapters.Tests が横断参照するキットの変更は Debug.slnx も再ビルド
+      case "$kit" in
+        Time | Lifecycle | Pooling | Graphics | AssetLoading | Firebase.Core)
+          mark "packages/Debug/Debug.slnx"
+          ;;
+      esac
       ;;
-    Foundation/Unity/*)
-      mark Foundation/Foundation.slnx
-      ;;
-    Time/Unity/*)
-      mark Time/Time.slnx
-      ;;
-    Audio/Unity/*)
-      mark Audio/Audio.slnx
-      ;;
-    Lifecycle/Unity/*)
-      mark Lifecycle/Lifecycle.slnx
-      ;;
-    Pooling/Unity/*)
-      mark Pooling/Pooling.slnx
-      ;;
-    Debug/Unity/*)
-      mark Debug/Debug.slnx
-      ;;
-    Tween/Unity/*)
-      mark Tween/Tween.slnx
-      ;;
-    Logging/Unity/*)
-      mark Logging/Logging.slnx
-      mark Input/Input.slnx
-      mark Graphics/Graphics.slnx
-      ;;
-    SaveData/Unity/* | SaveData/Unity.Editor/*)
-      mark SaveData/SaveData.slnx
-      ;;
-    MasterSerializer/Unity/*)
-      mark MasterSerializer/MasterSerializer.slnx
-      ;;
-    AssetLoading/Unity/*)
-      mark AssetLoading/AssetLoading.slnx
-      mark Navigation/Navigation.slnx
-      ;;
-    Firebase.Crashlytics/Unity/*)
-      mark Firebase.Crashlytics/Firebase.Crashlytics.slnx
-      ;;
-    Firebase.Core/Unity/*)
-      mark Firebase.Core/Firebase.Core.slnx
-      mark Debug/Debug.slnx
-      ;;
-    */Unity/* | */Unity.Editor/*) ;;
-    SignalRouter/*) mark SignalRouter/SignalRouter.slnx ;;
-    SaveData/*) mark SaveData/SaveData.slnx ;;
-    MasterSerializer/*) mark MasterSerializer/MasterSerializer.slnx ;;
-    Foundation/*) mark Foundation/Foundation.slnx ;;
-    Time/*) mark Time/Time.slnx ;;
-    Audio/*) mark Audio/Audio.slnx ;;
-    Lifecycle/*) mark Lifecycle/Lifecycle.slnx ;;
-    Pooling/*) mark Pooling/Pooling.slnx ;;
-    Debug/*) mark Debug/Debug.slnx ;;
-    Tween/*) mark Tween/Tween.slnx ;;
-    Logging/*) mark Logging/Logging.slnx ;;
-    Input/*) mark Input/Input.slnx ;;
-    Graphics/*) mark Graphics/Graphics.slnx ;;
-    AssetLoading/*) mark AssetLoading/AssetLoading.slnx ;;
-    Navigation/*) mark Navigation/Navigation.slnx ;;
-    Firebase.Crashlytics/*) mark Firebase.Crashlytics/Firebase.Crashlytics.slnx ;;
-    Firebase.Core/*) mark Firebase.Core/Firebase.Core.slnx ;;
   esac
 done
+
+# ルート統合ビルドが必要な場合は個別ソリューションの重複ビルドを省略
+if [ "$build_all" -eq 1 ]; then
+  affected=()
+  if [ -f "UnityKits.slnx" ]; then
+    affected["UnityKits.slnx"]=1
+  else
+    for s in "${all_solutions[@]}"; do
+      affected["$s"]=1
+    done
+  fi
+fi
 
 if [ "${#cs_files[@]}" -eq 0 ] && [ "${#uss_files[@]}" -eq 0 ] && [ "${#affected[@]}" -eq 0 ]; then
   echo "lint: 対象の .cs / .uss 変更もビルド入力の変更もないためスキップします"
   exit 0
 fi
 
-# 4. カバレッジガード: ステージ済み .cs の所属プロジェクトが、そのライブラリの
-#    ソリューションに含まれていることを確認する（含まれていないファイルは
-#    ビルドに到達せず、検査をすり抜ける）
+# 4. インデックスのスナップショットを作り、その中で全検査を実行する
+snap=$(mktemp -d)
+trap 'rm -rf "$snap"' EXIT
+if ! git checkout-index -a -f --prefix="$snap/"; then
+  echo "lint: インデックスのスナップショットを作成できませんでした"
+  exit 1
+fi
+if [ -d "$ROOT/.local-feed" ] && [ ! -e "$snap/.local-feed" ]; then
+  ln -s "$ROOT/.local-feed" "$snap/.local-feed"
+else
+  mkdir -p "$snap/.local-feed"
+fi
+cd "$snap" || exit 1
+
+# 5. カバレッジガード: スナップショット上で所属プロジェクトが個別 .slnx と UnityKits.slnx に含まれることを確認
 declare -A sln_cache=()
 sln_projects() {
   local sln=$1
@@ -178,50 +147,46 @@ sln_projects() {
 }
 lib_of() {
   case "$1" in
-    SignalRouter/*) echo "SignalRouter/SignalRouter.slnx" ;;
-    SaveData/*) echo "SaveData/SaveData.slnx" ;;
-    MasterSerializer/*) echo "MasterSerializer/MasterSerializer.slnx" ;;
-    Foundation/*) echo "Foundation/Foundation.slnx" ;;
-    Time/*) echo "Time/Time.slnx" ;;
-    Audio/*) echo "Audio/Audio.slnx" ;;
-    Lifecycle/*) echo "Lifecycle/Lifecycle.slnx" ;;
-    Pooling/*) echo "Pooling/Pooling.slnx" ;;
-    Debug/*) echo "Debug/Debug.slnx" ;;
-    Tween/*) echo "Tween/Tween.slnx" ;;
-    Logging/*) echo "Logging/Logging.slnx" ;;
-    Input/*) echo "Input/Input.slnx" ;;
-    Graphics/*) echo "Graphics/Graphics.slnx" ;;
-    AssetLoading/*) echo "AssetLoading/AssetLoading.slnx" ;;
-    Navigation/*) echo "Navigation/Navigation.slnx" ;;
-    Firebase.Crashlytics/*) echo "Firebase.Crashlytics/Firebase.Crashlytics.slnx" ;;
-    Firebase.Core/*) echo "Firebase.Core/Firebase.Core.slnx" ;;
+    packages/*/*)
+      local kit="${1#packages/}"
+      kit="${kit%%/*}"
+      if [ -f "packages/$kit/$kit.slnx" ]; then
+        echo "packages/$kit/$kit.slnx"
+      fi
+      ;;
   esac
 }
 coverage_fail=""
 check_coverage() {
-  local f=$1 sln=$2 dir proj listed
-  [ -n "$sln" ] || return 0
+  local f=$1 sln=$2 dir proj listed rel
   dir=$(dirname "$f")
   proj=""
   while [ "$dir" != "." ] && [ "$dir" != "/" ]; do
-    for c in "$ROOT/$dir"/*.csproj; do
-      [ -e "$c" ] && { proj="${c#"$ROOT"/}"; break 2; }
+    for c in "$snap/$dir"/*.csproj; do
+      [ -e "$c" ] && { proj="${c#"$snap"/}"; break 2; }
     done
     dir=$(dirname "$dir")
   done
   [ -n "$proj" ] || return 0
-  listed=$(sln_projects "$sln")
-  local rel="${proj#$(dirname "$sln")/}"
-  if ! printf '%s\n' "$listed" | grep -Fxq "$rel"; then
-    coverage_fail="$coverage_fail
+  if [ -n "$sln" ]; then
+    listed=$(sln_projects "$sln")
+    rel="${proj#$(dirname "$sln")/}"
+    if ! printf '%s\n' "$listed" | grep -Fxq "$rel"; then
+      coverage_fail="$coverage_fail
   $f（所属プロジェクト $proj が $sln に含まれていません）"
+    fi
+  fi
+  if [ -f "UnityKits.slnx" ]; then
+    listed=$(sln_projects "UnityKits.slnx")
+    if ! printf '%s\n' "$listed" | grep -Fxq "$proj"; then
+      coverage_fail="$coverage_fail
+  $f（所属プロジェクト $proj が UnityKits.slnx に含まれていません）"
+    fi
   fi
 }
 for f in "${cs_files[@]}"; do
   case "$f" in
-    */Unity/* | */Unity.Editor/*)
-      # Unity side sources are not built by the .NET solutions
-      ;;
+    */Unity/* | */Unity.Editor/* | sandbox/*) ;;
     *) check_coverage "$f" "$(lib_of "$f")" ;;
   esac
 done
@@ -231,22 +196,6 @@ if [ -n "$coverage_fail" ]; then
   echo "      プロジェクトをソリューションへ追加してからコミットしてください。"
   exit 1
 fi
-
-# 5. インデックスのスナップショットを作り、その中で検査する
-snap=$(mktemp -d)
-trap 'rm -rf "$snap"' EXIT
-if ! git checkout-index -a -f --prefix="$snap/"; then
-  echo "lint: インデックスのスナップショットを作成できませんでした"
-  exit 1
-fi
-# .local-feed は gitignore 対象のため、実物へのリンクを張る（restore 用）
-if [ -d "$ROOT/.local-feed" ] && [ ! -e "$snap/.local-feed" ]; then
-  ln -s "$ROOT/.local-feed" "$snap/.local-feed"
-fi
-if [ -d "$ROOT/MasterSerializer/.local-feed" ] && [ ! -e "$snap/MasterSerializer/.local-feed" ]; then
-  ln -s "$ROOT/MasterSerializer/.local-feed" "$snap/MasterSerializer/.local-feed"
-fi
-cd "$snap" || exit 1
 
 # 6. フォーマット検査（ツール未復元なら一度だけ復元して再試行する）
 if [ "${#cs_files[@]}" -gt 0 ]; then

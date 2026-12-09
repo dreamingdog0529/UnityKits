@@ -1,0 +1,80 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    steps:
+      - name: チェックアウト
+        uses: actions/checkout@v4
+
+      - name: .NET SDK セットアップ
+        uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+
+      - name: NuGet パッケージキャッシュ
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          restore-keys: |
+            ${{ runner.os }}-nuget-
+
+      - name: Python セットアップ
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.x"
+
+      - name: ローカルフィード準備
+        run: mkdir -p .local-feed
+
+      - name: ローカルツール復元
+        run: dotnet tool restore
+
+      - name: CSharpier フォーマット検証
+        run: dotnet csharpier check .
+
+      - name: USS 静的検証
+        run: python3 tools/check-uss.py
+
+      - name: ソリューション収録網羅性検証
+        run: |
+          python3 - << 'EOF'
+          import pathlib, sys, xml.etree.ElementTree as ET
+          root = pathlib.Path(".")
+          all_csprojs = sorted(p.as_posix() for p in root.glob("packages/**/*.csproj"))
+          root_sln = sorted(
+              el.attrib["Path"].replace("\\", "/")
+              for el in ET.parse("UnityKits.slnx").getroot().iter("Project")
+          )
+          if all_csprojs != root_sln:
+              print("UnityKits.slnx と packages/**/*.csproj が不一致", file=sys.stderr)
+              print("不足:", sorted(set(all_csprojs) - set(root_sln)), file=sys.stderr)
+              print("余剰:", sorted(set(root_sln) - set(all_csprojs)), file=sys.stderr)
+              sys.exit(1)
+          print(f"OK ({len(all_csprojs)} プロジェクト一致)")
+          EOF
+
+      - name: 統合テスト用ローカルフィード生成
+        run: |
+          dotnet build packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj --nologo
+          dotnet build packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj --nologo
+
+      - name: ビルド
+        run: dotnet build UnityKits.slnx --nologo
+
+      - name: テスト
+        run: dotnet test UnityKits.slnx --no-build --nologo

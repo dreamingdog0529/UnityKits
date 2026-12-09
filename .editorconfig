@@ -9,9 +9,6 @@ indent_size = 2
 insert_final_newline = true
 trim_trailing_whitespace = true
 
-# Visual Studio Spell checker configs (https://learn.microsoft.com/en-us/visualstudio/ide/text-spell-checker?view=vs-2022#how-to-customize-the-spell-checker)
-spelling_exclusion_path  = ./exclusion.dic
-
 [*.cs]
 indent_size = 4
 charset = utf-8-bom
@@ -124,7 +121,7 @@ csharp_preserve_single_line_blocks = true:none
 csharp_preserve_single_line_statements = false:none
 csharp_prefer_static_local_function = true:suggestion
 csharp_prefer_simple_using_statement = false:none
-csharp_style_prefer_switch_expression = true:suggestion
+csharp_style_prefer_switch_expression = false:suggestion
 
 # Code quality
 dotnet_style_readonly_field = true:suggestion
@@ -145,9 +142,9 @@ dotnet_style_prefer_conditional_expression_over_return = true:silent
 csharp_prefer_simple_default_expression = true:suggestion
 
 # Expression-bodied members
-csharp_style_expression_bodied_methods = true:silent
-csharp_style_expression_bodied_constructors = true:silent
-csharp_style_expression_bodied_operators = true:silent
+csharp_style_expression_bodied_methods = false:silent
+csharp_style_expression_bodied_constructors = false:silent
+csharp_style_expression_bodied_operators = false:silent
 csharp_style_expression_bodied_properties = true:silent
 csharp_style_expression_bodied_indexers = true:silent
 csharp_style_expression_bodied_accessors = true:silent
@@ -156,7 +153,7 @@ csharp_style_expression_bodied_local_functions = true:silent
 
 # Pattern matching
 csharp_style_pattern_matching_over_is_with_cast_check = true:suggestion
-csharp_style_pattern_matching_over_as_with_null_check = true:suggestion
+csharp_style_pattern_matching_over_as_with_null_check = false:suggestion
 csharp_style_inlined_variable_declaration = true:suggestion
 
 # Null checking preferences
@@ -195,7 +192,6 @@ csharp_space_between_square_brackets = false
 # Analyzers
 dotnet_code_quality.CA1052.api_surface = private, internal
 dotnet_code_quality.CA1802.api_surface = private, internal
-dotnet_code_quality.CA1822.api_surface = private, internal
 dotnet_code_quality.CA2208.api_surface = public
 
 # IDE0008: Use explicit type
@@ -212,8 +208,7 @@ dotnet_diagnostic.CS8644.severity = none
 
 dotnet_diagnostic.CA1816.severity = none
 
-# IDE1006: Naming rule violation (build gate for the naming rules above;
-# graduated globally in Task 10 once every library was clean)
+# IDE1006: 命名規則違反
 dotnet_diagnostic.IDE1006.severity = error
 
 # Naming-word checks (CA1711 / CA1716 / CA1720) are disabled repo-wide
@@ -231,10 +226,6 @@ dotnet_diagnostic.IDE0130.severity = none
 
 dotnet_diagnostic.CA1822.severity = none
 
-csharp_style_prefer_switch_expression = false:suggestion
-
-csharp_style_pattern_matching_over_as_with_null_check = false:suggestion
-
 dotnet_naming_symbols.functional_symbols.applicable_kinds           = property,method,event,delegate
 dotnet_naming_style.pascal_case_style.capitalization = pascal_case
 dotnet_naming_rule.functional_symbols_must_be_capitalized.symbols   = functional_symbols
@@ -249,9 +240,6 @@ dotnet_naming_rule.public_members_must_be_capitalized.symbols   = public_symbols
 dotnet_naming_rule.public_members_must_be_capitalized.style = first_word_upper_case_style
 dotnet_naming_rule.public_members_must_be_capitalized.severity = warning
 
-csharp_style_expression_bodied_methods = false:silent
-csharp_style_expression_bodied_constructors = false:silent
-csharp_style_expression_bodied_operators = false:silent
 csharp_style_namespace_declarations = file_scoped:suggestion
 csharp_style_prefer_method_group_conversion = true:silent
 csharp_style_prefer_top_level_statements = true:silent

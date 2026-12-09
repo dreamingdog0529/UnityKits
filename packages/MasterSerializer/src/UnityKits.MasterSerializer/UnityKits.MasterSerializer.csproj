@@ -1,0 +1,63 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSerializer</AssemblyName>
+    <RootNamespace>UnityKits.MasterSerializer</RootNamespace>
+    <TargetFramework>netstandard2.0</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.MasterSerializer</PackageId>
+    <Description>Schema-first master data foundation for MasterMemory: attributes, schema manifest, validation, store abstraction, registry, sync pipeline, and Pure C# runtime provider with bundled Roslyn source generator.</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
+    <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
+    <Compile Include="..\..\Unity\Runtime\Abstractions\*.cs" Link="Abstractions\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Attributes\*.cs" Link="Attributes\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Import\*.cs" Link="Import\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Pipeline\*.cs" Link="Pipeline\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Registry\*.cs" Link="Registry\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Runtime\*.cs" Link="Runtime\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Schema\*.cs" Link="Schema\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Table\*.cs" Link="Table\%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\Validation\*.cs" Link="Validation\%(Filename)%(Extension)" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="MasterMemory" Version="3.0.4" />
+    <PackageReference Include="MasterMemory.Annotations" Version="3.0.4" />
+    <PackageReference Include="MessagePack" Version="3.1.10" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" Version="8.0.0" />
+    <PackageReference Include="System.Text.Json" Version="8.0.5" />
+    <PackageReference Include="System.Threading.Tasks.Extensions" Version="4.5.4" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference
+      Include="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
+      PrivateAssets="all"
+      ReferenceOutputAssembly="false"
+      OutputItemType="Analyzer"
+      Pack="false"
+    />
+  </ItemGroup>
+  <PropertyGroup>
+    <TargetsForTfmSpecificContentInPackage>$(TargetsForTfmSpecificContentInPackage);_AddAnalyzersToPackage</TargetsForTfmSpecificContentInPackage>
+  </PropertyGroup>
+  <Target Name="_AddAnalyzersToPackage" DependsOnTargets="BuildOnlySettings;ResolveReferences">
+    <MSBuild
+      Projects="..\UnityKits.MasterSerializer.SourceGenerator\UnityKits.MasterSerializer.SourceGenerator.csproj"
+      Targets="Build"
+      Properties="Configuration=$(Configuration)"
+    >
+      <Output TaskParameter="TargetOutputs" ItemName="_AnalyzerTargetPath" />
+    </MSBuild>
+    <ItemGroup>
+      <TfmSpecificPackageFile Include="@(_AnalyzerTargetPath)" PackagePath="analyzers/dotnet/cs/" />
+    </ItemGroup>
+  </Target>
+</Project>

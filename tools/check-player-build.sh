@@ -1,5 +1,5 @@
 #!/bin/bash
-# プレイヤービルドのコンパイル確認。全 UPM パッケージを参照する UnityKits.Unity を
+# プレイヤービルドのコンパイル確認。全 UPM パッケージを参照する sandbox を
 # 開いてプレイヤービルドを行い、実行時アセンブリがプレイヤー向けに通ることと、
 # プロジェクトを開く段階でエディタ向けアセンブリが通ることをまとめて確認する。
 # エディタ内テストだけではプレイヤー専用のコンパイル失敗を拾えないため、その穴を埋める。
@@ -22,7 +22,7 @@ fi
 
 log=$(mktemp)
 trap 'rm -f "$log"' EXIT
-"$UNITY_BIN" -batchmode -nographics -quit -projectPath UnityKits.Unity -executeMethod UnityKits.PlayerBuildCheck.Run -logFile "$log"
+"$UNITY_BIN" -batchmode -nographics -quit -projectPath sandbox -executeMethod UnityKits.PlayerBuildCheck.Run -logFile "$log"
 status=$?
 
 if grep -q "error CS" "$log"; then

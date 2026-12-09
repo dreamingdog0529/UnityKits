@@ -1,0 +1,48 @@
+# 既定の改行自動判定
+* text=auto
+
+# テキストファイル
+*.cs text
+*.csproj text
+*.slnx text
+*.props text
+*.targets text
+*.json text
+*.asmdef text
+*.uss text
+*.uxml text
+*.meta text
+*.md text
+*.yml text
+*.yaml text
+*.xml text
+*.config text
+*.svg text
+*.txt text
+
+# シェルスクリプト・Git フック
+*.sh text eol=lf
+.githooks/** text eol=lf
+
+# Windows スクリプト
+*.ps1 text eol=crlf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+
+# バイナリファイル
+*.dll binary
+*.exe binary
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.zip binary
+*.nupkg binary
+*.snupkg binary
+*.pdf binary
+*.ttf binary
+*.otf binary
+*.woff binary
+*.woff2 binary

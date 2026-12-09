@@ -1,0 +1,7 @@
+<Project>
+  <Import Project="$([MSBuild]::GetPathOfFileAbove('Directory.Build.props', '$(MSBuildThisFileDirectory)../'))" />
+  <PropertyGroup>
+    <PackageProjectUrl>https://github.com/dreamingdog0529/UnityKits/tree/main/packages/Pathfinding</PackageProjectUrl>
+    <PackageTags>pathfinding;navigation;voxel;astar;hpastar;dots;unity</PackageTags>
+  </PropertyGroup>
+</Project>

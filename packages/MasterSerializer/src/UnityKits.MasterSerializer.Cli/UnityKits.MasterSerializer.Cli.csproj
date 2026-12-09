@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.MasterSerializer.Cli</AssemblyName>
+    <RootNamespace>UnityKits.MasterSerializer.Cli</RootNamespace>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>latest</LangVersion>
+    <Nullable>enable</Nullable>
+    <PackAsTool>true</PackAsTool>
+    <ToolCommandName>masterserializer</ToolCommandName>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.MasterSerializer.Cli</PackageId>
+    <Description>Headless CLI for MasterSerializer: Google Sheets sync/pull/validate, CSV sync/diff/validate, schema export, and MasterMemory binary build.</Description>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.MasterSerializer\UnityKits.MasterSerializer.csproj" />
+    <ProjectReference Include="..\UnityKits.MasterSerializer.Csv\UnityKits.MasterSerializer.Csv.csproj" />
+    <ProjectReference Include="..\UnityKits.MasterSerializer.GoogleSheets\UnityKits.MasterSerializer.GoogleSheets.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.MasterSerializer.Tests" />
+  </ItemGroup>
+</Project>

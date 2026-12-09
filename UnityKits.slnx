@@ -1,0 +1,132 @@
+<Solution>
+  <Folder Name="/AssetLoading/">
+    <Project Path="packages/AssetLoading/src/UnityKits.AssetLoading/UnityKits.AssetLoading.csproj" />
+    <Project Path="packages/AssetLoading/src/UnityKits.AssetLoading.R3/UnityKits.AssetLoading.R3.csproj" />
+    <Project Path="packages/AssetLoading/tests/UnityKits.AssetLoading.Tests/UnityKits.AssetLoading.Tests.csproj" />
+    <Project Path="packages/AssetLoading/tests/UnityKits.AssetLoading.R3.Tests/UnityKits.AssetLoading.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Audio/">
+    <Project Path="packages/Audio/src/UnityKits.Audio/UnityKits.Audio.csproj" />
+    <Project Path="packages/Audio/src/UnityKits.Audio.R3/UnityKits.Audio.R3.csproj" />
+    <Project Path="packages/Audio/src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj" />
+    <Project Path="packages/Audio/tests/UnityKits.Audio.Tests/UnityKits.Audio.Tests.csproj" />
+    <Project Path="packages/Audio/tests/UnityKits.Audio.R3.Tests/UnityKits.Audio.R3.Tests.csproj" />
+    <Project Path="packages/Audio/tests/UnityKits.Audio.SourceGenerator.Tests/UnityKits.Audio.SourceGenerator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Debug/">
+    <Project Path="packages/Debug/src/UnityKits.Debug/UnityKits.Debug.csproj" />
+    <Project Path="packages/Debug/src/UnityKits.Debug.Http/UnityKits.Debug.Http.csproj" />
+    <Project Path="packages/Debug/src/UnityKits.Debug.R3/UnityKits.Debug.R3.csproj" />
+    <Project Path="packages/Debug/tests/UnityKits.Debug.Tests/UnityKits.Debug.Tests.csproj" />
+    <Project Path="packages/Debug/tests/UnityKits.Debug.Adapters.Tests/UnityKits.Debug.Adapters.Tests.csproj" />
+    <Project Path="packages/Debug/tests/UnityKits.Debug.Http.Tests/UnityKits.Debug.Http.Tests.csproj" />
+    <Project Path="packages/Debug/tests/UnityKits.Debug.R3.Tests/UnityKits.Debug.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Firebase.Core/">
+    <Project Path="packages/Firebase.Core/src/UnityKits.Firebase.Core/UnityKits.Firebase.Core.csproj" />
+    <Project Path="packages/Firebase.Core/src/UnityKits.Firebase.Core.R3/UnityKits.Firebase.Core.R3.csproj" />
+    <Project Path="packages/Firebase.Core/tests/UnityKits.Firebase.Core.Tests/UnityKits.Firebase.Core.Tests.csproj" />
+    <Project Path="packages/Firebase.Core/tests/UnityKits.Firebase.Core.R3.Tests/UnityKits.Firebase.Core.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Firebase.Crashlytics/">
+    <Project Path="packages/Firebase.Crashlytics/src/UnityKits.Firebase.Crashlytics/UnityKits.Firebase.Crashlytics.csproj" />
+    <Project Path="packages/Firebase.Crashlytics/src/UnityKits.Firebase.Crashlytics.R3/UnityKits.Firebase.Crashlytics.R3.csproj" />
+    <Project Path="packages/Firebase.Crashlytics/tests/UnityKits.Firebase.Crashlytics.Tests/UnityKits.Firebase.Crashlytics.Tests.csproj" />
+    <Project Path="packages/Firebase.Crashlytics/tests/UnityKits.Firebase.Crashlytics.R3.Tests/UnityKits.Firebase.Crashlytics.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Foundation/">
+    <Project Path="packages/Foundation/src/UnityKits.Foundation/UnityKits.Foundation.csproj" />
+    <Project Path="packages/Foundation/src/UnityKits.Foundation.R3/UnityKits.Foundation.R3.csproj" />
+    <Project Path="packages/Foundation/tests/UnityKits.Foundation.Tests/UnityKits.Foundation.Tests.csproj" />
+    <Project Path="packages/Foundation/tests/UnityKits.Foundation.R3.Tests/UnityKits.Foundation.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Graphics/">
+    <Project Path="packages/Graphics/src/UnityKits.Graphics/UnityKits.Graphics.csproj" />
+    <Project Path="packages/Graphics/src/UnityKits.Graphics.R3/UnityKits.Graphics.R3.csproj" />
+    <Project Path="packages/Graphics/tests/UnityKits.Graphics.Tests/UnityKits.Graphics.Tests.csproj" />
+    <Project Path="packages/Graphics/tests/UnityKits.Graphics.R3.Tests/UnityKits.Graphics.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Input/">
+    <Project Path="packages/Input/src/UnityKits.Input.Core/UnityKits.Input.Core.csproj" />
+    <Project Path="packages/Input/tests/UnityKits.Input.Core.Tests/UnityKits.Input.Core.Tests.csproj" />
+    <Project Path="packages/Input/benchmarks/UnityKits.Input.Benchmarks/UnityKits.Input.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/Lifecycle/">
+    <Project Path="packages/Lifecycle/src/UnityKits.Lifecycle/UnityKits.Lifecycle.csproj" />
+    <Project Path="packages/Lifecycle/src/UnityKits.Lifecycle.R3/UnityKits.Lifecycle.R3.csproj" />
+    <Project Path="packages/Lifecycle/tests/UnityKits.Lifecycle.Tests/UnityKits.Lifecycle.Tests.csproj" />
+    <Project Path="packages/Lifecycle/tests/UnityKits.Lifecycle.R3.Tests/UnityKits.Lifecycle.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Logging/">
+    <Project Path="packages/Logging/src/UnityKits.Logging/UnityKits.Logging.csproj" />
+    <Project Path="packages/Logging/src/UnityKits.Logging.R3/UnityKits.Logging.R3.csproj" />
+    <Project Path="packages/Logging/tests/UnityKits.Logging.Tests/UnityKits.Logging.Tests.csproj" />
+    <Project Path="packages/Logging/tests/UnityKits.Logging.R3.Tests/UnityKits.Logging.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/MasterSerializer/">
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj" />
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.Cli/UnityKits.MasterSerializer.Cli.csproj" />
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.Csv/UnityKits.MasterSerializer.Csv.csproj" />
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.GoogleSheets/UnityKits.MasterSerializer.GoogleSheets.csproj" />
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.R3/UnityKits.MasterSerializer.R3.csproj" />
+    <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.SourceGenerator/UnityKits.MasterSerializer.SourceGenerator.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.Tests/UnityKits.MasterSerializer.Tests.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.Csv.Tests/UnityKits.MasterSerializer.Csv.Tests.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.GoogleSheets.Tests/UnityKits.MasterSerializer.GoogleSheets.Tests.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.R3.Tests/UnityKits.MasterSerializer.R3.Tests.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.SourceGenerator.Tests/UnityKits.MasterSerializer.SourceGenerator.Tests.csproj" />
+    <Project Path="packages/MasterSerializer/tests/UnityKits.MasterSerializer.SourceGenerator.IntegrationTests/UnityKits.MasterSerializer.SourceGenerator.IntegrationTests.csproj" />
+    <Project Path="packages/MasterSerializer/samples/CsvQuickstart/CsvQuickstart.csproj" />
+  </Folder>
+  <Folder Name="/Navigation/">
+    <Project Path="packages/Navigation/src/UnityKits.Navigation/UnityKits.Navigation.csproj" />
+    <Project Path="packages/Navigation/src/UnityKits.Navigation.R3/UnityKits.Navigation.R3.csproj" />
+    <Project Path="packages/Navigation/tests/UnityKits.Navigation.Tests/UnityKits.Navigation.Tests.csproj" />
+    <Project Path="packages/Navigation/tests/UnityKits.Navigation.R3.Tests/UnityKits.Navigation.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Pathfinding/">
+    <Project Path="packages/Pathfinding/src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj" />
+    <Project Path="packages/Pathfinding/src/UnityKits.Pathfinding.R3/UnityKits.Pathfinding.R3.csproj" />
+    <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.Tests/UnityKits.Pathfinding.Tests.csproj" />
+    <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.R3.Tests/UnityKits.Pathfinding.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Pooling/">
+    <Project Path="packages/Pooling/src/UnityKits.Pooling/UnityKits.Pooling.csproj" />
+    <Project Path="packages/Pooling/src/UnityKits.Pooling.R3/UnityKits.Pooling.R3.csproj" />
+    <Project Path="packages/Pooling/tests/UnityKits.Pooling.Tests/UnityKits.Pooling.Tests.csproj" />
+    <Project Path="packages/Pooling/tests/UnityKits.Pooling.R3.Tests/UnityKits.Pooling.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/SaveData/">
+    <Project Path="packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj" />
+    <Project Path="packages/SaveData/src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj" />
+    <Project Path="packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj" />
+    <Project Path="packages/SaveData/tests/UnityKits.SaveData.Tests/UnityKits.SaveData.Tests.csproj" />
+    <Project Path="packages/SaveData/tests/UnityKits.SaveData.R3.Tests/UnityKits.SaveData.R3.Tests.csproj" />
+    <Project Path="packages/SaveData/tests/UnityKits.SaveData.SourceGenerator.Tests/UnityKits.SaveData.SourceGenerator.Tests.csproj" />
+    <Project Path="packages/SaveData/tests/UnityKits.SaveData.SourceGenerator.IntegrationTests/UnityKits.SaveData.SourceGenerator.IntegrationTests.csproj" />
+    <Project Path="packages/SaveData/sandbox/SaveData.Benchmarks/SaveData.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/SignalRouter/">
+    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter/UnityKits.SignalRouter.csproj" />
+    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.Cli/UnityKits.SignalRouter.Cli.csproj" />
+    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.Http/UnityKits.SignalRouter.Http.csproj" />
+    <Project Path="packages/SignalRouter/src/UnityKits.SignalRouter.R3/UnityKits.SignalRouter.R3.csproj" />
+    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.Tests/UnityKits.SignalRouter.Tests.csproj" />
+    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.ApiSurface.Tests/UnityKits.SignalRouter.ApiSurface.Tests.csproj" />
+    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.Http.Tests/UnityKits.SignalRouter.Http.Tests.csproj" />
+    <Project Path="packages/SignalRouter/tests/UnityKits.SignalRouter.R3.Tests/UnityKits.SignalRouter.R3.Tests.csproj" />
+  </Folder>
+  <Folder Name="/Time/">
+    <Project Path="packages/Time/src/UnityKits.Time/UnityKits.Time.csproj" />
+    <Project Path="packages/Time/src/UnityKits.Time.R3/UnityKits.Time.R3.csproj" />
+    <Project Path="packages/Time/src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj" />
+    <Project Path="packages/Time/tests/UnityKits.Time.Tests/UnityKits.Time.Tests.csproj" />
+    <Project Path="packages/Time/tests/UnityKits.Time.R3.Tests/UnityKits.Time.R3.Tests.csproj" />
+    <Project Path="packages/Time/tests/UnityKits.Time.SourceGenerator.Tests/UnityKits.Time.SourceGenerator.Tests.csproj" />
+    <Project Path="packages/Time/benchmarks/UnityKits.Time.Benchmarks/UnityKits.Time.Benchmarks.csproj" />
+  </Folder>
+  <Folder Name="/Tween/">
+    <Project Path="packages/Tween/src/UnityKits.Tween/UnityKits.Tween.csproj" />
+    <Project Path="packages/Tween/tests/UnityKits.Tween.Tests/UnityKits.Tween.Tests.csproj" />
+  </Folder>
+</Solution>

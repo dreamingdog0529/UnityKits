@@ -1,5 +1,5 @@
 #!/bin/sh
-# UnityKits.Unity の packages.config に基づいて NuGet パッケージを Assets/Packages/ へ復元する。
+# sandbox の packages.config に基づいて NuGet パッケージを Assets/Packages/ へ復元する。
 # Unity のコンパイルエラーで OnLoadNugetPackageRestorer が走らない状態でも、
 # バッチモード実行やプロジェクト起動の前に DLL を正規手順で揃えられる。
 # 使い方: sh tools/restore-unity-packages.sh
@@ -23,4 +23,5 @@ if ! command -v nugetforunity > /dev/null 2>&1; then
   exit 1
 fi
 
-nugetforunity restore "$ROOT/UnityKits.Unity"
+mkdir -p "$ROOT/.local-feed"
+nugetforunity restore "$ROOT/sandbox"
