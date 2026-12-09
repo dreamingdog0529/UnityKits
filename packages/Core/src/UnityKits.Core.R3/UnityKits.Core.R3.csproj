@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <AssemblyName>UnityKits.Core.R3</AssemblyName>
+    <TargetFramework>netstandard2.1</TargetFramework>
+    <LangVersion>11.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+  </PropertyGroup>
+  <PropertyGroup>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Core.R3</PackageId>
+    <Description>UnityKits.Core 向けの R3 購読アダプタ。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+  </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+  <ItemGroup>
+    <PackageReference Include="R3" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\UnityKits.Core\UnityKits.Core.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\R3\*.cs" Link="%(Filename)%(Extension)" />
+    <Compile Include="..\..\Unity\Runtime\R3\Internal\*.cs" Link="Internal\%(Filename)%(Extension)" />
+  </ItemGroup>
+</Project>

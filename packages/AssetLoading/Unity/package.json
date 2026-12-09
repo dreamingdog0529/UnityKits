@@ -5,6 +5,7 @@
   "description": "参照カウント付きアセット読み込み・共有キャッシュ基盤と Addressables 標準バックエンド、R3 / VContainer / Debug 任意アダプタ。",
   "unity": "6000.6",
   "dependencies": {
-    "com.unity.addressables": "2.11.2"
+    "com.unity.addressables": "2.11.2",
+    "com.dreamingdog0529.core": "0.5.0"
   }
 }

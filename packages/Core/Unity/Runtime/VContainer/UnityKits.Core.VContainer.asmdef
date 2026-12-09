@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Core.VContainer",
+  "rootNamespace": "UnityKits",
+  "references": [
+    "UnityKits.Core",
+    "VContainer"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_CORE_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_CORE_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

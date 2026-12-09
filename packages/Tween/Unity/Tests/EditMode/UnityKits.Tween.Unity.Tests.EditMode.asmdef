@@ -8,7 +8,7 @@
     "UnityKits.Tween.R3",
     "UnityKits.Tween.VContainer",
     "UnityKits.Tween.Debug",
-    "UnityKits.Time",
+    "UnityKits.Core",
     "UnityKits.Debug",
     "UnityEngine.UI",
     "R3.Unity",
@@ -33,7 +33,7 @@
   ],
   "versionDefines": [
     {
-      "name": "com.dreamingdog0529.time",
+      "name": "com.dreamingdog0529.core",
       "expression": "",
       "define": "UNITYKITS_TWEEN_TIME"
     },

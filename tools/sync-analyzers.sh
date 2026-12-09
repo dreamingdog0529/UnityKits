@@ -20,7 +20,7 @@ GENERATORS=(
   "packages/Audio/src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj:packages/Audio/Unity/Analyzers/UnityKits.Audio.SourceGenerator.dll"
   "packages/MasterSerializer/src/UnityKits.MasterSerializer.SourceGenerator/UnityKits.MasterSerializer.SourceGenerator.csproj:packages/MasterSerializer/Unity/Analyzers/UnityKits.MasterSerializer.SourceGenerator.dll"
   "packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj:packages/SaveData/Unity/Analyzers/UnityKits.SaveData.SourceGenerator.dll"
-  "packages/Time/src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj:packages/Time/Unity/Analyzers/UnityKits.Time.SourceGenerator.dll"
+  "packages/Core/src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj:packages/Core/Unity/Analyzers/UnityKits.Time.SourceGenerator.dll"
 )
 
 drift=0
@@ -30,7 +30,7 @@ for entry in "${GENERATORS[@]}"; do
   name="$(basename "$csproj" .csproj)"
   src_dll="$(dirname "$csproj")/bin/Release/netstandard2.0/${name}.dll"
 
-  dotnet build "$csproj" -c Release -p:Deterministic=true --nologo -v:quiet --disable-build-servers
+  dotnet build "$csproj" -c Release -p:Deterministic=true -p:ContinuousIntegrationBuild=true -p:PathMap="${ROOT}=/src" --nologo -v:quiet --disable-build-servers
 
   if [ ! -f "$src_dll" ]; then
     echo "sync-analyzers: ビルド成果物が見つからない: $src_dll" >&2

@@ -1,0 +1,25 @@
+{
+  "name": "UnityKits.Core.Debug",
+  "rootNamespace": "UnityKits",
+  "references": [
+    "UnityKits.Core",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_CORE_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_CORE_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

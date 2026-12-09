@@ -1,8 +1,0 @@
-{
-  "name": "com.dreamingdog0529.logging",
-  "version": "0.4.0",
-  "displayName": "UnityKits Logging",
-  "description": "ログの出力側を担うパッケージ",
-  "unity": "6000.6",
-  "dependencies": {}
-}

@@ -6,7 +6,7 @@
         "UnityKits.Projectiles.Time",
         "UnityKits.Projectiles.Debug",
         "UnityKits.Movement",
-        "UnityKits.Time",
+        "UnityKits.Core",
         "UnityKits.Debug",
         "Unity.Burst",
         "Unity.Collections",
