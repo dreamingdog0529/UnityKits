@@ -17,6 +17,12 @@ sandbox/*.sln
 sandbox/*.slnx
 sandbox/Build/
 
+# Addressables ビルド生成物（sandbox）
+sandbox/Assets/AddressableAssetsData/Linux/
+sandbox/Assets/AddressableAssetsData/Linux.meta
+sandbox/Assets/AddressableAssetsData/link.xml
+sandbox/Assets/AddressableAssetsData/link.xml.meta
+
 # NuGetForUnity 復元パッケージ
 **/Assets/Packages/
 **/Assets/Packages.meta
