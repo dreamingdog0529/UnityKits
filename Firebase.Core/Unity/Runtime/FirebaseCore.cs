@@ -39,6 +39,7 @@ namespace UnityKits.Firebase.Core
                 return false;
             }
 
+            cancellationToken.ThrowIfCancellationRequested();
             action();
             return true;
         }

@@ -27,7 +27,9 @@ namespace UnityKits.Firebase.Core
         private int _dedupHits;
         private int _cacheHits;
         private int _totalFailures;
+        private int _activeRunCount;
         private bool _disposed;
+        private bool _disposeCtsDisposed;
 
         internal FirebaseCoreService(
             IFirebaseBackend backend,
@@ -65,7 +67,7 @@ namespace UnityKits.Firebase.Core
             {
                 lock (_gate)
                 {
-                    return _state == FirebaseInitState.Ready;
+                    return !_disposed && _state == FirebaseInitState.Ready;
                 }
             }
         }
@@ -125,6 +127,7 @@ namespace UnityKits.Firebase.Core
                     TaskCreationOptions.RunContinuationsAsynchronously
                 );
                 _inFlight = tcsToStart;
+                _activeRunCount++;
                 _totalRuns++;
                 if (_state != FirebaseInitState.Initializing)
                 {
@@ -137,12 +140,12 @@ namespace UnityKits.Firebase.Core
 
             if (stateChanged)
             {
-                RaiseStateChanged(FirebaseInitState.Initializing);
+                RaiseEvent(StateChanged, FirebaseInitState.Initializing);
             }
 
             if (statsSnapshot.HasValue)
             {
-                RaiseStatsChanged(statsSnapshot.Value);
+                RaiseEvent(StatsChanged, statsSnapshot.Value);
             }
 
             _ = RunInitializationAsync(tcsToStart);
@@ -163,17 +166,18 @@ namespace UnityKits.Firebase.Core
 
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    return new ValueTask<FirebaseInitResult>(
+                        FirebaseInitResult.Disabled("Firebase Core has been disposed.")
+                    );
+                }
+
                 if (_state == FirebaseInitState.Ready && _lastResult.HasValue)
                 {
                     _cacheHits++;
                     cachedReadyResult = _lastResult.Value;
                     statsSnapshot = CreateStatsLocked();
-                }
-                else if (_disposed)
-                {
-                    return new ValueTask<FirebaseInitResult>(
-                        FirebaseInitResult.Disabled("Firebase Core has been disposed.")
-                    );
                 }
                 else
                 {
@@ -182,6 +186,7 @@ namespace UnityKits.Firebase.Core
                         _inFlight = new TaskCompletionSource<FirebaseInitResult>(
                             TaskCreationOptions.RunContinuationsAsynchronously
                         );
+                        _activeRunCount++;
                         _totalRuns++;
                         if (_state != FirebaseInitState.Initializing)
                         {
@@ -205,7 +210,7 @@ namespace UnityKits.Firebase.Core
             {
                 if (statsSnapshot.HasValue)
                 {
-                    RaiseStatsChanged(statsSnapshot.Value);
+                    RaiseEvent(StatsChanged, statsSnapshot.Value);
                 }
 
                 return new ValueTask<FirebaseInitResult>(cachedReadyResult.Value);
@@ -213,12 +218,12 @@ namespace UnityKits.Firebase.Core
 
             if (stateChanged)
             {
-                RaiseStateChanged(FirebaseInitState.Initializing);
+                RaiseEvent(StateChanged, FirebaseInitState.Initializing);
             }
 
             if (statsSnapshot.HasValue)
             {
-                RaiseStatsChanged(statsSnapshot.Value);
+                RaiseEvent(StatsChanged, statsSnapshot.Value);
             }
 
             if (startNew)
@@ -257,11 +262,16 @@ namespace UnityKits.Firebase.Core
 
             lock (_gate)
             {
+                if (_disposed)
+                {
+                    return NoOpDisposable.Instance;
+                }
+
                 if (_state == FirebaseInitState.Ready)
                 {
                     invokeNow = true;
                 }
-                else if (!_disposed)
+                else
                 {
                     subscription = new ReadySubscription(this, callback);
                     _readyCallbacks.Add(subscription);
@@ -270,7 +280,7 @@ namespace UnityKits.Firebase.Core
 
             if (invokeNow)
             {
-                callback();
+                InvokeSafely(callback);
                 return NoOpDisposable.Instance;
             }
 
@@ -279,6 +289,10 @@ namespace UnityKits.Firebase.Core
 
         public void Dispose()
         {
+            var shouldCancel = false;
+            var shouldDisposeCts = false;
+            var shouldClearEvents = false;
+
             lock (_gate)
             {
                 if (_disposed)
@@ -287,15 +301,35 @@ namespace UnityKits.Firebase.Core
                 }
 
                 _disposed = true;
-                _readyCallbacks.Clear();
+                ClearReadyCallbacksLocked();
+                shouldCancel = !_disposeCtsDisposed;
+                if (_activeRunCount == 0)
+                {
+                    if (!_disposeCtsDisposed)
+                    {
+                        _disposeCtsDisposed = true;
+                        shouldDisposeCts = true;
+                    }
+
+                    shouldClearEvents = true;
+                }
             }
 
-            try
+            if (shouldCancel)
             {
-                _disposeCts.Cancel();
+                try
+                {
+                    _disposeCts.Cancel();
+                }
+                catch (ObjectDisposedException) { }
             }
-            catch (ObjectDisposedException) { }
-            finally
+
+            if (shouldClearEvents)
+            {
+                ClearEventHandlers();
+            }
+
+            if (shouldDisposeCts)
             {
                 _disposeCts.Dispose();
             }
@@ -305,131 +339,204 @@ namespace UnityKits.Firebase.Core
         {
             var stopwatch = Stopwatch.StartNew();
             var attempts = 0;
-            FirebaseInitResult result;
-
+            FirebaseInitResult result = default;
             CancellationTokenSource? linkedCts = null;
-            CancellationToken runToken;
 
             try
             {
-                if (_timeout.HasValue)
+                CancellationToken runToken = default;
+                var alreadyDisposed = false;
+
+                lock (_gate)
                 {
-                    linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
-                    linkedCts.CancelAfter(_timeout.Value);
-                    runToken = linkedCts.Token;
+                    if (_disposed)
+                    {
+                        alreadyDisposed = true;
+                    }
+                    else if (_timeout.HasValue)
+                    {
+                        linkedCts = CancellationTokenSource.CreateLinkedTokenSource(_disposeCts.Token);
+                        linkedCts.CancelAfter(_timeout.Value);
+                        runToken = linkedCts.Token;
+                    }
+                    else
+                    {
+                        runToken = _disposeCts.Token;
+                    }
+                }
+
+                if (alreadyDisposed)
+                {
+                    stopwatch.Stop();
+                    result = FirebaseInitResult.Disabled("Firebase Core has been disposed.");
                 }
                 else
                 {
-                    runToken = _disposeCts.Token;
+                    try
+                    {
+                        result = await ExecuteInitializationSequenceAsync(
+                                stopwatch,
+                                incrementAttempt: () =>
+                                {
+                                    attempts++;
+                                    lock (_gate)
+                                    {
+                                        _totalDependencyCheckAttempts++;
+                                    }
+                                },
+                                runToken
+                            )
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException exception) when (runToken.IsCancellationRequested)
+                    {
+                        stopwatch.Stop();
+                        var disposed = IsDisposed;
+                        var reason = disposed ? FirebaseInitFailureReason.Disabled : FirebaseInitFailureReason.TimedOut;
+                        var message = disposed
+                            ? "Firebase Core initialization was canceled because the service was disposed."
+                            : $"Firebase Core initialization timed out after {stopwatch.Elapsed.TotalMilliseconds:F0}ms.";
+                        result = FirebaseInitResult.Failed(
+                            reason,
+                            FirebaseDependencyStatus.Unknown,
+                            attempts,
+                            stopwatch.Elapsed,
+                            message,
+                            exception
+                        );
+                    }
+                    catch (Exception exception)
+                    {
+                        stopwatch.Stop();
+                        result = FirebaseInitResult.Failed(
+                            FirebaseInitFailureReason.UnexpectedError,
+                            FirebaseDependencyStatus.Unknown,
+                            attempts,
+                            stopwatch.Elapsed,
+                            "Unexpected error while initializing Firebase.",
+                            exception
+                        );
+                    }
                 }
 
-                result = await ExecuteInitializationSequenceAsync(
-                    stopwatch,
-                    incrementAttempt: () =>
+                FirebaseInitState newState = default;
+                FirebaseCoreStats statsSnapshot = default;
+                Action?[]? readyToInvoke = null;
+                var suppressNotifications = false;
+
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_inFlight, tcs))
                     {
-                        attempts++;
-                        lock (_gate)
+                        _inFlight = null;
+                    }
+
+                    if (_disposed)
+                    {
+                        suppressNotifications = true;
+                        ClearReadyCallbacksLocked();
+                        if (result.IsSuccess || result.FailureReason != FirebaseInitFailureReason.Disabled)
                         {
-                            _totalDependencyCheckAttempts++;
+                            result = FirebaseInitResult.Disabled("Firebase Core has been disposed.");
                         }
-                    },
-                    runToken
-                );
-            }
-            catch (OperationCanceledException exception)
-            {
-                stopwatch.Stop();
-                var reason = IsDisposed ? FirebaseInitFailureReason.Disabled : FirebaseInitFailureReason.TimedOut;
-                var message = IsDisposed
-                    ? "Firebase Core initialization was canceled because the service was disposed."
-                    : $"Firebase Core initialization timed out after {stopwatch.Elapsed.TotalMilliseconds:F0}ms.";
-                result = FirebaseInitResult.Failed(
-                    reason,
-                    FirebaseDependencyStatus.Unknown,
-                    attempts,
-                    stopwatch.Elapsed,
-                    message,
-                    exception
-                );
-            }
-            catch (Exception exception)
-            {
-                stopwatch.Stop();
-                result = FirebaseInitResult.Failed(
-                    FirebaseInitFailureReason.UnexpectedError,
-                    FirebaseDependencyStatus.Unknown,
-                    attempts,
-                    stopwatch.Elapsed,
-                    "Unexpected error while initializing Firebase.",
-                    exception
-                );
+
+                        _lastResult = result;
+                        _state = FirebaseInitState.Failed;
+                    }
+                    else
+                    {
+                        _lastResult = result;
+                        if (result.IsSuccess)
+                        {
+                            _state = FirebaseInitState.Ready;
+                            if (_readyCallbacks.Count > 0)
+                            {
+                                readyToInvoke = new Action?[_readyCallbacks.Count];
+                                for (var i = 0; i < _readyCallbacks.Count; i++)
+                                {
+                                    readyToInvoke[i] = _readyCallbacks[i].Callback;
+                                }
+
+                                ClearReadyCallbacksLocked();
+                            }
+                        }
+                        else
+                        {
+                            _state = FirebaseInitState.Failed;
+                            _totalFailures++;
+                        }
+
+                        newState = _state;
+                        statsSnapshot = CreateStatsLocked();
+                    }
+                }
+
+                if (!suppressNotifications)
+                {
+                    if (!result.IsSuccess)
+                    {
+                        InvokeSafely(_failureHandler, result);
+                    }
+
+                    RaiseEvent(StateChanged, newState);
+                    if (result.IsSuccess)
+                    {
+                        RaiseEvent(Initialized, result);
+                    }
+                    else
+                    {
+                        RaiseEvent(InitializationFailed, result);
+                    }
+
+                    RaiseEvent(StatsChanged, statsSnapshot);
+
+                    if (readyToInvoke is not null)
+                    {
+                        for (var i = 0; i < readyToInvoke.Length; i++)
+                        {
+                            InvokeSafely(readyToInvoke[i]);
+                        }
+                    }
+                }
             }
             finally
             {
                 linkedCts?.Dispose();
-            }
 
-            FirebaseInitState newState;
-            FirebaseCoreStats statsSnapshot;
-            Action[]? readyToInvoke = null;
+                var shouldDisposeCts = false;
+                var shouldClearEvents = false;
 
-            lock (_gate)
-            {
-                if (ReferenceEquals(_inFlight, tcs))
+                lock (_gate)
                 {
-                    _inFlight = null;
-                }
-
-                _lastResult = result;
-                if (result.IsSuccess)
-                {
-                    _state = FirebaseInitState.Ready;
-                    if (_readyCallbacks.Count > 0)
+                    if (ReferenceEquals(_inFlight, tcs))
                     {
-                        readyToInvoke = new Action[_readyCallbacks.Count];
-                        for (var i = 0; i < _readyCallbacks.Count; i++)
+                        _inFlight = null;
+                    }
+
+                    _activeRunCount--;
+                    if (_disposed && _activeRunCount == 0)
+                    {
+                        if (!_disposeCtsDisposed)
                         {
-                            readyToInvoke[i] = _readyCallbacks[i].Callback;
+                            _disposeCtsDisposed = true;
+                            shouldDisposeCts = true;
                         }
 
-                        _readyCallbacks.Clear();
+                        shouldClearEvents = true;
                     }
                 }
-                else
+
+                if (shouldClearEvents)
                 {
-                    _state = FirebaseInitState.Failed;
-                    _totalFailures++;
+                    ClearEventHandlers();
                 }
 
-                newState = _state;
-                statsSnapshot = CreateStatsLocked();
-            }
-
-            if (!result.IsSuccess)
-            {
-                InvokeSafely(_failureHandler, result);
-            }
-
-            tcs.TrySetResult(result);
-
-            RaiseStateChanged(newState);
-            if (result.IsSuccess)
-            {
-                RaiseInitialized(result);
-            }
-            else
-            {
-                RaiseInitializationFailed(result);
-            }
-
-            RaiseStatsChanged(statsSnapshot);
-
-            if (readyToInvoke is not null)
-            {
-                for (var i = 0; i < readyToInvoke.Length; i++)
+                if (shouldDisposeCts)
                 {
-                    InvokeSafely(readyToInvoke[i]);
+                    _disposeCts.Dispose();
                 }
+
+                tcs.TrySetResult(result);
             }
         }
 
@@ -450,16 +557,43 @@ namespace UnityKits.Firebase.Core
 
                 try
                 {
-                    dependencyStatus = await _backend.CheckAndFixDependenciesAsync(cancellationToken);
+                    dependencyStatus = await AwaitWithCancellationAsync(
+                            _backend.CheckAndFixDependenciesAsync(cancellationToken),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
                     break;
                 }
-                catch (OperationCanceledException)
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
                 {
                     throw;
                 }
                 catch (Exception exception) when (attempts < _maxRetryAttempts && _retryPredicate(exception))
                 {
-                    await _delayProvider(_retryDelay, cancellationToken);
+                    try
+                    {
+                        await AwaitWithCancellationAsync(
+                                _delayProvider(_retryDelay, cancellationToken),
+                                cancellationToken
+                            )
+                            .ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                    {
+                        throw;
+                    }
+                    catch (Exception delayException)
+                    {
+                        stopwatch.Stop();
+                        return FirebaseInitResult.Failed(
+                            FirebaseInitFailureReason.DependencyCheckFailed,
+                            FirebaseDependencyStatus.Unknown,
+                            attempts,
+                            stopwatch.Elapsed,
+                            "Failed while waiting to retry Firebase dependency check.",
+                            delayException
+                        );
+                    }
                 }
                 catch (Exception exception)
                 {
@@ -492,9 +626,13 @@ namespace UnityKits.Firebase.Core
             bool appCreated;
             try
             {
-                appCreated = await _backend.EnsureAppCreatedAsync(cancellationToken);
+                appCreated = await AwaitWithCancellationAsync(
+                        _backend.EnsureAppCreatedAsync(cancellationToken),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
                 throw;
             }
@@ -529,6 +667,24 @@ namespace UnityKits.Firebase.Core
         private FirebaseCoreStats CreateStatsLocked() =>
             new(_state, _totalRuns, _totalDependencyCheckAttempts, _dedupHits, _cacheHits, _totalFailures, _lastResult);
 
+        private void ClearReadyCallbacksLocked()
+        {
+            for (var i = 0; i < _readyCallbacks.Count; i++)
+            {
+                _readyCallbacks[i].ClearCallback();
+            }
+
+            _readyCallbacks.Clear();
+        }
+
+        private void ClearEventHandlers()
+        {
+            StateChanged = null;
+            Initialized = null;
+            InitializationFailed = null;
+            StatsChanged = null;
+        }
+
         private void RemoveReadySubscription(ReadySubscription subscription)
         {
             lock (_gate)
@@ -537,9 +693,8 @@ namespace UnityKits.Firebase.Core
             }
         }
 
-        private void RaiseStateChanged(FirebaseInitState state)
+        private static void RaiseEvent<T>(Action<T>? handler, T arg)
         {
-            var handler = StateChanged;
             if (handler is null)
             {
                 return;
@@ -547,49 +702,7 @@ namespace UnityKits.Firebase.Core
 
             foreach (var listener in handler.GetInvocationList())
             {
-                InvokeSafely((Action<FirebaseInitState>)listener, state);
-            }
-        }
-
-        private void RaiseInitialized(FirebaseInitResult result)
-        {
-            var handler = Initialized;
-            if (handler is null)
-            {
-                return;
-            }
-
-            foreach (var listener in handler.GetInvocationList())
-            {
-                InvokeSafely((Action<FirebaseInitResult>)listener, result);
-            }
-        }
-
-        private void RaiseInitializationFailed(FirebaseInitResult result)
-        {
-            var handler = InitializationFailed;
-            if (handler is null)
-            {
-                return;
-            }
-
-            foreach (var listener in handler.GetInvocationList())
-            {
-                InvokeSafely((Action<FirebaseInitResult>)listener, result);
-            }
-        }
-
-        private void RaiseStatsChanged(FirebaseCoreStats stats)
-        {
-            var handler = StatsChanged;
-            if (handler is null)
-            {
-                return;
-            }
-
-            foreach (var listener in handler.GetInvocationList())
-            {
-                InvokeSafely((Action<FirebaseCoreStats>)listener, stats);
+                InvokeSafely((Action<T>)listener, arg);
             }
         }
 
@@ -629,7 +742,7 @@ namespace UnityKits.Firebase.Core
 
         private static async ValueTask<bool> AwaitWaitUntilReadyAsync(ValueTask<FirebaseInitResult> resultTask)
         {
-            var result = await resultTask;
+            var result = await resultTask.ConfigureAwait(false);
             return result.IsSuccess;
         }
 
@@ -644,29 +757,94 @@ namespace UnityKits.Firebase.Core
                 cancelTcs
             );
 
-            var completed = await Task.WhenAny(task, cancelTcs.Task);
+            var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(false);
             if (!ReferenceEquals(completed, task))
             {
                 cancellationToken.ThrowIfCancellationRequested();
             }
 
-            return await task;
+            return await task.ConfigureAwait(false);
+        }
+
+        private static async ValueTask<T> AwaitWithCancellationAsync<T>(
+            ValueTask<T> valueTask,
+            CancellationToken cancellationToken
+        )
+        {
+            if (valueTask.IsCompleted || !cancellationToken.CanBeCanceled)
+            {
+                return await valueTask.ConfigureAwait(false);
+            }
+
+            var task = valueTask.AsTask();
+            var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = cancellationToken.Register(
+                static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
+                cancelTcs
+            );
+
+            var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(false);
+            if (!ReferenceEquals(completed, task))
+            {
+                ObserveException(task);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            return await task.ConfigureAwait(false);
+        }
+
+        private static async Task AwaitWithCancellationAsync(Task task, CancellationToken cancellationToken)
+        {
+            if (task.IsCompleted || !cancellationToken.CanBeCanceled)
+            {
+                await task.ConfigureAwait(false);
+                return;
+            }
+
+            var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using var registration = cancellationToken.Register(
+                static state => ((TaskCompletionSource<bool>)state!).TrySetResult(true),
+                cancelTcs
+            );
+
+            var completed = await Task.WhenAny(task, cancelTcs.Task).ConfigureAwait(false);
+            if (!ReferenceEquals(completed, task))
+            {
+                ObserveException(task);
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            await task.ConfigureAwait(false);
+        }
+
+        private static void ObserveException(Task task)
+        {
+            _ = task.ContinueWith(
+                static t => _ = t.Exception,
+                CancellationToken.None,
+                TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                TaskScheduler.Default
+            );
         }
 
         private sealed class ReadySubscription : IDisposable
         {
             private FirebaseCoreService? _owner;
+            private Action? _callback;
 
             public ReadySubscription(FirebaseCoreService owner, Action callback)
             {
                 _owner = owner;
-                Callback = callback;
+                _callback = callback;
             }
 
-            public Action Callback { get; }
+            public Action? Callback => Volatile.Read(ref _callback);
+
+            public void ClearCallback() => Interlocked.Exchange(ref _callback, null);
 
             public void Dispose()
             {
+                ClearCallback();
                 var owner = Interlocked.Exchange(ref _owner, null);
                 owner?.RemoveReadySubscription(this);
             }

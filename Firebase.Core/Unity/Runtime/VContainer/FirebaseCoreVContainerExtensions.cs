@@ -211,11 +211,11 @@ namespace UnityKits.Firebase.Core.VContainer
                 return FirebaseCore.Disabled;
             }
 
-            var builder = FirebaseCore.Create(backend);
+            var builder = FirebaseCore.Create(backend).AutoStart(false);
             var logger = resolver.ResolveOrDefault<ILogger<FirebaseCoreService>>();
             if (logger is not null)
             {
-                builder.WithFailureHandler(result =>
+                builder.OnInitializationFailed(result =>
                 {
                     if (result.Exception is not null)
                     {
@@ -247,27 +247,26 @@ namespace UnityKits.Firebase.Core.VContainer
                 }
             }
 
-            builder.AutoStart(AutoStart);
             return builder.Build();
         }
     }
 
     internal sealed class FirebaseCoreAutoStarter : IStartable
     {
-        private readonly IFirebaseCore _core;
+        private readonly IObjectResolver _resolver;
         private readonly FirebaseCoreRegistrationOptions _options;
 
-        public FirebaseCoreAutoStarter(IFirebaseCore core, FirebaseCoreRegistrationOptions options)
+        public FirebaseCoreAutoStarter(IObjectResolver resolver, FirebaseCoreRegistrationOptions options)
         {
-            _core = core;
+            _resolver = resolver;
             _options = options;
         }
 
         public void Start()
         {
-            if (_options.AutoStart)
+            if (_options.AutoStart && !_options.Disabled)
             {
-                _core.StartBackgroundInitialization();
+                _resolver.Resolve<IFirebaseCore>().StartBackgroundInitialization();
             }
         }
     }
