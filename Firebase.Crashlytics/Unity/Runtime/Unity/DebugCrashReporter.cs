@@ -4,32 +4,49 @@ namespace UnityKits.Firebase.Crashlytics
 {
     public sealed class DebugCrashReporter : ICrashReporter
     {
+        private readonly object _gate = new();
         private bool _collectionEnabled = true;
         private bool _reportUncaughtExceptionsAsFatal;
 
         public bool CollectionEnabled
         {
-            get => _collectionEnabled;
+            get
+            {
+                lock (_gate)
+                    return _collectionEnabled;
+            }
             set
             {
-                if (_collectionEnabled == value)
-                    return;
+                lock (_gate)
+                {
+                    if (_collectionEnabled == value)
+                        return;
 
-                _collectionEnabled = value;
-                CollectionEnabledChanged?.Invoke(value);
+                    _collectionEnabled = value;
+                }
+
+                RaiseBoolEvent(CollectionEnabledChanged, value);
             }
         }
 
         public bool ReportUncaughtExceptionsAsFatal
         {
-            get => _reportUncaughtExceptionsAsFatal;
+            get
+            {
+                lock (_gate)
+                    return _reportUncaughtExceptionsAsFatal;
+            }
             set
             {
-                if (_reportUncaughtExceptionsAsFatal == value)
-                    return;
+                lock (_gate)
+                {
+                    if (_reportUncaughtExceptionsAsFatal == value)
+                        return;
 
-                _reportUncaughtExceptionsAsFatal = value;
-                ReportUncaughtExceptionsAsFatalChanged?.Invoke(value);
+                    _reportUncaughtExceptionsAsFatal = value;
+                }
+
+                RaiseBoolEvent(ReportUncaughtExceptionsAsFatalChanged, value);
             }
         }
 
@@ -65,7 +82,23 @@ namespace UnityKits.Firebase.Crashlytics
 
         public void SetUserId(string? userId)
         {
-            UnityEngine.Debug.Log($"Crashlytics user id: {userId}");
+            UnityEngine.Debug.Log($"Crashlytics user id: {userId ?? string.Empty}");
+        }
+
+        private static void RaiseBoolEvent(Action<bool>? handler, bool value)
+        {
+            if (handler is null)
+                return;
+
+            var delegates = handler.GetInvocationList();
+            for (var i = 0; i < delegates.Length; i++)
+            {
+                try
+                {
+                    ((Action<bool>)delegates[i])(value);
+                }
+                catch (Exception) { }
+            }
         }
     }
 }

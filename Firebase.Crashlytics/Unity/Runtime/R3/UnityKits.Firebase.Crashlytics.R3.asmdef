@@ -1,6 +1,6 @@
 {
     "name": "UnityKits.Firebase.Crashlytics.R3",
-    "rootNamespace": "UnityKits.Firebase.Crashlytics.R3",
+    "rootNamespace": "UnityKits.Firebase.Crashlytics",
     "references": [
         "UnityKits.Firebase.Crashlytics",
         "R3.Unity"
@@ -21,5 +21,5 @@
             "define": "UNITYKITS_FIREBASECRASHLYTICS_R3"
         }
     ],
-    "noEngineReferences": false
+    "noEngineReferences": true
 }

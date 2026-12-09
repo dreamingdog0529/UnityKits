@@ -18,11 +18,9 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
 
         public async ValueTask<ICrashReporter?> InitializeAsync(CancellationToken cancellationToken = default)
         {
-            var initialized = await _firebaseCore.WaitUntilReadyAsync(cancellationToken);
+            var initialized = await _firebaseCore.WaitUntilReadyAsync(cancellationToken).ConfigureAwait(false);
             if (!initialized)
-            {
                 return null;
-            }
 
             var reporter = new FirebaseCrashlyticsReporter
             {

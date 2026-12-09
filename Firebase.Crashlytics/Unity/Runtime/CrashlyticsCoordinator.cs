@@ -4,14 +4,19 @@ using System.Threading.Tasks;
 
 namespace UnityKits.Firebase.Crashlytics
 {
-    public sealed class CrashlyticsCoordinator
+    public sealed class CrashlyticsCoordinator : IDisposable
     {
         private readonly object _gate = new();
         private readonly ICrashlyticsBackend _backend;
         private readonly BufferedCrashReporter _reporter;
+        private readonly CancellationTokenSource _disposeCts = new();
         private CrashlyticsInitializationState _state = CrashlyticsInitializationState.Uninitialized;
         private TaskCompletionSource<bool>? _inFlight;
+        private Exception? _lastError;
         private int _attemptCount;
+        private int _activeRunCount;
+        private bool _disposed;
+        private bool _disposeCtsDisposed;
 
         public CrashlyticsCoordinator(ICrashlyticsBackend backend, BufferedCrashReporter? reporter = null)
         {
@@ -32,7 +37,14 @@ namespace UnityKits.Firebase.Crashlytics
             }
         }
 
-        public bool IsInitialized => State == CrashlyticsInitializationState.Succeeded;
+        public bool IsInitialized
+        {
+            get
+            {
+                lock (_gate)
+                    return !_disposed && _state == CrashlyticsInitializationState.Succeeded;
+            }
+        }
 
         public int AttemptCount
         {
@@ -43,15 +55,28 @@ namespace UnityKits.Firebase.Crashlytics
             }
         }
 
+        public Exception? LastError
+        {
+            get
+            {
+                lock (_gate)
+                    return _lastError;
+            }
+        }
+
         public event Action<CrashlyticsInitializationState>? StateChanged;
 
         public ValueTask<bool> InitializeAsync(CancellationToken cancellationToken = default)
         {
             TaskCompletionSource<bool> inFlight;
             bool startNew = false;
+            CancellationToken disposeToken = default;
 
             lock (_gate)
             {
+                if (_disposed)
+                    return new ValueTask<bool>(false);
+
                 if (_state == CrashlyticsInitializationState.Succeeded)
                     return new ValueTask<bool>(true);
 
@@ -62,7 +87,10 @@ namespace UnityKits.Firebase.Crashlytics
                 {
                     _inFlight = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
                     _attemptCount++;
+                    _activeRunCount++;
+                    _lastError = null;
                     _state = CrashlyticsInitializationState.Initializing;
+                    disposeToken = _disposeCts.Token;
                     startNew = true;
                 }
 
@@ -71,8 +99,8 @@ namespace UnityKits.Firebase.Crashlytics
 
             if (startNew)
             {
-                StateChanged?.Invoke(CrashlyticsInitializationState.Initializing);
-                _ = RunInitializationAsync(inFlight);
+                RaiseStateChanged(CrashlyticsInitializationState.Initializing);
+                _ = RunInitializationAsync(inFlight, disposeToken);
             }
 
             return cancellationToken.CanBeCanceled
@@ -85,6 +113,34 @@ namespace UnityKits.Firebase.Crashlytics
             _ = RunInBackgroundAsync(cancellationToken);
         }
 
+        public void Dispose()
+        {
+            bool disposeCtsNow = false;
+            lock (_gate)
+            {
+                if (_disposed)
+                    return;
+
+                _disposed = true;
+                if (_activeRunCount == 0 && !_disposeCtsDisposed)
+                {
+                    _disposeCtsDisposed = true;
+                    disposeCtsNow = true;
+                }
+            }
+
+            try
+            {
+                _disposeCts.Cancel();
+            }
+            catch (ObjectDisposedException) { }
+
+            if (disposeCtsNow)
+                _disposeCts.Dispose();
+
+            StateChanged = null;
+        }
+
         private async Task RunInBackgroundAsync(CancellationToken cancellationToken)
         {
             try
@@ -95,48 +151,113 @@ namespace UnityKits.Firebase.Crashlytics
             catch (Exception) { }
         }
 
-        private async Task RunInitializationAsync(TaskCompletionSource<bool> tcs)
+        private async Task RunInitializationAsync(TaskCompletionSource<bool> tcs, CancellationToken disposeToken)
         {
             ICrashReporter? target = null;
-            try
-            {
-                target = await _backend.InitializeAsync(CancellationToken.None).ConfigureAwait(false);
-            }
-            catch (Exception)
-            {
-                target = null;
-            }
+            Exception? error = null;
+            bool succeeded = false;
 
-            if (target is not null)
+            try
             {
                 try
                 {
-                    _reporter.Activate(target);
+                    target = await _backend.InitializeAsync(disposeToken).ConfigureAwait(false);
                 }
-                catch (Exception)
+                catch (Exception ex)
+                {
+                    error = ex;
+                    target = null;
+                }
+
+                bool disposedBeforeActivate;
+                lock (_gate)
+                    disposedBeforeActivate = _disposed;
+
+                if (target is not null && !disposedBeforeActivate)
+                {
+                    try
+                    {
+                        _reporter.Activate(target);
+                    }
+                    catch (Exception ex)
+                    {
+                        error = ex;
+                        target = null;
+                    }
+                }
+                else
                 {
                     target = null;
                 }
+
+                succeeded = target is not null;
+                if (!succeeded)
+                    _reporter.DiscardToNoOp();
+
+                CrashlyticsInitializationState nextState = CrashlyticsInitializationState.Failed;
+                bool shouldNotify = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_inFlight, tcs))
+                        _inFlight = null;
+
+                    if (_disposed)
+                    {
+                        succeeded = false;
+                        _state = CrashlyticsInitializationState.Failed;
+                    }
+                    else
+                    {
+                        _lastError = succeeded ? null : error;
+                        nextState = succeeded
+                            ? CrashlyticsInitializationState.Succeeded
+                            : CrashlyticsInitializationState.Failed;
+                        _state = nextState;
+                        shouldNotify = true;
+                    }
+                }
+
+                if (shouldNotify)
+                    RaiseStateChanged(nextState);
             }
-
-            CrashlyticsInitializationState nextState;
-            bool succeeded = target is not null;
-            if (!succeeded)
-                _reporter.DiscardToNoOp();
-
-            lock (_gate)
+            finally
             {
-                nextState = succeeded
-                    ? CrashlyticsInitializationState.Succeeded
-                    : CrashlyticsInitializationState.Failed;
-                _state = nextState;
+                bool disposeCtsNow = false;
+                lock (_gate)
+                {
+                    if (ReferenceEquals(_inFlight, tcs))
+                        _inFlight = null;
 
-                if (ReferenceEquals(_inFlight, tcs))
-                    _inFlight = null;
+                    _activeRunCount--;
+                    if (_disposed && _activeRunCount == 0 && !_disposeCtsDisposed)
+                    {
+                        _disposeCtsDisposed = true;
+                        disposeCtsNow = true;
+                    }
+                }
+
+                tcs.TrySetResult(succeeded);
+
+                if (disposeCtsNow)
+                    _disposeCts.Dispose();
             }
+        }
 
-            StateChanged?.Invoke(nextState);
-            tcs.TrySetResult(succeeded);
+        private void RaiseStateChanged(CrashlyticsInitializationState state)
+        {
+            var handler = StateChanged;
+            if (handler is null)
+                return;
+
+            var delegates = handler.GetInvocationList();
+            for (var i = 0; i < delegates.Length; i++)
+            {
+                try
+                {
+                    ((Action<CrashlyticsInitializationState>)delegates[i])(state);
+                }
+                catch (Exception) { }
+            }
         }
 
         private static async ValueTask<bool> WaitWithCancellationAsync(
@@ -147,8 +268,12 @@ namespace UnityKits.Firebase.Crashlytics
             var cancellationTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using (
                 cancellationToken.Register(
-                    static state => ((TaskCompletionSource<bool>)state!).TrySetCanceled(),
-                    cancellationTcs
+                    static state =>
+                    {
+                        var pair = ((TaskCompletionSource<bool> Tcs, CancellationToken Token))state!;
+                        pair.Tcs.TrySetCanceled(pair.Token);
+                    },
+                    (cancellationTcs, cancellationToken)
                 )
             )
             {

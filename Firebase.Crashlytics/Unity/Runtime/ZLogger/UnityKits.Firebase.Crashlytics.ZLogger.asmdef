@@ -17,5 +17,5 @@
         "UNITYKITS_FIREBASECRASHLYTICS_ZLOGGER"
     ],
     "versionDefines": [],
-    "noEngineReferences": false
+    "noEngineReferences": true
 }

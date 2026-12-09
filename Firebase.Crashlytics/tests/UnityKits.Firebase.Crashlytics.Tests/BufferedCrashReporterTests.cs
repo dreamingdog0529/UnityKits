@@ -21,6 +21,9 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         private static readonly bool[] _expectedFalse = { false };
         private static readonly bool[] _expectedTrue = { true };
         private static readonly string[] _expectedConcurrentLogs = { "old-1", "old-2", "new" };
+        private static readonly string[] _expectedAfterRestore = { "ok-1", "fail-once", "ok-2" };
+        private static readonly bool[] _expectedDiscardEvents = { false, true, false };
+        private static readonly string[] _expectedDirectLogs = { "direct" };
 
         [Test]
         public void Constructor_NonPositiveCapacity_Throws()
@@ -81,17 +84,31 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(reporter.IsBuffering, Is.False);
             Assert.That(reporter.IsActive, Is.True);
 
-            // Subsequent calls go to No-Op without buffering
             reporter.Log("while-noop");
             Assert.That(reporter.BufferedCount, Is.EqualTo(0));
 
-            // If later activated after retry, none of the discarded or No-Op calls are replayed
             var fake = new FakeCrashReporter();
             reporter.Activate(fake);
             Assert.That(fake.CallOrder, Is.Empty);
 
             reporter.Log("after-retry");
             Assert.That(fake.CallOrder, Is.EqualTo(_expectedAfterRetry));
+        }
+
+        [Test]
+        public void DiscardToNoOp_DoesNotEmitDuplicateEventsOnRepeatedAssignments()
+        {
+            var reporter = new BufferedCrashReporter();
+            var collectionEvents = new List<bool>();
+            reporter.CollectionEnabledChanged += collectionEvents.Add;
+
+            reporter.DiscardToNoOp();
+            reporter.CollectionEnabled = true;
+            reporter.CollectionEnabled = true;
+            reporter.CollectionEnabled = false;
+            reporter.CollectionEnabled = false;
+
+            Assert.That(collectionEvents, Is.EqualTo(_expectedDiscardEvents));
         }
 
         [Test]
@@ -142,9 +159,14 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         }
 
         [Test]
-        public void SettingsNotAssignedBeforeActivate_PreserveTargetDefaults()
+        public void SettingsNotAssignedBeforeActivate_PreserveTargetDefaultsAndNotifyDiff()
         {
             var reporter = new BufferedCrashReporter();
+            var collectionEvents = new List<bool>();
+            var fatalEvents = new List<bool>();
+            reporter.CollectionEnabledChanged += collectionEvents.Add;
+            reporter.ReportUncaughtExceptionsAsFatalChanged += fatalEvents.Add;
+
             var fake = new FakeCrashReporter { CollectionEnabled = false, ReportUncaughtExceptionsAsFatal = true };
 
             reporter.Activate(fake);
@@ -153,10 +175,45 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             Assert.That(fake.ReportUncaughtExceptionsAsFatal, Is.True);
             Assert.That(reporter.CollectionEnabled, Is.False);
             Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);
+            Assert.That(collectionEvents, Is.EqualTo(_expectedFalse));
+            Assert.That(fatalEvents, Is.EqualTo(_expectedTrue));
         }
 
         [Test]
-        public void CallsDuringActivate_AreDeliveredAfterBufferedCallsInOrder()
+        public void AfterActivate_DirectDelegationAndEventDeduplicationWork()
+        {
+            var reporter = new BufferedCrashReporter();
+            var fake = new FakeCrashReporter();
+            reporter.Activate(fake);
+
+            var collectionEvents = new List<bool>();
+            var fatalEvents = new List<bool>();
+            reporter.CollectionEnabledChanged += collectionEvents.Add;
+            reporter.ReportUncaughtExceptionsAsFatalChanged += fatalEvents.Add;
+
+            reporter.CollectionEnabled = true;
+            reporter.CollectionEnabled = false;
+            reporter.CollectionEnabled = false;
+            reporter.ReportUncaughtExceptionsAsFatal = false;
+            reporter.ReportUncaughtExceptionsAsFatal = true;
+            reporter.ReportUncaughtExceptionsAsFatal = true;
+
+            var exception = new InvalidOperationException("active-boom");
+            reporter.Log("direct");
+            reporter.RecordException(exception);
+            reporter.SetCustomKey("k", "v");
+            reporter.SetUserId("u-2");
+
+            Assert.That(collectionEvents, Is.EqualTo(_expectedFalse));
+            Assert.That(fatalEvents, Is.EqualTo(_expectedTrue));
+            Assert.That(fake.Logs, Is.EqualTo(_expectedDirectLogs));
+            Assert.That(fake.Exceptions, Is.EqualTo(new[] { exception }));
+            Assert.That(fake.CustomKeys["k"], Is.EqualTo("v"));
+            Assert.That(fake.UserId, Is.EqualTo("u-2"));
+        }
+
+        [Test]
+        public void CallsAndSettingsDuringActivate_AreDeliveredAndAppliedInOrder()
         {
             var reporter = new BufferedCrashReporter();
             reporter.Log("old-1");
@@ -176,15 +233,50 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             });
 
             thread.Start();
-            Assert.That(blocking.FirstLogEntered.Wait(TimeSpan.FromSeconds(10)), Is.True);
+            try
+            {
+                Assert.That(blocking.FirstLogEntered.Wait(TimeSpan.FromSeconds(10)), Is.True);
 
-            reporter.Log("new");
-            Assert.That(blocking.Received, Does.Not.Contain("new"));
+                reporter.Log("new");
+                reporter.CollectionEnabled = false;
+                reporter.ReportUncaughtExceptionsAsFatal = true;
+                Assert.That(blocking.Received, Does.Not.Contain("new"));
+                Assert.That(reporter.CollectionEnabled, Is.False);
+                Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);
+            }
+            finally
+            {
+                blocking.ReleaseFirstLog.Set();
+                Assert.That(thread.Join(TimeSpan.FromSeconds(10)), Is.True);
+            }
 
-            blocking.ReleaseFirstLog.Set();
-            Assert.That(thread.Join(TimeSpan.FromSeconds(10)), Is.True);
             Assert.That(activateError, Is.Null);
             Assert.That(blocking.Received, Is.EqualTo(_expectedConcurrentLogs));
+            Assert.That(blocking.CollectionEnabled, Is.False);
+            Assert.That(blocking.ReportUncaughtExceptionsAsFatal, Is.True);
+        }
+
+        [Test]
+        public void Activate_WhenTargetThrowsDuringFlush_RestoresUnprocessedEntriesAndRecovers()
+        {
+            var reporter = new BufferedCrashReporter();
+            reporter.Log("ok-1");
+            reporter.Log("fail-once");
+            reporter.Log("ok-2");
+
+            var flaky = new ThrowOnMessageReporter("fail-once");
+            Assert.Throws<InvalidOperationException>(() => reporter.Activate(flaky));
+
+            Assert.That(reporter.IsActive, Is.False);
+            Assert.That(reporter.IsBuffering, Is.True);
+            Assert.That(reporter.BufferedCount, Is.EqualTo(2));
+
+            var fake = new FakeCrashReporter();
+            reporter.Activate(fake);
+
+            var allDelivered = new List<string>(flaky.Received);
+            allDelivered.AddRange(fake.Logs);
+            Assert.That(allDelivered, Is.EqualTo(_expectedAfterRestore));
         }
 
         private sealed class BlockingFirstLogReporter : ICrashReporter
@@ -231,6 +323,48 @@ namespace UnityKits.Firebase.Crashlytics.Tests
 
                 lock (_received)
                     _received.Add(message);
+            }
+
+            public void RecordException(Exception exception) { }
+
+            public void SetCustomKey(string key, string value) { }
+
+            public void SetUserId(string? userId) { }
+        }
+
+        private sealed class ThrowOnMessageReporter : ICrashReporter
+        {
+            private readonly string _failOn;
+
+            public ThrowOnMessageReporter(string failOn)
+            {
+                _failOn = failOn;
+            }
+
+            public List<string> Received { get; } = new();
+
+            public bool CollectionEnabled { get; set; } = true;
+
+            public bool ReportUncaughtExceptionsAsFatal { get; set; }
+
+            public event Action<bool>? CollectionEnabledChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public event Action<bool>? ReportUncaughtExceptionsAsFatalChanged
+            {
+                add { }
+                remove { }
+            }
+
+            public void Log(string message)
+            {
+                if (message == _failOn)
+                    throw new InvalidOperationException("flush failure");
+
+                Received.Add(message);
             }
 
             public void RecordException(Exception exception) { }

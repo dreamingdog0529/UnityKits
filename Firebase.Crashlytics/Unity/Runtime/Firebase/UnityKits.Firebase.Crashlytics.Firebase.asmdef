@@ -4,8 +4,7 @@
     "references": [
         "UnityKits.Firebase.Crashlytics",
         "UnityKits.Firebase.Core",
-        "Firebase.Crashlytics",
-        "UniTask"
+        "Firebase.Crashlytics"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],
@@ -23,5 +22,5 @@
             "define": "UNITYKITS_FIREBASECRASHLYTICS_FIREBASE"
         }
     ],
-    "noEngineReferences": false
+    "noEngineReferences": true
 }

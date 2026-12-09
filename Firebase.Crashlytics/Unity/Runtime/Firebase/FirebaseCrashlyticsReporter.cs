@@ -5,27 +5,89 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
 {
     public sealed class FirebaseCrashlyticsReporter : ICrashReporter
     {
+        private readonly object _gate = new();
+        private bool _collectionEnabled = true;
+        private bool _reportUncaughtExceptionsAsFatal;
+
         public bool CollectionEnabled
         {
-            get => CrashlyticsSdk.IsCrashlyticsCollectionEnabled;
+            get
+            {
+                try
+                {
+                    var value = CrashlyticsSdk.IsCrashlyticsCollectionEnabled;
+                    lock (_gate)
+                        _collectionEnabled = value;
+                    return value;
+                }
+                catch (Exception)
+                {
+                    lock (_gate)
+                        return _collectionEnabled;
+                }
+            }
             set
             {
-                var changed = CrashlyticsSdk.IsCrashlyticsCollectionEnabled != value;
-                CrashlyticsSdk.IsCrashlyticsCollectionEnabled = value;
+                bool changed;
+                lock (_gate)
+                {
+                    try
+                    {
+                        var previous = CrashlyticsSdk.IsCrashlyticsCollectionEnabled;
+                        CrashlyticsSdk.IsCrashlyticsCollectionEnabled = value;
+                        _collectionEnabled = value;
+                        changed = previous != value;
+                    }
+                    catch (Exception)
+                    {
+                        changed = _collectionEnabled != value;
+                        _collectionEnabled = value;
+                    }
+                }
+
                 if (changed)
-                    CollectionEnabledChanged?.Invoke(value);
+                    RaiseBoolEvent(CollectionEnabledChanged, value);
             }
         }
 
         public bool ReportUncaughtExceptionsAsFatal
         {
-            get => CrashlyticsSdk.ReportUncaughtExceptionsAsFatal;
+            get
+            {
+                try
+                {
+                    var value = CrashlyticsSdk.ReportUncaughtExceptionsAsFatal;
+                    lock (_gate)
+                        _reportUncaughtExceptionsAsFatal = value;
+                    return value;
+                }
+                catch (Exception)
+                {
+                    lock (_gate)
+                        return _reportUncaughtExceptionsAsFatal;
+                }
+            }
             set
             {
-                var changed = CrashlyticsSdk.ReportUncaughtExceptionsAsFatal != value;
-                CrashlyticsSdk.ReportUncaughtExceptionsAsFatal = value;
+                bool changed;
+                lock (_gate)
+                {
+                    try
+                    {
+                        var previous = CrashlyticsSdk.ReportUncaughtExceptionsAsFatal;
+                        CrashlyticsSdk.ReportUncaughtExceptionsAsFatal = value;
+                        _reportUncaughtExceptionsAsFatal = value;
+                        changed = previous != value;
+                    }
+                    catch (Exception)
+                    {
+                        changed = _reportUncaughtExceptionsAsFatal != value;
+                        _reportUncaughtExceptionsAsFatal = value;
+                    }
+                }
+
                 if (changed)
-                    ReportUncaughtExceptionsAsFatalChanged?.Invoke(value);
+                    RaiseBoolEvent(ReportUncaughtExceptionsAsFatalChanged, value);
             }
         }
 
@@ -38,7 +100,11 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
             if (message is null)
                 throw new ArgumentNullException(nameof(message));
 
-            CrashlyticsSdk.Log(message);
+            try
+            {
+                CrashlyticsSdk.Log(message);
+            }
+            catch (Exception) { }
         }
 
         public void RecordException(Exception exception)
@@ -46,7 +112,11 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
             if (exception is null)
                 throw new ArgumentNullException(nameof(exception));
 
-            CrashlyticsSdk.LogException(exception);
+            try
+            {
+                CrashlyticsSdk.LogException(exception);
+            }
+            catch (Exception) { }
         }
 
         public void SetCustomKey(string key, string value)
@@ -56,12 +126,36 @@ namespace UnityKits.Firebase.Crashlytics.Firebase
             if (value is null)
                 throw new ArgumentNullException(nameof(value));
 
-            CrashlyticsSdk.SetCustomKey(key, value);
+            try
+            {
+                CrashlyticsSdk.SetCustomKey(key, value);
+            }
+            catch (Exception) { }
         }
 
         public void SetUserId(string? userId)
         {
-            CrashlyticsSdk.SetUserId(userId ?? string.Empty);
+            try
+            {
+                CrashlyticsSdk.SetUserId(userId ?? string.Empty);
+            }
+            catch (Exception) { }
+        }
+
+        private static void RaiseBoolEvent(Action<bool>? handler, bool value)
+        {
+            if (handler is null)
+                return;
+
+            var delegates = handler.GetInvocationList();
+            for (var i = 0; i < delegates.Length; i++)
+            {
+                try
+                {
+                    ((Action<bool>)delegates[i])(value);
+                }
+                catch (Exception) { }
+            }
         }
     }
 }

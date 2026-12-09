@@ -26,6 +26,8 @@ namespace UnityKits.Firebase.Crashlytics.VContainer
             }
         }
 
+        public bool CollectionEnabled { get; set; } = true;
+
         public bool ReportUncaughtExceptionsAsFatal { get; set; } = true;
     }
 }

@@ -20,14 +20,21 @@ namespace UnityKits.Firebase.Crashlytics.Tests
         }
 
         [Test]
-        public void DefaultRegistration_InEditor_ResolvesDebugReporterAndReturnsBuilder()
+        public void DefaultRegistration_InEditor_ResolvesDebugReporterWithConfiguredFlags()
         {
             var builder = new ContainerBuilder();
-            var returned = builder.RegisterFirebaseCrashlytics();
+            var returned = builder.RegisterFirebaseCrashlytics(options =>
+            {
+                options.CollectionEnabled = false;
+                options.ReportUncaughtExceptionsAsFatal = true;
+            });
             using var container = builder.Build();
 
+            var reporter = container.Resolve<ICrashReporter>();
             Assert.That(returned, Is.SameAs(builder));
-            Assert.That(container.Resolve<ICrashReporter>(), Is.TypeOf<DebugCrashReporter>());
+            Assert.That(reporter, Is.TypeOf<DebugCrashReporter>());
+            Assert.That(reporter.CollectionEnabled, Is.False);
+            Assert.That(reporter.ReportUncaughtExceptionsAsFatal, Is.True);
         }
 
         [Test]
@@ -75,12 +82,20 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             {
                 options.Enabled = true;
                 options.BufferCapacity = 256;
+                options.CollectionEnabled = false;
                 options.ReportUncaughtExceptionsAsFatal = true;
             });
             using var container = builder.Build();
 
-            Assert.That(container.Resolve<ICrashReporter>(), Is.TypeOf<BufferedCrashReporter>());
-            Assert.That(container.Resolve<CrashlyticsCoordinator>(), Is.Not.Null);
+            var reporter = container.Resolve<ICrashReporter>();
+            var buffered = container.Resolve<BufferedCrashReporter>();
+            var coordinator = container.Resolve<CrashlyticsCoordinator>();
+
+            Assert.That(reporter, Is.SameAs(buffered));
+            Assert.That(coordinator.BufferedReporter, Is.SameAs(buffered));
+            Assert.That(buffered.BufferCapacity, Is.EqualTo(256));
+            Assert.That(buffered.CollectionEnabled, Is.False);
+            Assert.That(buffered.ReportUncaughtExceptionsAsFatal, Is.True);
         }
 #endif
     }

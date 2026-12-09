@@ -18,7 +18,7 @@ namespace UnityKits.Firebase.Crashlytics.Tests
 
             UnityEngine.Debug.Log(marker);
 
-            yield return WaitUntil(() => IndexOfLog(reporter, marker) >= 0);
+            yield return WaitUntil(() => IndexOfLog(reporter, marker) >= 0, $"Log '{marker}' was not forwarded.");
             Assert.That(IndexOfLog(reporter, marker), Is.GreaterThanOrEqualTo(0));
         }
 
@@ -32,7 +32,10 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             LogAssert.Expect(LogType.Error, marker);
             UnityEngine.Debug.LogError(marker);
 
-            yield return WaitUntil(() => HasStackTraceAfter(reporter, marker));
+            yield return WaitUntil(
+                () => HasStackTraceAfter(reporter, marker),
+                $"Stack trace after '{marker}' was not forwarded."
+            );
             Assert.That(HasStackTraceAfter(reporter, marker), Is.True);
         }
 
@@ -48,7 +51,10 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             UnityEngine.Debug.Log(infoMarker);
             UnityEngine.Debug.LogWarning(warnMarker);
 
-            yield return WaitUntil(() => IndexOfLog(reporter, warnMarker) >= 0);
+            yield return WaitUntil(
+                () => IndexOfLog(reporter, warnMarker) >= 0,
+                $"Warning '{warnMarker}' was not forwarded."
+            );
             Assert.That(IndexOfLog(reporter, infoMarker), Is.EqualTo(-1));
             Assert.That(IndexOfLog(reporter, warnMarker), Is.GreaterThanOrEqualTo(0));
         }
@@ -84,25 +90,30 @@ namespace UnityKits.Firebase.Crashlytics.Tests
 
         private static bool HasStackTraceAfter(RecordingCrashReporter reporter, string marker)
         {
-            var index = IndexOfLog(reporter, marker);
-            if (index < 0)
-                return false;
-
             var logs = reporter.GetLogs();
-            for (var i = index + 1; i < logs.Count; i++)
+            var index = -1;
+            for (var i = 0; i < logs.Count; i++)
             {
-                if (logs[i].Contains("UnityLogForwarderPlayModeTests"))
-                    return true;
+                if (logs[i] == marker)
+                {
+                    index = i;
+                    break;
+                }
             }
 
-            return false;
+            if (index < 0 || index + 1 >= logs.Count)
+                return false;
+
+            return logs[index + 1].Contains(nameof(UnityLogForwarderPlayModeTests));
         }
 
-        private static IEnumerator WaitUntil(Func<bool> condition)
+        private static IEnumerator WaitUntil(Func<bool> condition, string timeoutMessage)
         {
             var deadline = Time.realtimeSinceStartup + 10f;
             while (!condition() && Time.realtimeSinceStartup < deadline)
                 yield return null;
+
+            Assert.That(condition(), Is.True, timeoutMessage);
         }
 
         private sealed class RecordingCrashReporter : ICrashReporter

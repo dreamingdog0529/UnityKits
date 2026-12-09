@@ -89,12 +89,51 @@ namespace UnityKits.Firebase.Crashlytics
 
             protected override IDisposable SubscribeCore(Observer<T> observer)
             {
-                Action<T> handler = observer.OnNext;
-                _subscribe(handler);
-                if (_replayCurrent)
-                    observer.OnNext(_getter());
+                var gate = new object();
+                var disposed = false;
 
-                return Disposable.Create(() => _unsubscribe(handler));
+                void Handler(T value)
+                {
+                    lock (gate)
+                    {
+                        if (disposed)
+                            return;
+
+                        observer.OnNext(value);
+                    }
+                }
+
+                Action<T> handler = Handler;
+                lock (gate)
+                {
+                    _subscribe(handler);
+                    if (_replayCurrent)
+                    {
+                        try
+                        {
+                            observer.OnNext(_getter());
+                        }
+                        catch
+                        {
+                            disposed = true;
+                            _unsubscribe(handler);
+                            throw;
+                        }
+                    }
+                }
+
+                return Disposable.Create(() =>
+                {
+                    lock (gate)
+                    {
+                        if (disposed)
+                            return;
+
+                        disposed = true;
+                    }
+
+                    _unsubscribe(handler);
+                });
             }
         }
 
@@ -123,12 +162,51 @@ namespace UnityKits.Firebase.Crashlytics
 
             protected override IDisposable SubscribeCore(Observer<TResult> observer)
             {
-                Action<TSource> handler = value => observer.OnNext(_selector(value));
-                _subscribe(handler);
-                if (_replayCurrent)
-                    observer.OnNext(_getter());
+                var gate = new object();
+                var disposed = false;
 
-                return Disposable.Create(() => _unsubscribe(handler));
+                void Handler(TSource value)
+                {
+                    lock (gate)
+                    {
+                        if (disposed)
+                            return;
+
+                        observer.OnNext(_selector(value));
+                    }
+                }
+
+                Action<TSource> handler = Handler;
+                lock (gate)
+                {
+                    _subscribe(handler);
+                    if (_replayCurrent)
+                    {
+                        try
+                        {
+                            observer.OnNext(_getter());
+                        }
+                        catch
+                        {
+                            disposed = true;
+                            _unsubscribe(handler);
+                            throw;
+                        }
+                    }
+                }
+
+                return Disposable.Create(() =>
+                {
+                    lock (gate)
+                    {
+                        if (disposed)
+                            return;
+
+                        disposed = true;
+                    }
+
+                    _unsubscribe(handler);
+                });
             }
         }
     }
