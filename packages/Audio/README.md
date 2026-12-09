@@ -162,7 +162,7 @@ var handle = await audio.PlayExclusive(audio.Channels.General.Bgm, "bgm/title").
 | **R3** | `UnityKits.Audio.R3` | `UnityKits.Audio` | `R3.dll` 前提。`ObserveVolume`, `ObserveEffectiveVolume`, `ObserveIsMuted`, `ObserveIsEffectivelyMuted`, `ObserveIsPaused`, `ObserveIsEffectivelyPaused`, `ObservePitch`, `ObserveEffectivePitch`, `ObserveIsPlaying`, `ObserveCurrentAddress`, `ObservePlayed`, `ObserveStopped`（未購読コスト 0） |
 | **VContainer** | `UnityKits.Audio.VContainer` | `UnityKits.Audio` | `Microsoft.Extensions.Logging.Abstractions.dll` 前提。`builder.RegisterAudio<TChannels>()` が返す `AudioRegistrationBuilder<TChannels>` の公開メソッド: `WithPooledSourceCount`, `WithDontDestroyOnLoad`, `WithResourceLoader`, `WithListenerPositionSource`, `WithListenerTransform`, `WithMixerGroup`, `WithLogger`, `Configure` |
 | **AssetLoading** | `UnityKits.Audio.AssetLoading` | `UnityKits.Audio.AssetLoading` | `AssetLoadingAudioResourceLoader`, `assetLoader.AsAudioResourceLoader()`, `assetLoader.CreateAudio<TChannels>()` |
-| **Debug** | `UnityKits.Audio.Debug` | `UnityKits.Audio.Debug` | `System.Text.Json.dll` 前提。`audio.BindDebug(hub)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御） |
+| **Debug** | `UnityKits.Audio.Debug` | `UnityKits.Audio.Debug` | `System.Text.Json.dll` 前提。`audio.BindDebug(host)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御） |
 
 ※ `R3` と `VContainer` の拡張メソッドは `UnityKits.Audio` 直下に配置されるため、`using UnityKits.Audio;` のみで利用できます。`AssetLoading` と `Debug` はそれぞれのサブ名前空間を `using` してください。
 

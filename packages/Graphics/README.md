@@ -23,7 +23,7 @@ UPM で導入する。バージョンは `0.3.0`（Unity `6000.6` 対応、必�
 | `UnityKits.Graphics` | `Unity/Runtime/` | コア（値型・継ぎ目・`GraphicsService`・ビルダー・Unity 表示 API 実装） | 常時 |
 | `UnityKits.Graphics.R3` | `Unity/Runtime/R3/` | `Observe*` 拡張メソッド群 | `com.cysharp.r3` 導入時 |
 | `UnityKits.Graphics.VContainer` | `Unity/Runtime/VContainer/` | `builder.RegisterGraphics()` Fluent 登録 | `jp.hadashikick.vcontainer` 導入時 |
-| `UnityKits.Graphics.Debug` | `Unity/Runtime/Debug/` | `graphics.BindDebug(hub)` ライブ観測・操作 | `com.dreamingdog0529.debug` 導入時（`System.Text.Json` 利用可能環境前提） |
+| `UnityKits.Graphics.Debug` | `Unity/Runtime/Debug/` | `graphics.BindDebug(host)` ライブ観測・操作 | `com.dreamingdog0529.debug` 導入時（`System.Text.Json` 利用可能環境前提） |
 
 ## 使い方
 

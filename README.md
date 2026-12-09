@@ -68,7 +68,7 @@ clone したら一度だけ、コミット時フックを有効化する。
 | `tools/install-unity-analyzers.sh` | `eng/analyzers/Microsoft.Unity.Analyzers.dll` を `sandbox/Assets/RoslynAnalyzers/` へ配置する（`sh tools/install-unity-analyzers.sh`） |
 | `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元する（`sh tools/restore-unity-packages.sh`） |
 | `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode テストを実行し、コンパイルエラー・終了コード・NUnit XML の失敗件数を検証する（`tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>]`） |
-| `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し、実行時・エディタ向けアセンブリのコンパイルを通しで確認する（`sh tools/check-player-build.sh`） |
+| `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し、実行時・エディタ向けアセンブリのコンパイルを通しで確認する（`bash tools/check-player-build.sh`） |
 | `tools/run-ui-captures.sh` | `Core` の `LogViewer`、`Debug.UI` の `DebugPanel`、`UnityKits.UI` の `UiShowcase` を指定解像度で撮影・検証する（`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>]`） |
 
 ### Unity 側のテストとサンドボックス
@@ -100,7 +100,7 @@ tools/check-unity-tests.sh --assembly "UnityKits.Navigation.Tests.EditMode"
 エディタ内テストではプレイヤー向けのコンパイルを確認できない。全パッケージがプレイヤービルドで通ることは、次のスクリプトで確認する。プロジェクトを開く段階でエディタ向けアセンブリのコンパイルも同時に確認される。
 
 ```bash
-sh tools/check-player-build.sh
+bash tools/check-player-build.sh
 ```
 
 ### SourceGenerator 同期と UI キャプチャ
@@ -108,8 +108,8 @@ sh tools/check-player-build.sh
 Roslyn SourceGenerator を変更した場合は、UPM パッケージ内の DLL を再ビルド・同期する（CI 等での差分確認には `--check` を使う）。
 
 ```bash
-sh tools/sync-analyzers.sh
-sh tools/sync-analyzers.sh --check
+bash tools/sync-analyzers.sh
+bash tools/sync-analyzers.sh --check
 ```
 
 UI 画面（`LogViewer`・`DebugPanel`・`UiShowcase`）のレイアウト・描画確認は `tools/run-ui-captures.sh` で実行できる（X ディスプレイが必要）。

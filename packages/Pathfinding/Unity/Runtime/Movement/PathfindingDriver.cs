@@ -9,6 +9,8 @@ namespace UnityKits.Pathfinding.Movement
 {
     public sealed class PathfindingDriver : MonoBehaviour
     {
+        private const float FootAnchorElevation = 0.25f;
+
         [SerializeField]
         private PathfindingHost _host;
 
@@ -318,6 +320,31 @@ namespace UnityKits.Pathfinding.Movement
             return Vector2.Distance(new Vector2(currentPos.x, currentPos.z), new Vector2(closest.x, closest.z));
         }
 
+        // Ground avoidance evaluates static boundaries at the voxel containing self.Position;
+        // passing the capsule center (~1.0m on a y=0 floor) straddles voxel y=2/3 and triggers 4-way cliff walls.
+        private float3 ResolveNavigationPosition()
+        {
+            if (_motor == null)
+            {
+                return (float3)transform.position;
+            }
+
+            var pos = (float3)_motor.Position;
+            if (ResolveProfile().Mode != LocomotionMode.Ground)
+            {
+                return pos;
+            }
+
+            var halfHeight = _motor.Settings.Height * 0.5f;
+            if (!math.isfinite(halfHeight) || halfHeight <= 0f)
+            {
+                return pos;
+            }
+
+            var footOffset = math.max(0f, halfHeight - FootAnchorElevation);
+            return new float3(pos.x, pos.y - footOffset, pos.z);
+        }
+
         private void EnsureAvoidanceRegistered()
         {
             if (!_useAvoidance || _avoidanceHandle.IsValid || _host == null || !_host.HasWorld)
@@ -326,7 +353,7 @@ namespace UnityKits.Pathfinding.Movement
             }
 
             var profile = ResolveProfile();
-            var pos = _motor != null ? (float3)_motor.Position : (float3)transform.position;
+            var pos = ResolveNavigationPosition();
             var vel = _motor != null ? (float3)_motor.Velocity : float3.zero;
             var radius = _motor != null ? Mathf.Max(0.1f, _motor.Settings.Radius) : profile.Radius;
             var height = _motor != null ? Mathf.Max(0.2f, _motor.Settings.Height) : profile.Height;
@@ -358,7 +385,7 @@ namespace UnityKits.Pathfinding.Movement
                 return;
             }
 
-            var pos = _motor != null ? (float3)_motor.Position : (float3)transform.position;
+            var pos = ResolveNavigationPosition();
             var vel = _motor != null ? (float3)_motor.Velocity : float3.zero;
             _host.World.Avoidance.UpdateAgentState(
                 _avoidanceHandle,
@@ -397,7 +424,7 @@ namespace UnityKits.Pathfinding.Movement
             CancelActiveRequest();
 
             var profile = ResolveProfile();
-            var start = _motor != null ? (float3)_motor.Position : (float3)transform.position;
+            var start = ResolveNavigationPosition();
             _activeHandle = world.RequestPath(start, _destination, in profile);
             _hasPendingRequest = true;
             SetNavigating(true);

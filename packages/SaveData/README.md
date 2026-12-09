@@ -8,7 +8,7 @@
 - **`UnityKits.SaveData.SourceGenerator`**（`Unity/Analyzers/`、`RoslynAnalyzer`）: `[PlayerDataSession]` / `[PlayerDataSingle]` / `[PlayerDataCollection]` / `[PlayerDataKey]` から型安全なセッションクラスを自動生成。
 - **`UnityKits.SaveData.R3`**（`Unity/Runtime/R3/`、`UNITYKITS_SAVEDATA_R3`）: 未購読コスト 0 の `ObserveValue` / `ObserveChanged` / `ObserveCount` / `ObserveIsDirty` / `ObserveLoaded` / `ObserveCommitted`。
 - **`UnityKits.SaveData.VContainer`**（`Unity/Runtime/VContainer/`、`UNITYKITS_SAVEDATA_VCONTAINER`）: `UniTask` 非依存の Fluent 登録 `builder.RegisterSaveData<TSession>()`。
-- **`UnityKits.SaveData.Debug`**（`Unity/Runtime/Debug/`、`UNITYKITS_SAVEDATA_DEBUG`）: `session.BindDebug(hub)` によるライブスナップショットと `commit` / `reload` / `resetToDefaults` コントロール。
+- **`UnityKits.SaveData.Debug`**（`Unity/Runtime/Debug/`、`UNITYKITS_SAVEDATA_DEBUG`）: `session.BindDebug(host)` によるライブスナップショットと `commit` / `reload` / `resetToDefaults` コントロール。
 - **`UnityKits.SaveData.Editor`**（`packages/SaveData/Unity.Editor/`、`com.dreamingdog0529.savedata.editor`）: セーブデータビューアおよびライブ編集エディタ拡張。
 
 ## クイックスタート
@@ -75,7 +75,7 @@ builder
     .WithValidator(s => { /* ... */ });
 
 // Debug
-session.BindDebug(debugHub).AddTo(disposables);
+session.BindDebug(signalHost).AddTo(disposables);
 ```
 
 ## テスト実行

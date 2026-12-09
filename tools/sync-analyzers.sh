@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # 4つの Roslyn SourceGenerator を Release ビルドし、既存の .meta を維持したまま
 # 各キットの Unity/Analyzers/*.dll へ同期または整合検査 (--check) を行う。
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
 
 if ! command -v dotnet >/dev/null 2>&1 && [ -x "${HOME:-}/dotnet/dotnet" ]; then
@@ -12,9 +13,17 @@ ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
 CHECK_ONLY=0
-if [ "${1:-}" = "--check" ]; then
-  CHECK_ONLY=1
-fi
+case "${1:-}" in
+  "")
+    ;;
+  "--check")
+    CHECK_ONLY=1
+    ;;
+  *)
+    echo "sync-analyzers: 不明な引数: $1 (使い方: bash tools/sync-analyzers.sh [--check])" >&2
+    exit 2
+    ;;
+esac
 
 GENERATORS=(
   "packages/Audio/src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj:packages/Audio/Unity/Analyzers/UnityKits.Audio.SourceGenerator.dll"
@@ -39,7 +48,7 @@ for entry in "${GENERATORS[@]}"; do
 
   if [ "$CHECK_ONLY" -eq 1 ]; then
     if [ ! -f "$dest" ] || ! cmp -s "$src_dll" "$dest"; then
-      echo "sync-analyzers: 差分あり -> $dest (sh tools/sync-analyzers.sh で再同期)" >&2
+      echo "sync-analyzers: 差分あり -> $dest (bash tools/sync-analyzers.sh で再同期)" >&2
       drift=1
     else
       echo "sync-analyzers: OK -> $dest"

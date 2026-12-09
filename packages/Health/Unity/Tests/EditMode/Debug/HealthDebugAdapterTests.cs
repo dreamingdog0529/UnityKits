@@ -1,4 +1,5 @@
 #if UNITYKITS_HEALTH_DEBUG
+using System.Threading.Tasks;
 using NUnit.Framework;
 using Unity.Core;
 using Unity.Entities;
@@ -29,7 +30,7 @@ namespace UnityKits.Health.Debug.Tests
         }
 
         [Test]
-        public void DebugProvider_CapturesSummaryAndExecutesCommandsViaSignalHost()
+        public async Task DebugProvider_CapturesSummaryAndExecutesCommandsViaSignalHost()
         {
             using var world = CreateWorld(out var healthGroup);
             var em = world.EntityManager;
@@ -54,8 +55,8 @@ namespace UnityKits.Health.Debug.Tests
                 Assert.That(section.Data.Value.GetProperty("deadCount").GetInt32(), Is.EqualTo(1));
                 Assert.That(section.Data.Value.GetProperty("invulnerableCount").GetInt32(), Is.EqualTo(1));
 
-                Assert.That(host.SetValue("health.amount", 25.0).IsSuccess, Is.True);
-                Assert.That(host.Invoke("health.damage").IsSuccess, Is.True);
+                Assert.That((await host.SetValueAsync("health.amount", 25.0)).IsSuccess, Is.True);
+                Assert.That((await host.InvokeAsync("health.damage")).IsSuccess, Is.True);
 
                 world.SetTime(new TimeData(0.016, 0.016f));
                 healthGroup.Update();
@@ -65,22 +66,22 @@ namespace UnityKits.Health.Debug.Tests
                 Assert.That(snap.Shield, Is.EqualTo(0f));
                 Assert.That(snap.Current, Is.EqualTo(65f).Within(1e-5f));
 
-                Assert.That(host.Invoke("health.heal").IsSuccess, Is.True);
+                Assert.That((await host.InvokeAsync("health.heal")).IsSuccess, Is.True);
                 world.SetTime(new TimeData(0.032, 0.016f));
                 healthGroup.Update();
                 Assert.That(em.GetComponentData<HealthState>(e1).Current, Is.EqualTo(90f).Within(1e-5f));
 
-                Assert.That(host.SetValue("health.invulnerable", true).IsSuccess, Is.True);
+                Assert.That((await host.SetValueAsync("health.invulnerable", true)).IsSuccess, Is.True);
                 world.SetTime(new TimeData(0.048, 0.016f));
                 healthGroup.Update();
                 Assert.That(em.GetComponentData<HealthState>(e1).HasPermanentInvulnerability, Is.True);
 
-                Assert.That(host.Invoke("health.kill").IsSuccess, Is.True);
+                Assert.That((await host.InvokeAsync("health.kill")).IsSuccess, Is.True);
                 world.SetTime(new TimeData(0.064, 0.016f));
                 healthGroup.Update();
                 Assert.That(em.GetComponentData<HealthState>(e1).IsDead, Is.True);
 
-                Assert.That(host.Invoke("health.revive").IsSuccess, Is.True);
+                Assert.That((await host.InvokeAsync("health.revive")).IsSuccess, Is.True);
                 world.SetTime(new TimeData(0.080, 0.016f));
                 healthGroup.Update();
                 Assert.That(em.GetComponentData<HealthState>(e1).IsAlive, Is.True);

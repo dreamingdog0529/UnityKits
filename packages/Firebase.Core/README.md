@@ -12,7 +12,7 @@ Firebase 製品共通の非ブロッキング初期化・依存関係チェッ�
   - `UnityKits.Firebase.Core.App` (`UNITYKITS_FIREBASECORE_APP`): Firebase Unity SDK 向け `FirebaseAppBackend`
   - `UnityKits.Firebase.Core.R3` (`UNITYKITS_FIREBASECORE_R3`): 未購読コスト 0 の `ObserveState` / `ObserveIsReady` / `ObserveStats` / `ObserveInitialized` / `ObserveInitializationFailed`
   - `UnityKits.Firebase.Core.VContainer` (`UNITYKITS_FIREBASECORE_VCONTAINER`): `builder.RegisterFirebaseCore()` Fluent 登録（デフォルト `AutoStart(true)` で起動非ブロッキング、SDK 不在時は自動で `FirebaseCore.Disabled` へフォールバック）
-  - `UnityKits.Firebase.Core.Debug` (`UNITYKITS_FIREBASECORE_DEBUG`): `core.BindDebug(hub)` による状態・統計・直近結果の JSON スナップショット公開
+  - `UnityKits.Firebase.Core.Debug` (`UNITYKITS_FIREBASECORE_DEBUG`): `core.BindDebug(host)` による状態・統計・直近結果の JSON スナップショット公開
 
 ## インストール
 
@@ -76,5 +76,5 @@ using UnityKits.Firebase.Core;
 using UnityKits.Firebase.Core.Debug;
 
 firebaseCore.ObserveIsReady().Subscribe(isReady => /* ... */).AddTo(disposables);
-firebaseCore.BindDebug(debugHub).AddTo(disposables);
+firebaseCore.BindDebug(signalHost).AddTo(disposables);
 ```

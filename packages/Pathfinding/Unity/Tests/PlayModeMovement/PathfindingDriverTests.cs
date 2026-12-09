@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.TestTools;
@@ -13,15 +14,82 @@ using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
 using UnityKits.Pathfinding.Movement;
 using DotsBoxCollider = Unity.Physics.BoxCollider;
+using DotsCollider = Unity.Physics.Collider;
 using DotsMaterial = Unity.Physics.Material;
 
 namespace UnityKits.Pathfinding.Tests
 {
-    public sealed class PathfindingDriverTests
+    public sealed partial class PathfindingDriverTests
     {
+        private static readonly List<BlobAssetReference<DotsCollider>> s_PendingDisposeBlobs = new();
+        private static bool s_QuittingHookRegistered;
+
         private readonly List<UnityEngine.Object> _created = new();
         private readonly List<Entity> _entities = new();
-        private readonly List<BlobAssetReference<Unity.Physics.Collider>> _blobs = new();
+        private readonly List<BlobAssetReference<DotsCollider>> _blobs = new();
+
+        [OnEnteringPlayMode]
+        private static void RegisterCleanup()
+        {
+            DisposeAllPendingBlobs();
+            if (!s_QuittingHookRegistered)
+            {
+                s_QuittingHookRegistered = true;
+                Application.quitting += DisposeAllPendingBlobs;
+            }
+        }
+
+        [OnExitingPlayMode]
+        private static void CleanupOnExitingPlayMode()
+        {
+            DisposeAllPendingBlobs();
+        }
+
+        [OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            DisposeAllPendingBlobs();
+            if (s_QuittingHookRegistered)
+            {
+                Application.quitting -= DisposeAllPendingBlobs;
+                s_QuittingHookRegistered = false;
+            }
+        }
+
+        private static void DisposeAllPendingBlobs()
+        {
+            try
+            {
+                for (var i = 0; i < s_PendingDisposeBlobs.Count; i++)
+                {
+                    if (s_PendingDisposeBlobs[i].IsCreated)
+                    {
+                        s_PendingDisposeBlobs[i].Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                s_PendingDisposeBlobs.Clear();
+            }
+        }
+
+        private static IEnumerator WaitForPendingPaths(PathfindingHost host, int maxFrames = 10)
+        {
+            for (var i = 0; i < maxFrames && host != null && host.HasWorld && host.World.PendingRequestCount > 0; i++)
+            {
+                yield return null;
+            }
+
+            if (host != null && host.HasWorld)
+            {
+                Assert.That(
+                    host.World.PendingRequestCount,
+                    Is.EqualTo(0),
+                    "Pending path requests should resolve within the initial frame budget"
+                );
+            }
+        }
 
         private void CreateDotsFloor(string name, Vector3 position, Vector3 size)
         {
@@ -36,6 +104,7 @@ namespace UnityKits.Pathfinding.Tests
                 return;
             }
 
+            MovementFixedStepSync.SyncToUnityFixedDeltaTime(world, UnityEngine.Time.fixedDeltaTime);
             var em = world.EntityManager;
             var blob = DotsBoxCollider.Create(
                 new BoxGeometry
@@ -100,7 +169,7 @@ namespace UnityKits.Pathfinding.Tests
             {
                 if (_blobs[i].IsCreated)
                 {
-                    _blobs[i].Dispose();
+                    s_PendingDisposeBlobs.Add(_blobs[i]);
                 }
             }
 
@@ -130,7 +199,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentObj = new GameObject("Agent");
             _created.Add(agentObj);
-            agentObj.transform.position = new Vector3(1.5f, 0.5f, 4.0f);
+            agentObj.transform.position = new Vector3(1.5f, 1.0f, 4.0f);
             var motor = agentObj.AddComponent<CharacterMotor>();
             var driver = agentObj.AddComponent<PathfindingDriver>();
             driver.Host = host;
@@ -139,6 +208,7 @@ namespace UnityKits.Pathfinding.Tests
             var startX = motor.Position.x;
             driver.SetDestination(new Vector3(6.0f, 0.25f, 4.0f));
             Assert.That(driver.IsNavigating, Is.True);
+            yield return WaitForPendingPaths(host);
 
             for (var i = 0; i < 60; i++)
             {
@@ -178,7 +248,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentAObj = new GameObject("AgentA");
             _created.Add(agentAObj);
-            agentAObj.transform.position = new Vector3(1.5f, 0.5f, 4.05f);
+            agentAObj.transform.position = new Vector3(1.5f, 1.0f, 4.05f);
             var motorA = agentAObj.AddComponent<CharacterMotor>();
             var driverA = agentAObj.AddComponent<PathfindingDriver>();
             driverA.Host = host;
@@ -187,7 +257,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentBObj = new GameObject("AgentB");
             _created.Add(agentBObj);
-            agentBObj.transform.position = new Vector3(6.5f, 0.5f, 3.95f);
+            agentBObj.transform.position = new Vector3(6.5f, 1.0f, 3.95f);
             var motorB = agentBObj.AddComponent<CharacterMotor>();
             var driverB = agentBObj.AddComponent<PathfindingDriver>();
             driverB.Host = host;
@@ -200,6 +270,7 @@ namespace UnityKits.Pathfinding.Tests
             driverB.SetDestination(destB);
 
             Assert.That(host.World.Avoidance.ActiveAgentCount, Is.EqualTo(2));
+            yield return WaitForPendingPaths(host);
 
             var minSeparation = float.MaxValue;
             var minAllowedSeparation = Mathf.Max(0.35f, (motorA.Settings.Radius + motorB.Settings.Radius) * 0.6f);
@@ -280,7 +351,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentObj = new GameObject("HazardAvoidingAgent");
             _created.Add(agentObj);
-            agentObj.transform.position = new Vector3(1.5f, 0.5f, 4.0f);
+            agentObj.transform.position = new Vector3(1.5f, 1.0f, 4.0f);
             var motor = agentObj.AddComponent<CharacterMotor>();
             var driver = agentObj.AddComponent<PathfindingDriver>();
             driver.Host = host;
@@ -289,6 +360,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var dest = new Vector3(6.5f, 0.25f, 4.0f);
             driver.SetDestination(dest);
+            yield return WaitForPendingPaths(host);
 
             var maxLateralOffset = 0f;
             var enteredHazardCore = false;
@@ -350,7 +422,7 @@ namespace UnityKits.Pathfinding.Tests
 
             var agentObj = new GameObject("ToggleAgent");
             _created.Add(agentObj);
-            agentObj.transform.position = new Vector3(2.0f, 0.5f, 4.0f);
+            agentObj.transform.position = new Vector3(2.0f, 1.0f, 4.0f);
             var motor = agentObj.AddComponent<CharacterMotor>();
             var driver = agentObj.AddComponent<PathfindingDriver>();
             driver.Host = host;
@@ -392,13 +464,24 @@ namespace UnityKits.Pathfinding.Tests
             );
 
             // Drive to a short destination until arrival and verify no slot leak on arrival
-            driver.SetDestination(new Vector3(3.0f, 0.25f, 4.0f));
+            var shortDest = new Vector3(3.0f, 0.25f, 4.0f);
+            driver.SetDestination(shortDest);
+            yield return WaitForPendingPaths(host);
             for (var i = 0; i < 120 && driver.IsNavigating; i++)
             {
                 yield return new WaitForFixedUpdate();
             }
 
             Assert.That(driver.IsNavigating, Is.False, "Driver should finish navigating upon arrival");
+            var arrivalDist = Vector2.Distance(
+                new Vector2(motor.Position.x, motor.Position.z),
+                new Vector2(shortDest.x, shortDest.z)
+            );
+            Assert.That(
+                arrivalDist,
+                Is.LessThan(1.0f),
+                $"Driver should arrive near destination rather than aborting (dist={arrivalDist:F2}m)"
+            );
             host.World.Tick();
             Assert.That(host.World.PendingRequestCount, Is.EqualTo(0), "PendingRequestCount should be 0 after arrival");
             Assert.That(

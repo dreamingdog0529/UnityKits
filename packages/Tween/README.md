@@ -38,7 +38,7 @@ await canvasGroup.TweenAlpha(0f, 0.3f)
 | `UnityKits.Tween.UGUI` | `com.unity.ugui` | `Graphic.TweenColor/Alpha`, `Image.TweenFillAmount` |
 | `UnityKits.Tween.R3` | `com.cysharp.r3` | `handle.AddTo(disposables)`, `handle.ObserveCompleted()` |
 | `UnityKits.Tween.VContainer` | `jp.hadashikick.vcontainer` | `builder.RegisterTweenRunner(Lifetime.Scoped)` |
-| `UnityKits.Tween.Debug` | `com.dreamingdog0529.debug` | `runner.BindDebug(hub)` |
+| `UnityKits.Tween.Debug` | `com.dreamingdog0529.debug` | `runner.BindDebug(host)` |
 
 ## テスト実行
 

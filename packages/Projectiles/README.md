@@ -13,7 +13,7 @@ DOTS（`com.unity.entities` + `com.unity.physics` + `com.unity.burst`）を前�
 - **ゼロアロケーションのカスタム積み荷（Payload）受け渡し**: 発射物 Entity に利用側独自の `struct : IComponentData` を直接付与でき、着弾・寿命切れ Entity は同ステップ内の `ProjectileEventConsumptionSystemGroup` 完了後（`ProjectileCleanupSystem`）まで生存するため、`ComponentLookup<T>` で安全に読み取れます。
 - **`UnityKits.Core`（`com.dreamingdog0529.core`）統合**: `UnityKits.Time.TimeChannel` を `ProjectileTimeScale` へ同期する機能（`BindProjectilesTime`）は `UnityKits.Projectiles` 本体アセンブリに標準統合されています。
 - **任意アダプタ**:
-  - `UnityKits.Projectiles.Debug`: `UnityKits.Debug` の `DebugHub` へアクティブ発射物数・スナップショット・タイムスケール制御・全消去ボタンを登録（`BindProjectilesDebug`）。
+  - `UnityKits.Projectiles.Debug`: `UnityKits.Debug` の `SignalHost` へアクティブ発射物数・スナップショット・タイムスケール制御・全消去ボタンを登録（`BindProjectilesDebug`）。
 
 ## クイックスタート
 

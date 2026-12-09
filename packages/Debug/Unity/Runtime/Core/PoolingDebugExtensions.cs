@@ -9,7 +9,7 @@ namespace UnityKits.Pooling.Debug
     {
         public static IDisposable BindDebug<T>(
             this ObjectPool<T> pool,
-            SignalHost hub,
+            SignalHost host,
             string poolName,
             string? sectionName = null,
             string? controlPrefix = null
@@ -21,9 +21,9 @@ namespace UnityKits.Pooling.Debug
                 throw new ArgumentNullException(nameof(pool));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (poolName is null)
@@ -48,7 +48,7 @@ namespace UnityKits.Pooling.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            return hub.Register(
+            return host.Register(
                 new PoolDebugSection<T>(pool, poolName, effectiveSection),
                 SignalNode.Button(
                     $"{effectivePrefix}.clear",

@@ -64,5 +64,5 @@ loader.ObserveLoadedCount().Subscribe(count => UpdateHud(count)).AddTo(disposabl
 loader.ObserveLoadFailed().Subscribe(e => LogError(e.Key.Address, e.Exception)).AddTo(disposables);
 
 // Debug
-loader.BindDebug(debugHub, "scene").AddTo(disposables);
+loader.BindDebug(signalHost, "scene").AddTo(disposables);
 ```

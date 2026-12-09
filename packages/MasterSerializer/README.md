@@ -14,7 +14,7 @@
 - **任意アダプタ (`versionDefines` で自動有効化)**:
   - `UnityKits.MasterSerializer.R3` (`UNITYKITS_MASTERSERIALIZER_R3`): `ObserveIsLoaded` / `ObserveDatabase` / `ObserveLoaded` / `ObserveLoadFailed` / `ObserveUnloaded`
   - `UnityKits.MasterSerializer.VContainer` (`UNITYKITS_MASTERSERIALIZER_VCONTAINER`): `builder.RegisterMasterData<TDatabase>(...)` Fluent 登録ビルダー
-  - `UnityKits.MasterSerializer.Debug` (`UNITYKITS_MASTERSERIALIZER_DEBUG`): `provider.BindDebug(hub)`（状態スナップショット＋`reload` / `unload` 操作）
+  - `UnityKits.MasterSerializer.Debug` (`UNITYKITS_MASTERSERIALIZER_DEBUG`): `provider.BindDebug(host)`（状態スナップショット＋`reload` / `unload` 操作）
 - **Editor / CLI / 外部ストア**:
   - `UnityKits.MasterSerializer.Editor`: CSV ストア (`Unity/Editor/Csv/`)、`MasterDataImporter`、Import Window、Addressables 自動登録
   - `UnityKits.MasterSerializer.Editor.GoogleSheets` (`UNITYKITS_MASTERSERIALIZER_GOOGLE_SHEETS`): Google Sheets / Drive 連携
@@ -61,7 +61,7 @@ provider.ObserveDatabase()
     .AddTo(disposables);
 
 // Debug
-provider.BindDebug(debugHub).AddTo(disposables);
+provider.BindDebug(signalHost).AddTo(disposables);
 ```
 
 ## テスト実行

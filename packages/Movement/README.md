@@ -120,7 +120,7 @@ resolver.InjectCharacterMotor(spawnedMotor);
 
 ### Debug (`UnityKits.Movement.Debug`)
 
-`motor.BindDebug(hub)` でリアルタイムの状態スナップショットとパラメータ調整スライダを `DebugHub` へ登録する。
+`motor.BindDebug(host)` でリアルタイムの状態スナップショットとパラメータ調整スライダを `SignalHost` へ登録する。
 
 ## カスタム Inspector (`UnityKits.Movement.Editor`)
 
