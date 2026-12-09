@@ -76,5 +76,5 @@ coordinator.ObserveState().Subscribe(state => { /* ... */ }).AddTo(disposables);
 reporter.ObserveCollectionEnabled().Subscribe(enabled => { /* ... */ }).AddTo(disposables);
 
 // Debug
-coordinator.BindDebug(debugHub).AddTo(disposables);
+coordinator.BindDebug(signalHost).AddTo(disposables);
 ```

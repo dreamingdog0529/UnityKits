@@ -43,18 +43,18 @@ namespace UnityKits.Logging.Debug
         /// <see cref="LogLevelFilter"/>（および任意の <see cref="LogBuffer"/>）を <see cref="SignalHost"/> へ登録します。
         /// </summary>
         /// <param name="filter">公開するログレベルフィルタ。</param>
-        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
+        /// <param name="host">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="buffer">あわせて公開する任意の <see cref="LogBuffer"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="filter"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="filter"/>、<paramref name="host"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogLevelFilter filter,
-            SignalHost hub,
+            SignalHost host,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
             string sectionName = DefaultSectionName,
@@ -66,25 +66,25 @@ namespace UnityKits.Logging.Debug
                 throw new ArgumentNullException(nameof(filter));
             }
 
-            return BindDebug(hub, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
+            return BindDebug(host, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
         }
 
         /// <summary>
         /// <see cref="LogBuffer"/>（および任意の <see cref="LogLevelFilter"/>）を <see cref="SignalHost"/> へ登録します。
         /// </summary>
         /// <param name="buffer">公開するログバッファ。</param>
-        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
+        /// <param name="host">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="filter">あわせて公開する任意の <see cref="LogLevelFilter"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="buffer"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="buffer"/>、<paramref name="host"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
             this LogBuffer buffer,
-            SignalHost hub,
+            SignalHost host,
             LogLevelFilter? filter = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
             string sectionName = DefaultSectionName,
@@ -96,24 +96,24 @@ namespace UnityKits.Logging.Debug
                 throw new ArgumentNullException(nameof(buffer));
             }
 
-            return BindDebug(hub, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
+            return BindDebug(host, filter, buffer, maxRecentEntries, sectionName, controlPrefix);
         }
 
         /// <summary>
         /// <see cref="LogLevelFilter"/> と <see cref="LogBuffer"/> のいずれかまたは両方を <see cref="SignalHost"/> へ登録します。
         /// </summary>
-        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
+        /// <param name="host">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="filter">公開する任意の <see cref="LogLevelFilter"/>。</param>
         /// <param name="buffer">公開する任意の <see cref="LogBuffer"/>。</param>
         /// <param name="maxRecentEntries">スナップショットに含める直近ログの最大件数。</param>
         /// <param name="sectionName">登録するデバッグセクション名。</param>
         /// <param name="controlPrefix">登録するデバッグコントロールの接頭辞。</param>
         /// <returns>登録を解除するための <see cref="IDisposable"/>。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="host"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxRecentEntries"/> が負数の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="filter"/> と <paramref name="buffer"/> が両方 <see langword="null"/>、または <paramref name="sectionName"/> / <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         public static IDisposable BindDebug(
-            SignalHost hub,
+            SignalHost host,
             LogLevelFilter? filter = null,
             LogBuffer? buffer = null,
             int maxRecentEntries = DefaultMaxRecentEntries,
@@ -121,9 +121,9 @@ namespace UnityKits.Logging.Debug
             string controlPrefix = DefaultControlPrefix
         )
         {
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (filter is null && buffer is null)
@@ -200,7 +200,7 @@ namespace UnityKits.Logging.Debug
                 );
             }
 
-            return hub.Register(new LoggingDebugSection(filter, buffer, maxRecentEntries, sectionName), controls);
+            return host.Register(new LoggingDebugSection(filter, buffer, maxRecentEntries, sectionName), controls);
         }
 
         private static string GetLogLevelName(LogLevel level)

@@ -23,7 +23,7 @@ Unity プロジェクト側（NuGetForUnity 等）に以下の事前コンパイ
 | `UnityKits.Input` | `Unity/Runtime/` | コア（`InputService`、`InputServiceBuilder`、`InputButton`、`InputValue<T>`、`InputBindings`、`RebindBuilder`、`BackInputRouter`、`OnScreenStickElement`） | なし |
 | `UnityKits.Input.R3` | `Unity/Runtime/R3/` | `ObserveStarted` / `ObservePerformed` / `ObserveCanceled` / `ObserveActiveMapsChanged` / `ObserveIsSuppressed` / `ObserveBindingsChanged` / `ObserveIsRebinding` / `ObserveValue` / `ObserveIsPressed` | `UNITYKITS_INPUT_R3` |
 | `UnityKits.Input.VContainer` | `Unity/Runtime/VContainer/` | `builder.RegisterInput(template)` / `RegisterInputAsset(asset)` の Fluent DI 登録 | `UNITYKITS_INPUT_VCONTAINER` |
-| `UnityKits.Input.Debug` | `Unity/Runtime/Debug/` | `input.BindDebug(hub)` によるアクティブマップ・抑止・リバインド・上書き数の観測と操作 | `UNITYKITS_INPUT_DEBUG` |
+| `UnityKits.Input.Debug` | `Unity/Runtime/Debug/` | `input.BindDebug(host)` によるアクティブマップ・抑止・リバインド・上書き数の観測と操作 | `UNITYKITS_INPUT_DEBUG` |
 | `UnityKits.Input.Navigation` | `Unity/Runtime/Navigation/` | `BindBackNavigation` / `RegisterScreenNavigator` / `RegisterSceneNavigator`（画面を先に閉じ、未消費時のみシーンを戻す） | `UNITYKITS_INPUT_NAVIGATION` |
 
 ## 使い方
@@ -121,7 +121,7 @@ builder.RegisterInput(actionsTemplate)
     .WithInitialMap("Player");
 
 // Debug (UnityKits.Input.Debug)
-using var debugBinding = input.BindDebug(debugHub);
+using var debugBinding = input.BindDebug(signalHost);
 ```
 
 ## テスト・ベンチマーク

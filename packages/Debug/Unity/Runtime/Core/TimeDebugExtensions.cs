@@ -31,19 +31,19 @@ namespace UnityKits.Time.Debug
         /// </summary>
         /// <typeparam name="TChannels">チャネル定義型。</typeparam>
         /// <param name="time">接続対象の <see cref="Time{TChannels}"/>。</param>
-        /// <param name="hub">登録先の <see cref="SignalHost"/>。</param>
+        /// <param name="host">登録先の <see cref="SignalHost"/>。</param>
         /// <param name="sectionName">スナップショットのセクション名。</param>
         /// <param name="controlPrefix">コントロール ID の接頭辞。</param>
         /// <param name="maxScale">倍率スライダーの最大値（正の有限値かつ <see cref="float.MaxValue"/> 以下）。</param>
         /// <param name="scaleStep">倍率スライダーの刻み幅（非負の有限値）。</param>
         /// <param name="stepFrameDeltaTime">1 フレーム送り時の非スケール経過時間（非負の有限値）。</param>
         /// <returns>破棄するとセクションとコントロール群の登録を解除するハンドル。</returns>
-        /// <exception cref="ArgumentNullException"><paramref name="time"/> または <paramref name="hub"/> が <see langword="null"/> の場合。</exception>
+        /// <exception cref="ArgumentNullException"><paramref name="time"/> または <paramref name="host"/> が <see langword="null"/> の場合。</exception>
         /// <exception cref="ArgumentException"><paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空または空白のみの場合。</exception>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="maxScale"/>、<paramref name="scaleStep"/>、または <paramref name="stepFrameDeltaTime"/> が有効範囲外の場合。</exception>
         public static IDisposable BindDebug<TChannels>(
             this Time<TChannels> time,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "time",
             string controlPrefix = "time",
             double maxScale = DefaultMaxScale,
@@ -54,8 +54,8 @@ namespace UnityKits.Time.Debug
         {
             if (time is null)
                 throw new ArgumentNullException(nameof(time));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             if (string.IsNullOrWhiteSpace(sectionName))
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             if (string.IsNullOrWhiteSpace(controlPrefix))
@@ -127,7 +127,7 @@ namespace UnityKits.Time.Debug
                 );
             }
 
-            return hub.Register(new TimeDebugSection<TChannels>(time, sectionName), controls);
+            return host.Register(new TimeDebugSection<TChannels>(time, sectionName), controls);
         }
 
         private sealed class TimeDebugSection<TChannels> : ISignalSection

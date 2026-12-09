@@ -19,19 +19,19 @@ namespace UnityKits.Lifecycle.Debug
         /// 終了通知コントロール（<c>{controlPrefix}.quit</c>）は不可逆であり、実行後は終了状態へ遷移し元に戻せない点に注意
         /// </remarks>
         /// <param name="lifecycle">接続対象の <see cref="IAppLifecycle"/></param>
-        /// <param name="hub">登録先の <see cref="SignalHost"/></param>
+        /// <param name="host">登録先の <see cref="SignalHost"/></param>
         /// <param name="sectionName">スナップショットのセクション名</param>
         /// <param name="controlPrefix">コントロール ID の接頭辞</param>
         /// <returns>破棄時にセクションとコントロール群の登録を解除するハンドル</returns>
         /// <exception cref="ArgumentNullException">
-        /// <paramref name="lifecycle"/>、<paramref name="hub"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合
+        /// <paramref name="lifecycle"/>、<paramref name="host"/>、<paramref name="sectionName"/>、または <paramref name="controlPrefix"/> が <see langword="null"/> の場合
         /// </exception>
         /// <exception cref="ArgumentException">
         /// <paramref name="sectionName"/> または <paramref name="controlPrefix"/> が空文字または空白のみの場合
         /// </exception>
         public static IDisposable BindDebug(
             this IAppLifecycle lifecycle,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "lifecycle",
             string controlPrefix = "lifecycle"
         )
@@ -41,9 +41,9 @@ namespace UnityKits.Lifecycle.Debug
                 throw new ArgumentNullException(nameof(lifecycle));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (sectionName is null)
@@ -96,7 +96,7 @@ namespace UnityKits.Lifecycle.Debug
                 }
                 : Array.Empty<ISignalNode>();
 
-            return hub.Register(new LifecycleDebugSection(lifecycle, sectionName), controls);
+            return host.Register(new LifecycleDebugSection(lifecycle, sectionName), controls);
         }
 
         private sealed class LifecycleDebugSection : ISignalSection
