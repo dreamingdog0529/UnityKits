@@ -81,7 +81,9 @@ namespace UnityKits.Movement
                     }
                 }
 
-                return _slopeOverride != null ? _slopeOverride.SlopeLimitDegrees : null;
+                return _slopeOverride != null && _slopeOverride.isActiveAndEnabled
+                    ? _slopeOverride.SlopeLimitDegrees
+                    : null;
             }
         }
 

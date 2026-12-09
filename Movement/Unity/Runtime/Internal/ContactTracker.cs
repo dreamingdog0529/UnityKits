@@ -10,6 +10,8 @@ namespace UnityKits.Movement
 
         private List<Entry> _previous = new List<Entry>(InitialCapacity);
         private List<Entry> _current = new List<Entry>(InitialCapacity);
+        private readonly List<MotorContact> _notifications = new List<MotorContact>(InitialCapacity);
+        private bool _isNotifying;
 
         public void Clear()
         {
@@ -39,30 +41,76 @@ namespace UnityKits.Movement
                 _current.Add(new Entry(target, hit.Point, hit.Normal));
             }
 
-            if (onContactChanged != null)
+            if (onContactChanged == null)
             {
-                for (var i = 0; i < _current.Count; i++)
+                SwapBuffers();
+                return;
+            }
+
+            var useSharedBuffer = !_isNotifying;
+            var notifications = useSharedBuffer ? _notifications : new List<MotorContact>(InitialCapacity);
+            if (useSharedBuffer)
+            {
+                notifications.Clear();
+            }
+
+            for (var i = 0; i < _current.Count; i++)
+            {
+                var entry = _current[i];
+                var phase = Contains(_previous, entry.GameObject) ? ContactPhase.Stay : ContactPhase.Enter;
+                notifications.Add(new MotorContact(phase, entry.GameObject, entry.Point, entry.Normal));
+            }
+
+            for (var i = 0; i < _previous.Count; i++)
+            {
+                var entry = _previous[i];
+                if (entry.GameObject == null)
                 {
-                    var entry = _current[i];
-                    var phase = Contains(_previous, entry.GameObject) ? ContactPhase.Stay : ContactPhase.Enter;
-                    onContactChanged(new MotorContact(phase, entry.GameObject, entry.Point, entry.Normal));
+                    notifications.Add(new MotorContact(ContactPhase.Exit, null, entry.Point, entry.Normal));
+                    continue;
                 }
 
-                for (var i = 0; i < _previous.Count; i++)
+                if (!Contains(_current, entry.GameObject))
                 {
-                    var entry = _previous[i];
-                    if (!Contains(_current, entry.GameObject))
-                    {
-                        onContactChanged(
-                            new MotorContact(ContactPhase.Exit, entry.GameObject, entry.Point, entry.Normal)
-                        );
-                    }
+                    notifications.Add(new MotorContact(ContactPhase.Exit, entry.GameObject, entry.Point, entry.Normal));
                 }
             }
 
+            SwapBuffers();
+
+            if (notifications.Count == 0)
+            {
+                return;
+            }
+
+            if (useSharedBuffer)
+            {
+                _isNotifying = true;
+            }
+
+            try
+            {
+                for (var i = 0; i < notifications.Count; i++)
+                {
+                    onContactChanged(notifications[i]);
+                }
+            }
+            finally
+            {
+                if (useSharedBuffer)
+                {
+                    notifications.Clear();
+                    _isNotifying = false;
+                }
+            }
+        }
+
+        private void SwapBuffers()
+        {
             var swap = _previous;
             _previous = _current;
             _current = swap;
+            _current.Clear();
         }
 
         private static bool Contains(List<Entry> entries, GameObject target)

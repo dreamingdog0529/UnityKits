@@ -66,6 +66,7 @@ namespace UnityKits.Movement
         private bool _hasSteppedOnce;
 
         [OnEnteringPlayMode]
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStaticState()
         {
             s_MotorsByEntity.Clear();
@@ -275,12 +276,22 @@ namespace UnityKits.Movement
 
         public void Move(Vector2 input)
         {
+            if (!IsFinite(input))
+            {
+                return;
+            }
+
             _state.UseWorldInput = false;
             _state.Input = Vector2.ClampMagnitude(input, 1f);
         }
 
         public void MoveWorld(Vector3 worldDirection)
         {
+            if (!IsFinite(worldDirection))
+            {
+                return;
+            }
+
             _state.UseWorldInput = true;
             var planar = new Vector3(worldDirection.x, 0f, worldDirection.z);
             _state.WorldInput = Vector3.ClampMagnitude(planar, 1f);
@@ -316,6 +327,11 @@ namespace UnityKits.Movement
 
         public void ApplyRootMotion(Vector3 deltaPosition, float deltaYawDegrees)
         {
+            if (!IsFinite(deltaPosition) || !IsFinite(deltaYawDegrees))
+            {
+                return;
+            }
+
             _state.RootMotionDelta += deltaPosition;
             _state.RootMotionYaw += deltaYawDegrees;
             if (deltaYawDegrees != 0f)
@@ -326,31 +342,61 @@ namespace UnityKits.Movement
 
         public void AddForce(Vector3 force, ForceMode mode = ForceMode.Force)
         {
+            if (!IsFinite(force))
+            {
+                return;
+            }
+
             _forces.AddForce(force, mode);
         }
 
         public void AddExplosionForce(float force, Vector3 origin, float radius)
         {
+            if (!IsFinite(force) || !IsFinite(origin) || !IsFinite(radius))
+            {
+                return;
+            }
+
             _forces.AddExplosionForce(force, origin, radius, Position, _settings.Mass);
         }
 
         public void SetVelocity(Vector3 velocity)
         {
+            if (!IsFinite(velocity))
+            {
+                return;
+            }
+
             _pendingMotion.SetVelocityOverride(velocity);
         }
 
         public void SetPosition(Vector3 position)
         {
+            if (!IsFinite(position))
+            {
+                return;
+            }
+
             _pendingMotion.QueuePosition(position, false);
         }
 
         public void SetRotation(Quaternion rotation)
         {
+            if (!IsFinite(rotation))
+            {
+                return;
+            }
+
             _pendingMotion.QueueYaw(rotation.eulerAngles.y);
         }
 
         public void Teleport(Vector3 position)
         {
+            if (!IsFinite(position))
+            {
+                return;
+            }
+
             _jump.CancelPending();
             _forces.Clear();
             _contacts.Clear();
@@ -361,6 +407,11 @@ namespace UnityKits.Movement
 
         public void Teleport(Vector3 position, Quaternion rotation)
         {
+            if (!IsFinite(position) || !IsFinite(rotation))
+            {
+                return;
+            }
+
             Teleport(position);
             _pendingMotion.QueueYaw(rotation.eulerAngles.y);
         }
@@ -387,7 +438,17 @@ namespace UnityKits.Movement
             }
 
             ability.Motor = this;
-            ability.OnAttached();
+            try
+            {
+                ability.OnAttached();
+            }
+            catch
+            {
+                _abilitySet.Remove(ability);
+                ability.Motor = null;
+                throw;
+            }
+
             return true;
         }
 
@@ -398,8 +459,15 @@ namespace UnityKits.Movement
                 return false;
             }
 
-            ability.OnDetached();
-            ability.Motor = null;
+            try
+            {
+                ability.OnDetached();
+            }
+            finally
+            {
+                ability.Motor = null;
+            }
+
             return true;
         }
 
@@ -418,7 +486,7 @@ namespace UnityKits.Movement
 
         public bool TryGetHeightAboveGround(float maxDistance, out float height)
         {
-            if (maxDistance <= 0f)
+            if (!IsFinite(maxDistance) || maxDistance <= 0f)
             {
                 height = 0f;
                 return false;
@@ -446,6 +514,7 @@ namespace UnityKits.Movement
 
         public void IgnoreCollision(GameObject target, bool ignore = true)
         {
+            PruneDestroyedIgnoredObjects();
             if (target == null)
             {
                 return;
@@ -470,6 +539,23 @@ namespace UnityKits.Movement
         {
             return target != null && _ignoredObjects.Contains(target);
         }
+
+        private void PruneDestroyedIgnoredObjects()
+        {
+            if (_ignoredObjects.Count > 0)
+            {
+                _ignoredObjects.RemoveWhere(static obj => obj == null);
+            }
+        }
+
+        private static bool IsFinite(float value) => !float.IsNaN(value) && !float.IsInfinity(value);
+
+        private static bool IsFinite(Vector2 value) => IsFinite(value.x) && IsFinite(value.y);
+
+        private static bool IsFinite(Vector3 value) => IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z);
+
+        private static bool IsFinite(Quaternion value) =>
+            IsFinite(value.x) && IsFinite(value.y) && IsFinite(value.z) && IsFinite(value.w);
 
         internal void ReceivePush(Vector3 delta)
         {
@@ -550,6 +636,8 @@ namespace UnityKits.Movement
         private void OnDestroy()
         {
             DetachPresence();
+            _physics.Dispose();
+            _ignoredObjects.Clear();
 
             if (_abilitySet.Count > 0)
             {
@@ -819,6 +907,11 @@ namespace UnityKits.Movement
 
         internal void Step(float dt)
         {
+            if (!IsFinite(dt) || dt <= 0f)
+            {
+                return;
+            }
+
             if (!_hasSteppedOnce)
             {
                 _hasSteppedOnce = true;
@@ -828,10 +921,9 @@ namespace UnityKits.Movement
                     if (initialGround.Found && initialGround.IsWalkable)
                     {
                         _state.Ground = initialGround;
-                        _state.IsGrounded = true;
-                        _state.WasGrounded = true;
+                        SetGrounded(true, inheritPlatformVelocity: false);
+                        _state.WasGrounded = _state.IsGrounded;
                         _state.PreviousGround = initialGround;
-                        _jump.OnGroundedChanged(true, _settings.Jump);
                     }
                 }
             }
@@ -859,10 +951,11 @@ namespace UnityKits.Movement
             var center = _state.Position + Vector3.up * ((_settings.Height - _state.CurrentHeight) * 0.5f);
             var halfSegment = _settings.Height * 0.5f - _settings.Radius;
             var filter = new MovementQueryFilter(_settings.CollisionLayers);
+            var overlapRadius = _settings.Radius - Mathf.Min(OverlapShrink, _settings.Radius * 0.5f);
             var overlaps = _physics.OverlapCapsule(
                 center + Vector3.up * halfSegment,
                 center - Vector3.up * halfSegment,
-                _settings.Radius - OverlapShrink,
+                overlapRadius,
                 filter,
                 _overlapBuffer
             );

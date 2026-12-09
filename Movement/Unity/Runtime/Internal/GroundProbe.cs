@@ -29,11 +29,12 @@ namespace UnityKits.Movement
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
             var feetY = capsuleCenter.y - height * 0.5f;
+            var primaryRadius = ShrinkRadius(radius, RadiusShrink);
             var sphereResult = ProbeSphere(
                 physics,
                 capsuleCenter,
                 origin,
-                radius - RadiusShrink,
+                primaryRadius,
                 radius,
                 feetY,
                 probeDistance + Lift,
@@ -45,8 +46,8 @@ namespace UnityKits.Movement
             // 初期重なりや縁極近接で歩行可能面を拾えなかった場合、縮小半径で再掃引し、さらに不成立なら中心レイへフォールバックする
             if (!sphereResult.Found || (!sphereResult.IsWalkable && hadInitialOverlap))
             {
-                var shrunkRadius = Mathf.Max(0.01f, radius * ShrunkProbeRadiusScale - RadiusShrink);
-                if (shrunkRadius < radius - RadiusShrink)
+                var shrunkRadius = Mathf.Max(0.01f, ShrinkRadius(radius * ShrunkProbeRadiusScale, RadiusShrink));
+                if (shrunkRadius < primaryRadius)
                 {
                     var shrunkResult = ProbeSphere(
                         physics,
@@ -194,7 +195,7 @@ namespace UnityKits.Movement
                 var point = new Vector2(hit.Point.x, hit.Point.z);
                 if (Vector2.Distance(axis, point) > settings.Grounding.PerchOffset)
                 {
-                    isWalkable = HasSupportBelow(physics, origin, settings, filter);
+                    isWalkable = HasSupportBelow(physics, origin, feetY, settings, filter);
                 }
             }
 
@@ -225,7 +226,10 @@ namespace UnityKits.Movement
             }
 
             var filter = new MovementQueryFilter(settings.CollisionLayers);
-            var scaledRadius = Mathf.Max(0.01f, radius * settings.Step.StepGroundingRadiusScale - RadiusShrink);
+            var scaledRadius = Mathf.Max(
+                0.01f,
+                ShrinkRadius(radius * settings.Step.StepGroundingRadiusScale, RadiusShrink)
+            );
             var bottomCenter = capsuleCenter - Vector3.up * (height * 0.5f - radius);
             var origin = bottomCenter + Vector3.up * Lift;
             var totalDistance = ProbeDistance + extraDistance + Lift;
@@ -440,25 +444,33 @@ namespace UnityKits.Movement
         private bool HasSupportBelow(
             MovementPhysics physics,
             Vector3 origin,
+            float feetY,
             MotorSettings settings,
             MovementQueryFilter filter
         )
         {
-            if (
-                !CastDown(
-                    physics,
-                    origin,
-                    settings.Grounding.PerchOffset,
-                    settings.Grounding.PerchAdditionalHeight + Lift,
-                    filter,
-                    out var hit
-                )
-            )
+            var perchOffset = settings.Grounding.PerchOffset;
+            var distance = settings.Grounding.PerchAdditionalHeight + Lift;
+            MovementHit hit;
+            if (perchOffset <= 0f)
+            {
+                var rayOrigin = new Vector3(origin.x, feetY + Lift, origin.z);
+                if (!CastRayDown(physics, rayOrigin, distance, filter, out hit))
+                {
+                    return false;
+                }
+            }
+            else if (!CastDown(physics, origin, perchOffset, distance, filter, out hit))
             {
                 return false;
             }
 
             return MotorMath.IsWithinSlopeLimit(hit.Surface, hit.Normal, settings);
+        }
+
+        private static float ShrinkRadius(float radius, float shrink)
+        {
+            return radius - Mathf.Min(shrink, radius * 0.5f);
         }
 
         private bool CastDown(

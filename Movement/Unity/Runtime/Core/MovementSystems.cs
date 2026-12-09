@@ -21,11 +21,19 @@ namespace UnityKits.Movement
     public partial struct MovementPrepareAndCrouchSystem : ISystem
     {
         private BufferLookup<MotorIgnoredEntity> _ignoredLookup;
+        private ComponentLookup<MotorJumpState> _jumpLookup;
+        private ComponentLookup<MotorExternalForce> _forceLookup;
+        private BufferLookup<StatefulKinematicCharacterHit> _statefulHitsLookup;
+        private ComponentLookup<MotorEventFlags> _eventLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
             _ignoredLookup = state.GetBufferLookup<MotorIgnoredEntity>(true);
+            _jumpLookup = state.GetComponentLookup<MotorJumpState>(false);
+            _forceLookup = state.GetComponentLookup<MotorExternalForce>(false);
+            _statefulHitsLookup = state.GetBufferLookup<StatefulKinematicCharacterHit>(false);
+            _eventLookup = state.GetComponentLookup<MotorEventFlags>(false);
             state.RequireForUpdate<PhysicsWorldSingleton>();
         }
 
@@ -33,15 +41,25 @@ namespace UnityKits.Movement
         public void OnUpdate(ref SystemState state)
         {
             _ignoredLookup.Update(ref state);
+            _jumpLookup.Update(ref state);
+            _forceLookup.Update(ref state);
+            _statefulHitsLookup.Update(ref state);
+            _eventLookup.Update(ref state);
             var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>();
 
-            var pendingJob = new ConsumePendingMotionJob();
+            var pendingJob = new ConsumePendingMotionJob
+            {
+                JumpLookup = _jumpLookup,
+                ForceLookup = _forceLookup,
+                StatefulHitsLookup = _statefulHitsLookup,
+            };
             pendingJob.ScheduleParallel();
 
             var crouchJob = new UpdateCrouchJob
             {
                 CollisionWorld = physicsWorld.CollisionWorld,
                 IgnoredLookup = _ignoredLookup,
+                EventLookup = _eventLookup,
             };
             crouchJob.ScheduleParallel();
         }
@@ -50,7 +68,17 @@ namespace UnityKits.Movement
         [WithAll(typeof(Simulate))]
         private partial struct ConsumePendingMotionJob : IJobEntity
         {
+            [NativeDisableParallelForRestriction]
+            public ComponentLookup<MotorJumpState> JumpLookup;
+
+            [NativeDisableParallelForRestriction]
+            public ComponentLookup<MotorExternalForce> ForceLookup;
+
+            [NativeDisableParallelForRestriction]
+            public BufferLookup<StatefulKinematicCharacterHit> StatefulHitsLookup;
+
             public void Execute(
+                Entity entity,
                 ref LocalTransform transform,
                 ref MotorGameplayState state,
                 ref KinematicCharacterBody body,
@@ -82,6 +110,28 @@ namespace UnityKits.Movement
                         state.KinematicVelocity = float3.zero;
                         state.DynamicVelocity = float3.zero;
                         body.RelativeVelocity = float3.zero;
+
+                        if (JumpLookup.HasComponent(entity))
+                        {
+                            var jump = JumpLookup[entity];
+                            jump.CancelPending();
+                            JumpLookup[entity] = jump;
+                        }
+
+                        if (ForceLookup.HasComponent(entity))
+                        {
+                            ForceLookup[entity] = default;
+                            ForceLookup.SetComponentEnabled(entity, false);
+                        }
+
+                        if (StatefulHitsLookup.HasBuffer(entity))
+                        {
+                            StatefulHitsLookup[entity].Clear();
+                        }
+
+                        pending.Flags = 0;
+                        pendingEnabled.ValueRW = false;
+                        return;
                     }
                 }
 
@@ -102,6 +152,9 @@ namespace UnityKits.Movement
 
             [ReadOnly]
             public BufferLookup<MotorIgnoredEntity> IgnoredLookup;
+
+            [NativeDisableParallelForRestriction]
+            public ComponentLookup<MotorEventFlags> EventLookup;
 
             public void Execute(
                 Entity entity,
@@ -146,6 +199,7 @@ namespace UnityKits.Movement
                     crouchState.IsCrouching = 1;
                     state.IsCrouching = true;
                     state.CurrentHeight = shape.CrouchHeight;
+                    EmitCrouchChanged(entity);
                 }
                 else
                 {
@@ -166,7 +220,21 @@ namespace UnityKits.Movement
                     crouchState.IsCrouching = 0;
                     state.IsCrouching = false;
                     state.CurrentHeight = shape.StandingHeight;
+                    EmitCrouchChanged(entity);
                 }
+            }
+
+            private void EmitCrouchChanged(Entity entity)
+            {
+                if (!EventLookup.HasComponent(entity))
+                {
+                    return;
+                }
+
+                var evt = EventLookup[entity];
+                evt.ChangedMask |= MotorEventFlags.MaskCrouchChanged;
+                EventLookup[entity] = evt;
+                EventLookup.SetComponentEnabled(entity, true);
             }
 
             private bool HasStandObstruction(
@@ -206,25 +274,44 @@ namespace UnityKits.Movement
 
                 public bool AddHit(DistanceHit hit)
                 {
-                    if (hit.Entity == _self || hit.Distance >= -0.02f)
+                    if (hit.Entity == _self || hit.Distance >= -0.02f || !PhysicsUtilities.IsCollidable(hit.Material))
                     {
                         return false;
                     }
 
-                    if (_ignored.HasBuffer(_self))
+                    if (
+                        IsEntityIgnored(in _ignored, _self, hit.Entity)
+                        || IsEntityIgnored(in _ignored, hit.Entity, _self)
+                    )
                     {
-                        var buf = _ignored[_self];
-                        for (var i = 0; i < buf.Length; i++)
-                        {
-                            if (buf[i].Target == hit.Entity)
-                            {
-                                return false;
-                            }
-                        }
+                        return false;
                     }
 
                     NumHits = 1;
                     return true;
+                }
+
+                private static bool IsEntityIgnored(
+                    in BufferLookup<MotorIgnoredEntity> lookup,
+                    Entity source,
+                    Entity target
+                )
+                {
+                    if (source == Entity.Null || target == Entity.Null || !lookup.HasBuffer(source))
+                    {
+                        return false;
+                    }
+
+                    var buf = lookup[source];
+                    for (var i = 0; i < buf.Length; i++)
+                    {
+                        if (buf[i].Target == target)
+                        {
+                            return true;
+                        }
+                    }
+
+                    return false;
                 }
             }
         }
@@ -474,8 +561,10 @@ namespace UnityKits.Movement
             public float EstimatedImpulse;
         }
 
+        [BurstCompile]
         private struct CollectCollisionEventsJob : ICollisionEventsJob
         {
+            [ReadOnly]
             public PhysicsWorld PhysicsWorld;
             public NativeList<PushCandidate> Candidates;
 
@@ -519,7 +608,6 @@ namespace UnityKits.Movement
                 return;
             }
 
-            EntityManager.CompleteAllTrackedJobs();
             _candidates.Clear();
 
             var physicsWorld = SystemAPI.GetSingleton<PhysicsWorldSingleton>().PhysicsWorld;
@@ -527,7 +615,9 @@ namespace UnityKits.Movement
 
             var job = new CollectCollisionEventsJob { PhysicsWorld = physicsWorld, Candidates = _candidates };
 
-            job.Schedule(simulation, default).Complete();
+            var handle = job.Schedule(simulation, Dependency);
+            handle.Complete();
+            Dependency = handle;
 
             if (_candidates.Length == 0)
             {

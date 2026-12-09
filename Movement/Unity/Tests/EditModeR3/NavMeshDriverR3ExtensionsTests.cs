@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Reflection;
 using NUnit.Framework;
 using R3;
 using UnityEngine;
@@ -15,10 +16,34 @@ namespace UnityKits.Movement.R3.Tests
         {
             foreach (var obj in _created)
             {
-                UnityEngine.Object.DestroyImmediate(obj);
+                if (obj != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(obj);
+                }
             }
 
             _created.Clear();
+        }
+
+        private NavMeshDriver CreateDriver()
+        {
+            var obj = new GameObject("Driver");
+            _created.Add(obj);
+            return obj.AddComponent<NavMeshDriver>();
+        }
+
+        private static void InvokeSetNavigating(NavMeshDriver driver, bool value)
+        {
+            typeof(NavMeshDriver)
+                .GetMethod("SetNavigating", BindingFlags.Instance | BindingFlags.NonPublic)
+                ?.Invoke(driver, new object[] { value });
+        }
+
+        private static Delegate GetNavigatingChangedDelegate(NavMeshDriver driver)
+        {
+            return typeof(NavMeshDriver)
+                    .GetField(nameof(NavMeshDriver.NavigatingChanged), BindingFlags.Instance | BindingFlags.NonPublic)
+                    ?.GetValue(driver) as Delegate;
         }
 
         [Test]
@@ -31,9 +56,7 @@ namespace UnityKits.Movement.R3.Tests
         [Test]
         public void ObserveIsNavigating_ReplayCurrentBehavior()
         {
-            var obj = new GameObject("Driver");
-            _created.Add(obj);
-            var driver = obj.AddComponent<NavMeshDriver>();
+            var driver = CreateDriver();
 
             var replayed = new List<bool>();
             using (driver.ObserveIsNavigating(replayCurrent: true).Subscribe(v => replayed.Add(v)))
@@ -46,6 +69,37 @@ namespace UnityKits.Movement.R3.Tests
             {
                 Assert.That(notReplayed, Is.Empty);
             }
+        }
+
+        [Test]
+        public void ObserveIsNavigating_ReceivesChangesStopsAfterDisposeAndDoubleDisposeIsSafe()
+        {
+            var driver = CreateDriver();
+            var values = new List<bool>();
+            var sub = driver.ObserveIsNavigating(replayCurrent: false).Subscribe(v => values.Add(v));
+
+            InvokeSetNavigating(driver, true);
+            InvokeSetNavigating(driver, false);
+            Assert.That(values, Is.EqualTo(new[] { true, false }));
+
+            sub.Dispose();
+            Assert.DoesNotThrow(() => sub.Dispose());
+
+            InvokeSetNavigating(driver, true);
+            Assert.That(values, Is.EqualTo(new[] { true, false }));
+        }
+
+        [Test]
+        public void ObserveIsNavigating_DisposeAfterDriverDestroyed_UnsubscribesSafely()
+        {
+            var driver = CreateDriver();
+            var sub = driver.ObserveIsNavigating(replayCurrent: false).Subscribe(_ => { });
+            Assert.That(GetNavigatingChangedDelegate(driver), Is.Not.Null);
+
+            UnityEngine.Object.DestroyImmediate(driver.gameObject);
+
+            Assert.DoesNotThrow(() => sub.Dispose());
+            Assert.That(GetNavigatingChangedDelegate(driver), Is.Null);
         }
     }
 }

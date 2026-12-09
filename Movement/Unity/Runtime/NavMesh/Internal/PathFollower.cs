@@ -7,9 +7,10 @@ namespace UnityKits.Movement
     internal sealed class PathFollower
     {
         private Vector3[] _corners = Array.Empty<Vector3>();
+        private int _count;
         private int _index;
 
-        public bool HasPath => _index < _corners.Length;
+        public bool HasPath => _index < _count;
 
         public Vector3 CurrentCorner => HasPath ? _corners[_index] : Vector3.zero;
 
@@ -17,19 +18,34 @@ namespace UnityKits.Movement
 
         public void SetPath(Vector3[] corners)
         {
-            _corners = corners ?? Array.Empty<Vector3>();
+            SetPath(corners, corners != null ? corners.Length : 0);
+        }
+
+        public void SetPath(Vector3[] corners, int count)
+        {
+            if (corners == null || count <= 0)
+            {
+                _corners = Array.Empty<Vector3>();
+                _count = 0;
+                _index = 0;
+                return;
+            }
+
+            _corners = corners;
+            _count = Math.Min(count, corners.Length);
             _index = 0;
         }
 
         public void Clear()
         {
             _corners = Array.Empty<Vector3>();
+            _count = 0;
             _index = 0;
         }
 
         public bool Advance(Vector3 position, float cornerReachDistance, float stoppingDistance)
         {
-            while (_index < _corners.Length - 1 && PlanarDistance(position, _corners[_index]) <= cornerReachDistance)
+            while (_index < _count - 1 && PlanarDistance(position, _corners[_index]) <= cornerReachDistance)
             {
                 _index++;
             }
@@ -39,7 +55,7 @@ namespace UnityKits.Movement
                 return true;
             }
 
-            return PlanarDistance(position, _corners[_index]) <= stoppingDistance;
+            return _index == _count - 1 && PlanarDistance(position, _corners[_index]) <= stoppingDistance;
         }
 
         public float RemainingDistance(Vector3 position)
@@ -50,7 +66,7 @@ namespace UnityKits.Movement
             }
 
             var total = PlanarDistance(position, _corners[_index]);
-            for (var i = _index; i < _corners.Length - 1; i++)
+            for (var i = _index; i < _count - 1; i++)
             {
                 total += PlanarDistance(_corners[i], _corners[i + 1]);
             }

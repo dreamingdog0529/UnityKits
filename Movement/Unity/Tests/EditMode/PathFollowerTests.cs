@@ -75,6 +75,43 @@ namespace UnityKits.Movement.Tests
         }
 
         [Test]
+        public void Advance_DoesNotStopEarlyAtIntermediateCornerWhenStoppingDistanceExceedsCornerReachDistance()
+        {
+            var follower = CreateFollower();
+
+            Assert.That(follower.Advance(new Vector3(0.1f, 0f, 0f), 0.3f, 1.5f), Is.False);
+            Assert.That(follower.CurrentCorner, Is.EqualTo(new Vector3(5f, 0f, 0f)));
+
+            var arrivedAtIntermediate = follower.Advance(new Vector3(4f, 0f, 0f), 0.3f, 1.5f);
+
+            Assert.That(arrivedAtIntermediate, Is.False);
+            Assert.That(follower.CurrentCorner, Is.EqualTo(new Vector3(5f, 0f, 0f)));
+
+            Assert.That(follower.Advance(new Vector3(4.9f, 0f, 0f), 0.3f, 1.5f), Is.False);
+            Assert.That(follower.CurrentCorner, Is.EqualTo(new Vector3(5f, 0f, 5f)));
+            Assert.That(follower.Advance(new Vector3(5f, 0f, 4f), 0.3f, 1.5f), Is.True);
+        }
+
+        [Test]
+        public void SetPath_WithCount_UsesOnlyValidPrefix()
+        {
+            var follower = new PathFollower();
+            var buffer = new[]
+            {
+                new Vector3(0f, 0f, 0f),
+                new Vector3(5f, 0f, 0f),
+                new Vector3(100f, 0f, 0f),
+                new Vector3(200f, 0f, 0f),
+            };
+
+            follower.SetPath(buffer, 2);
+
+            Assert.That(follower.RemainingDistance(new Vector3(0f, 0f, 0f)), Is.EqualTo(5f).Within(0.01f));
+            Assert.That(follower.Advance(new Vector3(0f, 0f, 0f), 0.3f, 0.3f), Is.False);
+            Assert.That(follower.Advance(new Vector3(4.8f, 0f, 0f), 0.3f, 0.3f), Is.True);
+        }
+
+        [Test]
         public void Clear_RemovesPath()
         {
             var follower = CreateFollower();

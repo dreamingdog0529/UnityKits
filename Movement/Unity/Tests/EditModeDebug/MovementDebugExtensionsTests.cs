@@ -1,0 +1,190 @@
+using System;
+using System.Collections.Generic;
+using System.Text.Json;
+using NUnit.Framework;
+using UnityEngine;
+using UnityKits.Debug;
+
+namespace UnityKits.Movement.Debug.Tests
+{
+    public sealed class MovementDebugExtensionsTests
+    {
+        private readonly List<GameObject> _created = new List<GameObject>();
+
+        [TearDown]
+        public void TearDown()
+        {
+            foreach (var obj in _created)
+            {
+                if (obj != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(obj);
+                }
+            }
+
+            _created.Clear();
+        }
+
+        private CharacterMotor CreateMotor()
+        {
+            var obj = new GameObject("DebugTestMotor");
+            _created.Add(obj);
+            return obj.AddComponent<CharacterMotor>();
+        }
+
+        [Test]
+        public void BindDebug_InvalidArguments_ThrowExpectedExceptions()
+        {
+            var motor = CreateMotor();
+            var hub = new DebugHub();
+
+            Assert.Throws<ArgumentNullException>(() => ((CharacterMotor)null).BindDebug(hub));
+            Assert.Throws<ArgumentNullException>(() => motor.BindDebug(null));
+            Assert.Throws<ArgumentException>(() => motor.BindDebug(hub, sectionName: ""));
+            Assert.Throws<ArgumentException>(() => motor.BindDebug(hub, sectionName: "   "));
+            Assert.Throws<ArgumentException>(() => motor.BindDebug(hub, controlPrefix: ""));
+            Assert.Throws<ArgumentException>(() => motor.BindDebug(hub, controlPrefix: "   "));
+        }
+
+        [Test]
+        public void BindDebug_SlidersAndToggle_UpdateMotorSettingsAndState()
+        {
+            var motor = CreateMotor();
+            var hub = new DebugHub();
+
+            using var registration = motor.BindDebug(hub, sectionName: "player.move", controlPrefix: "player");
+
+            Assert.That(hub.SetValue("player.maxSpeed", 12.5).IsSuccess, Is.True);
+            Assert.That(motor.Settings.Locomotion.MaxSpeed, Is.EqualTo(12.5f).Within(0.001f));
+
+            Assert.That(hub.SetValue("player.acceleration", 35.0).IsSuccess, Is.True);
+            Assert.That(motor.Settings.Locomotion.Acceleration, Is.EqualTo(35f).Within(0.001f));
+
+            Assert.That(hub.SetValue("player.gravity", -15.5).IsSuccess, Is.True);
+            Assert.That(motor.Settings.Gravity, Is.EqualTo(-15.5f).Within(0.001f));
+
+            Assert.That(hub.SetValue("player.slopeLimitDegrees", 90.0).IsSuccess, Is.True);
+            Assert.That(motor.Settings.SlopeLimitDegrees, Is.EqualTo(90f).Within(0.001f));
+
+            Assert.That(hub.SetValue("player.groundConstraint", false).IsSuccess, Is.True);
+            Assert.That(motor.GroundConstraintEnabled, Is.False);
+
+            Assert.That(hub.SetValue("player.groundConstraint", true).IsSuccess, Is.True);
+            Assert.That(motor.GroundConstraintEnabled, Is.True);
+        }
+
+        [Test]
+        public void BindDebug_AfterMotorDestroyed_ControlsAreGuardedAndNotInteractable()
+        {
+            var motor = CreateMotor();
+            var hub = new DebugHub();
+
+            using var registration = motor.BindDebug(hub);
+
+            UnityEngine.Object.DestroyImmediate(motor.gameObject);
+
+            var sliderResult = hub.SetValue("movement.maxSpeed", 10.0);
+            Assert.That(sliderResult.IsSuccess, Is.False);
+            Assert.That(sliderResult.Error, Is.EqualTo(DebugControlError.NotInteractable));
+
+            var toggleResult = hub.SetValue("movement.groundConstraint", false);
+            Assert.That(toggleResult.IsSuccess, Is.False);
+            Assert.That(toggleResult.Error, Is.EqualTo(DebugControlError.NotInteractable));
+
+            var snapshot = hub.CaptureSnapshot();
+            Assert.That(snapshot.Controls.Count, Is.EqualTo(5));
+            foreach (var control in snapshot.Controls)
+            {
+                Assert.That(control.IsInteractable, Is.False, $"Control '{control.Id}' should not be interactable.");
+                Assert.That(control.IsError, Is.False, $"Control '{control.Id}' should not error: {control.Error}");
+            }
+        }
+
+        [Test]
+        public void CaptureSnapshot_AliveMotor_ReturnsExpectedJsonStructure()
+        {
+            var motor = CreateMotor();
+            motor.transform.position = new Vector3(1.5f, 2.25f, -3.5f);
+            motor.Settings.Locomotion.MaxSpeed = 8.5f;
+            motor.Settings.Locomotion.Acceleration = 25f;
+            motor.Settings.Gravity = -12f;
+            motor.Settings.SlopeLimitDegrees = 55f;
+            motor.GroundConstraintEnabled = false;
+
+            var hub = new DebugHub();
+            using var registration = motor.BindDebug(hub);
+
+            var section = hub.CaptureSection("movement");
+            Assert.That(section, Is.Not.Null);
+            Assert.That(section.IsError, Is.False);
+            Assert.That(section.Data.HasValue, Is.True);
+
+            var root = section.Data.Value;
+            Assert.That(root.GetProperty("destroyed").GetBoolean(), Is.False);
+
+            var pos = root.GetProperty("position");
+            Assert.That(pos.GetProperty("x").GetSingle(), Is.EqualTo(1.5f).Within(0.001f));
+            Assert.That(pos.GetProperty("y").GetSingle(), Is.EqualTo(2.25f).Within(0.001f));
+            Assert.That(pos.GetProperty("z").GetSingle(), Is.EqualTo(-3.5f).Within(0.001f));
+
+            Assert.That(root.GetProperty("velocity").ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(root.GetProperty("kinematicVelocity").ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(root.GetProperty("dynamicVelocity").ValueKind, Is.EqualTo(JsonValueKind.Object));
+            Assert.That(root.GetProperty("speed").GetSingle(), Is.EqualTo(0f).Within(0.001f));
+            Assert.That(root.GetProperty("horizontalSpeed").GetSingle(), Is.EqualTo(0f).Within(0.001f));
+            Assert.That(root.GetProperty("isGrounded").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("wasGrounded").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("isCrouching").GetBoolean(), Is.False);
+            Assert.That(root.GetProperty("remainingJumps").GetInt32(), Is.EqualTo(motor.RemainingJumps));
+            Assert.That(root.GetProperty("groundConstraintEnabled").GetBoolean(), Is.False);
+
+            var ground = root.GetProperty("ground");
+            Assert.That(ground.GetProperty("found").GetBoolean(), Is.False);
+            Assert.That(ground.GetProperty("isWalkable").GetBoolean(), Is.False);
+            Assert.That(ground.GetProperty("slopeDegrees").GetSingle(), Is.EqualTo(0f).Within(0.001f));
+            Assert.That(ground.GetProperty("objectName").ValueKind, Is.EqualTo(JsonValueKind.Null));
+            Assert.That(ground.GetProperty("normal").ValueKind, Is.EqualTo(JsonValueKind.Object));
+
+            var settings = root.GetProperty("settings");
+            Assert.That(settings.GetProperty("maxSpeed").GetSingle(), Is.EqualTo(8.5f).Within(0.001f));
+            Assert.That(settings.GetProperty("acceleration").GetSingle(), Is.EqualTo(25f).Within(0.001f));
+            Assert.That(settings.GetProperty("gravity").GetSingle(), Is.EqualTo(-12f).Within(0.001f));
+            Assert.That(settings.GetProperty("slopeLimitDegrees").GetSingle(), Is.EqualTo(55f).Within(0.001f));
+        }
+
+        [Test]
+        public void CaptureSnapshot_DestroyedMotor_ReturnsDestroyedTrue()
+        {
+            var motor = CreateMotor();
+            var hub = new DebugHub();
+
+            using var registration = motor.BindDebug(hub);
+            UnityEngine.Object.DestroyImmediate(motor.gameObject);
+
+            var section = hub.CaptureSection("movement");
+            Assert.That(section, Is.Not.Null);
+            Assert.That(section.IsError, Is.False);
+            Assert.That(section.Data.HasValue, Is.True);
+            Assert.That(section.Data.Value.GetProperty("destroyed").GetBoolean(), Is.True);
+        }
+
+        [Test]
+        public void Dispose_UnregistersSectionAndAllControls()
+        {
+            var motor = CreateMotor();
+            var hub = new DebugHub();
+
+            var registration = motor.BindDebug(hub);
+            Assert.That(hub.CaptureSection("movement"), Is.Not.Null);
+            Assert.That(hub.CaptureSnapshot().Controls.Count, Is.EqualTo(5));
+
+            registration.Dispose();
+
+            Assert.That(hub.CaptureSection("movement"), Is.Null);
+            Assert.That(hub.CaptureSnapshot().Controls, Is.Empty);
+            var result = hub.SetValue("movement.maxSpeed", 10.0);
+            Assert.That(result.IsSuccess, Is.False);
+            Assert.That(result.Error, Is.EqualTo(DebugControlError.NotFound));
+        }
+    }
+}

@@ -9,7 +9,6 @@ using Unity.Mathematics;
 using Unity.Physics;
 using Unity.Physics.Systems;
 using Unity.Transforms;
-using UnityEngine.Profiling;
 
 namespace UnityKits.Movement.Tests
 {
@@ -738,16 +737,218 @@ namespace UnityKits.Movement.Tests
             }
 
             const int iterations = 200;
-            GC.Collect();
-            var beforeBytes = Profiler.GetMonoUsedSizeLong();
+            var beforeBytes = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < iterations; i++)
             {
                 StepOnce();
             }
 
-            var allocPerStep = (double)(Profiler.GetMonoUsedSizeLong() - beforeBytes) / iterations;
+            var afterBytes = GC.GetAllocatedBytesForCurrentThread();
+            var allocPerStep = (double)(afterBytes - beforeBytes) / iterations;
             TestContext.Out.WriteLine($"[Core ZeroAlloc] allocatedPerStep={allocPerStep:F4} bytes");
             Assert.That(allocPerStep, Is.LessThan(1.0), $"Allocated {allocPerStep:F4} bytes/step");
+        }
+
+        [Test]
+        public void CoreMotor_FreeFallLanding_FiresMaskLandedEvent()
+        {
+            CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+            var shape = CreateShape(MotorShapeType.Capsule);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 4.0f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
+            var em = _world.EntityManager;
+
+            var landed = false;
+            var impactSpeed = 0f;
+            var landingNormal = float3.zero;
+            for (var i = 0; i < 150; i++)
+            {
+                StepOnce();
+                if (em.IsComponentEnabled<MotorEventFlags>(entity))
+                {
+                    var evt = em.GetComponentData<MotorEventFlags>(entity);
+                    if ((evt.ChangedMask & MotorEventFlags.MaskLanded) != 0)
+                    {
+                        landed = true;
+                        impactSpeed = evt.LandingImpactSpeed;
+                        landingNormal = evt.LandingNormal;
+                        break;
+                    }
+                }
+            }
+
+            Assert.That(landed, Is.True, "Expected MotorEventFlags.MaskLanded to fire upon landing from free fall.");
+            Assert.That(impactSpeed, Is.GreaterThan(1f));
+            Assert.That(landingNormal.y, Is.GreaterThan(0.9f));
+        }
+
+        [Test]
+        public void CoreMotor_WallCollision_SyncsHorizontalVelocity()
+        {
+            CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+            CreateStaticBox(new float3(2.0f, 1.0f, 0f), new float3(1.0f, 3.0f, 6.0f));
+
+            var shape = CreateShape(MotorShapeType.Capsule);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                90f,
+                in shape,
+                _defaultSettingsBlob
+            );
+            var em = _world.EntityManager;
+
+            for (var i = 0; i < 10; i++)
+            {
+                StepOnce();
+            }
+
+            Assert.That(em.GetComponentData<KinematicCharacterBody>(entity).IsGrounded, Is.True);
+
+            em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
+            for (var i = 0; i < 40; i++)
+            {
+                StepOnce();
+            }
+
+            var pos = em.GetComponentData<LocalTransform>(entity).Position;
+            var state = em.GetComponentData<MotorGameplayState>(entity);
+            Assert.That(pos.x, Is.LessThan(1.2f), "Character should be blocked by the wall.");
+            Assert.That(
+                math.abs(state.Velocity.x),
+                Is.LessThan(0.5f),
+                $"Expected horizontal velocity along wall normal to be synced near 0, got {state.Velocity.x:F3}."
+            );
+        }
+
+        [Test]
+        public void CoreMotor_CrouchToggle_FiresMaskCrouchChangedEvent()
+        {
+            CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+            var shape = CreateShape(MotorShapeType.Capsule);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                0f,
+                in shape,
+                _defaultSettingsBlob
+            );
+            var em = _world.EntityManager;
+
+            for (var i = 0; i < 10; i++)
+            {
+                StepOnce();
+            }
+
+            em.SetComponentData(entity, new MotorEventFlags());
+            em.SetComponentEnabled<MotorEventFlags>(entity, false);
+
+            em.SetComponentData(entity, new MotorCrouchState { Desired = 1 });
+            StepOnce();
+
+            Assert.That(em.GetComponentData<MotorGameplayState>(entity).IsCrouching, Is.True);
+            Assert.That(em.IsComponentEnabled<MotorEventFlags>(entity), Is.True);
+            Assert.That(
+                (em.GetComponentData<MotorEventFlags>(entity).ChangedMask & MotorEventFlags.MaskCrouchChanged) != 0,
+                Is.True,
+                "Expected MaskCrouchChanged when entering crouch."
+            );
+
+            em.SetComponentData(entity, new MotorEventFlags());
+            em.SetComponentEnabled<MotorEventFlags>(entity, false);
+
+            var crouchState = em.GetComponentData<MotorCrouchState>(entity);
+            crouchState.Desired = 0;
+            em.SetComponentData(entity, crouchState);
+            StepOnce();
+
+            Assert.That(em.GetComponentData<MotorGameplayState>(entity).IsCrouching, Is.False);
+            Assert.That(em.IsComponentEnabled<MotorEventFlags>(entity), Is.True);
+            Assert.That(
+                (em.GetComponentData<MotorEventFlags>(entity).ChangedMask & MotorEventFlags.MaskCrouchChanged) != 0,
+                Is.True,
+                "Expected MaskCrouchChanged when exiting crouch."
+            );
+        }
+
+        [Test]
+        public void CoreMotor_EcsTeleport_ClearsVelocityAndTransientState()
+        {
+            CreateStaticBox(new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+            var shape = CreateShape(MotorShapeType.Capsule);
+            var entity = MotorEntityFactory.CreateCharacter(
+                _world.EntityManager,
+                new float3(0f, 1.05f, 0f),
+                90f,
+                in shape,
+                _defaultSettingsBlob
+            );
+            var em = _world.EntityManager;
+
+            for (var i = 0; i < 10; i++)
+            {
+                StepOnce();
+            }
+
+            em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
+            for (var i = 0; i < 6; i++)
+            {
+                StepOnce();
+            }
+
+            em.SetComponentData(
+                entity,
+                new MotorInput { DesiredDirection = new float3(1f, 0f, 0f), Flags = MotorInput.FlagJumpPressed }
+            );
+            StepOnce();
+            em.SetComponentData(entity, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
+            StepOnce();
+
+            var preTeleport = em.GetComponentData<MotorGameplayState>(entity);
+            Assert.That(preTeleport.KinematicVelocity.x, Is.GreaterThan(0.5f));
+            Assert.That(preTeleport.DynamicVelocity.y, Is.GreaterThan(0.5f));
+            Assert.That(preTeleport.JumpAscending, Is.True);
+
+            var targetPos = new float3(10f, 10f, 0f);
+            em.SetComponentData(entity, new MotorInput());
+            em.SetComponentData(entity, new MotorExternalForce { VelocityChangeAccumulator = new float3(20f, 0f, 0f) });
+            em.SetComponentEnabled<MotorExternalForce>(entity, true);
+            em.SetComponentData(
+                entity,
+                new MotorPendingMotion
+                {
+                    QueuedPosition = targetPos,
+                    Flags = MotorPendingMotion.FlagHasPosition | MotorPendingMotion.FlagIsTeleport,
+                }
+            );
+            em.SetComponentEnabled<MotorPendingMotion>(entity, true);
+            StepOnce();
+
+            var pos = em.GetComponentData<LocalTransform>(entity).Position;
+            var postTeleport = em.GetComponentData<MotorGameplayState>(entity);
+            var body = em.GetComponentData<KinematicCharacterBody>(entity);
+
+            Assert.That(pos.x, Is.EqualTo(targetPos.x).Within(0.05f));
+            Assert.That(pos.z, Is.EqualTo(targetPos.z).Within(0.05f));
+            Assert.That(pos.y, Is.GreaterThan(9.5f));
+            Assert.That(postTeleport.JumpAscending, Is.False);
+            Assert.That(
+                math.length(new float3(postTeleport.KinematicVelocity.x, 0f, postTeleport.KinematicVelocity.z)),
+                Is.LessThan(0.01f)
+            );
+            Assert.That(
+                math.length(new float3(postTeleport.DynamicVelocity.x, 0f, postTeleport.DynamicVelocity.z)),
+                Is.LessThan(0.01f)
+            );
+            Assert.That(postTeleport.DynamicVelocity.y, Is.LessThanOrEqualTo(0f));
+            Assert.That(postTeleport.PlatformVelocity, Is.EqualTo(float3.zero));
+            Assert.That(em.IsComponentEnabled<MotorExternalForce>(entity), Is.False);
+            Assert.That(body.IsGrounded, Is.False);
         }
     }
 }

@@ -1,3 +1,4 @@
+using System;
 using Unity.CharacterController;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -18,6 +19,11 @@ namespace UnityKits.Movement
             CollisionFilter? filterOverride = null
         )
         {
+            if (!settingsBlob.IsCreated)
+            {
+                throw new ArgumentException("MotorSettingsBlob reference must be created.", nameof(settingsBlob));
+            }
+
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
             var colliderSet = MotorColliderCache.GetOrCreateSet(in shape, filter);
@@ -68,6 +74,11 @@ namespace UnityKits.Movement
             CollisionFilter? filterOverride = null
         )
         {
+            if (!settingsBlob.IsCreated)
+            {
+                throw new ArgumentException("MotorSettingsBlob reference must be created.", nameof(settingsBlob));
+            }
+
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
             var colliderSet = MotorColliderCache.GetOrCreateSet(in shape, filter);

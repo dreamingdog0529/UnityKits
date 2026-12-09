@@ -1,6 +1,9 @@
+using System;
 using NUnit.Framework;
 using Unity.Collections;
+using Unity.Entities;
 using Unity.Mathematics;
+using Unity.Physics;
 
 namespace UnityKits.Movement.Tests
 {
@@ -39,6 +42,223 @@ namespace UnityKits.Movement.Tests
             Assert.That(blob.Value.Step.MaxStepHeight, Is.EqualTo(0.45f).Within(1e-4f));
             Assert.That(blob.Value.SlopeLimitDegrees, Is.EqualTo(50f).Within(1e-4f));
             Assert.That(blob.Value.SlopeLimitCos, Is.EqualTo(math.cos(math.radians(50f))).Within(1e-4f));
+        }
+
+        [Test]
+        public void MotorSettingsBlob_Validate_RecomputesSlopeCosAndSanitizesInvalidValues()
+        {
+            var data = MotorSettingsBlob.CreateDefault();
+            data.SlopeLimitDegrees = 30f;
+            data.SlopeLimitCos = 0f;
+            data.Radius = float.NaN;
+            data.Height = 0.1f;
+            data.Gravity = 9.81f;
+            data.MaxFallSpeed = float.PositiveInfinity;
+            data.Mass = -2f;
+            data.Locomotion.MaxSpeed = float.NaN;
+            data.Locomotion.AirControl = 2f;
+            data.Jump.MaxJumps = -5;
+            data.Jump.ReleaseVelocityScale = float.NegativeInfinity;
+            data.Crouch.Height = 0.1f;
+            data.Grounding.PerchOffset = 10f;
+            data.Step.StepGroundingRadiusScale = 0f;
+
+            using var blob = MotorSettingsBlob.CreateBlob(in data, Allocator.Temp);
+            ref var v = ref blob.Value;
+
+            Assert.That(v.SlopeLimitDegrees, Is.EqualTo(30f).Within(1e-4f));
+            Assert.That(v.SlopeLimitCos, Is.EqualTo(MotorMathBurst.SlopeLimitCos(30f)).Within(1e-5f));
+            Assert.That(v.Radius, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(v.Height, Is.EqualTo(1.0f).Within(1e-4f));
+            Assert.That(v.Gravity, Is.EqualTo(0f).Within(1e-4f));
+            Assert.That(v.MaxFallSpeed, Is.EqualTo(40f).Within(1e-4f));
+            Assert.That(v.Mass, Is.EqualTo(0.001f).Within(1e-6f));
+            Assert.That(v.Locomotion.MaxSpeed, Is.EqualTo(5f).Within(1e-4f));
+            Assert.That(v.Locomotion.AirControl, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(v.Jump.MaxJumps, Is.EqualTo(0));
+            Assert.That(v.Jump.ReleaseVelocityScale, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(v.Crouch.Height, Is.EqualTo(1.0f).Within(1e-4f));
+            Assert.That(v.Grounding.PerchOffset, Is.EqualTo(0.5f).Within(1e-4f));
+            Assert.That(v.Step.StepGroundingRadiusScale, Is.EqualTo(0.1f).Within(1e-4f));
+        }
+
+        [Test]
+        public void MotorEntityFactory_UncreatedSettingsBlob_ThrowsArgumentException()
+        {
+            using var world = new World("MotorEntityFactoryValidationTest");
+            var shape = MotorShapeMeta.CreateCapsule(0.5f, 2.0f, 1.25f);
+            var uncreated = default(BlobAssetReference<MotorSettingsBlob>);
+
+            Assert.Throws<ArgumentException>(() =>
+                MotorEntityFactory.CreateCharacter(world.EntityManager, float3.zero, 0f, in shape, uncreated)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                MotorEntityFactory.CreateCrowdCharacter(world.EntityManager, float3.zero, 0f, in shape, uncreated)
+            );
+        }
+
+        [Test]
+        public void MotorColliderCache_HitClampAndClear_BehavesDeterministically()
+        {
+            MotorColliderCache.Clear();
+            try
+            {
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+
+                var filter = CollisionFilter.Default;
+                var first = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0f,
+                    filter
+                );
+                var hit = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0.25f,
+                    filter
+                );
+                Assert.That(first.IsCreated, Is.True);
+                Assert.That(hit, Is.EqualTo(first));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(1));
+
+                // Clamped capsule inputs collapse to the same normalized cache key
+                var clampedA = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Capsule,
+                    float3.zero,
+                    -5f,
+                    -10f,
+                    0f,
+                    filter
+                );
+                var clampedB = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Capsule,
+                    float3.zero,
+                    0.005f,
+                    0.01f,
+                    0f,
+                    filter
+                );
+                Assert.That(clampedA, Is.EqualTo(clampedB));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+
+                // Clamped box bevel collapses to the same key
+                var boxA = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Box,
+                    new float3(0.5f, 0.5f, 0.5f),
+                    0.5f,
+                    1.0f,
+                    10f,
+                    filter
+                );
+                var boxB = MotorColliderCache.GetOrCreateCollider(
+                    MotorShapeType.Box,
+                    new float3(0.5f, 0.5f, 0.5f),
+                    0.5f,
+                    1.0f,
+                    0.25f,
+                    filter
+                );
+                Assert.That(boxA, Is.EqualTo(boxB));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(3));
+
+                MotorColliderCache.Clear();
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                MotorColliderCache.Clear();
+            }
+        }
+
+        [Test]
+        public void MotorMathBurst_BoundaryGuards_ReturnSafeValues()
+        {
+            var current = new float3(2f, 0f, -1f);
+            var desired = new float3(5f, 0f, 0f);
+            MotorMathBurst.StepPlanarVelocity(in current, in desired, 20f, 8f, 0f, out var zeroDt);
+            Assert.That(zeroDt, Is.EqualTo(current));
+
+            MotorMathBurst.StepPlanarVelocity(in current, in desired, 20f, 8f, -0.02f, out var negDt);
+            Assert.That(negDt, Is.EqualTo(current));
+
+            MotorMathBurst.StepPlanarVelocity(in current, in desired, 20f, 8f, float.NaN, out var nanDt);
+            Assert.That(nanDt, Is.EqualTo(current));
+
+            var nanCurrent = new float3(float.NaN, 0f, 0f);
+            MotorMathBurst.StepPlanarVelocity(in nanCurrent, in desired, 20f, 8f, 0.02f, out var nanCurResult);
+            Assert.That(nanCurResult, Is.EqualTo(float3.zero));
+
+            var pos = new float3(1f, 0f, 0f);
+            var origin = float3.zero;
+            MotorMathBurst.ExplosionDeltaVelocity(in pos, in origin, 10f, 5f, 0f, out var zeroMassExp);
+            Assert.That(zeroMassExp, Is.EqualTo(float3.zero));
+
+            MotorMathBurst.ExplosionDeltaVelocity(in pos, in origin, 10f, 5f, -1f, out var negMassExp);
+            Assert.That(negMassExp, Is.EqualTo(float3.zero));
+
+            MotorMathBurst.ExplosionDeltaVelocity(in pos, in origin, 10f, float.NaN, 1f, out var nanRadiusExp);
+            Assert.That(nanRadiusExp, Is.EqualTo(float3.zero));
+
+            MotorMathBurst.ExplosionDeltaVelocity(
+                in pos,
+                in origin,
+                10f,
+                float.PositiveInfinity,
+                1f,
+                out var infRadiusExp
+            );
+            Assert.That(infRadiusExp, Is.EqualTo(float3.zero));
+
+            var pusherVel = new float3(4f, 0f, 0f);
+            MotorMathBurst.DeltaVelocityForPush(in pusherVel, 0f, 0f, out var zeroTotalPush);
+            Assert.That(zeroTotalPush, Is.EqualTo(float3.zero));
+
+            MotorMathBurst.DeltaVelocityForPush(in pusherVel, -1f, 0.5f, out var negTotalPush);
+            Assert.That(negTotalPush, Is.EqualTo(float3.zero));
+
+            var charPos = new float3(1f, 0f, 0f);
+            var prevPos = float3.zero;
+            var curPos = new float3(2f, 0f, 0f);
+            var prevRot = quaternion.identity;
+            var curRot = quaternion.RotateY(math.radians(90f));
+            MotorMathBurst.ComputePlatformCarry(
+                in charPos,
+                in prevPos,
+                in prevRot,
+                in curPos,
+                in curRot,
+                0.02f,
+                followMovement: false,
+                followRotation: true,
+                out var carriedPos,
+                out var yawDelta,
+                out var pointVel
+            );
+            Assert.That(carriedPos, Is.EqualTo(charPos));
+            Assert.That(pointVel, Is.EqualTo(float3.zero));
+            Assert.That(yawDelta, Is.EqualTo(90f).Within(1e-3f));
+        }
+
+        [Test]
+        public void SlopeLimitOverrideData_FromDegrees_FallsBackOnNonFiniteAndClamps()
+        {
+            var nanData = SlopeLimitOverrideData.FromDegrees(float.NaN);
+            Assert.That(nanData.SlopeLimitDegrees, Is.EqualTo(50f).Within(1e-4f));
+            Assert.That(nanData.SlopeLimitCos, Is.EqualTo(MotorMathBurst.SlopeLimitCos(50f)).Within(1e-5f));
+
+            var infData = SlopeLimitOverrideData.FromDegrees(float.PositiveInfinity);
+            Assert.That(infData.SlopeLimitDegrees, Is.EqualTo(50f).Within(1e-4f));
+
+            var lowData = SlopeLimitOverrideData.FromDegrees(-15f);
+            Assert.That(lowData.SlopeLimitDegrees, Is.EqualTo(0f).Within(1e-4f));
+
+            var highData = SlopeLimitOverrideData.FromDegrees(120f);
+            Assert.That(highData.SlopeLimitDegrees, Is.EqualTo(90f).Within(1e-4f));
         }
 
         [Test]

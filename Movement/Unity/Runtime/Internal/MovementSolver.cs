@@ -123,7 +123,7 @@ namespace UnityKits.Movement
         {
             steppedUp = false;
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
-            var castRadius = settings.Radius - SkinWidth;
+            var castRadius = ShrinkRadius(settings.Radius, SkinWidth);
             var initialDisplacement = displacement;
             var remaining = displacement;
             var current = position;
@@ -305,7 +305,7 @@ namespace UnityKits.Movement
             }
 
             var halfSegment = capsuleHeight * 0.5f - settings.Radius;
-            var castRadius = settings.Radius - SkinWidth;
+            var castRadius = ShrinkRadius(settings.Radius, SkinWidth);
 
             // 1. 上向き掃引: 天井があればその手前まで持ち上げる
             var actualUp = stepTravelUp;
@@ -417,7 +417,7 @@ namespace UnityKits.Movement
             var overlaps = physics.OverlapCapsule(
                 landed + Vector3.up * halfSegment,
                 landed - Vector3.up * halfSegment,
-                settings.Radius - OverlapShrink,
+                ShrinkRadius(settings.Radius, OverlapShrink),
                 filter,
                 _overlapBuffer
             );
@@ -449,7 +449,7 @@ namespace UnityKits.Movement
             var origin = position - Vector3.up * halfSegment;
             var count = physics.CastSphere(
                 origin,
-                settings.Radius - SkinWidth,
+                ShrinkRadius(settings.Radius, SkinWidth),
                 Vector3.down,
                 snapDistance,
                 filter,
@@ -513,7 +513,7 @@ namespace UnityKits.Movement
             var overlaps = physics.OverlapCapsule(
                 landed + Vector3.up * halfSegment,
                 landed - Vector3.up * halfSegment,
-                settings.Radius - OverlapShrink,
+                ShrinkRadius(settings.Radius, OverlapShrink),
                 filter,
                 _overlapBuffer
             );
@@ -523,6 +523,11 @@ namespace UnityKits.Movement
             }
 
             return landed;
+        }
+
+        private static float ShrinkRadius(float radius, float shrink)
+        {
+            return radius - Mathf.Min(shrink, radius * 0.5f);
         }
 
         private static bool IsStepEdgeHit(MovementPhysics physics, MovementHit hit, MovementQueryFilter filter)

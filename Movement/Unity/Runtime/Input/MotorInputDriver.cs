@@ -34,19 +34,70 @@ namespace UnityKits.Movement
         public InputActionReference MoveAction
         {
             get => _moveAction;
-            set => _moveAction = value;
+            set
+            {
+                if (ReferenceEquals(_moveAction, value))
+                {
+                    return;
+                }
+
+                if (_isActive)
+                {
+                    UnwireMoveAction(_moveAction);
+                }
+
+                _moveAction = value;
+                if (_isActive)
+                {
+                    WireMoveAction(_moveAction);
+                }
+            }
         }
 
         public InputActionReference JumpAction
         {
             get => _jumpAction;
-            set => _jumpAction = value;
+            set
+            {
+                if (ReferenceEquals(_jumpAction, value))
+                {
+                    return;
+                }
+
+                if (_isActive)
+                {
+                    UnwireJumpAction(_jumpAction);
+                }
+
+                _jumpAction = value;
+                if (_isActive)
+                {
+                    WireJumpAction(_jumpAction);
+                }
+            }
         }
 
         public InputActionReference CrouchAction
         {
             get => _crouchAction;
-            set => _crouchAction = value;
+            set
+            {
+                if (ReferenceEquals(_crouchAction, value))
+                {
+                    return;
+                }
+
+                if (_isActive)
+                {
+                    UnwireCrouchAction(_crouchAction);
+                }
+
+                _crouchAction = value;
+                if (_isActive)
+                {
+                    WireCrouchAction(_crouchAction);
+                }
+            }
         }
 
         public bool CrouchToggle
@@ -114,24 +165,9 @@ namespace UnityKits.Movement
                 _abilityBindings[i].Wire();
             }
 
-            if (_moveAction != null)
-            {
-                _moveAction.action.Enable();
-            }
-
-            if (_jumpAction != null)
-            {
-                _jumpAction.action.started += OnJumpStarted;
-                _jumpAction.action.canceled += OnJumpCanceled;
-                _jumpAction.action.Enable();
-            }
-
-            if (_crouchAction != null)
-            {
-                _crouchAction.action.started += OnCrouchStarted;
-                _crouchAction.action.canceled += OnCrouchCanceled;
-                _crouchAction.action.Enable();
-            }
+            WireMoveAction(_moveAction);
+            WireJumpAction(_jumpAction);
+            WireCrouchAction(_crouchAction);
         }
 
         private void OnDisable()
@@ -142,23 +178,69 @@ namespace UnityKits.Movement
                 _abilityBindings[i].Unwire();
             }
 
-            if (_moveAction != null)
-            {
-                _moveAction.action.Disable();
-            }
+            UnwireMoveAction(_moveAction);
+            UnwireJumpAction(_jumpAction);
+            UnwireCrouchAction(_crouchAction);
 
-            if (_jumpAction != null)
+            if (_motor != null)
             {
-                _jumpAction.action.started -= OnJumpStarted;
-                _jumpAction.action.canceled -= OnJumpCanceled;
-                _jumpAction.action.Disable();
+                _motor.Move(Vector2.zero);
             }
+        }
 
-            if (_crouchAction != null)
+        private static void WireMoveAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
             {
-                _crouchAction.action.started -= OnCrouchStarted;
-                _crouchAction.action.canceled -= OnCrouchCanceled;
-                _crouchAction.action.Disable();
+                actionRef.action.Enable();
+            }
+        }
+
+        private static void UnwireMoveAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
+            {
+                actionRef.action.Disable();
+            }
+        }
+
+        private void WireJumpAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
+            {
+                actionRef.action.started += OnJumpStarted;
+                actionRef.action.canceled += OnJumpCanceled;
+                actionRef.action.Enable();
+            }
+        }
+
+        private void UnwireJumpAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
+            {
+                actionRef.action.started -= OnJumpStarted;
+                actionRef.action.canceled -= OnJumpCanceled;
+                actionRef.action.Disable();
+            }
+        }
+
+        private void WireCrouchAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
+            {
+                actionRef.action.started += OnCrouchStarted;
+                actionRef.action.canceled += OnCrouchCanceled;
+                actionRef.action.Enable();
+            }
+        }
+
+        private void UnwireCrouchAction(InputActionReference actionRef)
+        {
+            if (actionRef != null && actionRef.action != null)
+            {
+                actionRef.action.started -= OnCrouchStarted;
+                actionRef.action.canceled -= OnCrouchCanceled;
+                actionRef.action.Disable();
             }
         }
 
@@ -174,7 +256,7 @@ namespace UnityKits.Movement
 
         private void Update()
         {
-            if (_motor == null || _moveAction == null)
+            if (_motor == null || _moveAction == null || _moveAction.action == null)
             {
                 return;
             }
