@@ -21,7 +21,7 @@ namespace UnityKits.Audio.Tests
         public void SetUp()
         {
             _audio = UnityAudio
-                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                 .WithDontDestroyOnLoad(false)
                 .Build();
         }
@@ -105,7 +105,7 @@ namespace UnityKits.Audio.Tests
                 AudioSource? assigned = null;
                 foreach (var source in backend.PooledSources)
                 {
-                    if (source.clip != null)
+                    if (source.resource != null)
                     {
                         assigned = source;
                     }
@@ -145,11 +145,11 @@ namespace UnityKits.Audio.Tests
 
                 Assert.That(backend.Driver.enabled, Is.False);
                 Assert.That(backend.TryGetDeckSources(channel, out var sourceA, out var sourceB), Is.True);
-                var active = sourceA!.clip != null ? sourceA : sourceB!;
+                var active = sourceA!.resource != null ? sourceA : sourceB!;
                 var inactive = ReferenceEquals(active, sourceA) ? sourceB! : sourceA;
-                Assert.That(active.clip!.name, Is.EqualTo("bgm-b"));
+                Assert.That(active.resource!.name, Is.EqualTo("bgm-b"));
                 Assert.That(active.volume, Is.EqualTo(1f).Within(VolumeTolerance));
-                Assert.That(inactive.clip, Is.Null);
+                Assert.That(inactive.resource, Is.Null);
             });
     }
 }

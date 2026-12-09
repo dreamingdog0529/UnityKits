@@ -6,12 +6,12 @@ using UnityEngine;
 
 namespace UnityKits.Audio.Tests
 {
-    public sealed class ControllableAudioClipLoader : IAudioClipLoader
+    public sealed class ControllableAudioResourceLoader : IAudioResourceLoader
     {
         private const float ToneFrequency = 440f;
         private const float ToneDurationSeconds = 0.5f;
 
-        private readonly Dictionary<string, TaskCompletionSource<AudioClipLease>> _pending = new();
+        private readonly Dictionary<string, TaskCompletionSource<AudioResourceLease>> _pending = new();
         private readonly HashSet<string> _failing = new();
         private readonly List<ControllableHandle> _handles = new();
 
@@ -36,7 +36,7 @@ namespace UnityKits.Audio.Tests
 
         public void FailOn(string address) => _failing.Add(address);
 
-        public void PendOn(string address) => _pending[address] = new TaskCompletionSource<AudioClipLease>();
+        public void PendOn(string address) => _pending[address] = new TaskCompletionSource<AudioResourceLease>();
 
         public void Complete(string address)
         {
@@ -45,30 +45,30 @@ namespace UnityKits.Audio.Tests
             completion.TrySetResult(MakeLease(address));
         }
 
-        public ValueTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default)
+        public ValueTask<AudioResourceLease> LoadAsync(string address, CancellationToken cancellationToken = default)
         {
             LoadCount++;
             if (_failing.Contains(address))
             {
-                return new ValueTask<AudioClipLease>(
-                    Task.FromException<AudioClipLease>(new InvalidOperationException($"Failed to load: {address}"))
+                return new ValueTask<AudioResourceLease>(
+                    Task.FromException<AudioResourceLease>(new InvalidOperationException($"Failed to load: {address}"))
                 );
             }
 
             if (_pending.TryGetValue(address, out var completion))
             {
-                return new ValueTask<AudioClipLease>(completion.Task);
+                return new ValueTask<AudioResourceLease>(completion.Task);
             }
 
-            return new ValueTask<AudioClipLease>(MakeLease(address));
+            return new ValueTask<AudioResourceLease>(MakeLease(address));
         }
 
-        private AudioClipLease MakeLease(string address)
+        private AudioResourceLease MakeLease(string address)
         {
             var clip = AudioTestTone.Create(ToneFrequency, ToneDurationSeconds, address);
             var handle = new ControllableHandle(clip);
             _handles.Add(handle);
-            return new AudioClipLease(clip, handle);
+            return new AudioResourceLease(clip, handle);
         }
 
         private sealed class ControllableHandle : IDisposable

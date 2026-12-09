@@ -5,14 +5,14 @@ namespace UnityKits.Audio.AssetLoading
 {
     public static class AudioAssetLoadingExtensions
     {
-        public static AssetLoadingAudioClipLoader AsAudioClipLoader(this IAssetLoader assetLoader)
+        public static AssetLoadingAudioResourceLoader AsAudioResourceLoader(this IAssetLoader assetLoader)
         {
             if (assetLoader is null)
             {
                 throw new ArgumentNullException(nameof(assetLoader));
             }
 
-            return new AssetLoadingAudioClipLoader(assetLoader);
+            return new AssetLoadingAudioResourceLoader(assetLoader);
         }
 
         public static UnityAudioBuilder<TChannels> CreateAudio<TChannels>(this IAssetLoader assetLoader)
@@ -23,7 +23,7 @@ namespace UnityKits.Audio.AssetLoading
                 throw new ArgumentNullException(nameof(assetLoader));
             }
 
-            return UnityAudio.Create<TChannels>(new AssetLoadingAudioClipLoader(assetLoader));
+            return UnityAudio.Create<TChannels>(new AssetLoadingAudioResourceLoader(assetLoader));
         }
     }
 }

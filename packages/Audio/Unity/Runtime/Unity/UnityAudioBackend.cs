@@ -10,11 +10,15 @@ using ILogger = Microsoft.Extensions.Logging.ILogger;
 
 namespace UnityKits.Audio
 {
-    public sealed class UnityAudioBackend : IAudioPlaybackBackend
+    public sealed class UnityAudioBackend : IAudioPlaybackBackend, IAudioPlaybackHandleController
     {
         private const string HostObjectName = "UnityKits.Audio";
+        private const long InvalidGeneration = 0;
 
-        private readonly IAudioClipLoader _clipLoader;
+        private readonly IAudioResourceLoader _resourceLoader;
+        private readonly IAudioPositionSource? _listenerPositionSource;
+        private readonly Func<AudioPosition?> _resolveListenerPositionDelegate;
+        private readonly int _pooledSourceCount;
         private readonly GameObject _host;
         private readonly PlaybackDriver _driver;
         private readonly VoicePool _voicePool;
@@ -26,18 +30,22 @@ namespace UnityKits.Audio
         private readonly CancellationTokenSource _disposeCts = new();
         private readonly CancellationToken _disposeToken;
         private IReadOnlyList<AudioChannel> _ownedChannels = Array.Empty<AudioChannel>();
+        private AudioListener? _cachedAudioListener;
         private int _stopAllVersion;
         private int _disposed;
         private bool _hostDestroyed;
 
         public UnityAudioBackend(
-            IAudioClipLoader clipLoader,
+            IAudioResourceLoader resourceLoader,
             AudioOptions? options = null,
             IReadOnlyDictionary<AudioChannel, AudioMixerGroup>? mixerGroups = null,
-            ILogger? logger = null
+            ILogger? logger = null,
+            IAudioPositionSource? listenerPositionSource = null
         )
         {
-            _clipLoader = clipLoader ?? throw new ArgumentNullException(nameof(clipLoader));
+            _resourceLoader = resourceLoader ?? throw new ArgumentNullException(nameof(resourceLoader));
+            _listenerPositionSource = listenerPositionSource;
+            _resolveListenerPositionDelegate = ResolveListenerPosition;
 
             var resolvedOptions = options ?? new AudioOptions();
             if (resolvedOptions.PooledSourceCount < AudioOptions.MinPooledSourceCount)
@@ -49,6 +57,7 @@ namespace UnityKits.Audio
                 );
             }
 
+            _pooledSourceCount = resolvedOptions.PooledSourceCount;
             _disposeToken = _disposeCts.Token;
             _logger = logger ?? NullLogger.Instance;
             _mixerGroups = mixerGroups is not null
@@ -75,7 +84,7 @@ namespace UnityKits.Audio
 
                 _driver = _host.AddComponent<PlaybackDriver>();
                 _driver.Initialize(this);
-                _voicePool = new VoicePool(this, _host, resolvedOptions.PooledSourceCount, ResolveMixerGroup, _logger);
+                _voicePool = new VoicePool(this, _host, _pooledSourceCount, ResolveMixerGroup, _logger);
             }
             catch
             {
@@ -160,7 +169,10 @@ namespace UnityKits.Audio
             return false;
         }
 
-        public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+        public ValueTask<AudioPlaybackHandle> PlayAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             if (definition is null)
@@ -170,12 +182,74 @@ namespace UnityKits.Audio
 
             if (_hostDestroyed || _host == null)
             {
-                return default;
+                return new ValueTask<AudioPlaybackHandle>(AudioPlaybackHandle.Invalid);
             }
 
             return definition.Mode == AudioPlaybackMode.Exclusive
                 ? PlayExclusiveAsync(definition, cancellationToken)
                 : PlayOverlappingAsync(definition, cancellationToken);
+        }
+
+        bool IAudioPlaybackHandleController.IsAlive(int id, long generation)
+        {
+            if (IsDisposed || _hostDestroyed || id < 0 || generation <= InvalidGeneration)
+            {
+                return false;
+            }
+
+            if (id < _pooledSourceCount)
+            {
+                return _voicePool.IsAlive(id, generation);
+            }
+
+            var deckIndex = id - _pooledSourceCount;
+            return deckIndex < _deckList.Count && _deckList[deckIndex].IsAlive(generation);
+        }
+
+        void IAudioPlaybackHandleController.Stop(int id, long generation)
+        {
+            if (IsDisposed || _hostDestroyed || id < 0 || generation <= InvalidGeneration)
+            {
+                return;
+            }
+
+            if (id < _pooledSourceCount)
+            {
+                if (_voicePool.Stop(id, generation))
+                {
+                    UpdateDriverState();
+                }
+
+                return;
+            }
+
+            var deckIndex = id - _pooledSourceCount;
+            if (deckIndex < _deckList.Count && _deckList[deckIndex].Stop(generation))
+            {
+                OnExclusiveDeckIdle(_deckList[deckIndex].Channel, notifyStopped: true);
+                UpdateDriverState();
+            }
+        }
+
+        void IAudioPlaybackHandleController.SetPosition(int id, long generation, AudioPosition position)
+        {
+            if (IsDisposed || _hostDestroyed || id < 0 || generation <= InvalidGeneration)
+            {
+                return;
+            }
+
+            if (id < _pooledSourceCount)
+            {
+                _voicePool.SetPosition(id, generation, position);
+                UpdateDriverState();
+                return;
+            }
+
+            var deckIndex = id - _pooledSourceCount;
+            if (deckIndex < _deckList.Count)
+            {
+                _deckList[deckIndex].SetPosition(generation, position);
+            }
         }
 
         public void Stop(AudioChannel channel)
@@ -266,7 +340,7 @@ namespace UnityKits.Audio
             UpdateDriverState();
         }
 
-        internal void OnChannelVoicePoolIdle(AudioChannel channel)
+        internal void OnChannelVoicePoolIdle(AudioChannel channel, bool notifyStopped = false)
         {
             if (IsDisposed)
             {
@@ -275,7 +349,12 @@ namespace UnityKits.Audio
 
             if (!_decks.TryGetValue(channel, out var deck) || !deck.HasActivePlayback)
             {
+                var wasPlaying = channel.IsPlaying;
                 channel.SetPlaying(false);
+                if (notifyStopped && wasPlaying)
+                {
+                    channel.NotifyStopped();
+                }
             }
         }
 
@@ -298,6 +377,19 @@ namespace UnityKits.Audio
 
             _voicePool.Tick(deltaTime);
             UpdateDriverState();
+        }
+
+        internal void LateTick()
+        {
+            if (IsDisposed || _hostDestroyed)
+            {
+                return;
+            }
+
+            if (_voicePool.LateTick())
+            {
+                UpdateDriverState();
+            }
         }
 
         internal void OnHostDestroyed()
@@ -340,6 +432,7 @@ namespace UnityKits.Audio
 
             _disposeCts.Cancel();
             _disposeCts.Dispose();
+            _cachedAudioListener = null;
 
             for (var i = 0; i < _deckList.Count; i++)
             {
@@ -371,7 +464,7 @@ namespace UnityKits.Audio
             }
         }
 
-        internal static void DisposeLeaseSafely(AudioClipLease lease, string address, ILogger logger)
+        internal static void DisposeLeaseSafely(AudioResourceLease lease, string address, ILogger logger)
         {
             try
             {
@@ -379,14 +472,17 @@ namespace UnityKits.Audio
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Failed to dispose audio clip lease for '{Address}'.", address);
+                logger.LogWarning(exception, "Failed to dispose audio resource lease for '{Address}'.", address);
             }
         }
 
-        private async ValueTask PlayExclusiveAsync(AudioDefinition definition, CancellationToken cancellationToken)
+        private async ValueTask<AudioPlaybackHandle> PlayExclusiveAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken
+        )
         {
             var deck = GetOrCreateDeck(definition.Channel);
-            if (deck.TryReusePlayingAddress(definition))
+            if (deck.TryReusePlayingAddress(definition, out var reusedGeneration))
             {
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
@@ -398,19 +494,29 @@ namespace UnityKits.Audio
                 }
 
                 UpdateDriverState();
-                return;
+                return new AudioPlaybackHandle(this, _pooledSourceCount + deck.DeckIndex, reusedGeneration);
             }
 
             var version = deck.BeginRequest();
-            var lease = await LoadClipLeaseAsync(definition, cancellationToken);
+            var lease = await LoadResourceLeaseAsync(definition, cancellationToken);
 
-            if (_hostDestroyed || _host == null || !deck.IsCurrentRequest(version))
+            if (IsDisposed || _hostDestroyed || _host == null || !deck.IsCurrentRequest(version))
             {
                 DisposeLeaseSafely(lease, definition.Address, _logger);
-                return;
+                return AudioPlaybackHandle.Invalid;
             }
 
-            deck.StartPlayback(definition, lease);
+            long generation;
+            try
+            {
+                generation = deck.StartPlayback(definition, lease);
+            }
+            catch
+            {
+                DisposeLeaseSafely(lease, definition.Address, _logger);
+                throw;
+            }
+
             definition.Channel.SetCurrentAddress(definition.Address);
             definition.Channel.SetPlaying(true);
             definition.Channel.NotifyPlayed(
@@ -424,26 +530,56 @@ namespace UnityKits.Audio
                 )
             );
             UpdateDriverState();
+
+            return new AudioPlaybackHandle(this, _pooledSourceCount + deck.DeckIndex, generation);
         }
 
-        private async ValueTask PlayOverlappingAsync(AudioDefinition definition, CancellationToken cancellationToken)
+        private async ValueTask<AudioPlaybackHandle> PlayOverlappingAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken
+        )
         {
             var stopAllVersion = _stopAllVersion;
             var channelStopVersion = GetOverlappingStopVersion(definition.Channel);
-            var lease = await LoadClipLeaseAsync(definition, cancellationToken);
+            var lease = await LoadResourceLeaseAsync(definition, cancellationToken);
 
             if (
-                _hostDestroyed
+                IsDisposed
+                || _hostDestroyed
                 || _host == null
                 || stopAllVersion != _stopAllVersion
                 || channelStopVersion != GetOverlappingStopVersion(definition.Channel)
             )
             {
                 DisposeLeaseSafely(lease, definition.Address, _logger);
-                return;
+                return AudioPlaybackHandle.Invalid;
             }
 
-            _voicePool.Play(definition, lease);
+            int voiceIndex;
+            long generation;
+            bool played;
+            try
+            {
+                played = _voicePool.TryPlay(
+                    definition,
+                    lease,
+                    _resolveListenerPositionDelegate,
+                    out voiceIndex,
+                    out generation
+                );
+            }
+            catch
+            {
+                DisposeLeaseSafely(lease, definition.Address, _logger);
+                throw;
+            }
+
+            if (!played)
+            {
+                DisposeLeaseSafely(lease, definition.Address, _logger);
+                return AudioPlaybackHandle.Invalid;
+            }
+
             definition.Channel.SetPlaying(true);
             definition.Channel.NotifyPlayed(
                 new AudioPlaybackEvent(
@@ -465,14 +601,16 @@ namespace UnityKits.Audio
                     definition.Channel.Path
                 );
             }
+
+            return new AudioPlaybackHandle(this, voiceIndex, generation);
         }
 
-        private async ValueTask<AudioClipLease> LoadClipLeaseAsync(
+        private async ValueTask<AudioResourceLease> LoadResourceLeaseAsync(
             AudioDefinition definition,
             CancellationToken cancellationToken
         )
         {
-            AudioClipLease lease;
+            AudioResourceLease lease;
             CancellationTokenSource? linkedCts = null;
             try
             {
@@ -487,7 +625,7 @@ namespace UnityKits.Audio
                     effectiveToken = _disposeToken;
                 }
 
-                lease = await _clipLoader.LoadAsync(definition.Address, effectiveToken);
+                lease = await _resourceLoader.LoadAsync(definition.Address, effectiveToken);
             }
             catch (OperationCanceledException) when (IsDisposed)
             {
@@ -505,7 +643,7 @@ namespace UnityKits.Audio
             {
                 _logger.LogError(
                     exception,
-                    "Failed to load audio clip '{Address}' on channel '{ChannelPath}'.",
+                    "Failed to load audio resource '{Address}' on channel '{ChannelPath}'.",
                     definition.Address,
                     definition.Channel.Path
                 );
@@ -531,6 +669,26 @@ namespace UnityKits.Audio
             return lease;
         }
 
+        private AudioPosition? ResolveListenerPosition()
+        {
+            if (_listenerPositionSource is not null)
+            {
+                return _listenerPositionSource.TryGetPosition(out var sourcePosition) ? sourcePosition : null;
+            }
+
+            if (_cachedAudioListener == null || !_cachedAudioListener.isActiveAndEnabled)
+            {
+                _cachedAudioListener = UnityEngine.Object.FindAnyObjectByType<AudioListener>();
+            }
+
+            if (_cachedAudioListener == null || !_cachedAudioListener.isActiveAndEnabled)
+            {
+                return null;
+            }
+
+            return _cachedAudioListener.transform.position.ToAudioPosition();
+        }
+
         private ExclusiveDeck GetOrCreateDeck(AudioChannel channel)
         {
             if (_decks.TryGetValue(channel, out var deck))
@@ -541,6 +699,7 @@ namespace UnityKits.Audio
             // Decks are not preallocated for every channel so overlapping-only channels never pay for unused AudioSources.
             deck = new ExclusiveDeck(
                 channel,
+                _deckList.Count,
                 _host.AddComponent<AudioSource>(),
                 _host.AddComponent<AudioSource>(),
                 ResolveMixerGroup,
@@ -551,7 +710,7 @@ namespace UnityKits.Audio
             return deck;
         }
 
-        private void OnExclusiveDeckIdle(AudioChannel channel)
+        private void OnExclusiveDeckIdle(AudioChannel channel, bool notifyStopped = false)
         {
             if (IsDisposed)
             {
@@ -561,7 +720,12 @@ namespace UnityKits.Audio
             channel.SetCurrentAddress(null);
             if (!_voicePool.HasActiveVoices(channel))
             {
+                var wasPlaying = channel.IsPlaying;
                 channel.SetPlaying(false);
+                if (notifyStopped && wasPlaying)
+                {
+                    channel.NotifyStopped();
+                }
             }
         }
 

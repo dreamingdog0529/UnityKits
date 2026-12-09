@@ -6,7 +6,7 @@ namespace UnityKits.Audio
 {
     public readonly struct AudioPlayRequest
     {
-        private readonly Func<AudioDefinition, CancellationToken, ValueTask> _executor;
+        private readonly Func<AudioDefinition, CancellationToken, ValueTask<AudioPlaybackHandle>> _executor;
         private readonly AudioChannel _channel;
         private readonly string _address;
         private readonly AudioPlaybackMode _mode;
@@ -15,9 +15,13 @@ namespace UnityKits.Audio
         private readonly bool _loop;
         private readonly TimeSpan _fadeIn;
         private readonly TimeSpan _fadeOut;
+        private readonly int _priority;
+        private readonly AudioPosition? _position;
+        private readonly IAudioPositionSource? _positionSource;
+        private readonly AudioSpatialSettings? _spatialSettings;
 
         internal AudioPlayRequest(
-            Func<AudioDefinition, CancellationToken, ValueTask> executor,
+            Func<AudioDefinition, CancellationToken, ValueTask<AudioPlaybackHandle>> executor,
             AudioChannel channel,
             string address,
             AudioPlaybackMode mode,
@@ -25,7 +29,11 @@ namespace UnityKits.Audio
             float pitch = AudioDefinition.DefaultPitch,
             bool loop = false,
             TimeSpan fadeIn = default,
-            TimeSpan fadeOut = default
+            TimeSpan fadeOut = default,
+            int priority = AudioDefinition.DefaultPriority,
+            AudioPosition? position = null,
+            IAudioPositionSource? positionSource = null,
+            AudioSpatialSettings? spatialSettings = null
         )
         {
             _executor = executor ?? throw new ArgumentNullException(nameof(executor));
@@ -47,6 +55,10 @@ namespace UnityKits.Audio
             _loop = loop;
             _fadeIn = fadeIn;
             _fadeOut = fadeOut;
+            _priority = priority;
+            _position = position;
+            _positionSource = positionSource;
+            _spatialSettings = spatialSettings;
         }
 
         public AudioPlayRequest Exclusive() => WithMode(AudioPlaybackMode.Exclusive);
@@ -56,31 +68,101 @@ namespace UnityKits.Audio
         public AudioPlayRequest WithMode(AudioPlaybackMode mode)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, mode, _volume, _pitch, _loop, _fadeIn, _fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithVolume(float volume)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, volume, _pitch, _loop, _fadeIn, _fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithPitch(float pitch)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, _volume, pitch, _loop, _fadeIn, _fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest Loop(bool loop = true)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, _volume, _pitch, loop, _fadeIn, _fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithFadeIn(TimeSpan fadeIn)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, _fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithFadeIn(float seconds)
@@ -92,7 +174,21 @@ namespace UnityKits.Audio
         public AudioPlayRequest WithFadeOut(TimeSpan fadeOut)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, _fadeIn, fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithFadeOut(float seconds)
@@ -104,7 +200,21 @@ namespace UnityKits.Audio
         public AudioPlayRequest WithFade(TimeSpan fadeIn, TimeSpan fadeOut)
         {
             EnsureInitialized();
-            return new(_executor, _channel, _address, _mode, _volume, _pitch, _loop, fadeIn, fadeOut);
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                fadeIn,
+                fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
         public AudioPlayRequest WithFade(float fadeInSeconds, float fadeOutSeconds)
@@ -116,17 +226,120 @@ namespace UnityKits.Audio
             );
         }
 
+        public AudioPlayRequest WithPriority(int priority)
+        {
+            EnsureInitialized();
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
+        }
+
+        public AudioPlayRequest AtPosition(AudioPosition position)
+        {
+            EnsureInitialized();
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                position,
+                null,
+                PromoteSpatialSettingsIfTwoDimensional()
+            );
+        }
+
+        public AudioPlayRequest Follow(IAudioPositionSource positionSource)
+        {
+            EnsureInitialized();
+            if (positionSource is null)
+            {
+                throw new ArgumentNullException(nameof(positionSource));
+            }
+
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                null,
+                positionSource,
+                PromoteSpatialSettingsIfTwoDimensional()
+            );
+        }
+
+        public AudioPlayRequest WithSpatialSettings(AudioSpatialSettings spatialSettings)
+        {
+            EnsureInitialized();
+            return new(
+                _executor,
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _pitch,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _priority,
+                _position,
+                _positionSource,
+                spatialSettings
+            );
+        }
+
         public AudioDefinition ToDefinition()
         {
             EnsureInitialized();
-            return new AudioDefinition(_channel, _address, _mode, _volume, _loop, _fadeIn, _fadeOut, _pitch);
+            return new AudioDefinition(
+                _channel,
+                _address,
+                _mode,
+                _volume,
+                _loop,
+                _fadeIn,
+                _fadeOut,
+                _pitch,
+                _priority,
+                _position,
+                _positionSource,
+                _spatialSettings
+            );
         }
 
-        public ValueTask StartAsync(CancellationToken cancellationToken = default)
+        public ValueTask<AudioPlaybackHandle> StartAsync(CancellationToken cancellationToken = default)
         {
             var definition = ToDefinition();
             return _executor(definition, cancellationToken);
         }
+
+        private AudioSpatialSettings? PromoteSpatialSettingsIfTwoDimensional() =>
+            _spatialSettings.HasValue && _spatialSettings.Value.SpatialBlend <= 0f
+                ? AudioSpatialSettings.ThreeDimensional
+                : _spatialSettings;
 
         private void EnsureInitialized()
         {

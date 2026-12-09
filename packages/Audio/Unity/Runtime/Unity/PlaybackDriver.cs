@@ -18,6 +18,11 @@ namespace UnityKits.Audio
             _backend?.Tick(UnityEngine.Time.unscaledDeltaTime);
         }
 
+        private void LateUpdate()
+        {
+            _backend?.LateTick();
+        }
+
         private void OnDestroy()
         {
             _backend?.OnHostDestroyed();

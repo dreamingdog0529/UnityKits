@@ -50,10 +50,13 @@ namespace UnityKits.Audio.Tests.EditMode
                 return false;
             }
 
-            public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+            public ValueTask<AudioPlaybackHandle> PlayAsync(
+                AudioDefinition definition,
+                CancellationToken cancellationToken = default
+            )
             {
                 PlayedDefinitions.Add(definition);
-                return default;
+                return new ValueTask<AudioPlaybackHandle>(AudioPlaybackHandle.Invalid);
             }
 
             public AudioPlayRequest Play(AudioChannel channel, string address) =>

@@ -6,13 +6,13 @@ namespace UnityKits.Audio.Tests
 {
     public sealed class AudioAddressTests
     {
-        private FakeAudioClipLoader _loader = null!;
+        private FakeAudioResourceLoader _loader = null!;
         private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _loader = new FakeAudioClipLoader();
+            _loader = new FakeAudioResourceLoader();
             _audio = UnityAudio.Create<TestAudioChannels>(_loader).WithDontDestroyOnLoad(false).Build();
         }
 

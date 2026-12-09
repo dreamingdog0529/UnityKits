@@ -8,14 +8,14 @@ namespace UnityKits.Audio.Tests
 {
     public sealed class AudioOrderingTests
     {
-        private ControllableAudioClipLoader _loader = null!;
+        private ControllableAudioResourceLoader _loader = null!;
         private RecordingLogger<Audio<TestAudioChannels>> _logger = null!;
         private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _loader = new ControllableAudioClipLoader();
+            _loader = new ControllableAudioResourceLoader();
             _logger = new RecordingLogger<Audio<TestAudioChannels>>();
             _audio = UnityAudio
                 .Create<TestAudioChannels>(_loader)

@@ -30,11 +30,14 @@ namespace UnityKits.Audio.Tests.EditMode.Debug
 
             public void AttachChannels(IReadOnlyList<AudioChannel> channels) { }
 
-            public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+            public ValueTask<AudioPlaybackHandle> PlayAsync(
+                AudioDefinition definition,
+                CancellationToken cancellationToken = default
+            )
             {
                 definition.Channel.SetCurrentAddress(definition.Address);
                 definition.Channel.SetPlaying(true);
-                return default;
+                return new ValueTask<AudioPlaybackHandle>(AudioPlaybackHandle.Invalid);
             }
 
             public void Stop(AudioChannel channel)

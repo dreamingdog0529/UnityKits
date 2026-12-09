@@ -11,8 +11,10 @@ namespace UnityKits.Audio
         private const float ZeroFadeFactor = 0f;
         private const float FullFadeFactor = 1f;
         private const float ZeroDurationSeconds = 0f;
+        private const long InvalidGeneration = 0;
 
         private readonly AudioChannel _channel;
+        private readonly int _deckIndex;
         private readonly ILogger _logger;
         private readonly AudioSource _sourceA;
         private readonly AudioSource _sourceB;
@@ -20,13 +22,14 @@ namespace UnityKits.Audio
 
         private AudioSource _activeSource;
         private AudioSource _outgoingSource;
-        private AudioClipLease? _activeLease;
-        private AudioClipLease? _outgoingLease;
+        private AudioResourceLease? _activeLease;
+        private AudioResourceLease? _outgoingLease;
         private AudioDefinition? _activeDefinition;
         private AudioDefinition? _outgoingDefinition;
         private string? _currentAddress;
         private string? _outgoingAddress;
         private int _requestVersion;
+        private long _generation;
         private bool _hasActivePlayback;
         private bool _isFading;
         private bool _isPaused;
@@ -39,6 +42,7 @@ namespace UnityKits.Audio
 
         public ExclusiveDeck(
             AudioChannel channel,
+            int deckIndex,
             AudioSource sourceA,
             AudioSource sourceB,
             Func<AudioChannel, AudioMixerGroup?> mixerGroupResolver,
@@ -46,6 +50,7 @@ namespace UnityKits.Audio
         )
         {
             _channel = channel;
+            _deckIndex = deckIndex;
             _sourceA = sourceA;
             _sourceB = sourceB;
             _mixerGroupResolver = mixerGroupResolver;
@@ -59,6 +64,8 @@ namespace UnityKits.Audio
 
         public AudioChannel Channel => _channel;
 
+        public int DeckIndex => _deckIndex;
+
         public AudioSource SourceA => _sourceA;
 
         public AudioSource SourceB => _sourceB;
@@ -68,7 +75,7 @@ namespace UnityKits.Audio
         public bool NeedsUpdate =>
             !_isPaused && (_isFading || (_hasActivePlayback && _activeDefinition is { Loop: false }));
 
-        public bool TryReusePlayingAddress(AudioDefinition definition)
+        public bool TryReusePlayingAddress(AudioDefinition definition, out long generation)
         {
             if (
                 !_hasActivePlayback
@@ -78,6 +85,7 @@ namespace UnityKits.Audio
                 || !string.Equals(_currentAddress, definition.Address, StringComparison.Ordinal)
             )
             {
+                generation = InvalidGeneration;
                 return false;
             }
 
@@ -87,6 +95,7 @@ namespace UnityKits.Audio
             _activeSource.outputAudioMixerGroup = _mixerGroupResolver(_channel);
 
             ApplyState();
+            generation = _generation;
             return true;
         }
 
@@ -94,15 +103,15 @@ namespace UnityKits.Audio
 
         public bool IsCurrentRequest(int version) => version == _requestVersion;
 
-        public void StartPlayback(AudioDefinition definition, AudioClipLease lease)
+        public long StartPlayback(AudioDefinition definition, AudioResourceLease lease)
         {
             StopOutgoing();
 
-            var outgoingHasClip = _hasActivePlayback && _activeSource != null && _activeSource.clip != null;
+            var outgoingHasResource = _hasActivePlayback && _activeSource != null && _activeSource.resource != null;
             var fadeInSeconds = (float)definition.FadeIn.TotalSeconds;
             var fadeOutSeconds = (float)definition.FadeOut.TotalSeconds;
 
-            if (!outgoingHasClip || fadeOutSeconds <= ZeroDurationSeconds)
+            if (!outgoingHasResource || fadeOutSeconds <= ZeroDurationSeconds)
             {
                 StopActiveSourceAndReleaseLease();
                 _activeLease = lease;
@@ -113,8 +122,9 @@ namespace UnityKits.Audio
                 _fadeElapsedSeconds = ZeroDurationSeconds;
                 _isFading = fadeInSeconds > ZeroDurationSeconds;
                 _activeFadeFactor = _isFading ? ZeroFadeFactor : FullFadeFactor;
-                PlayOnActiveSource(definition, lease.Clip);
+                PlayOnActiveSource(definition, lease.Resource);
                 _hasActivePlayback = true;
+                _generation++;
                 if (_logger.IsEnabled(LogLevel.Debug))
                 {
                     _logger.LogDebug(
@@ -124,7 +134,7 @@ namespace UnityKits.Audio
                     );
                 }
 
-                return;
+                return _generation;
             }
 
             var previousAddress = _currentAddress;
@@ -146,9 +156,10 @@ namespace UnityKits.Audio
             _isFading = true;
             _activeFadeFactor = fadeInSeconds > ZeroDurationSeconds ? ZeroFadeFactor : FullFadeFactor;
 
-            PlayOnActiveSource(definition, lease.Clip);
+            PlayOnActiveSource(definition, lease.Resource);
             ApplyOutgoingState();
             _hasActivePlayback = true;
+            _generation++;
 
             if (_logger.IsEnabled(LogLevel.Debug))
             {
@@ -161,6 +172,39 @@ namespace UnityKits.Audio
                     definition.FadeOut
                 );
             }
+
+            return _generation;
+        }
+
+        public bool IsAlive(long generation)
+        {
+            if (!_hasActivePlayback || generation <= InvalidGeneration || generation != _generation)
+            {
+                return false;
+            }
+
+            if (_isPaused)
+            {
+                return true;
+            }
+
+            return _activeSource != null && (_activeDefinition is { Loop: true } || _activeSource.isPlaying);
+        }
+
+        public bool Stop(long generation)
+        {
+            if (!_hasActivePlayback || generation <= InvalidGeneration || generation != _generation)
+            {
+                return false;
+            }
+
+            Stop();
+            return true;
+        }
+
+        public void SetPosition(long generation, AudioPosition position)
+        {
+            // Exclusive playback is strictly 2D; position updates are safely ignored.
         }
 
         public bool Tick(float deltaTime)
@@ -288,14 +332,14 @@ namespace UnityKits.Audio
 
         public void Dispose() => Stop();
 
-        private void PlayOnActiveSource(AudioDefinition definition, AudioClip clip)
+        private void PlayOnActiveSource(AudioDefinition definition, AudioResource resource)
         {
             if (_activeSource == null)
             {
                 return;
             }
 
-            _activeSource.clip = clip;
+            _activeSource.resource = resource;
             _activeSource.loop = definition.Loop;
             _activeSource.outputAudioMixerGroup = _mixerGroupResolver(_channel);
             ApplyActiveState();
@@ -380,12 +424,12 @@ namespace UnityKits.Audio
             }
 
             source.Stop();
-            source.clip = null;
+            source.resource = null;
         }
 
         private static void PauseSourceSafely(AudioSource? source)
         {
-            if (source != null && source.clip != null)
+            if (source != null && source.resource != null)
             {
                 source.Pause();
             }
@@ -393,7 +437,7 @@ namespace UnityKits.Audio
 
         private static void UnPauseSourceSafely(AudioSource? source)
         {
-            if (source != null && source.clip != null)
+            if (source != null && source.resource != null)
             {
                 source.UnPause();
             }
