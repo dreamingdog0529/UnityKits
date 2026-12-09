@@ -19,6 +19,21 @@ namespace UnityKits.Inspector
         public bool HasExpectedValues => ExpectedValues != null && ExpectedValues.Length > 0;
 
         public abstract bool Invert { get; }
+
+        // (string, object) と (string, params object[]) の併存は null 引数時に object[] 版へ解決され
+        // HasExpectedValues が false になるため、2引数以上を first + params へ分離する
+        protected static object[] CombineExpectedValues(object firstExpectedValue, object[] additionalExpectedValues)
+        {
+            if (additionalExpectedValues == null)
+            {
+                return new[] { firstExpectedValue, null };
+            }
+
+            var combined = new object[additionalExpectedValues.Length + 1];
+            combined[0] = firstExpectedValue;
+            Array.Copy(additionalExpectedValues, 0, combined, 1, additionalExpectedValues.Length);
+            return combined;
+        }
     }
 
     [AttributeUsage(AttributeTargets.Field | AttributeTargets.Method, AllowMultiple = false, Inherited = true)]
@@ -30,8 +45,8 @@ namespace UnityKits.Inspector
         public ShowIfAttribute(string memberName, object expectedValue)
             : base(memberName, new[] { expectedValue }) { }
 
-        public ShowIfAttribute(string memberName, params object[] expectedValues)
-            : base(memberName, expectedValues) { }
+        public ShowIfAttribute(string memberName, object firstExpectedValue, params object[] additionalExpectedValues)
+            : base(memberName, CombineExpectedValues(firstExpectedValue, additionalExpectedValues)) { }
 
         public override bool Invert => false;
     }
@@ -45,8 +60,8 @@ namespace UnityKits.Inspector
         public HideIfAttribute(string memberName, object expectedValue)
             : base(memberName, new[] { expectedValue }) { }
 
-        public HideIfAttribute(string memberName, params object[] expectedValues)
-            : base(memberName, expectedValues) { }
+        public HideIfAttribute(string memberName, object firstExpectedValue, params object[] additionalExpectedValues)
+            : base(memberName, CombineExpectedValues(firstExpectedValue, additionalExpectedValues)) { }
 
         public override bool Invert => true;
     }

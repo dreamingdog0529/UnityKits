@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -44,9 +45,14 @@ namespace UnityKits.Inspector.Editor
     public static class SerializeReferenceTypeUtility
     {
         public const string NullDisplayName = "<None>";
+        internal const string MixedValuesDisplayName = "—";
+
+        private const int MaxCloneDepth = 16;
 
         private const BindingFlags SerializedFieldFlags =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+
+        private static readonly char[] SearchTokenSeparators = { ' ' };
 
         public static Type ResolveManagedReferenceFieldType(SerializedProperty property)
         {
@@ -126,51 +132,39 @@ namespace UnityKits.Inspector.Editor
             bool allowNull = true
         )
         {
+            var uniqueTypes = new List<Type>(types?.Count ?? 0);
+            var seenTypes = new HashSet<Type>();
             var nameCounts = new Dictionary<string, int>(StringComparer.Ordinal);
             if (types != null)
             {
                 for (var i = 0; i < types.Count; i++)
                 {
                     var type = types[i];
-                    if (type == null)
+                    if (type == null || !seenTypes.Add(type))
                     {
                         continue;
                     }
 
+                    uniqueTypes.Add(type);
                     nameCounts.TryGetValue(type.Name, out var count);
                     nameCounts[type.Name] = count + 1;
                 }
             }
 
-            var list = new List<SerializeReferenceTypeCandidate>((types?.Count ?? 0) + (allowNull ? 1 : 0));
-            if (types != null)
+            var list = new List<SerializeReferenceTypeCandidate>(uniqueTypes.Count + (allowNull ? 1 : 0));
+            for (var i = 0; i < uniqueTypes.Count; i++)
             {
-                for (var i = 0; i < types.Count; i++)
-                {
-                    var type = types[i];
-                    if (type == null)
-                    {
-                        continue;
-                    }
+                var type = uniqueTypes[i];
+                var shortName = type.Name;
+                var hasDuplicate = nameCounts.TryGetValue(shortName, out var count) && count > 1;
+                var scope = BuildScopeLabel(type);
+                var displayName = hasDuplicate ? $"{shortName} ({scope})" : shortName;
+                var fullName = type.FullName ?? shortName;
+                var category = type.Namespace ?? string.Empty;
 
-                    var shortName = type.Name;
-                    var hasDuplicate = nameCounts.TryGetValue(shortName, out var count) && count > 1;
-                    var scope = BuildScopeLabel(type);
-                    var displayName = hasDuplicate ? $"{shortName} ({scope})" : shortName;
-                    var fullName = type.FullName ?? shortName;
-                    var category = type.Namespace ?? string.Empty;
-
-                    list.Add(
-                        new SerializeReferenceTypeCandidate(
-                            type,
-                            shortName,
-                            displayName,
-                            fullName,
-                            category,
-                            hasDuplicate
-                        )
-                    );
-                }
+                list.Add(
+                    new SerializeReferenceTypeCandidate(type, shortName, displayName, fullName, category, hasDuplicate)
+                );
             }
 
             list.Sort(
@@ -214,7 +208,7 @@ namespace UnityKits.Inspector.Editor
                 return candidates;
             }
 
-            var tokens = query.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            var tokens = query.Split(SearchTokenSeparators, StringSplitOptions.RemoveEmptyEntries);
             var filtered = new List<SerializeReferenceTypeCandidate>(candidates.Count);
 
             for (var i = 0; i < candidates.Count; i++)
@@ -269,7 +263,18 @@ namespace UnityKits.Inspector.Editor
                 return previousValue;
             }
 
-            var newInstance = Activator.CreateInstance(targetType, nonPublic: true);
+            object newInstance;
+            try
+            {
+                newInstance = Activator.CreateInstance(targetType, nonPublic: true);
+            }
+            catch (Exception ex)
+            {
+                var inner = ex is TargetInvocationException tie && tie.InnerException != null ? tie.InnerException : ex;
+                Debug.LogException(inner);
+                return null;
+            }
+
             if (preserveValues && previousValue != null && newInstance != null)
             {
                 CopySerializedValues(previousValue, newInstance);
@@ -280,11 +285,55 @@ namespace UnityKits.Inspector.Editor
 
         public static bool AssignType(SerializedProperty property, Type targetType, bool preserveValues = true)
         {
-            if (property == null || property.propertyType != SerializedPropertyType.ManagedReference)
+            if (
+                property == null
+                || property.propertyType != SerializedPropertyType.ManagedReference
+                || !InspectorConditionEvaluator.IsSerializedObjectAlive(property.serializedObject)
+            )
             {
                 return false;
             }
 
+            if (!property.serializedObject.isEditingMultipleObjects)
+            {
+                return AssignTypeSingle(property, targetType, preserveValues);
+            }
+
+            var targetObjects = property.serializedObject.targetObjects;
+            var propertyPath = property.propertyPath;
+            var modified = false;
+
+            for (var i = 0; i < targetObjects.Length; i++)
+            {
+                var target = targetObjects[i];
+                if (target == null)
+                {
+                    continue;
+                }
+
+                using var singleSo = new SerializedObject(target);
+                var singleProp = singleSo.FindProperty(propertyPath);
+                if (singleProp == null || singleProp.propertyType != SerializedPropertyType.ManagedReference)
+                {
+                    continue;
+                }
+
+                if (AssignTypeSingle(singleProp, targetType, preserveValues))
+                {
+                    modified = true;
+                }
+            }
+
+            if (modified)
+            {
+                property.serializedObject.Update();
+            }
+
+            return modified;
+        }
+
+        private static bool AssignTypeSingle(SerializedProperty property, Type targetType, bool preserveValues)
+        {
             property.serializedObject.Update();
             var previousValue = property.managedReferenceValue;
             if (
@@ -296,6 +345,11 @@ namespace UnityKits.Inspector.Editor
             }
 
             var nextValue = CreateInstancePreservingValues(targetType, previousValue, preserveValues);
+            if (targetType != null && nextValue == null)
+            {
+                return false;
+            }
+
             property.managedReferenceValue = nextValue;
             property.isExpanded = nextValue != null;
             property.serializedObject.ApplyModifiedProperties();
@@ -308,6 +362,7 @@ namespace UnityKits.Inspector.Editor
                 type == null
                 || type.IsAbstract
                 || type.IsInterface
+                || type.IsValueType
                 || type.ContainsGenericParameters
                 || typeof(UnityEngine.Object).IsAssignableFrom(type)
                 || type.IsDefined(typeof(CompilerGeneratedAttribute), inherit: false)
@@ -322,11 +377,6 @@ namespace UnityKits.Inspector.Editor
 
         private static bool HasParameterlessConstructor(Type type)
         {
-            if (type.IsValueType)
-            {
-                return true;
-            }
-
             return type.GetConstructor(
                     BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                     binder: null,
@@ -374,9 +424,12 @@ namespace UnityKits.Inspector.Editor
 
         private static void CopySerializedValues(object source, object destination)
         {
-            if (HasIncompatibleSharedField(source.GetType(), destination.GetType()))
+            var sourceFields = CollectSerializedFields(source.GetType());
+            var destinationFields = CollectSerializedFields(destination.GetType());
+
+            if (HasIncompatibleSharedField(sourceFields, destinationFields))
             {
-                CopyMatchingFieldsByReflection(source, destination);
+                CopyMatchingFieldsByReflection(source, destination, sourceFields, destinationFields);
                 return;
             }
 
@@ -398,14 +451,14 @@ namespace UnityKits.Inspector.Editor
                 // フォールバック
             }
 
-            CopyMatchingFieldsByReflection(source, destination);
+            CopyMatchingFieldsByReflection(source, destination, sourceFields, destinationFields);
         }
 
-        private static bool HasIncompatibleSharedField(Type sourceType, Type destinationType)
+        private static bool HasIncompatibleSharedField(
+            Dictionary<string, FieldInfo> sourceFields,
+            Dictionary<string, FieldInfo> destinationFields
+        )
         {
-            var sourceFields = CollectSerializedFields(sourceType);
-            var destinationFields = CollectSerializedFields(destinationType);
-
             foreach (var pair in destinationFields)
             {
                 if (
@@ -420,11 +473,13 @@ namespace UnityKits.Inspector.Editor
             return false;
         }
 
-        private static void CopyMatchingFieldsByReflection(object source, object destination)
+        private static void CopyMatchingFieldsByReflection(
+            object source,
+            object destination,
+            Dictionary<string, FieldInfo> sourceFields,
+            Dictionary<string, FieldInfo> destinationFields
+        )
         {
-            var sourceFields = CollectSerializedFields(source.GetType());
-            var destinationFields = CollectSerializedFields(destination.GetType());
-
             foreach (var pair in destinationFields)
             {
                 if (!sourceFields.TryGetValue(pair.Key, out var srcField))
@@ -443,11 +498,139 @@ namespace UnityKits.Inspector.Editor
                     continue;
                 }
 
-                if (pair.Value.FieldType.IsInstanceOfType(value))
+                if (!pair.Value.FieldType.IsInstanceOfType(value))
                 {
-                    pair.Value.SetValue(destination, value);
+                    continue;
+                }
+
+                if (TryCloneFieldValue(value, 0, out var clonedValue))
+                {
+                    pair.Value.SetValue(destination, clonedValue);
                 }
             }
+        }
+
+        // Undo 履歴上の旧インスタンスと参照を共有しないよう、参照型フィールドはディープコピーを試みる
+        private static bool TryCloneFieldValue(object value, int depth, out object cloned)
+        {
+            if (value == null)
+            {
+                cloned = null;
+                return true;
+            }
+
+            var valueType = value.GetType();
+            if (valueType.IsValueType || value is string || value is UnityEngine.Object)
+            {
+                cloned = value;
+                return true;
+            }
+
+            if (depth >= MaxCloneDepth)
+            {
+                cloned = null;
+                return false;
+            }
+
+            if (value is Array sourceArray)
+            {
+                return TryCloneArray(sourceArray, depth, out cloned);
+            }
+
+            if (valueType.IsGenericType && valueType.GetGenericTypeDefinition() == typeof(List<>))
+            {
+                return TryCloneList(valueType, (IList)value, depth, out cloned);
+            }
+
+            if (!valueType.IsAbstract && valueType.IsSerializable && HasParameterlessConstructor(valueType))
+            {
+                try
+                {
+                    var json = EditorJsonUtility.ToJson(value);
+                    var copy = Activator.CreateInstance(valueType, nonPublic: true);
+                    if (copy != null && !string.IsNullOrEmpty(json))
+                    {
+                        EditorJsonUtility.FromJsonOverwrite(json, copy);
+                        cloned = copy;
+                        return true;
+                    }
+                }
+                catch (Exception)
+                {
+                    cloned = null;
+                    return false;
+                }
+            }
+
+            cloned = null;
+            return false;
+        }
+
+        private static bool TryCloneArray(Array sourceArray, int depth, out object cloned)
+        {
+            if (sourceArray.Rank != 1)
+            {
+                cloned = null;
+                return false;
+            }
+
+            var elementType = sourceArray.GetType().GetElementType();
+            if (elementType == null)
+            {
+                cloned = null;
+                return false;
+            }
+
+            var length = sourceArray.Length;
+            var copy = Array.CreateInstance(elementType, length);
+            for (var i = 0; i < length; i++)
+            {
+                var element = sourceArray.GetValue(i);
+                if (!TryCloneFieldValue(element, depth + 1, out var clonedElement))
+                {
+                    cloned = null;
+                    return false;
+                }
+
+                copy.SetValue(clonedElement, i);
+            }
+
+            cloned = copy;
+            return true;
+        }
+
+        private static bool TryCloneList(Type listType, IList sourceList, int depth, out object cloned)
+        {
+            IList copy;
+            try
+            {
+                copy = (IList)Activator.CreateInstance(listType);
+            }
+            catch (Exception)
+            {
+                cloned = null;
+                return false;
+            }
+
+            if (copy == null)
+            {
+                cloned = null;
+                return false;
+            }
+
+            for (var i = 0; i < sourceList.Count; i++)
+            {
+                if (!TryCloneFieldValue(sourceList[i], depth + 1, out var clonedElement))
+                {
+                    cloned = null;
+                    return false;
+                }
+
+                copy.Add(clonedElement);
+            }
+
+            cloned = copy;
+            return true;
         }
 
         private static Dictionary<string, FieldInfo> CollectSerializedFields(Type type)
@@ -466,12 +649,16 @@ namespace UnityKits.Inspector.Editor
                 for (var i = 0; i < fields.Length; i++)
                 {
                     var field = fields[i];
-                    if (field.IsDefined(typeof(NonSerializedAttribute), inherit: false))
+                    if (field.IsInitOnly || field.IsDefined(typeof(NonSerializedAttribute), inherit: false))
                     {
                         continue;
                     }
 
-                    if (!field.IsPublic && !field.IsDefined(typeof(SerializeField), inherit: false))
+                    if (
+                        !field.IsPublic
+                        && !field.IsDefined(typeof(SerializeField), inherit: false)
+                        && !field.IsDefined(typeof(SerializeReference), inherit: false)
+                    )
                     {
                         continue;
                     }

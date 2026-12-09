@@ -10,24 +10,47 @@ namespace UnityKits.Inspector.Editor
     {
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
+            return CreatePropertyGUI(property, attribute as ConditionalVisibilityAttribute);
+        }
+
+        internal static VisualElement CreatePropertyGUI(
+            SerializedProperty property,
+            ConditionalVisibilityAttribute conditionAttr
+        )
+        {
             var field = new PropertyField(property);
-            var conditionAttr = attribute as ConditionalVisibilityAttribute;
             if (conditionAttr == null || property == null)
             {
                 return field;
             }
 
-            var trackedProperty = property.Copy();
+            var serializedObject = property.serializedObject;
+            var propertyPath = property.propertyPath;
+            if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+            {
+                return field;
+            }
 
             void UpdateVisibility()
             {
-                trackedProperty.serializedObject.UpdateIfRequiredOrScript();
-                var visible = InspectorConditionEvaluator.EvaluateVisibility(trackedProperty, conditionAttr);
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
+                serializedObject.UpdateIfRequiredOrScript();
+                using var currentProp = serializedObject.FindProperty(propertyPath);
+                if (currentProp == null)
+                {
+                    return;
+                }
+
+                var visible = InspectorConditionEvaluator.EvaluateVisibility(currentProp, conditionAttr);
                 field.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             }
 
             UpdateVisibility();
-            field.TrackSerializedObjectValue(trackedProperty.serializedObject, _ => UpdateVisibility());
+            field.TrackSerializedObjectValue(serializedObject, _ => UpdateVisibility());
             return field;
         }
     }
