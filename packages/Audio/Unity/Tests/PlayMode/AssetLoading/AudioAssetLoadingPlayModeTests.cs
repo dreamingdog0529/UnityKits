@@ -6,6 +6,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityEngine;
+using UnityEngine.Audio;
 using UnityEngine.TestTools;
 using UnityKits.AssetLoading;
 using UnityKits.Audio.AssetLoading;
@@ -31,12 +32,12 @@ namespace UnityKits.Audio.Tests.AssetLoading
         {
             IAssetLoader? nullLoader = null;
 
-            Assert.That(() => nullLoader!.AsAudioClipLoader(), Throws.TypeOf<ArgumentNullException>());
+            Assert.That(() => nullLoader!.AsAudioResourceLoader(), Throws.TypeOf<ArgumentNullException>());
             Assert.That(
                 () => nullLoader!.CreateAudio<AssetLoadingAudioChannels>(),
                 Throws.TypeOf<ArgumentNullException>()
             );
-            Assert.That(() => new AssetLoadingAudioClipLoader(null!), Throws.TypeOf<ArgumentNullException>());
+            Assert.That(() => new AssetLoadingAudioResourceLoader(null!), Throws.TypeOf<ArgumentNullException>());
         }
 
         [UnityTest]
@@ -84,13 +85,13 @@ namespace UnityKits.Audio.Tests.AssetLoading
 
         private sealed class FakeAudioAssetBackend : IAssetBackend
         {
-            private readonly Dictionary<string, TaskCompletionSource<LoadedAsset<AudioClip>>> _pending = new();
+            private readonly Dictionary<string, TaskCompletionSource<LoadedAsset<AudioResource>>> _pending = new();
 
             public int BackendLoadCount { get; private set; }
             public int BackendReleaseCount { get; private set; }
 
             public void PendOn(string address) =>
-                _pending[address] = new TaskCompletionSource<LoadedAsset<AudioClip>>(
+                _pending[address] = new TaskCompletionSource<LoadedAsset<AudioResource>>(
                     TaskCreationOptions.RunContinuationsAsynchronously
                 );
 
@@ -105,37 +106,40 @@ namespace UnityKits.Audio.Tests.AssetLoading
                 where T : class
             {
                 BackendLoadCount++;
-                if (typeof(T) == typeof(AudioClip) && _pending.TryGetValue(address, out var tcs))
+                if (
+                    (typeof(T) == typeof(AudioResource) || typeof(T) == typeof(AudioClip))
+                    && _pending.TryGetValue(address, out var tcs)
+                )
                 {
                     return ConvertAsync<T>(tcs.Task);
                 }
 
                 var loaded = CreateLoaded(address);
                 return new ValueTask<LoadedAsset<T>>(
-                    new LoadedAsset<T>((T)(object)loaded.Asset, () => ReleaseClip(loaded.Asset))
+                    new LoadedAsset<T>((T)(object)loaded.Asset, () => ReleaseResource(loaded.Asset))
                 );
             }
 
-            private async ValueTask<LoadedAsset<T>> ConvertAsync<T>(Task<LoadedAsset<AudioClip>> task)
+            private async ValueTask<LoadedAsset<T>> ConvertAsync<T>(Task<LoadedAsset<AudioResource>> task)
                 where T : class
             {
                 var loaded = await task.ConfigureAwait(true);
-                var clip = loaded.Asset;
-                return new LoadedAsset<T>((T)(object)clip, () => ReleaseClip(clip));
+                var resource = loaded.Asset;
+                return new LoadedAsset<T>((T)(object)resource, () => ReleaseResource(resource));
             }
 
-            private LoadedAsset<AudioClip> CreateLoaded(string address)
+            private LoadedAsset<AudioResource> CreateLoaded(string address)
             {
                 var clip = AudioClip.Create(address, SampleCount, 1, SampleRate, false);
-                return new LoadedAsset<AudioClip>(clip, () => ReleaseClip(clip));
+                return new LoadedAsset<AudioResource>(clip, () => ReleaseResource(clip));
             }
 
-            private void ReleaseClip(AudioClip clip)
+            private void ReleaseResource(AudioResource resource)
             {
                 BackendReleaseCount++;
-                if (clip != null)
+                if (resource != null)
                 {
-                    UnityEngine.Object.Destroy(clip);
+                    UnityEngine.Object.Destroy(resource);
                 }
             }
         }

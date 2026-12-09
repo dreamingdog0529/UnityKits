@@ -13,7 +13,7 @@ namespace UnityKits.Audio
         private readonly IReadOnlyList<AudioChannel> _allChannels;
         private readonly List<AudioChannel> _ownedChannels;
         private readonly Dictionary<string, AudioChannel> _channelsByPath;
-        private readonly Func<AudioDefinition, CancellationToken, ValueTask> _playExecutor;
+        private readonly Func<AudioDefinition, CancellationToken, ValueTask<AudioPlaybackHandle>> _playExecutor;
         private int _disposed;
 
         public Audio(IAudioPlaybackBackend backend)
@@ -70,7 +70,10 @@ namespace UnityKits.Audio
             return _channelsByPath.TryGetValue(path, out channel);
         }
 
-        public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+        public ValueTask<AudioPlaybackHandle> PlayAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken = default
+        )
         {
             ThrowIfDisposed();
             if (definition is null)

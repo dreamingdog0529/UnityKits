@@ -14,7 +14,10 @@ namespace UnityKits.Audio
 
         bool TryFindChannel(string? path, [NotNullWhen(true)] out AudioChannel? channel);
 
-        ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default);
+        ValueTask<AudioPlaybackHandle> PlayAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken = default
+        );
 
         AudioPlayRequest Play(AudioChannel channel, string address);
 

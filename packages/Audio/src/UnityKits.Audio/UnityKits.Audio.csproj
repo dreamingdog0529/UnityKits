@@ -28,7 +28,14 @@
     <Compile Include="..\..\Unity\Runtime\AudioPlayRequest.cs" Link="AudioPlayRequest.cs" />
     <Compile Include="..\..\Unity\Runtime\IAudio.cs" Link="IAudio.cs" />
     <Compile Include="..\..\Unity\Runtime\IAudioChannelSet.cs" Link="IAudioChannelSet.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPlaybackHandle.cs" Link="AudioPlaybackHandle.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioPosition.cs" Link="AudioPosition.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioRolloffMode.cs" Link="AudioRolloffMode.cs" />
+    <Compile Include="..\..\Unity\Runtime\AudioSpatialSettings.cs" Link="AudioSpatialSettings.cs" />
     <Compile Include="..\..\Unity\Runtime\IAudioPlaybackBackend.cs" Link="IAudioPlaybackBackend.cs" />
+    <Compile Include="..\..\Unity\Runtime\IAudioPlaybackHandleController.cs" Link="IAudioPlaybackHandleController.cs" />
+    <Compile Include="..\..\Unity\Runtime\IAudioPositionSource.cs" Link="IAudioPositionSource.cs" />
+    <Compile Include="..\..\Unity\Runtime\NullAudioBackend.cs" Link="NullAudioBackend.cs" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference

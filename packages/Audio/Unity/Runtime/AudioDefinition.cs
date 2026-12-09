@@ -8,6 +8,7 @@ namespace UnityKits.Audio
         internal const float MaxVolume = 1f;
         internal const float DefaultVolume = 1f;
         internal const float DefaultPitch = 1f;
+        public const int DefaultPriority = 0;
         private static readonly double _maxFadeSeconds = TimeSpan.MaxValue.TotalSeconds;
 
         public AudioDefinition(
@@ -18,7 +19,11 @@ namespace UnityKits.Audio
             bool loop = false,
             TimeSpan fadeIn = default,
             TimeSpan fadeOut = default,
-            float pitch = DefaultPitch
+            float pitch = DefaultPitch,
+            int priority = DefaultPriority,
+            AudioPosition? position = null,
+            IAudioPositionSource? positionSource = null,
+            AudioSpatialSettings? spatialSettings = null
         )
         {
             Channel = channel ?? throw new ArgumentNullException(nameof(channel));
@@ -77,6 +82,15 @@ namespace UnityKits.Audio
             Loop = loop;
             FadeIn = fadeIn;
             FadeOut = fadeOut;
+            Priority = priority;
+            Position = position;
+            PositionSource = positionSource;
+            SpatialSettings = spatialSettings
+                ?? (
+                    position.HasValue || positionSource is not null
+                        ? AudioSpatialSettings.ThreeDimensional
+                        : AudioSpatialSettings.TwoDimensional
+                );
         }
 
         public AudioChannel Channel { get; }
@@ -95,6 +109,14 @@ namespace UnityKits.Audio
 
         public TimeSpan FadeOut { get; }
 
+        public int Priority { get; }
+
+        public AudioPosition? Position { get; }
+
+        public IAudioPositionSource? PositionSource { get; }
+
+        public AudioSpatialSettings SpatialSettings { get; }
+
         public static AudioDefinition Exclusive(AudioChannel channel, string address) =>
             new(channel, address, AudioPlaybackMode.Exclusive);
 
@@ -102,34 +124,196 @@ namespace UnityKits.Audio
             new(channel, address, AudioPlaybackMode.Overlapping);
 
         public AudioDefinition WithMode(AudioPlaybackMode mode) =>
-            new(Channel, Address, mode, Volume, Loop, FadeIn, FadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithVolume(float volume) =>
-            new(Channel, Address, Mode, volume, Loop, FadeIn, FadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithPitch(float pitch) =>
-            new(Channel, Address, Mode, Volume, Loop, FadeIn, FadeOut, pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithLoop(bool loop = true) =>
-            new(Channel, Address, Mode, Volume, loop, FadeIn, FadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithFadeIn(TimeSpan fadeIn) =>
-            new(Channel, Address, Mode, Volume, Loop, fadeIn, FadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                fadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithFadeIn(float seconds) => WithFadeIn(SecondsToTimeSpan(seconds, nameof(seconds)));
 
         public AudioDefinition WithFadeOut(TimeSpan fadeOut) =>
-            new(Channel, Address, Mode, Volume, Loop, FadeIn, fadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                fadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithFadeOut(float seconds) => WithFadeOut(SecondsToTimeSpan(seconds, nameof(seconds)));
 
         public AudioDefinition WithFade(TimeSpan fadeIn, TimeSpan fadeOut) =>
-            new(Channel, Address, Mode, Volume, Loop, fadeIn, fadeOut, Pitch);
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                fadeIn,
+                fadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
 
         public AudioDefinition WithFade(float fadeInSeconds, float fadeOutSeconds) =>
             WithFade(
                 SecondsToTimeSpan(fadeInSeconds, nameof(fadeInSeconds)),
                 SecondsToTimeSpan(fadeOutSeconds, nameof(fadeOutSeconds))
+            );
+
+        public AudioDefinition WithPriority(int priority) =>
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                priority,
+                Position,
+                PositionSource,
+                SpatialSettings
+            );
+
+        public AudioDefinition WithPosition(AudioPosition position) =>
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                position,
+                null,
+                SpatialSettings.IsThreeDimensional ? SpatialSettings : AudioSpatialSettings.ThreeDimensional
+            );
+
+        public AudioDefinition WithPositionSource(IAudioPositionSource positionSource)
+        {
+            if (positionSource is null)
+            {
+                throw new ArgumentNullException(nameof(positionSource));
+            }
+
+            return new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                null,
+                positionSource,
+                SpatialSettings.IsThreeDimensional ? SpatialSettings : AudioSpatialSettings.ThreeDimensional
+            );
+        }
+
+        public AudioDefinition WithSpatialSettings(AudioSpatialSettings spatialSettings) =>
+            new(
+                Channel,
+                Address,
+                Mode,
+                Volume,
+                Loop,
+                FadeIn,
+                FadeOut,
+                Pitch,
+                Priority,
+                Position,
+                PositionSource,
+                spatialSettings
             );
 
         public bool Equals(AudioDefinition? other)
@@ -151,7 +335,11 @@ namespace UnityKits.Audio
                 && Pitch.Equals(other.Pitch)
                 && Loop == other.Loop
                 && FadeIn == other.FadeIn
-                && FadeOut == other.FadeOut;
+                && FadeOut == other.FadeOut
+                && Priority == other.Priority
+                && Nullable.Equals(Position, other.Position)
+                && ReferenceEquals(PositionSource, other.PositionSource)
+                && SpatialSettings.Equals(other.SpatialSettings);
         }
 
         public override bool Equals(object? obj) => obj is AudioDefinition other && Equals(other);
@@ -167,6 +355,10 @@ namespace UnityKits.Audio
             hash.Add(Loop);
             hash.Add(FadeIn);
             hash.Add(FadeOut);
+            hash.Add(Priority);
+            hash.Add(Position);
+            hash.Add(PositionSource);
+            hash.Add(SpatialSettings);
             return hash.ToHashCode();
         }
 

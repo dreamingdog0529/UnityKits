@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using UnityEngine;
 using UnityEngine.Audio;
 using VContainer;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
@@ -11,7 +12,7 @@ namespace UnityKits.Audio
     {
         public static AudioRegistrationBuilder<TChannels> RegisterAudio<TChannels>(
             this IContainerBuilder builder,
-            Func<IObjectResolver, IAudioClipLoader>? clipLoaderFactory = null
+            Func<IObjectResolver, IAudioResourceLoader>? resourceLoaderFactory = null
         )
             where TChannels : AudioChannel, IAudioChannelSet, new()
         {
@@ -20,7 +21,7 @@ namespace UnityKits.Audio
                 throw new ArgumentNullException(nameof(builder));
             }
 
-            var options = new AudioRegistrationOptions<TChannels>(clipLoaderFactory);
+            var options = new AudioRegistrationOptions<TChannels>(resourceLoaderFactory);
 
             builder
                 .Register(
@@ -28,10 +29,10 @@ namespace UnityKits.Audio
                     {
                         try
                         {
-                            var clipLoader = options.ResolveClipLoader(resolver);
+                            var resourceLoader = options.ResolveResourceLoader(resolver);
                             var logger = options.ResolveLogger(resolver);
                             var audioBuilder = UnityAudio
-                                .Create<TChannels>(clipLoader)
+                                .Create<TChannels>(resourceLoader)
                                 .WithOptions(options.AudioOptions)
                                 .WithLogger(logger);
 
@@ -76,25 +77,43 @@ namespace UnityKits.Audio
             return this;
         }
 
-        public AudioRegistrationBuilder<TChannels> WithClipLoader(IAudioClipLoader clipLoader)
+        public AudioRegistrationBuilder<TChannels> WithResourceLoader(IAudioResourceLoader resourceLoader)
         {
-            if (clipLoader is null)
+            if (resourceLoader is null)
             {
-                throw new ArgumentNullException(nameof(clipLoader));
+                throw new ArgumentNullException(nameof(resourceLoader));
             }
 
-            _options.SetClipLoaderFactory(_ => clipLoader);
+            _options.SetResourceLoaderFactory(_ => resourceLoader);
             return this;
         }
 
-        public AudioRegistrationBuilder<TChannels> WithClipLoader(Func<IObjectResolver, IAudioClipLoader> factory)
+        public AudioRegistrationBuilder<TChannels> WithResourceLoader(
+            Func<IObjectResolver, IAudioResourceLoader> factory
+        )
         {
             if (factory is null)
             {
                 throw new ArgumentNullException(nameof(factory));
             }
 
-            _options.SetClipLoaderFactory(factory);
+            _options.SetResourceLoaderFactory(factory);
+            return this;
+        }
+
+        public AudioRegistrationBuilder<TChannels> WithListenerPositionSource(
+            IAudioPositionSource? listenerPositionSource
+        )
+        {
+            _options.SetListenerPositionSource(listenerPositionSource);
+            return this;
+        }
+
+        public AudioRegistrationBuilder<TChannels> WithListenerTransform(Transform? listenerTransform)
+        {
+            _options.SetListenerPositionSource(
+                listenerTransform != null ? new TransformPositionSource(listenerTransform) : null
+            );
             return this;
         }
 
@@ -133,22 +152,28 @@ namespace UnityKits.Audio
     internal sealed class AudioRegistrationOptions<TChannels>
         where TChannels : AudioChannel, IAudioChannelSet, new()
     {
-        private Func<IObjectResolver, IAudioClipLoader>? _clipLoaderFactory;
+        private Func<IObjectResolver, IAudioResourceLoader>? _resourceLoaderFactory;
         private List<(Func<TChannels, AudioChannel> Selector, AudioMixerGroup? Group)>? _mixerGroups;
         private List<Action<Audio<TChannels>>>? _configurers;
         private ILogger? _explicitLogger;
+        private IAudioPositionSource? _listenerPositionSource;
         private bool _hasExplicitLogger;
 
-        public AudioRegistrationOptions(Func<IObjectResolver, IAudioClipLoader>? clipLoaderFactory)
+        public AudioRegistrationOptions(Func<IObjectResolver, IAudioResourceLoader>? resourceLoaderFactory)
         {
-            _clipLoaderFactory = clipLoaderFactory;
+            _resourceLoaderFactory = resourceLoaderFactory;
         }
 
         public AudioOptions AudioOptions { get; } = new();
 
-        public void SetClipLoaderFactory(Func<IObjectResolver, IAudioClipLoader> factory)
+        public void SetResourceLoaderFactory(Func<IObjectResolver, IAudioResourceLoader> factory)
         {
-            _clipLoaderFactory = factory;
+            _resourceLoaderFactory = factory;
+        }
+
+        public void SetListenerPositionSource(IAudioPositionSource? listenerPositionSource)
+        {
+            _listenerPositionSource = listenerPositionSource;
         }
 
         public void SetLogger(ILogger? logger)
@@ -169,14 +194,14 @@ namespace UnityKits.Audio
             _configurers.Add(configure);
         }
 
-        public IAudioClipLoader ResolveClipLoader(IObjectResolver resolver)
+        public IAudioResourceLoader ResolveResourceLoader(IObjectResolver resolver)
         {
-            if (_clipLoaderFactory is not null)
+            if (_resourceLoaderFactory is not null)
             {
-                return _clipLoaderFactory(resolver);
+                return _resourceLoaderFactory(resolver);
             }
 
-            return resolver.Resolve<IAudioClipLoader>();
+            return resolver.Resolve<IAudioResourceLoader>();
         }
 
         public ILogger? ResolveLogger(IObjectResolver resolver)
@@ -201,6 +226,11 @@ namespace UnityKits.Audio
 
         public void ApplyTo(UnityAudioBuilder<TChannels> builder)
         {
+            if (_listenerPositionSource is not null)
+            {
+                builder.WithListenerPositionSource(_listenerPositionSource);
+            }
+
             if (_mixerGroups is not null)
             {
                 for (var i = 0; i < _mixerGroups.Count; i++)
@@ -221,7 +251,8 @@ namespace UnityKits.Audio
 
         public void Clear()
         {
-            _clipLoaderFactory = null;
+            _resourceLoaderFactory = null;
+            _listenerPositionSource = null;
             _mixerGroups?.Clear();
             _mixerGroups = null;
             _configurers?.Clear();

@@ -10,13 +10,13 @@ namespace UnityKits.Audio.Tests
     {
         private const float VolumeTolerance = 0.001f;
 
-        private FakeAudioClipLoader _loader = null!;
+        private FakeAudioResourceLoader _loader = null!;
         private Audio<TestAudioChannels> _audio = null!;
 
         [SetUp]
         public void SetUp()
         {
-            _loader = new FakeAudioClipLoader();
+            _loader = new FakeAudioResourceLoader();
             _audio = UnityAudio.Create<TestAudioChannels>(_loader).WithDontDestroyOnLoad(false).Build();
         }
 
@@ -79,15 +79,15 @@ namespace UnityKits.Audio.Tests
                 Assert.That(bgm.IsPlaying, Is.False);
                 Assert.That(bgm.CurrentAddress, Is.Null);
                 Assert.That(backend.TryGetDeckSources(bgm, out var sourceA, out var sourceB), Is.True);
-                Assert.That(sourceA!.clip, Is.Null);
-                Assert.That(sourceB!.clip, Is.Null);
+                Assert.That(sourceA!.resource, Is.Null);
+                Assert.That(sourceB!.resource, Is.Null);
             });
 
         [UnityTest]
         public IEnumerator VoicePool_StealsOldestVoiceAndReleasesStolenLease() =>
             AudioTestInspect.ToCoroutine(async () =>
             {
-                var loader = new FakeAudioClipLoader(durationSeconds: 2f);
+                var loader = new FakeAudioResourceLoader(durationSeconds: 2f);
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();
                 using var audio = UnityAudio
                     .Create<TestAudioChannels>(loader)

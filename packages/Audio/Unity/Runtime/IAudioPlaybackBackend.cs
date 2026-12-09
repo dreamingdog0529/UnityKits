@@ -9,7 +9,10 @@ namespace UnityKits.Audio
     {
         void AttachChannels(IReadOnlyList<AudioChannel> channels);
 
-        ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default);
+        ValueTask<AudioPlaybackHandle> PlayAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken = default
+        );
 
         void Stop(AudioChannel channel);
 

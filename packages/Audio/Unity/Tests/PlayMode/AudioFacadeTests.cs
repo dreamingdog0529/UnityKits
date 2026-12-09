@@ -17,7 +17,7 @@ namespace UnityKits.Audio.Tests
             AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
-                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                     .WithDontDestroyOnLoad(false)
                     .Build();
                 var backend = AudioTestInspect.GetBackend(audio);
@@ -46,7 +46,7 @@ namespace UnityKits.Audio.Tests
             AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
-                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                     .WithDontDestroyOnLoad(false)
                     .Build();
                 var backend = AudioTestInspect.GetBackend(audio);
@@ -71,7 +71,7 @@ namespace UnityKits.Audio.Tests
             AudioTestInspect.ToCoroutine(async () =>
             {
                 using var audio = UnityAudio
-                    .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                    .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                     .WithDontDestroyOnLoad(false)
                     .Build();
                 var bgm = audio.Channels.General.Bgm;
@@ -90,14 +90,14 @@ namespace UnityKits.Audio.Tests
         [Test]
         public void DefaultOptions_AppliesDontDestroyOnLoadInPlayMode()
         {
-            using var persistent = UnityAudio.Create<TestAudioChannels>(new FakeAudioClipLoader()).Build();
+            using var persistent = UnityAudio.Create<TestAudioChannels>(new FakeAudioResourceLoader()).Build();
             Assert.That(
                 AudioTestInspect.GetBackend(persistent).Host.scene.name,
                 Is.EqualTo(DontDestroyOnLoadSceneName)
             );
 
             using var sceneScoped = UnityAudio
-                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                 .WithDontDestroyOnLoad(false)
                 .Build();
             Assert.That(
@@ -110,7 +110,7 @@ namespace UnityKits.Audio.Tests
         public void Dispose_IsIdempotent_AndPlayAsyncAfterDisposeThrowsObjectDisposed()
         {
             var audio = UnityAudio
-                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                 .WithDontDestroyOnLoad(false)
                 .Build();
             audio.Dispose();
@@ -125,7 +125,7 @@ namespace UnityKits.Audio.Tests
         {
             var logger = new RecordingLogger<Audio<TestAudioChannels>>();
             var audio = UnityAudio
-                .Create<TestAudioChannels>(new FakeAudioClipLoader())
+                .Create<TestAudioChannels>(new FakeAudioResourceLoader())
                 .WithDontDestroyOnLoad(false)
                 .WithLogger(logger)
                 .Build();
@@ -157,7 +157,7 @@ namespace UnityKits.Audio.Tests
             {
                 var logger = new RecordingLogger<Audio<TestAudioChannels>>();
                 var audio = UnityAudio
-                    .Create<TestAudioChannels>(new FakeAudioClipLoader(throwOnDispose: true))
+                    .Create<TestAudioChannels>(new FakeAudioResourceLoader(throwOnDispose: true))
                     .WithDontDestroyOnLoad(false)
                     .WithLogger(logger)
                     .Build();

@@ -1,10 +1,13 @@
 # UnityKits.Audio
 
-階層オーディオチャネル（音量・ミュート・ポーズ・ピッチ伝播とスコープ制御）と Unity 再生層、`AssetLoading` 連携、ソースジェネレータを提供するパッケージです。
+階層オーディオチャネル（音量・ミュート・ポーズ・ピッチ伝播とスコープ制御）、3D 空間再生・再生ハンドル・優先度ベースボイス奪取を備えた Unity 再生層、`AssetLoading` 連携、ソースジェネレータを提供するパッケージです。
 
 - バージョン: `0.3.0`
 - Unity 前提: `6000.6`
-- 構成: 単一コアアセンブリ `UnityKits.Audio`（チャネル階層＋Unity 再生層を統合、C# イベント + `ValueTask`）、R3 / VContainer / AssetLoading / Debug は `versionDefines` 任意アダプタ
+- 構成と範囲:
+  - **純 .NET パッケージ（`netstandard2.1` コア）**: `UnityKits.Audio`（チャネル階層・`AudioDefinition`・`AudioPlayRequest`・`AudioPosition`・`IAudioPositionSource`・`AudioSpatialSettings`・`AudioPlaybackHandle`・`NullAudioBackend`・ソースジェネレータ）と `UnityKits.Audio.R3`（R3 購読アダプタ）。Unity ランタイム非依存で単体テストやヘッドレス環境でも利用できます。
+  - **Unity 再生層（UPM アセンブリ `UnityKits.Audio`）**: 純 C# コアに Unity 再生バックエンド（`UnityAudio` / `UnityAudioBuilder<TChannels>`・`IAudioResourceLoader` / `AudioResourceLease`・`AudioUnityExtensions`・ボイスプール）を統合しています。**`Microsoft.Extensions.Logging.Abstractions.dll` の導入が前提**です。
+  - **任意アダプタ**: R3 / VContainer / AssetLoading / Debug は `versionDefines` により導入済みパッケージに応じて自動有効化されます。
 
 ## 使い方
 
@@ -30,9 +33,9 @@ public sealed partial class AudioChannels
 }
 ```
 
-### 2. 構築と再生（`AssetLoading` 連携 + 再生リクエスト Fluent API）
+### 2. 構築と基本再生（`AudioResource` / `AudioRandomContainer` 対応）
 
-音声クリップの読み込み・キャッシュ・重複排除は `UnityKits.AssetLoading` へ委譲します。
+音声リソースの読み込み・キャッシュ・重複排除は `IAudioResourceLoader` / `AudioResourceLease` を通じて行い、`AudioClip` と `AudioRandomContainer`（`UnityEngine.Audio.AudioResource`）を統一的に再生できます。`UnityKits.AssetLoading` と組み合わせる場合は `CreateAudio<TChannels>()` または `AsAudioResourceLoader()` を使用します。
 
 ```csharp
 using UnityKits.AssetLoading;
@@ -43,6 +46,7 @@ using var assetLoader = new AssetLoader();
 using var audio = assetLoader
     .CreateAudio<AudioChannels>()
     .WithPooledSourceCount(16)
+    .WithListenerTransform(mainCamera.transform)
     .WithMixerGroup(c => c.General.Bgm, bgmMixerGroup)
     .Build();
 
@@ -54,10 +58,10 @@ await audio
     .Loop()
     .StartAsync(destroyCancellationToken);
 
-// SE（重複再生 + ピッチ指定）
+// SE（重複再生 + ピッチ指定、AudioClip / AudioRandomContainer のどちらも同一 API で再生可能）
 await audio
-    .PlayOverlapping(audio.Channels.General.Se, "se/click")
-    .WithPitch(1.1f)
+    .PlayOverlapping(audio.Channels.General.Se, "se/footstep")
+    .WithPitch(1.05f)
     .StartAsync(destroyCancellationToken);
 
 // チャネル操作とスコープ制御
@@ -67,13 +71,122 @@ using var duck = audio.Channels.General.Bgm.VolumeScope(0.3f); // ダッキン�
 using var pause = audio.PauseAllScope();
 ```
 
-### 3. 任意アダプタ
+### 3. 3D 空間再生・`Transform` 追従・寿命分離
 
-- **R3 (`UnityKits.Audio.R3`)**: `ObserveVolume`, `ObserveEffectiveVolume`, `ObserveIsMuted`, `ObserveIsEffectivelyMuted`, `ObserveIsPaused`, `ObserveIsEffectivelyPaused`, `ObservePitch`, `ObserveEffectivePitch`, `ObserveIsPlaying`, `ObserveCurrentAddress`, `ObservePlayed`, `ObserveStopped`（未購読コスト 0）
-- **AssetLoading (`UnityKits.Audio.AssetLoading`)**: `AssetLoadingAudioClipLoader`, `assetLoader.CreateAudio<TChannels>()`
-- **VContainer (`UnityKits.Audio.VContainer`)**: `builder.RegisterAudio<TChannels>()`（`.WithPooledSourceCount(...)`, `.WithClipLoader(...)`, `.WithMixerGroup(...)`, `.Configure(...)`）
-- **Debug (`UnityKits.Audio.Debug`)**: `audio.BindDebug(hub)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御、`System.Text.Json.dll` 前提）
+3D 空間設定・追従・`SetPosition`・ボイス奪取は `Overlapping` チャネル向けです。`Exclusive` チャネルは 2D クロスフェード専用のため、これらの 3D 機能・ボイス奪取の対象外となります。
+
+`AtPosition` や `Follow` を指定すると自動的に 3D 空間設定（`AudioSpatialSettings.ThreeDimensional`）が適用されます。細かい減衰設定は `WithSpatialSettings` で調整できます。
+
+`Follow(Transform)` で追従再生した場合、再生ボイスと対象 `Transform` の寿命は分離されており、再生中に対象オブジェクトが破棄されても追従を安全に打ち切って動作します。また、`WithListenerTransform` / `WithListenerPositionSource` でリスナー位置の取得元を差し替えられます。
+
+```csharp
+using UnityEngine;
+using UnityKits.Audio;
+
+var spatial = AudioSpatialSettings.ThreeDimensional
+    .WithDistance(minDistance: 2f, maxDistance: 60f)
+    .WithRolloffMode(AudioRolloffMode.Logarithmic)
+    .WithDopplerLevel(0f)
+    .WithSpread(30f);
+
+// 固定ワールド座標での 3D 再生（Vector3 / AudioPosition 両対応）
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "se/explosion")
+    .AtPosition(explosionWorldPos)
+    .WithSpatialSettings(spatial)
+    .StartAsync(destroyCancellationToken);
+
+// Transform 追従再生（対象が Destroy されても安全に寿命分離）
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "se/engine_loop")
+    .Follow(vehicleTransform)
+    .WithSpatialSettings(spatial)
+    .Loop()
+    .StartAsync(destroyCancellationToken);
+```
+
+純 C# 層では `AudioPosition` と `IAudioPositionSource` を直接扱え、Unity 層では `AudioUnityExtensions`（`AtPosition(Vector3)`, `Follow(Transform)`, `SetPosition(Vector3)`, `ToAudioPosition()`, `ToUnityVector3()`）が変換を補います。
+
+### 4. `AudioPlaybackHandle` による個別再生制御
+
+`StartAsync` / `PlayAsync` は `ValueTask<AudioPlaybackHandle>` を返します。ハンドルは内部ボイス ID と世代番号を保持するため、再生終了やボイス再利用後に古いハンドルへ `Stop()` や `SetPosition(...)` を呼んでも別ボイスを誤操作しません。
+
+```csharp
+var handle = await audio
+    .PlayOverlapping(audio.Channels.General.Se, "se/charge_loop")
+    .AtPosition(emitterPos)
+    .Loop()
+    .StartAsync(destroyCancellationToken);
+
+if (handle.IsValid && handle.IsAlive)
+{
+    handle.SetPosition(nextEmitterPos);
+    handle.Stop();
+}
+```
+
+### 5. 優先度と距離によるボイス奪取
+
+`Overlapping` チャネルでプールされた `AudioSource` がすべて使用中の場合、`WithPriority(int)` で指定した優先度等に基づいて奪取対象を決定します（`Exclusive` チャネルは 2D クロスフェード専用）。優先度が低いボイスを優先的に奪取し、同優先度では非ループをループより優先、さらにリスナーから遠いボイス（2D は距離 0 扱い）、最後に古い再生順で奪取します。全既存ボイスが新規再生より高優先度の場合は奪取せず `AudioPlaybackHandle.Invalid` を返却します。
+
+```csharp
+// 重要な通知音やボスの咆哮は高優先度で確保
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "se/boss_roar")
+    .WithPriority(100)
+    .AtPosition(bossPos)
+    .StartAsync(destroyCancellationToken);
+
+// 環境音などは低優先度にし、プール逼迫時に譲る
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "se/ambient_spark")
+    .WithPriority(-10)
+    .AtPosition(sparkPos)
+    .StartAsync(destroyCancellationToken);
+```
+
+### 6. `NullAudioBackend`（テスト・ヘッドレス環境向け）
+
+実再生を行わない `NullAudioBackend` を渡すことで、Unity 再生層なしでチャネル階層・スコープ制御・チャネル状態変更イベント（`VolumeChanged` 等）を検証できます。`Played` / `Stopped` 等の再生イベントは発火せず、再生時は常に `AudioPlaybackHandle.Invalid` を返します。
+
+```csharp
+using var audio = new Audio<AudioChannels>(new NullAudioBackend());
+var handle = await audio.PlayExclusive(audio.Channels.General.Bgm, "bgm/title").StartAsync();
+// handle == AudioPlaybackHandle.Invalid
+```
+
+### 7. 任意アダプタ
+
+| アダプタ | アセンブリ名 | C# 名前空間 | 前提 / 主な API |
+| --- | --- | --- | --- |
+| **R3** | `UnityKits.Audio.R3` | `UnityKits.Audio` | `R3.dll` 前提。`ObserveVolume`, `ObserveEffectiveVolume`, `ObserveIsMuted`, `ObserveIsEffectivelyMuted`, `ObserveIsPaused`, `ObserveIsEffectivelyPaused`, `ObservePitch`, `ObserveEffectivePitch`, `ObserveIsPlaying`, `ObserveCurrentAddress`, `ObservePlayed`, `ObserveStopped`（未購読コスト 0） |
+| **VContainer** | `UnityKits.Audio.VContainer` | `UnityKits.Audio` | `Microsoft.Extensions.Logging.Abstractions.dll` 前提。`builder.RegisterAudio<TChannels>()` が返す `AudioRegistrationBuilder<TChannels>` の公開メソッド: `WithPooledSourceCount`, `WithDontDestroyOnLoad`, `WithResourceLoader`, `WithListenerPositionSource`, `WithListenerTransform`, `WithMixerGroup`, `WithLogger`, `Configure` |
+| **AssetLoading** | `UnityKits.Audio.AssetLoading` | `UnityKits.Audio.AssetLoading` | `AssetLoadingAudioResourceLoader`, `assetLoader.AsAudioResourceLoader()`, `assetLoader.CreateAudio<TChannels>()` |
+| **Debug** | `UnityKits.Audio.Debug` | `UnityKits.Audio.Debug` | `System.Text.Json.dll` 前提。`audio.BindDebug(hub)`（全チャネルの音量・ピッチ・ミュート・ポーズ・再生状態のライブ観測と制御） |
+
+※ `R3` と `VContainer` の拡張メソッドは `UnityKits.Audio` 直下に配置されるため、`using UnityKits.Audio;` のみで利用できます。`AssetLoading` と `Debug` はそれぞれのサブ名前空間を `using` してください。
+
+#### VContainer 登録例
+
+```csharp
+using UnityKits.AssetLoading;
+using UnityKits.Audio;
+using UnityKits.Audio.AssetLoading;
+using VContainer;
+
+builder
+    .RegisterAudio<AudioChannels>()
+    .WithPooledSourceCount(16)
+    .WithDontDestroyOnLoad(true)
+    .WithResourceLoader(resolver => resolver.Resolve<IAssetLoader>().AsAudioResourceLoader())
+    .WithListenerTransform(listenerTransform)
+    .WithMixerGroup(c => c.General.Bgm, bgmMixerGroup)
+    .WithLogger(logger)
+    .Configure(audio => audio.Channels.General.SetVolume(0.8f));
+```
 
 ## 導入
 
 UPM パッケージ名: `com.dreamingdog0529.audio`（`dependencies: {}`、任意アダプタは導入済みパッケージに応じて `versionDefines` で自動有効化されます）。
+
+Unity 環境で `UnityKits.Audio`（および `UnityKits.Audio.VContainer`）を使用する場合は `Microsoft.Extensions.Logging.Abstractions.dll` を導入してください。`UnityKits.Audio.Debug` を使用する場合は加えて `System.Text.Json.dll` が必要です。

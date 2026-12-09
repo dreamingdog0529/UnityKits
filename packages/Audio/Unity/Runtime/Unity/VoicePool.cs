@@ -9,10 +9,15 @@ namespace UnityKits.Audio
 {
     internal sealed class VoicePool : IDisposable
     {
+        private const string VoiceObjectNamePrefix = "Voice_";
         private const float ZeroFadeFactor = 0f;
         private const float FullFadeFactor = 1f;
         private const float ZeroDurationSeconds = 0f;
+        private const float ZeroDistanceSquared = 0f;
+        private const float DefaultPanStereo = 0f;
+        private const int DefaultUnityAudioSourcePriority = 128;
         private const int NoVoiceIndex = -1;
+        private const long InvalidGeneration = 0;
 
         private readonly UnityAudioBackend _backend;
         private readonly Func<AudioChannel, AudioMixerGroup?> _mixerGroupResolver;
@@ -38,9 +43,12 @@ namespace UnityKits.Audio
 
             for (var i = 0; i < pooledSourceCount; i++)
             {
-                var source = host.AddComponent<AudioSource>();
+                var voiceObject = new GameObject($"{VoiceObjectNamePrefix}{i}");
+                voiceObject.transform.SetParent(host.transform, false);
+                var source = voiceObject.AddComponent<AudioSource>();
                 source.playOnAwake = false;
                 _sources[i] = source;
+                _voices[i].Transform = voiceObject.transform;
                 _voices[i].Source = source;
             }
         }
@@ -54,7 +62,11 @@ namespace UnityKits.Audio
                 for (var i = 0; i < _voices.Length; i++)
                 {
                     ref var voice = ref _voices[i];
-                    if (voice.IsActive && !voice.IsPaused && (voice.IsFadingIn || !voice.IsLooping))
+                    if (
+                        voice.IsActive
+                        && !voice.IsPaused
+                        && (voice.PositionSource is not null || voice.IsFadingIn || !voice.IsLooping)
+                    )
                     {
                         return true;
                     }
@@ -67,19 +79,63 @@ namespace UnityKits.Audio
         public bool HasActiveVoices(AudioChannel channel) =>
             _activeCountByChannel.TryGetValue(channel, out var count) && count > 0;
 
-        public void Play(AudioDefinition definition, AudioClipLease lease)
+        public bool TryPlay(
+            AudioDefinition definition,
+            AudioResourceLease lease,
+            Func<AudioPosition?> resolveListenerPosition,
+            out int voiceIndex,
+            out long generation
+        )
         {
-            var voiceIndex = AcquireVoiceIndex(definition);
+            var positionSource = definition.PositionSource;
+            var resolvedPosition = AudioPosition.Zero;
+            var hasPosition = false;
+
+            if (positionSource is not null)
+            {
+                if (positionSource.TryGetPosition(out var sourcePosition))
+                {
+                    resolvedPosition = sourcePosition;
+                    hasPosition = true;
+                }
+                else
+                {
+                    positionSource = null;
+                    if (definition.Position.HasValue)
+                    {
+                        resolvedPosition = definition.Position.Value;
+                        hasPosition = true;
+                    }
+                }
+            }
+            else if (definition.Position.HasValue)
+            {
+                resolvedPosition = definition.Position.Value;
+                hasPosition = true;
+            }
+
+            if (!TryAcquireVoiceIndex(definition, resolveListenerPosition, out voiceIndex))
+            {
+                generation = InvalidGeneration;
+                return false;
+            }
+
             ref var voice = ref _voices[voiceIndex];
 
             var fadeInSeconds = (float)definition.FadeIn.TotalSeconds;
             var isFadingIn = fadeInSeconds > ZeroDurationSeconds;
             var isPaused = definition.Channel.IsEffectivelyPaused;
+            var spatial = definition.SpatialSettings;
 
             voice.Channel = definition.Channel;
             voice.Definition = definition;
             voice.Lease = lease;
+            voice.Generation++;
             voice.PlayOrder = ++_nextPlayOrder;
+            voice.Priority = definition.Priority;
+            voice.PositionSource = positionSource;
+            voice.HasSpatialPosition = spatial.IsThreeDimensional && hasPosition;
+            voice.LastPosition = resolvedPosition;
             voice.IsActive = true;
             voice.IsLooping = definition.Loop;
             voice.IsPaused = isPaused;
@@ -88,22 +144,39 @@ namespace UnityKits.Audio
             voice.FadeInSeconds = fadeInSeconds;
             voice.FadeFactor = isFadingIn ? ZeroFadeFactor : FullFadeFactor;
 
+            generation = voice.Generation;
             IncrementChannelCount(definition.Channel);
 
-            if (voice.Source != null)
+            if (voice.Transform != null)
             {
-                voice.Source.clip = lease.Clip;
-                voice.Source.loop = definition.Loop;
-                voice.Source.outputAudioMixerGroup = _mixerGroupResolver(definition.Channel);
-                voice.Source.volume = definition.Channel.EffectiveVolume * definition.Volume * voice.FadeFactor;
-                voice.Source.pitch = definition.Channel.EffectivePitch * definition.Pitch;
-                voice.Source.Play();
+                voice.Transform.position = hasPosition ? resolvedPosition.ToUnityVector3() : Vector3.zero;
+            }
+
+            var source = voice.Source;
+            if (source != null)
+            {
+                source.spatialBlend = spatial.SpatialBlend;
+                source.minDistance = spatial.MinDistance;
+                source.maxDistance = spatial.MaxDistance;
+                source.rolloffMode = ToUnityRolloffMode(spatial.RolloffMode);
+                source.dopplerLevel = spatial.DopplerLevel;
+                source.spread = spatial.Spread;
+                source.panStereo = DefaultPanStereo;
+                source.priority = DefaultUnityAudioSourcePriority;
+                source.loop = definition.Loop;
+                source.outputAudioMixerGroup = _mixerGroupResolver(definition.Channel);
+                source.volume = definition.Channel.EffectiveVolume * definition.Volume * voice.FadeFactor;
+                source.pitch = definition.Channel.EffectivePitch * definition.Pitch;
+                source.resource = lease.Resource;
+                source.Play();
 
                 if (isPaused)
                 {
-                    voice.Source.Pause();
+                    source.Pause();
                 }
             }
+
+            return true;
         }
 
         public void Tick(float deltaTime)
@@ -147,6 +220,135 @@ namespace UnityKits.Audio
                             voice.Channel.EffectiveVolume * voice.Definition.Volume * voice.FadeFactor;
                     }
                 }
+            }
+        }
+
+        public bool LateTick()
+        {
+            var detachedAnyPositionSource = false;
+
+            for (var i = 0; i < _voices.Length; i++)
+            {
+                ref var voice = ref _voices[i];
+                if (!voice.IsActive || voice.IsPaused || voice.PositionSource is null)
+                {
+                    continue;
+                }
+
+                bool hasPosition;
+                AudioPosition position;
+                try
+                {
+                    hasPosition = voice.PositionSource.TryGetPosition(out position);
+                }
+                catch (Exception exception)
+                {
+                    if (_logger.IsEnabled(LogLevel.Warning))
+                    {
+                        var address = voice.Definition?.Address ?? string.Empty;
+                        _logger.LogWarning(
+                            exception,
+                            "Audio position source threw while updating voice for '{Address}'. Detaching position source.",
+                            address
+                        );
+                    }
+
+                    voice.PositionSource = null;
+                    detachedAnyPositionSource = true;
+                    continue;
+                }
+
+                if (hasPosition)
+                {
+                    voice.LastPosition = position;
+                    if (voice.Definition is { SpatialSettings: { IsThreeDimensional: true } })
+                    {
+                        voice.HasSpatialPosition = true;
+                    }
+
+                    if (voice.Transform != null)
+                    {
+                        voice.Transform.position = position.ToUnityVector3();
+                    }
+                }
+                else
+                {
+                    // Follow target was destroyed; keep playing at its last known position until natural completion.
+                    voice.PositionSource = null;
+                    detachedAnyPositionSource = true;
+                }
+            }
+
+            return detachedAnyPositionSource;
+        }
+
+        public bool IsAlive(int index, long generation)
+        {
+            if (index < 0 || index >= _voices.Length || generation <= InvalidGeneration)
+            {
+                return false;
+            }
+
+            ref var voice = ref _voices[index];
+            if (!voice.IsActive || voice.Generation != generation)
+            {
+                return false;
+            }
+
+            if (voice.IsPaused)
+            {
+                return true;
+            }
+
+            return voice.Source != null && (voice.IsLooping || voice.Source.isPlaying);
+        }
+
+        public bool Stop(int index, long generation)
+        {
+            if (index < 0 || index >= _voices.Length || generation <= InvalidGeneration)
+            {
+                return false;
+            }
+
+            ref var voice = ref _voices[index];
+            if (!voice.IsActive || voice.Generation != generation)
+            {
+                return false;
+            }
+
+            var channel = voice.Channel;
+            ClearVoice(ref voice);
+            if (channel is not null && DecrementChannelCount(channel) == 0)
+            {
+                _backend.OnChannelVoicePoolIdle(channel, notifyStopped: true);
+            }
+
+            return true;
+        }
+
+        public void SetPosition(int index, long generation, AudioPosition position)
+        {
+            if (index < 0 || index >= _voices.Length || generation <= InvalidGeneration)
+            {
+                return;
+            }
+
+            ref var voice = ref _voices[index];
+            if (!voice.IsActive || voice.Generation != generation)
+            {
+                return;
+            }
+
+            voice.PositionSource = null;
+            voice.LastPosition = position;
+            if (voice.Definition is { SpatialSettings: { IsThreeDimensional: true } })
+            {
+                voice.HasSpatialPosition = true;
+            }
+
+            if (voice.Transform != null)
+            {
+                voice.Transform.position = position.ToUnityVector3();
             }
         }
 
@@ -227,7 +429,7 @@ namespace UnityKits.Audio
             for (var i = 0; i < _voices.Length; i++)
             {
                 ref var voice = ref _voices[i];
-                if (voice.IsActive || voice.Lease.HasValue || (voice.Source != null && voice.Source.clip != null))
+                if (voice.IsActive || voice.Lease.HasValue || (voice.Source != null && voice.Source.resource != null))
                 {
                     ClearVoice(ref voice);
                 }
@@ -238,17 +440,22 @@ namespace UnityKits.Audio
 
         public void Dispose() => StopAll();
 
-        private int AcquireVoiceIndex(AudioDefinition incomingDefinition)
+        private bool TryAcquireVoiceIndex(
+            AudioDefinition incomingDefinition,
+            Func<AudioPosition?> resolveListenerPosition,
+            out int acquiredIndex
+        )
         {
             for (var i = 0; i < _voices.Length; i++)
             {
                 ref var voice = ref _voices[i];
                 if (!voice.IsActive)
                 {
-                    return i;
+                    acquiredIndex = i;
+                    return true;
                 }
 
-                if (!voice.IsPaused && (voice.Source == null || !voice.Source.isPlaying))
+                if (!voice.IsPaused && (voice.Source == null || (!voice.IsLooping && !voice.Source.isPlaying)))
                 {
                     var finishedChannel = voice.Channel;
                     ClearVoice(ref voice);
@@ -261,42 +468,56 @@ namespace UnityKits.Audio
                         _backend.OnChannelVoicePoolIdle(finishedChannel);
                     }
 
-                    return i;
+                    acquiredIndex = i;
+                    return true;
                 }
             }
 
-            var oldestNonLoopingIndex = NoVoiceIndex;
-            var oldestNonLoopingOrder = long.MaxValue;
-            var oldestOverallIndex = 0;
-            var oldestOverallOrder = long.MaxValue;
+            var listenerPosition = resolveListenerPosition();
+            var stealIndex = NoVoiceIndex;
 
             for (var i = 0; i < _voices.Length; i++)
             {
-                ref var voice = ref _voices[i];
-                if (voice.PlayOrder < oldestOverallOrder)
+                ref readonly var candidate = ref _voices[i];
+                if (
+                    stealIndex == NoVoiceIndex
+                    || IsWeakerCandidate(in candidate, in _voices[stealIndex], listenerPosition)
+                )
                 {
-                    oldestOverallOrder = voice.PlayOrder;
-                    oldestOverallIndex = i;
-                }
-
-                if (!voice.IsLooping && voice.PlayOrder < oldestNonLoopingOrder)
-                {
-                    oldestNonLoopingOrder = voice.PlayOrder;
-                    oldestNonLoopingIndex = i;
+                    stealIndex = i;
                 }
             }
 
-            var stealIndex = oldestNonLoopingIndex != NoVoiceIndex ? oldestNonLoopingIndex : oldestOverallIndex;
             ref var stolenVoice = ref _voices[stealIndex];
-            var stolenChannel = stolenVoice.Channel;
-            var stolenChannelPath = stolenChannel?.Path ?? string.Empty;
 
-            _logger.LogWarning(
-                "Voice pool exhausted ({PooledSourceCount} voices). Stealing voice from channel '{StolenChannelPath}' for '{Address}'.",
-                _voices.Length,
-                stolenChannelPath,
-                incomingDefinition.Address
-            );
+            if (stolenVoice.Priority > incomingDefinition.Priority)
+            {
+                if (_logger.IsEnabled(LogLevel.Debug))
+                {
+                    _logger.LogDebug(
+                        "Voice pool exhausted ({PooledSourceCount} voices). Rejected '{Address}' (priority: {IncomingPriority}) because weakest candidate has higher priority ({WeakestPriority}).",
+                        _voices.Length,
+                        incomingDefinition.Address,
+                        incomingDefinition.Priority,
+                        stolenVoice.Priority
+                    );
+                }
+
+                acquiredIndex = NoVoiceIndex;
+                return false;
+            }
+
+            var stolenChannel = stolenVoice.Channel;
+            if (_logger.IsEnabled(LogLevel.Warning))
+            {
+                var stolenChannelPath = stolenChannel?.Path ?? string.Empty;
+                _logger.LogWarning(
+                    "Voice pool exhausted ({PooledSourceCount} voices). Stealing voice from channel '{StolenChannelPath}' for '{Address}'.",
+                    _voices.Length,
+                    stolenChannelPath,
+                    incomingDefinition.Address
+                );
+            }
 
             ClearVoice(ref stolenVoice);
             if (
@@ -305,11 +526,49 @@ namespace UnityKits.Audio
                 && !ReferenceEquals(stolenChannel, incomingDefinition.Channel)
             )
             {
-                _backend.OnChannelVoicePoolIdle(stolenChannel);
+                _backend.OnChannelVoicePoolIdle(stolenChannel, notifyStopped: true);
             }
 
-            return stealIndex;
+            acquiredIndex = stealIndex;
+            return true;
         }
+
+        private static bool IsWeakerCandidate(
+            in PooledVoice candidate,
+            in PooledVoice currentWeakest,
+            AudioPosition? listenerPosition
+        )
+        {
+            if (candidate.Priority != currentWeakest.Priority)
+            {
+                return candidate.Priority < currentWeakest.Priority;
+            }
+
+            if (candidate.IsLooping != currentWeakest.IsLooping)
+            {
+                return !candidate.IsLooping;
+            }
+
+            if (listenerPosition.HasValue)
+            {
+                var candidateDistSq = GetDistanceSquared(in candidate, listenerPosition.Value);
+                var currentDistSq = GetDistanceSquared(in currentWeakest, listenerPosition.Value);
+                if (!candidateDistSq.Equals(currentDistSq))
+                {
+                    return candidateDistSq > currentDistSq;
+                }
+            }
+
+            return candidate.PlayOrder < currentWeakest.PlayOrder;
+        }
+
+        private static float GetDistanceSquared(in PooledVoice voice, AudioPosition listenerPosition) =>
+            voice.HasSpatialPosition ? voice.LastPosition.DistanceSquaredTo(listenerPosition) : ZeroDistanceSquared;
+
+        private static UnityEngine.AudioRolloffMode ToUnityRolloffMode(AudioRolloffMode mode) =>
+            mode == AudioRolloffMode.Linear
+                ? UnityEngine.AudioRolloffMode.Linear
+                : UnityEngine.AudioRolloffMode.Logarithmic;
 
         private void IncrementChannelCount(AudioChannel channel)
         {
@@ -335,7 +594,7 @@ namespace UnityKits.Audio
             if (voice.Source != null)
             {
                 voice.Source.Stop();
-                voice.Source.clip = null;
+                voice.Source.resource = null;
             }
 
             var lease = voice.Lease;
@@ -343,6 +602,10 @@ namespace UnityKits.Audio
             voice.Lease = null;
             voice.Channel = null;
             voice.Definition = null;
+            voice.Priority = AudioDefinition.DefaultPriority;
+            voice.PositionSource = null;
+            voice.HasSpatialPosition = false;
+            voice.LastPosition = AudioPosition.Zero;
             voice.IsActive = false;
             voice.IsLooping = false;
             voice.IsPaused = false;
@@ -360,10 +623,16 @@ namespace UnityKits.Audio
         private struct PooledVoice
         {
             public AudioSource Source;
+            public Transform Transform;
             public AudioChannel? Channel;
             public AudioDefinition? Definition;
-            public AudioClipLease? Lease;
+            public AudioResourceLease? Lease;
+            public long Generation;
             public long PlayOrder;
+            public int Priority;
+            public IAudioPositionSource? PositionSource;
+            public bool HasSpatialPosition;
+            public AudioPosition LastPosition;
             public bool IsActive;
             public bool IsLooping;
             public bool IsPaused;

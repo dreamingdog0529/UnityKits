@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Microsoft.Extensions.Logging;
+using UnityEngine;
 using UnityEngine.Audio;
 using ILogger = Microsoft.Extensions.Logging.ILogger;
 
@@ -8,30 +9,31 @@ namespace UnityKits.Audio
 {
     public static class UnityAudio
     {
-        public static UnityAudioBuilder<TChannels> Create<TChannels>(IAudioClipLoader clipLoader)
+        public static UnityAudioBuilder<TChannels> Create<TChannels>(IAudioResourceLoader resourceLoader)
             where TChannels : AudioChannel, IAudioChannelSet, new()
         {
-            if (clipLoader is null)
+            if (resourceLoader is null)
             {
-                throw new ArgumentNullException(nameof(clipLoader));
+                throw new ArgumentNullException(nameof(resourceLoader));
             }
 
-            return new UnityAudioBuilder<TChannels>(clipLoader);
+            return new UnityAudioBuilder<TChannels>(resourceLoader);
         }
     }
 
     public sealed class UnityAudioBuilder<TChannels>
         where TChannels : AudioChannel, IAudioChannelSet, new()
     {
-        private readonly IAudioClipLoader _clipLoader;
+        private readonly IAudioResourceLoader _resourceLoader;
         private readonly AudioOptions _options = new();
         private readonly List<(Func<TChannels, AudioChannel> Selector, AudioMixerGroup? Group)> _mixerBindings = new();
         private readonly List<Action<Audio<TChannels>>> _configurers = new();
         private ILogger? _logger;
+        private IAudioPositionSource? _listenerPositionSource;
 
-        internal UnityAudioBuilder(IAudioClipLoader clipLoader)
+        internal UnityAudioBuilder(IAudioResourceLoader resourceLoader)
         {
-            _clipLoader = clipLoader;
+            _resourceLoader = resourceLoader;
         }
 
         public UnityAudioBuilder<TChannels> WithOptions(AudioOptions options)
@@ -78,6 +80,18 @@ namespace UnityKits.Audio
             return this;
         }
 
+        public UnityAudioBuilder<TChannels> WithListenerPositionSource(IAudioPositionSource? listenerPositionSource)
+        {
+            _listenerPositionSource = listenerPositionSource;
+            return this;
+        }
+
+        public UnityAudioBuilder<TChannels> WithListenerTransform(Transform? listenerTransform)
+        {
+            _listenerPositionSource = listenerTransform != null ? new TransformPositionSource(listenerTransform) : null;
+            return this;
+        }
+
         public UnityAudioBuilder<TChannels> Configure(Action<Audio<TChannels>> configure)
         {
             if (configure is null)
@@ -91,7 +105,12 @@ namespace UnityKits.Audio
 
         public Audio<TChannels> Build()
         {
-            var backend = new UnityAudioBackend(_clipLoader, _options, logger: _logger);
+            var backend = new UnityAudioBackend(
+                _resourceLoader,
+                _options,
+                logger: _logger,
+                listenerPositionSource: _listenerPositionSource
+            );
             Audio<TChannels>? audio = null;
             try
             {

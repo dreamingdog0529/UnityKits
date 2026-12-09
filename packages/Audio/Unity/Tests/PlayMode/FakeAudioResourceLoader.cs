@@ -6,7 +6,7 @@ using UnityEngine;
 
 namespace UnityKits.Audio.Tests
 {
-    public sealed class FakeAudioClipLoader : IAudioClipLoader
+    public sealed class FakeAudioResourceLoader : IAudioResourceLoader
     {
         private const float DefaultToneFrequency = 440f;
         private const float DefaultToneDurationSeconds = 0.5f;
@@ -15,7 +15,7 @@ namespace UnityKits.Audio.Tests
         private readonly float _durationSeconds;
         private readonly bool _throwOnDispose;
 
-        public FakeAudioClipLoader(float durationSeconds = DefaultToneDurationSeconds, bool throwOnDispose = false)
+        public FakeAudioResourceLoader(float durationSeconds = DefaultToneDurationSeconds, bool throwOnDispose = false)
         {
             _durationSeconds = durationSeconds;
             _throwOnDispose = throwOnDispose;
@@ -40,14 +40,14 @@ namespace UnityKits.Audio.Tests
             }
         }
 
-        public ValueTask<AudioClipLease> LoadAsync(string address, CancellationToken cancellationToken = default)
+        public ValueTask<AudioResourceLease> LoadAsync(string address, CancellationToken cancellationToken = default)
         {
             cancellationToken.ThrowIfCancellationRequested();
             LoadCount++;
             var clip = AudioTestTone.Create(DefaultToneFrequency, _durationSeconds, address);
             var handle = new FakeHandle(clip, _throwOnDispose);
             _handles.Add(handle);
-            return new ValueTask<AudioClipLease>(new AudioClipLease(clip, handle));
+            return new ValueTask<AudioResourceLease>(new AudioResourceLease(clip, handle));
         }
 
         private sealed class FakeHandle : IDisposable

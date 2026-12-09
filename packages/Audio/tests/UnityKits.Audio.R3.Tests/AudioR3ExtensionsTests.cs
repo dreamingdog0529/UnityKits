@@ -176,7 +176,10 @@ public sealed class AudioR3ExtensionsTests
     {
         public void AttachChannels(IReadOnlyList<AudioChannel> channels) { }
 
-        public ValueTask PlayAsync(AudioDefinition definition, CancellationToken cancellationToken = default)
+        public ValueTask<AudioPlaybackHandle> PlayAsync(
+            AudioDefinition definition,
+            CancellationToken cancellationToken = default
+        )
         {
             definition.Channel.SetCurrentAddress(definition.Address);
             definition.Channel.SetPlaying(true);
@@ -190,7 +193,7 @@ public sealed class AudioR3ExtensionsTests
                     definition.Loop
                 )
             );
-            return default;
+            return new(AudioPlaybackHandle.Invalid);
         }
 
         public void Stop(AudioChannel channel)
