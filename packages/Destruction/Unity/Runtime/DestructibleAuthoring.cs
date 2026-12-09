@@ -5,12 +5,14 @@ using Unity.Mathematics;
 using Unity.Physics;
 using UnityEngine;
 using Collider = Unity.Physics.Collider;
+using Material = Unity.Physics.Material;
 
 namespace UnityKits.Destruction
 {
     public sealed class DestructibleAuthoring : MonoBehaviour
     {
         public bool IsStaticCluster = true;
+        public ChunkColliderShape ColliderShape = ChunkColliderShape.Box;
         public float ProximityTolerance = DestructionConstants.DefaultProximityTolerance;
         public float DefaultConnectionStrength = DestructionConstants.DefaultConnectionStrength;
         public float CollisionDamageScale = DestructionConstants.DefaultCollisionDamageScale;
@@ -90,7 +92,13 @@ namespace UnityKits.Destruction
                     var chunkEntity = GetEntity(chunkAuthoring.gameObject, TransformUsageFlags.Dynamic);
                     AddComponent(chunkEntity, new ChunkTag { ClusterEntity = clusterEntity, ChunkIndex = i });
 
-                    var chunkCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(halfExtents, filter, material);
+                    var chunkCollider = CreateChunkCollider(
+                        chunkAuthoring,
+                        authoring.ColliderShape,
+                        halfExtents,
+                        filter,
+                        material
+                    );
                     AddBlobAsset(ref chunkCollider, out _);
 
                     compoundChildren[i] = new CompoundCollider.ColliderBlobInstance
@@ -108,6 +116,7 @@ namespace UnityKits.Destruction
                         AccumulatedLinearImpulse = float3.zero,
                         AccumulatedAngularImpulse = float3.zero,
                         State = ChunkState.Attached,
+                        DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId,
                     };
                 }
 
@@ -146,6 +155,7 @@ namespace UnityKits.Destruction
                         DebrisRestBehavior = authoring.DebrisRestBehavior,
                         IsDirty = 0,
                         IsStaticCluster = authoring.IsStaticCluster ? (byte)1 : (byte)0,
+                        IgnoreAnchors = 0,
                     }
                 );
 
@@ -169,6 +179,52 @@ namespace UnityKits.Destruction
                 inputs.Dispose();
                 compoundChildren.Dispose();
             }
+        }
+
+        private static BlobAssetReference<Collider> CreateChunkCollider(
+            DestructibleChunkAuthoring chunkAuthoring,
+            ChunkColliderShape colliderShape,
+            float3 halfExtents,
+            CollisionFilter filter,
+            Material material
+        )
+        {
+            if (
+                colliderShape == ChunkColliderShape.ConvexMesh
+                && chunkAuthoring.TryGetComponent<MeshFilter>(out var meshFilter)
+                && meshFilter.sharedMesh != null
+            )
+            {
+                var meshVertices = meshFilter.sharedMesh.vertices;
+                if (meshVertices != null && meshVertices.Length >= DestructionConstants.MinConvexHullVertexCount)
+                {
+                    var localScale = (float3)chunkAuthoring.transform.localScale;
+                    var scaledVertices = new NativeArray<float3>(meshVertices.Length, Allocator.Temp);
+                    try
+                    {
+                        for (var v = 0; v < meshVertices.Length; v++)
+                        {
+                            scaledVertices[v] = (float3)meshVertices[v] * localScale;
+                        }
+
+                        var convexCollider = DestructibleGraphBuilder.CreateChunkConvexCollider(
+                            scaledVertices,
+                            filter,
+                            material
+                        );
+                        if (convexCollider.IsCreated)
+                        {
+                            return convexCollider;
+                        }
+                    }
+                    finally
+                    {
+                        scaledVertices.Dispose();
+                    }
+                }
+            }
+
+            return DestructibleGraphBuilder.CreateChunkBoxCollider(halfExtents, filter, material);
         }
 
         private static float3 ResolveHalfExtents(DestructibleChunkAuthoring chunkAuthoring)

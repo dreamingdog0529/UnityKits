@@ -19,32 +19,37 @@ namespace UnityKits.Destruction
         [BurstCompile]
         public void OnUpdate(ref SystemState state)
         {
-            foreach (
-                var (clusterRef, chunks, activeEdges) in SystemAPI.Query<
-                    RefRW<DestructibleCluster>,
-                    DynamicBuffer<ClusterChunkElement>,
-                    DynamicBuffer<ActiveEdgeElement>
-                >()
+            state.Dependency = new EvaluateClusterJob().ScheduleParallel(state.Dependency);
+        }
+
+        [BurstCompile]
+        private partial struct EvaluateClusterJob : IJobEntity
+        {
+            private void Execute(
+                ref DestructibleCluster cluster,
+                DynamicBuffer<ClusterChunkElement> chunks,
+                DynamicBuffer<ActiveEdgeElement> activeEdges
             )
             {
-                if (clusterRef.ValueRO.IsDirty == 0)
+                if (cluster.IsDirty == 0)
                 {
-                    continue;
+                    return;
                 }
 
-                if (!clusterRef.ValueRO.Graph.IsCreated)
+                if (!cluster.Graph.IsCreated)
                 {
-                    clusterRef.ValueRW.IsDirty = 0;
-                    continue;
+                    cluster.IsDirty = 0;
+                    return;
                 }
 
-                EvaluateCluster(ref clusterRef.ValueRO.Graph.Value, chunks, activeEdges);
-                clusterRef.ValueRW.IsDirty = 0;
+                EvaluateCluster(ref cluster.Graph.Value, cluster.IgnoreAnchors, chunks, activeEdges);
+                cluster.IsDirty = 0;
             }
         }
 
         private static void EvaluateCluster(
             ref DestructibleGraphBlob graph,
+            byte ignoreAnchors,
             DynamicBuffer<ClusterChunkElement> chunks,
             DynamicBuffer<ActiveEdgeElement> activeEdges
         )
@@ -146,12 +151,15 @@ namespace UnityKits.Destruction
                     }
 
                     var hasDefinedAnchor = false;
-                    for (var i = 0; i < nodeCount; i++)
+                    if (ignoreAnchors == 0)
                     {
-                        if (nodes[i].IsAnchor != 0)
+                        for (var i = 0; i < nodeCount; i++)
                         {
-                            hasDefinedAnchor = true;
-                            break;
+                            if (nodes[i].IsAnchor != 0)
+                            {
+                                hasDefinedAnchor = true;
+                                break;
+                            }
                         }
                     }
 
@@ -163,6 +171,8 @@ namespace UnityKits.Destruction
                     {
                         EvaluateWithoutAnchors(ref nodes, chunks, offsets, neighbors, queue, nodeCount);
                     }
+
+                    AssignDetachmentGroups(chunks, offsets, neighbors, queue, nodeCount);
                 }
                 finally
                 {
@@ -334,6 +344,67 @@ namespace UnityKits.Destruction
             finally
             {
                 componentIds.Dispose();
+            }
+        }
+
+        private static void AssignDetachmentGroups(
+            DynamicBuffer<ClusterChunkElement> chunks,
+            NativeArray<int> offsets,
+            NativeArray<int> neighbors,
+            NativeArray<int> queue,
+            int nodeCount
+        )
+        {
+            for (var i = 0; i < chunks.Length; i++)
+            {
+                var chunk = chunks[i];
+                if (chunk.DetachmentGroupId != DestructionConstants.UnassignedDetachmentGroupId)
+                {
+                    chunk.DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId;
+                    chunks[i] = chunk;
+                }
+            }
+
+            var nextGroupId = DestructionConstants.FirstDetachmentGroupId;
+            for (var i = 0; i < nodeCount; i++)
+            {
+                var chunk = chunks[i];
+                if (
+                    chunk.State != ChunkState.PendingDetach
+                    || chunk.DetachmentGroupId != DestructionConstants.UnassignedDetachmentGroupId
+                )
+                {
+                    continue;
+                }
+
+                var groupId = nextGroupId++;
+                var head = 0;
+                var tail = 0;
+
+                chunk.DetachmentGroupId = groupId;
+                chunks[i] = chunk;
+                queue[tail++] = i;
+
+                while (head < tail)
+                {
+                    var current = queue[head++];
+                    var start = offsets[current];
+                    var end = offsets[current + 1];
+                    for (var idx = start; idx < end; idx++)
+                    {
+                        var next = neighbors[idx];
+                        var nextChunk = chunks[next];
+                        if (
+                            nextChunk.State == ChunkState.PendingDetach
+                            && nextChunk.DetachmentGroupId == DestructionConstants.UnassignedDetachmentGroupId
+                        )
+                        {
+                            nextChunk.DetachmentGroupId = groupId;
+                            chunks[next] = nextChunk;
+                            queue[tail++] = next;
+                        }
+                    }
+                }
             }
         }
     }

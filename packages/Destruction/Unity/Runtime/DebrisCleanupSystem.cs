@@ -1,4 +1,5 @@
 using Unity.Burst;
+using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
@@ -12,12 +13,14 @@ namespace UnityKits.Destruction
     {
         private ComponentLookup<PhysicsVelocity> _velocityLookup;
         private ComponentLookup<PhysicsMass> _massLookup;
+        private BufferLookup<ClusterChunkElement> _chunkBufferLookup;
 
         [BurstCompile]
         public void OnCreate(ref SystemState state)
         {
             _velocityLookup = state.GetComponentLookup<PhysicsVelocity>(true);
             _massLookup = state.GetComponentLookup<PhysicsMass>(true);
+            _chunkBufferLookup = state.GetBufferLookup<ClusterChunkElement>(true);
             state.RequireForUpdate<DebrisLifetime>();
             state.RequireForUpdate<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>();
         }
@@ -27,25 +30,52 @@ namespace UnityKits.Destruction
         {
             _velocityLookup.Update(ref state);
             _massLookup.Update(ref state);
+            _chunkBufferLookup.Update(ref state);
 
             var ecbSingleton = SystemAPI.GetSingleton<EndFixedStepSimulationEntityCommandBufferSystem.Singleton>();
-            var ecb = ecbSingleton.CreateCommandBuffer(state.WorldUnmanaged);
-            var dt = SystemAPI.Time.DeltaTime;
+            var ecb = ecbSingleton.CreateCommandBuffer(state.WorldUnmanaged).AsParallelWriter();
 
-            foreach (var (lifetimeRef, entity) in SystemAPI.Query<RefRW<DebrisLifetime>>().WithEntityAccess())
+            var job = new DebrisCleanupJob
             {
-                ref var lifetime = ref lifetimeRef.ValueRW;
-                lifetime.ElapsedTime += dt;
+                DeltaTime = SystemAPI.Time.DeltaTime,
+                VelocityLookup = _velocityLookup,
+                MassLookup = _massLookup,
+                ChunkBufferLookup = _chunkBufferLookup,
+                Ecb = ecb,
+            };
+
+            state.Dependency = job.ScheduleParallel(state.Dependency);
+        }
+
+        [BurstCompile]
+        private partial struct DebrisCleanupJob : IJobEntity
+        {
+            public float DeltaTime;
+
+            [ReadOnly]
+            public ComponentLookup<PhysicsVelocity> VelocityLookup;
+
+            [ReadOnly]
+            public ComponentLookup<PhysicsMass> MassLookup;
+
+            [ReadOnly]
+            public BufferLookup<ClusterChunkElement> ChunkBufferLookup;
+
+            public EntityCommandBuffer.ParallelWriter Ecb;
+
+            private void Execute([ChunkIndexInQuery] int chunkIndex, Entity entity, ref DebrisLifetime lifetime)
+            {
+                lifetime.ElapsedTime += DeltaTime;
 
                 if (lifetime.MaxLifetime > 0f && lifetime.ElapsedTime >= lifetime.MaxLifetime)
                 {
-                    ecb.DestroyEntity(entity);
-                    continue;
+                    DestroyDebrisEntity(chunkIndex, entity);
+                    return;
                 }
 
-                if (lifetime.IsSettled != 0 || !_velocityLookup.TryGetComponent(entity, out var velocity))
+                if (lifetime.IsSettled != 0 || !VelocityLookup.TryGetComponent(entity, out var velocity))
                 {
-                    continue;
+                    return;
                 }
 
                 var linearThresholdSq = lifetime.SleepSpeedThreshold * lifetime.SleepSpeedThreshold;
@@ -56,35 +86,52 @@ namespace UnityKits.Destruction
                     && math.lengthsq(velocity.Angular) <= angularThresholdSq
                 )
                 {
-                    lifetime.LowSpeedElapsed += dt;
+                    lifetime.LowSpeedElapsed += DeltaTime;
                 }
                 else
                 {
                     lifetime.LowSpeedElapsed = 0f;
-                    continue;
+                    return;
                 }
 
                 if (lifetime.SleepDuration > 0f && lifetime.LowSpeedElapsed >= lifetime.SleepDuration)
                 {
                     if (lifetime.RestBehavior == DebrisRestBehavior.Destroy)
                     {
-                        ecb.DestroyEntity(entity);
+                        DestroyDebrisEntity(chunkIndex, entity);
                     }
                     else
                     {
                         lifetime.IsSettled = 1;
-                        ecb.RemoveComponent<PhysicsVelocity>(entity);
-                        if (_massLookup.HasComponent(entity))
+                        Ecb.RemoveComponent<PhysicsVelocity>(chunkIndex, entity);
+                        if (MassLookup.HasComponent(entity))
                         {
-                            ecb.RemoveComponent<PhysicsMass>(entity);
+                            Ecb.RemoveComponent<PhysicsMass>(chunkIndex, entity);
                         }
 
                         if (lifetime.MaxLifetime <= 0f)
                         {
-                            ecb.RemoveComponent<DebrisLifetime>(entity);
+                            Ecb.RemoveComponent<DebrisLifetime>(chunkIndex, entity);
                         }
                     }
                 }
+            }
+
+            private void DestroyDebrisEntity(int sortKey, Entity entity)
+            {
+                if (ChunkBufferLookup.TryGetBuffer(entity, out var chunks))
+                {
+                    for (var i = 0; i < chunks.Length; i++)
+                    {
+                        var chunk = chunks[i];
+                        if (chunk.State == ChunkState.Attached && chunk.ChunkEntity != Entity.Null)
+                        {
+                            Ecb.DestroyEntity(sortKey, chunk.ChunkEntity);
+                        }
+                    }
+                }
+
+                Ecb.DestroyEntity(sortKey, entity);
             }
         }
     }
