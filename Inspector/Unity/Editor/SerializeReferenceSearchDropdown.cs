@@ -7,6 +7,10 @@ namespace UnityKits.Inspector.Editor
 {
     internal sealed class SerializeReferenceSearchDropdown : AdvancedDropdown
     {
+        private const string DefaultTitle = "Select Type";
+        private const float MinimumWidth = 260f;
+        private const float MinimumHeight = 280f;
+
         private sealed class TypeDropdownItem : AdvancedDropdownItem
         {
             public TypeDropdownItem(string name, Type candidateType)
@@ -30,10 +34,10 @@ namespace UnityKits.Inspector.Editor
         )
             : base(state)
         {
-            _title = string.IsNullOrWhiteSpace(title) ? "Select Type" : title;
+            _title = string.IsNullOrWhiteSpace(title) ? DefaultTitle : title;
             _candidates = candidates ?? Array.Empty<SerializeReferenceTypeCandidate>();
             _onSelected = onSelected;
-            minimumSize = new Vector2(260f, 280f);
+            minimumSize = new Vector2(MinimumWidth, MinimumHeight);
         }
 
         protected override AdvancedDropdownItem BuildRoot()

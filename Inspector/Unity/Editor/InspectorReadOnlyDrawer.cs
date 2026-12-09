@@ -10,9 +10,25 @@ namespace UnityKits.Inspector.Editor
     {
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
         {
+            return CreatePropertyGUI(property, attribute as InspectorReadOnlyAttribute);
+        }
+
+        internal static VisualElement CreatePropertyGUI(
+            SerializedProperty property,
+            InspectorReadOnlyAttribute readOnlyAttr
+        )
+        {
             var field = new PropertyField(property);
-            var readOnlyAttr = attribute as InspectorReadOnlyAttribute;
-            field.SetEnabled(!InspectorConditionEvaluator.IsReadOnly(readOnlyAttr, EditorApplication.isPlaying));
+
+            void UpdateEnabled() =>
+                field.SetEnabled(!InspectorConditionEvaluator.IsReadOnly(readOnlyAttr, EditorApplication.isPlaying));
+
+            UpdateEnabled();
+            if (readOnlyAttr != null && readOnlyAttr.PlayModeOnly)
+            {
+                InspectorUI.RegisterPlayModeRefresh(field, UpdateEnabled);
+            }
+
             return field;
         }
     }

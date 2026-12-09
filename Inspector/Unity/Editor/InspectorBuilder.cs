@@ -4,6 +4,7 @@ using System.Reflection;
 using UnityEditor;
 using UnityEditor.UIElements;
 using UnityEngine;
+using UnityEngine.Serialization;
 using UnityEngine.UIElements;
 using UnityKits.Inspector;
 
@@ -11,6 +12,11 @@ namespace UnityKits.Inspector.Editor
 {
     public static class InspectorBuilder
     {
+        private const string ScriptPropertyName = "m_Script";
+        private const int MaxSerializeReferenceDepth = 16;
+        private const float GroupHeaderMarginBottom = 3f;
+        private const string CycleOrDepthLimitMessage = "循環参照またはネスト上限のため展開を省略しました。";
+
         private const BindingFlags InstanceFieldFlags =
             BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
 
@@ -21,46 +27,29 @@ namespace UnityKits.Inspector.Editor
             | BindingFlags.NonPublic
             | BindingFlags.DeclaredOnly;
 
+        [ThreadStatic]
+        private static HashSet<long> s_activeReferenceIds;
+
+        [ThreadStatic]
+        private static int s_serializeReferenceDepth;
+
         public static VisualElement Build(SerializedObject serializedObject, UnityEngine.Object[] targets)
         {
             var root = new VisualElement();
-            if (serializedObject == null || serializedObject.targetObject == null)
+            if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
             {
                 return root;
             }
 
             var refreshCallbacks = new List<Action>();
 
-            var scriptProperty = serializedObject.FindProperty("m_Script");
-            if (scriptProperty != null)
-            {
-                var scriptField = new PropertyField(scriptProperty);
-                scriptField.SetEnabled(false);
-                root.Add(scriptField);
-            }
-
-            var targetType = serializedObject.targetObject.GetType();
-            var groupContainers = new Dictionary<string, VisualElement>(StringComparer.Ordinal);
-
-            var iterator = serializedObject.GetIterator();
-            var enterChildren = true;
-            while (iterator.NextVisible(enterChildren))
-            {
-                enterChildren = false;
-                if (string.Equals(iterator.name, "m_Script", StringComparison.Ordinal))
-                {
-                    continue;
-                }
-
-                var propertyCopy = iterator.Copy();
-                var field = InspectorConditionEvaluator.FindFieldInHierarchy(targetType, propertyCopy.name);
-                AddPropertyElement(root, groupContainers, propertyCopy, field, refreshCallbacks);
-            }
-
-            AddButtonElements(root, groupContainers, serializedObject, targets, targetType, refreshCallbacks);
-
             void RefreshAll()
             {
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
                 serializedObject.UpdateIfRequiredOrScript();
                 for (var i = 0; i < refreshCallbacks.Count; i++)
                 {
@@ -68,8 +57,49 @@ namespace UnityKits.Inspector.Editor
                 }
             }
 
+            using (var scriptProperty = serializedObject.FindProperty(ScriptPropertyName))
+            {
+                if (scriptProperty != null)
+                {
+                    var scriptField = new PropertyField(scriptProperty);
+                    scriptField.SetEnabled(false);
+                    root.Add(scriptField);
+                }
+            }
+
+            var targetType = serializedObject.targetObject.GetType();
+            var groupContainers = new Dictionary<string, VisualElement>(StringComparer.Ordinal);
+
+            using (var iterator = serializedObject.GetIterator())
+            {
+                var enterChildren = true;
+                while (iterator.NextVisible(enterChildren))
+                {
+                    enterChildren = false;
+                    if (string.Equals(iterator.name, ScriptPropertyName, StringComparison.Ordinal))
+                    {
+                        continue;
+                    }
+
+                    using var propertyCopy = iterator.Copy();
+                    var field = InspectorConditionEvaluator.FindFieldInHierarchy(targetType, propertyCopy.name);
+                    AddPropertyElement(root, groupContainers, propertyCopy, field, refreshCallbacks);
+                }
+            }
+
+            AddButtonElements(
+                root,
+                groupContainers,
+                serializedObject,
+                targets,
+                targetType,
+                refreshCallbacks,
+                RefreshAll
+            );
+
             RefreshAll();
             root.TrackSerializedObjectValue(serializedObject, _ => RefreshAll());
+            InspectorUI.RegisterPlayModeRefresh(root, RefreshAll);
             return root;
         }
 
@@ -80,46 +110,108 @@ namespace UnityKits.Inspector.Editor
                 return;
             }
 
-            container.Clear();
-            var refreshCallbacks = new List<Action>();
-            var groupContainers = new Dictionary<string, VisualElement>(StringComparer.Ordinal);
-            var hostType = ResolveChildHostType(parentProperty);
-
-            var iterator = parentProperty.Copy();
-            var endProperty = iterator.GetEndProperty();
-            if (iterator.NextVisible(enterChildren: true))
+            var serializedObject = parentProperty.serializedObject;
+            if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
             {
-                while (!SerializedProperty.EqualContents(iterator, endProperty))
-                {
-                    var childCopy = iterator.Copy();
-                    var field =
-                        hostType != null
-                            ? InspectorConditionEvaluator.FindFieldInHierarchy(hostType, childCopy.name)
-                            : null;
-                    AddPropertyElement(container, groupContainers, childCopy, field, refreshCallbacks);
+                container.Clear();
+                return;
+            }
 
-                    if (!iterator.NextVisible(enterChildren: false))
+            var isManagedReference = parentProperty.propertyType == SerializedPropertyType.ManagedReference;
+            var referenceId = 0L;
+            var trackedReferenceId = false;
+
+            if (isManagedReference)
+            {
+                s_activeReferenceIds ??= new HashSet<long>();
+                referenceId = parentProperty.managedReferenceId;
+                var hasValidReferenceId = IsValidManagedReferenceId(referenceId);
+
+                if (
+                    s_serializeReferenceDepth >= MaxSerializeReferenceDepth
+                    || (hasValidReferenceId && s_activeReferenceIds.Contains(referenceId))
+                )
+                {
+                    container.Clear();
+                    container.Add(new HelpBox(CycleOrDepthLimitMessage, HelpBoxMessageType.Warning));
+                    return;
+                }
+
+                s_serializeReferenceDepth++;
+                if (hasValidReferenceId)
+                {
+                    s_activeReferenceIds.Add(referenceId);
+                    trackedReferenceId = true;
+                }
+            }
+
+            try
+            {
+                container.Clear();
+                // 毎回新しい子コンテナへトラッカーとイベントを紐付け、再構築時の蓄積を防ぐ
+                var content = new VisualElement();
+                container.Add(content);
+
+                var refreshCallbacks = new List<Action>();
+                var groupContainers = new Dictionary<string, VisualElement>(StringComparer.Ordinal);
+                var hostType = ResolveChildHostType(parentProperty);
+
+                using (var iterator = parentProperty.Copy())
+                using (var endProperty = iterator.GetEndProperty())
+                {
+                    if (iterator.NextVisible(enterChildren: true))
                     {
-                        break;
+                        while (!SerializedProperty.EqualContents(iterator, endProperty))
+                        {
+                            using var childCopy = iterator.Copy();
+                            var field =
+                                hostType != null
+                                    ? InspectorConditionEvaluator.FindFieldInHierarchy(hostType, childCopy.name)
+                                    : null;
+                            AddPropertyElement(content, groupContainers, childCopy, field, refreshCallbacks);
+
+                            if (!iterator.NextVisible(enterChildren: false))
+                            {
+                                break;
+                            }
+                        }
+                    }
+                }
+
+                void RefreshChildren()
+                {
+                    if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                    {
+                        return;
+                    }
+
+                    serializedObject.UpdateIfRequiredOrScript();
+                    for (var i = 0; i < refreshCallbacks.Count; i++)
+                    {
+                        refreshCallbacks[i].Invoke();
+                    }
+                }
+
+                RefreshChildren();
+                if (refreshCallbacks.Count > 0)
+                {
+                    content.TrackSerializedObjectValue(serializedObject, _ => RefreshChildren());
+                    InspectorUI.RegisterPlayModeRefresh(content, RefreshChildren);
+                }
+
+                content.Bind(serializedObject);
+            }
+            finally
+            {
+                if (isManagedReference)
+                {
+                    s_serializeReferenceDepth--;
+                    if (trackedReferenceId)
+                    {
+                        s_activeReferenceIds.Remove(referenceId);
                     }
                 }
             }
-
-            void RefreshChildren()
-            {
-                for (var i = 0; i < refreshCallbacks.Count; i++)
-                {
-                    refreshCallbacks[i].Invoke();
-                }
-            }
-
-            RefreshChildren();
-            if (refreshCallbacks.Count > 0)
-            {
-                container.TrackSerializedObjectValue(parentProperty.serializedObject, _ => RefreshChildren());
-            }
-
-            container.Bind(parentProperty.serializedObject);
         }
 
         private static void AddPropertyElement(
@@ -132,11 +224,18 @@ namespace UnityKits.Inspector.Editor
         {
             var groupAttr = field?.GetCustomAttribute<InspectorGroupAttribute>(inherit: true);
             var readOnlyAttr = field?.GetCustomAttribute<InspectorReadOnlyAttribute>(inherit: true);
-            var conditionAttr = field?.GetCustomAttribute<ConditionalVisibilityAttribute>(inherit: true);
+            var conditionAttrs = GetConditionalVisibilityAttributes(field);
             var parent = GetOrCreateContainer(root, groupContainers, groupAttr);
 
             VisualElement element;
-            if (ShouldRenderGroupedNestedObject(property, field))
+            if (IsActiveManagedReferenceCycle(property))
+            {
+                element = new HelpBox(
+                    $"{property.displayName}: {CycleOrDepthLimitMessage}",
+                    HelpBoxMessageType.Warning
+                );
+            }
+            else if (ShouldRenderGroupedNestedObject(property, field))
             {
                 element = BuildGroupedNestedProperty(property, field.FieldType, refreshCallbacks);
             }
@@ -154,12 +253,24 @@ namespace UnityKits.Inspector.Editor
                 );
             }
 
-            if (conditionAttr != null)
+            if (conditionAttrs.Length > 0)
             {
-                var trackedProperty = property.Copy();
+                var serializedObject = property.serializedObject;
+                var propertyPath = property.propertyPath;
                 refreshCallbacks.Add(() =>
                 {
-                    var visible = InspectorConditionEvaluator.EvaluateVisibility(trackedProperty, conditionAttr);
+                    if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                    {
+                        return;
+                    }
+
+                    using var currentProp = serializedObject.FindProperty(propertyPath);
+                    if (currentProp == null)
+                    {
+                        return;
+                    }
+
+                    var visible = InspectorConditionEvaluator.EvaluateVisibility(currentProp, conditionAttrs);
                     element.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                 });
             }
@@ -173,23 +284,42 @@ namespace UnityKits.Inspector.Editor
             List<Action> refreshCallbacks
         )
         {
+            var serializedObject = property.serializedObject;
+            var propertyPath = property.propertyPath;
             var foldout = new Foldout { text = property.displayName, value = property.isExpanded };
-            foldout.RegisterValueChangedCallback(evt => property.isExpanded = evt.newValue);
+            foldout.RegisterValueChangedCallback(evt =>
+            {
+                if (evt.target != foldout || !InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
+                using var currentProp = serializedObject.FindProperty(propertyPath);
+                if (currentProp == null)
+                {
+                    return;
+                }
+
+                currentProp.isExpanded = evt.newValue;
+                serializedObject.ApplyModifiedPropertiesWithoutUndo();
+            });
 
             var nestedGroups = new Dictionary<string, VisualElement>(StringComparer.Ordinal);
-            var iterator = property.Copy();
-            var endProperty = iterator.GetEndProperty();
-            if (iterator.NextVisible(enterChildren: true))
+            using (var iterator = property.Copy())
+            using (var endProperty = iterator.GetEndProperty())
             {
-                while (!SerializedProperty.EqualContents(iterator, endProperty))
+                if (iterator.NextVisible(enterChildren: true))
                 {
-                    var childCopy = iterator.Copy();
-                    var childField = InspectorConditionEvaluator.FindFieldInHierarchy(fieldType, childCopy.name);
-                    AddPropertyElement(foldout, nestedGroups, childCopy, childField, refreshCallbacks);
-
-                    if (!iterator.NextVisible(enterChildren: false))
+                    while (!SerializedProperty.EqualContents(iterator, endProperty))
                     {
-                        break;
+                        using var childCopy = iterator.Copy();
+                        var childField = InspectorConditionEvaluator.FindFieldInHierarchy(fieldType, childCopy.name);
+                        AddPropertyElement(foldout, nestedGroups, childCopy, childField, refreshCallbacks);
+
+                        if (!iterator.NextVisible(enterChildren: false))
+                        {
+                            break;
+                        }
                     }
                 }
             }
@@ -203,7 +333,8 @@ namespace UnityKits.Inspector.Editor
             SerializedObject serializedObject,
             UnityEngine.Object[] targets,
             Type targetType,
-            List<Action> refreshCallbacks
+            List<Action> refreshCallbacks,
+            Action refreshAll
         )
         {
             var methods = CollectButtonMethods(targetType);
@@ -217,7 +348,7 @@ namespace UnityKits.Inspector.Editor
                 }
 
                 var groupAttr = method.GetCustomAttribute<InspectorGroupAttribute>(inherit: true);
-                var conditionAttr = method.GetCustomAttribute<ConditionalVisibilityAttribute>(inherit: true);
+                var conditionAttrs = GetConditionalVisibilityAttributes(method);
                 var parent = GetOrCreateContainer(root, groupContainers, groupAttr);
 
                 var label = string.IsNullOrWhiteSpace(buttonAttr.Label)
@@ -228,14 +359,24 @@ namespace UnityKits.Inspector.Editor
                 var capturedLabel = label;
                 var button = new Button(() =>
                 {
+                    if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                    {
+                        return;
+                    }
+
+                    serializedObject.ApplyModifiedProperties();
                     InspectorConditionEvaluator.InvokeButton(capturedMethod, targets, capturedLabel);
-                    serializedObject.Update();
+                    if (InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                    {
+                        serializedObject.Update();
+                        refreshAll();
+                    }
                 })
                 {
                     text = label,
                 };
-                button.style.marginTop = 2f;
-                button.style.marginBottom = 2f;
+                button.style.marginTop = InspectorUI.ButtonVerticalMargin;
+                button.style.marginBottom = InspectorUI.ButtonVerticalMargin;
 
                 refreshCallbacks.Add(() =>
                     button.SetEnabled(
@@ -243,14 +384,11 @@ namespace UnityKits.Inspector.Editor
                     )
                 );
 
-                if (conditionAttr != null)
+                if (conditionAttrs.Length > 0)
                 {
                     refreshCallbacks.Add(() =>
                     {
-                        var visible = InspectorConditionEvaluator.EvaluateVisibility(
-                            serializedObject.targetObject,
-                            conditionAttr
-                        );
+                        var visible = InspectorConditionEvaluator.EvaluateVisibility(targets, conditionAttrs);
                         button.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
                     });
                 }
@@ -262,6 +400,7 @@ namespace UnityKits.Inspector.Editor
         private static List<MethodInfo> CollectButtonMethods(Type targetType)
         {
             var result = new List<MethodInfo>();
+            var indexByBaseDefinition = new Dictionary<MethodInfo, int>();
             var hierarchy = new Stack<Type>();
             for (var current = targetType; current != null && current != typeof(object); current = current.BaseType)
             {
@@ -275,19 +414,51 @@ namespace UnityKits.Inspector.Editor
                 for (var i = 0; i < methods.Length; i++)
                 {
                     var method = methods[i];
-                    if (method.GetParameters().Length != 0)
+                    if (
+                        method.IsGenericMethod
+                        || method.ContainsGenericParameters
+                        || method.GetParameters().Length != 0
+                    )
                     {
                         continue;
                     }
 
-                    if (method.IsDefined(typeof(InspectorButtonAttribute), inherit: true))
+                    if (!method.IsDefined(typeof(InspectorButtonAttribute), inherit: true))
                     {
+                        continue;
+                    }
+
+                    var baseDefinition = method.GetBaseDefinition();
+                    if (indexByBaseDefinition.TryGetValue(baseDefinition, out var existingIndex))
+                    {
+                        result[existingIndex] = method;
+                    }
+                    else
+                    {
+                        indexByBaseDefinition.Add(baseDefinition, result.Count);
                         result.Add(method);
                     }
                 }
             }
 
             return result;
+        }
+
+        private static ConditionalVisibilityAttribute[] GetConditionalVisibilityAttributes(MemberInfo member)
+        {
+            if (member == null)
+            {
+                return Array.Empty<ConditionalVisibilityAttribute>();
+            }
+
+            List<ConditionalVisibilityAttribute> list = null;
+            foreach (var attr in member.GetCustomAttributes<ConditionalVisibilityAttribute>(inherit: true))
+            {
+                list ??= new List<ConditionalVisibilityAttribute>();
+                list.Add(attr);
+            }
+
+            return list != null ? list.ToArray() : Array.Empty<ConditionalVisibilityAttribute>();
         }
 
         private static VisualElement GetOrCreateContainer(
@@ -319,7 +490,7 @@ namespace UnityKits.Inspector.Editor
             {
                 var header = new Label(groupAttr.GroupName);
                 header.style.unityFontStyleAndWeight = FontStyle.Bold;
-                header.style.marginBottom = 3f;
+                header.style.marginBottom = GroupHeaderMarginBottom;
                 box.Add(header);
                 content = box;
             }
@@ -379,7 +550,44 @@ namespace UnityKits.Inspector.Editor
                 return SerializeReferenceTypeUtility.ResolveManagedReferenceDynamicType(property);
             }
 
-            return property.boxedValue?.GetType();
+            try
+            {
+                return property.boxedValue?.GetType();
+            }
+            catch (InvalidOperationException)
+            {
+                return null;
+            }
+            catch (NotSupportedException)
+            {
+                return null;
+            }
+            catch (ArgumentException)
+            {
+                return null;
+            }
+        }
+
+        private static bool IsValidManagedReferenceId(long referenceId)
+        {
+            return referenceId != ManagedReferenceUtility.RefIdNull
+                && referenceId != ManagedReferenceUtility.RefIdUnknown;
+        }
+
+        private static bool IsActiveManagedReferenceCycle(SerializedProperty property)
+        {
+            if (
+                property == null
+                || property.propertyType != SerializedPropertyType.ManagedReference
+                || s_activeReferenceIds == null
+                || s_activeReferenceIds.Count == 0
+            )
+            {
+                return false;
+            }
+
+            var referenceId = property.managedReferenceId;
+            return IsValidManagedReferenceId(referenceId) && s_activeReferenceIds.Contains(referenceId);
         }
     }
 }

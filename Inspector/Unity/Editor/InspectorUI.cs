@@ -9,6 +9,25 @@ namespace UnityKits.Inspector.Editor
 {
     public static class InspectorUI
     {
+        internal const string DropdownArrowSuffix = " \u25be";
+        internal const string DefaultTypePickerTitle = "Select Type";
+        internal const float ButtonVerticalMargin = 2f;
+
+        private const float SectionHeaderMarginBottom = 4f;
+        private const float SerializeReferenceVerticalMargin = 2f;
+        private const float SerializeReferenceLabelMinWidth = 100f;
+        private const float SerializeReferenceLabelMarginRight = 4f;
+        private const float SerializeReferenceBodyPaddingLeft = 12f;
+        private const float SerializeReferenceBodyMarginTop = 2f;
+        private const float BoxMarginVertical = 4f;
+        private const float BoxPaddingVertical = 4f;
+        private const float BoxPaddingHorizontal = 6f;
+        private const float BoxBorderWidth = 1f;
+        private const float BoxBorderRadius = 4f;
+        private const float ProSkinBorderAlpha = 0.12f;
+        private const float LightSkinBorderAlpha = 0.2f;
+        private const float BoxBackgroundAlpha = 0.03f;
+
         public static VisualElement CreateGroupBox()
         {
             var box = new VisualElement();
@@ -28,7 +47,7 @@ namespace UnityKits.Inspector.Editor
             var box = CreateGroupBox();
             var header = new Label(title);
             header.style.unityFontStyleAndWeight = FontStyle.Bold;
-            header.style.marginBottom = 4f;
+            header.style.marginBottom = SectionHeaderMarginBottom;
             box.Add(header);
             return box;
         }
@@ -49,7 +68,10 @@ namespace UnityKits.Inspector.Editor
             field.BindProperty(property);
             if (readOnlyInPlayMode)
             {
-                field.SetEnabled(!EditorApplication.isPlaying);
+                void UpdateEnabled() => field.SetEnabled(!EditorApplication.isPlaying);
+
+                UpdateEnabled();
+                RegisterPlayModeRefresh(field, UpdateEnabled);
             }
 
             parent.Add(field);
@@ -69,6 +91,11 @@ namespace UnityKits.Inspector.Editor
 
             void Refresh()
             {
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
                 serializedObject.UpdateIfRequiredOrScript();
                 element.style.display = isVisible() ? DisplayStyle.Flex : DisplayStyle.None;
             }
@@ -80,15 +107,17 @@ namespace UnityKits.Inspector.Editor
         public static Button CreateActionButton(string label, InspectorButtonMode mode, Action onClick)
         {
             var button = new Button(onClick) { text = label };
-            button.style.marginTop = 2f;
-            button.style.marginBottom = 2f;
-            var enabled = mode switch
+            button.style.marginTop = ButtonVerticalMargin;
+            button.style.marginBottom = ButtonVerticalMargin;
+
+            void UpdateEnabled() => button.SetEnabled(IsButtonModeEnabled(mode, EditorApplication.isPlaying));
+
+            UpdateEnabled();
+            if (mode != InspectorButtonMode.Always)
             {
-                InspectorButtonMode.EditModeOnly => !EditorApplication.isPlaying,
-                InspectorButtonMode.PlayModeOnly => EditorApplication.isPlaying,
-                _ => true,
-            };
-            button.SetEnabled(enabled);
+                RegisterPlayModeRefresh(button, UpdateEnabled);
+            }
+
             return button;
         }
 
@@ -101,24 +130,27 @@ namespace UnityKits.Inspector.Editor
         )
         {
             var root = new VisualElement();
-            if (property == null)
+            if (property == null || !InspectorConditionEvaluator.IsSerializedObjectAlive(property.serializedObject))
             {
                 return root;
             }
 
             root.style.flexDirection = FlexDirection.Column;
-            root.style.marginTop = 2f;
-            root.style.marginBottom = 2f;
+            root.style.marginTop = SerializeReferenceVerticalMargin;
+            root.style.marginBottom = SerializeReferenceVerticalMargin;
 
             var serializedObject = property.serializedObject;
             var propertyPath = property.propertyPath;
+            var resolvedBaseType = baseType ?? SerializeReferenceTypeUtility.ResolveManagedReferenceFieldType(property);
+            var candidates = SerializeReferenceTypeUtility.BuildCandidates(resolvedBaseType, allowNull);
+
             var headerRow = new VisualElement();
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
 
             var titleLabel = new Label(label ?? property.displayName);
-            titleLabel.style.minWidth = 100f;
-            titleLabel.style.marginRight = 4f;
+            titleLabel.style.minWidth = SerializeReferenceLabelMinWidth;
+            titleLabel.style.marginRight = SerializeReferenceLabelMarginRight;
             headerRow.Add(titleLabel);
 
             var selectButton = new Button();
@@ -128,28 +160,67 @@ namespace UnityKits.Inspector.Editor
             root.Add(headerRow);
 
             var bodyContainer = new VisualElement();
-            bodyContainer.style.paddingLeft = 12f;
-            bodyContainer.style.marginTop = 2f;
+            bodyContainer.style.paddingLeft = SerializeReferenceBodyPaddingLeft;
+            bodyContainer.style.marginTop = SerializeReferenceBodyMarginTop;
             root.Add(bodyContainer);
 
-            void Refresh()
+            var lastTypename = string.Empty;
+            var lastMixed = false;
+            var hasInitializedBody = false;
+
+            void Refresh(bool forceRebuildBody)
             {
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
                 serializedObject.UpdateIfRequiredOrScript();
-                var currentProp = serializedObject.FindProperty(propertyPath);
+                using var currentProp = serializedObject.FindProperty(propertyPath);
                 if (currentProp == null)
                 {
                     return;
                 }
 
-                var candidates = SerializeReferenceTypeUtility.BuildCandidates(baseType, allowNull);
+                if (currentProp.hasMultipleDifferentValues)
+                {
+                    selectButton.text = $"{SerializeReferenceTypeUtility.MixedValuesDisplayName}{DropdownArrowSuffix}";
+                    selectButton.tooltip = SerializeReferenceTypeUtility.MixedValuesDisplayName;
+                    if (forceRebuildBody || !hasInitializedBody || !lastMixed)
+                    {
+                        lastTypename = string.Empty;
+                        lastMixed = true;
+                        hasInitializedBody = true;
+                        bodyContainer.Clear();
+                    }
+
+                    return;
+                }
+
+                var currentTypename = currentProp.managedReferenceFullTypename ?? string.Empty;
+                var shouldRebuild =
+                    forceRebuildBody
+                    || !hasInitializedBody
+                    || lastMixed
+                    || !string.Equals(lastTypename, currentTypename, StringComparison.Ordinal);
+
+                if (!shouldRebuild)
+                {
+                    return;
+                }
+
                 var currentType = SerializeReferenceTypeUtility.ResolveManagedReferenceDynamicType(currentProp);
                 var displayLabel = SerializeReferenceTypeUtility.GetDisplayLabel(currentType, candidates);
-                selectButton.text = $"{displayLabel} \u25be";
+                selectButton.text = $"{displayLabel}{DropdownArrowSuffix}";
                 selectButton.tooltip = currentType?.FullName ?? SerializeReferenceTypeUtility.NullDisplayName;
 
-                bodyContainer.Clear();
+                lastTypename = currentTypename;
+                lastMixed = false;
+                hasInitializedBody = true;
+
                 if (currentType == null)
                 {
+                    bodyContainer.Clear();
                     return;
                 }
 
@@ -158,22 +229,31 @@ namespace UnityKits.Inspector.Editor
 
             selectButton.clicked += () =>
             {
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
                 serializedObject.UpdateIfRequiredOrScript();
-                var currentProp = serializedObject.FindProperty(propertyPath);
+                using var currentProp = serializedObject.FindProperty(propertyPath);
                 if (currentProp == null)
                 {
                     return;
                 }
 
-                var candidates = SerializeReferenceTypeUtility.BuildCandidates(baseType, allowNull);
                 var dropdown = new SerializeReferenceSearchDropdown(
                     new AdvancedDropdownState(),
-                    baseType != null ? baseType.Name : "Select Type",
+                    resolvedBaseType != null ? resolvedBaseType.Name : DefaultTypePickerTitle,
                     candidates,
                     selectedType =>
                     {
+                        if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                        {
+                            return;
+                        }
+
                         serializedObject.UpdateIfRequiredOrScript();
-                        var targetProp = serializedObject.FindProperty(propertyPath);
+                        using var targetProp = serializedObject.FindProperty(propertyPath);
                         if (targetProp == null)
                         {
                             return;
@@ -181,42 +261,111 @@ namespace UnityKits.Inspector.Editor
 
                         if (SerializeReferenceTypeUtility.AssignType(targetProp, selectedType, preserveValues))
                         {
-                            Refresh();
+                            Refresh(forceRebuildBody: true);
                         }
                     }
                 );
                 dropdown.Show(selectButton.worldBound);
             };
 
-            Refresh();
-            root.TrackSerializedObjectValue(serializedObject, _ => Refresh());
+            Refresh(forceRebuildBody: true);
+            root.TrackSerializedObjectValue(serializedObject, _ => Refresh(forceRebuildBody: false));
             return root;
+        }
+
+        internal static void RegisterPlayModeRefresh(VisualElement element, Action onPlayModeChanged)
+        {
+            if (element == null || onPlayModeChanged == null)
+            {
+                return;
+            }
+
+            var isSubscribed = false;
+
+            void OnPlayModeStateChanged(PlayModeStateChange _)
+            {
+                if (element.panel == null)
+                {
+                    Unsubscribe();
+                    return;
+                }
+
+                onPlayModeChanged();
+            }
+
+            void Subscribe()
+            {
+                if (isSubscribed)
+                {
+                    return;
+                }
+
+                isSubscribed = true;
+                EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+            }
+
+            void Unsubscribe()
+            {
+                if (!isSubscribed)
+                {
+                    return;
+                }
+
+                isSubscribed = false;
+                EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            }
+
+            element.RegisterCallback<AttachToPanelEvent>(_ =>
+            {
+                Subscribe();
+                onPlayModeChanged();
+            });
+            element.RegisterCallback<DetachFromPanelEvent>(_ => Unsubscribe());
+
+            if (element.panel != null)
+            {
+                Subscribe();
+            }
         }
 
         internal static void ApplyBoxStyle(VisualElement element)
         {
-            element.style.marginTop = 4f;
-            element.style.marginBottom = 4f;
-            element.style.paddingTop = 4f;
-            element.style.paddingBottom = 4f;
-            element.style.paddingLeft = 6f;
-            element.style.paddingRight = 6f;
-            element.style.borderTopWidth = 1f;
-            element.style.borderBottomWidth = 1f;
-            element.style.borderLeftWidth = 1f;
-            element.style.borderRightWidth = 1f;
-            element.style.borderTopLeftRadius = 4f;
-            element.style.borderTopRightRadius = 4f;
-            element.style.borderBottomLeftRadius = 4f;
-            element.style.borderBottomRightRadius = 4f;
+            element.style.marginTop = BoxMarginVertical;
+            element.style.marginBottom = BoxMarginVertical;
+            element.style.paddingTop = BoxPaddingVertical;
+            element.style.paddingBottom = BoxPaddingVertical;
+            element.style.paddingLeft = BoxPaddingHorizontal;
+            element.style.paddingRight = BoxPaddingHorizontal;
+            element.style.borderTopWidth = BoxBorderWidth;
+            element.style.borderBottomWidth = BoxBorderWidth;
+            element.style.borderLeftWidth = BoxBorderWidth;
+            element.style.borderRightWidth = BoxBorderWidth;
+            element.style.borderTopLeftRadius = BoxBorderRadius;
+            element.style.borderTopRightRadius = BoxBorderRadius;
+            element.style.borderBottomLeftRadius = BoxBorderRadius;
+            element.style.borderBottomRightRadius = BoxBorderRadius;
 
             var isPro = EditorGUIUtility.isProSkin;
-            var borderColor = isPro ? new Color(1f, 1f, 1f, 0.12f) : new Color(0f, 0f, 0f, 0.2f);
+            var borderColor = isPro
+                ? new Color(1f, 1f, 1f, ProSkinBorderAlpha)
+                : new Color(0f, 0f, 0f, LightSkinBorderAlpha);
             element.style.borderTopColor = borderColor;
             element.style.borderBottomColor = borderColor;
             element.style.borderLeftColor = borderColor;
             element.style.borderRightColor = borderColor;
-            element.style.backgroundColor = isPro ? new Color(1f, 1f, 1f, 0.03f) : new Color(0f, 0f, 0f, 0.03f);
+            element.style.backgroundColor = isPro
+                ? new Color(1f, 1f, 1f, BoxBackgroundAlpha)
+                : new Color(0f, 0f, 0f, BoxBackgroundAlpha);
+        }
+
+        private static bool IsButtonModeEnabled(InspectorButtonMode mode, bool isPlaying)
+        {
+            return mode switch
+            {
+                InspectorButtonMode.EditModeOnly => !isPlaying,
+                InspectorButtonMode.PlayModeOnly => isPlaying,
+                _ => true,
+            };
         }
     }
 }

@@ -11,73 +11,142 @@ namespace UnityKits.Inspector.Editor
     [CustomPropertyDrawer(typeof(SubclassSelectorAttribute))]
     public sealed class SubclassSelectorDrawer : PropertyDrawer
     {
+        private const float HeaderRowMarginVertical = 1f;
+        private const float BodyMarginLeft = 14f;
+        private const float TypeButtonMinWidth = 140f;
+
         public override VisualElement CreatePropertyGUI(SerializedProperty property)
+        {
+            return CreatePropertyGUI(property, attribute as SubclassSelectorAttribute);
+        }
+
+        internal static VisualElement CreatePropertyGUI(
+            SerializedProperty property,
+            SubclassSelectorAttribute selectorAttr
+        )
         {
             if (property == null || property.propertyType != SerializedPropertyType.ManagedReference)
             {
                 return new PropertyField(property);
             }
 
-            var selectorAttr = attribute as SubclassSelectorAttribute;
+            var serializedObject = property.serializedObject;
+            if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+            {
+                return new PropertyField(property);
+            }
+
+            var propertyPath = property.propertyPath;
             var allowNull = selectorAttr?.AllowNull ?? true;
             var preserveValues = selectorAttr?.PreserveValues ?? true;
 
-            var trackedProperty = property.Copy();
-            var fieldType = SerializeReferenceTypeUtility.ResolveManagedReferenceFieldType(trackedProperty);
+            var fieldType = SerializeReferenceTypeUtility.ResolveManagedReferenceFieldType(property);
             var candidates = SerializeReferenceTypeUtility.BuildCandidates(fieldType, allowNull);
 
             var root = new VisualElement();
             var headerRow = new VisualElement();
             headerRow.style.flexDirection = FlexDirection.Row;
             headerRow.style.alignItems = Align.Center;
-            headerRow.style.marginTop = 1f;
-            headerRow.style.marginBottom = 1f;
+            headerRow.style.marginTop = HeaderRowMarginVertical;
+            headerRow.style.marginBottom = HeaderRowMarginVertical;
 
-            var foldout = new Foldout { text = trackedProperty.displayName, value = trackedProperty.isExpanded };
+            var foldout = new Foldout { text = property.displayName, value = property.isExpanded };
             foldout.style.flexGrow = 1f;
 
             var bodyContainer = new VisualElement();
-            bodyContainer.style.marginLeft = 14f;
+            bodyContainer.style.marginLeft = BodyMarginLeft;
 
             var typeButton = new Button();
-            typeButton.style.minWidth = 140f;
+            typeButton.style.minWidth = TypeButtonMinWidth;
             typeButton.style.flexShrink = 0f;
             typeButton.style.unityTextAlign = TextAnchor.MiddleLeft;
 
+            VisualElement cachedCheckmark = null;
             var lastTypename = string.Empty;
-            var hasInitializedBody = false;
+            var lastMixed = false;
+            var hasInitialized = false;
+            var hasInstance = false;
+            var isBodyBuilt = false;
 
-            void UpdateBodyVisibility()
+            void UpdateBodyVisibility(bool showBody, bool showCheckmark)
             {
-                var hasInstance = !string.IsNullOrEmpty(trackedProperty.managedReferenceFullTypename);
-                bodyContainer.style.display = hasInstance && foldout.value ? DisplayStyle.Flex : DisplayStyle.None;
-                var checkmark = foldout.Q(className: Foldout.checkmarkUssClassName);
-                if (checkmark != null)
+                bodyContainer.style.display = showBody ? DisplayStyle.Flex : DisplayStyle.None;
+                cachedCheckmark ??= foldout.Q(className: Foldout.checkmarkUssClassName);
+                if (cachedCheckmark != null)
                 {
-                    checkmark.style.visibility = hasInstance ? Visibility.Visible : Visibility.Hidden;
+                    cachedCheckmark.style.visibility = showCheckmark ? Visibility.Visible : Visibility.Hidden;
                 }
+            }
+
+            void EnsureBodyBuilt(SerializedProperty currentProp)
+            {
+                if (isBodyBuilt || !hasInstance || !foldout.value)
+                {
+                    return;
+                }
+
+                InspectorBuilder.BuildChildProperties(currentProp, bodyContainer);
+                isBodyBuilt = true;
             }
 
             void Refresh(bool forceRebuildBody)
             {
-                trackedProperty.serializedObject.UpdateIfRequiredOrScript();
-                var currentTypename = trackedProperty.managedReferenceFullTypename ?? string.Empty;
-                var currentType = SerializeReferenceTypeUtility.ResolveManagedReferenceDynamicType(trackedProperty);
-                var label = SerializeReferenceTypeUtility.GetDisplayLabel(currentType, candidates);
-                typeButton.text = $"{label} \u25be";
-                typeButton.tooltip = currentType?.FullName ?? SerializeReferenceTypeUtility.NullDisplayName;
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
 
-                if (
+                serializedObject.UpdateIfRequiredOrScript();
+                using var currentProp = serializedObject.FindProperty(propertyPath);
+                if (currentProp == null)
+                {
+                    return;
+                }
+
+                if (currentProp.hasMultipleDifferentValues)
+                {
+                    if (forceRebuildBody || !hasInitialized || !lastMixed)
+                    {
+                        typeButton.text =
+                            $"{SerializeReferenceTypeUtility.MixedValuesDisplayName}{InspectorUI.DropdownArrowSuffix}";
+                        typeButton.tooltip = SerializeReferenceTypeUtility.MixedValuesDisplayName;
+                        lastTypename = string.Empty;
+                        lastMixed = true;
+                        hasInitialized = true;
+                        hasInstance = false;
+                        isBodyBuilt = false;
+                        bodyContainer.Clear();
+                    }
+
+                    UpdateBodyVisibility(showBody: false, showCheckmark: false);
+                    return;
+                }
+
+                var currentTypename = currentProp.managedReferenceFullTypename ?? string.Empty;
+                var typeChanged =
                     forceRebuildBody
-                    || !hasInitializedBody
-                    || !string.Equals(lastTypename, currentTypename, StringComparison.Ordinal)
-                )
+                    || !hasInitialized
+                    || lastMixed
+                    || !string.Equals(lastTypename, currentTypename, StringComparison.Ordinal);
+
+                if (typeChanged)
                 {
                     lastTypename = currentTypename;
-                    hasInitializedBody = true;
-                    if (currentType != null)
+                    lastMixed = false;
+                    hasInitialized = true;
+                    hasInstance = !string.IsNullOrEmpty(currentTypename);
+                    isBodyBuilt = false;
+
+                    var currentType = hasInstance
+                        ? SerializeReferenceTypeUtility.ResolveManagedReferenceDynamicType(currentProp)
+                        : null;
+                    var label = SerializeReferenceTypeUtility.GetDisplayLabel(currentType, candidates);
+                    typeButton.text = $"{label}{InspectorUI.DropdownArrowSuffix}";
+                    typeButton.tooltip = currentType?.FullName ?? SerializeReferenceTypeUtility.NullDisplayName;
+
+                    if (hasInstance && foldout.value)
                     {
-                        InspectorBuilder.BuildChildProperties(trackedProperty, bodyContainer);
+                        EnsureBodyBuilt(currentProp);
                     }
                     else
                     {
@@ -85,27 +154,70 @@ namespace UnityKits.Inspector.Editor
                     }
                 }
 
-                UpdateBodyVisibility();
+                UpdateBodyVisibility(showBody: hasInstance && foldout.value, showCheckmark: hasInstance);
             }
 
             foldout.RegisterValueChangedCallback(evt =>
             {
-                trackedProperty.isExpanded = evt.newValue;
-                UpdateBodyVisibility();
+                if (evt.target != foldout || !InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
+                using var currentProp = serializedObject.FindProperty(propertyPath);
+                if (currentProp == null)
+                {
+                    return;
+                }
+
+                currentProp.isExpanded = evt.newValue;
+                serializedObject.ApplyModifiedPropertiesWithoutUndo();
+
+                if (evt.newValue && !lastMixed && hasInstance && !isBodyBuilt)
+                {
+                    EnsureBodyBuilt(currentProp);
+                }
+
+                var showCheckmark = !lastMixed && hasInstance;
+                UpdateBodyVisibility(showBody: showCheckmark && evt.newValue, showCheckmark: showCheckmark);
             });
 
             typeButton.clicked += () =>
             {
-                var title = fieldType != null ? fieldType.Name : trackedProperty.displayName;
+                if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
+                {
+                    return;
+                }
+
+                serializedObject.UpdateIfRequiredOrScript();
+                using var currentProp = serializedObject.FindProperty(propertyPath);
+                if (currentProp == null)
+                {
+                    return;
+                }
+
+                var title = fieldType != null ? fieldType.Name : currentProp.displayName;
                 var dropdown = new SerializeReferenceSearchDropdown(
                     new AdvancedDropdownState(),
                     title,
                     candidates,
                     selectedType =>
                     {
-                        if (SerializeReferenceTypeUtility.AssignType(trackedProperty, selectedType, preserveValues))
+                        if (!InspectorConditionEvaluator.IsSerializedObjectAlive(serializedObject))
                         {
-                            foldout.value = selectedType != null;
+                            return;
+                        }
+
+                        serializedObject.UpdateIfRequiredOrScript();
+                        using var targetProp = serializedObject.FindProperty(propertyPath);
+                        if (targetProp == null)
+                        {
+                            return;
+                        }
+
+                        if (SerializeReferenceTypeUtility.AssignType(targetProp, selectedType, preserveValues))
+                        {
+                            foldout.SetValueWithoutNotify(selectedType != null);
                             Refresh(forceRebuildBody: true);
                         }
                     }
@@ -119,7 +231,7 @@ namespace UnityKits.Inspector.Editor
             root.Add(bodyContainer);
 
             Refresh(forceRebuildBody: true);
-            root.TrackPropertyValue(trackedProperty, _ => Refresh(forceRebuildBody: false));
+            root.TrackPropertyValue(property, _ => Refresh(forceRebuildBody: false));
             return root;
         }
     }
