@@ -1,0 +1,19 @@
+{
+  "name": "UnityKits.Sandbox.DestructionDemo.Editor",
+  "rootNamespace": "UnityKits.Destruction.Sandbox.Editor",
+  "references": [
+    "UnityKits.Destruction",
+    "UnityKits.Sandbox.DestructionDemo"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
