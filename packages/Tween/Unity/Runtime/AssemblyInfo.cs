@@ -7,3 +7,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("UnityKits.Tween.R3")]
 [assembly: InternalsVisibleTo("UnityKits.Tween.VContainer")]
 [assembly: InternalsVisibleTo("UnityKits.Tween.Debug")]
+[assembly: InternalsVisibleTo("UnityKits.Tween.Godot")]

@@ -1176,7 +1176,7 @@ namespace UnityKits.Tween
 #endif
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
-        private static bool IsLinkedTargetDead(ref TweenCommonData common)
+        private bool IsLinkedTargetDead(ref TweenCommonData common)
         {
 #if UNITY_5_3_OR_NEWER
             if (!ReferenceEquals(common.LinkedUnityObject, null) && !common.LinkedUnityObject)
@@ -1185,6 +1185,11 @@ namespace UnityKits.Tween
             }
 
             if (common.CancelOnDetach && TweenUnityBindings.IsVisualElementDetached(ref common))
+            {
+                return true;
+            }
+#else
+            if (TargetAlivePredicate is not null && common.Target is not null && !TargetAlivePredicate(common.Target))
             {
                 return true;
             }

@@ -61,6 +61,7 @@ namespace UnityKits.SandboxGodot
                 (CoreTimeAndPoolCase.CaseName, () => new CoreTimeAndPoolCase()),
                 (CoreGodotBridgeCase.CaseName, () => new CoreGodotBridgeCase(this)),
                 (TweenFrameProgressionCase.CaseName, () => new TweenFrameProgressionCase()),
+                (TweenGodotBindingsCase.CaseName, () => new TweenGodotBindingsCase(this)),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
@@ -878,6 +879,519 @@ namespace UnityKits.SandboxGodot
                 AssertTrue(crashNode is not null, "Crash test bridge node missing.");
                 crashNode!.Notification((int)MainLoop.NotificationCrash);
                 AssertTrue(crashLifecycle.IsQuitting, "NotificationCrash did not trigger Quitting.");
+            }
+
+            private static void AssertThrows<TException>(Action action, string message)
+                where TException : Exception
+            {
+                try
+                {
+                    action();
+                }
+                catch (TException)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException(message);
+            }
+        }
+
+        private sealed class TweenGodotBindingsCase : ISandboxTestCase
+        {
+            public const string CaseName = "Tween.Godot_NodeBindingsDriverAndLifetime";
+
+            private readonly Node _caseHost;
+            private TweenRunner? _runner;
+            private IDisposable? _driverHandle;
+            private Node2D? _node2D;
+            private Node3D? _node3D;
+            private Control? _control;
+            private Node2D? _extraNode2D;
+            private Node3D? _extraNode3D;
+            private Control? _extraControl;
+            private Node2D? _replacedNode2D;
+            private Node2D? _freedNode2D;
+            private Node2D? _delayedFreedNode2D;
+            private TweenHandle _replacedFirst;
+            private TweenHandle _replacedSecond;
+            private TweenHandle _freedHandle;
+            private TweenHandle _delayedFreedHandle;
+            private bool _queuedFreedChecked;
+            private bool _sawIntermediate;
+            private int _frames;
+
+            public TweenGodotBindingsCase(Node caseHost)
+            {
+                _caseHost = caseHost;
+            }
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                _runner = new TweenRunner();
+                _driverHandle = _runner.AttachToNode(_caseHost);
+
+                var driverNode = _caseHost.GetNodeOrNull<GodotTweenDriverNode>("UnityKits_TweenDriver");
+                AssertTrue(driverNode is not null, "GodotTweenDriverNode was not attached to host.");
+                AssertTrue(
+                    !driverNode!.IsProcessing() && !driverNode.IsPhysicsProcessing(),
+                    "GodotTweenDriverNode should remain idle when ActiveCount == 0."
+                );
+
+                // 二重アタッチは禁止されるべき
+                AssertThrows<InvalidOperationException>(
+                    () => _runner.AttachToNode(_caseHost),
+                    "Duplicate TweenRunner.AttachToNode did not throw."
+                );
+
+                _node2D = new Node2D
+                {
+                    Position = new Vector2(0f, 0f),
+                    Rotation = 0f,
+                    Scale = Vector2.One,
+                    Skew = 0f,
+                    Modulate = new Color(1f, 1f, 1f, 1f),
+                    SelfModulate = new Color(1f, 1f, 1f, 1f),
+                };
+                _caseHost.AddChild(_node2D);
+
+                _node3D = new Node3D
+                {
+                    Position = Vector3.Zero,
+                    RotationDegrees = Vector3.Zero,
+                    Scale = Vector3.One,
+                };
+                _caseHost.AddChild(_node3D);
+
+                _control = new Control
+                {
+                    Position = Vector2.Zero,
+                    Size = new Vector2(40f, 20f),
+                    CustomMinimumSize = new Vector2(10f, 10f),
+                    PivotOffset = Vector2.Zero,
+                    Modulate = new Color(1f, 1f, 1f, 1f),
+                    SelfModulate = new Color(1f, 1f, 1f, 1f),
+                };
+                _caseHost.AddChild(_control);
+
+                _extraNode2D = new Node2D { Position = Vector2.Zero, Scale = Vector2.One };
+                _caseHost.AddChild(_extraNode2D);
+
+                _extraNode3D = new Node3D { Position = Vector3.Zero, Scale = Vector3.One };
+                _caseHost.AddChild(_extraNode3D);
+
+                _extraControl = new Control { Position = Vector2.Zero, Size = new Vector2(10f, 10f) };
+                _caseHost.AddChild(_extraControl);
+
+                _replacedNode2D = new Node2D { Position = Vector2.Zero };
+                _caseHost.AddChild(_replacedNode2D);
+
+                _freedNode2D = new Node2D { Position = Vector2.Zero };
+                _caseHost.AddChild(_freedNode2D);
+
+                _delayedFreedNode2D = new Node2D { Position = Vector2.Zero };
+                _caseHost.AddChild(_delayedFreedNode2D);
+
+                const float duration = 0.08f;
+
+                _node2D.TweenPosition(new Vector2(100f, 50f), duration, _runner).SetEase(Ease.OutQuad);
+                _node2D.TweenRotation(1.5f, duration, _runner);
+                _node2D.TweenScale(new Vector2(2f, 3f), duration, _runner);
+                _node2D.TweenSkew(0.4f, duration, _runner);
+                _node2D.TweenModulate(new Color(0.2f, 0.4f, 0.6f, 0.5f), duration, _runner);
+                _node2D.TweenSelfModulate(new Color(0.8f, 0.3f, 0.2f, 0.6f), duration, _runner);
+
+                _extraNode2D.TweenGlobalPosition(new Vector2(60f, 70f), duration, _runner);
+                _extraNode2D.TweenRotationDegrees(90f, duration, _runner);
+                _extraNode2D.TweenScaleX(2.5f, duration, _runner);
+                _extraNode2D.TweenScaleY(1.5f, duration, _runner);
+
+                _node3D.TweenPosition(new Vector3(10f, 20f, 30f), duration, _runner);
+                _node3D.TweenQuaternion(Quaternion.FromEuler(new Vector3(0f, Mathf.Pi * 0.5f, 0f)), duration, _runner);
+                _node3D.TweenScaleZ(4f, duration, _runner);
+
+                _extraNode3D.TweenGlobalPosition(new Vector3(5f, 6f, 7f), duration, _runner);
+                _extraNode3D.TweenRotationDegrees(new Vector3(10f, 20f, 30f), duration, _runner);
+                _extraNode3D.TweenScaleX(2f, duration, _runner);
+                _extraNode3D.TweenScaleY(3f, duration, _runner);
+
+                _control.TweenPosition(new Vector2(25f, 35f), duration, _runner);
+                _control.TweenSize(new Vector2(120f, 80f), duration, _runner);
+                _control.TweenCustomMinimumSize(new Vector2(50f, 30f), duration, _runner);
+                _control.TweenPivotOffset(new Vector2(12f, 16f), duration, _runner);
+                _control.TweenModulateAlpha(0.25f, duration, _runner);
+
+                _extraControl.TweenSizeX(75f, duration, _runner);
+                _extraControl.TweenSizeY(45f, duration, _runner);
+                _extraControl.TweenRotationDegrees(45f, duration, _runner);
+                _extraControl.TweenSelfModulateAlpha(0.35f, duration, _runner);
+
+                // Tween開始でドライバが自動的にアクティブ化することを確認
+                AssertTrue(
+                    driverNode.IsProcessing() && driverNode.IsPhysicsProcessing(),
+                    "GodotTweenDriverNode should wake up when tween starts."
+                );
+
+                _replacedFirst = _replacedNode2D
+                    .TweenPosition(new Vector2(10f, 0f), duration, _runner)
+                    .ReplacePrevious();
+                _replacedSecond = _replacedNode2D
+                    .TweenPosition(new Vector2(200f, 0f), duration, _runner)
+                    .ReplacePrevious();
+
+                _freedHandle = _freedNode2D.TweenPositionX(500f, 1f, _runner);
+                _delayedFreedHandle = _delayedFreedNode2D.TweenPositionY(300f, 1f, _runner).SetDelay(5f);
+
+                AssertTrue(!_replacedFirst.IsActive, "ReplacePrevious did not cancel prior Node2D tween.");
+                AssertTrue(_replacedSecond.IsActive, "Replacement Node2D tween should remain active.");
+            }
+
+            public bool Step(float delta)
+            {
+                _frames++;
+
+                if (!_queuedFreedChecked)
+                {
+                    _queuedFreedChecked = true;
+                    _freedNode2D!.QueueFree();
+                    _delayedFreedNode2D!.QueueFree();
+                }
+
+                // GodotTweenDriverNode._Process が自動駆動し全アクティブTweenが完了するのを待機
+                if (_runner!.ActiveCount > 0)
+                {
+                    if (_node2D!.Position.X is > 0.01f and < 99.99f)
+                    {
+                        _sawIntermediate = true;
+                    }
+
+                    return false;
+                }
+
+                AssertTrue(_frames >= 2, "GodotTweenDriverNode should progress across multiple frames.");
+                AssertTrue(_sawIntermediate, "Expected intermediate Node2D.Position.X before completion.");
+                AssertTrue(!_freedHandle.IsActive, "Tween targeting QueueFree'd Node2D was not auto-canceled.");
+                AssertTrue(
+                    !_delayedFreedHandle.IsActive,
+                    "Delayed tween targeting QueueFree'd Node2D was not auto-canceled."
+                );
+
+                var driverNode = _caseHost.GetNodeOrNull<GodotTweenDriverNode>("UnityKits_TweenDriver");
+                AssertTrue(
+                    driverNode is not null && !driverNode.IsProcessing() && !driverNode.IsPhysicsProcessing(),
+                    "GodotTweenDriverNode should return to idle when ActiveCount reaches 0."
+                );
+
+                AssertNear(_node2D!.Position.X, 100f, 0.01f, "Node2D.Position.X mismatch.");
+                AssertNear(_node2D.Position.Y, 50f, 0.01f, "Node2D.Position.Y mismatch.");
+                AssertNear(_node2D.Rotation, 1.5f, 0.01f, "Node2D.Rotation mismatch.");
+                AssertNear(_node2D.Scale.X, 2f, 0.01f, "Node2D.Scale.X mismatch.");
+                AssertNear(_node2D.Scale.Y, 3f, 0.01f, "Node2D.Scale.Y mismatch.");
+                AssertNear(_node2D.Skew, 0.4f, 0.01f, "Node2D.Skew mismatch.");
+                AssertNear(_node2D.Modulate.R, 0.2f, 0.01f, "Node2D.Modulate.R mismatch.");
+                AssertNear(_node2D.Modulate.A, 0.5f, 0.01f, "Node2D.Modulate.A mismatch.");
+                AssertNear(_node2D.SelfModulate.R, 0.8f, 0.01f, "Node2D.SelfModulate.R mismatch.");
+                AssertNear(_node2D.SelfModulate.A, 0.6f, 0.01f, "Node2D.SelfModulate.A mismatch.");
+
+                AssertNear(_extraNode2D!.GlobalPosition.X, 60f, 0.01f, "Node2D.GlobalPosition.X mismatch.");
+                AssertNear(_extraNode2D.RotationDegrees, 90f, 0.01f, "Node2D.RotationDegrees mismatch.");
+                AssertNear(_extraNode2D.Scale.X, 2.5f, 0.01f, "Node2D.ScaleX mismatch.");
+                AssertNear(_extraNode2D.Scale.Y, 1.5f, 0.01f, "Node2D.ScaleY mismatch.");
+
+                AssertNear(_node3D!.Position.X, 10f, 0.01f, "Node3D.Position.X mismatch.");
+                AssertNear(_node3D.Position.Y, 20f, 0.01f, "Node3D.Position.Y mismatch.");
+                AssertNear(_node3D.Position.Z, 30f, 0.01f, "Node3D.Position.Z mismatch.");
+                var expectedQuat = Quaternion.FromEuler(new Vector3(0f, Mathf.Pi * 0.5f, 0f)).Normalized();
+                AssertNear(
+                    Mathf.Abs(_node3D.Quaternion.Dot(expectedQuat)),
+                    1f,
+                    0.01f,
+                    "Node3D.Quaternion rotation mismatch."
+                );
+                AssertNear(_node3D.Scale.Z, 4f, 0.01f, "Node3D.Scale.Z mismatch.");
+
+                AssertNear(_extraNode3D!.GlobalPosition.Z, 7f, 0.01f, "Node3D.GlobalPosition.Z mismatch.");
+                AssertNear(_extraNode3D.RotationDegrees.Y, 20f, 0.01f, "Node3D.RotationDegrees.Y mismatch.");
+                AssertNear(_extraNode3D.Scale.X, 2f, 0.01f, "Node3D.ScaleX mismatch.");
+                AssertNear(_extraNode3D.Scale.Y, 3f, 0.01f, "Node3D.ScaleY mismatch.");
+
+                AssertNear(_control!.Position.X, 25f, 0.01f, "Control.Position.X mismatch.");
+                AssertNear(_control.Size.X, 120f, 0.01f, "Control.Size.X mismatch.");
+                AssertNear(_control.Size.Y, 80f, 0.01f, "Control.Size.Y mismatch.");
+                AssertNear(_control.CustomMinimumSize.X, 50f, 0.01f, "Control.CustomMinimumSize.X mismatch.");
+                AssertNear(_control.PivotOffset.X, 12f, 0.01f, "Control.PivotOffset.X mismatch.");
+                AssertNear(_control.Modulate.A, 0.25f, 0.01f, "Control.Modulate.A mismatch.");
+
+                AssertNear(_extraControl!.Size.X, 75f, 0.01f, "Control.SizeX mismatch.");
+                AssertNear(_extraControl.Size.Y, 45f, 0.01f, "Control.SizeY mismatch.");
+                AssertNear(_extraControl.RotationDegrees, 45f, 0.01f, "Control.RotationDegrees mismatch.");
+                AssertNear(_extraControl.SelfModulate.A, 0.35f, 0.01f, "Control.SelfModulate.A mismatch.");
+
+                AssertNear(_replacedNode2D!.Position.X, 200f, 0.01f, "Replaced Node2D.Position.X mismatch.");
+
+                // 破棄済みノードへの新規Tween開始は ObjectDisposedException
+                AssertThrows<ObjectDisposedException>(
+                    () => _freedNode2D!.TweenPosition(Vector2.One, 0.1f, _runner),
+                    "Starting tween on QueueFree'd Node2D did not throw ObjectDisposedException."
+                );
+
+                // 決定論的テスト: Quaternion + Ease.OutBack オーバーシュート非クランプ検証
+                RunIsolatedDriverChecks();
+
+                // 破棄・クリーンアップの冪等性検証
+                _driverHandle!.Dispose();
+                _driverHandle.Dispose();
+                _driverHandle = null;
+                AssertTrue(
+                    _caseHost.GetNodeOrNull("UnityKits_TweenDriver") is null,
+                    "GodotTweenDriverNode was not removed on Dispose."
+                );
+
+                return true;
+            }
+
+            private void RunIsolatedDriverChecks()
+            {
+                // 1. Quaternion + Ease.OutBack オーバーシュート、Yoyo / Incremental、0秒完了、Complete()
+                using (var isoRunner = new TweenRunner())
+                using (var isoDriver = new GodotTweenDriverNode())
+                {
+                    isoDriver.Attach(isoRunner);
+
+                    AssertThrows<ArgumentOutOfRangeException>(
+                        () => isoDriver.MaxDeltaTime = 0f,
+                        "MaxDeltaTime = 0 should throw."
+                    );
+                    AssertThrows<ArgumentOutOfRangeException>(
+                        () => isoDriver.MaxDeltaTime = float.NaN,
+                        "MaxDeltaTime = NaN should throw."
+                    );
+
+                    var qNode = new Node3D { Quaternion = Quaternion.Identity };
+                    var loopNode = new Node2D { Position = Vector2.Zero };
+                    var incNode = new Node2D { Position = Vector2.Zero };
+                    _caseHost.AddChild(qNode);
+                    _caseHost.AddChild(loopNode);
+                    _caseHost.AddChild(incNode);
+                    try
+                    {
+                        qNode
+                            .TweenQuaternion(
+                                Quaternion.FromEuler(new Vector3(0f, Mathf.Pi * 0.5f, 0f)),
+                                1.0f,
+                                isoRunner
+                            )
+                            .SetEase(Ease.OutBack);
+                        // t=0.6f 付近で Ease.OutBack は 1.0 を超え、Y軸回転角が 90度 (Pi/2) を超える
+                        isoDriver._Process(0.2);
+                        isoDriver._Process(0.2);
+                        isoDriver._Process(0.2);
+                        var eulerY = qNode.Quaternion.GetEuler().Y;
+                        AssertTrue(
+                            eulerY > Mathf.Pi * 0.5f + 0.01f,
+                            $"Quaternion Ease.OutBack overshoot was clamped: eulerY={eulerY}"
+                        );
+
+                        loopNode.TweenPositionX(100f, 0.1f, isoRunner).SetLoops(2, LoopType.Yoyo);
+                        incNode.TweenPositionX(10f, 0.1f, isoRunner).SetLoops(3, LoopType.Incremental);
+                        isoDriver._Process(0.05);
+                        isoDriver._Process(0.05);
+                        isoDriver._Process(0.1);
+                        isoDriver._Process(0.1);
+                        AssertNear(loopNode.Position.X, 0f, 0.01f, "Yoyo loop final value mismatch.");
+                        AssertNear(incNode.Position.X, 30f, 0.01f, "Incremental loop final value mismatch.");
+
+                        // duration == 0f 即時完了と Complete()
+                        var zeroNode = new Node2D { Position = Vector2.Zero };
+                        var completeNode = new Node2D { Position = Vector2.Zero };
+                        _caseHost.AddChild(zeroNode);
+                        _caseHost.AddChild(completeNode);
+                        try
+                        {
+                            zeroNode.TweenPositionX(80f, 0f, isoRunner);
+                            isoDriver._Process(0.016);
+                            AssertNear(zeroNode.Position.X, 80f, 0.01f, "Zero-duration tween failed.");
+
+                            var h = completeNode.TweenPositionX(90f, 1.0f, isoRunner);
+                            h.Complete();
+                            AssertNear(completeNode.Position.X, 90f, 0.01f, "TweenHandle.Complete failed.");
+                        }
+                        finally
+                        {
+                            zeroNode.QueueFree();
+                            completeNode.QueueFree();
+                        }
+
+                        // 異常 delta 入力（負値・NaN・Infinity）耐性 & MaxDeltaTime クランプ
+                        var clampNode = new Node2D { Position = Vector2.Zero };
+                        _caseHost.AddChild(clampNode);
+                        try
+                        {
+                            clampNode.TweenPositionX(100f, 1.0f, isoRunner);
+                            isoDriver._Process(-1.0);
+                            isoDriver._Process(double.NaN);
+                            isoDriver._Process(double.PositiveInfinity);
+                            AssertNear(clampNode.Position.X, 0f, 0.001f, "Invalid delta should be treated as 0.");
+
+                            isoDriver._Process(10.0);
+                            AssertNear(clampNode.Position.X, 25f, 0.01f, "MaxDeltaTime clamp failed.");
+                        }
+                        finally
+                        {
+                            clampNode.QueueFree();
+                        }
+
+                        // Engine.TimeScale != 1.0 時の Unscaled 補間
+                        var unscaledNode = new Node2D { Position = Vector2.Zero };
+                        _caseHost.AddChild(unscaledNode);
+                        var prevTimeScale = Engine.TimeScale;
+                        try
+                        {
+                            Engine.TimeScale = 0.5;
+                            unscaledNode.TweenPositionX(100f, 1.0f, isoRunner).SetTimeMode(TweenTimeMode.Unscaled);
+                            // Engine.TimeScale = 0.5 の下で scaled delta=0.05 -> unscaled delta=0.1
+                            isoDriver._Process(0.05);
+                            AssertNear(unscaledNode.Position.X, 10f, 0.01f, "Unscaled delta under TimeScale failed.");
+                        }
+                        finally
+                        {
+                            Engine.TimeScale = prevTimeScale;
+                            unscaledNode.QueueFree();
+                        }
+                    }
+                    finally
+                    {
+                        isoRunner.CancelAll();
+                        qNode.QueueFree();
+                        loopNode.QueueFree();
+                        incNode.QueueFree();
+                    }
+                }
+
+                // 2. 未接続 _Process 安全性 & _PhysicsProcess 経路
+                using (var unattachedDriver = new GodotTweenDriverNode())
+                {
+                    unattachedDriver._Process(0.016);
+                    unattachedDriver._PhysicsProcess(0.016);
+                }
+
+                var physicsNode = new Node2D { Position = Vector2.Zero };
+                _caseHost.AddChild(physicsNode);
+                try
+                {
+                    using var physRunner = new TweenRunner();
+                    using var physDriver = new GodotTweenDriverNode();
+                    physDriver.Attach(physRunner);
+                    physicsNode.TweenPositionX(40f, 0.1f, physRunner).SetUpdateTiming(TweenUpdateTiming.FixedUpdate);
+                    physDriver._PhysicsProcess(0.05);
+                    AssertNear(physicsNode.Position.X, 20f, 0.01f, "FixedUpdate _PhysicsProcess progression failed.");
+                    physRunner.CancelAll();
+                }
+                finally
+                {
+                    physicsNode.QueueFree();
+                }
+
+                // 3. 再配置耐性・ホスト Free() 後再アタッチ・runner.Dispose() 先行解放
+                using (var lifecycleRunner = new TweenRunner())
+                {
+                    var hostA = new Node();
+                    var hostB = new Node();
+                    _caseHost.AddChild(hostA);
+                    _caseHost.AddChild(hostB);
+                    using (var handleA = lifecycleRunner.AttachToNode(hostA))
+                    {
+                        // RemoveChild -> AddChild 再配置でも駆動が維持されること
+                        _caseHost.RemoveChild(hostA);
+                        _caseHost.AddChild(hostA);
+                        var reparentNode = new Node2D { Position = Vector2.Zero };
+                        hostA.AddChild(reparentNode);
+                        reparentNode.TweenPositionX(50f, 0.1f, lifecycleRunner);
+                        var driverA = hostA.GetNode<GodotTweenDriverNode>("UnityKits_TweenDriver");
+                        driverA._Process(0.1);
+                        AssertNear(reparentNode.Position.X, 50f, 0.01f, "Driver broke after host reparenting.");
+                    }
+
+                    // ホスト Free() による自動解除後に同一 runner を別ホストへ再アタッチできること
+                    var handleB = lifecycleRunner.AttachToNode(hostB);
+                    _caseHost.RemoveChild(hostB);
+                    hostB.Free();
+                    var hostC = new Node();
+                    _caseHost.AddChild(hostC);
+                    using (lifecycleRunner.AttachToNode(hostC))
+                    {
+                        AssertTrue(
+                            hostC.GetNodeOrNull("UnityKits_TweenDriver") is not null,
+                            "Reattach after host Free failed."
+                        );
+                    }
+
+                    handleB.Dispose();
+                    hostA.QueueFree();
+                    hostC.QueueFree();
+                }
+
+                // runner.Dispose() 先行時にドライバノードが自動除去されること
+                var hostD = new Node();
+                _caseHost.AddChild(hostD);
+                var disposedRunner = new TweenRunner();
+                var staleHandle = disposedRunner.AttachToNode(hostD);
+                var driverD = hostD.GetNode<GodotTweenDriverNode>("UnityKits_TweenDriver");
+                disposedRunner.Dispose();
+                driverD._Process(0.016);
+                AssertTrue(
+                    !GodotObject.IsInstanceValid(driverD) || driverD.IsQueuedForDeletion(),
+                    "Driver node should be QueueFree'd when runner.IsDisposed is detected."
+                );
+                staleHandle.Dispose();
+                hostD.QueueFree();
+            }
+
+            public void Dispose()
+            {
+                _driverHandle?.Dispose();
+                _driverHandle = null;
+
+                _runner?.Dispose();
+                _runner = null;
+
+                FreeNodeIfValid(_node2D);
+                FreeNodeIfValid(_node3D);
+                FreeNodeIfValid(_control);
+                FreeNodeIfValid(_extraNode2D);
+                FreeNodeIfValid(_extraNode3D);
+                FreeNodeIfValid(_extraControl);
+                FreeNodeIfValid(_replacedNode2D);
+                FreeNodeIfValid(_freedNode2D);
+                FreeNodeIfValid(_delayedFreedNode2D);
+                _node2D = null;
+                _node3D = null;
+                _control = null;
+                _extraNode2D = null;
+                _extraNode3D = null;
+                _extraControl = null;
+                _replacedNode2D = null;
+                _freedNode2D = null;
+                _delayedFreedNode2D = null;
+            }
+
+            private static void FreeNodeIfValid(Node? node)
+            {
+                if (node is not null && GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion())
+                {
+                    node.GetParent()?.RemoveChild(node);
+                    node.QueueFree();
+                }
+            }
+
+            private static void AssertNear(float actual, float expected, float tolerance, string message)
+            {
+                if (MathF.Abs(actual - expected) > tolerance)
+                {
+                    throw new InvalidOperationException($"{message} expected={expected}, actual={actual}");
+                }
             }
 
             private static void AssertThrows<TException>(Action action, string message)

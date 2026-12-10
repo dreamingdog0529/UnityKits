@@ -58,6 +58,10 @@ namespace UnityKits.Tween
         private bool _isTicking;
         private int _reentrancyDepth;
 
+        internal event Action? OnTweenStarted;
+
+        internal Func<object, bool>? TargetAlivePredicate { get; set; }
+
         private int _peakActiveCount;
         private long _totalStartedCount;
         private long _totalCompletedCount;
@@ -1164,6 +1168,8 @@ namespace UnityKits.Tween
             {
                 _peakActiveCount = active;
             }
+
+            OnTweenStarted?.Invoke();
         }
 
         private void ThrowIfDisposed()
