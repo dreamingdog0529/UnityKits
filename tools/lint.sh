@@ -113,7 +113,7 @@ kits = set()
 for pr in root.findall(".//ProjectReference"):
     inc = (pr.attrib.get("Include") or "").replace("\\", "/")
     parts = [p for p in inc.split("/") if p not in ("", ".", "..")]
-    if len(parts) >= 3 and parts[0] == "packages" and parts[2] == "src":
+    if len(parts) >= 3 and parts[0] == "packages" and parts[2] in ("src", "Godot"):
         kits.add(parts[1])
 for k in sorted(kits):
     print(k)
@@ -140,9 +140,9 @@ for f in "${all_paths[@]}"; do
       if [ -f "packages/$kit/$kit.slnx" ]; then
         mark "packages/$kit/$kit.slnx"
       elif [ "$kit" = "Core" ]; then
-        for c in packages/Core/src/*/*.csproj packages/Core/tests/*/*.csproj packages/Core/benchmarks/*/*.csproj; do
-          mark "$c"
-        done
+        while IFS= read -r c; do
+          [ -n "$c" ] && mark "$c"
+        done < <(find packages/Core/src packages/Core/Godot packages/Core/tests packages/Core/benchmarks -name '*.csproj' 2>/dev/null | sort)
       fi
       # Debug.Adapters.Tests が横断参照するキットの変更は Debug.slnx も再ビルド
       case "$kit" in
