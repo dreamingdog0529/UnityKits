@@ -1,0 +1,558 @@
+#!/usr/bin/env python3
+"""tools/check-ui-captures.py および tools/run-ui-captures.sh --verify の検証テスト。"""
+
+from __future__ import annotations
+
+import json
+import os
+import stat
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+from PIL import Image, ImageDraw
+
+REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+CHECK_SCRIPT = REPO_ROOT / "tools" / "check-ui-captures.py"
+RUN_SCRIPT = REPO_ROOT / "tools" / "run-ui-captures.sh"
+
+
+def create_ui_sample_image(
+    path: Path,
+    size: tuple[int, int] = (320, 180),
+    include_controls: bool = True,
+    accent_shift: int = 0,
+) -> None:
+    """UI 画面を模擬した複数要素の PNG 画像を生成する。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    img = Image.new("RGBA", size, (33, 36, 41, 255))
+    draw = ImageDraw.Draw(img)
+    w, h = size
+    draw.rectangle([0, 0, w - 1, max(20, h // 6)], fill=(45, 52, 64, 255))
+    draw.rectangle([12, h // 6 + 10, w // 2 - 8, h - 12], fill=(60, 72, 92, 255))
+    if include_controls:
+        draw.rectangle(
+            [w // 2 + 8, h // 6 + 10, w - 12, h // 2 - 4],
+            fill=(88 + accent_shift, 166, 255, 255),
+        )
+        draw.rectangle(
+            [w // 2 + 8, h // 2 + 6, w - 12, h - 12],
+            fill=(110, 210, 140, 255),
+        )
+    img.save(path, format="PNG")
+
+
+def run_check(*args: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, str(CHECK_SCRIPT), *args],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+
+
+class CheckUiCapturesTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_valid_ui_image_passes_and_marks_vlm_pending_without_baseline(self) -> None:
+        img_path = self.tmp_dir / "LogViewer" / "320x180.png"
+        create_ui_sample_image(img_path, (320, 180))
+        json_out = self.tmp_dir / "report.json"
+
+        proc = run_check(
+            "--capture-dir",
+            str(self.tmp_dir),
+            "--target",
+            "LogViewer",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(json_out),
+        )
+
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        report = json.loads(json_out.read_text(encoding="utf-8"))
+        self.assertEqual(report["schema_version"], 1)
+        self.assertEqual(report["stage"], "deterministic")
+        self.assertEqual(report["overall_status"], "PASS")
+        self.assertEqual(report["capture_dir"], str(self.tmp_dir.resolve()))
+        self.assertIsNone(report["baseline_dir"])
+        self.assertEqual(report["summary"], {"total": 1, "passed": 1, "failed": 0, "vlm_candidates": 1})
+
+        entry = report["results"][0]
+        self.assertEqual(entry["target"], "LogViewer")
+        self.assertEqual(entry["resolution"], "320x180")
+        self.assertEqual(entry["status"], "PASS")
+        self.assertEqual(entry["deterministic"]["reasons"], [])
+        self.assertEqual(entry["deterministic"]["metrics"]["baseline_status"], "not_configured")
+        self.assertEqual(
+            entry["vlm_handoff"],
+            {
+                "needs_vlm": True,
+                "trigger": "no_baseline_configured",
+            },
+        )
+
+    def test_intentional_broken_images_fail_deterministically(self) -> None:
+        cases: list[tuple[str, str]] = []
+
+        # 1. 真っ黒画像
+        black_path = self.tmp_dir / "BlackCase" / "320x180.png"
+        black_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (320, 180), (0, 0, 0, 255)).save(black_path)
+        cases.append((str(black_path), "ALL_BLACK"))
+
+        # 2. 真っ白画像
+        white_path = self.tmp_dir / "WhiteCase" / "320x180.png"
+        white_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (320, 180), (255, 255, 255, 255)).save(white_path)
+        cases.append((str(white_path), "ALL_WHITE"))
+
+        # 3. 単色グレー画像
+        gray_path = self.tmp_dir / "GrayCase" / "320x180.png"
+        gray_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (320, 180), (120, 120, 120, 255)).save(gray_path)
+        cases.append((str(gray_path), "UNIFORM_IMAGE"))
+
+        # 4. ほぼ単色画像（99.8% 背景＋端に数ピクセルのみ）
+        almost_path = self.tmp_dir / "AlmostUniform" / "320x180.png"
+        almost_path.parent.mkdir(parents=True, exist_ok=True)
+        almost_img = Image.new("RGBA", (320, 180), (50, 60, 70, 255))
+        draw = ImageDraw.Draw(almost_img)
+        draw.rectangle([0, 0, 5, 5], fill=(255, 255, 255, 255))
+        almost_img.save(almost_path)
+        cases.append((str(almost_path), "DOMINANT_COLOR_EXCESS"))
+
+        # 5. 完全透明画像（裏 RGB に色があっても alpha=0 を検出）
+        transparent_path = self.tmp_dir / "TransparentCase" / "320x180.png"
+        transparent_path.parent.mkdir(parents=True, exist_ok=True)
+        trans_img = Image.new("RGBA", (320, 180), (10, 20, 30, 0))
+        ImageDraw.Draw(trans_img).rectangle([0, 0, 160, 90], fill=(200, 220, 240, 0))
+        trans_img.save(transparent_path)
+        cases.append((str(transparent_path), "FULLY_TRANSPARENT"))
+
+        # 6. 解像度不一致（ファイル名 640x360 だが実画像 320x180）
+        mismatch_path = self.tmp_dir / "ResMismatch" / "640x360.png"
+        create_ui_sample_image(mismatch_path, (320, 180))
+        cases.append((str(mismatch_path), "RESOLUTION_MISMATCH"))
+
+        # 7. 破損 PNG
+        corrupt_path = self.tmp_dir / "CorruptCase" / "320x180.png"
+        corrupt_path.parent.mkdir(parents=True, exist_ok=True)
+        corrupt_path.write_bytes(b"not a valid png binary payload")
+        cases.append((str(corrupt_path), "INVALID_IMAGE"))
+
+        # 8. 空ファイル（0 バイト）
+        empty_path = self.tmp_dir / "EmptyCase" / "320x180.png"
+        empty_path.parent.mkdir(parents=True, exist_ok=True)
+        empty_path.write_bytes(b"")
+        cases.append((str(empty_path), "FILE_EMPTY"))
+
+        for image_file, expected_code in cases:
+            with self.subTest(expected_code=expected_code):
+                proc = run_check("--format", "json", image_file)
+                self.assertEqual(proc.returncode, 1, msg=f"expected FAIL for {expected_code}")
+                report = json.loads(proc.stdout)
+                self.assertEqual(report["overall_status"], "FAIL")
+                entry = report["results"][0]
+                codes = [r["code"] for r in entry["deterministic"]["reasons"]]
+                self.assertIn(expected_code, codes)
+                self.assertFalse(entry["vlm_handoff"]["needs_vlm"])
+                self.assertEqual(entry["vlm_handoff"]["trigger"], "deterministic_failed")
+
+    def test_missing_capture_file_fails_with_skipped_baseline_status(self) -> None:
+        baseline_dir = self.tmp_dir / "baselines"
+        create_ui_sample_image(baseline_dir / "DebugPanel" / "320x180.png", (320, 180))
+        capture_dir = self.tmp_dir / "captures"
+        capture_dir.mkdir()
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 1)
+        report = json.loads(proc.stdout)
+        entry = report["results"][0]
+        codes = [r["code"] for r in entry["deterministic"]["reasons"]]
+        self.assertIn("FILE_MISSING", codes)
+        self.assertEqual(entry["deterministic"]["metrics"]["baseline_status"], "skipped")
+        self.assertIsNotNone(entry["baseline_path"])
+
+    def test_baseline_diff_exceeded_missing_controls_fails(self) -> None:
+        capture_dir = self.tmp_dir / "captures"
+        baseline_dir = self.tmp_dir / "baselines"
+        create_ui_sample_image(baseline_dir / "DebugPanel" / "320x180.png", (320, 180), include_controls=True)
+        # Toggle/Slider 欠落を模擬した意図的な崩れ画像
+        create_ui_sample_image(capture_dir / "DebugPanel" / "320x180.png", (320, 180), include_controls=False)
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 1)
+        report = json.loads(proc.stdout)
+        entry = report["results"][0]
+        codes = [r["code"] for r in entry["deterministic"]["reasons"]]
+        self.assertIn("BASELINE_DIFF_EXCEEDED", codes)
+        self.assertGreater(entry["deterministic"]["metrics"]["diff_ratio"], 0.05)
+        self.assertEqual(entry["deterministic"]["metrics"]["baseline_status"], "diff_exceeded")
+
+    def test_baseline_invalid_and_no_cross_target_fallback(self) -> None:
+        capture_dir = self.tmp_dir / "captures"
+        baseline_dir = self.tmp_dir / "baselines"
+        # baseline ルート直下に同名ファイルがあっても別ターゲットへ誤比較しないこと
+        create_ui_sample_image(baseline_dir / "320x180.png", (320, 180))
+        create_ui_sample_image(capture_dir / "LogViewer" / "320x180.png", (320, 180))
+
+        # 破損基準画像
+        (baseline_dir / "DebugPanel").mkdir(parents=True, exist_ok=True)
+        (baseline_dir / "DebugPanel" / "320x180.png").write_bytes(b"corrupt")
+        create_ui_sample_image(capture_dir / "DebugPanel" / "320x180.png", (320, 180))
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "LogViewer,DebugPanel",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 1)
+        report = json.loads(proc.stdout)
+        by_target = {r["target"]: r for r in report["results"]}
+        self.assertEqual(by_target["LogViewer"]["status"], "PASS")
+        self.assertEqual(by_target["LogViewer"]["deterministic"]["metrics"]["baseline_status"], "missing")
+        self.assertEqual(by_target["LogViewer"]["vlm_handoff"]["trigger"], "initial_capture")
+        self.assertIsNone(by_target["LogViewer"]["baseline_path"])
+
+        self.assertEqual(by_target["DebugPanel"]["status"], "FAIL")
+        codes = [r["code"] for r in by_target["DebugPanel"]["deterministic"]["reasons"]]
+        self.assertIn("BASELINE_INVALID", codes)
+
+    def test_baseline_handoff_states_unchanged_small_diff_and_initial(self) -> None:
+        capture_dir = self.tmp_dir / "captures"
+        baseline_dir = self.tmp_dir / "baselines"
+
+        # 1. 完全一致 -> VLM 不要（unchanged）
+        create_ui_sample_image(baseline_dir / "LogViewer" / "320x180.png", (320, 180))
+        create_ui_sample_image(capture_dir / "LogViewer" / "320x180.png", (320, 180))
+
+        # 2. 微小差分（閾値 0.001 以上、上限 0.05 以下）-> PASS かつ VLM 候補（baseline_diff）
+        create_ui_sample_image(baseline_dir / "UiShowcase" / "320x180.png", (320, 180))
+        small_diff_img = Image.open(baseline_dir / "UiShowcase" / "320x180.png").copy()
+        ImageDraw.Draw(small_diff_img).rectangle([10, 10, 29, 29], fill=(255, 80, 80, 255))
+        (capture_dir / "UiShowcase").mkdir(parents=True, exist_ok=True)
+        small_diff_img.save(capture_dir / "UiShowcase" / "320x180.png")
+
+        # 3. 初回撮影（基準画像なし）-> PASS かつ VLM 候補（initial_capture）
+        create_ui_sample_image(capture_dir / "DebugPanel" / "320x180.png", (320, 180))
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "LogViewer,UiShowcase,DebugPanel",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["baseline_dir"], str(baseline_dir.resolve()))
+        self.assertEqual(report["summary"], {"total": 3, "passed": 3, "failed": 0, "vlm_candidates": 2})
+
+        by_target = {r["target"]: r for r in report["results"]}
+        self.assertFalse(by_target["LogViewer"]["vlm_handoff"]["needs_vlm"])
+        self.assertEqual(by_target["LogViewer"]["vlm_handoff"]["trigger"], "unchanged")
+
+        self.assertTrue(by_target["UiShowcase"]["vlm_handoff"]["needs_vlm"])
+        self.assertEqual(by_target["UiShowcase"]["vlm_handoff"]["trigger"], "baseline_diff")
+
+        self.assertTrue(by_target["DebugPanel"]["vlm_handoff"]["needs_vlm"])
+        self.assertEqual(by_target["DebugPanel"]["vlm_handoff"]["trigger"], "initial_capture")
+
+    def test_baseline_size_mismatch_fails(self) -> None:
+        capture_dir = self.tmp_dir / "captures"
+        baseline_dir = self.tmp_dir / "baselines"
+        create_ui_sample_image(baseline_dir / "LogViewer" / "320x180.png", (640, 360))
+        create_ui_sample_image(capture_dir / "LogViewer" / "320x180.png", (320, 180))
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "LogViewer",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 1)
+        report = json.loads(proc.stdout)
+        codes = [r["code"] for r in report["results"][0]["deterministic"]["reasons"]]
+        self.assertIn("BASELINE_SIZE_MISMATCH", codes)
+
+    def test_pixel_tolerance_ignores_small_noise(self) -> None:
+        capture_dir = self.tmp_dir / "captures"
+        baseline_dir = self.tmp_dir / "baselines"
+        create_ui_sample_image(baseline_dir / "LogViewer" / "320x180.png", (320, 180), accent_shift=0)
+        # チャンネル差 3 は既定 pixel_tolerance=4 以内のため差分 0 扱い
+        create_ui_sample_image(capture_dir / "LogViewer" / "320x180.png", (320, 180), accent_shift=3)
+
+        proc = run_check(
+            "--capture-dir",
+            str(capture_dir),
+            "--baseline-dir",
+            str(baseline_dir),
+            "--target",
+            "LogViewer",
+            "--resolution",
+            "320x180",
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        report = json.loads(proc.stdout)
+        self.assertEqual(report["results"][0]["deterministic"]["metrics"]["diff_ratio"], 0.0)
+        self.assertFalse(report["results"][0]["vlm_handoff"]["needs_vlm"])
+
+    def test_discovery_mode_and_text_output_separation(self) -> None:
+        create_ui_sample_image(self.tmp_dir / "LogViewer" / "320x180.PNG", (320, 180))
+        black_path = self.tmp_dir / "DebugPanel" / "320x180.png"
+        black_path.parent.mkdir(parents=True, exist_ok=True)
+        Image.new("RGBA", (320, 180), (0, 0, 0, 255)).save(black_path)
+
+        proc = run_check("--capture-dir", str(self.tmp_dir), "--resolution", "320x180")
+        self.assertEqual(proc.returncode, 1)
+        self.assertIn("PASS: LogViewer (320x180)", proc.stdout)
+        self.assertIn("FAIL: DebugPanel (320x180) [ALL_BLACK]", proc.stderr)
+        self.assertIn("check-ui-captures: FAIL (1/2 件失敗, VLM 候補 1 件)", proc.stderr)
+
+    def test_invalid_arguments_and_boundaries_return_exit_code_2(self) -> None:
+        invalid_cases = [
+            ("--black-max-luma", "250", "--white-min-luma", "10", str(self.tmp_dir)),
+            ("--uniform-min-stddev", "nan", str(self.tmp_dir)),
+            ("--max-diff-ratio", "inf", str(self.tmp_dir)),
+            ("--vlm-diff-threshold", "0.2", "--max-diff-ratio", "0.05", str(self.tmp_dir)),
+            ("--capture-dir", str(self.tmp_dir)),
+            ("--capture-dir", str(self.tmp_dir), "--resolution", "invalid"),
+            ("--capture-dir", str(self.tmp_dir), "--target", "../escape"),
+        ]
+        for args in invalid_cases:
+            with self.subTest(args=args):
+                proc = run_check(*args)
+                self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+
+
+class RunUiCapturesVerifyIntegrationTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _create_mock_unity(self, mode: str) -> Path:
+        mock_bin = self.tmp_dir / f"mock-unity-{mode}.py"
+        script = f"""#!/usr/bin/env python3
+import sys
+from pathlib import Path
+from PIL import Image, ImageDraw
+
+args = sys.argv[1:]
+def get_arg(flag):
+    idx = args.index(flag)
+    return args[idx + 1]
+
+out_dir = Path(get_arg("-uiCaptureDir"))
+targets = get_arg("-uiCaptureTargets").split(",")
+resolutions = get_arg("-uiCaptureResolutions").split(",")
+report_path = Path(get_arg("-uiCaptureReport"))
+
+lines = []
+for target in targets:
+    for res in resolutions:
+        w, h = [int(x) for x in res.split("x")]
+        png = out_dir / target / f"{{res}}.png"
+        png.parent.mkdir(parents=True, exist_ok=True)
+        if "{mode}" == "black":
+            Image.new("RGBA", (w, h), (0, 0, 0, 255)).save(png)
+        else:
+            img = Image.new("RGBA", (w, h), (33, 36, 41, 255))
+            draw = ImageDraw.Draw(img)
+            draw.rectangle([0, 0, w - 1, max(20, h // 6)], fill=(45, 52, 64, 255))
+            draw.rectangle([12, h // 6 + 10, w // 2, h - 12], fill=(88, 166, 255, 255))
+            if "{mode}" != "missing_controls":
+                draw.rectangle([w // 2 + 8, h // 6 + 10, w - 12, h - 12], fill=(110, 210, 140, 255))
+            img.save(png)
+        lines.append(f"OK\\t{{target}}\\t{{res}}\\tcapture\\tok")
+
+report_path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+"""
+        mock_bin.write_text(script, encoding="utf-8")
+        mock_bin.chmod(mock_bin.stat().st_mode | stat.S_IXUSR)
+        return mock_bin
+
+    def _run_shell(
+        self,
+        mock_unity: Path,
+        *extra_args: str,
+        cwd: Path | None = None,
+        extra_env: dict[str, str] | None = None,
+    ) -> subprocess.CompletedProcess[str]:
+        env = os.environ.copy()
+        env["UNITY_BIN"] = str(mock_unity)
+        env["DISPLAY"] = ":0"
+        if extra_env:
+            env.update(extra_env)
+        return subprocess.run(
+            ["bash", str(RUN_SCRIPT), *extra_args],
+            capture_output=True,
+            text=True,
+            env=env,
+            cwd=str(cwd) if cwd is not None else None,
+            check=False,
+        )
+
+    def test_verify_report_alone_auto_enables_verify_with_relative_paths_from_other_cwd(self) -> None:
+        mock_unity = self._create_mock_unity("valid")
+        work_cwd = self.tmp_dir / "caller-cwd"
+        work_cwd.mkdir()
+
+        proc = self._run_shell(
+            mock_unity,
+            "-t",
+            "LogViewer",
+            "-r",
+            "320x180",
+            "-o",
+            "rel-out",
+            "--verify-report",
+            "rel-report.json",
+            cwd=work_cwd,
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+        report_json = work_cwd / "rel-report.json"
+        self.assertTrue(report_json.exists())
+        self.assertTrue((work_cwd / "rel-out" / "LogViewer" / "320x180.png").exists())
+        data = json.loads(report_json.read_text(encoding="utf-8"))
+        self.assertEqual(data["overall_status"], "PASS")
+        self.assertTrue(data["results"][0]["vlm_handoff"]["needs_vlm"])
+
+    def test_verify_fails_on_intentional_black_capture(self) -> None:
+        mock_unity = self._create_mock_unity("black")
+        out_dir = self.tmp_dir / "out-black"
+
+        proc = self._run_shell(
+            mock_unity,
+            "-t",
+            "DebugPanel",
+            "-r",
+            "320x180",
+            "-o",
+            str(out_dir),
+            "--verify",
+        )
+        self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+        self.assertIn("ALL_BLACK", proc.stderr)
+
+    def test_verify_baseline_env_detects_missing_controls_diff_exceeded(self) -> None:
+        # まず正常画像を基準として生成
+        valid_unity = self._create_mock_unity("valid")
+        baseline_dir = self.tmp_dir / "baselines"
+        prep = self._run_shell(
+            valid_unity,
+            "-t",
+            "DebugPanel",
+            "-r",
+            "320x180",
+            "-o",
+            str(baseline_dir),
+        )
+        self.assertEqual(prep.returncode, 0, msg=prep.stdout + prep.stderr)
+
+        # コントロール欠落画像で --verify + UI_CAPTURE_BASELINE_DIR が FAIL すること
+        broken_unity = self._create_mock_unity("missing_controls")
+        out_dir = self.tmp_dir / "out-broken"
+        proc = self._run_shell(
+            broken_unity,
+            "-t",
+            "DebugPanel",
+            "-r",
+            "320x180",
+            "-o",
+            str(out_dir),
+            "--verify",
+            extra_env={"UI_CAPTURE_BASELINE_DIR": str(baseline_dir)},
+        )
+        self.assertEqual(proc.returncode, 1, msg=proc.stdout + proc.stderr)
+        self.assertIn("BASELINE_DIFF_EXCEEDED", proc.stderr)
+
+    def test_without_verify_keeps_legacy_behavior(self) -> None:
+        mock_unity = self._create_mock_unity("black")
+        out_dir = self.tmp_dir / "out-legacy"
+
+        proc = self._run_shell(
+            mock_unity,
+            "-t",
+            "LogViewer",
+            "-r",
+            "320x180",
+            "-o",
+            str(out_dir),
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+
+    def test_verify_invalid_baseline_and_glob_target_return_2(self) -> None:
+        mock_unity = self._create_mock_unity("valid")
+        proc = self._run_shell(
+            mock_unity,
+            "-t",
+            "LogViewer",
+            "-r",
+            "320x180",
+            "-o",
+            str(self.tmp_dir / "out"),
+            "--verify-baseline",
+            str(self.tmp_dir / "nonexistent-baseline"),
+        )
+        self.assertEqual(proc.returncode, 2)
+
+        proc_glob = self._run_shell(mock_unity, "-t", "*")
+        self.assertEqual(proc_glob.returncode, 2)
+
+
+if __name__ == "__main__":
+    unittest.main()

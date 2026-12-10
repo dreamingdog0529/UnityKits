@@ -70,7 +70,8 @@ clone したら一度だけ、コミット時フックを有効化する。
 | `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元する（`sh tools/restore-unity-packages.sh`） |
 | `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode テストを実行し、コンパイルエラー・終了コード・NUnit XML の失敗件数を検証する（`tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>]`） |
 | `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し、実行時・エディタ向けアセンブリのコンパイルを通しで確認する（`bash tools/check-player-build.sh`） |
-| `tools/run-ui-captures.sh` | `Core` の `LogViewer`、`Debug.UI` の `DebugPanel`、`UnityKits.UI` の `UiShowcase` を指定解像度で撮影・検証する（`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>]`） |
+| `tools/run-ui-captures.sh` | `Core` の `LogViewer`、`Debug.UI` の `DebugPanel`、`UnityKits.UI` の `UiShowcase` を指定解像度で撮影・検証する（`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>] [--verify]`） |
+| `tools/check-ui-captures.py` | UI キャプチャ画像の第 1 段（決定論的）検査（破損・解像度不一致・完全透明・単色・基準画像差分率）を実行し、後段 VLM 検査向けの JSON 境界を出力する（Python 3 + Pillow、`python3 tools/check-ui-captures.py --capture-dir <dir>`） |
 
 ### Unity 側のテストとサンドボックス
 
