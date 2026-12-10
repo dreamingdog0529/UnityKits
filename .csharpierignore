@@ -2,5 +2,6 @@
 **/Temp/**
 **/obj/**
 **/bin/**
+**/.godot/**
 **/Assets/Packages/**
 .claude/**
