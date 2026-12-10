@@ -105,7 +105,12 @@ namespace UnityKits.Destruction.Sandbox.Editor
                 asset.SetExteriorMaterial(LoadOrCreateExteriorMaterial());
             }
 
-            var triangles = ExtractModelTriangles(asset.SourceModel, asset.UniformScale, out var sourceBounds);
+            var triangles = ExtractModelTriangles(
+                asset.SourceModel,
+                asset.UniformScale,
+                out var sourceBounds,
+                out var normalizationOffset
+            );
             if (triangles.Count == 0)
             {
                 throw new InvalidOperationException($"No triangles extracted from '{asset.SourceModel.name}'.");
@@ -167,7 +172,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
                 chunkData[lowestChunkIndex].IsAnchor = true;
             }
 
-            asset.SetBakedData(sourceBounds.center, sourceBounds.size, chunkData);
+            asset.SetBakedData(sourceBounds.center, sourceBounds.size, normalizationOffset, chunkData);
             EditorUtility.SetDirty(asset);
             AssetDatabase.SaveAssets();
         }
@@ -215,7 +220,8 @@ namespace UnityKits.Destruction.Sandbox.Editor
         private static List<VoronoiInputTriangle> ExtractModelTriangles(
             GameObject sourceModel,
             float uniformScale,
-            out Bounds scaledBounds
+            out Bounds scaledBounds,
+            out Vector3 normalizationOffset
         )
         {
             var meshFilters = sourceModel.GetComponentsInChildren<MeshFilter>(includeInactive: true);
@@ -310,11 +316,13 @@ namespace UnityKits.Destruction.Sandbox.Editor
             if (rawTriangles.Count == 0)
             {
                 scaledBounds = default;
+                normalizationOffset = Vector3.zero;
                 return rawTriangles;
             }
 
             // 底面を y = 0 かつ XZ 中央揃えに正規化し、床面へそのまま接地させる
             var shift = new Vector3(-(min.x + max.x) * 0.5f, -min.y, -(min.z + max.z) * 0.5f);
+            normalizationOffset = shift;
             var normalizedTriangles = new List<VoronoiInputTriangle>(rawTriangles.Count);
             for (var i = 0; i < rawTriangles.Count; i++)
             {

@@ -70,6 +70,9 @@ namespace UnityKits.Destruction.Sandbox
         private Vector3 _sourceBoundsCenter;
 
         [SerializeField]
+        private Vector3 _sourceNormalizationOffset;
+
+        [SerializeField]
         private VoronoiChunkData[] _chunks = Array.Empty<VoronoiChunkData>();
 
         public GameObject SourceModel => _sourceModel;
@@ -83,6 +86,7 @@ namespace UnityKits.Destruction.Sandbox
         public Vector2 InteriorCapUv => _interiorCapUv;
         public Vector3 SourceBoundsSize => _sourceBoundsSize;
         public Vector3 SourceBoundsCenter => _sourceBoundsCenter;
+        public Vector3 SourceNormalizationOffset => _sourceNormalizationOffset;
         public IReadOnlyList<VoronoiChunkData> Chunks => _chunks ?? Array.Empty<VoronoiChunkData>();
 
         internal void ConfigureSource(
@@ -113,10 +117,16 @@ namespace UnityKits.Destruction.Sandbox
             _exteriorMaterial = exteriorMaterial;
         }
 
-        internal void SetBakedData(Vector3 sourceBoundsCenter, Vector3 sourceBoundsSize, VoronoiChunkData[] chunks)
+        internal void SetBakedData(
+            Vector3 sourceBoundsCenter,
+            Vector3 sourceBoundsSize,
+            Vector3 sourceNormalizationOffset,
+            VoronoiChunkData[] chunks
+        )
         {
             _sourceBoundsCenter = sourceBoundsCenter;
             _sourceBoundsSize = sourceBoundsSize;
+            _sourceNormalizationOffset = sourceNormalizationOffset;
             _chunks = chunks ?? Array.Empty<VoronoiChunkData>();
         }
     }
