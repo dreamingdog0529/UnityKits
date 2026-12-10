@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Godot/">
+    <Project Path="Godot/UnityKits.Tween.Godot.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.Tween/UnityKits.Tween.csproj" />
   </Folder>

@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>UnityKits.Tween.Godot</AssemblyName>
+    <RootNamespace>UnityKits.Tween</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Tween.Godot</PackageId>
+    <Description>Godot 4 (.NET) adapter for UnityKits.Tween providing Node2D, Node3D, Control, and CanvasItem tween bindings and Node _Process runner driver.</Description>
+    <PackageTags>godot;unitykits;tween;animation;easing</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- Godot.SourceGenerators の ScriptPathAttribute が利用側の res://... 等と衝突しないようリポジトリルート基準パスを供給 -->
+    <GodotProjectDir>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../..'))'))</GodotProjectDir>
+    <GodotProjectDirBase64>$([MSBuild]::ConvertToBase64('$(GodotProjectDir)'))</GodotProjectDirBase64>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\UnityKits.Tween\UnityKits.Tween.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" />
+    <PackageReference Include="Godot.SourceGenerators" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

@@ -94,6 +94,7 @@
     <Project Path="packages/SaveData/sandbox/SaveData.Benchmarks/SaveData.Benchmarks.csproj" />
   </Folder>
   <Folder Name="/Tween/">
+    <Project Path="packages/Tween/Godot/UnityKits.Tween.Godot.csproj" />
     <Project Path="packages/Tween/src/UnityKits.Tween/UnityKits.Tween.csproj" />
     <Project Path="packages/Tween/tests/UnityKits.Tween.Tests/UnityKits.Tween.Tests.csproj" />
   </Folder>
