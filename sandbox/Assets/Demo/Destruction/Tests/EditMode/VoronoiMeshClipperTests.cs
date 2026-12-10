@@ -66,6 +66,48 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
         }
 
         [Test]
+        public void Fracture_OpenBottomMesh_GeneratesInteriorCapsForEveryCell()
+        {
+            var size = new Vector3(2f, 3f, 2f);
+            var fullTriangles = BuildCubeTriangles(size, out var bounds);
+            var openBottomTriangles = new List<VoronoiInputTriangle>(fullTriangles.Count);
+            for (var i = 0; i < fullTriangles.Count; i++)
+            {
+                var tri = fullTriangles[i];
+                if (tri.A.Normal.y < -0.5f && tri.B.Normal.y < -0.5f && tri.C.Normal.y < -0.5f)
+                {
+                    continue;
+                }
+
+                openBottomTriangles.Add(tri);
+            }
+
+            var cells = VoronoiMeshClipper.Fracture(
+                openBottomTriangles,
+                bounds,
+                cellCount: 12,
+                seed: 7,
+                VoronoiFractureAsset.DefaultInteriorCapUv
+            );
+
+            Assert.That(cells.Count, Is.EqualTo(12));
+            for (var i = 0; i < cells.Count; i++)
+            {
+                var cell = cells[i];
+                var capVertices = 0;
+                for (var v = 0; v < cell.Uvs.Length; v++)
+                {
+                    if ((cell.Uvs[v] - VoronoiFractureAsset.DefaultInteriorCapUv).sqrMagnitude < 1e-6f)
+                    {
+                        capVertices++;
+                    }
+                }
+
+                Assert.That(capVertices, Is.GreaterThanOrEqualTo(3), $"Open-bottom cell {i} must have cap faces.");
+            }
+        }
+
+        [Test]
         public void GenerateSites_ExtremeAspectRatio_CompletesSafelyWithinBounds()
         {
             var bounds = new Bounds(Vector3.zero, new Vector3(1000f, 0.001f, 1000f));
@@ -150,6 +192,18 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
                 var chunk = asset.Chunks[i];
                 Assert.That(chunk.Mesh, Is.Not.Null, $"Chunk {i} mesh must not be null.");
                 Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(3));
+                var uvs = chunk.Mesh.uv;
+                var hasCapVertex = false;
+                for (var u = 0; u < uvs.Length; u++)
+                {
+                    if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < 1e-5f)
+                    {
+                        hasCapVertex = true;
+                        break;
+                    }
+                }
+
+                Assert.That(hasCapVertex, Is.True, $"Chunk {i} must contain interior cap faces.");
                 Assert.That(chunk.Mass, Is.GreaterThanOrEqualTo(DestructionConstants.MinMass));
                 Assert.That(chunk.ColliderVertices, Is.Not.Null, $"Chunk {i} collider vertices must not be null.");
                 Assert.That(

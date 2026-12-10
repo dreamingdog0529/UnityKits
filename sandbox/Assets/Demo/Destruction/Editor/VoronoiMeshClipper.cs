@@ -277,7 +277,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
                     cutSegments.Clear();
 
                     ClipTrianglesByPlane(workingA, planePoint, planeNormal, workingB, cutSegments);
-                    if (cutSegments.Count >= 3)
+                    if (cutSegments.Count >= 2)
                     {
                         var allClosed = AppendCapTriangles(
                             cutSegments,
@@ -604,9 +604,11 @@ namespace UnityKits.Destruction.Sandbox.Editor
         {
             ComputePlaneBasis(planeNormal, out var tangentU, out var tangentV);
             var used = new bool[segments.Count];
-            var loop3D = new List<Vector3>(16);
             var loop2D = new List<Vector2>(16);
+            var openChains = new List<List<Vector3>>(4);
+            var openPoints = new List<Vector3>(32);
             var allClosed = true;
+            var searchMaxDistSq = LoopWeldDistanceSq * LoopSearchDistanceMultiplier;
 
             for (var startIdx = 0; startIdx < segments.Count; startIdx++)
             {
@@ -615,98 +617,425 @@ namespace UnityKits.Destruction.Sandbox.Editor
                     continue;
                 }
 
-                loop3D.Clear();
                 used[startIdx] = true;
-                var startPoint = segments[startIdx].Start;
-                var currentEnd = segments[startIdx].End;
-                loop3D.Add(startPoint);
-                loop3D.Add(currentEnd);
+                var chain = new List<Vector3>(16) { segments[startIdx].Start, segments[startIdx].End };
 
-                var closed = false;
-                for (var step = 0; step < segments.Count; step++)
+                var closed = ExtendChainForward(chain, segments, used, searchMaxDistSq);
+                if (!closed)
                 {
-                    if ((currentEnd - startPoint).sqrMagnitude <= LoopWeldDistanceSq && loop3D.Count >= 4)
-                    {
-                        loop3D.RemoveAt(loop3D.Count - 1);
-                        closed = true;
-                        break;
-                    }
-
-                    var bestIdx = -1;
-                    var bestDistSq = LoopWeldDistanceSq * LoopSearchDistanceMultiplier;
-                    var reverse = false;
-
-                    for (var k = 0; k < segments.Count; k++)
-                    {
-                        if (used[k])
-                        {
-                            continue;
-                        }
-
-                        var dStart = (segments[k].Start - currentEnd).sqrMagnitude;
-                        if (dStart < bestDistSq)
-                        {
-                            bestDistSq = dStart;
-                            bestIdx = k;
-                            reverse = false;
-                        }
-
-                        var dEnd = (segments[k].End - currentEnd).sqrMagnitude;
-                        if (dEnd < bestDistSq)
-                        {
-                            bestDistSq = dEnd;
-                            bestIdx = k;
-                            reverse = true;
-                        }
-                    }
-
-                    if (bestIdx < 0)
-                    {
-                        break;
-                    }
-
-                    used[bestIdx] = true;
-                    currentEnd = reverse ? segments[bestIdx].Start : segments[bestIdx].End;
-                    loop3D.Add(currentEnd);
+                    // オープン端点の途中から開始した場合でも1本の連続鎖へ復元するため逆端側も延伸する
+                    chain.Reverse();
+                    closed = ExtendChainForward(chain, segments, used, searchMaxDistSq);
                 }
 
-                if (!closed || loop3D.Count < 3)
+                if (closed && chain.Count >= 3)
                 {
-                    allClosed = false;
+                    TryTriangulateCapLoop(
+                        chain,
+                        loop2D,
+                        planePoint,
+                        planeNormal,
+                        tangentU,
+                        tangentV,
+                        interiorCapUv,
+                        allowSelfIntersectionFallback: false,
+                        output
+                    );
                     continue;
                 }
 
-                loop2D.Clear();
-                for (var p = 0; p < loop3D.Count; p++)
+                allClosed = false;
+                if (chain.Count >= 2)
                 {
-                    var rel = loop3D[p] - planePoint;
-                    loop2D.Add(new Vector2(Vector3.Dot(rel, tangentU), Vector3.Dot(rel, tangentV)));
+                    openChains.Add(chain);
+                    for (var i = 0; i < chain.Count; i++)
+                    {
+                        openPoints.Add(chain[i]);
+                    }
                 }
+            }
 
-                SimplifyCollinearAndDuplicateVertices(loop3D, loop2D);
-                if (loop3D.Count < 3)
+            if (openChains.Count > 0)
+            {
+                var mergedChain = StitchOpenChains(openChains);
+                var emitted = TryTriangulateCapLoop(
+                    mergedChain,
+                    loop2D,
+                    planePoint,
+                    planeNormal,
+                    tangentU,
+                    tangentV,
+                    interiorCapUv,
+                    allowSelfIntersectionFallback: true,
+                    output
+                );
+                if (!emitted)
                 {
-                    continue;
+                    TryEmitConvexHullCap(
+                        openPoints,
+                        planePoint,
+                        planeNormal,
+                        tangentU,
+                        tangentV,
+                        interiorCapUv,
+                        output
+                    );
                 }
-
-                var signedArea = ComputeSignedArea2D(loop2D);
-                if (Mathf.Abs(signedArea) <= PolygonAreaEpsilon)
-                {
-                    continue;
-                }
-
-                // Unity の左手系で (tangentU, tangentV, planeNormal) に対する表面ワインディングを合わせる
-                var expectedPositive = Vector3.Dot(Vector3.Cross(tangentU, tangentV), planeNormal) > 0f;
-                if ((signedArea > 0f) != expectedPositive)
-                {
-                    loop3D.Reverse();
-                    loop2D.Reverse();
-                }
-
-                TriangulateLoopEarClipping(loop3D, loop2D, planeNormal, interiorCapUv, output);
             }
 
             return allClosed;
+        }
+
+        private static bool ExtendChainForward(
+            List<Vector3> chain,
+            List<CutSegment> segments,
+            bool[] used,
+            float searchMaxDistSq
+        )
+        {
+            var startPoint = chain[0];
+            var currentEnd = chain[chain.Count - 1];
+
+            for (var step = 0; step < segments.Count; step++)
+            {
+                if ((currentEnd - startPoint).sqrMagnitude <= LoopWeldDistanceSq && chain.Count >= 4)
+                {
+                    chain.RemoveAt(chain.Count - 1);
+                    return true;
+                }
+
+                var bestIdx = FindClosestUnusedSegment(currentEnd, segments, used, searchMaxDistSq, out var reverse);
+                if (bestIdx < 0)
+                {
+                    break;
+                }
+
+                used[bestIdx] = true;
+                currentEnd = reverse ? segments[bestIdx].Start : segments[bestIdx].End;
+                chain.Add(currentEnd);
+            }
+
+            if ((currentEnd - startPoint).sqrMagnitude <= LoopWeldDistanceSq && chain.Count >= 4)
+            {
+                chain.RemoveAt(chain.Count - 1);
+                return true;
+            }
+
+            return false;
+        }
+
+        private static int FindClosestUnusedSegment(
+            Vector3 target,
+            List<CutSegment> segments,
+            bool[] used,
+            float maxDistSq,
+            out bool reverse
+        )
+        {
+            var bestIdx = -1;
+            var bestDistSq = maxDistSq;
+            reverse = false;
+
+            for (var k = 0; k < segments.Count; k++)
+            {
+                if (used[k])
+                {
+                    continue;
+                }
+
+                var dStart = (segments[k].Start - target).sqrMagnitude;
+                if (dStart < bestDistSq)
+                {
+                    bestDistSq = dStart;
+                    bestIdx = k;
+                    reverse = false;
+                }
+
+                var dEnd = (segments[k].End - target).sqrMagnitude;
+                if (dEnd < bestDistSq)
+                {
+                    bestDistSq = dEnd;
+                    bestIdx = k;
+                    reverse = true;
+                }
+            }
+
+            return bestIdx;
+        }
+
+        private static List<Vector3> StitchOpenChains(List<List<Vector3>> openChains)
+        {
+            if (openChains.Count == 1)
+            {
+                return openChains[0];
+            }
+
+            var remaining = new List<List<Vector3>>(openChains);
+            var merged = new List<Vector3>(remaining[0]);
+            remaining.RemoveAt(0);
+
+            while (remaining.Count > 0)
+            {
+                var bestIdx = 0;
+                var bestDistSq = float.MaxValue;
+                var attachToStart = false;
+                var reverseCandidate = false;
+
+                var mergedStart = merged[0];
+                var mergedEnd = merged[merged.Count - 1];
+
+                for (var i = 0; i < remaining.Count; i++)
+                {
+                    var candidate = remaining[i];
+                    var candStart = candidate[0];
+                    var candEnd = candidate[candidate.Count - 1];
+
+                    var dEndStart = (mergedEnd - candStart).sqrMagnitude;
+                    if (dEndStart < bestDistSq)
+                    {
+                        bestDistSq = dEndStart;
+                        bestIdx = i;
+                        attachToStart = false;
+                        reverseCandidate = false;
+                    }
+
+                    var dEndEnd = (mergedEnd - candEnd).sqrMagnitude;
+                    if (dEndEnd < bestDistSq)
+                    {
+                        bestDistSq = dEndEnd;
+                        bestIdx = i;
+                        attachToStart = false;
+                        reverseCandidate = true;
+                    }
+
+                    var dStartEnd = (mergedStart - candEnd).sqrMagnitude;
+                    if (dStartEnd < bestDistSq)
+                    {
+                        bestDistSq = dStartEnd;
+                        bestIdx = i;
+                        attachToStart = true;
+                        reverseCandidate = false;
+                    }
+
+                    var dStartStart = (mergedStart - candStart).sqrMagnitude;
+                    if (dStartStart < bestDistSq)
+                    {
+                        bestDistSq = dStartStart;
+                        bestIdx = i;
+                        attachToStart = true;
+                        reverseCandidate = true;
+                    }
+                }
+
+                var chosen = remaining[bestIdx];
+                remaining.RemoveAt(bestIdx);
+                if (reverseCandidate)
+                {
+                    chosen.Reverse();
+                }
+
+                if (attachToStart)
+                {
+                    chosen.AddRange(merged);
+                    merged = chosen;
+                }
+                else
+                {
+                    merged.AddRange(chosen);
+                }
+            }
+
+            return merged;
+        }
+
+        private static bool TryTriangulateCapLoop(
+            List<Vector3> loop3D,
+            List<Vector2> loop2D,
+            Vector3 planePoint,
+            Vector3 planeNormal,
+            Vector3 tangentU,
+            Vector3 tangentV,
+            Vector2 interiorCapUv,
+            bool allowSelfIntersectionFallback,
+            List<VoronoiInputTriangle> output
+        )
+        {
+            loop2D.Clear();
+            for (var p = 0; p < loop3D.Count; p++)
+            {
+                var rel = loop3D[p] - planePoint;
+                loop2D.Add(new Vector2(Vector3.Dot(rel, tangentU), Vector3.Dot(rel, tangentV)));
+            }
+
+            SimplifyCollinearAndDuplicateVertices(loop3D, loop2D);
+            if (loop3D.Count < 3)
+            {
+                return false;
+            }
+
+            if (allowSelfIntersectionFallback && HasSelfIntersection2D(loop2D))
+            {
+                return false;
+            }
+
+            var signedArea = ComputeSignedArea2D(loop2D);
+            if (Mathf.Abs(signedArea) <= PolygonAreaEpsilon)
+            {
+                return false;
+            }
+
+            // Unity の左手系で (tangentU, tangentV, planeNormal) に対する表面ワインディングを合わせる
+            var expectedPositive = Vector3.Dot(Vector3.Cross(tangentU, tangentV), planeNormal) > 0f;
+            if ((signedArea > 0f) != expectedPositive)
+            {
+                loop3D.Reverse();
+                loop2D.Reverse();
+            }
+
+            var beforeCount = output.Count;
+            TriangulateLoopEarClipping(loop3D, loop2D, planeNormal, interiorCapUv, output);
+            return output.Count > beforeCount;
+        }
+
+        private static bool HasSelfIntersection2D(List<Vector2> poly)
+        {
+            var count = poly.Count;
+            if (count < 4)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < count; i++)
+            {
+                var a1 = poly[i];
+                var a2 = poly[(i + 1) % count];
+                for (var j = i + 2; j < count; j++)
+                {
+                    if (i == 0 && j == count - 1)
+                    {
+                        continue;
+                    }
+
+                    var b1 = poly[j];
+                    var b2 = poly[(j + 1) % count];
+                    if (SegmentsProperlyIntersect2D(a1, a2, b1, b2))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private static bool SegmentsProperlyIntersect2D(Vector2 a1, Vector2 a2, Vector2 b1, Vector2 b2)
+        {
+            var d1 = Sign2D(b1, a1, a2);
+            var d2 = Sign2D(b2, a1, a2);
+            var d3 = Sign2D(a1, b1, b2);
+            var d4 = Sign2D(a2, b1, b2);
+
+            var straddlesA =
+                (d1 > PointInTriangleEpsilon && d2 < -PointInTriangleEpsilon)
+                || (d1 < -PointInTriangleEpsilon && d2 > PointInTriangleEpsilon);
+            var straddlesB =
+                (d3 > PointInTriangleEpsilon && d4 < -PointInTriangleEpsilon)
+                || (d3 < -PointInTriangleEpsilon && d4 > PointInTriangleEpsilon);
+            return straddlesA && straddlesB;
+        }
+
+        private static void TryEmitConvexHullCap(
+            List<Vector3> points3D,
+            Vector3 planePoint,
+            Vector3 planeNormal,
+            Vector3 tangentU,
+            Vector3 tangentV,
+            Vector2 interiorCapUv,
+            List<VoronoiInputTriangle> output
+        )
+        {
+            if (points3D.Count < 3)
+            {
+                return;
+            }
+
+            var projected = new List<(Vector2 P2, Vector3 P3)>(points3D.Count);
+            for (var i = 0; i < points3D.Count; i++)
+            {
+                var p3 = points3D[i];
+                var duplicate = false;
+                for (var k = 0; k < projected.Count; k++)
+                {
+                    if ((projected[k].P3 - p3).sqrMagnitude <= LoopWeldDistanceSq)
+                    {
+                        duplicate = true;
+                        break;
+                    }
+                }
+
+                if (!duplicate)
+                {
+                    var rel = p3 - planePoint;
+                    projected.Add((new Vector2(Vector3.Dot(rel, tangentU), Vector3.Dot(rel, tangentV)), p3));
+                }
+            }
+
+            if (projected.Count < 3)
+            {
+                return;
+            }
+
+            projected.Sort(
+                (a, b) =>
+                {
+                    var cmpX = a.P2.x.CompareTo(b.P2.x);
+                    return cmpX != 0 ? cmpX : a.P2.y.CompareTo(b.P2.y);
+                }
+            );
+
+            var lower = new List<(Vector2 P2, Vector3 P3)>(projected.Count);
+            for (var i = 0; i < projected.Count; i++)
+            {
+                var pt = projected[i];
+                while (lower.Count >= 2 && Cross2D(lower[lower.Count - 2].P2, lower[lower.Count - 1].P2, pt.P2) <= 0f)
+                {
+                    lower.RemoveAt(lower.Count - 1);
+                }
+
+                lower.Add(pt);
+            }
+
+            var upper = new List<(Vector2 P2, Vector3 P3)>(projected.Count);
+            for (var i = projected.Count - 1; i >= 0; i--)
+            {
+                var pt = projected[i];
+                while (upper.Count >= 2 && Cross2D(upper[upper.Count - 2].P2, upper[upper.Count - 1].P2, pt.P2) <= 0f)
+                {
+                    upper.RemoveAt(upper.Count - 1);
+                }
+
+                upper.Add(pt);
+            }
+
+            lower.RemoveAt(lower.Count - 1);
+            upper.RemoveAt(upper.Count - 1);
+            lower.AddRange(upper);
+
+            if (lower.Count < 3)
+            {
+                return;
+            }
+
+            var root = lower[0].P3;
+            for (var i = 1; i + 1 < lower.Count; i++)
+            {
+                EmitCapTriangle(root, lower[i].P3, lower[i + 1].P3, planeNormal, interiorCapUv, output);
+            }
+        }
+
+        private static float Cross2D(Vector2 o, Vector2 a, Vector2 b)
+        {
+            return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
         }
 
         private static void SimplifyCollinearAndDuplicateVertices(List<Vector3> loop3D, List<Vector2> loop2D)
