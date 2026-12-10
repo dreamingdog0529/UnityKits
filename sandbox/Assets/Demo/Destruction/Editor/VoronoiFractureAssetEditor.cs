@@ -36,15 +36,25 @@ namespace UnityKits.Destruction.Sandbox.Editor
             {
                 if (GUILayout.Button("Regenerate Fragments"))
                 {
+                    var baked = false;
                     try
                     {
                         VoronoiFractureGenerator.BakeAsset(asset);
                         serializedObject.Update();
-                        GUIUtility.ExitGUI();
+                        baked = true;
+                    }
+                    catch (ExitGUIException)
+                    {
+                        throw;
                     }
                     catch (Exception ex)
                     {
                         Debug.LogException(ex, asset);
+                    }
+
+                    if (baked)
+                    {
+                        GUIUtility.ExitGUI();
                     }
                 }
             }
