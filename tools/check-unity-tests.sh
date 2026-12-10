@@ -11,6 +11,7 @@ fi
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
+source "tools/lib/resolve-unity.sh" || exit 1
 
 usage() {
   cat <<'EOF'
@@ -90,29 +91,8 @@ if [ "${#filters[@]}" -gt 0 ]; then
   extra_args+=("-testFilter" "$joined_filters")
 fi
 
-UNITY_BIN=${UNITY_BIN:-}
-if [ -z "$UNITY_BIN" ]; then
-  project_version=""
-  if [ -f "sandbox/ProjectSettings/ProjectVersion.txt" ]; then
-    project_version=$(awk -F': ' '/^m_EditorVersion:/ { gsub(/\r/, "", $2); print $2; exit }' sandbox/ProjectSettings/ProjectVersion.txt)
-  fi
-  if [ -n "${HOME:-}" ] && [ -n "$project_version" ] && [ -x "$HOME/Unity/Hub/Editor/$project_version/Editor/Unity" ]; then
-    UNITY_BIN="$HOME/Unity/Hub/Editor/$project_version/Editor/Unity"
-  elif command -v Unity > /dev/null 2>&1; then
-    UNITY_BIN=$(command -v Unity)
-  elif [ -n "${HOME:-}" ]; then
-    UNITY_BIN=$(ls -d "$HOME"/Unity/Hub/Editor/*/Editor/Unity 2> /dev/null | sort -V | tail -1)
-  fi
-fi
-if [ -z "$UNITY_BIN" ] || [ ! -x "$UNITY_BIN" ]; then
-  echo "check-unity-tests: Unity が見つからない。UNITY_BIN で場所を指定する" >&2
-  exit 1
-fi
-
-if [ -e "sandbox/Temp/UnityLockfile" ]; then
-  echo "check-unity-tests: sandbox/Temp/UnityLockfile が存在するため中止する（他の Unity プロセスが実行中）" >&2
-  exit 1
-fi
+unity_check_lockfile "sandbox" "check-unity-tests" || exit 1
+unity_resolve_bin "sandbox" "check-unity-tests" || exit 1
 
 tmpdir=$(mktemp -d) || exit 1
 log="$tmpdir/unity.log"
@@ -130,7 +110,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$UNITY_BIN" -batchmode -nographics -projectPath sandbox -runTests -testPlatform EditMode -testResults "$results" -logFile "$log" ${extra_args[@]+"${extra_args[@]}"} &
+"$UNITY_RESOLVED_BIN" -batchmode -nographics -projectPath sandbox -runTests -testPlatform EditMode -testResults "$results" -logFile "$log" ${extra_args[@]+"${extra_args[@]}"} &
 unity_pid=$!
 wait "$unity_pid"
 status=$?
