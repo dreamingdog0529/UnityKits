@@ -58,7 +58,7 @@ for f in "${fmt_paths[@]}"; do
   case "$f" in
     *.cs)
       case "$f" in
-        */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */Assets/Packages/* | .claude/*) ;;
+        */Library/* | Library/* | */Temp/* | Temp/* | */obj/* | obj/* | */bin/* | bin/* | */.godot/* | .godot/* | */Assets/Packages/* | .claude/*) ;;
         *) cs_files+=("$f") ;;
       esac
       ;;
@@ -101,10 +101,38 @@ mark_all() {
   build_all=1
 }
 
+declare -A godot_kits=()
+if [ -f "sandbox-godot/SandboxGodot.csproj" ]; then
+  while IFS= read -r gk; do
+    [ -n "$gk" ] && godot_kits["$gk"]=1
+  done < <(
+    python3 - "sandbox-godot/SandboxGodot.csproj" <<'PY' 2>/dev/null || true
+import pathlib, sys, xml.etree.ElementTree as ET
+root = ET.parse(pathlib.Path(sys.argv[1])).getroot()
+kits = set()
+for pr in root.findall(".//ProjectReference"):
+    inc = (pr.attrib.get("Include") or "").replace("\\", "/")
+    parts = [p for p in inc.split("/") if p not in ("", ".", "..")]
+    if len(parts) >= 3 and parts[0] == "packages" and parts[2] == "src":
+        kits.add(parts[1])
+for k in sorted(kits):
+    print(k)
+PY
+  )
+fi
+
+force_consistency=0
 for f in "${all_paths[@]}"; do
   case "$f" in
     .editorconfig | Directory.Build.props | Directory.Build.targets | Directory.Packages.props | nuget.config | global.json | UnityKits.slnx | .config/* | .csharpierrc)
       mark_all
+      ;;
+    sandbox-godot/* | tools/godot-version.txt)
+      mark "sandbox-godot/SandboxGodot.csproj"
+      force_consistency=1
+      ;;
+    tools/check-repo-consistency.py)
+      force_consistency=1
       ;;
     packages/*/*)
       kit="${f#packages/}"
@@ -122,6 +150,9 @@ for f in "${all_paths[@]}"; do
           mark "packages/Debug/Debug.slnx"
           ;;
       esac
+      if [ -n "${godot_kits[$kit]+x}" ]; then
+        mark "sandbox-godot/SandboxGodot.csproj"
+      fi
       ;;
   esac
 done
@@ -136,9 +167,10 @@ if [ "$build_all" -eq 1 ]; then
       affected["$s"]=1
     done
   fi
+  mark "sandbox-godot/SandboxGodot.csproj"
 fi
 
-if [ "${#cs_files[@]}" -eq 0 ] && [ "${#uss_files[@]}" -eq 0 ] && [ "${#affected[@]}" -eq 0 ]; then
+if [ "${#cs_files[@]}" -eq 0 ] && [ "${#uss_files[@]}" -eq 0 ] && [ "${#affected[@]}" -eq 0 ] && [ "$force_consistency" -eq 0 ]; then
   echo "lint: 対象の .cs / .uss 変更もビルド入力の変更もないためスキップします"
   exit 0
 fi
@@ -193,7 +225,7 @@ check_coverage() {
 }
 for f in "${cs_files[@]}"; do
   case "$f" in
-    */Unity/* | */Unity.Editor/* | sandbox/*) ;;
+    */Unity/* | */Unity.Editor/* | sandbox/* | sandbox-godot/*) ;;
     *) check_coverage "$f" "$(lib_of "$f")" ;;
   esac
 done

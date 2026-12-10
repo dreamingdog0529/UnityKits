@@ -1,0 +1,6 @@
+<Project>
+  <!-- Godot .NET SDK プロジェクトへのルート中央パッケージ管理波及による NU1008 防止 -->
+  <PropertyGroup>
+    <ManagePackageVersionsCentrally>false</ManagePackageVersionsCentrally>
+  </PropertyGroup>
+</Project>

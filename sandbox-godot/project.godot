@@ -1,0 +1,14 @@
+; Engine configuration file.
+; Minimal headless verification project for UnityKits Pure C# kits.
+
+config_version=5
+
+[application]
+
+config/name="UnityKits Godot Sandbox"
+run/main_scene="res://Main.tscn"
+config/features=PackedStringArray("4.7", "C#")
+
+[dotnet]
+
+project/assembly_name="SandboxGodot"

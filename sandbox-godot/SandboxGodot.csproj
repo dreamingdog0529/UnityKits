@@ -1,0 +1,21 @@
+<Project Sdk="Godot.NET.Sdk/4.7.2">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <EnableDynamicLoading>true</EnableDynamicLoading>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>UnityKits.SandboxGodot</RootNamespace>
+    <AssemblyName>SandboxGodot</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\packages\Core\src\UnityKits.Core\UnityKits.Core.csproj" />
+    <ProjectReference
+      Include="..\packages\Core\src\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
+    <ProjectReference Include="..\packages\Tween\src\UnityKits.Tween\UnityKits.Tween.csproj" />
+    <ProjectReference Include="..\packages\Pathfinding\src\UnityKits.Pathfinding\UnityKits.Pathfinding.csproj" />
+  </ItemGroup>
+</Project>

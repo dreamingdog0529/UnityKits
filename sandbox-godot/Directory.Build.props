@@ -1,0 +1,8 @@
+<Project>
+  <!-- ルート Directory.Build.props の NuGet/SourceLink 設定波及を遮断し、品質解析・警告ゼロのみ明示適用 -->
+  <PropertyGroup>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>

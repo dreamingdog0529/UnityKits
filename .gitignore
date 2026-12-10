@@ -17,6 +17,11 @@ sandbox/*.sln
 sandbox/*.slnx
 sandbox/Build/
 
+# Godot 生成ファイル（sandbox-godot）
+sandbox-godot/.godot/
+sandbox-godot/*.sln
+sandbox-godot/*.slnx
+
 # Addressables ビルド生成物（sandbox）
 sandbox/Assets/AddressableAssetsData/Linux/
 sandbox/Assets/AddressableAssetsData/Linux.meta
