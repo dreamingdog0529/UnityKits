@@ -12,22 +12,25 @@ namespace UnityKits.Pathfinding.Godot
     /// <remarks>
     /// 経路探索は <see cref="NavigationServer3D.MapGetPath(Rid, Vector3, Vector3, bool, uint)"/> に委譲し、
     /// <see cref="AgentProfile.AreaMask"/> を Godot の 32bit <c>navigation_layers</c> へ直接マッピングする。
-    /// Godot 側には任意 3D 形状のランタイムエリアコストボリュームが存在しないため、
-    /// <see cref="AddAreaVolume"/> / <see cref="UpdateAreaVolume"/> / <see cref="RemoveAreaVolume"/> および
-    /// <see cref="MarkRegionDirty"/> はハンドル管理・ダーティ通知・<see cref="WorldVersion"/> 更新のみを行い、
-    /// リージョンごとのコストや通行可否は <see cref="NavigationServer3D"/> のリージョン設定側で管理する。
-    /// また <see cref="ActiveChunkCount"/> および <see cref="AllocatedDynamicChunkCount"/> はボクセルチャンクを持たないため、
-    /// それぞれ登録済み障害物・エリア件数および障害物件数を返す。
+    /// Godot 4 の <see cref="NavigationServer3D"/> 仕様に伴う制約:
+    /// <list type="bullet">
+    /// <item><description><see cref="AddObstacle"/> / <see cref="UpdateObstacle"/> / <see cref="RemoveObstacle"/> は RVO2 ローカル回避障害物 (<c>Obstacle*</c>) にのみ反映され、<c>MapGetPath</c> の経路遮断および <see cref="ObstacleDescriptor.AreaId"/> には反映されない（経路遮断は <c>NavigationRegion3D</c> 再ベイクまたは <c>navigation_layers</c> 切替で制御する）。<see cref="ObstacleShape.Capsule"/> は垂直円柱として扱う。</description></item>
+    /// <item><description><see cref="AddAreaVolume"/> / <see cref="UpdateAreaVolume"/> / <see cref="RemoveAreaVolume"/> / <see cref="MarkRegionDirty"/> はハンドル管理・ダーティ通知・<see cref="WorldVersion"/> 更新のみを行う。</description></item>
+    /// <item><description><c>MapGetPath</c> は 2D 多様体 <c>NavigationMesh</c> 上の探索に限定されるため、<see cref="LocomotionMode.Air"/> / <see cref="LocomotionMode.Surface"/> の自由 3D 探索および <see cref="AgentProfile.AreaCosts"/> は非対応。各ウェイポイントの法線は <see cref="NavVec3.Up"/>、<see cref="PathWaypoint.AreaId"/> は <c>0</c> を返す。</description></item>
+    /// <item><description><see cref="ActiveChunkCount"/> および <see cref="AllocatedDynamicChunkCount"/> はボクセルチャンクを持たないため、それぞれ登録済み障害物・エリア件数および障害物件数を返す。</description></item>
+    /// </list>
     /// </remarks>
     public sealed class GodotPathfindingWorld : IPathfindingWorld
     {
         private const float MinGoalReachTolerance = 0.25f;
+        private const float MaxGoalReachTolerance = 1.5f;
         private const float GoalReachRadiusMultiplier = 2.0f;
-        private const float NormalEpsilonSq = 1e-4f;
+        private const float BoxProjectionAreaEpsilon = 1e-4f;
         private const int BoxCornerCount = 4;
 
         private sealed class PendingEntry
         {
+            public GodotPathfindingWorld? World;
             public PathRequestHandle Handle;
             public NavVec3 Start;
             public NavVec3 Goal;
@@ -74,7 +77,6 @@ namespace UnityKits.Pathfinding.Godot
         private readonly Dictionary<int, ObstacleEntry> _obstacles = new();
         private readonly Dictionary<int, AreaVolumeEntry> _areas = new();
         private readonly List<PathWaypoint> _scratchWaypoints = new();
-        private readonly List<PathRequestHandle> _invalidatedHandlesBuffer = new();
         private readonly Vector3[] _boxVerticesBuffer = new Vector3[BoxCornerCount];
 
         private uint _nextHandleGen = 1u;
@@ -85,6 +87,7 @@ namespace UnityKits.Pathfinding.Godot
         private int _nextAreaIdx;
         private uint _worldVersion = 1u;
         private int _dirtyCount;
+        private bool _isTicking;
         private bool _disposed;
 
         private GodotPathfindingWorld(Rid navigationMap, PathfindingSettings? settings, bool ownsMap)
@@ -183,6 +186,11 @@ namespace UnityKits.Pathfinding.Godot
             ArgumentNullException.ThrowIfNull(node);
             ObjectDisposedException.ThrowIf(!GodotObject.IsInstanceValid(node) || node.IsQueuedForDeletion(), node);
 
+            if (!node.IsInsideTree())
+            {
+                throw new InvalidOperationException("The specified Node3D must be inside the SceneTree.");
+            }
+
             var world3D = node.GetWorld3D()
                 ?? throw new InvalidOperationException("The specified Node3D is not associated with a World3D.");
             return new GodotPathfindingWorld(world3D.NavigationMap, settings, ownsMap: false);
@@ -236,6 +244,7 @@ namespace UnityKits.Pathfinding.Godot
                 handle = new PathRequestHandle(idx, gen);
                 entry = new PendingEntry
                 {
+                    World = this,
                     Handle = handle,
                     Start = start,
                     Goal = goal,
@@ -249,13 +258,12 @@ namespace UnityKits.Pathfinding.Godot
             if (cancellationToken.CanBeCanceled)
             {
                 var registration = cancellationToken.Register(
-                    static state =>
+                    static (state, token) =>
                     {
-                        var (world, reqHandle, token) = ((GodotPathfindingWorld, PathRequestHandle, CancellationToken))
-                            state!;
-                        world.CancelFromToken(reqHandle, token);
+                        var pending = (PendingEntry)state!;
+                        pending.World!.CancelFromToken(pending.Handle, token);
                     },
-                    (this, handle, cancellationToken)
+                    entry
                 );
 
                 var shouldDisposeRegistration = false;
@@ -296,6 +304,7 @@ namespace UnityKits.Pathfinding.Godot
 
             PendingEntry? cancelledEntry = null;
             CancellationTokenRegistration registration = default;
+            var removedCompleted = false;
 
             lock (_pendingLock)
             {
@@ -311,6 +320,14 @@ namespace UnityKits.Pathfinding.Godot
                     entry.CancellationRegistration = default;
                     cancelledEntry = entry;
                 }
+                else if (
+                    _completed.TryGetValue(handle._index, out var completed)
+                    && completed.Generation == handle._generation
+                )
+                {
+                    _completed.Remove(handle._index);
+                    removedCompleted = true;
+                }
             }
 
             if (cancelledEntry is not null)
@@ -320,27 +337,24 @@ namespace UnityKits.Pathfinding.Godot
                 return true;
             }
 
-            if (_completed.TryGetValue(handle._index, out var completed) && completed.Generation == handle._generation)
-            {
-                _completed.Remove(handle._index);
-                return true;
-            }
-
-            return false;
+            return removedCompleted;
         }
 
         /// <inheritdoc />
         public bool TryGetResult(PathRequestHandle handle, out PathResultView result)
         {
             ThrowIfDisposed();
-            if (
-                handle.IsValid
-                && _completed.TryGetValue(handle._index, out var entry)
-                && entry.Generation == handle._generation
-            )
+            if (handle.IsValid)
             {
-                result = new PathResultView(entry.Status, entry.Waypoints);
-                return true;
+                lock (_pendingLock)
+                {
+                    ThrowIfDisposed();
+                    if (_completed.TryGetValue(handle._index, out var entry) && entry.Generation == handle._generation)
+                    {
+                        result = new PathResultView(entry.Status, entry.Waypoints);
+                        return true;
+                    }
+                }
             }
 
             result = default;
@@ -355,9 +369,17 @@ namespace UnityKits.Pathfinding.Godot
                 return;
             }
 
-            if (_completed.TryGetValue(handle._index, out var entry) && entry.Generation == handle._generation)
+            lock (_pendingLock)
             {
-                _completed.Remove(handle._index);
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (_completed.TryGetValue(handle._index, out var entry) && entry.Generation == handle._generation)
+                {
+                    _completed.Remove(handle._index);
+                }
             }
         }
 
@@ -396,11 +418,7 @@ namespace UnityKits.Pathfinding.Godot
 
             for (var i = 0; i < count; i++)
             {
-                var point = rawPath[i];
-                var rawNormal = NavigationServer3D.MapGetClosestPointNormal(NavigationMap, point);
-                var normal =
-                    rawNormal.LengthSquared() > NormalEpsilonSq ? rawNormal.Normalized().ToNavVec3() : NavVec3.Up;
-                destination.Add(new PathWaypoint(point.ToNavVec3(), normal, areaId: 0));
+                destination.Add(new PathWaypoint(rawPath[i].ToNavVec3(), NavVec3.Up, areaId: 0));
             }
 
             if (truncated)
@@ -409,27 +427,18 @@ namespace UnityKits.Pathfinding.Godot
             }
 
             var lastPoint = rawPath[rawPath.Length - 1];
-            var reachTolerance = MathF.Max(MinGoalReachTolerance, profile.Radius * GoalReachRadiusMultiplier);
-            if (lastPoint.DistanceTo(goalVec) <= reachTolerance)
-            {
-                return PathStatus.Complete;
-            }
-
-            // MapGetClosestPoint は navigation_layers を考慮しないため、対象 AreaMask のみに絞った
-            // ゴール近傍点との距離で到達判定を行う。
-            var goalOnLayer = NavigationServer3D.MapGetPath(
-                NavigationMap,
-                goalVec,
-                goalVec,
-                optimize: false,
-                profile.AreaMask
+            var reachTolerance = MathF.Min(
+                MathF.Max(MinGoalReachTolerance, profile.Radius * GoalReachRadiusMultiplier),
+                MaxGoalReachTolerance
             );
-            if (goalOnLayer.Length > 0 && lastPoint.DistanceTo(goalOnLayer[0]) <= reachTolerance)
-            {
-                return PathStatus.Complete;
-            }
+            var dx = lastPoint.X - goalVec.X;
+            var dz = lastPoint.Z - goalVec.Z;
+            var dy = MathF.Abs(lastPoint.Y - goalVec.Y);
+            var verticalTolerance = MathF.Max(reachTolerance, profile.Height);
 
-            return PathStatus.Partial;
+            return (dx * dx) + (dz * dz) <= reachTolerance * reachTolerance && dy <= verticalTolerance
+                ? PathStatus.Complete
+                : PathStatus.Partial;
         }
 
         /// <inheritdoc />
@@ -557,77 +566,138 @@ namespace UnityKits.Pathfinding.Godot
         {
             ThrowIfDisposed();
 
-            if (_dirtyCount > 0)
+            if (_isTicking)
             {
-                _dirtyCount = 0;
-                _worldVersion++;
-                VolumeUpdated?.Invoke(_worldVersion);
-
-                var invalidatedHandler = PathInvalidated;
-                if (invalidatedHandler is not null && _completed.Count > 0)
-                {
-                    _invalidatedHandlesBuffer.Clear();
-                    foreach (var kv in _completed)
-                    {
-                        _invalidatedHandlesBuffer.Add(new PathRequestHandle(kv.Key, kv.Value.Generation));
-                    }
-
-                    for (var i = 0; i < _invalidatedHandlesBuffer.Count; i++)
-                    {
-                        invalidatedHandler.Invoke(
-                            new PathInvalidatedEventArgs(_invalidatedHandlesBuffer[i], _worldVersion)
-                        );
-                    }
-                }
+                return;
             }
 
-            var budget = _settings.MaxQueriesPerFrame;
-            var processed = 0;
-            while (processed < budget)
+            _isTicking = true;
+            try
             {
-                PendingEntry? entry = null;
-                CancellationTokenRegistration registration = default;
-
-                lock (_pendingLock)
+                if (_dirtyCount > 0)
                 {
-                    while (_pendingQueue.Count > 0)
+                    _dirtyCount = 0;
+                    _worldVersion++;
+                    var currentVersion = _worldVersion;
+                    VolumeUpdated?.Invoke(currentVersion);
+
+                    if (IsDisposed)
                     {
-                        var candidate = _pendingQueue.Dequeue();
-                        if (candidate.IsCancelled)
+                        return;
+                    }
+
+                    var invalidatedHandler = PathInvalidated;
+                    if (invalidatedHandler is not null)
+                    {
+                        PathRequestHandle[]? snapshot = null;
+                        lock (_pendingLock)
                         {
-                            continue;
+                            if (!_disposed && _completed.Count > 0)
+                            {
+                                snapshot = new PathRequestHandle[_completed.Count];
+                                var idx = 0;
+                                foreach (var kv in _completed)
+                                {
+                                    snapshot[idx++] = new PathRequestHandle(kv.Key, kv.Value.Generation);
+                                }
+                            }
                         }
 
-                        _pendingByIndex.Remove(candidate.Handle._index);
-                        registration = candidate.CancellationRegistration;
-                        candidate.CancellationRegistration = default;
-                        entry = candidate;
-                        break;
+                        if (snapshot is not null)
+                        {
+                            for (var i = 0; i < snapshot.Length; i++)
+                            {
+                                if (IsDisposed)
+                                {
+                                    return;
+                                }
+
+                                invalidatedHandler.Invoke(new PathInvalidatedEventArgs(snapshot[i], currentVersion));
+                            }
+                        }
                     }
                 }
 
-                if (entry is null)
+                var budget = _settings.MaxQueriesPerFrame;
+                var processed = 0;
+                while (processed < budget && !IsDisposed)
                 {
-                    break;
+                    PendingEntry? entry = null;
+                    CancellationTokenRegistration registration = default;
+
+                    lock (_pendingLock)
+                    {
+                        if (_disposed)
+                        {
+                            break;
+                        }
+
+                        while (_pendingQueue.Count > 0)
+                        {
+                            var candidate = _pendingQueue.Dequeue();
+                            if (candidate.IsCancelled)
+                            {
+                                continue;
+                            }
+
+                            _pendingByIndex.Remove(candidate.Handle._index);
+                            registration = candidate.CancellationRegistration;
+                            candidate.CancellationRegistration = default;
+                            entry = candidate;
+                            break;
+                        }
+                    }
+
+                    if (entry is null)
+                    {
+                        break;
+                    }
+
+                    registration.Dispose();
+
+                    PathStatus status;
+                    try
+                    {
+                        _scratchWaypoints.Clear();
+                        status = FindPathImmediate(entry.Start, entry.Goal, in entry.Profile, _scratchWaypoints);
+                    }
+                    catch (ObjectDisposedException)
+                    {
+                        entry.Tcs?.TrySetResult(PathQueryResult.EmptyCancelled);
+                        return;
+                    }
+
+                    var array = _scratchWaypoints.Count > 0 ? _scratchWaypoints.ToArray() : Array.Empty<PathWaypoint>();
+
+                    if (entry.Tcs is not null)
+                    {
+                        entry.Tcs.TrySetResult(new PathQueryResult(status, array));
+                    }
+                    else
+                    {
+                        lock (_pendingLock)
+                        {
+                            if (_disposed)
+                            {
+                                return;
+                            }
+
+                            _completed[entry.Handle._index] = new CompletedEntry(
+                                entry.Handle._generation,
+                                status,
+                                array
+                            );
+                        }
+
+                        PathCompleted?.Invoke(new PathCompletedEventArgs(entry.Handle, status, array.Length));
+                    }
+
+                    processed++;
                 }
-
-                registration.Dispose();
-
-                _scratchWaypoints.Clear();
-                var status = FindPathImmediate(entry.Start, entry.Goal, in entry.Profile, _scratchWaypoints);
-                var array = _scratchWaypoints.Count > 0 ? _scratchWaypoints.ToArray() : Array.Empty<PathWaypoint>();
-
-                if (entry.Tcs is not null)
-                {
-                    entry.Tcs.TrySetResult(new PathQueryResult(status, array));
-                }
-                else
-                {
-                    _completed[entry.Handle._index] = new CompletedEntry(entry.Handle._generation, status, array);
-                    PathCompleted?.Invoke(new PathCompletedEventArgs(entry.Handle, status, array.Length));
-                }
-
-                processed++;
+            }
+            finally
+            {
+                _isTicking = false;
             }
         }
 
@@ -656,6 +726,7 @@ namespace UnityKits.Pathfinding.Godot
 
                 _pendingQueue.Clear();
                 _pendingByIndex.Clear();
+                _completed.Clear();
             }
 
             if (remaining is not null)
@@ -670,8 +741,6 @@ namespace UnityKits.Pathfinding.Godot
                 }
             }
 
-            _completed.Clear();
-            _invalidatedHandlesBuffer.Clear();
             _scratchWaypoints.Clear();
 
             foreach (var obstacle in _obstacles.Values)
@@ -732,6 +801,7 @@ namespace UnityKits.Pathfinding.Godot
         private void ApplyObstacleToServer(Rid obstacleRid, in ObstacleDescriptor descriptor)
         {
             NavigationServer3D.ObstacleSetAvoidanceEnabled(obstacleRid, descriptor.IsBlocking);
+            NavigationServer3D.ObstacleSetAvoidanceLayers(obstacleRid, AvoidanceAgentDescriptor.AllLayersMask);
 
             switch (descriptor.Shape)
             {
@@ -776,10 +846,53 @@ namespace UnityKits.Pathfinding.Godot
                     var c1 = descriptor.Rotation.Rotate(new NavVec3(half.X, 0f, -half.Z));
                     var c2 = descriptor.Rotation.Rotate(new NavVec3(half.X, 0f, half.Z));
                     var c3 = descriptor.Rotation.Rotate(new NavVec3(-half.X, 0f, half.Z));
-                    _boxVerticesBuffer[0] = new Vector3(c0.X, 0f, c0.Z);
-                    _boxVerticesBuffer[1] = new Vector3(c1.X, 0f, c1.Z);
-                    _boxVerticesBuffer[2] = new Vector3(c2.X, 0f, c2.Z);
-                    _boxVerticesBuffer[3] = new Vector3(c3.X, 0f, c3.Z);
+                    var cross = ((c1.X - c0.X) * (c2.Z - c0.Z)) - ((c1.Z - c0.Z) * (c2.X - c0.X));
+
+                    if (MathF.Abs(cross) < BoxProjectionAreaEpsilon)
+                    {
+                        var minX = float.PositiveInfinity;
+                        var maxX = float.NegativeInfinity;
+                        var minZ = float.PositiveInfinity;
+                        var maxZ = float.NegativeInfinity;
+                        for (var mask = 0; mask < 8; mask++)
+                        {
+                            var corner = descriptor.Rotation.Rotate(
+                                new NavVec3(
+                                    (mask & 1) == 0 ? -half.X : half.X,
+                                    (mask & 2) == 0 ? -half.Y : half.Y,
+                                    (mask & 4) == 0 ? -half.Z : half.Z
+                                )
+                            );
+                            if (corner.X < minX)
+                                minX = corner.X;
+                            if (corner.X > maxX)
+                                maxX = corner.X;
+                            if (corner.Z < minZ)
+                                minZ = corner.Z;
+                            if (corner.Z > maxZ)
+                                maxZ = corner.Z;
+                        }
+
+                        _boxVerticesBuffer[0] = new Vector3(minX, 0f, minZ);
+                        _boxVerticesBuffer[1] = new Vector3(maxX, 0f, minZ);
+                        _boxVerticesBuffer[2] = new Vector3(maxX, 0f, maxZ);
+                        _boxVerticesBuffer[3] = new Vector3(minX, 0f, maxZ);
+                    }
+                    else if (cross > 0f)
+                    {
+                        _boxVerticesBuffer[0] = new Vector3(c0.X, 0f, c0.Z);
+                        _boxVerticesBuffer[1] = new Vector3(c1.X, 0f, c1.Z);
+                        _boxVerticesBuffer[2] = new Vector3(c2.X, 0f, c2.Z);
+                        _boxVerticesBuffer[3] = new Vector3(c3.X, 0f, c3.Z);
+                    }
+                    else
+                    {
+                        _boxVerticesBuffer[0] = new Vector3(c0.X, 0f, c0.Z);
+                        _boxVerticesBuffer[1] = new Vector3(c3.X, 0f, c3.Z);
+                        _boxVerticesBuffer[2] = new Vector3(c2.X, 0f, c2.Z);
+                        _boxVerticesBuffer[3] = new Vector3(c1.X, 0f, c1.Z);
+                    }
+
                     NavigationServer3D.ObstacleSetVertices(obstacleRid, _boxVerticesBuffer);
                     break;
                 }

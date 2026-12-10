@@ -8,3 +8,4 @@ using System.Runtime.CompilerServices;
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Tests.PlayMode")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Adapters.Tests.EditMode")]
 [assembly: InternalsVisibleTo("UnityKits.Pathfinding.Movement.Tests.PlayMode")]
+[assembly: InternalsVisibleTo("UnityKits.Pathfinding.Godot")]

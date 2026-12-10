@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Godot;
 
 namespace UnityKits.Pathfinding.Godot
@@ -10,8 +11,10 @@ namespace UnityKits.Pathfinding.Godot
     /// <remarks>
     /// 各エージェントは <see cref="NavigationServer3D.AgentSetAvoidanceCallback(Rid, Callable)"/> によりネイティブ側から
     /// コールバック参照を保持するため、使用終了時は必ず <see cref="Dispose"/> を呼び出して解放すること。
-    /// また <see cref="FocusPosition"/> および <see cref="HasFocusPosition"/> は距離 LOD 計算を行わない Godot RVO2 側へは
-    /// 直接反映されないが、インターフェース契約として値を保持する。
+    /// <see cref="AvoidanceSettings.StaticObstacleTimeHorizon"/> は <see cref="NavigationServer3D.AgentSetTimeHorizonObstacles(Rid, float)"/>
+    /// へ反映する。一方、<see cref="FocusPosition"/> / <see cref="HasFocusPosition"/> および距離 LOD・速度平滑化系設定
+    /// (<see cref="AvoidanceSettings.VelocitySmoothing"/>、<see cref="AvoidanceSettings.PriorityWeightScale"/> 等) は
+    /// Godot RVO2 側に対応 API がないため設定値のみ保持する。
     /// </remarks>
     public sealed class GodotLocalAvoidanceSimulation : ILocalAvoidanceSimulation
     {
@@ -241,12 +244,12 @@ namespace UnityKits.Pathfinding.Godot
         /// <inheritdoc />
         public void Dispose()
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed))
             {
                 return;
             }
 
-            _disposed = true;
+            Volatile.Write(ref _disposed, true);
             foreach (var entry in _agents.Values)
             {
                 ReleaseAgentRidSafe(entry.AgentRid);
@@ -257,7 +260,7 @@ namespace UnityKits.Pathfinding.Godot
 
         private void OnSafeVelocityComputed(int index, uint generation, Vector3 safeVelocity)
         {
-            if (_disposed)
+            if (Volatile.Read(ref _disposed))
             {
                 return;
             }
@@ -274,7 +277,7 @@ namespace UnityKits.Pathfinding.Godot
             }
         }
 
-        private static void ApplyDescriptorToServer(Rid agentRid, in AvoidanceAgentDescriptor descriptor)
+        private void ApplyDescriptorToServer(Rid agentRid, in AvoidanceAgentDescriptor descriptor)
         {
             var avoidanceEnabled = descriptor.Quality != AvoidanceQuality.Disabled;
             NavigationServer3D.AgentSetAvoidanceEnabled(agentRid, avoidanceEnabled);
@@ -285,7 +288,7 @@ namespace UnityKits.Pathfinding.Godot
             NavigationServer3D.AgentSetHeight(agentRid, descriptor.Height);
             NavigationServer3D.AgentSetMaxSpeed(agentRid, descriptor.MaxSpeed);
             NavigationServer3D.AgentSetTimeHorizonAgents(agentRid, descriptor.TimeHorizon);
-            NavigationServer3D.AgentSetTimeHorizonObstacles(agentRid, descriptor.TimeHorizon);
+            NavigationServer3D.AgentSetTimeHorizonObstacles(agentRid, Settings.StaticObstacleTimeHorizon);
             NavigationServer3D.AgentSetNeighborDistance(agentRid, descriptor.NeighborDistance);
             NavigationServer3D.AgentSetMaxNeighbors(agentRid, descriptor.MaxNeighbors);
             // UnityKits.Pathfinding の Priority は 0 が最高優先・99 が最低優先のため、
@@ -328,7 +331,23 @@ namespace UnityKits.Pathfinding.Godot
 
         private static NavVec3 ClampVelocity(NavVec3 velocity, float maxSpeed)
         {
+            if (
+                !float.IsFinite(maxSpeed)
+                || maxSpeed <= 0f
+                || !float.IsFinite(velocity.X)
+                || !float.IsFinite(velocity.Y)
+                || !float.IsFinite(velocity.Z)
+            )
+            {
+                return NavVec3.Zero;
+            }
+
             var length = velocity.Length;
+            if (!float.IsFinite(length))
+            {
+                return NavVec3.Zero;
+            }
+
             if (length > maxSpeed && length > VelocityEpsilon)
             {
                 return velocity * (maxSpeed / length);
@@ -353,6 +372,6 @@ namespace UnityKits.Pathfinding.Godot
             return false;
         }
 
-        private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(_disposed, this);
+        private void ThrowIfDisposed() => ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed), this);
     }
 }
