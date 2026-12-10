@@ -10,6 +10,8 @@ using MemoryPack;
 using UnityKits.Foundation.Disposables;
 using UnityKits.Lifecycle;
 using UnityKits.Logging;
+using UnityKits.Navigation;
+using UnityKits.Navigation.Godot;
 using UnityKits.Pathfinding;
 using UnityKits.Pooling;
 using UnityKits.SaveData.Persistence;
@@ -89,6 +91,7 @@ namespace UnityKits.SandboxGodot
                 (TweenFrameProgressionCase.CaseName, () => new TweenFrameProgressionCase()),
                 (TweenGodotBindingsCase.CaseName, () => new TweenGodotBindingsCase(this)),
                 (SaveDataGodotPersistenceCase.CaseName, () => new SaveDataGodotPersistenceCase()),
+                (NavigationGodotTransitionCase.CaseName, () => new NavigationGodotTransitionCase(this)),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
@@ -1834,6 +1837,472 @@ namespace UnityKits.SandboxGodot
                 }
 
                 throw new InvalidOperationException(message);
+            }
+        }
+
+        private sealed class NavigationGodotTransitionCase : ISandboxTestCase
+        {
+            public const string CaseName = "Navigation.Godot_ScreenAndPackedSceneTransitions";
+
+            private sealed class NavHomeRoute : ScreenRoute { }
+
+            private sealed class NavOverlayRoute : ScreenRoute { }
+
+            private sealed class NavSubPageRoute : ScreenRoute { }
+
+            private sealed class NavConfirmRoute : ScreenRoute<string> { }
+
+            private sealed class NavDetailTabRoute : ScreenRoute { }
+
+            private sealed class NavDetailSubRoute : ScreenRoute { }
+
+            private sealed class NavTitleState
+            {
+                public int VisitCount { get; init; }
+            }
+
+            private sealed class NavControlScreen<TRoute> : Screen<TRoute>
+                where TRoute : ScreenRoute
+            {
+                public NavControlScreen(LowerScreenPolicy policy)
+                {
+                    Policy = policy;
+                }
+
+                public LowerScreenPolicy Policy { get; }
+
+                public override LowerScreenPolicy LowerScreenPolicy => Policy;
+
+                public bool Entered { get; private set; }
+
+                public bool Exited { get; private set; }
+
+                public override ValueTask OnEnterAsync(
+                    TRoute route,
+                    ScreenEnterContext context,
+                    CancellationToken cancellationToken
+                )
+                {
+                    Entered = true;
+                    return default;
+                }
+
+                public override ValueTask OnExitAsync(CancellationToken cancellationToken)
+                {
+                    Exited = true;
+                    return default;
+                }
+            }
+
+            private sealed class NavConfirmScreen : Screen<NavConfirmRoute, string>
+            {
+                public override ValueTask OnEnterAsync(
+                    NavConfirmRoute route,
+                    ScreenEnterContext context,
+                    CancellationToken cancellationToken
+                )
+                {
+                    Complete("confirmed");
+                    return default;
+                }
+            }
+
+            private sealed class NavTitleSceneHandler : SceneHandler<NavTitleState>
+            {
+                public int EnterCount { get; private set; }
+
+                public int RestoredVisitCount { get; private set; }
+
+                protected override ValueTask OnEnterAsync(
+                    SceneEnterContext context,
+                    NavTitleState? restoredState,
+                    CancellationToken cancellationToken
+                )
+                {
+                    EnterCount++;
+                    if (restoredState is not null)
+                    {
+                        RestoredVisitCount = restoredState.VisitCount;
+                    }
+
+                    return default;
+                }
+
+                protected override NavTitleState? CaptureState() =>
+                    new() { VisitCount = EnterCount + RestoredVisitCount };
+            }
+
+            private sealed class NavDetailSceneHandler : SceneHandler
+            {
+                public string? ReceivedArg { get; private set; }
+
+                public override ValueTask OnEnterAsync(SceneEnterContext context, CancellationToken cancellationToken)
+                {
+                    if (context.TryGetArgument<string>(out var arg))
+                    {
+                        ReceivedArg = arg;
+                    }
+
+                    return default;
+                }
+            }
+
+            private readonly Node _host;
+            private readonly CancellationTokenSource _cts = new();
+            private Control? _caseRoot;
+            private Task? _runTask;
+
+            public NavigationGodotTransitionCase(Node host)
+            {
+                _host = host;
+            }
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                _caseRoot = new Control { Name = "UnityKits_NavigationGodotCaseRoot" };
+                _host.AddChild(_caseRoot);
+                _runTask = RunAllAsync(_cts.Token);
+            }
+
+            public bool Step(float delta)
+            {
+                if (_runTask is null)
+                {
+                    return false;
+                }
+
+                if (!_runTask.IsCompleted)
+                {
+                    return false;
+                }
+
+                _runTask.GetAwaiter().GetResult();
+                return true;
+            }
+
+            private async Task RunAllAsync(CancellationToken ct)
+            {
+                await VerifyScreenTransitionsAsync(ct);
+                await VerifyPackedSceneTransitionsAsync(ct);
+            }
+
+            private async Task VerifyScreenTransitionsAsync(CancellationToken ct)
+            {
+                var homeNode = new Control { Name = "HomeScreen", Visible = false };
+                var homeBlocker = new ColorRect { Name = "HomeBlocker", Visible = false };
+                var overlayNode = new Control { Name = "OverlayScreen", Visible = false };
+                var subPageNode = new Control { Name = "SubPageScreen", Visible = false };
+                var confirmNode = new Control { Name = "ConfirmScreen", Visible = false };
+
+                homeNode.AddChild(homeBlocker);
+                _caseRoot!.AddChild(homeNode);
+                _caseRoot.AddChild(overlayNode);
+                _caseRoot.AddChild(subPageNode);
+                _caseRoot.AddChild(confirmNode);
+
+                var homeScreen = new NavControlScreen<NavHomeRoute>(LowerScreenPolicy.KeepVisible);
+                var overlayScreen = new NavControlScreen<NavOverlayRoute>(LowerScreenPolicy.KeepVisible);
+                var subPageScreen = new NavControlScreen<NavSubPageRoute>(LowerScreenPolicy.Hide);
+                var confirmScreen = new NavConfirmScreen();
+
+                await using var navigator = ScreenNavigator
+                    .Create()
+                    .Add<NavHomeRoute>(() => homeScreen, _ => new CanvasItemScreenPresentation(homeNode, homeBlocker))
+                    .Add<NavOverlayRoute>(() => overlayScreen, _ => new CanvasItemScreenPresentation(overlayNode))
+                    .Add<NavSubPageRoute>(() => subPageScreen, _ => new CanvasItemScreenPresentation(subPageNode))
+                    .Add<NavConfirmRoute>(() => confirmScreen, _ => new CanvasItemScreenPresentation(confirmNode))
+                    .Build();
+
+                await navigator.PushAsync(new NavHomeRoute(), ct);
+                AssertTrue(
+                    homeScreen.Entered && homeNode.Visible && !homeBlocker.Visible,
+                    "Home screen must be visible without blocker."
+                );
+
+                await navigator.PushAsync(new NavOverlayRoute(), ct);
+                AssertTrue(
+                    overlayScreen.Entered && homeNode.Visible && homeBlocker.Visible && overlayNode.Visible,
+                    "KeepVisible must keep home visible and enable input blocker."
+                );
+
+                await navigator.PushAsync(new NavSubPageRoute(), ct);
+                AssertTrue(
+                    subPageScreen.Entered && !overlayNode.Visible && subPageNode.Visible,
+                    "Hide policy must hide overlay node."
+                );
+
+                var result = await navigator.CallAsync<string>(new NavConfirmRoute(), ct);
+                AssertTrue(result.TryGetValue(out var value) && value == "confirmed", "CallAsync result mismatch.");
+
+                AssertTrue(await navigator.TryGoBackAsync(ct), "First TryGoBackAsync must pop SubPage.");
+                AssertTrue(
+                    subPageScreen.Exited && !subPageNode.Visible && overlayNode.Visible,
+                    "Overlay must become visible again after popping SubPage."
+                );
+
+                AssertTrue(await navigator.TryGoBackAsync(ct), "Second TryGoBackAsync must pop Overlay.");
+                AssertTrue(
+                    overlayScreen.Exited && !overlayNode.Visible && homeNode.Visible && !homeBlocker.Visible,
+                    "Home blocker must turn off after popping Overlay."
+                );
+                AssertTrue(!(await navigator.TryGoBackAsync(ct)), "Root screen cannot go back.");
+            }
+
+            private async Task VerifyPackedSceneTransitionsAsync(CancellationToken ct)
+            {
+                var sceneContainer = new Control { Name = "SceneContainer" };
+                _caseRoot!.AddChild(sceneContainer);
+
+                NavSandboxSceneContentNode? activeContent = null;
+                var backend = new GodotSceneBackend(sceneContainer, root =>
+                {
+                    if (root is not NavSandboxSceneContentNode content)
+                    {
+                        return null;
+                    }
+
+                    if (content.Name.ToString().Contains("Title", StringComparison.Ordinal))
+                    {
+                        content.Handler ??= new NavTitleSceneHandler();
+                    }
+                    else if (content.Name.ToString().Contains("Detail", StringComparison.Ordinal))
+                    {
+                        content.Handler ??= new NavDetailSceneHandler();
+                        if (content.ScreenNavigator is null)
+                        {
+                            var tabNode = new Control { Name = "DetailTab", Visible = false };
+                            var subNode = new Control { Name = "DetailSub", Visible = false };
+                            content.AddChild(tabNode);
+                            content.AddChild(subNode);
+                            content.ScreenNavigator = ScreenNavigator
+                                .Create()
+                                .Add<NavDetailTabRoute>(
+                                    () => new NavControlScreen<NavDetailTabRoute>(LowerScreenPolicy.KeepVisible),
+                                    _ => new CanvasItemScreenPresentation(tabNode)
+                                )
+                                .Add<NavDetailSubRoute>(
+                                    () => new NavControlScreen<NavDetailSubRoute>(LowerScreenPolicy.Hide),
+                                    _ => new CanvasItemScreenPresentation(subNode)
+                                )
+                                .Build();
+                        }
+                    }
+
+                    activeContent = content;
+                    return content;
+                });
+
+                using var navigator = new SceneNavigator(backend);
+                var maxProgress = 0f;
+                navigator.TransitionProgressChanged += v =>
+                {
+                    if (v > maxProgress)
+                    {
+                        maxProgress = v;
+                    }
+                };
+
+                var titleSource = new PackedSceneSource("res://Scenes/NavTitleScene.tscn");
+                var detailSource = new PackedSceneSource("res://Scenes/NavDetailScene.tscn");
+
+                await navigator.PushAsync(titleSource, ct);
+                AssertTrue(navigator.Count == 1, "Title scene must be pushed.");
+                AssertTrue(sceneContainer.GetChildCount() == 1, "Container must hold Title scene node.");
+                AssertTrue(MathF.Abs(maxProgress - 1f) < 1e-4f, "Progress must reach 1.0.");
+
+                await navigator.To(detailSource).WithArgument("item-42").PushAsync(ct);
+                AssertTrue(navigator.Count == 2, "Detail scene must be pushed.");
+                AssertTrue(navigator.Current?.Name == "NavDetailScene", "Current scene name mismatch.");
+                var detailHandler = activeContent?.Handler as NavDetailSceneHandler;
+                AssertTrue(detailHandler?.ReceivedArg == "item-42", "Detail scene argument mismatch.");
+
+                var detailScreenNav = activeContent?.ScreenNavigator;
+                AssertTrue(detailScreenNav is not null, "Detail ScreenNavigator must be resolved.");
+                await detailScreenNav!.PushAsync(new NavDetailTabRoute(), ct);
+                await detailScreenNav.PushAsync(new NavDetailSubRoute(), ct);
+                AssertTrue(detailScreenNav.Count == 2, "Detail screen stack must have 2 entries.");
+
+                AssertTrue(
+                    await NavigationBackCoordinator.TryGoBackAsync(detailScreenNav, navigator, ct),
+                    "Back coordinator must handle inner screen first."
+                );
+                AssertTrue(detailScreenNav.Count == 1 && navigator.Count == 2, "Inner screen should pop before scene.");
+
+                AssertTrue(
+                    await NavigationBackCoordinator.TryGoBackAsync(detailScreenNav, navigator, ct),
+                    "Back coordinator must pop scene when inner screen cannot go back."
+                );
+                AssertTrue(navigator.Count == 1 && navigator.Current?.Name == "NavTitleScene", "Must return to Title.");
+                var restoredTitleHandler = activeContent?.Handler as NavTitleSceneHandler;
+                AssertTrue(restoredTitleHandler?.RestoredVisitCount == 1, "Title scene state must be restored.");
+
+                using var canceled = new CancellationTokenSource();
+                canceled.Cancel();
+                var canceledOk = false;
+                try
+                {
+                    await navigator.PushAsync(detailSource, canceled.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    canceledOk = true;
+                }
+
+                AssertTrue(canceledOk && navigator.Count == 1, "Canceled push must throw and keep stack unchanged.");
+
+                var missingOk = false;
+                try
+                {
+                    await navigator.PushAsync(new PackedSceneSource("res://Scenes/DoesNotExist.tscn"), ct);
+                }
+                catch (SceneLoadException)
+                {
+                    missingOk = true;
+                }
+
+                AssertTrue(missingOk, "Missing PackedScene path must throw SceneLoadException.");
+
+                await VerifyPackedSceneEdgeCasesAndCleanupsAsync(ct);
+            }
+
+            private sealed class TrackingAsyncCleanup : IAsyncDisposable
+            {
+                public bool Disposed { get; private set; }
+
+                public ValueTask DisposeAsync()
+                {
+                    Disposed = true;
+                    return default;
+                }
+            }
+
+            private sealed class UnsupportedSceneSource : SceneSource
+            {
+                public override string Name => "Unsupported";
+            }
+
+            private async Task VerifyPackedSceneEdgeCasesAndCleanupsAsync(CancellationToken ct)
+            {
+                // PackedSceneSource 等価性と引数検証
+                var pathA = new PackedSceneSource("res://Scenes/NavTitleScene.tscn");
+                var pathB = new PackedSceneSource("res://Scenes/NavTitleScene.tscn");
+                AssertTrue(
+                    pathA.Equals(pathB) && pathA.GetHashCode() == pathB.GetHashCode(),
+                    "Path PackedSceneSource equality mismatch."
+                );
+
+                var argExOk = false;
+                try
+                {
+                    _ = new PackedSceneSource("   ");
+                }
+                catch (ArgumentException)
+                {
+                    argExOk = true;
+                }
+                AssertTrue(argExOk, "Whitespace path must throw ArgumentException.");
+
+                // contentResolver 未指定（既定の IGodotSceneContent 自動解決）と PackedScene 直接指定 + AsyncCleanups
+                var defaultContainer = new Control { Name = "DefaultResolverContainer" };
+                _caseRoot!.AddChild(defaultContainer);
+                var defaultBackend = new GodotSceneBackend(defaultContainer);
+
+                var packed = ResourceLoader.Load<PackedScene>("res://Scenes/NavTitleScene.tscn");
+                AssertTrue(packed is not null, "ResourceLoader must load NavTitleScene.tscn.");
+                var instanceSourceA = new PackedSceneSource(packed!);
+                var instanceSourceB = new PackedSceneSource(packed!);
+                AssertTrue(
+                    instanceSourceA.Equals(instanceSourceB)
+                        && instanceSourceA.GetHashCode() == instanceSourceB.GetHashCode(),
+                    "Instance PackedSceneSource equality mismatch."
+                );
+
+                var handle = await defaultBackend.LoadAsync(instanceSourceA, default, null, ct);
+                var godotHandle = (GodotSceneHandle)handle;
+                AssertTrue(godotHandle.RootNode is Control c && !c.Visible, "Scene must stay hidden until Activate.");
+                godotHandle.Activate();
+                AssertTrue(((Control)godotHandle.RootNode).Visible, "Activate must make scene visible.");
+
+                var contentNode = (NavSandboxSceneContentNode)godotHandle.RootNode;
+                var cleanup = new TrackingAsyncCleanup();
+                contentNode.Cleanups.Add(cleanup);
+                AssertTrue(godotHandle.AsyncCleanups.Count == 1, "Default resolver must expose AsyncCleanups.");
+
+                // 並行 UnloadAsync と冪等性
+                await Task.WhenAll(godotHandle.UnloadAsync().AsTask(), godotHandle.UnloadAsync().AsTask());
+                await godotHandle.UnloadAsync();
+                AssertTrue(godotHandle.IsUnloaded, "Handle must be marked unloaded.");
+                AssertTrue(godotHandle.Handler is null, "Disposed handle must not return cached content.");
+
+                // 非 PackedSceneSource 拒否
+                var unsupportedOk = false;
+                try
+                {
+                    await defaultBackend.LoadAsync(new UnsupportedSceneSource(), default, null, ct);
+                }
+                catch (ArgumentException)
+                {
+                    unsupportedOk = true;
+                }
+                AssertTrue(unsupportedOk, "Non-PackedSceneSource must throw ArgumentException.");
+
+                // ツリー外コンテナでのパス指定ロード拒否
+                var detachedContainer = new Node { Name = "DetachedContainer" };
+                var detachedBackend = new GodotSceneBackend(detachedContainer);
+                var detachedOk = false;
+                try
+                {
+                    await detachedBackend.LoadAsync(pathA, default, null, ct);
+                }
+                catch (InvalidOperationException)
+                {
+                    detachedOk = true;
+                }
+                finally
+                {
+                    detachedContainer.Free();
+                }
+                AssertTrue(detachedOk, "Detached container must throw InvalidOperationException.");
+
+                // SceneNavigator 経由で AsyncCleanups が DisposeAsync されること
+                using var nav = new SceneNavigator(defaultBackend);
+                await nav.PushAsync(instanceSourceA, ct);
+                var pushedContainerChild = (NavSandboxSceneContentNode)
+                    defaultContainer.GetChild(defaultContainer.GetChildCount() - 1);
+                pushedContainerChild.Cleanups.Add(cleanup);
+                await nav.ResetAsync(new PackedSceneSource("res://Scenes/NavDetailScene.tscn"), ct);
+                AssertTrue(cleanup.Disposed, "AsyncCleanups must be disposed on scene exit.");
+            }
+
+            public void Dispose()
+            {
+                _cts.Cancel();
+
+                if (_runTask is { IsCompleted: false } pending)
+                {
+                    _ = pending.ContinueWith(
+                        static t => _ = t.Exception,
+                        CancellationToken.None,
+                        TaskContinuationOptions.OnlyOnFaulted | TaskContinuationOptions.ExecuteSynchronously,
+                        TaskScheduler.Default
+                    );
+                }
+                else if (_runTask is { IsFaulted: true } faulted)
+                {
+                    _ = faulted.Exception;
+                }
+
+                _cts.Dispose();
+
+                if (_caseRoot is not null && GodotObject.IsInstanceValid(_caseRoot) && !_caseRoot.IsQueuedForDeletion())
+                {
+                    _caseRoot.GetParent()?.RemoveChild(_caseRoot);
+                    _caseRoot.QueueFree();
+                }
+
+                _caseRoot = null;
             }
         }
     }
