@@ -16,4 +16,7 @@
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\..\Unity\Runtime\Internal\VoxelPrimitives.cs" Link="Internal\VoxelPrimitives.cs" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.Pathfinding.Godot" />
+  </ItemGroup>
 </Project>
