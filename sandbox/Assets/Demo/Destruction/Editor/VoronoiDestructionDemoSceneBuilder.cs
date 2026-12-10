@@ -41,16 +41,22 @@ namespace UnityKits.Destruction.Sandbox.Editor
 
         public static void BuildDemoScene()
         {
-            VoronoiFractureGenerator.GenerateOrLoadDefaultAsset();
+            VoronoiFractureGenerator.GenerateOrLoadAllMethodAssets();
             AssetDatabase.SaveAssets();
             AssetDatabase.Refresh();
 
-            var asset = AssetDatabase.LoadAssetAtPath<VoronoiFractureAsset>(VoronoiFractureGenerator.DefaultAssetPath);
-            if (asset == null)
+            var methods = VoronoiFractureGenerator.AllDemoMethods;
+            var loadedAssets = new VoronoiFractureAsset[methods.Length];
+            for (var i = 0; i < methods.Length; i++)
             {
-                throw new InvalidOperationException(
-                    $"Failed to load baked asset at '{VoronoiFractureGenerator.DefaultAssetPath}'."
-                );
+                var path = VoronoiFractureGenerator.GetDefaultAssetPath(methods[i]);
+                var asset = AssetDatabase.LoadAssetAtPath<VoronoiFractureAsset>(path);
+                if (asset == null)
+                {
+                    throw new InvalidOperationException($"Failed to load baked asset at '{path}'.");
+                }
+
+                loadedAssets[i] = asset;
             }
 
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
@@ -73,7 +79,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
 
             var demoObject = new GameObject("VoronoiBuildingDestructionDemo");
             var demoComponent = demoObject.AddComponent<VoronoiBuildingDestructionDemo>();
-            demoComponent.SetFractureAsset(asset);
+            demoComponent.SetFractureAssets(loadedAssets);
             EditorUtility.SetDirty(demoComponent);
             EditorSceneManager.MarkSceneDirty(scene);
 

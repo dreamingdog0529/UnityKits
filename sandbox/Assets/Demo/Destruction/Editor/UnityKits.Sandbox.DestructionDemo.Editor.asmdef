@@ -3,6 +3,7 @@
   "rootNamespace": "UnityKits.Destruction.Sandbox.Editor",
   "references": [
     "UnityKits.Destruction",
+    "UnityKits.Destruction.Editor",
     "UnityKits.Sandbox.DestructionDemo"
   ],
   "includePlatforms": [

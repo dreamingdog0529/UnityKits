@@ -14,6 +14,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
             var asset = (VoronoiFractureAsset)target;
             var chunks = asset.Chunks;
             var anchorCount = 0;
+            var nonConvexCount = 0;
             var massSum = 0f;
             for (var i = 0; i < chunks.Count; i++)
             {
@@ -22,12 +23,17 @@ namespace UnityKits.Destruction.Sandbox.Editor
                     anchorCount++;
                 }
 
+                if (!chunks[i].IsConvex)
+                {
+                    nonConvexCount++;
+                }
+
                 massSum += chunks[i].Mass;
             }
 
             EditorGUILayout.Space();
             EditorGUILayout.HelpBox(
-                $"Baked Chunks: {chunks.Count} | Anchors: {anchorCount} | Total Mass: {massSum:F2}",
+                $"Method: {asset.FractureMethod} | Baked Chunks: {chunks.Count} | Anchors: {anchorCount} | Non-Convex: {nonConvexCount} | Total Mass: {massSum:F2}",
                 MessageType.Info
             );
 

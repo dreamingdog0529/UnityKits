@@ -34,9 +34,10 @@ namespace UnityKits.Destruction.Sandbox
         private const float DemoMinimumCollisionImpulse = 0.25f;
         private const float RaycastDistance = 200f;
         private const float GuiPanelMargin = 12f;
-        private const float GuiPanelWidth = 310f;
-        private const float GuiPanelHeight = 312f;
+        private const float GuiPanelWidth = 320f;
+        private const float GuiPanelHeight = 420f;
         private const float GuiClickGuardPadding = 4f;
+        private const int MethodGridColumns = 2;
         private const int DeferredDisposeFixedSteps = 2;
         private const float StatsUpdateIntervalSeconds = 0.1f;
 
@@ -51,8 +52,18 @@ namespace UnityKits.Destruction.Sandbox
             public int RemainingFixedSteps;
         }
 
+        private struct CachedRenderMeshEntry
+        {
+            public RenderMeshArray RenderMeshArray;
+            public Material Material;
+            public int ChunkCount;
+        }
+
         [SerializeField]
         private VoronoiFractureAsset _fractureAsset;
+
+        [SerializeField]
+        private VoronoiFractureAsset[] _fractureAssets = Array.Empty<VoronoiFractureAsset>();
 
         [SerializeField]
         private float _fieldRadius = DefaultFieldRadius;
@@ -77,7 +88,10 @@ namespace UnityKits.Destruction.Sandbox
         private Entity _intactProxyEntity;
         private BlobAssetReference<Collider> _intactProxyCollider;
         private GameObject _intactModelRoot;
-        private VoronoiFractureAsset _cachedIntactAsset;
+        private GameObject _cachedIntactSourceModel;
+        private float _cachedIntactUniformScale;
+        private Vector3 _cachedIntactNormalizationOffset;
+        private Material _cachedIntactMaterial;
         private readonly List<int> _validChunkIndices = new List<int>();
         private readonly List<float> _intactAccumulatedStrain = new List<float>();
         private readonly List<float3> _intactAccumulatedImpulse = new List<float3>();
@@ -87,24 +101,27 @@ namespace UnityKits.Destruction.Sandbox
             new List<BlobAssetReference<Collider>>();
         private readonly List<Entity> _spawnedChunkEntities = new List<Entity>();
         private readonly List<PendingDisposal> _pendingDisposals = new List<PendingDisposal>();
+        private readonly Dictionary<VoronoiFractureAsset, CachedRenderMeshEntry> _renderMeshCache =
+            new Dictionary<VoronoiFractureAsset, CachedRenderMeshEntry>();
         private Entity _floorEntity;
         private BlobAssetReference<Collider> _floorCollider;
         private Mesh _floorMesh;
         private Material _floorMaterial;
         private Material _fallbackChunkMaterial;
         private RenderMeshDescription _renderMeshDescription;
-        private RenderMeshArray _cachedChunkRenderMeshArray;
-        private VoronoiFractureAsset _cachedRenderAsset;
-        private Material _cachedRenderMaterial;
-        private int _cachedRenderChunkCount;
         private float _statsRefreshTimer;
         private int _activeClusterCount;
         private int _subClusterCount;
         private int _activeChunkCount;
         private int _detachedChunkCount;
+        private int _selectedMethodIndex;
+        private string[] _cachedMethodLabels;
 
         internal bool IsIntact => _isIntact;
         internal VoronoiFractureAsset FractureAsset => _fractureAsset;
+        internal IReadOnlyList<VoronoiFractureAsset> FractureAssets =>
+            _fractureAssets ?? Array.Empty<VoronoiFractureAsset>();
+        internal int SelectedMethodIndex => _selectedMethodIndex;
         internal GameObject IntactModelRoot => _intactModelRoot;
         internal Entity IntactProxyEntity => _intactProxyEntity;
         internal Entity ClusterEntity => _clusterHandle != null ? _clusterHandle.ClusterEntity : Entity.Null;
@@ -117,6 +134,115 @@ namespace UnityKits.Destruction.Sandbox
         internal void SetFractureAsset(VoronoiFractureAsset asset)
         {
             _fractureAsset = asset;
+            SyncSelectedMethodIndex();
+        }
+
+        internal void SetFractureAssets(VoronoiFractureAsset[] assets)
+        {
+            _fractureAssets = assets ?? Array.Empty<VoronoiFractureAsset>();
+            _cachedMethodLabels = null;
+            if (_fractureAssets.Length > 0)
+            {
+                _fractureAsset = _fractureAssets[0];
+                _selectedMethodIndex = 0;
+            }
+            else
+            {
+                _selectedMethodIndex = 0;
+            }
+        }
+
+        internal bool SelectFractureMethod(int index)
+        {
+            if (_fractureAssets == null || index < 0 || index >= _fractureAssets.Length)
+            {
+                return false;
+            }
+
+            var target = _fractureAssets[index];
+            if (target == null)
+            {
+                return false;
+            }
+
+            if (index == _selectedMethodIndex && _fractureAsset == target && _isIntact)
+            {
+                return true;
+            }
+
+            _selectedMethodIndex = index;
+            _fractureAsset = target;
+            if (_queriesCreated)
+            {
+                ResetToIntact();
+            }
+
+            return true;
+        }
+
+        internal bool SelectFractureMethod(DemoFractureMethod method)
+        {
+            if (_fractureAssets == null)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < _fractureAssets.Length; i++)
+            {
+                if (_fractureAssets[i] != null && _fractureAssets[i].FractureMethod == method)
+                {
+                    return SelectFractureMethod(i);
+                }
+            }
+
+            return false;
+        }
+
+        private void SyncSelectedMethodIndex()
+        {
+            if (_fractureAssets == null || _fractureAssets.Length == 0)
+            {
+                _selectedMethodIndex = 0;
+                return;
+            }
+
+            if (_fractureAsset == null)
+            {
+                _fractureAsset = _fractureAssets[0];
+                _selectedMethodIndex = 0;
+                return;
+            }
+
+            for (var i = 0; i < _fractureAssets.Length; i++)
+            {
+                if (_fractureAssets[i] == _fractureAsset)
+                {
+                    _selectedMethodIndex = i;
+                    return;
+                }
+            }
+        }
+
+        private string[] GetMethodLabels()
+        {
+            if (_fractureAssets == null || _fractureAssets.Length == 0)
+            {
+                return Array.Empty<string>();
+            }
+
+            if (_cachedMethodLabels != null && _cachedMethodLabels.Length == _fractureAssets.Length)
+            {
+                return _cachedMethodLabels;
+            }
+
+            _cachedMethodLabels = new string[_fractureAssets.Length];
+            for (var i = 0; i < _fractureAssets.Length; i++)
+            {
+                var asset = _fractureAssets[i];
+                _cachedMethodLabels[i] = asset != null ? $"[{i + 1}] {asset.FractureMethod}" : $"[{i + 1}] Empty";
+            }
+
+            return _cachedMethodLabels;
         }
 
         internal static Shader FindLitShader()
@@ -162,6 +288,7 @@ namespace UnityKits.Destruction.Sandbox
 
             InitializeFloorResources();
             CreateFloorEntity();
+            SyncSelectedMethodIndex();
             ResetToIntact();
         }
 
@@ -191,14 +318,27 @@ namespace UnityKits.Destruction.Sandbox
         private void OnGUI()
         {
             var panelRect = new Rect(GuiPanelMargin, GuiPanelMargin, GuiPanelWidth, GuiPanelHeight);
-            GUILayout.BeginArea(panelRect, "Voronoi Building Destruction Demo", GUI.skin.window);
+            GUILayout.BeginArea(panelRect, "Building Destruction Fracture Demo", GUI.skin.window);
 
-            var configuredCells = _fractureAsset != null ? _fractureAsset.CellCount : 0;
+            var methodName = _fractureAsset != null ? _fractureAsset.FractureMethod.ToString() : "None";
+            var bakedCount = _fractureAsset != null ? _fractureAsset.Chunks.Count : 0;
             var stateLabel = _isIntact ? "Intact" : "Fractured";
-            GUILayout.Label($"State: {stateLabel}");
-            GUILayout.Label($"Voronoi Cells (Baked): {configuredCells}");
+            GUILayout.Label($"Method: {methodName} | State: {stateLabel}");
+            GUILayout.Label($"Baked Pieces: {bakedCount}");
             GUILayout.Label($"Clusters: {_activeClusterCount} (SubClusters: {_subClusterCount})");
             GUILayout.Label($"Chunks: {_activeChunkCount} (Detached: {_detachedChunkCount})");
+
+            var labels = GetMethodLabels();
+            if (labels.Length > 0)
+            {
+                GUILayout.Space(4f);
+                var nextMethod = GUILayout.SelectionGrid(_selectedMethodIndex, labels, MethodGridColumns);
+                if (nextMethod != _selectedMethodIndex)
+                {
+                    SelectFractureMethod(nextMethod);
+                }
+            }
+
             GUILayout.Space(6f);
 
             GUILayout.BeginHorizontal();
@@ -225,7 +365,7 @@ namespace UnityKits.Destruction.Sandbox
             _fieldImpulse = GUILayout.HorizontalSlider(_fieldImpulse, MinFieldImpulse, MaxFieldImpulse);
 
             GUILayout.Space(6f);
-            GUILayout.Label("Left Click: Raycast Sphere Blast");
+            GUILayout.Label("1-6: Switch Method | Left Click: Blast");
             GUILayout.Label("Space: Center Blast | R: Reset Building");
 
             GUILayout.EndArea();
@@ -248,8 +388,11 @@ namespace UnityKits.Destruction.Sandbox
             {
                 Destroy(_intactModelRoot);
                 _intactModelRoot = null;
-                _cachedIntactAsset = null;
+                _cachedIntactSourceModel = null;
+                _cachedIntactMaterial = null;
             }
+
+            _renderMeshCache.Clear();
 
             if (_floorMaterial != null)
             {
@@ -666,7 +809,14 @@ namespace UnityKits.Destruction.Sandbox
 
         private void EnsureIntactModelInstance()
         {
-            if (_intactModelRoot != null && _cachedIntactAsset == _fractureAsset)
+            var material = ResolveChunkMaterial();
+            if (
+                _intactModelRoot != null
+                && _cachedIntactSourceModel == _fractureAsset.SourceModel
+                && Mathf.Approximately(_cachedIntactUniformScale, _fractureAsset.UniformScale)
+                && (_cachedIntactNormalizationOffset - _fractureAsset.SourceNormalizationOffset).sqrMagnitude < 1e-8f
+                && _cachedIntactMaterial == material
+            )
             {
                 return;
             }
@@ -689,7 +839,6 @@ namespace UnityKits.Destruction.Sandbox
             modelTransform.SetLocalPositionAndRotation(_fractureAsset.SourceNormalizationOffset, Quaternion.identity);
             modelTransform.localScale = Vector3.one * _fractureAsset.UniformScale;
 
-            var material = ResolveChunkMaterial();
             var renderers = modelInstance.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
             for (var i = 0; i < renderers.Length; i++)
             {
@@ -713,7 +862,10 @@ namespace UnityKits.Destruction.Sandbox
                 legacyColliders[i].enabled = false;
             }
 
-            _cachedIntactAsset = _fractureAsset;
+            _cachedIntactSourceModel = _fractureAsset.SourceModel;
+            _cachedIntactUniformScale = _fractureAsset.UniformScale;
+            _cachedIntactNormalizationOffset = _fractureAsset.SourceNormalizationOffset;
+            _cachedIntactMaterial = material;
         }
 
         private void SetIntactModelVisible(bool visible)
@@ -871,19 +1023,27 @@ namespace UnityKits.Destruction.Sandbox
         private RenderMeshArray GetOrCreateChunkRenderMeshArray(Material material, Mesh[] chunkMeshes)
         {
             if (
-                _cachedRenderAsset == _fractureAsset
-                && _cachedRenderMaterial == material
-                && _cachedRenderChunkCount == chunkMeshes.Length
+                _fractureAsset != null
+                && _renderMeshCache.TryGetValue(_fractureAsset, out var cached)
+                && cached.Material == material
+                && cached.ChunkCount == chunkMeshes.Length
             )
             {
-                return _cachedChunkRenderMeshArray;
+                return cached.RenderMeshArray;
             }
 
-            _cachedChunkRenderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
-            _cachedRenderAsset = _fractureAsset;
-            _cachedRenderMaterial = material;
-            _cachedRenderChunkCount = chunkMeshes.Length;
-            return _cachedChunkRenderMeshArray;
+            var renderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
+            if (_fractureAsset != null)
+            {
+                _renderMeshCache[_fractureAsset] = new CachedRenderMeshEntry
+                {
+                    RenderMeshArray = renderMeshArray,
+                    Material = material,
+                    ChunkCount = chunkMeshes.Length,
+                };
+            }
+
+            return renderMeshArray;
         }
 
         private void InitializeFloorResources()
@@ -978,7 +1138,31 @@ namespace UnityKits.Destruction.Sandbox
                 return;
             }
 
-            if (keyboard.spaceKey.wasPressedThisFrame)
+            if (keyboard.digit1Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(0);
+            }
+            else if (keyboard.digit2Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(1);
+            }
+            else if (keyboard.digit3Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(2);
+            }
+            else if (keyboard.digit4Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(3);
+            }
+            else if (keyboard.digit5Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(4);
+            }
+            else if (keyboard.digit6Key.wasPressedThisFrame)
+            {
+                SelectFractureMethod(5);
+            }
+            else if (keyboard.spaceKey.wasPressedThisFrame)
             {
                 SpawnCenterBlast();
             }

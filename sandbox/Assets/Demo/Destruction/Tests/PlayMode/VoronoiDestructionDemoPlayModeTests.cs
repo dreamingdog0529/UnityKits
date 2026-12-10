@@ -245,6 +245,127 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             LogAssert.NoUnexpectedReceived();
         }
 
+        [UnityTest]
+        public IEnumerator DemoScene_AllSixFractureMethods_SwitchSwapDetachFallAndResetCleanly()
+        {
+#if UNITY_EDITOR
+            var loadOp = EditorSceneManager.LoadSceneAsyncInPlayMode(
+                DemoScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single)
+            );
+            Assert.That(loadOp, Is.Not.Null, $"Failed to start loading '{DemoScenePath}'.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+#else
+            Assert.Ignore("PlayMode scene load test requires Unity Editor.");
+            yield break;
+#endif
+
+            yield return null;
+            yield return new WaitForFixedUpdate();
+
+            var demo = Object.FindAnyObjectByType<VoronoiBuildingDestructionDemo>();
+            Assert.That(demo, Is.Not.Null);
+            Assert.That(demo.FractureAssets.Count, Is.EqualTo(6), "Demo scene must contain all 6 fracture methods.");
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            Assert.That(world, Is.Not.Null);
+            var entityManager = world.EntityManager;
+
+            DemoFractureMethod[] expectedMethods =
+            {
+                DemoFractureMethod.Voronoi,
+                DemoFractureMethod.PlaneSlicing,
+                DemoFractureMethod.Radial,
+                DemoFractureMethod.BrickGrid,
+                DemoFractureMethod.Splinter,
+                DemoFractureMethod.NoiseCutter,
+            };
+
+            for (var m = 0; m < expectedMethods.Length; m++)
+            {
+                var method = expectedMethods[m];
+                Assert.That(demo.SelectFractureMethod(method), Is.True, $"Failed to select method {method}.");
+                yield return new WaitForFixedUpdate();
+                demo.UpdateStats();
+
+                Assert.That(demo.FractureAsset, Is.Not.Null, $"{method} asset must not be null.");
+                Assert.That(demo.FractureAsset.FractureMethod, Is.EqualTo(method));
+                Assert.That(demo.IsIntact, Is.True, $"{method} must start intact after switching.");
+                Assert.That(demo.IntactModelRoot.activeSelf, Is.True, $"{method} intact model must be visible.");
+                Assert.That(demo.ClusterEntity, Is.EqualTo(Entity.Null));
+
+                var blastTarget = FindHighestNonAnchorChunkWorldPosition(demo);
+                demo.SpawnSphereRequest(blastTarget, radius: 2.2f, strainAmount: 45f, impulseStrength: 10f);
+
+                Assert.That(demo.IsIntact, Is.False, $"{method} must swap to fractured cluster on damage.");
+                Assert.That(demo.ClusterEntity, Is.Not.EqualTo(Entity.Null));
+                Assert.That(demo.ActiveChunkCount, Is.GreaterThanOrEqualTo(VoronoiFractureAsset.MinCellCount));
+
+                var initialPositions = new Dictionary<Entity, float3>(demo.SpawnedChunkEntities.Count);
+                for (var i = 0; i < demo.SpawnedChunkEntities.Count; i++)
+                {
+                    var chunkEntity = demo.SpawnedChunkEntities[i];
+                    initialPositions[chunkEntity] = entityManager.GetComponentData<LocalToWorld>(chunkEntity).Position;
+                }
+
+                var detachedObserved = false;
+                var fallObserved = false;
+                for (var frame = 0; frame < MaxWaitFramesAfterBlast; frame++)
+                {
+                    yield return new WaitForFixedUpdate();
+                    demo.UpdateStats();
+
+                    if (demo.DetachedChunkCount > 0)
+                    {
+                        detachedObserved = true;
+                    }
+
+                    if (detachedObserved)
+                    {
+                        for (var i = 0; i < demo.SpawnedChunkEntities.Count; i++)
+                        {
+                            var chunkEntity = demo.SpawnedChunkEntities[i];
+                            if (
+                                !entityManager.Exists(chunkEntity)
+                                || !initialPositions.TryGetValue(chunkEntity, out var startPos)
+                            )
+                            {
+                                continue;
+                            }
+
+                            var currentPos = entityManager.GetComponentData<LocalToWorld>(chunkEntity).Position;
+                            if (
+                                math.distance(currentPos, startPos) >= MinimumFallDisplacement
+                                && currentPos.y < startPos.y
+                            )
+                            {
+                                fallObserved = true;
+                                break;
+                            }
+                        }
+
+                        if (fallObserved)
+                        {
+                            break;
+                        }
+                    }
+                }
+
+                Assert.That(detachedObserved, Is.True, $"{method} must detach at least one fragment.");
+                Assert.That(fallObserved, Is.True, $"{method} detached fragments must fall under gravity.");
+
+                demo.ResetToIntact();
+                yield return new WaitForFixedUpdate();
+                demo.UpdateStats();
+                Assert.That(demo.IsIntact, Is.True, $"{method} must reset back to intact.");
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private static Bounds ComputeCombinedWorldBounds(GameObject root)
         {
             var renderers = root.GetComponentsInChildren<MeshRenderer>(includeInactive: false);
