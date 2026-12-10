@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Unity 開発環境の統合セットアップおよび無変更診断スクリプト
+# Unity 開発環境の統合セットアップ・無変更診断・btrfs プールベース更新スクリプト
 # 既定実行: Editor 確認 -> ツール確認・復元 -> アナライザ/NuGet 準備 -> 初回インポート焼成
 # --no-import: 初回インポート焼成をスキップ
+# --update-pool-base: 焼成済みの sandbox/Library と sandbox/Assets/Packages を btrfs プールベースへ安全同期
 # --check: 変更を加えずに前提と整合性のみを診断
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -euo pipefail
@@ -12,6 +13,9 @@ cd "$ROOT"
 
 PROJECT_DIR="sandbox"
 LOG_PREFIX="setup-unity"
+# _shared/scripts/init-worktree.sh と共有するプールベース配置規約: $WT_POOL_DIR/_base/<project>/<PROJECT_DIR>
+readonly WT_POOL_BASE_SUBDIR="_base"
+readonly POOL_FREE_MARGIN_KB=524288
 
 readonly ANALYZER_DLLS=(
   "packages/Audio/Unity/Analyzers/UnityKits.Audio.SourceGenerator.dll"
@@ -30,16 +34,20 @@ Unity 開発環境（Editor・ツール前提・アナライザ・NuGet パッ�
 冪等にセットアップ、または無変更で診断する。
 
 オプション:
-  --check       変更を加えず Editor・ツール・Lockfile・アナライザ・Assets/Packages 整合のみ診断
-  --no-import   初回インポート焼成（Unity -batchmode -quit）をスキップ
-  -h, --help    このヘルプを表示
+  --check             変更を加えず Editor・ツール・Lockfile・アナライザ・Assets/Packages 整合のみ診断
+  --no-import         初回インポート焼成（Unity -batchmode -quit）をスキップ
+  --update-pool-base  既定セットアップと焼成の完了後に sandbox/Library と sandbox/Assets/Packages を
+                      btrfs プールベースへ安全に同期・更新（--check 併用不可、--no-import 併用時は
+                      焼成をスキップし既存の焼成済みキャッシュを検証して同期）
+  -h, --help          このヘルプを表示
 
 環境変数:
-  UNITY_BIN     使用する Unity 実行ファイルパスを明示指定
+  UNITY_BIN           使用する Unity 実行ファイルパスを明示指定
+  WT_POOL_DIR         btrfs ワークツリープールパスを明示指定（既定: ${HOME}/work/wt-pool）
 
 終了コード:
   0  成功 / 診断合格
-  1  前提不足・不整合・ワークツリーガード・実行失敗
+  1  前提不足・不整合・ワークツリーガード・プール未マウント・実行失敗
   2  引数不正
 EOF
 }
@@ -529,9 +537,434 @@ run_initial_import() {
   check_unity_packages_consistency
 }
 
+POOL_DIR_RESOLVED=""
+POOL_PROJECT_NAME=""
+POOL_BASE_PARENT_DIR=""
+POOL_BASE_PROJECT_DIR=""
+POOL_LOCK_FD=""
+POOL_LOCK_DIR=""
+POOL_STAGING_DIR=""
+POOL_BACKUP_DIR=""
+POOL_SWAP_IN_PROGRESS=0
+POOL_MOVED_OLD=0
+POOL_MOVED_NEW=0
+POOL_CLEANUP_DONE=0
+CP_SUPPORTS_REFLINK=""
+
+resolve_project_name() {
+  local real_root=""
+  local repo_base=""
+  local parent_dir=""
+  local project_name=""
+
+  real_root="$(cd "$ROOT" && pwd -P)" || return 1
+  repo_base="$(basename "$real_root")"
+  if [ "$repo_base" = "repo" ]; then
+    parent_dir="$(dirname "$real_root")"
+    if [ "$parent_dir" != "/" ] && [ "$parent_dir" != "." ]; then
+      project_name="$(basename "$parent_dir")"
+    else
+      project_name="$repo_base"
+    fi
+  else
+    project_name="$repo_base"
+  fi
+
+  if [ -z "$project_name" ] || [ "$project_name" = "." ] || [ "$project_name" = ".." ] || [ "$project_name" = "/" ]; then
+    log_error "プロジェクト名の解決に失敗: ${real_root}"
+    return 1
+  fi
+
+  printf '%s\n' "$project_name"
+}
+
+detect_fstype() {
+  local target="$1"
+  local fstype=""
+
+  if command -v findmnt >/dev/null 2>&1; then
+    IFS= read -r fstype < <(findmnt -n -o FSTYPE -T "$target" 2>/dev/null || true) || true
+  fi
+  if [ -z "$fstype" ] && command -v stat >/dev/null 2>&1; then
+    fstype="$(stat -f -c %T -- "$target" 2>/dev/null || true)"
+  fi
+  if [ -z "$fstype" ] && command -v df >/dev/null 2>&1; then
+    fstype="$(LC_ALL=C df -PT -- "$target" 2>/dev/null | awk 'NR==2 {print $2}' || true)"
+  fi
+
+  printf '%s\n' "$fstype"
+}
+
+validate_pool_base_paths() {
+  local check_path=""
+
+  # プール外へのシンボリックリンク追従や通常ファイル衝突による誤書き込みを防ぐ
+  for check_path in \
+    "${POOL_DIR_RESOLVED}/${WT_POOL_BASE_SUBDIR}" \
+    "${POOL_BASE_PARENT_DIR}" \
+    "${POOL_BASE_PROJECT_DIR}"; do
+    if [ -L "$check_path" ]; then
+      log_error "プールベース経路にシンボリックリンクを検出したため中断: ${check_path}"
+      return 1
+    fi
+    if [ -e "$check_path" ] && [ ! -d "$check_path" ]; then
+      log_error "プールベース経路にディレクトリ以外のエントリが存在するため中断: ${check_path}"
+      return 1
+    fi
+  done
+}
+
+validate_pool_dir() {
+  local pool_dir="${WT_POOL_DIR:-${HOME:+${HOME}/work/wt-pool}}"
+  local pool_real=""
+  local fstype=""
+  local project_name=""
+
+  POOL_DIR_RESOLVED=""
+  POOL_PROJECT_NAME=""
+  POOL_BASE_PARENT_DIR=""
+  POOL_BASE_PROJECT_DIR=""
+
+  if [ -z "$pool_dir" ]; then
+    log_error "btrfs プールパスを解決できない（WT_POOL_DIR または HOME を設定）"
+    return 1
+  fi
+  if [ ! -d "$pool_dir" ]; then
+    log_error "btrfs プールディレクトリが存在しない: ${pool_dir}"
+    return 1
+  fi
+  if [ ! -w "$pool_dir" ]; then
+    log_error "btrfs プールディレクトリへ書き込めない: ${pool_dir}"
+    return 1
+  fi
+
+  pool_real="$(cd -- "$pool_dir" 2>/dev/null && pwd -P || true)"
+  if [ -z "$pool_real" ]; then
+    log_error "btrfs プールパスの正規化に失敗: ${pool_dir}"
+    return 1
+  fi
+
+  fstype="$(detect_fstype "$pool_real")"
+  if [ "$fstype" != "btrfs" ]; then
+    log_error "指定プールは btrfs マウントではない: ${pool_real} (fstype=${fstype:-unknown})"
+    log_error "マウント状態を確認するか WT_POOL_DIR で btrfs マウント先を指定"
+    return 1
+  fi
+
+  project_name="$(resolve_project_name)" || return 1
+
+  POOL_DIR_RESOLVED="$pool_real"
+  POOL_PROJECT_NAME="$project_name"
+  POOL_BASE_PARENT_DIR="${pool_real}/${WT_POOL_BASE_SUBDIR}/${project_name}"
+  POOL_BASE_PROJECT_DIR="${POOL_BASE_PARENT_DIR}/${PROJECT_DIR}"
+
+  validate_pool_base_paths || return 1
+
+  log_ok "btrfs プール確認: ${POOL_DIR_RESOLVED} -> ${POOL_BASE_PROJECT_DIR}"
+}
+
+validate_pool_sources_basic() {
+  local src_lib="${PROJECT_DIR}/Library"
+  local src_pkg="${PROJECT_DIR}/Assets/Packages"
+  local src_pkg_meta="${PROJECT_DIR}/Assets/Packages.meta"
+
+  if [ -L "$src_lib" ]; then
+    log_error "同期元の ${src_lib} がシンボリックリンクのためベース同期を拒否"
+    return 1
+  fi
+  if [ ! -d "$src_lib" ] || [ -z "$(find "$src_lib" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+    log_error "同期元の ${src_lib} が存在しないか空（--no-import なしで焼成を実行）"
+    return 1
+  fi
+  if [ -L "$src_pkg" ]; then
+    log_error "同期元の ${src_pkg} がシンボリックリンクのためベース同期を拒否"
+    return 1
+  fi
+  if [ ! -d "$src_pkg" ]; then
+    log_error "同期元の ${src_pkg} が存在しない"
+    return 1
+  fi
+  if [ -L "$src_pkg_meta" ]; then
+    log_error "同期元の ${src_pkg_meta} がシンボリックリンクのためベース同期を拒否"
+    return 1
+  fi
+}
+
+check_pool_free_space() {
+  local src_lib="$1"
+  local src_pkg="$2"
+  local lib_kb=0
+  local pkg_kb=0
+  local required_kb=0
+  local avail_kb=""
+
+  if ! command -v du >/dev/null 2>&1 || ! command -v df >/dev/null 2>&1; then
+    return 0
+  fi
+
+  lib_kb="$(du -sk -- "$src_lib" 2>/dev/null | awk '{print $1}' || true)"
+  pkg_kb="$(du -sk -- "$src_pkg" 2>/dev/null | awk '{print $1}' || true)"
+  avail_kb="$(LC_ALL=C df -Pk -- "$POOL_DIR_RESOLVED" 2>/dev/null | awk 'NR==2 {print $4}' || true)"
+
+  if [[ ! "$lib_kb" =~ ^[0-9]+$ ]] || [[ ! "$pkg_kb" =~ ^[0-9]+$ ]] || [[ ! "$avail_kb" =~ ^[0-9]+$ ]]; then
+    return 0
+  fi
+
+  required_kb=$((lib_kb + pkg_kb + POOL_FREE_MARGIN_KB))
+  if [ "$avail_kb" -lt "$required_kb" ]; then
+    log_error "btrfs プールの空き容量不足: 利用可能=${avail_kb}KB, 必要目安=${required_kb}KB (同期元=$((lib_kb + pkg_kb))KB + 余裕=${POOL_FREE_MARGIN_KB}KB)"
+    return 1
+  fi
+}
+
+copy_tree_preserve() {
+  local src="$1"
+  local dst="$2"
+  local cp_help=""
+
+  if [ -z "$CP_SUPPORTS_REFLINK" ]; then
+    cp_help="$(cp --help 2>&1 || true)"
+    case "$cp_help" in
+      *"--reflink"*) CP_SUPPORTS_REFLINK=1 ;;
+      *) CP_SUPPORTS_REFLINK=0 ;;
+    esac
+  fi
+
+  if [ "$CP_SUPPORTS_REFLINK" -eq 1 ]; then
+    cp --reflink=auto -a -- "$src" "$dst"
+  else
+    cp -a -- "$src" "$dst"
+  fi
+}
+
+rollback_pool_swap() {
+  local dst_project="$POOL_BASE_PROJECT_DIR"
+  local backup_project="${POOL_BACKUP_DIR}/${PROJECT_DIR}"
+  local rollback_failed=0
+
+  log_error "プールベースの差し替え中断・失敗のため既存ベースへロールバック"
+  if [ "$POOL_MOVED_NEW" -eq 1 ]; then
+    if [ -e "$dst_project" ] || [ -L "$dst_project" ]; then
+      rm -rf -- "$dst_project" 2>/dev/null || rollback_failed=1
+    fi
+    POOL_MOVED_NEW=0
+  fi
+  if [ "$POOL_MOVED_OLD" -eq 1 ]; then
+    if [ -e "$backup_project" ] || [ -L "$backup_project" ]; then
+      if mv -- "$backup_project" "$dst_project" 2>/dev/null; then
+        POOL_MOVED_OLD=0
+      else
+        rollback_failed=1
+      fi
+    else
+      rollback_failed=1
+    fi
+  fi
+
+  if [ "$rollback_failed" -ne 0 ]; then
+    log_error "ロールバックに失敗したため退避先を保持して終了（手動復旧先: ${POOL_BACKUP_DIR}）"
+    POOL_BACKUP_DIR=""
+    return 1
+  fi
+  return 0
+}
+
+cleanup_pool_sync() {
+  trap '' INT TERM
+  trap - EXIT
+  if [ "$POOL_CLEANUP_DONE" -eq 1 ]; then
+    return 0
+  fi
+  POOL_CLEANUP_DONE=1
+
+  if [ "$POOL_SWAP_IN_PROGRESS" -eq 1 ]; then
+    rollback_pool_swap || true
+    POOL_SWAP_IN_PROGRESS=0
+  fi
+
+  if [ -n "$POOL_STAGING_DIR" ] && [ -d "$POOL_STAGING_DIR" ]; then
+    rm -rf -- "$POOL_STAGING_DIR" || true
+  fi
+  if [ -n "$POOL_BACKUP_DIR" ] && [ -d "$POOL_BACKUP_DIR" ]; then
+    rm -rf -- "$POOL_BACKUP_DIR" || true
+  fi
+  POOL_STAGING_DIR=""
+  POOL_BACKUP_DIR=""
+
+  if [ -n "$POOL_LOCK_FD" ]; then
+    exec {POOL_LOCK_FD}>&- 2>/dev/null || true
+    POOL_LOCK_FD=""
+  fi
+  if [ -n "$POOL_LOCK_DIR" ] && [ -d "$POOL_LOCK_DIR" ]; then
+    rmdir -- "$POOL_LOCK_DIR" 2>/dev/null || true
+    POOL_LOCK_DIR=""
+  fi
+}
+
+acquire_pool_base_lock() {
+  local lock_parent="$POOL_BASE_PARENT_DIR"
+  local lock_file="${lock_parent}/.setup-unity-pool-base.lock"
+  local lock_dir="${lock_parent}/.setup-unity-pool-base.lock.d"
+
+  mkdir -p -- "$lock_parent"
+
+  # flock 用ロックファイルは inode 入れ替わりレース防止のため解放時に削除しない
+  if command -v flock >/dev/null 2>&1; then
+    if [ -L "$lock_file" ]; then
+      log_error "ロックファイルがシンボリックリンクのため中断: ${lock_file}"
+      return 1
+    fi
+    exec {POOL_LOCK_FD}>>"$lock_file"
+    if ! flock -n "$POOL_LOCK_FD"; then
+      log_error "別の --update-pool-base が実行中のため中断: ${lock_file}"
+      exec {POOL_LOCK_FD}>&- 2>/dev/null || true
+      POOL_LOCK_FD=""
+      return 1
+    fi
+  else
+    if ! mkdir -- "$lock_dir" 2>/dev/null; then
+      log_error "別の --update-pool-base が実行中のため中断（異常終了後の残留時は ${lock_dir} を確認）"
+      return 1
+    fi
+    POOL_LOCK_DIR="$lock_dir"
+  fi
+}
+
+write_pool_base_meta() {
+  local meta_path="$1"
+  local head_rev=""
+  local updated_at=""
+
+  if command -v git >/dev/null 2>&1; then
+    head_rev="$(env -u GIT_DIR -u GIT_WORK_TREE git -C "$ROOT" rev-parse --short=12 HEAD 2>/dev/null || true)"
+  fi
+  updated_at="$(date -u '+%Y-%m-%dT%H:%M:%SZ' 2>/dev/null || true)"
+
+  cat > "$meta_path" <<EOF
+unity_version=${UNITY_ACTUAL_VERSION:-unknown}
+unity_revision=${UNITY_ACTUAL_REVISION:-}
+git_commit=${head_rev:-unknown}
+updated_at_utc=${updated_at:-unknown}
+EOF
+}
+
+sync_pool_base() {
+  local src_lib="${PROJECT_DIR}/Library"
+  local src_pkg="${PROJECT_DIR}/Assets/Packages"
+  local src_pkg_meta="${PROJECT_DIR}/Assets/Packages.meta"
+  local dst_project="$POOL_BASE_PROJECT_DIR"
+  local dst_lib="${dst_project}/Library"
+  local dst_pkg="${dst_project}/Assets/Packages"
+  local start_sec=0
+  local elapsed_sec=0
+  local swap_failed=0
+  local df_summary=""
+
+  unity_check_lockfile "$PROJECT_DIR" "$LOG_PREFIX" || return 1
+  validate_pool_sources_basic || return 1
+  check_analyzers_consistency || return 1
+  check_unity_packages_consistency || return 1
+  check_pool_free_space "$src_lib" "$src_pkg" || return 1
+
+  POOL_CLEANUP_DONE=0
+  POOL_STAGING_DIR=""
+  POOL_BACKUP_DIR=""
+  POOL_LOCK_FD=""
+  POOL_LOCK_DIR=""
+  POOL_SWAP_IN_PROGRESS=0
+  POOL_MOVED_OLD=0
+  POOL_MOVED_NEW=0
+
+  trap 'cleanup_pool_sync' EXIT
+  trap 'cleanup_pool_sync; exit 130' INT
+  trap 'cleanup_pool_sync; exit 143' TERM
+
+  acquire_pool_base_lock || {
+    cleanup_pool_sync
+    return 1
+  }
+
+  # ロック取得後にプール経路を再検証して TOCTOU を防ぐ
+  validate_pool_base_paths || {
+    cleanup_pool_sync
+    return 1
+  }
+
+  # 同一 btrfs ファイルシステム上の親ディレクトリにステージングと退避先を作成し、プロジェクト単位で差し替える
+  POOL_STAGING_DIR="$(mktemp -d "${POOL_BASE_PARENT_DIR}/.staging-${PROJECT_DIR}.XXXXXX")" || {
+    log_error "ステージングディレクトリの作成に失敗: ${POOL_BASE_PARENT_DIR}"
+    cleanup_pool_sync
+    return 1
+  }
+  chmod 0755 "$POOL_STAGING_DIR"
+
+  POOL_BACKUP_DIR="$(mktemp -d "${POOL_BASE_PARENT_DIR}/.backup-${PROJECT_DIR}.XXXXXX")" || {
+    log_error "退避ディレクトリの作成に失敗: ${POOL_BASE_PARENT_DIR}"
+    cleanup_pool_sync
+    return 1
+  }
+
+  start_sec="$SECONDS"
+  log_info "プールベース同期を開始: ${src_lib}, ${src_pkg} -> ${dst_project}"
+
+  copy_tree_preserve "$src_lib" "${POOL_STAGING_DIR}/Library"
+  mkdir -p -- "${POOL_STAGING_DIR}/Assets"
+  copy_tree_preserve "$src_pkg" "${POOL_STAGING_DIR}/Assets/Packages"
+  if [ -f "$src_pkg_meta" ]; then
+    copy_tree_preserve "$src_pkg_meta" "${POOL_STAGING_DIR}/Assets/Packages.meta"
+  fi
+  write_pool_base_meta "${POOL_STAGING_DIR}/.pool-base-meta"
+
+  if [ ! -d "${POOL_STAGING_DIR}/Library" ] || [ -z "$(find "${POOL_STAGING_DIR}/Library" -mindepth 1 -maxdepth 1 -print -quit 2>/dev/null)" ]; then
+    log_error "ステージングした Library の検証に失敗"
+    cleanup_pool_sync
+    return 1
+  fi
+  if [ ! -d "${POOL_STAGING_DIR}/Assets/Packages" ]; then
+    log_error "ステージングした Assets/Packages の検証に失敗"
+    cleanup_pool_sync
+    return 1
+  fi
+
+  # 既存プロジェクトベースを退避後に新ベースへ差し替え、途中失敗・シグナル中断時は既存ベースへ復元する
+  POOL_SWAP_IN_PROGRESS=1
+  set +e
+  if [ -e "$dst_project" ] || [ -L "$dst_project" ]; then
+    mv -- "$dst_project" "${POOL_BACKUP_DIR}/${PROJECT_DIR}" && POOL_MOVED_OLD=1 || swap_failed=1
+  fi
+  if [ "$swap_failed" -eq 0 ]; then
+    mv -- "$POOL_STAGING_DIR" "$dst_project" && POOL_MOVED_NEW=1 || swap_failed=1
+  fi
+  set -e
+
+  if [ "$swap_failed" -ne 0 ]; then
+    cleanup_pool_sync
+    return 1
+  fi
+
+  POOL_SWAP_IN_PROGRESS=0
+  POOL_STAGING_DIR=""
+
+  if command -v sync >/dev/null 2>&1; then
+    sync -f "$dst_project" 2>/dev/null || true
+  fi
+
+  cleanup_pool_sync
+
+  elapsed_sec=$((SECONDS - start_sec))
+  log_ok "プールベース更新完了 (${elapsed_sec}s): ${dst_lib} / ${dst_pkg}"
+  if command -v df >/dev/null 2>&1; then
+    df_summary="$(LC_ALL=C df -Ph -- "$POOL_DIR_RESOLVED" 2>/dev/null | awk 'NR==2 {printf "used=%s avail=%s use%%=%s", $3, $4, $5}' || true)"
+    if [ -n "$df_summary" ]; then
+      log_info "プール容量状態 (${POOL_DIR_RESOLVED}): ${df_summary}"
+    fi
+  fi
+}
+
 main() {
   local check_only=0
   local no_import=0
+  local update_pool_base=0
   local on_worktree=0
 
   while [ $# -gt 0 ]; do
@@ -542,6 +975,10 @@ main() {
         ;;
       --no-import)
         no_import=1
+        shift
+        ;;
+      --update-pool-base)
+        update_pool_base=1
         shift
         ;;
       -h|--help)
@@ -556,8 +993,8 @@ main() {
     esac
   done
 
-  if [ "$check_only" -eq 1 ] && [ "$no_import" -eq 1 ]; then
-    log_error "--check と --no-import は同時に指定できない"
+  if [ "$check_only" -eq 1 ] && { [ "$no_import" -eq 1 ] || [ "$update_pool_base" -eq 1 ]; }; then
+    log_error "--check は --no-import や --update-pool-base と同時に指定できない"
     usage >&2
     exit 2
   fi
@@ -568,15 +1005,15 @@ main() {
     on_worktree=1
   fi
 
-  # ワークツリー上の直接復元はアナライザ DLL の Editor 無効化 .meta を欠落させるためブロックする
+  # ワークツリー上の直接復元およびベース更新は .meta 欠落や未確定キャッシュ混入を防ぐためブロックする
   if [ "$check_only" -eq 0 ] && [ "$on_worktree" -eq 1 ]; then
     local main_repo=""
     main_repo="$(get_main_repo_dir)"
-    log_error "リンクワークツリー上ではセットアップおよび直接復元を実行できない（.meta 欠落による Editor アセンブリ破損防止）"
+    log_error "リンクワークツリー上ではセットアップ・直接復元・プールベース更新を実行できない（.meta 欠落および未確定ベース防止）"
     if [ -n "$main_repo" ]; then
-      log_error "手順 1: メインリポジトリ (${main_repo}) で bash tools/setup-unity.sh を実行して .meta と Library を確定"
+      log_error "手順 1: メインリポジトリ (${main_repo}) で bash tools/setup-unity.sh（または --update-pool-base）を実行して .meta と Library を確定"
     else
-      log_error "手順 1: メインリポジトリで bash tools/setup-unity.sh を実行して .meta と Library を確定"
+      log_error "手順 1: メインリポジトリで bash tools/setup-unity.sh（または --update-pool-base）を実行して .meta と Library を確定"
     fi
     log_error "手順 2: ワークツリーへは init-worktree.sh のメインリポジトリ同期（またはメインリポジトリの sandbox/Assets/Packages の .meta ごと補完コピー）を使用"
     log_error "無変更の診断のみ行う場合は bash tools/setup-unity.sh --check を実行"
@@ -608,6 +1045,13 @@ main() {
   fi
 
   log_info "Unity 環境セットアップを開始"
+  if [ "$update_pool_base" -eq 1 ]; then
+    validate_pool_dir
+    if [ "$no_import" -eq 1 ]; then
+      validate_pool_sources_basic
+      log_warn "Unity バージョンやパッケージ更新時は --no-import なしで再焼成してからベース更新すること"
+    fi
+  fi
   unity_check_lockfile "$PROJECT_DIR" "$LOG_PREFIX"
   check_unity_editor
   check_and_prepare_tools 0 "$on_worktree"
@@ -626,6 +1070,10 @@ main() {
     log_warn "新規パッケージ追加時は Unity で初回インポートを実行して .meta を確定すること"
   else
     run_initial_import
+  fi
+
+  if [ "$update_pool_base" -eq 1 ]; then
+    sync_pool_base
   fi
 
   log_ok "Unity 環境セットアップ完了"
