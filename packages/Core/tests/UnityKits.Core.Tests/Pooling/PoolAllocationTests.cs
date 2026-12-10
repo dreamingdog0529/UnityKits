@@ -1,4 +1,5 @@
 using System;
+using System.Runtime.CompilerServices;
 using NUnit.Framework;
 
 namespace UnityKits.Pooling.Tests
@@ -49,14 +50,7 @@ namespace UnityKits.Pooling.Tests
                 warmup.Dispose();
             }
 
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < MeasuredIterations; i++)
-            {
-                var handle = pool.Rent();
-                handle.Dispose();
-            }
-
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            var allocated = MeasureRentAndReturn(pool);
 
             Assert.That(allocated, Is.EqualTo(0));
         }
@@ -77,18 +71,7 @@ namespace UnityKits.Pooling.Tests
                 }
             }
 
-            var rentedCount = 0;
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < MeasuredIterations; i++)
-            {
-                if (pool.TryRent(out var handle))
-                {
-                    rentedCount++;
-                    handle.Dispose();
-                }
-            }
-
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            var allocated = MeasureTryRentAndReturn(pool, out var rentedCount);
 
             Assert.That(rentedCount, Is.EqualTo(MeasuredIterations));
             Assert.That(lastActive, Is.EqualTo(0));
@@ -115,15 +98,7 @@ namespace UnityKits.Pooling.Tests
                 _ = pool.Rent(2, func);
             }
 
-            var total = 0;
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            for (var i = 0; i < MeasuredIterations; i++)
-            {
-                pool.Rent(0, action);
-                total += pool.Rent(2, func);
-            }
-
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            var allocated = MeasureRentWithState(pool, action, func, out var total);
 
             Assert.That(total, Is.GreaterThan(0));
             Assert.That(allocated, Is.EqualTo(0));
@@ -147,6 +122,17 @@ namespace UnityKits.Pooling.Tests
 
             var startRented = rentedEvents;
             var startReturned = returnedEvents;
+            var allocated = MeasureRentAndReturn(pool);
+
+            Assert.That(rentedEvents - startRented, Is.EqualTo(MeasuredIterations));
+            Assert.That(returnedEvents - startReturned, Is.EqualTo(MeasuredIterations));
+            Assert.That(allocated, Is.EqualTo(0));
+        }
+
+        // Assert.That のボックス化が JIT 命令移動で計測区間に混入するのを防ぐため計測を分離する。
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long MeasureRentAndReturn(ObjectPool<Item> pool)
+        {
             var before = GC.GetAllocatedBytesForCurrentThread();
             for (var i = 0; i < MeasuredIterations; i++)
             {
@@ -154,11 +140,43 @@ namespace UnityKits.Pooling.Tests
                 handle.Dispose();
             }
 
-            var allocated = GC.GetAllocatedBytesForCurrentThread() - before;
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
 
-            Assert.That(rentedEvents - startRented, Is.EqualTo(MeasuredIterations));
-            Assert.That(returnedEvents - startReturned, Is.EqualTo(MeasuredIterations));
-            Assert.That(allocated, Is.EqualTo(0));
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long MeasureTryRentAndReturn(ObjectPool<Item> pool, out int rentedCount)
+        {
+            rentedCount = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < MeasuredIterations; i++)
+            {
+                if (pool.TryRent(out var handle))
+                {
+                    rentedCount++;
+                    handle.Dispose();
+                }
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
+        }
+
+        [MethodImpl(MethodImplOptions.NoInlining)]
+        private static long MeasureRentWithState(
+            ObjectPool<PoolableItem> pool,
+            Action<PoolableItem, int> action,
+            Func<PoolableItem, int, int> func,
+            out int total
+        )
+        {
+            total = 0;
+            var before = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < MeasuredIterations; i++)
+            {
+                pool.Rent(0, action);
+                total += pool.Rent(2, func);
+            }
+
+            return GC.GetAllocatedBytesForCurrentThread() - before;
         }
     }
 }

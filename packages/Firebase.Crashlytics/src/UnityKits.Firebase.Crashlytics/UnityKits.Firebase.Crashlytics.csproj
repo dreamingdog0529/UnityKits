@@ -9,7 +9,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Firebase.Crashlytics</PackageId>
-    <Version>0.4.0</Version>
     <Description>Firebase Crashlytics 向けのクラッシュレポート抽象・バッファ・初期化調停コア。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

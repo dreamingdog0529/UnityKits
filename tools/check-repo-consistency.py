@@ -3,12 +3,14 @@
 
 以下を静的検証する:
 1. UnityKits.slnx と packages/**/*.csproj の収録網羅性
-2. 各キットの Directory.Build.props の <Version> と Unity/package.json の version の一致
-3. SourceGenerator 以外の全プロジェクトで netstandard2.0 が混入していないこと
-4. ルート・sandbox/・sandbox-godot/ の Directory.Packages.props 構成と packages/ 配下での重複禁止
-5. sandbox-godot/ の Godot SDK 版数・project.godot 整合・Pure C# / Godot アダプタ参照境界
-6. packages/*/Godot/ の Pure C# のみ依存制約・Unity 側への逆依存禁止・Godot 版数整合
-7. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
+2. 各キットの Directory.Build.props の <Version> と Unity/package.json の version の一致、および .csproj 側の重複 <Version> 不在
+3. NuGet シンボル既定値の一致（IncludeSymbols=false / DebugType=embedded 等の上書き禁止）
+4. UPM 対象キットの README.md における導入 URL 記載網羅性
+5. SourceGenerator 以外の全プロジェクトで netstandard2.0 が混入していないこと
+6. ルート・sandbox/・sandbox-godot/ の Directory.Packages.props 構成と packages/ 配下での重複禁止
+7. sandbox-godot/ の Godot SDK 版数・project.godot 整合・Pure C# / Godot アダプタ参照境界
+8. packages/*/Godot/ の Pure C# のみ依存制約・Unity 側への逆依存禁止・Godot 版数整合
+9. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
 """
 
 import json
@@ -56,6 +58,52 @@ def check_versions(errors: list[str]) -> int:
             errors.append(
                 f"{kit_dir.name}: Directory.Build.props の Version ({dbp_ver}) と package.json ({pkg_ver}) が不一致"
             )
+    for csproj in sorted(ROOT.glob("packages/**/*.csproj")):
+        tree = ET.parse(csproj)
+        ver_els = tree.findall("./PropertyGroup/Version")
+        if ver_els:
+            errors.append(
+                f"{csproj.relative_to(ROOT)} に重複した <Version> 定義がある（パッケージ側 Directory.Build.props に一本化すること）"
+            )
+    return checked
+
+
+def check_nuget_symbol_defaults(errors: list[str]) -> None:
+    for props_or_proj in sorted(list(ROOT.glob("packages/**/Directory.Build.props")) + list(ROOT.glob("packages/**/*.csproj"))):
+        tree = ET.parse(props_or_proj)
+        rel = props_or_proj.relative_to(ROOT).as_posix()
+        for inc in tree.findall(".//PropertyGroup/IncludeSymbols"):
+            if (inc.text or "").strip().lower() == "false":
+                errors.append(f"{rel} で IncludeSymbols=false が指定されている（ルート既定 snupkg に統一すること）")
+        for dbg in tree.findall(".//PropertyGroup/DebugType"):
+            val = (dbg.text or "").strip().lower()
+            if val in ("embedded", "none"):
+                errors.append(f"{rel} で DebugType={val} が指定されている（ルート既定 snupkg に統一すること）")
+        for fmt in tree.findall(".//PropertyGroup/SymbolPackageFormat"):
+            val = (fmt.text or "").strip().lower()
+            if val and val != "snupkg":
+                errors.append(f"{rel} で SymbolPackageFormat={val} が指定されている（ルート既定 snupkg に統一すること）")
+
+
+def check_upm_readme_urls(errors: list[str]) -> int:
+    checked = 0
+    for kit_dir in sorted((ROOT / "packages").iterdir()):
+        if not kit_dir.is_dir():
+            continue
+        readme = kit_dir / "README.md"
+        pjsons = [p for sub in ("Unity", "Unity.Editor") if (p := kit_dir / sub / "package.json").exists()]
+        if not pjsons:
+            continue
+        if not readme.exists():
+            errors.append(f"{kit_dir.name}: README.md が存在しない")
+            continue
+        text = readme.read_text(encoding="utf-8")
+        for pjson in pjsons:
+            checked += 1
+            sub = pjson.parent.name
+            expected_url = f"https://github.com/dreamingdog0529/UnityKits.git?path=/packages/{kit_dir.name}/{sub}"
+            if not re.search(re.escape(expected_url) + r"(?![A-Za-z0-9_.-])", text):
+                errors.append(f"{readme.relative_to(ROOT)} に UPM 導入 URL ({expected_url}) が未記載")
     return checked
 
 
@@ -407,6 +455,8 @@ def main() -> int:
     errors: list[str] = []
     csproj_count = check_slnx_coverage(errors)
     ver_count = check_versions(errors)
+    check_nuget_symbol_defaults(errors)
+    upm_url_count = check_upm_readme_urls(errors)
     tf_count = check_target_frameworks(errors)
     check_cpm_layout(errors)
     godot_ref_count = check_godot_sandbox_boundaries(errors)
@@ -420,7 +470,7 @@ def main() -> int:
 
     print(
         f"check-repo-consistency: OK ({csproj_count} プロジェクト収録一致 / "
-        f"{ver_count} キット版数一致 / {tf_count} 非SGプロジェクト TFM 適合 / "
+        f"{ver_count} キット版数一致・重複なし / {upm_url_count} UPM URL記載確認 / {tf_count} 非SGプロジェクト TFM 適合 / "
         f"CPM 構成正常 / Godot参照 {godot_ref_count} 件・Godotアダプタ {godot_adapter_count} 件境界適合 / "
         f"{asmdef_count} asmdef 3層境界適合)"
     )

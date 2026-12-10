@@ -1,15 +1,53 @@
 # UnityKits.SaveData
 
-セッション中心のスレッドセーフなプレイヤーセーブデータ基盤（Unity 6000.6）。
+セッション中心のスレッドセーフなプレイヤーセーブデータ基盤。Pure C# コア、Unity 6000.6 アダプタ、Godot 4 .NET アダプタで構成する。
 
-## パッケージ構成（v0.10.0）
+## パッケージ構成
 
-- **`UnityKits.SaveData`**（`Unity/Runtime/`）: コアおよび Unity 機能統合アセンブリ。`IDoc<T>` / `IBag<TKey, T>` / `SaveSession` / `ISaveBackend` / `DirectorySaveBackend` / `SlotSaveBackend` / `InMemorySaveBackend` / `CompressedSaveBackend` / `EncryptedSaveBackend` / `SaveBackend` Fluent パイプライン / `SaveMigration` / `Validation` / `UnitySaveBackend` / `PlayerDataAutoSave` / `LiveSessionRegistry`。
-- **`UnityKits.SaveData.SourceGenerator`**（`Unity/Analyzers/`、`RoslynAnalyzer`）: `[PlayerDataSession]` / `[PlayerDataSingle]` / `[PlayerDataCollection]` / `[PlayerDataKey]` から型安全なセッションクラスを自動生成。
-- **`UnityKits.SaveData.R3`**（`Unity/Runtime/R3/`、`UNITYKITS_SAVEDATA_R3`）: 未購読コスト 0 の `ObserveValue` / `ObserveChanged` / `ObserveCount` / `ObserveIsDirty` / `ObserveLoaded` / `ObserveCommitted`。
-- **`UnityKits.SaveData.VContainer`**（`Unity/Runtime/VContainer/`、`UNITYKITS_SAVEDATA_VCONTAINER`）: `UniTask` 非依存の Fluent 登録 `builder.RegisterSaveData<TSession>()`。
-- **`UnityKits.SaveData.Debug`**（`Unity/Runtime/Debug/`、`UNITYKITS_SAVEDATA_DEBUG`）: `session.BindDebug(host)` によるライブスナップショットと `commit` / `reload` / `resetToDefaults` コントロール。
-- **`UnityKits.SaveData.Editor`**（`packages/SaveData/Unity.Editor/`、`com.dreamingdog0529.savedata.editor`）: セーブデータビューアおよびライブ編集エディタ拡張。
+### レイヤ構成
+
+| レイヤ | プロジェクト / パッケージ | 役割 |
+| --- | --- | --- |
+| Pure C# コア | `packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj` | `IDoc<T>`・`IBag<TKey, T>`・`SaveSession`・`ISaveBackend` 群・Fluent パイプライン・マイグレーション・バリデーションを提供 |
+| Source Generator | `packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj` | `[PlayerDataSession]`・`[PlayerDataSingle]`・`[PlayerDataCollection]`・`[PlayerDataKey]` から型安全なセッションクラスを自動生成 |
+| Unity アダプタ | `packages/SaveData/Unity/` | コア統合ランタイムと `UnitySaveBackend`・`PlayerDataAutoSave`・`LiveSessionRegistry`、任意アダプタ、Analyzer DLL を同梱 |
+| Unity エディタ拡張 | `packages/SaveData/Unity.Editor/` | `com.dreamingdog0529.savedata.editor` としてセーブデータビューアとライブ編集機能を提供 |
+| Godot アダプタ | `packages/SaveData/Godot/UnityKits.SaveData.Godot.csproj` | `user://` パス解決とトラバーサル防止を担う `GodotSavePaths` および `GodotSaveBackend` を提供 |
+
+### Unity アセンブリ構成
+
+- `UnityKits.SaveData`: `Unity/Runtime/` 配置。コアおよび Unity 機能統合アセンブリ
+- `UnityKits.SaveData.SourceGenerator`: `Unity/Analyzers/` 配置の Roslyn Analyzer
+- `UnityKits.SaveData.R3`: `Unity/Runtime/R3/` 配置、`UNITYKITS_SAVEDATA_R3` 有効化。未購読コスト 0 の `ObserveValue`・`ObserveChanged`・`ObserveCount`・`ObserveIsDirty`・`ObserveLoaded`・`ObserveCommitted` を提供
+- `UnityKits.SaveData.VContainer`: `Unity/Runtime/VContainer/` 配置、`UNITYKITS_SAVEDATA_VCONTAINER` 有効化。`UniTask` 非依存の Fluent 登録 `builder.RegisterSaveData<TSession>()` を提供
+- `UnityKits.SaveData.Debug`: `Unity/Runtime/Debug/` 配置、`UNITYKITS_SAVEDATA_DEBUG` 有効化。`session.BindDebug(host)` によるライブスナップショットと `commit`・`reload`・`resetToDefaults` コントロールを提供
+- `UnityKits.SaveData.Editor`: `packages/SaveData/Unity.Editor/` 配置。セーブデータビューアとライブ編集エディタ拡張
+
+## 導入
+
+### Unity UPM
+
+`Packages/manifest.json` にランタイムおよび必要に応じたエディタ拡張の Git URL を追加する。
+
+```json
+"com.dreamingdog0529.savedata": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/SaveData/Unity",
+"com.dreamingdog0529.savedata.editor": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/SaveData/Unity.Editor"
+```
+
+### Godot 4 .NET
+
+Godot プロジェクトの `.csproj` から `UnityKits.SaveData.Godot.csproj` と Source Generator を参照する。
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/packages/SaveData/Godot/UnityKits.SaveData.Godot.csproj" />
+  <ProjectReference
+    Include="path/to/packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj"
+    OutputItemType="Analyzer"
+    ReferenceOutputAssembly="false"
+  />
+</ItemGroup>
+```
 
 ## クイックスタート
 
@@ -54,6 +92,22 @@ using var backend = SaveBackend
 await using var session = await GameSaveSession.OpenAsync(backend);
 session.Profile.Replace(new PlayerProfile { Name = "Alice", Level = 10 });
 session.Items.Upsert(new InventoryItem { ItemId = "potion", Count = 3 });
+await session.CommitAsync();
+```
+
+### Godot での使い方
+
+`GodotSaveBackend` は Godot の `user://` パスを安全に解決し、スロット保存や圧縮・暗号化パイプラインと組み合わせて利用できる。
+
+```csharp
+using UnityKits.SaveData.Persistence;
+
+var backend = GodotSaveBackend
+    .Create("user://PlayerData")
+    .WithSlot(0);
+
+await using var session = await GameSaveSession.OpenAsync(backend);
+session.Profile.Replace(new PlayerProfile { Name = "Alice", Level = 10 });
 await session.CommitAsync();
 ```
 

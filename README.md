@@ -1,45 +1,45 @@
 # UnityKits
 
-Unity / C# 向けの自作ライブラリをまとめたモノレポ。
-自分一人で使う想定のものなので、管理は割と雑です。
+Unity・Godot・Pure C# 向けの自作ライブラリ群をまとめたモノレポ。個人開発用途の軽量な運用構成を取る。
 
 ## パッケージ一覧
 
-全 20 キット（21 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
+全 20 キット・21 UPM パッケージを収録する。`UnityKits.SaveData` はランタイムの `packages/SaveData/Unity` に加えてエディタ拡張の `packages/SaveData/Unity.Editor` を同梱する。
 
-UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/packages/<Kit>/Unity` の形式で導入できます（詳細は各パッケージの README を参照）。
+Unity 向け UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/packages/<Kit>/Unity` の形式で導入する。Godot 向けアダプタの参照方法や詳細な導入手順は各パッケージの README を参照する。
 
-| パッケージ | 説明 | README |
-| --- | --- | --- |
-| UnityKits.AssetLoading | アセット読み込みの基盤を担うパッケージ | [README](packages/AssetLoading/README.md) |
-| UnityKits.Audio | 音源定義による再生とチャンネルの音量を担うパッケージ | [README](packages/Audio/README.md) |
-| UnityKits.Core | 汎用プリミティブ・ライフサイクル・階層時間管理・構造化ログ・オブジェクトプールを提供する共通基盤パッケージ | [README](packages/Core/README.md) |
-| UnityKits.Debug | SignalHost ベースの観測・シグナル操作と録画リプレイ・統合 HTTP/CLI 遠隔制御・各パッケージ標準アダプタによるデバッグ基盤 | [README](packages/Debug/README.md) |
-| UnityKits.Destruction | DOTS ベースの事前破砕・クラスタ分離型メッシュ破壊パッケージ | [README](packages/Destruction/README.md) |
-| UnityKits.Firebase.Core | Firebase の初期化を担う共通基盤パッケージ | [README](packages/Firebase.Core/README.md) |
-| UnityKits.Firebase.Crashlytics | Firebase Crashlytics の取り扱いを担うパッケージ | [README](packages/Firebase.Crashlytics/README.md) |
-| UnityKits.Graphics | 解像度・フルスクリーン・画質・VSync・フレームレートを管理するパッケージ | [README](packages/Graphics/README.md) |
-| UnityKits.Health | DOTS ベースの体力・ダメージ・回復・シールド・無敵・死亡および蘇生ライフサイクル基盤パッケージ | [README](packages/Health/README.md) |
-| UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインド、オンスクリーン操作を統合するパッケージ | [README](packages/Input/README.md) |
-| UnityKits.Inspector | UI Toolkit ベースの Inspector 拡張属性・SerializeReference 型セレクタ・カスタムエディタ補助を担うパッケージ | [README](packages/Inspector/README.md) |
-| UnityKits.Localization | ICU MessageFormat・テーブル分割ロード・キー定数自動生成・言語別フォント選択を担う汎用ローカライズ基盤パッケージ | [README](packages/Localization/README.md) |
-| UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](packages/MasterSerializer/README.md) |
-| UnityKits.Movement | キネマティック・キャラクターモーターを担うパッケージ | [README](packages/Movement/README.md) |
-| UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](packages/Navigation/README.md) |
-| UnityKits.Pathfinding | 地面・壁面・空中を共通ボリュームで探索する 3D 経路探索パッケージ | [README](packages/Pathfinding/README.md) |
-| UnityKits.Projectiles | DOTS ベースの発射物（直進・放物線・追尾・即着レーザー・反射・貫通・起爆）管理パッケージ | [README](packages/Projectiles/README.md) |
-| UnityKits.SaveData | プレイヤーのセーブデータを担うパッケージ（エディタ拡張 `packages/SaveData/Unity.Editor` を同梱） | [README](packages/SaveData/README.md) |
-| UnityKits.Tween | Transform・UI Toolkit・マテリアル・任意プロパティの補間アニメーションを担うパッケージ | [README](packages/Tween/README.md) |
-| UnityKits.UI | UI Toolkit 向けリアクティブ拡張・入力遮断・フォーカス境界・画面 DI スコープを担うパッケージ | [README](packages/UI/README.md) |
+| パッケージ | Godot アダプタ | 説明 | README |
+| --- | --- | --- | --- |
+| UnityKits.AssetLoading | - | アセット読み込み基盤パッケージ | [README](packages/AssetLoading/README.md) |
+| UnityKits.Audio | - | 音源定義による再生とチャンネル音量管理パッケージ | [README](packages/Audio/README.md) |
+| UnityKits.Core | 対応 | 汎用プリミティブ・ライフサイクル・時間管理・ログ・プール統合の共通基盤パッケージ | [README](packages/Core/README.md) |
+| UnityKits.Debug | - | SignalHost ベースの観測と遠隔制御を担うデバッグ基盤パッケージ | [README](packages/Debug/README.md) |
+| UnityKits.Destruction | - | DOTS ベースの事前破砕・クラスタ分離型メッシュ破壊パッケージ | [README](packages/Destruction/README.md) |
+| UnityKits.Firebase.Core | - | Firebase 初期化を担う共通基盤パッケージ | [README](packages/Firebase.Core/README.md) |
+| UnityKits.Firebase.Crashlytics | - | Firebase Crashlytics 連携パッケージ | [README](packages/Firebase.Crashlytics/README.md) |
+| UnityKits.Graphics | - | 解像度・画面モード・品質設定の管理パッケージ | [README](packages/Graphics/README.md) |
+| UnityKits.Health | - | DOTS ベースの体力と生存ライフサイクル基盤パッケージ | [README](packages/Health/README.md) |
+| UnityKits.Input | - | Unity Input System の操作統合パッケージ | [README](packages/Input/README.md) |
+| UnityKits.Inspector | - | UI Toolkit ベースの Inspector 拡張パッケージ | [README](packages/Inspector/README.md) |
+| UnityKits.Localization | - | ICU MessageFormat 対応の汎用ローカライズ基盤パッケージ | [README](packages/Localization/README.md) |
+| UnityKits.MasterSerializer | - | マスタデータのスキーマ管理・バイナリ構築・ランタイム提供パッケージ | [README](packages/MasterSerializer/README.md) |
+| UnityKits.Movement | - | キネマティック・キャラクターモーターパッケージ | [README](packages/Movement/README.md) |
+| UnityKits.Navigation | 対応 | シーン遷移と画面遷移のスタック管理パッケージ | [README](packages/Navigation/README.md) |
+| UnityKits.Pathfinding | 対応 | 疎ボクセルボリュームと Godot 連携に対応する 3D 経路探索パッケージ | [README](packages/Pathfinding/README.md) |
+| UnityKits.Projectiles | - | DOTS ベースの発射物シミュレーションパッケージ | [README](packages/Projectiles/README.md) |
+| UnityKits.SaveData | 対応 | セッション中心のプレイヤーセーブデータ基盤とエディタ拡張パッケージ | [README](packages/SaveData/README.md) |
+| UnityKits.Tween | 対応 | 汎用補間アニメーションパッケージ | [README](packages/Tween/README.md) |
+| UnityKits.UI | - | UI Toolkit 向けリアクティブ拡張と画面制御パッケージ | [README](packages/UI/README.md) |
 
 ## リポジトリ構成
 
 ```text
 UnityKits/
-├── packages/        # 各キットの本体・テスト・UPM パッケージ（packages/<Kit>/Unity 等）
+├── packages/        # 各キットの Pure C# 本体・テスト・Unity UPM パッケージ・Godot アダプタ
 ├── sandbox/         # 全 UPM パッケージをローカル参照する動作確認・Unity テスト用プロジェクト
-├── eng/             # 共通ビルド設定・Roslyn アナライザ配置
-├── tools/           # Git フック設定、リント・整合性検査、アナライザ同期、Unity テスト・ビルド・UI キャプチャスクリプト
+├── sandbox-godot/   # Godot アダプタ対応キットをローカル参照する動作確認・Godot ヘッドレステスト用プロジェクト
+├── eng/             # 共通ビルド設定と Roslyn アナライザ配置
+├── tools/           # 環境セットアップ・リント・整合性検査・テスト・UI キャプチャスクリプト群
 └── UnityKits.slnx   # 全 .NET プロジェクトを束ねるルート統合ソリューション
 ```
 
@@ -47,44 +47,51 @@ UnityKits/
 
 ### Git フックの有効化
 
-clone したら一度だけ、コミット時フックを有効化する。
+clone 後に一度だけコミット時フックを有効化する。テストはコミット時には実行しない。
 
 - Linux / macOS: `sh tools/setup-hooks.sh`
 - Windows: `powershell -File tools/setup-hooks.ps1`
 
-有効化されるフックは次の 2 つ（テストはコミット時には実行しない）。
+有効化されるフックは次の 2 つ。
 
-- `pre-commit`（`tools/lint.sh`）: CSharpier フォーマット検査、USS 検査（`tools/check-uss.py`）、`.slnx` 収録検査、リポジトリ整合性検査（`tools/check-repo-consistency.py`）、影響する `.slnx` / `.csproj` のビルド
-- `commit-msg`: 日本語件名検証（`<prefix>: <日本語の要約>` 形式）
+- `pre-commit`: `tools/lint.sh` による CSharpier フォーマット検査、USS 静的検査、`.slnx` 収録検査、リポジトリ整合性検査、影響プロジェクトのビルド
+- `commit-msg`: `<prefix>: <日本語の要約>` 形式の件名検証
 
 ### `tools/` スクリプト一覧
 
 | スクリプト | 役割と主な使い方 |
 | --- | --- |
-| `tools/setup-hooks.sh` / `tools/setup-hooks.ps1` | Git フック（`pre-commit`・`commit-msg`）を有効化する（clone 後に 1 回実行） |
-| `tools/lint.sh` | ステージ済み変更に対する CSharpier 検査、`tools/check-uss.py`、`.slnx` カバレッジ検査、`tools/check-repo-consistency.py`、影響範囲の `dotnet build` を実行する（`bash tools/lint.sh`） |
-| `tools/check-uss.py` | `.uss` ファイルの静的ルール（タイプセレクタ禁止・色/文字サイズの CSS 変数使用）を検査する（`python3 tools/check-uss.py <file.uss>...`） |
-| `tools/check-repo-consistency.py` | `UnityKits.slnx` 網羅性・`Directory.Build.props` と `package.json` の版数一致・非 SourceGenerator の TFM・CPM 構成・3 層依存境界（Layer 1 独立性・Layer 2 の Debug 任意参照ガード・廃止パッケージ不在）を検査する（`python3 tools/check-repo-consistency.py`） |
-| `tools/sync-analyzers.sh` | 4 つの Roslyn SourceGenerator を Release ビルドし、各キットの `Unity/Analyzers/*.dll` へ同期する（`--check` で差分検査のみ） |
-| `tools/install-unity-analyzers.sh` | `eng/analyzers/Microsoft.Unity.Analyzers.dll` を `sandbox/Assets/RoslynAnalyzers/` へ配置する（`sh tools/install-unity-analyzers.sh`） |
-| `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元する（`sh tools/restore-unity-packages.sh`） |
-| `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode テストを実行し、コンパイルエラー・終了コード・NUnit XML の失敗件数を検証する（`tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>]`） |
-| `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し、実行時・エディタ向けアセンブリのコンパイルを通しで確認する（`bash tools/check-player-build.sh`） |
-| `tools/run-ui-captures.sh` | `Core` の `LogViewer`、`Debug.UI` の `DebugPanel`、`UnityKits.UI` の `UiShowcase` を指定解像度で撮影・検証する（`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>] [--verify]`） |
-| `tools/check-ui-captures.py` | UI キャプチャ画像の第 1 段（決定論的）検査（破損・解像度不一致・完全透明・単色・基準画像差分率）を実行し、後段 VLM 検査向けの JSON 境界を出力する（Python 3 + Pillow、`python3 tools/check-ui-captures.py --capture-dir <dir>`） |
+| `tools/setup-hooks.sh` / `tools/setup-hooks.ps1` | Git フックの有効化。clone 後に 1 回実行 |
+| `tools/lint.sh` | ステージ済み変更に対する CSharpier 検査・USS 検査・`.slnx` 網羅検査・リポジトリ整合性検査・影響範囲ビルドを実行。`bash tools/lint.sh` |
+| `tools/check-uss.py` | `.uss` ファイルの静的ルール違反を検査。`python3 tools/check-uss.py <file.uss>...` |
+| `tools/check-repo-consistency.py` | `UnityKits.slnx` 網羅性・版数一致・TFM・CPM 構成・3 層依存境界を検査。`python3 tools/check-repo-consistency.py` |
+| `tools/sync-analyzers.sh` | Roslyn SourceGenerator を Release ビルドし各キットの `Unity/Analyzers/*.dll` へ同期。差分検査のみは `--check` |
+| `tools/setup-unity.sh` | Unity 開発環境の冪等セットアップ・無変更診断・btrfs プールベース更新を実行。`bash tools/setup-unity.sh [--check \| --no-import \| --update-pool-base]` |
+| `tools/install-unity-analyzers.sh` | `eng/analyzers/Microsoft.Unity.Analyzers.dll` を `sandbox/Assets/RoslynAnalyzers/` へ配置。`sh tools/install-unity-analyzers.sh` |
+| `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元。`sh tools/restore-unity-packages.sh` |
+| `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode テストを実行しコンパイルエラー・終了コード・NUnit XML を検証。`tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>]` |
+| `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し実行時・エディタ向けアセンブリのコンパイルを検証。`bash tools/check-player-build.sh` |
+| `tools/setup-godot.sh` | ピン留めされた Godot .NET バイナリの取得・ハッシュ検証・キャッシュ展開・`sandbox-godot` ビルド確認を実行。`bash tools/setup-godot.sh [--check \| --no-build]` |
+| `tools/check-godot-tests.sh` | `sandbox-godot` の警告ゼロビルドと `Godot --headless` 結合テストを実行し結果 JSON・ランタイムエラー・0 件実行を検証。`bash tools/check-godot-tests.sh [--filter <expr>] [--timeout <sec>] [--quit-after <frames>]` |
+| `tools/godot-version.txt` | Godot .NET のピン留めバージョン・ダウンロード URL・SHA256 / SHA512 チェックサム定義 |
+| `tools/lib/resolve-unity.sh` | Unity 実行ファイル解決・バージョン一致確認・`UnityLockfile` 検査の共通ライブラリ。各スクリプトから `source` して利用 |
+| `tools/lib/resolve-godot.sh` | Godot .NET 実行ファイル解決とバージョン定義検証の共通ライブラリ。各スクリプトから `source` して利用 |
+| `tools/run-ui-captures.sh` | `LogViewer`・`DebugPanel`・`UiShowcase` を指定解像度で撮影し検証を実行。`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>] [--verify]` |
+| `tools/check-ui-captures.py` | UI キャプチャ画像の決定論的検査を実行し後段 VLM 検査向けの JSON を出力。Python 3 と Pillow が必要。`python3 tools/check-ui-captures.py --capture-dir <dir>` |
+| `tools/tests/test_check_ui_captures.py` | `tools/check-ui-captures.py` と `tools/run-ui-captures.sh --verify` の自動テストスイート。`python3 -m unittest tools/tests/test_check_ui_captures.py` |
 
 ### Unity 側のテストとサンドボックス
 
-Unity 側のテストと動作確認は、リポジトリ直下の `sandbox` プロジェクトに集約している。各ライブラリの UPM パッケージをまとめてローカル参照しており、開けば全ライブラリを同時に試せる。初回セットアップ時はプロジェクトを開く前に次のスクリプトで NuGet DLL とアナライザを準備し、Unity エディタでインポートして `.meta` を確定させる。
+Unity 側のテストと動作確認はリポジトリ直下の `sandbox` プロジェクトに集約している。各ライブラリの UPM パッケージをまとめてローカル参照しており、開けば全ライブラリを同時に試せる。初回セットアップ時はプロジェクトを開く前に次のスクリプトで NuGet DLL とアナライザを準備し、Unity エディタでインポートして `.meta` を確定させる。
 
 ```bash
 sh tools/restore-unity-packages.sh
 sh tools/install-unity-analyzers.sh
 ```
 
-`git worktree` で作業用ワークツリーを作成する場合は、`nugetforunity` CLI 単体復元では Roslyn アナライザ DLL の Editor 無効化 `.meta` が欠落し Editor アセンブリ全体がロード失敗するため、`tools/restore-unity-packages.sh` 単体復元を代替にせず、メインリポジトリ側の正常インポート済み `sandbox/Assets/Packages` を `.meta` ごと補完コピーする（正本 `/home/user/work/_shared/scripts/init-worktree.sh` は既定で元リポジトリから自動同期する）。
+`git worktree` で作業用ワークツリーを作成する場合は、`nugetforunity` CLI 単体復元では Roslyn アナライザ DLL の Editor 無効化 `.meta` が欠落し Editor アセンブリ全体がロード失敗する。そのため `tools/restore-unity-packages.sh` 単体復元を代替にせず、メインリポジトリ側の正常インポート済み `sandbox/Assets/Packages` を `.meta` ごと補完コピーする。正本スクリプト `/home/user/work/_shared/scripts/init-worktree.sh` は既定で元リポジトリから自動同期する。
 
-EditMode テストは標準ゲートスクリプト `tools/check-unity-tests.sh` で実行・結果検証できる。特定のテストアセンブリや名前空間・テスト名だけを実行したい場合は `--assembly` / `--filter`（または Unity の `-assemblyNames` / `-testFilter`）を指定する。
+EditMode テストは標準ゲートスクリプト `tools/check-unity-tests.sh` で実行・結果検証する。特定のテストアセンブリや名前空間・テスト名だけを実行する場合は `--assembly` または `--filter` を指定する。
 
 ```bash
 # 全 EditMode テストを実行する場合
@@ -97,9 +104,33 @@ tools/check-unity-tests.sh --filter "UnityKits.Navigation"
 tools/check-unity-tests.sh --assembly "UnityKits.Navigation.Tests.EditMode"
 ```
 
+### Godot 側のテストとサンドボックス
+
+Godot 側のテストと動作確認はリポジトリ直下の `sandbox-godot/` プロジェクトに集約している。`SandboxGodot.csproj` から Godot アダプタ対応の 5 キットをローカル参照し、`Godot --headless` 上でフレームループ結合テストを実行できる。
+
+初回セットアップや環境診断は `tools/setup-godot.sh` を使う。ピン留めバージョンは `tools/godot-version.txt` で管理する。
+
+```bash
+# Godot (.NET) バイナリの取得・検証と sandbox-godot の初回ビルド確認
+bash tools/setup-godot.sh
+
+# 変更を加えずに前提と整合性のみ診断
+bash tools/setup-godot.sh --check
+```
+
+ヘッドレス結合テストは `tools/check-godot-tests.sh` で実行する。
+
+```bash
+# 全 Godot 結合テストを実行する場合
+bash tools/check-godot-tests.sh
+
+# テストケース名の部分一致で絞り込む場合
+bash tools/check-godot-tests.sh --filter "Navigation"
+```
+
 ### プレイヤービルドの確認
 
-エディタ内テストではプレイヤー向けのコンパイルを確認できない。全パッケージがプレイヤービルドで通ることは、次のスクリプトで確認する。プロジェクトを開く段階でエディタ向けアセンブリのコンパイルも同時に確認される。
+エディタ内テストではプレイヤー向けのコンパイルを確認できない。全パッケージがプレイヤービルドで通ることは次のスクリプトで確認する。プロジェクトを開く段階でエディタ向けアセンブリのコンパイルも同時に確認される。
 
 ```bash
 bash tools/check-player-build.sh
@@ -107,14 +138,14 @@ bash tools/check-player-build.sh
 
 ### SourceGenerator 同期と UI キャプチャ
 
-Roslyn SourceGenerator を変更した場合は、UPM パッケージ内の DLL を再ビルド・同期する（CI 等での差分確認には `--check` を使う）。
+Roslyn SourceGenerator を変更した場合は、UPM パッケージ内の DLL を再ビルドして同期する。CI などでの差分確認には `--check` を使う。
 
 ```bash
 bash tools/sync-analyzers.sh
 bash tools/sync-analyzers.sh --check
 ```
 
-UI 画面（`LogViewer`・`DebugPanel`・`UiShowcase`）のレイアウト・描画確認は `tools/run-ui-captures.sh` で実行できる（X ディスプレイが必要）。
+`LogViewer`・`DebugPanel`・`UiShowcase` のレイアウトと描画確認は `tools/run-ui-captures.sh` で実行する。実行には X ディスプレイが必要。
 
 ```bash
 tools/run-ui-captures.sh

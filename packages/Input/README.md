@@ -8,6 +8,14 @@ Unity Input System のアセット管理、マップ切替、ポーリング読�
 
 コアの必須依存は `com.unity.inputsystem` と `Microsoft.Extensions.Logging.Abstractions` のみで、`UniTask`・`R3`・`VContainer`・`MessagePipe` への必須依存はない。オンスクリーンスティックはコア `UnityKits.Input`（R3 拡張は `UnityKits.Input.R3`）へ統合し、外部パッケージ依存のある R3・VContainer・Debug・Navigation のみを `Unity/Runtime/<Adapter>/` 配下の任意アダプタ（`autoReferenced: true`、`versionDefines` 自動有効化）として分離している。
 
+## 入れ方
+
+UPM で導入する。
+
+```json
+"com.dreamingdog0529.input": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Input/Unity"
+```
+
 ### 事前コンパイル DLL の導入前提
 
 Unity プロジェクト側（NuGetForUnity 等）に以下の事前コンパイル DLL が配置されている必要がある。
@@ -20,11 +28,11 @@ Unity プロジェクト側（NuGetForUnity 等）に以下の事前コンパイ
 
 | アセンブリ | 配置 | 役割 | `defineConstraints` |
 |---|---|---|---|
-| `UnityKits.Input` | `Unity/Runtime/` | コア（`InputService`、`InputServiceBuilder`、`InputButton`、`InputValue<T>`、`InputBindings`、`RebindBuilder`、`BackInputRouter`、`OnScreenStickElement`） | なし |
+| `UnityKits.Input` | `Unity/Runtime/` | コア：`InputService`・`InputServiceBuilder`・`InputButton`・`InputValue<T>`・`InputBindings`・`RebindBuilder`・`BackInputRouter`・`OnScreenStickElement` | なし |
 | `UnityKits.Input.R3` | `Unity/Runtime/R3/` | `ObserveStarted` / `ObservePerformed` / `ObserveCanceled` / `ObserveActiveMapsChanged` / `ObserveIsSuppressed` / `ObserveBindingsChanged` / `ObserveIsRebinding` / `ObserveValue` / `ObserveIsPressed` | `UNITYKITS_INPUT_R3` |
 | `UnityKits.Input.VContainer` | `Unity/Runtime/VContainer/` | `builder.RegisterInput(template)` / `RegisterInputAsset(asset)` の Fluent DI 登録 | `UNITYKITS_INPUT_VCONTAINER` |
 | `UnityKits.Input.Debug` | `Unity/Runtime/Debug/` | `input.BindDebug(host)` によるアクティブマップ・抑止・リバインド・上書き数の観測と操作 | `UNITYKITS_INPUT_DEBUG` |
-| `UnityKits.Input.Navigation` | `Unity/Runtime/Navigation/` | `BindBackNavigation` / `RegisterScreenNavigator` / `RegisterSceneNavigator`（画面を先に閉じ、未消費時のみシーンを戻す） | `UNITYKITS_INPUT_NAVIGATION` |
+| `UnityKits.Input.Navigation` | `Unity/Runtime/Navigation/` | `BindBackNavigation` / `RegisterScreenNavigator` / `RegisterSceneNavigator` を提供し、画面を先に閉じて未消費時のみシーンを戻す | `UNITYKITS_INPUT_NAVIGATION` |
 
 ## 使い方
 

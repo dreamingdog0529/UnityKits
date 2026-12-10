@@ -4,6 +4,14 @@ UnityKits モノレポの統合観測・遠隔制御レイヤー（UPM パッケ
 
 状態スナップショット（`ISignalSection`）と遠隔操作ノード（`ISignalNode`）を単一ホスト **`SignalHost`** に一本化し、**Signals**・**DebugHttpServer**・**CLI（`unitykits-debug`）** の 3 面と **DebugPanelView（UI Toolkit）** を提供する。
 
+## 入れ方
+
+UPM で導入する。
+
+```json
+"com.dreamingdog0529.debug": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Debug/Unity"
+```
+
 ## 構成
 
 | コンポーネント | 役割 | ターゲット |
@@ -15,7 +23,7 @@ UnityKits モノレポの統合観測・遠隔制御レイヤー（UPM パッケ
 | `UnityKits.Debug.Unity` | フレーム駆動ホスト `UnityDebugHost`、`DebugHostBehaviour` | Unity Runtime |
 | `UnityKits.Debug.UI` | UI Toolkit オーバーレイ `DebugPanelView`・`DebugPanelModel` | Unity Runtime |
 | `UnityKits.Debug.VContainer` | `RegisterDebug` DI 拡張 | Unity Runtime |
-| `UnityKits.Debug.Core` | `UnityKits.Core`（Time・Lifecycle・Pooling・Logging）向けアダプタ | Unity Runtime |
+| `UnityKits.Debug.Core` | `UnityKits.Core` の Time・Lifecycle・Pooling・Logging 向けアダプタ | Unity Runtime |
 
 ## クイックスタート
 
