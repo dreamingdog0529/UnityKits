@@ -4,50 +4,41 @@ using UnityEngine;
 
 namespace UnityKits.Destruction.Editor
 {
-    public enum FractureMethodKind
-    {
-        Voronoi = 0,
-        PlaneSlicing = 1,
-        Radial = 2,
-        BrickGrid = 3,
-        Splinter = 4,
-        NoiseCutter = 5,
-    }
-
     public static class FractureConstants
     {
-        public const int MinPieceCount = 2;
-        public const int MaxPieceCount = 128;
-        public const int DefaultPieceCount = 24;
-        public const int DefaultSeed = 42;
+        public const int MinPieceCount = FracturedMeshAsset.MinPieceCount;
+        public const int MaxPieceCount = FracturedMeshAsset.MaxPieceCount;
+        public const int DefaultPieceCount = FracturedMeshAsset.DefaultPieceCount;
+        public const int DefaultSeed = FracturedMeshAsset.DefaultRandomSeed;
         public const float MinAngleJitter = 0f;
-        public const float MaxAngleJitter = 0.45f;
-        public const float DefaultPlaneAngleJitter = 0.15f;
-        public const int MinRadialSpokes = 3;
-        public const int MaxRadialSpokes = 24;
-        public const int DefaultRadialSpokes = 8;
-        public const int MinRadialRings = 1;
-        public const int MaxRadialRings = 6;
-        public const int DefaultRadialRings = 3;
-        public const int MinRadialDepthSlices = 1;
-        public const int MaxRadialDepthSlices = 4;
-        public const int DefaultRadialDepthSlices = 1;
-        public const float DefaultRadialAngleJitter = 0.12f;
-        public const int MinGridDivision = 1;
-        public const int MaxGridDivision = 16;
+        public const float MaxAngleJitter = FracturedMeshAsset.MaxPlaneAngleJitter;
+        public const float DefaultPlaneAngleJitter = FracturedMeshAsset.DefaultPlaneAngleJitter;
+        public const int MinRadialSpokes = FracturedMeshAsset.MinRadialSpokeCount;
+        public const int MaxRadialSpokes = FracturedMeshAsset.MaxRadialSpokeCount;
+        public const int DefaultRadialSpokes = FracturedMeshAsset.DefaultRadialSpokeCount;
+        public const int MinRadialRings = FracturedMeshAsset.MinRadialRingCount;
+        public const int MaxRadialRings = FracturedMeshAsset.MaxRadialRingCount;
+        public const int DefaultRadialRings = FracturedMeshAsset.DefaultRadialRingCount;
+        public const int MinRadialDepthSlices = FracturedMeshAsset.MinRadialDepthSlices;
+        public const int MaxRadialDepthSlices = FracturedMeshAsset.MaxRadialDepthSlices;
+        public const int DefaultRadialDepthSlices = FracturedMeshAsset.DefaultRadialDepthSlices;
+        public const float MaxRadialAngleJitter = FracturedMeshAsset.MaxRadialAngleJitter;
+        public const float DefaultRadialAngleJitter = FracturedMeshAsset.DefaultRadialAngleJitter;
+        public const int MinGridDivision = FracturedMeshAsset.MinGridDivision;
+        public const int MaxGridDivision = FracturedMeshAsset.MaxGridDivision;
         public const float MinRunningBondOffset = 0f;
-        public const float MaxRunningBondOffset = 0.5f;
-        public const float DefaultRunningBondOffset = 0.5f;
-        public const float MinFiberElongation = 1.5f;
-        public const float MaxFiberElongation = 12f;
-        public const float DefaultFiberElongation = 5f;
-        public const int MaxNoiseCutterPieces = 64;
+        public const float MaxRunningBondOffset = FracturedMeshAsset.MaxRunningBondOffset;
+        public const float DefaultRunningBondOffset = FracturedMeshAsset.DefaultRunningBondOffset;
+        public const float MinFiberElongation = FracturedMeshAsset.MinFiberElongation;
+        public const float MaxFiberElongation = FracturedMeshAsset.MaxFiberElongation;
+        public const float DefaultFiberElongation = FracturedMeshAsset.DefaultFiberElongation;
+        public const int MaxNoiseCutterPieces = FracturedMeshAsset.MaxNoiseCutterPieces;
         public const float MinNoiseIrregularity = 0f;
         public const float MaxNoiseIrregularity = 1f;
-        public const float DefaultNoiseIrregularity = 0.45f;
-        public const int MinNoiseSubdivisions = 2;
-        public const int MaxNoiseSubdivisions = 6;
-        public const int DefaultNoiseSubdivisions = 3;
+        public const float DefaultNoiseIrregularity = FracturedMeshAsset.DefaultNoiseIrregularity;
+        public const int MinNoiseSubdivisions = FracturedMeshAsset.MinNoiseSurfaceSubdivisions;
+        public const int MaxNoiseSubdivisions = FracturedMeshAsset.MaxNoiseSurfaceSubdivisions;
+        public const int DefaultNoiseSubdivisions = FracturedMeshAsset.DefaultNoiseSurfaceSubdivisions;
     }
 
     public readonly struct FractureVertex
