@@ -22,6 +22,7 @@ namespace UnityKits.Destruction.Sandbox
         private const float DefaultFieldRadius = 1.8f;
         private const float DefaultFieldStrain = 30f;
         private const float DefaultFieldImpulse = 10f;
+        private const float DefaultFieldFalloffExponent = 1f;
         private const float DefaultProximityTolerance = 0.08f;
         private const float MinFieldRadius = 0.5f;
         private const float MaxFieldRadius = 5.0f;
@@ -34,7 +35,7 @@ namespace UnityKits.Destruction.Sandbox
         private const float RaycastDistance = 200f;
         private const float GuiPanelMargin = 12f;
         private const float GuiPanelWidth = 310f;
-        private const float GuiPanelHeight = 290f;
+        private const float GuiPanelHeight = 312f;
         private const float GuiClickGuardPadding = 4f;
         private const int DeferredDisposeFixedSteps = 2;
         private const float StatsUpdateIntervalSeconds = 0.1f;
@@ -46,6 +47,7 @@ namespace UnityKits.Destruction.Sandbox
         {
             public RuntimeClusterHandle Handle;
             public List<BlobAssetReference<Collider>> CustomColliders;
+            public BlobAssetReference<Collider> SingleCollider;
             public int RemainingFixedSteps;
         }
 
@@ -70,7 +72,17 @@ namespace UnityKits.Destruction.Sandbox
         private EntityQuery _requestQuery;
         private EntityQuery _physicsWorldQuery;
         private bool _queriesCreated;
+        private bool _isIntact;
         private RuntimeClusterHandle _clusterHandle;
+        private Entity _intactProxyEntity;
+        private BlobAssetReference<Collider> _intactProxyCollider;
+        private GameObject _intactModelRoot;
+        private VoronoiFractureAsset _cachedIntactAsset;
+        private readonly List<int> _validChunkIndices = new List<int>();
+        private readonly List<float> _intactAccumulatedStrain = new List<float>();
+        private readonly List<float3> _intactAccumulatedImpulse = new List<float3>();
+        private readonly List<float> _pendingStrainDeltas = new List<float>();
+        private readonly List<float3> _pendingImpulseDeltas = new List<float3>();
         private readonly List<BlobAssetReference<Collider>> _ownedCustomColliders =
             new List<BlobAssetReference<Collider>>();
         private readonly List<Entity> _spawnedChunkEntities = new List<Entity>();
@@ -91,6 +103,10 @@ namespace UnityKits.Destruction.Sandbox
         private int _activeChunkCount;
         private int _detachedChunkCount;
 
+        internal bool IsIntact => _isIntact;
+        internal VoronoiFractureAsset FractureAsset => _fractureAsset;
+        internal GameObject IntactModelRoot => _intactModelRoot;
+        internal Entity IntactProxyEntity => _intactProxyEntity;
         internal Entity ClusterEntity => _clusterHandle != null ? _clusterHandle.ClusterEntity : Entity.Null;
         internal int ActiveClusterCount => _activeClusterCount;
         internal int SubClusterCount => _subClusterCount;
@@ -146,7 +162,7 @@ namespace UnityKits.Destruction.Sandbox
 
             InitializeFloorResources();
             CreateFloorEntity();
-            RebuildCluster();
+            ResetToIntact();
         }
 
         private void FixedUpdate()
@@ -178,6 +194,8 @@ namespace UnityKits.Destruction.Sandbox
             GUILayout.BeginArea(panelRect, "Voronoi Building Destruction Demo", GUI.skin.window);
 
             var configuredCells = _fractureAsset != null ? _fractureAsset.CellCount : 0;
+            var stateLabel = _isIntact ? "Intact" : "Fractured";
+            GUILayout.Label($"State: {stateLabel}");
             GUILayout.Label($"Voronoi Cells (Baked): {configuredCells}");
             GUILayout.Label($"Clusters: {_activeClusterCount} (SubClusters: {_subClusterCount})");
             GUILayout.Label($"Chunks: {_activeChunkCount} (Detached: {_detachedChunkCount})");
@@ -191,7 +209,7 @@ namespace UnityKits.Destruction.Sandbox
 
             if (GUILayout.Button("Reset [R]"))
             {
-                RebuildCluster();
+                ResetToIntact();
             }
 
             GUILayout.EndHorizontal();
@@ -220,10 +238,18 @@ namespace UnityKits.Destruction.Sandbox
                 _entityManager.CompleteAllTrackedJobs();
             }
 
+            DestroyIntactProxyEntity(deferDisposal: false);
             DestroyClusterEntities(deferDisposal: false);
             FlushPendingDisposals(forceImmediate: true);
             CleanupFloor();
             DisposeQueries();
+
+            if (_intactModelRoot != null)
+            {
+                Destroy(_intactModelRoot);
+                _intactModelRoot = null;
+                _cachedIntactAsset = null;
+            }
 
             if (_floorMaterial != null)
             {
@@ -238,7 +264,7 @@ namespace UnityKits.Destruction.Sandbox
             }
         }
 
-        internal void RebuildCluster()
+        internal void ResetToIntact()
         {
             if (_world == null || !_world.IsCreated)
             {
@@ -246,107 +272,34 @@ namespace UnityKits.Destruction.Sandbox
             }
 
             DestroyClusterEntities(deferDisposal: true);
+            DestroyIntactProxyEntity(deferDisposal: true);
+
+            RefreshValidChunkIndices();
+            ResetIntactAccumulatedStrain();
 
             if (_fractureAsset == null)
             {
+                SetIntactModelVisible(false);
+                _isIntact = false;
+                _statsRefreshTimer = 0f;
+                UpdateStats();
                 return;
             }
 
-            var sourceChunks = _fractureAsset.Chunks;
-            var validIndices = new List<int>(sourceChunks.Count);
-            for (var i = 0; i < sourceChunks.Count; i++)
+            if (_fractureAsset.SourceModel == null)
             {
-                if (sourceChunks[i].Mesh != null)
-                {
-                    validIndices.Add(i);
-                }
-            }
-
-            if (validIndices.Count == 0)
-            {
+                SetIntactModelVisible(false);
+                _isIntact = false;
+                SpawnFracturedCluster(priorAccumulatedStrain: null, priorAccumulatedImpulse: null);
                 return;
             }
 
-            var material = ResolveChunkMaterial();
-            var chunkCount = validIndices.Count;
-            var chunkMeshes = new Mesh[chunkCount];
-            var inputs = new NativeArray<ChunkBuildInput>(chunkCount, Allocator.Temp);
-            var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
-
-            try
-            {
-                for (var i = 0; i < chunkCount; i++)
-                {
-                    var data = sourceChunks[validIndices[i]];
-                    chunkMeshes[i] = data.Mesh;
-                    var customCollider = TryCreateChunkConvexCollider(data.ColliderVertices, physicsMaterial);
-                    if (customCollider.IsCreated)
-                    {
-                        _ownedCustomColliders.Add(customCollider);
-                    }
-
-                    inputs[i] = new ChunkBuildInput
-                    {
-                        LocalPosition = data.LocalPosition,
-                        LocalRotation = quaternion.identity,
-                        HalfExtents = data.HalfExtents,
-                        Mass = data.Mass,
-                        StrainThreshold = data.StrainThreshold,
-                        IsAnchor = data.IsAnchor,
-                        CustomCollider = customCollider,
-                    };
-                }
-
-                var settings = ClusterCreationSettings.Default;
-                settings.WorldPosition = float3.zero;
-                settings.WorldRotation = quaternion.identity;
-                settings.IsStaticCluster = true;
-                settings.ProximityTolerance = Mathf.Max(0f, _proximityTolerance);
-                // 0 指定で DestructibleGraphBuilder が各破片の StrainThreshold 最小値をボンド強度へ反映
-                settings.DefaultConnectionStrength = 0f;
-                settings.CollisionDamageScale = DemoCollisionDamageScale;
-                settings.MinimumCollisionImpulse = DemoMinimumCollisionImpulse;
-                settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
-
-                _clusterHandle = DestructionFactory.CreateCluster(_entityManager, inputs, settings);
-            }
-            catch
-            {
-                DisposeColliderList(_ownedCustomColliders);
-                throw;
-            }
-            finally
-            {
-                inputs.Dispose();
-            }
-
-            var renderMeshArray = GetOrCreateChunkRenderMeshArray(material, chunkMeshes);
-            var chunkBuffer = _entityManager.GetBuffer<ClusterChunkElement>(_clusterHandle.ClusterEntity);
-            var chunkEntities = new NativeArray<Entity>(chunkBuffer.Length, Allocator.Temp);
-            try
-            {
-                for (var i = 0; i < chunkBuffer.Length; i++)
-                {
-                    chunkEntities[i] = chunkBuffer[i].ChunkEntity;
-                }
-
-                for (var i = 0; i < chunkEntities.Length; i++)
-                {
-                    var chunkEntity = chunkEntities[i];
-                    _spawnedChunkEntities.Add(chunkEntity);
-                    RenderMeshUtility.AddComponents(
-                        chunkEntity,
-                        _entityManager,
-                        _renderMeshDescription,
-                        renderMeshArray,
-                        MaterialMeshInfo.FromRenderMeshArrayIndices(0, i)
-                    );
-                }
-            }
-            finally
-            {
-                chunkEntities.Dispose();
-            }
+            EnsureIntactModelInstance();
+            _intactModelRoot.transform.SetPositionAndRotation(transform.position, transform.rotation);
+            _intactModelRoot.transform.localScale = Vector3.one;
+            SetIntactModelVisible(true);
+            CreateIntactProxyEntity();
+            _isIntact = true;
 
             _statsRefreshTimer = 0f;
             UpdateStats();
@@ -359,22 +312,68 @@ namespace UnityKits.Destruction.Sandbox
                 return;
             }
 
-            var center = _fractureAsset != null ? (float3)_fractureAsset.SourceBoundsCenter : _fallbackBlastCenter;
-            SpawnSphereRequest(center);
+            var localCenter = _fractureAsset != null ? (float3)_fractureAsset.SourceBoundsCenter : _fallbackBlastCenter;
+            var worldCenter = TransformBuildingPoint(localCenter);
+            SpawnSphereRequest(worldCenter);
         }
 
         internal void SpawnSphereRequest(float3 position)
         {
-            if (_world == null || !_world.IsCreated)
+            SpawnSphereRequest(position, _fieldRadius, _fieldStrain, _fieldImpulse, DefaultFieldFalloffExponent);
+        }
+
+        internal void SpawnSphereRequest(
+            float3 position,
+            float radius,
+            float strainAmount,
+            float impulseStrength,
+            float falloffExponent = DefaultFieldFalloffExponent
+        )
+        {
+            if (
+                _world == null
+                || !_world.IsCreated
+                || !math.all(math.isfinite(position))
+                || !math.isfinite(radius)
+                || !math.isfinite(strainAmount)
+                || !math.isfinite(impulseStrength)
+                || !math.isfinite(falloffExponent)
+            )
             {
                 return;
             }
 
-            var requestEntity = _entityManager.CreateEntity();
-            _entityManager.AddComponentData(
-                requestEntity,
-                DestructionFieldRequest.CreateSphere(position, _fieldRadius, _fieldStrain, _fieldImpulse)
+            var request = DestructionFieldRequest.CreateSphere(
+                position,
+                radius,
+                strainAmount,
+                impulseStrength,
+                falloffExponent
             );
+
+            if (_isIntact)
+            {
+                if (!EvaluateIntactSphereField(in request, out var willFracture))
+                {
+                    return;
+                }
+
+                if (!willFracture)
+                {
+                    for (var i = 0; i < _pendingStrainDeltas.Count; i++)
+                    {
+                        _intactAccumulatedStrain[i] += _pendingStrainDeltas[i];
+                        _intactAccumulatedImpulse[i] += _pendingImpulseDeltas[i];
+                    }
+
+                    return;
+                }
+
+                SwapToFracturedClusterAndEnqueue(in request);
+                return;
+            }
+
+            EnqueueDestructionFieldRequest(in request);
         }
 
         internal void UpdateStats()
@@ -423,6 +422,415 @@ namespace UnityKits.Destruction.Sandbox
                     }
                 }
             }
+        }
+
+        private bool EvaluateIntactSphereField(in DestructionFieldRequest request, out bool willFracture)
+        {
+            willFracture = false;
+
+            if (
+                _fractureAsset == null
+                || _validChunkIndices.Count == 0
+                || !math.all(math.isfinite(request.Center))
+                || !math.isfinite(request.Radius)
+                || !math.isfinite(request.StrainAmount)
+                || !math.isfinite(request.ImpulseStrength)
+                || !math.isfinite(request.FalloffExponent)
+            )
+            {
+                return false;
+            }
+
+            var strainAmount = math.max(0f, request.StrainAmount);
+            var impulseStrength = math.max(0f, request.ImpulseStrength);
+            if (strainAmount <= 0f && impulseStrength <= 0f)
+            {
+                return false;
+            }
+
+            var radius = math.max(DestructionConstants.MinRadius, request.Radius);
+            var radiusSq = radius * radius;
+            var buildingTransform = GetBuildingTransform();
+            var sourceChunks = _fractureAsset.Chunks;
+
+            _pendingStrainDeltas.Clear();
+            _pendingImpulseDeltas.Clear();
+            var anyAffected = false;
+
+            for (var i = 0; i < _validChunkIndices.Count; i++)
+            {
+                var data = sourceChunks[_validChunkIndices[i]];
+                var chunkWorldPos = buildingTransform.TransformPoint(data.LocalPosition);
+                var delta = chunkWorldPos - request.Center;
+                var distSq = math.lengthsq(delta);
+
+                var addedStrain = 0f;
+                var addedImpulse = float3.zero;
+                if (distSq <= radiusSq)
+                {
+                    var normalizedDistance = math.saturate(math.sqrt(distSq) / radius);
+                    var falloff =
+                        request.FalloffExponent <= 0f
+                            ? 1f
+                            : math.pow(math.saturate(1f - normalizedDistance), request.FalloffExponent);
+                    if (falloff > 0f)
+                    {
+                        var direction =
+                            distSq > DestructionConstants.DirectionEpsilonSq ? delta * math.rsqrt(distSq) : math.up();
+                        addedStrain = strainAmount * falloff;
+                        addedImpulse = direction * (impulseStrength * falloff);
+                    }
+                }
+
+                _pendingStrainDeltas.Add(addedStrain);
+                _pendingImpulseDeltas.Add(addedImpulse);
+                if (addedStrain > 0f || math.lengthsq(addedImpulse) > 0f)
+                {
+                    anyAffected = true;
+                }
+
+                if (addedStrain > 0f)
+                {
+                    var threshold = math.max(data.StrainThreshold, DestructionConstants.MinStrainThreshold);
+                    if (_intactAccumulatedStrain[i] + addedStrain >= threshold)
+                    {
+                        willFracture = true;
+                    }
+                }
+            }
+
+            return anyAffected;
+        }
+
+        private void SwapToFracturedClusterAndEnqueue(in DestructionFieldRequest triggerRequest)
+        {
+            // 先に破片クラスタ構築と描画付与を完了させ、例外時に無傷建物が消失する不整合を防止
+            SpawnFracturedCluster(_intactAccumulatedStrain, _intactAccumulatedImpulse);
+
+            SetIntactModelVisible(false);
+            DestroyIntactProxyEntity(deferDisposal: true);
+            _isIntact = false;
+            ResetIntactAccumulatedStrain();
+
+            EnqueueDestructionFieldRequest(in triggerRequest);
+        }
+
+        private void SpawnFracturedCluster(
+            IReadOnlyList<float> priorAccumulatedStrain,
+            IReadOnlyList<float3> priorAccumulatedImpulse
+        )
+        {
+            if (_fractureAsset == null)
+            {
+                return;
+            }
+
+            RefreshValidChunkIndices();
+            var chunkCount = _validChunkIndices.Count;
+            if (chunkCount == 0)
+            {
+                return;
+            }
+
+            var sourceChunks = _fractureAsset.Chunks;
+            var material = ResolveChunkMaterial();
+            var chunkMeshes = new Mesh[chunkCount];
+            var inputs = new NativeArray<ChunkBuildInput>(chunkCount, Allocator.Temp);
+            var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
+            var buildingTransform = GetBuildingTransform();
+
+            try
+            {
+                for (var i = 0; i < chunkCount; i++)
+                {
+                    var data = sourceChunks[_validChunkIndices[i]];
+                    chunkMeshes[i] = data.Mesh;
+                    var customCollider = TryCreateChunkConvexCollider(data.ColliderVertices, physicsMaterial);
+                    if (customCollider.IsCreated)
+                    {
+                        _ownedCustomColliders.Add(customCollider);
+                    }
+
+                    inputs[i] = new ChunkBuildInput
+                    {
+                        LocalPosition = data.LocalPosition,
+                        LocalRotation = quaternion.identity,
+                        HalfExtents = data.HalfExtents,
+                        Mass = data.Mass,
+                        StrainThreshold = data.StrainThreshold,
+                        IsAnchor = data.IsAnchor,
+                        CustomCollider = customCollider,
+                    };
+                }
+
+                var settings = ClusterCreationSettings.Default;
+                settings.WorldPosition = buildingTransform.Position;
+                settings.WorldRotation = buildingTransform.Rotation;
+                settings.IsStaticCluster = true;
+                settings.ProximityTolerance = Mathf.Max(0f, _proximityTolerance);
+                // 0 指定で DestructibleGraphBuilder が各破片の StrainThreshold 最小値をボンド強度へ反映
+                settings.DefaultConnectionStrength = 0f;
+                settings.CollisionDamageScale = DemoCollisionDamageScale;
+                settings.MinimumCollisionImpulse = DemoMinimumCollisionImpulse;
+                settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
+
+                _clusterHandle = DestructionFactory.CreateCluster(_entityManager, inputs, settings);
+
+                var renderMeshArray = GetOrCreateChunkRenderMeshArray(material, chunkMeshes);
+                var chunkBuffer = _entityManager.GetBuffer<ClusterChunkElement>(_clusterHandle.ClusterEntity);
+                var chunkEntities = new NativeArray<Entity>(chunkBuffer.Length, Allocator.Temp);
+                var hasPriorDamage = false;
+
+                try
+                {
+                    for (var i = 0; i < chunkBuffer.Length; i++)
+                    {
+                        var element = chunkBuffer[i];
+                        var modified = false;
+
+                        if (
+                            priorAccumulatedStrain != null
+                            && i < priorAccumulatedStrain.Count
+                            && priorAccumulatedStrain[i] > 0f
+                        )
+                        {
+                            element.AccumulatedStrain = priorAccumulatedStrain[i];
+                            modified = true;
+                        }
+
+                        if (
+                            priorAccumulatedImpulse != null
+                            && i < priorAccumulatedImpulse.Count
+                            && math.lengthsq(priorAccumulatedImpulse[i]) > 0f
+                        )
+                        {
+                            element.AccumulatedLinearImpulse = priorAccumulatedImpulse[i];
+                            modified = true;
+                        }
+
+                        if (modified)
+                        {
+                            chunkBuffer[i] = element;
+                            hasPriorDamage = true;
+                        }
+
+                        chunkEntities[i] = element.ChunkEntity;
+                    }
+
+                    if (hasPriorDamage)
+                    {
+                        var cluster = _entityManager.GetComponentData<DestructibleCluster>(
+                            _clusterHandle.ClusterEntity
+                        );
+                        cluster.IsDirty = 1;
+                        _entityManager.SetComponentData(_clusterHandle.ClusterEntity, cluster);
+                    }
+
+                    for (var i = 0; i < chunkEntities.Length; i++)
+                    {
+                        var chunkEntity = chunkEntities[i];
+                        _spawnedChunkEntities.Add(chunkEntity);
+                        RenderMeshUtility.AddComponents(
+                            chunkEntity,
+                            _entityManager,
+                            _renderMeshDescription,
+                            renderMeshArray,
+                            MaterialMeshInfo.FromRenderMeshArrayIndices(0, i)
+                        );
+                    }
+                }
+                finally
+                {
+                    chunkEntities.Dispose();
+                }
+            }
+            catch
+            {
+                DestroyClusterEntities(deferDisposal: false);
+                throw;
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+
+            _statsRefreshTimer = 0f;
+            UpdateStats();
+        }
+
+        private void EnqueueDestructionFieldRequest(in DestructionFieldRequest request)
+        {
+            var requestEntity = _entityManager.CreateEntity();
+            _entityManager.AddComponentData(requestEntity, request);
+        }
+
+        private void EnsureIntactModelInstance()
+        {
+            if (_intactModelRoot != null && _cachedIntactAsset == _fractureAsset)
+            {
+                return;
+            }
+
+            if (_intactModelRoot != null)
+            {
+                Destroy(_intactModelRoot);
+                _intactModelRoot = null;
+            }
+
+            // 親オブジェクトの非単位スケール影響を避けるためルート直下へ配置し位置と回転のみ同期
+            _intactModelRoot = new GameObject("IntactBuildingRoot");
+            var rootTransform = _intactModelRoot.transform;
+            rootTransform.SetPositionAndRotation(transform.position, transform.rotation);
+            rootTransform.localScale = Vector3.one;
+
+            var modelInstance = Instantiate(_fractureAsset.SourceModel, rootTransform, worldPositionStays: false);
+            modelInstance.name = _fractureAsset.SourceModel.name;
+            var modelTransform = modelInstance.transform;
+            modelTransform.SetLocalPositionAndRotation(_fractureAsset.SourceNormalizationOffset, Quaternion.identity);
+            modelTransform.localScale = Vector3.one * _fractureAsset.UniformScale;
+
+            var material = ResolveChunkMaterial();
+            var renderers = modelInstance.GetComponentsInChildren<MeshRenderer>(includeInactive: true);
+            for (var i = 0; i < renderers.Length; i++)
+            {
+                var renderer = renderers[i];
+                var slotCount = Mathf.Max(1, renderer.sharedMaterials.Length);
+                var materials = new Material[slotCount];
+                for (var m = 0; m < slotCount; m++)
+                {
+                    materials[m] = material;
+                }
+
+                renderer.sharedMaterials = materials;
+                renderer.shadowCastingMode = ShadowCastingMode.On;
+                renderer.receiveShadows = true;
+            }
+
+            // 物理当たり判定は DOTS 側のプロキシコライダーへ一元化するため元モデルのコライダーを無効化
+            var legacyColliders = modelInstance.GetComponentsInChildren<UnityEngine.Collider>(includeInactive: true);
+            for (var i = 0; i < legacyColliders.Length; i++)
+            {
+                legacyColliders[i].enabled = false;
+            }
+
+            _cachedIntactAsset = _fractureAsset;
+        }
+
+        private void SetIntactModelVisible(bool visible)
+        {
+            if (_intactModelRoot != null && _intactModelRoot.activeSelf != visible)
+            {
+                _intactModelRoot.SetActive(visible);
+            }
+        }
+
+        private void CreateIntactProxyEntity()
+        {
+            var buildingTransform = GetBuildingTransform();
+            var boundsSize = math.max(
+                new float3(DestructionConstants.MinColliderExtent * 2f),
+                (float3)_fractureAsset.SourceBoundsSize
+            );
+            var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
+            _intactProxyCollider = PhysicsBoxCollider.Create(
+                new BoxGeometry
+                {
+                    Center = (float3)_fractureAsset.SourceBoundsCenter,
+                    Orientation = quaternion.identity,
+                    Size = boundsSize,
+                    BevelRadius = 0f,
+                },
+                CollisionFilter.Default,
+                physicsMaterial
+            );
+
+            _intactProxyEntity = _entityManager.CreateEntity();
+            _entityManager.AddComponentData(_intactProxyEntity, buildingTransform);
+            _entityManager.AddComponentData(
+                _intactProxyEntity,
+                new LocalToWorld
+                {
+                    Value = float4x4.TRS(buildingTransform.Position, buildingTransform.Rotation, new float3(1f)),
+                }
+            );
+            _entityManager.AddComponentData(_intactProxyEntity, new PhysicsCollider { Value = _intactProxyCollider });
+            _entityManager.AddSharedComponent(_intactProxyEntity, new PhysicsWorldIndex());
+        }
+
+        private void DestroyIntactProxyEntity(bool deferDisposal)
+        {
+            if (
+                _world != null
+                && _world.IsCreated
+                && _intactProxyEntity != Entity.Null
+                && _entityManager.Exists(_intactProxyEntity)
+            )
+            {
+                _entityManager.CompleteAllTrackedJobs();
+                _entityManager.DestroyEntity(_intactProxyEntity);
+            }
+
+            _intactProxyEntity = Entity.Null;
+
+            if (_intactProxyCollider.IsCreated)
+            {
+                if (deferDisposal)
+                {
+                    _pendingDisposals.Add(
+                        new PendingDisposal
+                        {
+                            SingleCollider = _intactProxyCollider,
+                            RemainingFixedSteps = DeferredDisposeFixedSteps,
+                        }
+                    );
+                }
+                else
+                {
+                    _intactProxyCollider.Dispose();
+                }
+
+                _intactProxyCollider = default;
+            }
+        }
+
+        private void RefreshValidChunkIndices()
+        {
+            _validChunkIndices.Clear();
+            if (_fractureAsset == null)
+            {
+                return;
+            }
+
+            var sourceChunks = _fractureAsset.Chunks;
+            for (var i = 0; i < sourceChunks.Count; i++)
+            {
+                if (sourceChunks[i].Mesh != null)
+                {
+                    _validChunkIndices.Add(i);
+                }
+            }
+        }
+
+        private void ResetIntactAccumulatedStrain()
+        {
+            _intactAccumulatedStrain.Clear();
+            _intactAccumulatedImpulse.Clear();
+            for (var i = 0; i < _validChunkIndices.Count; i++)
+            {
+                _intactAccumulatedStrain.Add(0f);
+                _intactAccumulatedImpulse.Add(float3.zero);
+            }
+        }
+
+        private LocalTransform GetBuildingTransform()
+        {
+            return LocalTransform.FromPositionRotation((float3)transform.position, (quaternion)transform.rotation);
+        }
+
+        private float3 TransformBuildingPoint(float3 localPoint)
+        {
+            var buildingTransform = GetBuildingTransform();
+            return buildingTransform.TransformPoint(localPoint);
         }
 
         private static BlobAssetReference<Collider> TryCreateChunkConvexCollider(
@@ -576,7 +984,7 @@ namespace UnityKits.Destruction.Sandbox
             }
             else if (keyboard.rKey.wasPressedThisFrame)
             {
-                RebuildCluster();
+                ResetToIntact();
             }
         }
 
@@ -632,7 +1040,8 @@ namespace UnityKits.Destruction.Sandbox
                 return ray.GetPoint(enter);
             }
 
-            return _fractureAsset != null ? (float3)_fractureAsset.SourceBoundsCenter : _fallbackBlastCenter;
+            var localCenter = _fractureAsset != null ? (float3)_fractureAsset.SourceBoundsCenter : _fallbackBlastCenter;
+            return TransformBuildingPoint(localCenter);
         }
 
         private void DestroyClusterEntities(bool deferDisposal)
@@ -688,16 +1097,28 @@ namespace UnityKits.Destruction.Sandbox
 
         private void FlushPendingDisposals(bool forceImmediate)
         {
+            var jobsCompleted = false;
             for (var i = _pendingDisposals.Count - 1; i >= 0; i--)
             {
                 var entry = _pendingDisposals[i];
                 entry.RemainingFixedSteps--;
                 if (forceImmediate || entry.RemainingFixedSteps <= 0)
                 {
+                    if (!jobsCompleted && _world != null && _world.IsCreated)
+                    {
+                        _entityManager.CompleteAllTrackedJobs();
+                        jobsCompleted = true;
+                    }
+
                     entry.Handle?.Dispose();
                     if (entry.CustomColliders != null)
                     {
                         DisposeColliderList(entry.CustomColliders);
+                    }
+
+                    if (entry.SingleCollider.IsCreated)
+                    {
+                        entry.SingleCollider.Dispose();
                     }
 
                     _pendingDisposals.RemoveAt(i);

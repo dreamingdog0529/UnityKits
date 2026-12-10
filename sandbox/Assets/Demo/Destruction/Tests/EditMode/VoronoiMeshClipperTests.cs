@@ -187,14 +187,16 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
 
             var anchorCount = 0;
             var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
+            var uvs = new List<Vector2>(256);
             for (var i = 0; i < asset.Chunks.Count; i++)
             {
                 var chunk = asset.Chunks[i];
                 Assert.That(chunk.Mesh, Is.Not.Null, $"Chunk {i} mesh must not be null.");
                 Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(3));
-                var uvs = chunk.Mesh.uv;
+                uvs.Clear();
+                chunk.Mesh.GetUVs(0, uvs);
                 var hasCapVertex = false;
-                for (var u = 0; u < uvs.Length; u++)
+                for (var u = 0; u < uvs.Count; u++)
                 {
                     if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < 1e-5f)
                     {
