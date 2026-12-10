@@ -4,7 +4,7 @@ namespace UnityKits.Localization
 {
     public readonly struct TextKey : IEquatable<TextKey>
     {
-        public static readonly TextKey Empty = default;
+        public static readonly TextKey Empty;
 
         private readonly string? _tableId;
         private readonly string? _key;

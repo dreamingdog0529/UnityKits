@@ -5,7 +5,7 @@ using System.Threading.Tasks;
 
 namespace UnityKits.Localization
 {
-    public sealed class LocalizationService : ILocalizer, IDisposable
+    public sealed partial class LocalizationService : ILocalizer, IDisposable
     {
         private sealed class TableSlot
         {
@@ -30,7 +30,7 @@ namespace UnityKits.Localization
             public Dictionary<LocaleCode, TextTableData> Translations { get; set; }
         }
 
-        private readonly ITextTableLoader _loader;
+        private readonly ITextTableDataLoader _loader;
         private readonly bool _ownsLoader;
         private readonly IMessageFormatter _baseFormatter;
         private readonly PseudoLocalizationFormatter _pseudoFormatter;
@@ -41,24 +41,24 @@ namespace UnityKits.Localization
         private readonly LocaleCode _fallbackLocale;
         private readonly List<LocaleCode> _supportedLocales;
         private readonly Dictionary<LocaleCode, LocaleCode> _explicitFallbacks;
-        private readonly Dictionary<LocaleCode, LocaleFontEntry> _localeFonts;
-        private readonly LocaleFontEntry _defaultFont;
+        private readonly Dictionary<LocaleCode, string> _localeFontIds;
+        private readonly string _defaultFontId;
 
         private readonly SemaphoreSlim _operationGate = new(1, 1);
         private readonly object _stateLock = new();
         private readonly Dictionary<string, TableSlot> _slots = new(StringComparer.Ordinal);
         private readonly HashSet<TextKey> _missingKeys = new();
-        private readonly Dictionary<LocaleCode, (bool Found, ResolvedFont Font)> _fontCache = new();
+        private readonly Dictionary<LocaleCode, (bool Found, ResolvedFontId Font)> _fontIdCache = new();
 
         private LocaleCode _currentLocale;
         private IReadOnlyList<LocaleCode> _currentFallbackChain;
         private bool _isPseudoLocalizationEnabled;
         private int _nextGeneration;
-        private bool _disposed;
+        private volatile bool _disposed;
 
         internal LocalizationService(
-            LocalizationSettings settings,
-            ITextTableLoader loader,
+            LocalizationOptions options,
+            ITextTableDataLoader loader,
             bool ownsLoader,
             IMessageFormatter formatter,
             bool pseudoLocalizationEnabled,
@@ -67,21 +67,26 @@ namespace UnityKits.Localization
             Action<string, Exception?> logError
         )
         {
+            if (options is null)
+            {
+                throw new ArgumentNullException(nameof(options));
+            }
+
             _loader = loader ?? throw new ArgumentNullException(nameof(loader));
             _ownsLoader = ownsLoader;
             _baseFormatter = formatter ?? throw new ArgumentNullException(nameof(formatter));
             _pseudoFormatter = new PseudoLocalizationFormatter(_baseFormatter);
             _logWarning = logWarning ?? throw new ArgumentNullException(nameof(logWarning));
             _logError = logError ?? throw new ArgumentNullException(nameof(logError));
-            _missingKeyBehavior = settings.MissingKeyBehavior;
-            _logMissingKeyWarning = settings.LogMissingKeyWarning;
+            _missingKeyBehavior = options.MissingKeyBehavior;
+            _logMissingKeyWarning = options.LogMissingKeyWarning;
             _isPseudoLocalizationEnabled = pseudoLocalizationEnabled;
 
             _supportedLocales = new List<LocaleCode>();
             _explicitFallbacks = new Dictionary<LocaleCode, LocaleCode>();
-            for (var i = 0; i < settings.SupportedLocales.Count; i++)
+            for (var i = 0; i < options.SupportedLocales.Count; i++)
             {
-                var def = settings.SupportedLocales[i];
+                var def = options.SupportedLocales[i];
                 if (def is null || !LocaleCode.TryParse(def.Code, out var code))
                 {
                     continue;
@@ -98,12 +103,15 @@ namespace UnityKits.Localization
                 }
             }
 
-            LocaleCode.TryParse(settings.FallbackLocale, out _fallbackLocale);
+            if (!LocaleCode.TryParse(options.FallbackLocale, out _fallbackLocale))
+            {
+                _fallbackLocale = LocaleCode.Empty;
+            }
             if (!initialLocale.IsEmpty)
             {
                 _currentLocale = initialLocale;
             }
-            else if (LocaleCode.TryParse(settings.DefaultLocale, out var defaultLocale))
+            else if (LocaleCode.TryParse(options.DefaultLocale, out var defaultLocale))
             {
                 _currentLocale = defaultLocale;
             }
@@ -120,25 +128,24 @@ namespace UnityKits.Localization
                 _currentLocale = LocaleCode.Parse("en");
             }
 
-            _localeFonts = new Dictionary<LocaleCode, LocaleFontEntry>();
-            for (var i = 0; i < settings.LocaleFonts.Count; i++)
+            _localeFontIds = new Dictionary<LocaleCode, string>();
+            foreach (var pair in options.LocaleFontIds)
             {
-                var entry = settings.LocaleFonts[i];
-                if (entry is null || !entry.HasAnyFont || !LocaleCode.TryParse(entry.LocaleCode, out var fontLocale))
+                if (string.IsNullOrEmpty(pair.Value) || !LocaleCode.TryParse(pair.Key, out var fontLocale))
                 {
                     continue;
                 }
 
-                _localeFonts[fontLocale] = entry;
+                _localeFontIds[fontLocale] = pair.Value;
             }
 
-            _defaultFont = settings.DefaultFont ?? new LocaleFontEntry();
+            _defaultFontId = options.DefaultFontId ?? string.Empty;
             _currentFallbackChain = BuildFallbackChain(_currentLocale);
         }
 
-        public static LocalizationBuilder Create(LocalizationSettings settings)
+        public static LocalizationBuilder Create(LocalizationOptions options)
         {
-            return new LocalizationBuilder(settings);
+            return new LocalizationBuilder(options);
         }
 
         public LocaleCode CurrentLocale
@@ -247,8 +254,8 @@ namespace UnityKits.Localization
                     chain = _currentFallbackChain;
                 }
 
-                Task<TextSourceTable?>? sourceTask = null;
-                var translationTasks = new List<(LocaleCode Locale, Task<TextTranslationTable?> Task)>(chain.Count);
+                Task<TextTableData?>? sourceTask = null;
+                var translationTasks = new List<(LocaleCode Locale, Task<TextTableData?> Task)>(chain.Count);
 
                 try
                 {
@@ -275,15 +282,14 @@ namespace UnityKits.Localization
                     var loadedTranslations = new Dictionary<LocaleCode, TextTableData>();
                     for (var i = 0; i < translationTasks.Count; i++)
                     {
-                        var asset = translationTasks[i].Task.Result;
-                        if (asset != null)
+                        var tableData = translationTasks[i].Task.Result;
+                        if (tableData is not null)
                         {
-                            loadedTranslations[translationTasks[i].Locale] = TextTableData.FromTranslationTable(asset);
+                            loadedTranslations[translationTasks[i].Locale] = tableData;
                         }
                     }
 
-                    var sourceAsset = sourceTask.Result;
-                    var sourceData = sourceAsset != null ? TextTableData.FromSourceTable(sourceAsset) : null;
+                    var sourceData = sourceTask.Result;
 
                     lock (_stateLock)
                     {
@@ -339,7 +345,7 @@ namespace UnityKits.Localization
 
                 var newChain = BuildFallbackChain(locale);
                 var newChainSet = new HashSet<LocaleCode>(newChain);
-                var pendingLoads = new List<(string TableId, LocaleCode Locale, Task<TextTranslationTable?> Task)>();
+                var pendingLoads = new List<(string TableId, LocaleCode Locale, Task<TextTableData?> Task)>();
                 var newlyLoaded = new Dictionary<(string TableId, LocaleCode Locale), TextTableData>();
                 var toRelease = new List<(string TableId, LocaleCode Locale)>();
 
@@ -379,10 +385,10 @@ namespace UnityKits.Localization
                         for (var i = 0; i < pendingLoads.Count; i++)
                         {
                             var item = pendingLoads[i];
-                            var asset = item.Task.Result;
-                            if (asset != null)
+                            var tableData = item.Task.Result;
+                            if (tableData is not null)
                             {
-                                newlyLoaded[(item.TableId, item.Locale)] = TextTableData.FromTranslationTable(asset);
+                                newlyLoaded[(item.TableId, item.Locale)] = tableData;
                             }
                         }
                     }
@@ -552,26 +558,26 @@ namespace UnityKits.Localization
             return FormatInternal(key, TextArgs.From(arg1, arg2, arg3, arg4), hasArgs: true);
         }
 
-        public bool TryGetFont(out ResolvedFont font)
+        public bool TryGetFontId(out ResolvedFontId font)
         {
-            return TryGetFont(CurrentLocale, out font);
+            return TryGetFontId(CurrentLocale, out font);
         }
 
-        public bool TryGetFont(LocaleCode locale, out ResolvedFont font)
+        public bool TryGetFontId(LocaleCode locale, out ResolvedFontId font)
         {
             lock (_stateLock)
             {
-                if (_fontCache.TryGetValue(locale, out var cached))
+                if (_fontIdCache.TryGetValue(locale, out var cached))
                 {
                     font = cached.Font;
                     return cached.Found;
                 }
             }
 
-            var resolved = ResolveFontUncached(locale);
+            var resolved = ResolveFontIdUncached(locale);
             lock (_stateLock)
             {
-                _fontCache[locale] = resolved;
+                _fontIdCache[locale] = resolved;
             }
 
             font = resolved.Font;
@@ -666,8 +672,8 @@ namespace UnityKits.Localization
 
         private async ValueTask ReleaseStartedLoadTasksAsync(
             string tableId,
-            Task<TextSourceTable?>? sourceTask,
-            List<(LocaleCode Locale, Task<TextTranslationTable?> Task)> translationTasks
+            Task<TextTableData?>? sourceTask,
+            List<(LocaleCode Locale, Task<TextTableData?> Task)> translationTasks
         )
         {
             var pending = new List<Task>(translationTasks.Count + 1);
@@ -699,20 +705,20 @@ namespace UnityKits.Localization
             for (var i = 0; i < translationTasks.Count; i++)
             {
                 var item = translationTasks[i];
-                if (item.Task.IsCompletedSuccessfully && item.Task.Result != null)
+                if (item.Task.IsCompletedSuccessfully && item.Task.Result is not null)
                 {
                     _loader.ReleaseTable(tableId, item.Locale);
                 }
             }
 
-            if (sourceTask is not null && sourceTask.IsCompletedSuccessfully && sourceTask.Result != null)
+            if (sourceTask is not null && sourceTask.IsCompletedSuccessfully && sourceTask.Result is not null)
             {
                 _loader.ReleaseTable(tableId, null);
             }
         }
 
         private async ValueTask ReleasePendingTranslationsAsync(
-            List<(string TableId, LocaleCode Locale, Task<TextTranslationTable?> Task)> pendingLoads
+            List<(string TableId, LocaleCode Locale, Task<TextTableData?> Task)> pendingLoads
         )
         {
             var incomplete = new List<Task>();
@@ -739,28 +745,28 @@ namespace UnityKits.Localization
             for (var i = 0; i < pendingLoads.Count; i++)
             {
                 var item = pendingLoads[i];
-                if (item.Task.IsCompletedSuccessfully && item.Task.Result != null)
+                if (item.Task.IsCompletedSuccessfully && item.Task.Result is not null)
                 {
                     _loader.ReleaseTable(item.TableId, item.Locale);
                 }
             }
         }
 
-        private (bool Found, ResolvedFont Font) ResolveFontUncached(LocaleCode locale)
+        private (bool Found, ResolvedFontId Font) ResolveFontIdUncached(LocaleCode locale)
         {
             var chain = BuildFallbackChain(locale);
             for (var i = 0; i < chain.Count; i++)
             {
                 var candidate = chain[i];
-                if (_localeFonts.TryGetValue(candidate, out var entry) && entry.HasAnyFont)
+                if (_localeFontIds.TryGetValue(candidate, out var fontId) && !string.IsNullOrEmpty(fontId))
                 {
-                    return (true, entry.ToResolvedFont(candidate));
+                    return (true, new ResolvedFontId(candidate, fontId));
                 }
             }
 
-            if (_defaultFont.HasAnyFont)
+            if (!string.IsNullOrEmpty(_defaultFontId))
             {
-                return (true, _defaultFont.ToResolvedFont(LocaleCode.Empty));
+                return (true, new ResolvedFontId(LocaleCode.Empty, _defaultFontId));
             }
 
             return (false, default);

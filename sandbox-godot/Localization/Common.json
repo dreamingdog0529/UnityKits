@@ -1,0 +1,11 @@
+{
+  "TableId": "Common",
+  "SourceLocale": "en",
+  "Entries": [
+    { "Key": "greeting", "Text": "Hello, {name}!", "Comment": "Greeting with player name" },
+    { "Key": "items", "Text": "{count, plural, =0 {No items} one {# item} other {# items}}" },
+    { "Key": "play_button", "Text": "Play" },
+    { "Key": "fallback_only", "Text": "Source Only Text" },
+    { "Key": "placeholder", "Text": "Enter name..." }
+  ]
+}

@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace UnityKits.Localization
 {
-    internal sealed class TextTableData
+    public sealed class TextTableData
     {
         public static readonly TextTableData Empty = new(
             string.Empty,
@@ -39,55 +39,42 @@ namespace UnityKits.Localization
 
         public int Count => _entries.Count;
 
-        public static TextTableData FromSourceTable(TextSourceTable sourceTable)
+        public static TextTableData FromEntries(
+            string tableId,
+            LocaleCode locale,
+            IEnumerable<KeyValuePair<string, string>> entries,
+            bool skipEmptyValues = false
+        )
         {
-            if (sourceTable == null)
+            if (tableId is null)
             {
-                throw new ArgumentNullException(nameof(sourceTable));
+                throw new ArgumentNullException(nameof(tableId));
             }
 
-            var tableId = sourceTable.ResolvedTableId;
-            LocaleCode.TryParse(sourceTable.SourceLocale, out var locale);
-
-            var entries = new Dictionary<string, Entry>(sourceTable.Entries.Count, StringComparer.Ordinal);
-            for (var i = 0; i < sourceTable.Entries.Count; i++)
+            if (entries is null)
             {
-                var item = sourceTable.Entries[i];
-                if (item is null || string.IsNullOrEmpty(item.Key))
+                throw new ArgumentNullException(nameof(entries));
+            }
+
+            var capacity = entries is ICollection<KeyValuePair<string, string>> collection ? collection.Count : 0;
+            var map = new Dictionary<string, Entry>(capacity, StringComparer.Ordinal);
+            foreach (var pair in entries)
+            {
+                if (string.IsNullOrEmpty(pair.Key))
                 {
                     continue;
                 }
 
-                var text = item.Text ?? string.Empty;
-                entries[item.Key] = new Entry(text, IcuMessageFormatter.NeedsFormatting(text));
-            }
-
-            return new TextTableData(tableId, locale, entries);
-        }
-
-        public static TextTableData FromTranslationTable(TextTranslationTable translationTable)
-        {
-            if (translationTable == null)
-            {
-                throw new ArgumentNullException(nameof(translationTable));
-            }
-
-            var tableId = translationTable.ResolvedTableId;
-            LocaleCode.TryParse(translationTable.LocaleCode, out var locale);
-
-            var entries = new Dictionary<string, Entry>(translationTable.Entries.Count, StringComparer.Ordinal);
-            for (var i = 0; i < translationTable.Entries.Count; i++)
-            {
-                var item = translationTable.Entries[i];
-                if (item is null || string.IsNullOrEmpty(item.Key) || string.IsNullOrWhiteSpace(item.Text))
+                if (skipEmptyValues && string.IsNullOrWhiteSpace(pair.Value))
                 {
                     continue;
                 }
 
-                entries[item.Key] = new Entry(item.Text, IcuMessageFormatter.NeedsFormatting(item.Text));
+                var text = pair.Value ?? string.Empty;
+                map[pair.Key] = new Entry(text, IcuMessageFormatter.NeedsFormatting(text));
             }
 
-            return new TextTableData(tableId, locale, entries);
+            return new TextTableData(tableId, locale, map);
         }
 
         public bool TryGet(string key, out string text, out bool needsFormatting)

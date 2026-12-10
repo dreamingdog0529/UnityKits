@@ -1,0 +1,10 @@
+{
+  "tableId": "Common",
+  "localeCode": "ja",
+  "entries": {
+    "greeting": "こんにちは、{name}さん！",
+    "items": "{count, plural, =0 {アイテムなし} other {#個のアイテム}}",
+    "play_button": "プレイ",
+    "placeholder": "名前を入力..."
+  }
+}

@@ -15,6 +15,7 @@
     <PackageVersion Include="MasterMemory" Version="3.0.4" />
     <PackageVersion Include="MasterMemory.Annotations" Version="3.0.4" />
     <PackageVersion Include="MemoryPack" Version="1.21.4" />
+    <PackageVersion Include="MessageFormat" Version="8.0.0" />
     <PackageVersion Include="MessagePack" Version="3.1.12" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
     <!-- Unity 6000.x 公式要件の Roslyn 4.3 を既定とし、個別要件は VersionOverride で明示 -->

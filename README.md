@@ -21,7 +21,7 @@ Unity 向け UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.g
 | UnityKits.Health | - | DOTS ベースの体力と生存ライフサイクル基盤パッケージ | [README](packages/Health/README.md) |
 | UnityKits.Input | - | Unity Input System の操作統合パッケージ | [README](packages/Input/README.md) |
 | UnityKits.Inspector | - | UI Toolkit ベースの Inspector 拡張パッケージ | [README](packages/Inspector/README.md) |
-| UnityKits.Localization | - | ICU MessageFormat 対応の汎用ローカライズ基盤パッケージ | [README](packages/Localization/README.md) |
+| UnityKits.Localization | 対応 | ICU MessageFormat 対応の汎用ローカライズ基盤パッケージ | [README](packages/Localization/README.md) |
 | UnityKits.MasterSerializer | - | マスタデータのスキーマ管理・バイナリ構築・ランタイム提供パッケージ | [README](packages/MasterSerializer/README.md) |
 | UnityKits.Movement | - | キネマティック・キャラクターモーターパッケージ | [README](packages/Movement/README.md) |
 | UnityKits.Navigation | 対応 | シーン遷移と画面遷移のスタック管理パッケージ | [README](packages/Navigation/README.md) |
@@ -106,7 +106,7 @@ tools/check-unity-tests.sh --assembly "UnityKits.Navigation.Tests.EditMode"
 
 ### Godot 側のテストとサンドボックス
 
-Godot 側のテストと動作確認はリポジトリ直下の `sandbox-godot/` プロジェクトに集約している。`SandboxGodot.csproj` から Godot アダプタ対応の 5 キットをローカル参照し、`Godot --headless` 上でフレームループ結合テストを実行できる。
+Godot 側のテストと動作確認はリポジトリ直下の `sandbox-godot/` プロジェクトに集約している。`SandboxGodot.csproj` から Godot アダプタ対応の 6 キットをローカル参照し、`Godot --headless` 上でフレームループ結合テストを実行できる。
 
 初回セットアップや環境診断は `tools/setup-godot.sh` を使う。ピン留めバージョンは `tools/godot-version.txt` で管理する。
 

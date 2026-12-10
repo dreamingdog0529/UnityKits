@@ -56,6 +56,11 @@
     <Project Path="packages/Input/tests/UnityKits.Input.Core.Tests/UnityKits.Input.Core.Tests.csproj" />
     <Project Path="packages/Input/benchmarks/UnityKits.Input.Benchmarks/UnityKits.Input.Benchmarks.csproj" />
   </Folder>
+  <Folder Name="/Localization/">
+    <Project Path="packages/Localization/Godot/UnityKits.Localization.Godot.csproj" />
+    <Project Path="packages/Localization/src/UnityKits.Localization/UnityKits.Localization.csproj" />
+    <Project Path="packages/Localization/tests/UnityKits.Localization.Tests/UnityKits.Localization.Tests.csproj" />
+  </Folder>
   <Folder Name="/MasterSerializer/">
     <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj" />
     <Project Path="packages/MasterSerializer/src/UnityKits.MasterSerializer.Cli/UnityKits.MasterSerializer.Cli.csproj" />
