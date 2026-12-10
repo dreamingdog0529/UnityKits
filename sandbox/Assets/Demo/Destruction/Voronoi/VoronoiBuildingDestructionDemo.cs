@@ -9,6 +9,7 @@ using Unity.Transforms;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
+using UnityKits.Sandbox.DemoCommon;
 using Collider = Unity.Physics.Collider;
 using Material = UnityEngine.Material;
 using PhysicsBoxCollider = Unity.Physics.BoxCollider;
@@ -35,7 +36,7 @@ namespace UnityKits.Destruction.Sandbox
         private const float RaycastDistance = 200f;
         private const float GuiPanelMargin = 12f;
         private const float GuiPanelWidth = 320f;
-        private const float GuiPanelHeight = 420f;
+        private const float GuiPanelHeight = 468f;
         private const float GuiClickGuardPadding = 4f;
         private const int MethodGridColumns = 2;
         private const int DeferredDisposeFixedSteps = 2;
@@ -296,7 +297,7 @@ namespace UnityKits.Destruction.Sandbox
             }
 
             HandleKeyboardInput();
-            HandleMouseInput();
+            HandlePointerInput();
 
             _statsRefreshTimer += Time.unscaledDeltaTime;
             if (_statsRefreshTimer >= StatsUpdateIntervalSeconds)
@@ -308,8 +309,13 @@ namespace UnityKits.Destruction.Sandbox
 
         private void OnGUI()
         {
-            var panelRect = new Rect(GuiPanelMargin, GuiPanelMargin, GuiPanelWidth, GuiPanelHeight);
-            GUILayout.BeginArea(panelRect, "Building Destruction Fracture Demo", GUI.skin.window);
+            var previousMatrix = DemoGuiLayout.BeginScaledGui(
+                GuiPanelWidth,
+                GuiPanelHeight,
+                GuiPanelMargin,
+                out var layout
+            );
+            GUILayout.BeginArea(layout.PanelRect, "Building Destruction Fracture Demo", GUI.skin.window);
 
             var methodName = _fractureAsset != null ? _fractureAsset.FractureMethod.ToString() : "None";
             var bakedCount = _fractureAsset != null ? _fractureAsset.Chunks.Count : 0;
@@ -356,10 +362,13 @@ namespace UnityKits.Destruction.Sandbox
             _fieldImpulse = GUILayout.HorizontalSlider(_fieldImpulse, MinFieldImpulse, MaxFieldImpulse);
 
             GUILayout.Space(6f);
-            GUILayout.Label("1-6: Switch Method | Left Click: Blast");
+            GUILayout.Label("1-6: Switch Method | Click / Tap: Blast");
             GUILayout.Label("Space: Center Blast | R: Reset Building");
+            GUILayout.Space(6f);
+            DemoGuiLayout.DrawBackToMenuButton();
 
             GUILayout.EndArea();
+            DemoGuiLayout.EndScaledGui(previousMatrix);
         }
 
         private void OnDestroy()
@@ -1138,19 +1147,15 @@ namespace UnityKits.Destruction.Sandbox
             }
         }
 
-        private void HandleMouseInput()
+        private void HandlePointerInput()
         {
-            var mouse = Mouse.current;
-            if (mouse == null || !mouse.leftButton.wasPressedThisFrame)
+            if (!DemoPointerInput.TryGetPrimaryPress(out var screenPos))
             {
                 return;
             }
 
-            var screenPos = mouse.position.ReadValue();
-            var guiY = Screen.height - screenPos.y;
-            var guardWidth = GuiPanelMargin + GuiPanelWidth + GuiClickGuardPadding;
-            var guardHeight = GuiPanelMargin + GuiPanelHeight + GuiClickGuardPadding;
-            if (screenPos.x <= guardWidth && guiY <= guardHeight)
+            var layout = DemoGuiLayout.ComputeCurrentPanelLayout(GuiPanelWidth, GuiPanelHeight, GuiPanelMargin);
+            if (DemoGuiLayout.IsScreenPointInsidePanel(screenPos, Screen.height, layout, GuiClickGuardPadding))
             {
                 return;
             }

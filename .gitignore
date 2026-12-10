@@ -16,6 +16,7 @@ sandbox/*.csproj
 sandbox/*.sln
 sandbox/*.slnx
 sandbox/Build/
+sandbox/.utmp/
 
 # Godot 生成ファイル
 **/.godot/
@@ -25,6 +26,8 @@ sandbox-godot/*.slnx
 # Addressables ビルド生成物（sandbox）
 sandbox/Assets/AddressableAssetsData/Linux/
 sandbox/Assets/AddressableAssetsData/Linux.meta
+sandbox/Assets/AddressableAssetsData/Android/
+sandbox/Assets/AddressableAssetsData/Android.meta
 sandbox/Assets/AddressableAssetsData/link.xml
 sandbox/Assets/AddressableAssetsData/link.xml.meta
 
