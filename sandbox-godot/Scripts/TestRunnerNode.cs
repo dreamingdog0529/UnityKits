@@ -6,6 +6,8 @@ using System.Text.Json;
 using System.Threading.Tasks;
 using Godot;
 using UnityKits.Foundation.Disposables;
+using UnityKits.Lifecycle;
+using UnityKits.Logging;
 using UnityKits.Pathfinding;
 using UnityKits.Pooling;
 using UnityKits.Time;
@@ -57,6 +59,7 @@ namespace UnityKits.SandboxGodot
             (string Name, Func<ISandboxTestCase> Factory)[] allCases =
             [
                 (CoreTimeAndPoolCase.CaseName, () => new CoreTimeAndPoolCase()),
+                (CoreGodotBridgeCase.CaseName, () => new CoreGodotBridgeCase(this)),
                 (TweenFrameProgressionCase.CaseName, () => new TweenFrameProgressionCase()),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
@@ -615,6 +618,281 @@ namespace UnityKits.SandboxGodot
             {
                 _runner.Dispose();
                 _world.Dispose();
+            }
+        }
+
+        private sealed class CoreGodotBridgeCase : ISandboxTestCase
+        {
+            public const string CaseName = "Core.Godot_NodeProcessLifecycleAndBinding";
+            private const float MaxDriverDeltaSeconds = 0.01f;
+            private const float GameplayScale = 0.5f;
+            private const int DriveFrames = 3;
+
+            private readonly Node _host;
+            private readonly Time<SandboxTimeChannels> _time = new();
+            private readonly AppLifecycle _lifecycle = new();
+            private Node? _caseHost;
+            private IDisposable? _driverHandle;
+            private GodotAppLifecycleBridge? _lifecycleBridge;
+            private int _frames;
+            private double _elapsedAtDispose;
+            private bool _detachedChecked;
+
+            public CoreGodotBridgeCase(Node host)
+            {
+                _host = host;
+            }
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                _caseHost = new Node { Name = "UnityKits_CoreGodotCaseHost" };
+                _host.AddChild(_caseHost);
+
+                _time.Channels.Gameplay.Scale = GameplayScale;
+                _time.Channels.Gameplay.Ui.Pause();
+
+                _driverHandle = _time.AttachToNode(_caseHost, maxDeltaTime: MaxDriverDeltaSeconds);
+                _lifecycleBridge = new GodotAppLifecycleBridge(_lifecycle, _caseHost);
+
+                VerifyLoggingPaths();
+                VerifyDuplicateAttachToNodeRejected();
+                VerifyStandaloneDriverEdgeCases();
+                VerifyBindToNodeLifecycle();
+                VerifyLifecycleNotificationsAndDisposal();
+            }
+
+            public bool Step(float delta)
+            {
+                _frames++;
+
+                if (!_detachedChecked)
+                {
+                    var maxScaledDelta = (MaxDriverDeltaSeconds * GameplayScale) + 1e-5f;
+                    AssertTrue(
+                        _time.Channels.Gameplay.World.DeltaTime <= maxScaledDelta,
+                        $"GodotTimeDriverNode did not clamp delta: {_time.Channels.Gameplay.World.DeltaTime}"
+                    );
+                    AssertTrue(
+                        _time.Channels.Gameplay.Ui.ElapsedTime == 0d,
+                        "Paused Ui channel must not advance under GodotTimeDriverNode."
+                    );
+
+                    if (_frames < DriveFrames)
+                    {
+                        return false;
+                    }
+
+                    AssertTrue(
+                        _time.Channels.Gameplay.World.ElapsedTime > 0d,
+                        "GodotTimeDriverNode._Process did not advance Time<TChannels>."
+                    );
+
+                    _elapsedAtDispose = _time.Channels.Gameplay.World.ElapsedTime;
+                    _driverHandle?.Dispose();
+                    // 複数回 Dispose の冪等性
+                    _driverHandle?.Dispose();
+                    _driverHandle = null;
+                    _detachedChecked = true;
+                    return false;
+                }
+
+                AssertTrue(
+                    Math.Abs(_time.Channels.Gameplay.World.ElapsedTime - _elapsedAtDispose) < 1e-9d,
+                    "Time<TChannels> continued advancing after GodotTimeDriverNode handle disposal."
+                );
+                return true;
+            }
+
+            public void Dispose()
+            {
+                _driverHandle?.Dispose();
+                _driverHandle = null;
+                _lifecycleBridge?.Dispose();
+                _lifecycleBridge = null;
+                _lifecycle.Dispose();
+                if (_caseHost is not null && GodotObject.IsInstanceValid(_caseHost))
+                {
+                    _caseHost.GetParent()?.RemoveChild(_caseHost);
+                    _caseHost.Free();
+                }
+
+                _caseHost = null;
+            }
+
+            private void VerifyLoggingPaths()
+            {
+                var logDir = GodotLoggingPaths.DefaultLogDirectory;
+                AssertTrue(
+                    !string.IsNullOrWhiteSpace(logDir)
+                        && Path.GetFileName(logDir) == GodotLoggingPaths.DefaultLogDirectoryName,
+                    $"Unexpected GodotLoggingPaths.DefaultLogDirectory: '{logDir}'."
+                );
+            }
+
+            private void VerifyDuplicateAttachToNodeRejected()
+            {
+                AssertThrows<InvalidOperationException>(
+                    () => _time.AttachToNode(_caseHost!),
+                    "Duplicate AttachToNode for the same Time must throw InvalidOperationException."
+                );
+                AssertThrows<ArgumentOutOfRangeException>(
+                    () => new Time<SandboxTimeChannels>().AttachToNode(_caseHost!, maxDeltaTime: -0.1f),
+                    "Negative maxDeltaTime must throw ArgumentOutOfRangeException."
+                );
+                AssertThrows<ArgumentOutOfRangeException>(
+                    () => new Time<SandboxTimeChannels>().AttachToNode(_caseHost!, maxDeltaTime: float.NaN),
+                    "NaN maxDeltaTime must throw ArgumentOutOfRangeException."
+                );
+            }
+
+            private void VerifyStandaloneDriverEdgeCases()
+            {
+                var standaloneTime = new Time<SandboxTimeChannels>();
+                var standaloneDriver = new GodotTimeDriverNode { MaxDeltaTime = 0.05f };
+                try
+                {
+                    AssertTrue(!standaloneDriver.IsProcessing(), "Idle GodotTimeDriverNode must disable processing.");
+                    using var first = standaloneDriver.Attach(standaloneTime, maxDeltaTime: 0.02f);
+                    AssertTrue(standaloneDriver.AttachedCount == 1, "Standalone driver attached count must be 1.");
+                    AssertTrue(standaloneDriver.IsProcessing(), "Attached GodotTimeDriverNode must enable processing.");
+
+                    AssertThrows<InvalidOperationException>(
+                        () => standaloneDriver.Attach(standaloneTime),
+                        "Duplicate Time attach must throw InvalidOperationException."
+                    );
+                    AssertThrows<ArgumentOutOfRangeException>(
+                        () => standaloneDriver.MaxDeltaTime = -1f,
+                        "Negative MaxDeltaTime property must throw ArgumentOutOfRangeException."
+                    );
+
+                    // 上限超過 delta: MathF.Min(0.05, 0.02) = 0.02 にクランプされること
+                    standaloneDriver._Process(0.5d);
+                    AssertTrue(
+                        MathF.Abs(standaloneTime.Channels.Gameplay.DeltaTime - 0.02f) < 1e-5f,
+                        $"Expected clamped delta 0.02, got {standaloneTime.Channels.Gameplay.DeltaTime}."
+                    );
+
+                    // 負値・NaN・-Infinity は 0 へ補正、+Infinity は maxDeltaTime へクランプされること
+                    standaloneDriver._Process(-1.0d);
+                    AssertTrue(standaloneTime.Channels.Gameplay.DeltaTime == 0f, "Negative delta must sanitize to 0.");
+                    standaloneDriver._Process(double.NaN);
+                    AssertTrue(standaloneTime.Channels.Gameplay.DeltaTime == 0f, "NaN delta must sanitize to 0.");
+                    standaloneDriver._Process(double.NegativeInfinity);
+                    AssertTrue(
+                        standaloneTime.Channels.Gameplay.DeltaTime == 0f,
+                        "NegativeInfinity delta must sanitize to 0."
+                    );
+                    standaloneDriver._Process(double.PositiveInfinity);
+                    AssertTrue(
+                        MathF.Abs(standaloneTime.Channels.Gameplay.DeltaTime - 0.02f) < 1e-5f,
+                        "PositiveInfinity delta must clamp to effective maxDeltaTime."
+                    );
+
+                    // ノード側 MaxDeltaTime が個別値より小さい場合はノード側が勝つこと
+                    standaloneDriver.MaxDeltaTime = 0.01f;
+                    standaloneDriver._Process(0.5d);
+                    AssertTrue(
+                        MathF.Abs(standaloneTime.Channels.Gameplay.DeltaTime - 0.01f) < 1e-5f,
+                        "Node-level MaxDeltaTime must take precedence when smaller."
+                    );
+
+                    standaloneDriver.DetachAll();
+                    AssertTrue(standaloneDriver.AttachedCount == 0, "DetachAll must clear all entries.");
+                    AssertTrue(!standaloneDriver.IsProcessing(), "DetachAll must disable processing.");
+                }
+                finally
+                {
+                    standaloneDriver.Free();
+                }
+
+                // ホスト破棄（Free）による NotificationPredelete 自動解除と再アタッチ可能性の検証
+                var tempHost = new Node { Name = "UnityKits_TempPredeleteHost" };
+                var tempTime = new Time<SandboxTimeChannels>();
+                _ = tempTime.AttachToNode(tempHost);
+                tempHost.Free();
+                using var reattached = tempTime.AttachToNode(_caseHost!);
+                AssertTrue(reattached is not null, "Time must be re-attachable after previous host Free().");
+            }
+
+            private void VerifyBindToNodeLifecycle()
+            {
+                // ツリー離脱時自動破棄
+                var scopeDisposed = false;
+                var boundScope = new DisposableScope();
+                boundScope.Add(() => scopeDisposed = true);
+                var ephemeral = new Node { Name = "UnityKits_EphemeralBoundNode" };
+                _caseHost!.AddChild(ephemeral);
+                boundScope.BindToNode(ephemeral);
+                AssertTrue(!scopeDisposed, "Bound scope must remain alive while node is in tree.");
+                _caseHost.RemoveChild(ephemeral);
+                ephemeral.Free();
+                AssertTrue(scopeDisposed, "Bound scope must be disposed on Node TreeExiting.");
+
+                // 既に破棄済みノードへの BindToNode は即時破棄されること
+                var disposedImmediately = false;
+                var alreadyDisposedScope = new DisposableScope();
+                alreadyDisposedScope.Add(() => disposedImmediately = true);
+                alreadyDisposedScope.BindToNode(ephemeral);
+                AssertTrue(disposedImmediately, "BindToNode on freed node must dispose immediately.");
+            }
+
+            private void VerifyLifecycleNotificationsAndDisposal()
+            {
+                var lowMemoryCount = 0;
+                _lifecycle.LowMemory += () => lowMemoryCount++;
+
+                var bridgeNode = _caseHost!.GetNodeOrNull("UnityKits_AppLifecycleBridge");
+                AssertTrue(bridgeNode is not null, "GodotAppLifecycleBridge internal node was not attached to host.");
+
+                bridgeNode!.Notification((int)MainLoop.NotificationApplicationFocusOut);
+                AssertTrue(!_lifecycle.IsFocused && !_lifecycle.IsActive, "FocusOut notification was not relayed.");
+                bridgeNode.Notification((int)MainLoop.NotificationApplicationFocusIn);
+                AssertTrue(_lifecycle.IsFocused && _lifecycle.IsActive, "FocusIn notification was not relayed.");
+                bridgeNode.Notification((int)MainLoop.NotificationApplicationPaused);
+                AssertTrue(_lifecycle.IsPaused && !_lifecycle.IsActive, "Paused notification was not relayed.");
+                bridgeNode.Notification((int)MainLoop.NotificationApplicationResumed);
+                AssertTrue(!_lifecycle.IsPaused && _lifecycle.IsActive, "Resumed notification was not relayed.");
+                bridgeNode.Notification((int)MainLoop.NotificationOsMemoryWarning);
+                AssertTrue(lowMemoryCount == 1, "OsMemoryWarning notification was not relayed to LowMemory.");
+                bridgeNode.Notification((int)Node.NotificationWMCloseRequest);
+                AssertTrue(
+                    _lifecycle.IsQuitting && _lifecycle.QuittingToken.IsCancellationRequested,
+                    "WMCloseRequest notification did not trigger Quitting."
+                );
+
+                // Dispose 後は子ノード除去かつ通知停止、複数回 Dispose も冪等
+                _lifecycleBridge!.Dispose();
+                _lifecycleBridge.Dispose();
+                _lifecycleBridge = null;
+                AssertTrue(
+                    _caseHost.GetNodeOrNull("UnityKits_AppLifecycleBridge") is null,
+                    "GodotAppLifecycleBridge node was not removed on Dispose."
+                );
+
+                // MainLoop.NotificationCrash 経路の検証
+                using var crashLifecycle = new AppLifecycle();
+                using var crashBridge = new GodotAppLifecycleBridge(crashLifecycle, _caseHost);
+                var crashNode = _caseHost.GetNodeOrNull("UnityKits_AppLifecycleBridge");
+                AssertTrue(crashNode is not null, "Crash test bridge node missing.");
+                crashNode!.Notification((int)MainLoop.NotificationCrash);
+                AssertTrue(crashLifecycle.IsQuitting, "NotificationCrash did not trigger Quitting.");
+            }
+
+            private static void AssertThrows<TException>(Action action, string message)
+                where TException : Exception
+            {
+                try
+                {
+                    action();
+                }
+                catch (TException)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException(message);
             }
         }
     }

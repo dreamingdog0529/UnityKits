@@ -17,8 +17,8 @@ sandbox/*.sln
 sandbox/*.slnx
 sandbox/Build/
 
-# Godot 生成ファイル（sandbox-godot）
-sandbox-godot/.godot/
+# Godot 生成ファイル
+**/.godot/
 sandbox-godot/*.sln
 sandbox-godot/*.slnx
 

@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\packages\Core\src\UnityKits.Core\UnityKits.Core.csproj" />
+    <ProjectReference Include="..\packages\Core\Godot\UnityKits.Core.Godot.csproj" />
     <ProjectReference
       Include="..\packages\Core\src\UnityKits.Time.SourceGenerator\UnityKits.Time.SourceGenerator.csproj"
       OutputItemType="Analyzer"

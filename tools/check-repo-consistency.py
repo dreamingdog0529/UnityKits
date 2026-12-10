@@ -6,8 +6,9 @@
 2. 各キットの Directory.Build.props の <Version> と Unity/package.json の version の一致
 3. SourceGenerator 以外の全プロジェクトで netstandard2.0 が混入していないこと
 4. ルート・sandbox/・sandbox-godot/ の Directory.Packages.props 構成と packages/ 配下での重複禁止
-5. sandbox-godot/ の Godot SDK 版数・project.godot 整合・Pure C# (packages/<Kit>/src/) 参照境界
-6. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
+5. sandbox-godot/ の Godot SDK 版数・project.godot 整合・Pure C# / Godot アダプタ参照境界
+6. packages/*/Godot/ の Pure C# のみ依存制約・Unity 側への逆依存禁止・Godot 版数整合
+7. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
 """
 
 import json
@@ -168,9 +169,9 @@ def check_godot_sandbox_boundaries(errors: list[str]) -> int:
             errors.append(f"sandbox-godot/SandboxGodot.csproj がリポジトリ外を参照: {inc}")
             continue
         parts = pathlib.Path(rel).parts
-        if len(parts) < 4 or parts[0] != "packages" or parts[2] != "src":
+        if len(parts) < 4 or parts[0] != "packages" or parts[2] not in ("src", "Godot"):
             errors.append(
-                f"sandbox-godot/SandboxGodot.csproj は packages/<Kit>/src/ 配下の Pure C# のみ参照可能: {rel}"
+                f"sandbox-godot/SandboxGodot.csproj は packages/<Kit>/src/ または packages/<Kit>/Godot/ 配下のみ参照可能: {rel}"
             )
         if not resolved.exists():
             errors.append(f"sandbox-godot/SandboxGodot.csproj の参照先が存在しない: {rel}")
@@ -186,6 +187,164 @@ def check_godot_sandbox_boundaries(errors: list[str]) -> int:
             errors.append(f"sandbox-godot/SandboxGodot.csproj に禁止された Compile Include 参照: {inc}")
 
     return ref_count
+
+
+def _read_godot_sdk_version() -> str:
+    version_file = ROOT / "tools" / "godot-version.txt"
+    if not version_file.exists():
+        return ""
+    for raw in version_file.read_text(encoding="utf-8").splitlines():
+        line = raw.strip()
+        if line.startswith("GODOT_DOTNET_SDK_VERSION="):
+            return line.split("=", 1)[1].strip()
+    return ""
+
+
+UNITY_USING_RE = re.compile(
+    r"^\s*(?:global\s+)?using\s+(?:static\s+)?(?:[A-Za-z_][A-Za-z0-9_]*\s*=\s*)?(?:global::)?(UnityEngine|UnityEditor|Unity\.)",
+    re.MULTILINE,
+)
+UNITY_QUALIFIED_RE = re.compile(
+    r"(?<![A-Za-z0-9_.])(?:global::)?(UnityEngine|UnityEditor)\."
+)
+CS_COMMENT_RE = re.compile(r"//[^\n]*|/\*.*?\*/", re.DOTALL)
+
+
+def _strip_cs_comments(text: str) -> str:
+    return CS_COMMENT_RE.sub("", text)
+
+
+def _is_unity_ref_name(name: str) -> bool:
+    lower = name.strip().lower()
+    return lower.startswith(("unityengine", "unityeditor", "unity."))
+
+
+def check_godot_adapter_boundaries(errors: list[str]) -> int:
+    expected_sdk_ver = _read_godot_sdk_version()
+
+    root_cpm = ROOT / "Directory.Packages.props"
+    if root_cpm.exists() and expected_sdk_ver:
+        cpm_tree = ET.parse(root_cpm)
+        for pv in cpm_tree.findall(".//PackageVersion"):
+            pkg = (pv.attrib.get("Include") or "").strip()
+            ver = (pv.attrib.get("Version") or "").strip()
+            if pkg in ("GodotSharp", "Godot.SourceGenerators") and ver != expected_sdk_ver:
+                errors.append(
+                    f"Directory.Packages.props の {pkg} ({ver}) が "
+                    f"tools/godot-version.txt ({expected_sdk_ver}) と不一致"
+                )
+
+    adapter_csprojs = sorted(
+        p
+        for p in ROOT.glob("packages/*/Godot/**/*.csproj")
+        if not any(part in ("obj", "bin", ".godot") for part in p.parts)
+    )
+
+    for csproj in adapter_csprojs:
+        rel_csproj = csproj.relative_to(ROOT).as_posix()
+        kit_name = csproj.relative_to(ROOT / "packages").parts[0]
+        tree = ET.parse(csproj)
+        root_el = tree.getroot()
+
+        sdk_attr = (root_el.attrib.get("Sdk") or "").strip()
+        if sdk_attr.startswith("Godot.NET.Sdk/") and expected_sdk_ver:
+            if sdk_attr != f"Godot.NET.Sdk/{expected_sdk_ver}":
+                errors.append(
+                    f"{rel_csproj} の Sdk ({sdk_attr}) が "
+                    f"tools/godot-version.txt (Godot.NET.Sdk/{expected_sdk_ver}) と不一致"
+                )
+
+        for pr in root_el.findall(".//ProjectReference"):
+            inc = (pr.attrib.get("Include") or "").replace("\\", "/").strip()
+            if not inc:
+                continue
+            resolved = (csproj.parent / inc).resolve()
+            try:
+                rel = resolved.relative_to(ROOT).as_posix()
+            except ValueError:
+                errors.append(f"{rel_csproj} がリポジトリ外を参照: {inc}")
+                continue
+            parts = pathlib.Path(rel).parts
+            if len(parts) < 4 or parts[0] != "packages" or parts[2] != "src":
+                errors.append(
+                    f"{rel_csproj} は packages/<Kit>/src/ 配下の Pure C# 本体のみ参照可能: {rel}"
+                )
+            elif kit_name == "Core" and parts[1] != "Core":
+                errors.append(
+                    f"Layer 1 Godot アダプタ ({rel_csproj}) が他キットを参照: {rel}"
+                )
+            elif kit_name not in ("Core", "Debug") and parts[1] == "Debug":
+                errors.append(
+                    f"Layer 2 Godot アダプタ ({rel_csproj}) が Debug キットへ直接依存: {rel}"
+                )
+            if not resolved.exists():
+                errors.append(f"{rel_csproj} の参照先が存在しない: {rel}")
+
+        for ref in root_el.findall(".//Reference") + root_el.findall(".//PackageReference"):
+            inc = (ref.attrib.get("Include") or "").strip()
+            if _is_unity_ref_name(inc):
+                errors.append(f"{rel_csproj} に Unity 側への逆依存が混入: {inc}")
+            if ref.tag == "PackageReference" and inc in ("GodotSharp", "Godot.SourceGenerators"):
+                vo = (ref.attrib.get("VersionOverride") or ref.attrib.get("Version") or "").strip()
+                if vo and expected_sdk_ver and vo != expected_sdk_ver:
+                    errors.append(
+                        f"{rel_csproj} の {inc} 版数指定 ({vo}) が tools/godot-version.txt ({expected_sdk_ver}) と不一致"
+                    )
+            for hp in ref.findall("HintPath"):
+                hp_text = (hp.text or "").replace("\\", "/").strip()
+                if hp_text and (
+                    "/unity/" in f"/{hp_text.lower()}"
+                    or "unityengine" in hp_text.lower()
+                    or "unityeditor" in hp_text.lower()
+                ):
+                    errors.append(f"{rel_csproj} の HintPath に Unity 側への逆依存が混入: {hp_text}")
+
+        for comp in root_el.findall(".//Compile"):
+            inc = (comp.attrib.get("Include") or "").replace("\\", "/").strip()
+            if inc and ("/Unity/" in f"/{inc}" or "/Unity.Editor/" in f"/{inc}" or inc.startswith("..")):
+                errors.append(f"{rel_csproj} に禁止された Compile Include 参照: {inc}")
+
+        godot_dir = ROOT / "packages" / kit_name / "Godot"
+        for cs_file in sorted(godot_dir.rglob("*.cs")):
+            if any(part in ("obj", "bin", ".godot") for part in cs_file.parts):
+                continue
+            stripped = _strip_cs_comments(cs_file.read_text(encoding="utf-8"))
+            m = UNITY_USING_RE.search(stripped)
+            if m:
+                errors.append(
+                    f"{cs_file.relative_to(ROOT).as_posix()} に Unity 側への逆依存 using が混入 ({m.group(1)})"
+                )
+            else:
+                mq = UNITY_QUALIFIED_RE.search(stripped)
+                if mq:
+                    errors.append(
+                        f"{cs_file.relative_to(ROOT).as_posix()} に Unity 側への完全修飾逆依存が混入 ({mq.group(1)}.)"
+                    )
+
+    for src_csproj in sorted(ROOT.glob("packages/*/src/**/*.csproj")):
+        rel_src = src_csproj.relative_to(ROOT).as_posix()
+        root_el = ET.parse(src_csproj).getroot()
+        for pr in root_el.findall(".//ProjectReference"):
+            inc = (pr.attrib.get("Include") or "").replace("\\", "/").strip()
+            if "/Godot/" in f"/{inc}":
+                errors.append(f"Pure C# 本体 ({rel_src}) が Godot アダプタへ逆依存: {inc}")
+        for ref in root_el.findall(".//Reference") + root_el.findall(".//PackageReference"):
+            inc = (ref.attrib.get("Include") or "").strip()
+            if inc.lower().startswith("godot"):
+                errors.append(f"Pure C# 本体 ({rel_src}) に Godot 依存が混入: {inc}")
+        for comp in root_el.findall(".//Compile"):
+            inc = (comp.attrib.get("Include") or "").replace("\\", "/").strip()
+            if inc and "/Godot/" in f"/{inc}":
+                errors.append(f"Pure C# 本体 ({rel_src}) に Godot ソースの Compile Include が混入: {inc}")
+
+    for asmdef in sorted(ROOT.glob("packages/*/Unity/**/*.asmdef")):
+        rel_asmdef = asmdef.relative_to(ROOT).as_posix()
+        data = json.loads(asmdef.read_text(encoding="utf-8"))
+        for ref in data.get("references") or []:
+            if ref.endswith(".Godot") or ref.startswith("Godot"):
+                errors.append(f"Unity 側 ({rel_asmdef}) が Godot アダプタへ逆依存: {ref}")
+
+    return len(adapter_csprojs)
 
 
 def check_layer_boundaries(errors: list[str]) -> int:
@@ -251,6 +410,7 @@ def main() -> int:
     tf_count = check_target_frameworks(errors)
     check_cpm_layout(errors)
     godot_ref_count = check_godot_sandbox_boundaries(errors)
+    godot_adapter_count = check_godot_adapter_boundaries(errors)
     asmdef_count = check_layer_boundaries(errors)
 
     if errors:
@@ -261,7 +421,8 @@ def main() -> int:
     print(
         f"check-repo-consistency: OK ({csproj_count} プロジェクト収録一致 / "
         f"{ver_count} キット版数一致 / {tf_count} 非SGプロジェクト TFM 適合 / "
-        f"CPM 構成正常 / Godot参照 {godot_ref_count} 件境界適合 / {asmdef_count} asmdef 3層境界適合)"
+        f"CPM 構成正常 / Godot参照 {godot_ref_count} 件・Godotアダプタ {godot_adapter_count} 件境界適合 / "
+        f"{asmdef_count} asmdef 3層境界適合)"
     )
     return 0
 
