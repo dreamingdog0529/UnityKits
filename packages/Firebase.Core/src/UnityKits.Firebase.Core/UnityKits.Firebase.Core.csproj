@@ -9,7 +9,6 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Firebase.Core</PackageId>
-    <Version>0.2.0</Version>
     <Description>Firebase 製品共通の非ブロッキング初期化・依存関係チェック・フェイルセーフ基盤。</Description>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>

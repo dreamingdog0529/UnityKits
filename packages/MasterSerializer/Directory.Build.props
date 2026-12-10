@@ -4,8 +4,6 @@
     <Version>0.4.0</Version>
     <PackageProjectUrl>https://github.com/dreamingdog0529/UnityKits/tree/main/packages/MasterSerializer</PackageProjectUrl>
     <PackageTags>masterserializer;mastermemory;google-sheets;csv;game-data</PackageTags>
-    <DebugType>embedded</DebugType>
-    <IncludeSymbols>false</IncludeSymbols>
     <GeneratePackageOnBuild>false</GeneratePackageOnBuild>
   </PropertyGroup>
 </Project>
