@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.Localization.Tests.EditMode.VContainer",
+  "rootNamespace": "UnityKits.Localization.Tests.EditMode.VContainer",
+  "references": [
+    "UnityKits.Localization",
+    "UnityKits.Localization.VContainer",
+    "VContainer",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_LOCALIZATION_VCONTAINER"
+  ],
+  "versionDefines": [
+    {
+      "name": "jp.hadashikick.vcontainer",
+      "expression": "",
+      "define": "UNITYKITS_LOCALIZATION_VCONTAINER"
+    }
+  ],
+  "noEngineReferences": false
+}

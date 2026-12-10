@@ -1,0 +1,22 @@
+{
+  "name": "com.dreamingdog0529.localization",
+  "version": "0.1.0",
+  "displayName": "UnityKits Localization",
+  "description": "ICU MessageFormat・テーブル分割ロード・キー定数自動生成・言語別フォント選択に対応した汎用ローカライズ基盤",
+  "unity": "6000.6",
+  "author": {
+    "name": "dreamingdog0529",
+    "url": "https://github.com/dreamingdog0529"
+  },
+  "license": "MIT",
+  "keywords": [
+    "unity",
+    "localization",
+    "i18n",
+    "icu",
+    "messageformat",
+    "ui-toolkit",
+    "font"
+  ],
+  "dependencies": {}
+}

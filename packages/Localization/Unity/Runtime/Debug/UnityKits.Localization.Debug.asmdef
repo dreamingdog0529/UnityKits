@@ -1,0 +1,27 @@
+{
+  "name": "UnityKits.Localization.Debug",
+  "rootNamespace": "UnityKits.Localization.Debug",
+  "references": [
+    "UnityKits.Localization",
+    "UnityKits.Debug"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "System.Text.Json.dll"
+  ],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_LOCALIZATION_DEBUG"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.debug",
+      "expression": "",
+      "define": "UNITYKITS_LOCALIZATION_DEBUG"
+    }
+  ],
+  "noEngineReferences": false
+}

@@ -5,7 +5,7 @@ Unity / C# 向けの自作ライブラリをまとめたモノレポ。
 
 ## パッケージ一覧
 
-全 19 キット（20 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
+全 20 キット（21 UPM パッケージ）。`UnityKits.SaveData` はランタイム（`packages/SaveData/Unity`）に加えてエディタ拡張（`packages/SaveData/Unity.Editor`）を同梱しています。
 
 UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/packages/<Kit>/Unity` の形式で導入できます（詳細は各パッケージの README を参照）。
 
@@ -22,6 +22,7 @@ UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.git?path=/pack
 | UnityKits.Health | DOTS ベースの体力・ダメージ・回復・シールド・無敵・死亡および蘇生ライフサイクル基盤パッケージ | [README](packages/Health/README.md) |
 | UnityKits.Input | Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインド、オンスクリーン操作を統合するパッケージ | [README](packages/Input/README.md) |
 | UnityKits.Inspector | UI Toolkit ベースの Inspector 拡張属性・SerializeReference 型セレクタ・カスタムエディタ補助を担うパッケージ | [README](packages/Inspector/README.md) |
+| UnityKits.Localization | ICU MessageFormat・テーブル分割ロード・キー定数自動生成・言語別フォント選択を担う汎用ローカライズ基盤パッケージ | [README](packages/Localization/README.md) |
 | UnityKits.MasterSerializer | マスタデータの管理を担うパッケージ | [README](packages/MasterSerializer/README.md) |
 | UnityKits.Movement | キネマティック・キャラクターモーターを担うパッケージ | [README](packages/Movement/README.md) |
 | UnityKits.Navigation | シーン遷移とシーン内の画面遷移をスタックで扱うパッケージ | [README](packages/Navigation/README.md) |
