@@ -1,0 +1,20 @@
+{
+  "name": "UnityKits.Localization.Editor",
+  "rootNamespace": "UnityKits.Localization.Editor",
+  "references": [
+    "UnityKits.Localization"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "Jeffijoe.MessageFormat.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [],
+  "versionDefines": [],
+  "noEngineReferences": false
+}

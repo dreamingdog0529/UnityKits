@@ -1,0 +1,33 @@
+{
+  "name": "UnityKits.Localization.Tests.EditMode.AssetLoading",
+  "rootNamespace": "UnityKits.Localization.Tests.EditMode.AssetLoading",
+  "references": [
+    "UnityKits.Localization",
+    "UnityKits.Localization.AssetLoading",
+    "UnityKits.AssetLoading",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [
+    "Editor"
+  ],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_LOCALIZATION_ASSETLOADING"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.dreamingdog0529.assetloading",
+      "expression": "",
+      "define": "UNITYKITS_LOCALIZATION_ASSETLOADING"
+    }
+  ],
+  "noEngineReferences": false
+}

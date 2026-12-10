@@ -1,0 +1,22 @@
+{
+  "name": "UnityKits.Localization.Tests.PlayMode",
+  "rootNamespace": "UnityKits.Localization.Tests.PlayMode",
+  "references": [
+    "UnityKits.Localization",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS"
+  ],
+  "versionDefines": [],
+  "noEngineReferences": false
+}
