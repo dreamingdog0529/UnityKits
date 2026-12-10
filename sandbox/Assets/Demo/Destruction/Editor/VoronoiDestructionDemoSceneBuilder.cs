@@ -46,11 +46,11 @@ namespace UnityKits.Destruction.Sandbox.Editor
             AssetDatabase.Refresh();
 
             var methods = VoronoiFractureGenerator.AllDemoMethods;
-            var loadedAssets = new VoronoiFractureAsset[methods.Length];
+            var loadedAssets = new FracturedMeshAsset[methods.Length];
             for (var i = 0; i < methods.Length; i++)
             {
                 var path = VoronoiFractureGenerator.GetDefaultAssetPath(methods[i]);
-                var asset = AssetDatabase.LoadAssetAtPath<VoronoiFractureAsset>(path);
+                var asset = AssetDatabase.LoadAssetAtPath<FracturedMeshAsset>(path);
                 if (asset == null)
                 {
                     throw new InvalidOperationException($"Failed to load baked asset at '{path}'.");

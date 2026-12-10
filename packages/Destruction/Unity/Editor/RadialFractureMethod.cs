@@ -34,7 +34,11 @@ namespace UnityKits.Destruction.Editor
                 FractureConstants.MinRadialDepthSlices,
                 FractureConstants.MaxRadialDepthSlices
             );
-            AngleJitter = Mathf.Clamp(angleJitter, FractureConstants.MinAngleJitter, 0.35f);
+            AngleJitter = Mathf.Clamp(
+                angleJitter,
+                FractureConstants.MinAngleJitter,
+                FractureConstants.MaxRadialAngleJitter
+            );
             Seed = seed;
         }
 
