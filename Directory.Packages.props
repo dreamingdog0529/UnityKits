@@ -12,11 +12,11 @@
     <PackageVersion Include="GodotSharp" Version="4.7.2" />
     <PackageVersion Include="Google.Apis.Drive.v3" Version="1.75.0.4192" />
     <PackageVersion Include="Google.Apis.Sheets.v4" Version="1.75.0.4178" />
-    <PackageVersion Include="MasterMemory" Version="3.0.4" />
+    <PackageVersion Include="MasterMemory" Version="4.0.0" />
     <PackageVersion Include="MasterMemory.Annotations" Version="3.0.4" />
     <PackageVersion Include="MemoryPack" Version="1.21.4" />
     <PackageVersion Include="MessageFormat" Version="8.0.0" />
-    <PackageVersion Include="MessagePack" Version="3.1.12" />
+    <PackageVersion Include="MessagePack" Version="4.1.1" />
     <PackageVersion Include="Microsoft.Bcl.TimeProvider" Version="8.0.0" />
     <!-- Unity 6000.x 公式要件の Roslyn 4.3 を既定とし、個別要件は VersionOverride で明示 -->
     <PackageVersion Include="Microsoft.CodeAnalysis.CSharp" Version="4.3.0" />
