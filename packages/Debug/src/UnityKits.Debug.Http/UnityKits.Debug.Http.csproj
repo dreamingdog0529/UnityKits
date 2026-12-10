@@ -21,4 +21,7 @@
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\Http\*.cs" Link="%(Filename)%(Extension)" />
   </ItemGroup>
+  <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.Debug.Http.Tests" />
+  </ItemGroup>
 </Project>

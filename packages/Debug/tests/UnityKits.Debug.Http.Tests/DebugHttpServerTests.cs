@@ -297,17 +297,23 @@ namespace UnityKits.Debug.Http.Tests
             using var server = DebugHttpServer.Create(host).WithAutoDispatch(false).Build().Start();
             using var client = CreateAuthorizedClient(server);
             using var stopPump = new CancellationTokenSource(TimeSpan.FromSeconds(5));
+            var pumpReady = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
+            var processedOne = new TaskCompletionSource(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var pumpThread = new Thread(() =>
             {
                 pumpThreadId = Environment.CurrentManagedThreadId;
+                pumpReady.TrySetResult();
+                var spin = new SpinWait();
                 while (!stopPump.IsCancellationRequested)
                 {
-                    var processed = server.ProcessPendingRequests();
-                    if (processed == 0)
+                    if (server.ProcessPendingRequests() > 0)
                     {
-                        Thread.Sleep(2);
+                        processedOne.TrySetResult();
+                        break;
                     }
+
+                    spin.SpinOnce();
                 }
             })
             {
@@ -317,7 +323,9 @@ namespace UnityKits.Debug.Http.Tests
 
             try
             {
-                var response = await client.GetAsync("/v1/sections/thread");
+                await pumpReady.Task.WaitAsync(TimeSpan.FromSeconds(2));
+                using var response = await client.GetAsync("/v1/sections/thread", stopPump.Token);
+                await processedOne.Task.WaitAsync(TimeSpan.FromSeconds(2));
                 Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.OK));
                 Assert.That(pumpThreadId, Is.Not.EqualTo(-1));
                 Assert.That(observedThreadId, Is.EqualTo(pumpThreadId));
