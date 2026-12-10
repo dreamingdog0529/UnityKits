@@ -116,7 +116,7 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             );
 
             var initialChunkCount = demo.ActiveChunkCount;
-            Assert.That(initialChunkCount, Is.GreaterThanOrEqualTo(VoronoiFractureAsset.MinCellCount));
+            Assert.That(initialChunkCount, Is.GreaterThanOrEqualTo(FracturedMeshAsset.MinPieceCount));
             Assert.That(demo.ActiveClusterCount, Is.EqualTo(1));
             Assert.That(demo.SubClusterCount, Is.EqualTo(0));
 
@@ -274,14 +274,14 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             Assert.That(world, Is.Not.Null);
             var entityManager = world.EntityManager;
 
-            DemoFractureMethod[] expectedMethods =
+            FractureMethodKind[] expectedMethods =
             {
-                DemoFractureMethod.Voronoi,
-                DemoFractureMethod.PlaneSlicing,
-                DemoFractureMethod.Radial,
-                DemoFractureMethod.BrickGrid,
-                DemoFractureMethod.Splinter,
-                DemoFractureMethod.NoiseCutter,
+                FractureMethodKind.Voronoi,
+                FractureMethodKind.PlaneSlicing,
+                FractureMethodKind.Radial,
+                FractureMethodKind.BrickGrid,
+                FractureMethodKind.Splinter,
+                FractureMethodKind.NoiseCutter,
             };
 
             for (var m = 0; m < expectedMethods.Length; m++)
@@ -302,7 +302,7 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
 
                 Assert.That(demo.IsIntact, Is.False, $"{method} must swap to fractured cluster on damage.");
                 Assert.That(demo.ClusterEntity, Is.Not.EqualTo(Entity.Null));
-                Assert.That(demo.ActiveChunkCount, Is.GreaterThanOrEqualTo(VoronoiFractureAsset.MinCellCount));
+                Assert.That(demo.ActiveChunkCount, Is.GreaterThanOrEqualTo(FracturedMeshAsset.MinPieceCount));
 
                 var initialPositions = new Dictionary<Entity, float3>(demo.SpawnedChunkEntities.Count);
                 for (var i = 0; i < demo.SpawnedChunkEntities.Count; i++)

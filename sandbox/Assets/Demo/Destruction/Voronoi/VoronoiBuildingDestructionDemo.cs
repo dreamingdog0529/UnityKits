@@ -53,10 +53,10 @@ namespace UnityKits.Destruction.Sandbox
         }
 
         [SerializeField]
-        private VoronoiFractureAsset _fractureAsset;
+        private FracturedMeshAsset _fractureAsset;
 
         [SerializeField]
-        private VoronoiFractureAsset[] _fractureAssets = Array.Empty<VoronoiFractureAsset>();
+        private FracturedMeshAsset[] _fractureAssets = Array.Empty<FracturedMeshAsset>();
 
         [SerializeField]
         private float _fieldRadius = DefaultFieldRadius;
@@ -109,9 +109,9 @@ namespace UnityKits.Destruction.Sandbox
         private string[] _cachedMethodLabels;
 
         internal bool IsIntact => _isIntact;
-        internal VoronoiFractureAsset FractureAsset => _fractureAsset;
-        internal IReadOnlyList<VoronoiFractureAsset> FractureAssets =>
-            _fractureAssets ?? Array.Empty<VoronoiFractureAsset>();
+        internal FracturedMeshAsset FractureAsset => _fractureAsset;
+        internal IReadOnlyList<FracturedMeshAsset> FractureAssets =>
+            _fractureAssets ?? Array.Empty<FracturedMeshAsset>();
         internal int SelectedMethodIndex => _selectedMethodIndex;
         internal GameObject IntactModelRoot => _intactModelRoot;
         internal Entity IntactProxyEntity => _intactProxyEntity;
@@ -122,15 +122,15 @@ namespace UnityKits.Destruction.Sandbox
         internal int DetachedChunkCount => _detachedChunkCount;
         internal IReadOnlyList<Entity> SpawnedChunkEntities => _spawnedChunkEntities;
 
-        internal void SetFractureAsset(VoronoiFractureAsset asset)
+        internal void SetFractureAsset(FracturedMeshAsset asset)
         {
             _fractureAsset = asset;
             SyncSelectedMethodIndex();
         }
 
-        internal void SetFractureAssets(VoronoiFractureAsset[] assets)
+        internal void SetFractureAssets(FracturedMeshAsset[] assets)
         {
-            _fractureAssets = assets ?? Array.Empty<VoronoiFractureAsset>();
+            _fractureAssets = assets ?? Array.Empty<FracturedMeshAsset>();
             _cachedMethodLabels = null;
             if (_fractureAssets.Length > 0)
             {
@@ -171,7 +171,7 @@ namespace UnityKits.Destruction.Sandbox
             return true;
         }
 
-        internal bool SelectFractureMethod(DemoFractureMethod method)
+        internal bool SelectFractureMethod(FractureMethodKind method)
         {
             if (_fractureAssets == null)
             {
@@ -710,13 +710,13 @@ namespace UnityKits.Destruction.Sandbox
 
                 // RenderMeshArray は IRefCounted な RenderMeshArrayHost を内部保持し、
                 // 全チャンク破棄時にホストが解放されるためクラスタ生成ごとに新規作成する
-                var renderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
                 var chunkBuffer = _entityManager.GetBuffer<ClusterChunkElement>(_clusterHandle.ClusterEntity);
                 var chunkEntities = new NativeArray<Entity>(chunkBuffer.Length, Allocator.Temp);
                 var hasPriorDamage = false;
 
                 try
                 {
+                    // 先に全チャンク Entity を追跡リストへ登録し、途中例外時のチャンク残留と Use-After-Free を防止
                     for (var i = 0; i < chunkBuffer.Length; i++)
                     {
                         var element = chunkBuffer[i];
@@ -749,6 +749,7 @@ namespace UnityKits.Destruction.Sandbox
                         }
 
                         chunkEntities[i] = element.ChunkEntity;
+                        _spawnedChunkEntities.Add(element.ChunkEntity);
                     }
 
                     if (hasPriorDamage)
@@ -760,10 +761,10 @@ namespace UnityKits.Destruction.Sandbox
                         _entityManager.SetComponentData(_clusterHandle.ClusterEntity, cluster);
                     }
 
+                    var renderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
                     for (var i = 0; i < chunkEntities.Length; i++)
                     {
                         var chunkEntity = chunkEntities[i];
-                        _spawnedChunkEntities.Add(chunkEntity);
                         RenderMeshUtility.AddComponents(
                             chunkEntity,
                             _entityManager,

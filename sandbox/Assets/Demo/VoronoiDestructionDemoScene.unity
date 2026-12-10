@@ -119,7 +119,7 @@ NavMeshSettings:
     debug:
       m_Flags: 0
   m_NavMeshData: {fileID: 0}
---- !u!1 &791503801
+--- !u!1 &912822766
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -127,9 +127,9 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 791503804}
-  - component: {fileID: 791503803}
-  - component: {fileID: 791503802}
+  - component: {fileID: 912822769}
+  - component: {fileID: 912822768}
+  - component: {fileID: 912822767}
   m_Layer: 0
   m_Name: Main Camera
   m_TagString: MainCamera
@@ -137,21 +137,21 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!81 &791503802
+--- !u!81 &912822767
 AudioListener:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 791503801}
+  m_GameObject: {fileID: 912822766}
   m_Enabled: 1
---- !u!20 &791503803
+--- !u!20 &912822768
 Camera:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 791503801}
+  m_GameObject: {fileID: 912822766}
   m_Enabled: 1
   serializedVersion: 2
   m_ClearFlags: 1
@@ -196,13 +196,13 @@ Camera:
   m_OcclusionCulling: 1
   m_StereoConvergence: 10
   m_StereoSeparation: 0.022
---- !u!4 &791503804
+--- !u!4 &912822769
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 791503801}
+  m_GameObject: {fileID: 912822766}
   serializedVersion: 2
   m_LocalRotation: {x: 0.13917312, y: 0, z: 0, w: 0.9902681}
   m_LocalPosition: {x: 0, y: 3.6, z: -6.8}
@@ -211,7 +211,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &908911770
+--- !u!1 &1378130767
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -219,8 +219,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 908911772}
-  - component: {fileID: 908911771}
+  - component: {fileID: 1378130769}
+  - component: {fileID: 1378130768}
   m_Layer: 0
   m_Name: Directional Light
   m_TagString: Untagged
@@ -228,13 +228,13 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!108 &908911771
+--- !u!108 &1378130768
 Light:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 908911770}
+  m_GameObject: {fileID: 1378130767}
   m_Enabled: 1
   serializedVersion: 13
   m_Type: 1
@@ -293,13 +293,13 @@ Light:
   m_LightUnit: 1
   m_LuxAtDistance: 1
   m_EnableSpotReflector: 1
---- !u!4 &908911772
+--- !u!4 &1378130769
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 908911770}
+  m_GameObject: {fileID: 1378130767}
   serializedVersion: 2
   m_LocalRotation: {x: 0.40821794, y: -0.23456973, z: 0.10938166, w: 0.8754261}
   m_LocalPosition: {x: 0, y: 8, z: 0}
@@ -308,7 +308,7 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
---- !u!1 &1211514729
+--- !u!1 &1544284606
 GameObject:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
@@ -316,8 +316,8 @@ GameObject:
   m_PrefabAsset: {fileID: 0}
   serializedVersion: 6
   m_Component:
-  - component: {fileID: 1211514731}
-  - component: {fileID: 1211514730}
+  - component: {fileID: 1544284608}
+  - component: {fileID: 1544284607}
   m_Layer: 0
   m_Name: VoronoiBuildingDestructionDemo
   m_TagString: Untagged
@@ -325,37 +325,37 @@ GameObject:
   m_NavMeshLayer: 0
   m_StaticEditorFlags: 0
   m_IsActive: 1
---- !u!114 &1211514730
+--- !u!114 &1544284607
 MonoBehaviour:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1211514729}
+  m_GameObject: {fileID: 1544284606}
   m_Enabled: 1
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: e1767333314f3d35f901ede83b1fa7a7, type: 3}
   m_Name: 
   m_EditorClassIdentifier: UnityKits.Sandbox.DestructionDemo::UnityKits.Destruction.Sandbox.VoronoiBuildingDestructionDemo
-  _fractureAsset: {fileID: 11400000, guid: b816e23af92607089a0b909ae65c1e3d, type: 2}
+  _fractureAsset: {fileID: 11400000, guid: 9a3f9f7e701c7edb28f42291bf58f651, type: 2}
   _fractureAssets:
-  - {fileID: 11400000, guid: b816e23af92607089a0b909ae65c1e3d, type: 2}
-  - {fileID: 11400000, guid: e4106f80c5fa63c64b116ae43d67774f, type: 2}
-  - {fileID: 11400000, guid: fa904f645c3736bfa9daf1b0d65ba83c, type: 2}
-  - {fileID: 11400000, guid: a49c1d8a05260034f9c119f76e4df8a0, type: 2}
-  - {fileID: 11400000, guid: 434a9bf7a91f95bd486297f6de627964, type: 2}
-  - {fileID: 11400000, guid: f7f84b56136bed4cab55bfefe3b5a0dd, type: 2}
+  - {fileID: 11400000, guid: 9a3f9f7e701c7edb28f42291bf58f651, type: 2}
+  - {fileID: 11400000, guid: ab505d4c2cd3c307f87ad4aad25cdd78, type: 2}
+  - {fileID: 11400000, guid: ab1cda34951da4d23a45e77493231838, type: 2}
+  - {fileID: 11400000, guid: 169386e65b2a0e31883d457da1fee5db, type: 2}
+  - {fileID: 11400000, guid: 23f5cc8b663b5d031a08403877683cba, type: 2}
+  - {fileID: 11400000, guid: 5129957befac29bbaae196692e73779a, type: 2}
   _fieldRadius: 1.8
   _fieldStrain: 30
   _fieldImpulse: 10
   _proximityTolerance: 0.08
---- !u!4 &1211514731
+--- !u!4 &1544284608
 Transform:
   m_ObjectHideFlags: 0
   m_CorrespondingSourceObject: {fileID: 0}
   m_PrefabInstance: {fileID: 0}
   m_PrefabAsset: {fileID: 0}
-  m_GameObject: {fileID: 1211514729}
+  m_GameObject: {fileID: 1544284606}
   serializedVersion: 2
   m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
   m_LocalPosition: {x: 0, y: 0, z: 0}
@@ -368,6 +368,6 @@ Transform:
 SceneRoots:
   m_ObjectHideFlags: 0
   m_Roots:
-  - {fileID: 908911772}
-  - {fileID: 791503804}
-  - {fileID: 1211514731}
+  - {fileID: 1378130769}
+  - {fileID: 912822769}
+  - {fileID: 1544284608}

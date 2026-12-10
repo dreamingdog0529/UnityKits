@@ -17,27 +17,35 @@ namespace UnityKits.Destruction.Sandbox.Editor
 
         private const string BaseMapProperty = "_BaseMap";
         private const string MainTexProperty = "_MainTex";
+        private const float DemoUniformScale = 3f;
+        private const int DemoPlaneSlicingPieceCount = 16;
+        private const int DemoSplinterPieceCount = 20;
+        private const int DemoNoiseCutterPieceCount = 12;
 
-        public static readonly DemoFractureMethod[] AllDemoMethods =
+        // Kenney CityKitCommercial colormap.png のコンクリートグレー領域の UV 座標
+        private static readonly Vector2 _demoInteriorCapUv = new Vector2(0.4385f, 0.0166f);
+        private static readonly Vector3 _demoRadialCenterNormalized = new Vector3(0.5f, 0.55f, 0.5f);
+
+        public static readonly FractureMethodKind[] AllDemoMethods =
         {
-            DemoFractureMethod.Voronoi,
-            DemoFractureMethod.PlaneSlicing,
-            DemoFractureMethod.Radial,
-            DemoFractureMethod.BrickGrid,
-            DemoFractureMethod.Splinter,
-            DemoFractureMethod.NoiseCutter,
+            FractureMethodKind.Voronoi,
+            FractureMethodKind.PlaneSlicing,
+            FractureMethodKind.Radial,
+            FractureMethodKind.BrickGrid,
+            FractureMethodKind.Splinter,
+            FractureMethodKind.NoiseCutter,
         };
 
-        public static string GetDefaultAssetPath(DemoFractureMethod method)
+        public static string GetDefaultAssetPath(FractureMethodKind method)
         {
             return method switch
             {
-                DemoFractureMethod.Voronoi => DefaultAssetPath,
-                DemoFractureMethod.PlaneSlicing => DefaultOutputDirectory + "/PlaneSlicingBuildingA.asset",
-                DemoFractureMethod.Radial => DefaultOutputDirectory + "/RadialBuildingA.asset",
-                DemoFractureMethod.BrickGrid => DefaultOutputDirectory + "/BrickGridBuildingA.asset",
-                DemoFractureMethod.Splinter => DefaultOutputDirectory + "/SplinterBuildingA.asset",
-                DemoFractureMethod.NoiseCutter => DefaultOutputDirectory + "/NoiseCutterBuildingA.asset",
+                FractureMethodKind.Voronoi => DefaultAssetPath,
+                FractureMethodKind.PlaneSlicing => DefaultOutputDirectory + "/PlaneSlicingBuildingA.asset",
+                FractureMethodKind.Radial => DefaultOutputDirectory + "/RadialBuildingA.asset",
+                FractureMethodKind.BrickGrid => DefaultOutputDirectory + "/BrickGridBuildingA.asset",
+                FractureMethodKind.Splinter => DefaultOutputDirectory + "/SplinterBuildingA.asset",
+                FractureMethodKind.NoiseCutter => DefaultOutputDirectory + "/NoiseCutterBuildingA.asset",
                 _ => DefaultAssetPath,
             };
         }
@@ -78,14 +86,14 @@ namespace UnityKits.Destruction.Sandbox.Editor
             }
         }
 
-        public static VoronoiFractureAsset GenerateOrLoadDefaultAsset()
+        public static FracturedMeshAsset GenerateOrLoadDefaultAsset()
         {
-            return GenerateOrLoadMethodAsset(DemoFractureMethod.Voronoi);
+            return GenerateOrLoadMethodAsset(FractureMethodKind.Voronoi);
         }
 
-        public static VoronoiFractureAsset[] GenerateOrLoadAllMethodAssets()
+        public static FracturedMeshAsset[] GenerateOrLoadAllMethodAssets()
         {
-            var assets = new VoronoiFractureAsset[AllDemoMethods.Length];
+            var assets = new FracturedMeshAsset[AllDemoMethods.Length];
             for (var i = 0; i < AllDemoMethods.Length; i++)
             {
                 assets[i] = GenerateOrLoadMethodAsset(AllDemoMethods[i]);
@@ -94,10 +102,8 @@ namespace UnityKits.Destruction.Sandbox.Editor
             return assets;
         }
 
-        public static VoronoiFractureAsset GenerateOrLoadMethodAsset(DemoFractureMethod method)
+        public static FracturedMeshAsset GenerateOrLoadMethodAsset(FractureMethodKind method)
         {
-            EnsureFolderPath(DefaultOutputDirectory);
-
             var sourceModel = AssetDatabase.LoadAssetAtPath<GameObject>(DefaultSourceModelPath);
             if (sourceModel == null)
             {
@@ -106,165 +112,40 @@ namespace UnityKits.Destruction.Sandbox.Editor
 
             var exteriorMaterial = LoadOrCreateExteriorMaterial();
             var assetPath = GetDefaultAssetPath(method);
-            var asset = AssetDatabase.LoadAssetAtPath<VoronoiFractureAsset>(assetPath);
-            if (asset == null)
-            {
-                asset = ScriptableObject.CreateInstance<VoronoiFractureAsset>();
-                asset.ConfigureSource(
-                    sourceModel,
-                    exteriorMaterial,
-                    VoronoiFractureAsset.DefaultCellCount,
-                    VoronoiFractureAsset.DefaultRandomSeed,
-                    VoronoiFractureAsset.DefaultUniformScale,
-                    VoronoiFractureAsset.DefaultTotalMass,
-                    VoronoiFractureAsset.DefaultChunkStrainThreshold,
-                    VoronoiFractureAsset.DefaultAnchorHeightThreshold,
-                    VoronoiFractureAsset.DefaultInteriorCapUv
-                );
-                asset.ConfigureFractureMethod(method);
-                AssetDatabase.CreateAsset(asset, assetPath);
-            }
-            else if (asset.ExteriorMaterial == null)
-            {
-                asset.SetExteriorMaterial(exteriorMaterial);
-            }
-
-            BakeAsset(asset);
-            return asset;
+            var options = CreateDemoBakeOptions(sourceModel, exteriorMaterial, method);
+            return MeshFractureBaker.CreateAndBakeAsset(assetPath, options);
         }
 
-        public static void BakeAsset(VoronoiFractureAsset asset)
+        private static FractureBakeOptions CreateDemoBakeOptions(
+            GameObject sourceModel,
+            Material exteriorMaterial,
+            FractureMethodKind method
+        )
         {
-            if (asset == null)
+            var options = FractureBakeOptions.Default;
+            options.SourceModel = sourceModel;
+            options.ExteriorMaterial = exteriorMaterial;
+            options.FractureMethod = method;
+            options.UniformScale = DemoUniformScale;
+            options.InteriorCapUv = _demoInteriorCapUv;
+
+            switch (method)
             {
-                throw new ArgumentNullException(nameof(asset));
+                case FractureMethodKind.PlaneSlicing:
+                    options.PieceCount = DemoPlaneSlicingPieceCount;
+                    break;
+                case FractureMethodKind.Radial:
+                    options.RadialCenterNormalized = _demoRadialCenterNormalized;
+                    break;
+                case FractureMethodKind.Splinter:
+                    options.PieceCount = DemoSplinterPieceCount;
+                    break;
+                case FractureMethodKind.NoiseCutter:
+                    options.PieceCount = DemoNoiseCutterPieceCount;
+                    break;
             }
 
-            if (asset.SourceModel == null)
-            {
-                throw new InvalidOperationException("VoronoiFractureAsset.SourceModel is not assigned.");
-            }
-
-            var assetPath = AssetDatabase.GetAssetPath(asset);
-            if (string.IsNullOrEmpty(assetPath))
-            {
-                throw new InvalidOperationException("VoronoiFractureAsset must be saved as an asset before baking.");
-            }
-
-            if (asset.ExteriorMaterial == null)
-            {
-                asset.SetExteriorMaterial(LoadOrCreateExteriorMaterial());
-            }
-
-            var triangles = MeshPlaneClipper.ExtractModelTriangles(
-                asset.SourceModel,
-                asset.UniformScale,
-                out var sourceBounds,
-                out var normalizationOffset
-            );
-            if (triangles.Count == 0)
-            {
-                throw new InvalidOperationException($"No triangles extracted from '{asset.SourceModel.name}'.");
-            }
-
-            var fractureMethod = CreateFractureMethod(asset);
-            var pieces = fractureMethod.Fracture(new FractureInput(triangles, sourceBounds, asset.InteriorCapUv));
-            if (pieces.Count == 0)
-            {
-                throw new InvalidOperationException($"Fracture method '{asset.FractureMethod}' produced zero pieces.");
-            }
-
-            RemoveExistingMeshSubAssets(assetPath);
-
-            var masses = MeshPlaneClipper.ComputeNormalizedMasses(pieces, asset.TotalMass);
-            var chunkData = new VoronoiChunkData[pieces.Count];
-            var anchorLimitY = sourceBounds.min.y + asset.AnchorHeightThreshold;
-            var hasAnyAnchor = false;
-            var lowestChunkIndex = 0;
-            var lowestChunkY = float.MaxValue;
-
-            for (var i = 0; i < pieces.Count; i++)
-            {
-                var piece = pieces[i];
-                var mesh = MeshPlaneClipper.BuildUnityMesh(
-                    piece,
-                    $"{asset.SourceModel.name}_{asset.FractureMethod}_Chunk_{i:D3}"
-                );
-                AssetDatabase.AddObjectToAsset(mesh, asset);
-
-                var isAnchor = piece.MinY <= anchorLimitY;
-                if (isAnchor)
-                {
-                    hasAnyAnchor = true;
-                }
-
-                if (piece.MinY < lowestChunkY)
-                {
-                    lowestChunkY = piece.MinY;
-                    lowestChunkIndex = i;
-                }
-
-                chunkData[i] = new VoronoiChunkData
-                {
-                    Mesh = mesh,
-                    LocalPosition = piece.LocalPosition,
-                    HalfExtents = piece.HalfExtents,
-                    Mass = masses[i],
-                    StrainThreshold = asset.DefaultStrainThreshold,
-                    IsAnchor = isAnchor,
-                    ColliderVertices = piece.ColliderVertices,
-                    IsNonConvex = !piece.IsConvex,
-                };
-            }
-
-            if (!hasAnyAnchor && chunkData.Length > 0)
-            {
-                chunkData[lowestChunkIndex].IsAnchor = true;
-            }
-
-            asset.SetBakedData(sourceBounds.center, sourceBounds.size, normalizationOffset, chunkData);
-            EditorUtility.SetDirty(asset);
-            AssetDatabase.SaveAssets();
-        }
-
-        public static IMeshFractureMethod CreateFractureMethod(VoronoiFractureAsset asset)
-        {
-            return asset.FractureMethod switch
-            {
-                DemoFractureMethod.PlaneSlicing => new PlaneSlicingFractureMethod(
-                    new PlaneSlicingFractureSettings(asset.CellCount, asset.RandomSeed, asset.PlaneAngleJitter)
-                ),
-                DemoFractureMethod.Radial => new RadialFractureMethod(
-                    new RadialFractureSettings(
-                        asset.RadialCenterNormalized,
-                        asset.RadialSpokeCount,
-                        asset.RadialRingCount,
-                        asset.RadialDepthSlices,
-                        asset.RadialAngleJitter,
-                        asset.RandomSeed
-                    )
-                ),
-                DemoFractureMethod.BrickGrid => new BrickGridFractureMethod(
-                    new BrickGridFractureSettings(asset.BrickGridDivisions, asset.RunningBondOffset)
-                ),
-                DemoFractureMethod.Splinter => new SplinterFractureMethod(
-                    new SplinterFractureSettings(
-                        asset.FiberDirection,
-                        asset.CellCount,
-                        asset.FiberElongation,
-                        asset.RandomSeed
-                    )
-                ),
-                DemoFractureMethod.NoiseCutter => new NoiseCutterFractureMethod(
-                    new NoiseCutterFractureSettings(
-                        asset.CellCount,
-                        asset.NoiseIrregularity,
-                        asset.NoiseSurfaceSubdivisions,
-                        asset.RandomSeed
-                    )
-                ),
-                _ => new VoronoiFractureMethod(new VoronoiFractureSettings(asset.CellCount, asset.RandomSeed)),
-            };
+            return options;
         }
 
         private static Material LoadOrCreateExteriorMaterial()
@@ -305,18 +186,6 @@ namespace UnityKits.Destruction.Sandbox.Editor
 
             EditorUtility.SetDirty(material);
             return material;
-        }
-
-        private static void RemoveExistingMeshSubAssets(string assetPath)
-        {
-            var allAssets = AssetDatabase.LoadAllAssetsAtPath(assetPath);
-            for (var i = 0; i < allAssets.Length; i++)
-            {
-                if (allAssets[i] is Mesh mesh)
-                {
-                    UnityEngine.Object.DestroyImmediate(mesh, allowDestroyingAssets: true);
-                }
-            }
         }
 
         private static void EnsureFolderPath(string folderPath)
