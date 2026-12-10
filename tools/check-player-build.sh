@@ -7,33 +7,24 @@
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 cd "$(dirname "$0")/.." || exit 1
+source "tools/lib/resolve-unity.sh" || exit 1
 
-UNITY_BIN=${UNITY_BIN:-}
-if [ -z "$UNITY_BIN" ]; then
-  if command -v Unity > /dev/null 2>&1; then
-    UNITY_BIN=$(command -v Unity)
-  else
-    UNITY_BIN=$(ls -d "$HOME"/Unity/Hub/Editor/*/Editor/Unity 2> /dev/null | sort -V | tail -1)
-  fi
-fi
-if [ -z "$UNITY_BIN" ] || [ ! -x "$UNITY_BIN" ]; then
-  echo "check-player-build: Unity が見つからない。UNITY_BIN で場所を指定する"
-  exit 1
-fi
+unity_check_lockfile "sandbox" "check-player-build" || exit 1
+unity_resolve_bin "sandbox" "check-player-build" || exit 1
 
-log=$(mktemp)
+log=$(mktemp) || exit 1
 trap 'rm -f "$log"' EXIT
-"$UNITY_BIN" -batchmode -nographics -quit -projectPath sandbox -executeMethod UnityKits.PlayerBuildCheck.Run -logFile "$log"
+"$UNITY_RESOLVED_BIN" -batchmode -nographics -quit -projectPath sandbox -executeMethod UnityKits.PlayerBuildCheck.Run -logFile "$log"
 status=$?
 
 if grep -q "error CS" "$log"; then
-  echo "check-player-build: コンパイルエラーがある"
-  grep "error CS" "$log" | head -20
+  echo "check-player-build: コンパイルエラーがある" >&2
+  grep "error CS" "$log" | head -20 >&2
   exit 1
 fi
 if [ "$status" -ne 0 ]; then
-  echo "check-player-build: プレイヤービルドが失敗した（終了コード $status）"
-  grep -E "PlayerBuildCheck|BuildFailed|Error building Player" "$log" | head -20
+  echo "check-player-build: プレイヤービルドが失敗した（終了コード $status）" >&2
+  grep -E "PlayerBuildCheck|BuildFailed|Error building Player" "$log" | head -20 >&2
   exit 1
 fi
 grep "PlayerBuildCheck" "$log" | tail -1
