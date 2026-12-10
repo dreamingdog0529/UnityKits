@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>UnityKits.Pathfinding.Godot</AssemblyName>
+    <RootNamespace>UnityKits.Pathfinding.Godot</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Pathfinding.Godot</PackageId>
+    <Description>Godot 4 (.NET) adapter for UnityKits.Pathfinding providing NavigationServer3D pathfinding world, RVO2 local avoidance bridge, math conversions, and Node drivers.</Description>
+    <PackageTags>godot;unitykits;pathfinding;navigation;avoidance</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- Godot.SourceGenerators の ScriptPathAttribute が利用側の res://... 等と衝突しないようリポジトリルート基準パスを供給 -->
+    <GodotProjectDir>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../..'))'))</GodotProjectDir>
+    <GodotProjectDirBase64>$([MSBuild]::ConvertToBase64('$(GodotProjectDir)'))</GodotProjectDirBase64>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\UnityKits.Pathfinding\UnityKits.Pathfinding.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" />
+    <PackageReference Include="Godot.SourceGenerators" ReferenceOutputAssembly="false" PrivateAssets="all" />
+  </ItemGroup>
+</Project>

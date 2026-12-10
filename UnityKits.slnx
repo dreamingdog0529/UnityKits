@@ -79,6 +79,7 @@
     <Project Path="packages/Navigation/tests/UnityKits.Navigation.R3.Tests/UnityKits.Navigation.R3.Tests.csproj" />
   </Folder>
   <Folder Name="/Pathfinding/">
+    <Project Path="packages/Pathfinding/Godot/UnityKits.Pathfinding.Godot.csproj" />
     <Project Path="packages/Pathfinding/src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj" />
     <Project Path="packages/Pathfinding/src/UnityKits.Pathfinding.R3/UnityKits.Pathfinding.R3.csproj" />
     <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.Tests/UnityKits.Pathfinding.Tests.csproj" />

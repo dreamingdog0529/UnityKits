@@ -13,6 +13,7 @@ using UnityKits.Logging;
 using UnityKits.Navigation;
 using UnityKits.Navigation.Godot;
 using UnityKits.Pathfinding;
+using UnityKits.Pathfinding.Godot;
 using UnityKits.Pooling;
 using UnityKits.SaveData.Persistence;
 using UnityKits.SaveData.Schema;
@@ -93,6 +94,7 @@ namespace UnityKits.SandboxGodot
                 (SaveDataGodotPersistenceCase.CaseName, () => new SaveDataGodotPersistenceCase()),
                 (NavigationGodotTransitionCase.CaseName, () => new NavigationGodotTransitionCase(this)),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
+                (PathfindingGodotNavigationCase.CaseName, () => new PathfindingGodotNavigationCase(this)),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
 
@@ -2303,6 +2305,606 @@ namespace UnityKits.SandboxGodot
                 }
 
                 _caseRoot = null;
+            }
+        }
+
+        private sealed class PathfindingGodotNavigationCase : ISandboxTestCase
+        {
+            public const string CaseName = "Pathfinding.Godot_NavigationServerPathAndAvoidance";
+
+            private readonly Node _runnerRoot;
+            private readonly List<Rid> _regionRids = [];
+            private readonly List<NavigationMesh> _navMeshes = [];
+            private readonly List<PathWaypoint> _waypointBuffer = [];
+            private Node? _caseRoot;
+            private Node? _reparentTarget;
+            private GodotPathfindingWorld? _world;
+            private IDisposable? _driverAttachment;
+            private GodotPathfindingObstacleNode? _obstacleNode;
+            private PathRequestHandle _requestHandle;
+            private PathRequestHandle _cancelledHandle;
+            private Task<PathQueryResult>? _asyncQuery;
+            private AvoidanceAgentHandle _agentA;
+            private AvoidanceAgentHandle _agentB;
+            private uint _lastObservedVolumeVersion;
+            private uint _versionBeforeObstacleMove;
+            private int _pathCompletedCount;
+            private int _pathInvalidatedCount;
+            private int _phase;
+            private int _waitFrames;
+
+            public PathfindingGodotNavigationCase(Node runnerRoot)
+            {
+                _runnerRoot = runnerRoot;
+            }
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                VerifyMathConversions();
+
+                _caseRoot = new Node { Name = "PathfindingGodotCaseRoot" };
+                _reparentTarget = new Node { Name = "PathfindingGodotReparentTarget" };
+                _runnerRoot.AddChild(_caseRoot);
+                _runnerRoot.AddChild(_reparentTarget);
+
+                _world = GodotPathfindingWorld.CreateOwnedMap();
+                _world.PathCompleted += OnPathCompleted;
+                _world.PathInvalidated += OnPathInvalidated;
+                _world.VolumeUpdated += OnVolumeUpdated;
+
+                RegisterNavigationRegions(_world.NavigationMap);
+
+                _driverAttachment = _world.AttachToNode(_caseRoot);
+
+                var duplicateRejected = false;
+                try
+                {
+                    using var _ = _world.AttachToNode(_caseRoot);
+                }
+                catch (InvalidOperationException)
+                {
+                    duplicateRejected = true;
+                }
+                AssertTrue(duplicateRejected, "Duplicate AttachToNode on the same world must throw.");
+
+                _phase = 0;
+                _waitFrames = 0;
+            }
+
+            public bool Step(float delta)
+            {
+                var world = _world ?? throw new InvalidOperationException("World is not initialized.");
+
+                // Phase 0: NavigationServer3D の非同期マップ・リージョン同期完了を待機
+                if (_phase == 0)
+                {
+                    _waitFrames++;
+                    var probe = NavigationServer3D.MapGetClosestPoint(world.NavigationMap, new Vector3(1f, 0f, 1f));
+                    var regionReady =
+                        _regionRids.Count > 0 && NavigationServer3D.RegionGetIterationId(_regionRids[0]) > 0u;
+                    if (world.MapIterationId == 0u || !regionReady || probe.DistanceTo(new Vector3(1f, 0f, 1f)) > 0.5f)
+                    {
+                        AssertTrue(
+                            _waitFrames < 30,
+                            $"NavigationServer3D map did not synchronize in time (frames={_waitFrames}, mapIter={world.MapIterationId}, regIter={NavigationServer3D.RegionGetIterationId(_regionRids[0])}, probe={probe}, regBounds={NavigationServer3D.RegionGetBounds(_regionRids[0])})."
+                        );
+                        return false;
+                    }
+
+                    VerifyDetourAndLayerPathfinding(world);
+                    StartAsyncAndObstacleChecks(world);
+                    _phase = 1;
+                    return false;
+                }
+
+                // Phase 1: GodotPathfindingHostNode._Process による自動 Tick で非同期クエリ完了を確認
+                if (_phase == 1)
+                {
+                    if (_asyncQuery is null || !_asyncQuery.IsCompleted)
+                    {
+                        return false;
+                    }
+
+                    AssertTrue(_asyncQuery.IsCompletedSuccessfully, "FindPathAsync must complete successfully.");
+                    var asyncResult = _asyncQuery.Result;
+                    AssertTrue(
+                        asyncResult.Status == PathStatus.Complete && asyncResult.Count >= 3,
+                        $"Expected async Complete detour path (>=3 waypoints), got {asyncResult.Status} ({asyncResult.Count})."
+                    );
+
+                    AssertTrue(
+                        _pathCompletedCount >= 1,
+                        $"PathCompleted event must fire on RequestPath completion (got {_pathCompletedCount})."
+                    );
+                    AssertTrue(
+                        world.TryGetResult(_requestHandle, out var handleResult)
+                            && handleResult.Status == PathStatus.Complete
+                            && handleResult.Count >= 3,
+                        "TryGetResult must return the completed RequestPath detour."
+                    );
+                    AssertTrue(
+                        !world.TryGetResult(_cancelledHandle, out _),
+                        "Cancelled request must not appear in completed results."
+                    );
+
+                    // Reparent 耐性と障害物ノードの移動同期によるダーティ通知を確認
+                    var driverNode = _caseRoot!.GetNode<GodotPathfindingHostNode>("UnityKits_PathfindingDriver");
+                    driverNode.Reparent(_reparentTarget!);
+                    AssertTrue(driverNode.HasWorld, "GodotPathfindingHostNode must keep world across Reparent.");
+
+                    _versionBeforeObstacleMove = world.WorldVersion;
+                    _obstacleNode!.Position = new Vector3(4f, 0f, 7f);
+                    _phase = 2;
+                    _waitFrames = 0;
+                    return false;
+                }
+
+                // Phase 2: 障害物移動同期 + 自動 Tick による WorldVersion 更新・PathInvalidated 発火、および回避検証
+                if (_phase == 2)
+                {
+                    _waitFrames++;
+                    if (_lastObservedVolumeVersion <= _versionBeforeObstacleMove && _waitFrames < 10)
+                    {
+                        return false;
+                    }
+
+                    AssertTrue(
+                        world.WorldVersion > _versionBeforeObstacleMove
+                            && _lastObservedVolumeVersion == world.WorldVersion,
+                        $"Expected WorldVersion > {_versionBeforeObstacleMove} after obstacle update, got {world.WorldVersion} (event={_lastObservedVolumeVersion})."
+                    );
+                    AssertTrue(
+                        _pathInvalidatedCount >= 1,
+                        $"Expected PathInvalidated after obstacle update, got {_pathInvalidatedCount}."
+                    );
+
+                    world.ReleaseHandle(_requestHandle);
+                    AssertTrue(
+                        !world.TryGetResult(_requestHandle, out _),
+                        "Released handle must no longer return a result."
+                    );
+
+                    VerifyAvoidanceAgents(world);
+                    _phase = 3;
+                    _waitFrames = 0;
+                    return false;
+                }
+
+                // Phase 3: 数フレーム経過後の回避速度・クリーンアップ検証
+                _waitFrames++;
+                if (_waitFrames < 3)
+                {
+                    return false;
+                }
+
+                AssertTrue(
+                    world.Avoidance.TryGetSafeVelocity(_agentA, out var safeA)
+                        && safeA.Length <= 4.01f
+                        && float.IsFinite(safeA.X)
+                        && float.IsFinite(safeA.Z),
+                    $"Agent A safe velocity out of bounds: {safeA}."
+                );
+                AssertTrue(
+                    world.Avoidance.TryGetSafeVelocity(_agentB, out var safeB)
+                        && safeB.Length <= 4.01f
+                        && float.IsFinite(safeB.X)
+                        && float.IsFinite(safeB.Z),
+                    $"Agent B safe velocity out of bounds: {safeB}."
+                );
+                AssertTrue(world.Avoidance.RemoveAgent(_agentA), "RemoveAgent A must succeed.");
+                AssertTrue(world.Avoidance.RemoveAgent(_agentB), "RemoveAgent B must succeed.");
+                AssertTrue(world.Avoidance.ActiveAgentCount == 0, "ActiveAgentCount must return to 0.");
+
+                _obstacleNode!.Scale = new Vector3(2f, 1.5f, 0.5f);
+                _obstacleNode.SyncNow();
+                _obstacleNode.Bind(world);
+                _obstacleNode.Unbind();
+                AssertTrue(!_obstacleNode.IsBound, "ObstacleNode must report unbound after Unbind.");
+
+                VerifyEdgeCasesAndDisposal(world);
+
+                return true;
+            }
+
+            public void Dispose()
+            {
+                if (_world is not null)
+                {
+                    _world.PathCompleted -= OnPathCompleted;
+                    _world.PathInvalidated -= OnPathInvalidated;
+                    _world.VolumeUpdated -= OnVolumeUpdated;
+                }
+
+                if (_obstacleNode is not null && GodotObject.IsInstanceValid(_obstacleNode))
+                {
+                    _obstacleNode.Unbind();
+                }
+
+                _driverAttachment?.Dispose();
+                _driverAttachment = null;
+
+                for (var i = 0; i < _regionRids.Count; i++)
+                {
+                    var rid = _regionRids[i];
+                    if (rid.IsValid)
+                    {
+                        NavigationServer3D.RegionSetMap(rid, default);
+                        NavigationServer3D.FreeRid(rid);
+                    }
+                }
+
+                _regionRids.Clear();
+                for (var i = 0; i < _navMeshes.Count; i++)
+                {
+                    _navMeshes[i].Dispose();
+                }
+
+                _navMeshes.Clear();
+
+                _world?.Dispose();
+                _world = null;
+
+                FreeNodeSafe(_obstacleNode);
+                _obstacleNode = null;
+                FreeNodeSafe(_caseRoot);
+                _caseRoot = null;
+                FreeNodeSafe(_reparentTarget);
+                _reparentTarget = null;
+            }
+
+            private void OnPathCompleted(PathCompletedEventArgs args) => _pathCompletedCount++;
+
+            private void OnPathInvalidated(PathInvalidatedEventArgs args) => _pathInvalidatedCount++;
+
+            private void OnVolumeUpdated(uint version) => _lastObservedVolumeVersion = version;
+
+            private void RegisterNavigationRegions(Rid mapRid)
+            {
+                // リージョン 1: コの字型（U 字型）通路（中央 x in (2,6), z in [0,6) は通過不可の穴）
+                var uMesh = new NavigationMesh();
+                uMesh.Vertices =
+                [
+                    // 左縦通路: x in [0,2], z in [0,8]
+                    new Vector3(0f, 0f, 0f),
+                    new Vector3(2f, 0f, 0f),
+                    new Vector3(2f, 0f, 6f),
+                    new Vector3(0f, 0f, 6f),
+                    new Vector3(0f, 0f, 8f),
+                    new Vector3(2f, 0f, 8f),
+                    // 奥横通路: x in [2,6], z in [6,8]
+                    new Vector3(6f, 0f, 6f),
+                    new Vector3(6f, 0f, 8f),
+                    // 右縦通路: x in [6,8], z in [0,8]
+                    new Vector3(8f, 0f, 6f),
+                    new Vector3(8f, 0f, 8f),
+                    new Vector3(6f, 0f, 0f),
+                    new Vector3(8f, 0f, 0f),
+                ];
+                uMesh.AddPolygon([0, 3, 2, 1]); // 左下
+                uMesh.AddPolygon([3, 4, 5, 2]); // 左上コーナー
+                uMesh.AddPolygon([2, 5, 7, 6]); // 奥横橋
+                uMesh.AddPolygon([6, 7, 9, 8]); // 右上コーナー
+                uMesh.AddPolygon([10, 6, 8, 11]); // 右下
+                _navMeshes.Add(uMesh);
+
+                var mainRegion = NavigationServer3D.RegionCreate();
+                NavigationServer3D.RegionSetMap(mainRegion, mapRid);
+                NavigationServer3D.RegionSetNavigationLayers(mainRegion, 1u);
+                NavigationServer3D.RegionSetNavigationMesh(mainRegion, uMesh);
+                _regionRids.Add(mainRegion);
+
+                // リージョン 2: 分断アイランド（リージョン 1 と非接続）
+                var islandMesh = new NavigationMesh();
+                islandMesh.Vertices =
+                [
+                    new Vector3(20f, 0f, 0f),
+                    new Vector3(24f, 0f, 0f),
+                    new Vector3(24f, 0f, 4f),
+                    new Vector3(20f, 0f, 4f),
+                ];
+                islandMesh.AddPolygon([0, 3, 2, 1]);
+                _navMeshes.Add(islandMesh);
+
+                var islandRegion = NavigationServer3D.RegionCreate();
+                NavigationServer3D.RegionSetMap(islandRegion, mapRid);
+                NavigationServer3D.RegionSetNavigationLayers(islandRegion, 1u);
+                NavigationServer3D.RegionSetNavigationMesh(islandRegion, islandMesh);
+                _regionRids.Add(islandRegion);
+
+                // リージョン 3: Area 1 (bit 1 = 0b10) 専用フロア
+                var area1Mesh = new NavigationMesh();
+                area1Mesh.Vertices =
+                [
+                    new Vector3(0f, 0f, -10f),
+                    new Vector3(4f, 0f, -10f),
+                    new Vector3(4f, 0f, -6f),
+                    new Vector3(0f, 0f, -6f),
+                ];
+                area1Mesh.AddPolygon([0, 3, 2, 1]);
+                _navMeshes.Add(area1Mesh);
+
+                var area1Region = NavigationServer3D.RegionCreate();
+                NavigationServer3D.RegionSetMap(area1Region, mapRid);
+                NavigationServer3D.RegionSetNavigationLayers(area1Region, 1u << 1);
+                NavigationServer3D.RegionSetNavigationMesh(area1Region, area1Mesh);
+                _regionRids.Add(area1Region);
+            }
+
+            private void VerifyDetourAndLayerPathfinding(GodotPathfindingWorld world)
+            {
+                var start = new Vector3(1f, 0f, 1f);
+                var goal = new Vector3(7f, 0f, 1f);
+                var groundProfile = AgentProfile.Ground();
+
+                var detourStatus = world.Query(start, goal, in groundProfile).FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    detourStatus == PathStatus.Complete,
+                    $"Expected Complete for U-shaped detour, got {detourStatus}."
+                );
+                AssertTrue(
+                    _waypointBuffer.Count >= 3,
+                    $"Expected detour with >= 3 waypoints, got {_waypointBuffer.Count}."
+                );
+
+                var pathLength = 0f;
+                var maxZ = float.NegativeInfinity;
+                for (var i = 0; i < _waypointBuffer.Count; i++)
+                {
+                    var pos = _waypointBuffer[i].ToGodotPosition();
+                    if (pos.Z > maxZ)
+                    {
+                        maxZ = pos.Z;
+                    }
+
+                    var normal = _waypointBuffer[i].ToGodotSurfaceNormal();
+                    AssertTrue(normal.Y > 0.5f, $"Expected upward waypoint surface normal, got {normal}.");
+
+                    if (i > 0)
+                    {
+                        pathLength += _waypointBuffer[i - 1].ToGodotPosition().DistanceTo(pos);
+                    }
+                }
+
+                var straightDistance = start.DistanceTo(goal);
+                AssertTrue(
+                    pathLength > straightDistance + 4f && maxZ >= 5.5f,
+                    $"Detour path must go around the central gap (len={pathLength:F2}, straight={straightDistance:F2}, maxZ={maxZ:F2})."
+                );
+
+                // 分断アイランドへの探索は Partial になること
+                var partialStatus = world
+                    .Query(start, new Vector3(22f, 0f, 2f), in groundProfile)
+                    .FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    partialStatus == PathStatus.Partial && _waypointBuffer.Count >= 1,
+                    $"Expected Partial path to disconnected island, got {partialStatus} ({_waypointBuffer.Count})."
+                );
+                var lastPoint = _waypointBuffer[_waypointBuffer.Count - 1].ToGodotPosition();
+                AssertTrue(lastPoint.X <= 8.5f, $"Partial path must stop on start island (lastPoint={lastPoint}).");
+
+                // AreaMask -> navigation_layers フィルタリング
+                var area1OnlyProfile = AgentProfile.Ground(areaMask: 1u << 1);
+                var area1Status = world
+                    .Query(new Vector3(1f, 0f, -8f), new Vector3(3f, 0f, -8f), in area1OnlyProfile)
+                    .FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    area1Status == PathStatus.Complete && _waypointBuffer.Count >= 2,
+                    $"Expected Complete on Area 1 layer, got {area1Status}."
+                );
+
+                var noneAllowedProfile = AgentProfile.Ground(areaMask: 0u);
+                var blockedStatus = world.Query(start, goal, in noneAllowedProfile).FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    blockedStatus == PathStatus.Unreachable,
+                    $"Expected Unreachable when AreaMask == 0, got {blockedStatus}."
+                );
+            }
+
+            private void StartAsyncAndObstacleChecks(GodotPathfindingWorld world)
+            {
+                var start = new Vector3(1f, 0f, 1f);
+                var goal = new Vector3(7f, 0f, 1f);
+                var profile = AgentProfile.Ground();
+
+                _requestHandle = world.RequestPath(start.ToNavVec3(), goal.ToNavVec3(), in profile);
+                _cancelledHandle = world.RequestPath(start.ToNavVec3(), goal.ToNavVec3(), in profile);
+                AssertTrue(world.CancelRequest(_cancelledHandle), "CancelRequest must return true for pending handle.");
+
+                _asyncQuery = world.Query(start, goal, in profile).FindAsync().AsTask();
+                AssertTrue(!_asyncQuery.IsCompleted, "FindPathAsync must wait for Tick.");
+
+                _obstacleNode = new GodotPathfindingObstacleNode
+                {
+                    Name = "DynamicBoxObstacle",
+                    Shape = ObstacleShape.Box,
+                    HalfExtents = new Vector3(0.5f, 1f, 0.5f),
+                    Position = new Vector3(4f, 0f, 6.5f),
+                };
+                _caseRoot!.AddChild(_obstacleNode);
+                _obstacleNode.Bind(world);
+                AssertTrue(_obstacleNode.IsBound, "ObstacleNode must report bound after Bind.");
+            }
+
+            private void VerifyAvoidanceAgents(GodotPathfindingWorld world)
+            {
+                var descA = AvoidanceAgentDescriptor
+                    .Create(new NavVec3(1f, 0f, 7f), new NavVec3(6f, 0f, 0f))
+                    .WithMaxSpeed(4f);
+                var descB = AvoidanceAgentDescriptor
+                    .Create(new NavVec3(5f, 0f, 7f), new NavVec3(-6f, 0f, 0f))
+                    .WithMaxSpeed(4f);
+
+                _agentA = world.Avoidance.AddAgent(in descA);
+                _agentB = world.Avoidance.AddAgent(in descB);
+                AssertTrue(world.Avoidance.ActiveAgentCount == 2, "ActiveAgentCount must be 2.");
+
+                AssertTrue(
+                    world.Avoidance.UpdateAgentState(
+                        _agentA,
+                        new NavVec3(1.2f, 0f, 7f),
+                        new NavVec3(2f, 0f, 0f),
+                        new NavVec3(6f, 0f, 0f)
+                    ),
+                    "UpdateAgentState must succeed for valid handle."
+                );
+
+                // MaxSpeed 縮小時の即時クランプ・FocusPosition・無効ハンドル確認
+                var slowerDescA = descA.WithMaxSpeed(2.5f);
+                AssertTrue(
+                    world.Avoidance.UpdateAgentDescriptor(_agentA, in slowerDescA),
+                    "UpdateAgentDescriptor must succeed."
+                );
+                AssertTrue(
+                    world.Avoidance.TryGetSafeVelocity(_agentA, out var clampedA) && clampedA.Length <= 2.51f,
+                    $"UpdateAgentDescriptor must re-clamp safe velocity to 2.5 (got {clampedA.Length:F2})."
+                );
+                AssertTrue(
+                    world.Avoidance.UpdateAgentDescriptor(_agentA, in descA),
+                    "Restoring agent A descriptor must succeed."
+                );
+                world.Avoidance.FocusPosition = new NavVec3(3f, 0f, 7f);
+                AssertTrue(world.Avoidance.HasFocusPosition, "FocusPosition setter must enable HasFocusPosition.");
+                world.Avoidance.Step(0f);
+                world.Avoidance.Step(float.NaN);
+                AssertTrue(
+                    !world.Avoidance.RemoveAgent(AvoidanceAgentHandle.Invalid)
+                        && !world.Avoidance.TryGetSafeVelocity(AvoidanceAgentHandle.Invalid, out _),
+                    "Invalid avoidance handle must return false."
+                );
+            }
+
+            private void VerifyEdgeCasesAndDisposal(GodotPathfindingWorld world)
+            {
+                var profile = AgentProfile.Ground();
+
+                // NaN / Infinity 座標入力は Unreachable
+                var nanStatus = world.FindPathImmediate(
+                    new NavVec3(float.NaN, 0f, 0f),
+                    new NavVec3(7f, 0f, 1f),
+                    in profile,
+                    _waypointBuffer
+                );
+                AssertTrue(nanStatus == PathStatus.Unreachable, $"NaN start must return Unreachable, got {nanStatus}.");
+
+                var infStatus = world.FindPathImmediate(
+                    new NavVec3(1f, 0f, 1f),
+                    new NavVec3(float.PositiveInfinity, 0f, 1f),
+                    in profile,
+                    _waypointBuffer
+                );
+                AssertTrue(
+                    infStatus == PathStatus.Unreachable,
+                    $"Infinity goal must return Unreachable, got {infStatus}."
+                );
+
+                // 事前キャンセル済みおよび待機中 CancellationToken は Task.IsCanceled
+                using var preCancelledCts = new CancellationTokenSource();
+                preCancelledCts.Cancel();
+                var preCancelledTask = world
+                    .FindPathAsync(new NavVec3(1f, 0f, 1f), new NavVec3(7f, 0f, 1f), in profile, preCancelledCts.Token)
+                    .AsTask();
+                AssertTrue(preCancelledTask.IsCanceled, "Pre-cancelled FindPathAsync must return a canceled task.");
+
+                using var liveCts = new CancellationTokenSource();
+                var pendingTask = world
+                    .FindPathAsync(new NavVec3(1f, 0f, 1f), new NavVec3(7f, 0f, 1f), in profile, liveCts.Token)
+                    .AsTask();
+                liveCts.Cancel();
+                AssertTrue(pendingTask.IsCanceled, "Cancelling pending FindPathAsync token must cancel the task.");
+
+                // 完了済みハンドルへの CancelRequest が true を返し結果を破棄すること
+                var completedHandle = world.RequestPath(new NavVec3(1f, 0f, 1f), new NavVec3(7f, 0f, 1f), in profile);
+                world.Tick();
+                AssertTrue(world.TryGetResult(completedHandle, out _), "Tick must complete requested handle.");
+                AssertTrue(
+                    world.CancelRequest(completedHandle),
+                    "CancelRequest on completed handle must return true and remove it."
+                );
+                AssertTrue(
+                    !world.TryGetResult(completedHandle, out _),
+                    "Completed handle must be removed after CancelRequest."
+                );
+
+                // 非所有ラッパー Dispose が共有マップを破壊しないこと + Dispose 後 ObjectDisposedException + 多重 Dispose 冪等性
+                var borrowed = GodotPathfindingWorld.FromNavigationMap(world.NavigationMap, ownsMap: false);
+                borrowed.Dispose();
+                borrowed.Dispose();
+
+                var disposedThrew = false;
+                try
+                {
+                    borrowed.TryGetResult(PathRequestHandle.Invalid, out _);
+                }
+                catch (ObjectDisposedException)
+                {
+                    disposedThrew = true;
+                }
+                AssertTrue(disposedThrew, "TryGetResult after Dispose must throw ObjectDisposedException.");
+
+                var cancelAfterDisposeThrew = false;
+                try
+                {
+                    borrowed.CancelRequest(PathRequestHandle.Invalid);
+                }
+                catch (ObjectDisposedException)
+                {
+                    cancelAfterDisposeThrew = true;
+                }
+                AssertTrue(cancelAfterDisposeThrew, "CancelRequest after Dispose must throw ObjectDisposedException.");
+
+                var afterBorrowedStatus = world
+                    .Query(new Vector3(1f, 0f, 1f), new Vector3(7f, 0f, 1f), in profile)
+                    .FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    afterBorrowedStatus == PathStatus.Complete,
+                    $"Disposing non-owning wrapper must not free shared map (got {afterBorrowedStatus})."
+                );
+            }
+
+            private static void VerifyMathConversions()
+            {
+                var v = new NavVec3(1.5f, -2.25f, 3.75f);
+                AssertTrue(v.ToGodotVector3().ToNavVec3().Equals(v), "NavVec3 <-> Vector3 roundtrip failed.");
+
+                var iv = new NavInt3(-4, 7, 12);
+                AssertTrue(iv.ToGodotVector3I().ToNavInt3().Equals(iv), "NavInt3 <-> Vector3I roundtrip failed.");
+
+                var q = NavQuat.NormalizeSafe(new NavQuat(0.1f, 0.2f, 0.3f, 0.9f));
+                var qBack = q.ToGodotQuaternion().ToNavQuat();
+                AssertTrue(
+                    MathF.Abs(q.X - qBack.X) < 1e-5f
+                        && MathF.Abs(q.Y - qBack.Y) < 1e-5f
+                        && MathF.Abs(q.Z - qBack.Z) < 1e-5f
+                        && MathF.Abs(q.W - qBack.W) < 1e-5f,
+                    "NavQuat <-> Quaternion roundtrip failed."
+                );
+
+                var bounds = new NavBounds(new NavVec3(2f, 3f, 4f), new NavVec3(6f, 4f, 2f));
+                var boundsBack = bounds.ToGodotAabb().ToNavBounds();
+                AssertTrue(
+                    MathF.Abs(bounds.Center.X - boundsBack.Center.X) < 1e-5f
+                        && MathF.Abs(bounds.Size.Z - boundsBack.Size.Z) < 1e-5f,
+                    "NavBounds <-> Aabb roundtrip failed."
+                );
+
+                var negativeAabb = new Aabb(new Vector3(5f, 5f, 5f), new Vector3(-2f, -4f, -6f));
+                var normalizedBounds = negativeAabb.ToNavBounds();
+                AssertTrue(
+                    MathF.Abs(normalizedBounds.Center.X - 4f) < 1e-5f
+                        && MathF.Abs(normalizedBounds.Size.Z - 6f) < 1e-5f,
+                    "Negative-size Aabb.ToNavBounds must normalize via Abs()."
+                );
+            }
+
+            private static void FreeNodeSafe(Node? node)
+            {
+                if (node is not null && GodotObject.IsInstanceValid(node) && !node.IsQueuedForDeletion())
+                {
+                    node.GetParent()?.RemoveChild(node);
+                    node.QueueFree();
+                }
             }
         }
     }
