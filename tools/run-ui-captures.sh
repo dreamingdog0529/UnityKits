@@ -8,7 +8,16 @@
 # デスクトップセッション（DISPLAY=:0 等）と XAUTHORITY を自動検出して利用する。
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
+INVOKED_PWD="$(pwd)"
 cd "$(dirname "$0")/.." || exit 1
+
+resolve_invoked_path() {
+  local raw="$1"
+  case "$raw" in
+    /*) printf '%s' "$raw" ;;
+    *) printf '%s/%s' "$INVOKED_PWD" "$raw" ;;
+  esac
+}
 
 DEFAULT_TARGETS=("LogViewer" "DebugPanel" "UiShowcase")
 DEFAULT_RESOLUTIONS=("1920x1080" "1280x720" "1080x1920" "2560x1080")
@@ -33,29 +42,36 @@ usage() {
       任意の正の整数 <幅>x<高さ> も指定可能。
   -o, --output-dir <ディレクトリ>
       PNG の保存先ルートディレクトリを指定する（既定: 環境変数 UI_CAPTURE_DIR または ../ui-captures）。
-      --list
+  --verify
+      撮影成功後に tools/check-ui-captures.py で第 1 段（決定論的）検査を実行する。
+  --verify-baseline <ディレクトリ>
+      --verify 時の基準画像ルートディレクトリを指定する（指定時は --verify を自動有効化、既定: 環境変数 UI_CAPTURE_BASELINE_DIR）。
+  --verify-report <ファイル>
+      --verify 時の後段 VLM 検査向け JSON レポート出力先を指定する（指定時は --verify を自動有効化）。
+  --list
       利用可能な対象と既定解像度の一覧を表示して終了する。
   -h, --help
       このヘルプを表示して終了する。
 
 環境変数:
-  UNITY_BIN       Unity Editor 実行ファイルのパス
-  UI_CAPTURE_DIR  既定の保存先ルートディレクトリ（-o / --output-dir が優先）
-  DISPLAY         使用する X ディスプレイ（未設定時は自動検出）
-  XAUTHORITY      使用する Xauthority ファイル（未設定時は自動検出）
+  UNITY_BIN                Unity Editor 実行ファイルのパス
+  UI_CAPTURE_DIR           既定の保存先ルートディレクトリ（-o / --output-dir が優先）
+  UI_CAPTURE_BASELINE_DIR  --verify 時の既定基準画像ディレクトリ（--verify-baseline が優先）
+  DISPLAY                  使用する X ディスプレイ（未設定時は自動検出）
+  XAUTHORITY               使用する Xauthority ファイル（未設定時は自動検出）
 
 終了コード:
   0  指定された全対象×全解像度の撮影・検査に成功
-  1  いずれかの対象×解像度で撮影・レイアウト検査・描画検証に失敗
+  1  いずれかの対象×解像度で撮影・レイアウト検査・描画検証・決定論的検査に失敗
   2  コマンドライン引数または指定値（対象名・解像度形式）が不正
-  3  実行環境の前提不足（Unity 実行ファイルまたは X ディスプレイ未検出）
+  3  実行環境の前提不足（Unity 実行ファイル・X ディスプレイ・python3 / Pillow 未検出）
   4  Unity コンパイルエラー、または撮影処理の開始前に Unity が異常終了
 
 使用例:
   tools/run-ui-captures.sh
   tools/run-ui-captures.sh -t LogViewer -r 1920x1080
   tools/run-ui-captures.sh -t LogViewer,DebugPanel -r 1920x1080,1080x1920
-  tools/run-ui-captures.sh --target UiShowcase --resolution all
+  tools/run-ui-captures.sh --target UiShowcase --resolution all --verify
 EOF
 }
 
@@ -75,6 +91,9 @@ declare -A seen_targets=()
 declare -a selected_resolutions=()
 declare -A seen_resolutions=()
 output_dir=""
+verify_enabled=0
+verify_baseline_dir=""
+verify_report_path=""
 
 append_unique_target() {
   local name="$1"
@@ -90,9 +109,10 @@ parse_target_arg() {
     echo "run-ui-captures: --target に空の値が指定された" >&2
     exit 2
   fi
-  local IFS=','
+  local -a tokens=()
+  IFS=',' read -r -a tokens <<< "$raw"
   local token lower
-  for token in $raw; do
+  for token in "${tokens[@]}"; do
     token="${token#"${token%%[![:space:]]*}"}"
     token="${token%"${token##*[![:space:]]}"}"
     [ -z "$token" ] && continue
@@ -135,9 +155,10 @@ parse_resolution_arg() {
     echo "run-ui-captures: --resolution に空の値が指定された" >&2
     exit 2
   fi
-  local IFS=','
+  local -a tokens=()
+  IFS=',' read -r -a tokens <<< "$raw"
   local token lower
-  for token in $raw; do
+  for token in "${tokens[@]}"; do
     token="${token#"${token%%[![:space:]]*}"}"
     token="${token%"${token##*[![:space:]]}"}"
     [ -z "$token" ] && continue
@@ -198,6 +219,46 @@ while [ "$#" -gt 0 ]; do
       fi
       shift
       ;;
+    --verify)
+      verify_enabled=1
+      shift
+      ;;
+    --verify-baseline)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "run-ui-captures: $1 にはディレクトリパスが必要" >&2
+        exit 2
+      fi
+      verify_enabled=1
+      verify_baseline_dir="$2"
+      shift 2
+      ;;
+    --verify-baseline=*)
+      verify_baseline_dir="${1#--verify-baseline=}"
+      if [ -z "$verify_baseline_dir" ]; then
+        echo "run-ui-captures: --verify-baseline にはディレクトリパスが必要" >&2
+        exit 2
+      fi
+      verify_enabled=1
+      shift
+      ;;
+    --verify-report)
+      if [ "$#" -lt 2 ] || [ -z "$2" ]; then
+        echo "run-ui-captures: $1 にはファイルパスが必要" >&2
+        exit 2
+      fi
+      verify_enabled=1
+      verify_report_path="$2"
+      shift 2
+      ;;
+    --verify-report=*)
+      verify_report_path="${1#--verify-report=}"
+      if [ -z "$verify_report_path" ]; then
+        echo "run-ui-captures: --verify-report にはファイルパスが必要" >&2
+        exit 2
+      fi
+      verify_enabled=1
+      shift
+      ;;
     --list)
       list_presets
       exit 0
@@ -220,10 +281,46 @@ if [ "${#selected_resolutions[@]}" -eq 0 ]; then
   selected_resolutions=("${DEFAULT_RESOLUTIONS[@]}")
 fi
 if [ -z "$output_dir" ]; then
-  output_dir="${UI_CAPTURE_DIR:-$(cd .. && pwd)/ui-captures}"
+  if [ -n "${UI_CAPTURE_DIR:-}" ]; then
+    output_dir="$(resolve_invoked_path "$UI_CAPTURE_DIR")"
+  else
+    output_dir="$(cd .. && pwd)/ui-captures"
+  fi
+else
+  output_dir="$(resolve_invoked_path "$output_dir")"
+fi
+if [ "$verify_enabled" -eq 1 ] && [ -z "$verify_baseline_dir" ] && [ -n "${UI_CAPTURE_BASELINE_DIR:-}" ]; then
+  verify_baseline_dir="$UI_CAPTURE_BASELINE_DIR"
+fi
+if [ -n "$verify_baseline_dir" ]; then
+  verify_baseline_dir="$(resolve_invoked_path "$verify_baseline_dir")"
+fi
+if [ -n "$verify_report_path" ]; then
+  verify_report_path="$(resolve_invoked_path "$verify_report_path")"
+fi
+if [ "$verify_enabled" -eq 1 ]; then
+  if [ -n "$verify_baseline_dir" ] && [ ! -d "$verify_baseline_dir" ]; then
+    echo "run-ui-captures: --verify-baseline が存在しないかディレクトリではない: '$verify_baseline_dir'" >&2
+    exit 2
+  fi
+  if ! command -v python3 > /dev/null 2>&1; then
+    echo "run-ui-captures: --verify には python3 が必要だが未検出" >&2
+    exit 3
+  fi
+  if ! python3 -c 'import PIL' > /dev/null 2>&1; then
+    echo "run-ui-captures: --verify には Python の Pillow (PIL) が必要だが未導入" >&2
+    exit 3
+  fi
+  if [ ! -f "tools/check-ui-captures.py" ]; then
+    echo "run-ui-captures: tools/check-ui-captures.py が見つからない" >&2
+    exit 3
+  fi
 fi
 
 UNITY_BIN=${UNITY_BIN:-}
+if [ -n "$UNITY_BIN" ] && [[ "$UNITY_BIN" == */* ]]; then
+  UNITY_BIN="$(resolve_invoked_path "$UNITY_BIN")"
+fi
 if [ -z "$UNITY_BIN" ]; then
   if command -v Unity > /dev/null 2>&1; then
     UNITY_BIN=$(command -v Unity)
@@ -264,9 +361,11 @@ resolutions_csv=$(IFS=','; echo "${selected_resolutions[*]}")
 echo "run-ui-captures: targets=$targets_csv resolutions=$resolutions_csv output=$output_dir"
 echo "run-ui-captures: DISPLAY=$DISPLAY XAUTHORITY=${XAUTHORITY:-（なし）}"
 
-log=$(mktemp)
-report=$(mktemp)
-trap 'rm -f "$log" "$report"' EXIT
+log=""
+report=""
+trap 'rm -f "${log:-}" "${report:-}"' EXIT INT TERM
+log=$(mktemp) || { echo "run-ui-captures: 一時ログファイルの作成に失敗" >&2; exit 3; }
+report=$(mktemp) || { echo "run-ui-captures: 一時レポートファイルの作成に失敗" >&2; exit 3; }
 
 "$UNITY_BIN" -batchmode -projectPath sandbox \
   -executeMethod UnityKits.UiCaptureRunner.Run \
@@ -289,7 +388,7 @@ declare -A report_detail=()
 declare -a global_errors=()
 report_lines=0
 
-while IFS=$'\t' read -r r_status r_target r_res r_stage r_detail; do
+while IFS=$'\t' read -r r_status r_target r_res r_stage r_detail || [ -n "${r_status:-}" ]; do
   [ -z "${r_status:-}" ] && continue
   report_lines=$((report_lines + 1))
   if [ "$r_status" = "ERROR" ]; then
@@ -370,5 +469,31 @@ for p in "${succeeded_paths[@]}"; do
   size=$(stat -c '%s' "$p" 2>/dev/null || wc -c < "$p")
   printf "%s\t%s\n" "$size" "$p"
 done
+
+if [ "$verify_enabled" -eq 1 ]; then
+  verify_cmd=(
+    python3 tools/check-ui-captures.py
+    --capture-dir "$output_dir"
+    --target "$targets_csv"
+    --resolution "$resolutions_csv"
+  )
+  if [ -n "$verify_baseline_dir" ]; then
+    verify_cmd+=(--baseline-dir "$verify_baseline_dir")
+  fi
+  if [ -n "$verify_report_path" ]; then
+    verify_cmd+=(--json-out "$verify_report_path")
+  fi
+  echo "run-ui-captures: 決定論的検査を実行中..."
+  "${verify_cmd[@]}"
+  verify_status=$?
+  if [ "$verify_status" -ne 0 ]; then
+    echo "run-ui-captures: 決定論的検査に失敗した（終了コード $verify_status）" >&2
+    if [ "$verify_status" -eq 2 ] || [ "$verify_status" -eq 3 ]; then
+      exit "$verify_status"
+    fi
+    exit 1
+  fi
+fi
+
 echo "run-ui-captures: OK (${#succeeded_paths[@]} 件成功)"
 exit 0
