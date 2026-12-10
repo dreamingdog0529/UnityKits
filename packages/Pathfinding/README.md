@@ -1,41 +1,58 @@
 # UnityKits.Pathfinding
 
-地面（`Ground`）・サーフェス（`Surface`: 壁面・天井）・飛行（`Air`: 3D 自由空間）の 3 移動種別を共通の疎ボクセルボリューム上で扱う、Unity 6000.6 / DOTS（Entities・Burst・Jobs・Collections・Mathematics）最適化済みの 3D 経路探索パッケージ。バージョンは `0.4.0`。
+地面 `Ground`・サーフェス `Surface`・飛行 `Air` の 3 移動種別を共通モデルで扱う 3D 経路探索パッケージ。Pure C# コア、Unity 6000.6 / DOTS 最適化アダプタ、Godot 4 .NET アダプタで構成する。バージョンは `0.4.0`。
+
+## パッケージ構成
+
+| レイヤ | プロジェクト / パッケージ | 役割 |
+| --- | --- | --- |
+| Pure C# コア | `packages/Pathfinding/src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj` | `netstandard2.1` 向けのエンジン非依存コア。`IPathfindingWorld`・`AgentProfile`・`NavVec3` 等の共通型とボクセルプリミティブを提供 |
+| Pure C# R3 アダプタ | `packages/Pathfinding/src/UnityKits.Pathfinding.R3/UnityKits.Pathfinding.R3.csproj` | Pure C# 向けの R3 拡張 |
+| Unity アダプタ | `packages/Pathfinding/Unity/` | Unity 6000.6 / DOTS 向け UPM パッケージ。`AStar`・`FlowField`・Entities 連携と任意アダプタ群を収録 |
+| Godot アダプタ | `packages/Pathfinding/Godot/UnityKits.Pathfinding.Godot.csproj` | Godot 4 .NET 向けアダプタ。`NavigationServer3D` 連携の `GodotPathfindingWorld`・`GodotLocalAvoidanceSimulation`・`GodotPathfindingHostNode`・`GodotPathfindingObstacleNode`・数学型変換を提供 |
 
 ## 概要
 
-- **アルゴリズム別構成と単一コアアセンブリ**: 共通基盤（`UnityKits.Pathfinding`）の上に、個別経路探索向けの **`UnityKits.Pathfinding.AStar`** と大規模群衆向けの **`UnityKits.Pathfinding.FlowField`** を並列に配置。過剰なアセンブリ分割を排し、Unity 公式パッケージ（`com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics`）を標準前提として最適化した単一コアアセンブリ `UnityKits.Pathfinding` へ統合。
-- **Flow Field パスファインディング (`UnityKits.Pathfinding.FlowField`)**:
-  - **3 段階 Burst + Jobs パイプライン**: Cost Field（`IJobParallelFor`、傾斜コスト算出・動的障害物・エリアコスト対応）→ Integration Field（円形バケットキューによるゼロアロケーション Dial's Algorithm、複数目標シード対応）→ Flow Field（`IJobParallelFor`、双線形／三線形補間＋サーフェス接平面射影）。
-  - **キャッシング戦略**: 地形（Cost）・目標（Integration）・方向（Flow）のダーティ状態を独立管理し、変更のない段階を自動スキップ。
-  - **大規模群衆最適化 (`FlowFieldCrowdSimulation`)**: SoA（Structure of Arrays）レイアウト、ワーカースレッドでの Burst `SortJob`、3×3 / 3×3×3 空間ハッシングによる $O(N)$ 分離ステアリング、目標周囲のスタンドオフ／包囲ステアリングを搭載。
-  - **Entities 6.6 連携 (`FlowFieldCrowdSystem`)**: 非推奨のマネージドコンポーネントを使わないアンマネージド `FlowFieldWorldRef` + `FlowFieldAgent` + `FlowFieldVelocity` + `FlowFieldGoal` により、ECS ワールドとそのまま連携。
-- **A\* / HPA\* パスファインディング (`UnityKits.Pathfinding.AStar`)**:
-  - 短距離の直接 3D A\*、中長距離の階層型探索（HPA\*）、32 エリア通行コスト／回避、Area-Only 高速局所更新、ソート済み 3D 空間ハッシュ＋ORCA 局所衝突回避（`LocalAvoidanceSimulation`）を提供。
+- **アルゴリズム別構成と単一コアアセンブリ**: Unity 向けでは共通基盤 `UnityKits.Pathfinding` の上に、個別経路探索向けの `UnityKits.Pathfinding.AStar` と大規模群衆向けの `UnityKits.Pathfinding.FlowField` を並列に配置する。`com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics` を標準前提として単一コアアセンブリへ統合する。
+- **Flow Field パスファインディング**: `UnityKits.Pathfinding.FlowField` は Cost Field・Integration Field・Flow Field の 3 段階 Burst + Jobs パイプラインを持つ。地形・目標・方向のダーティ状態を独立管理して変更のない段階を自動スキップし、`FlowFieldCrowdSimulation` の SoA レイアウトと空間ハッシング分離、Entities 6.6 連携の `FlowFieldCrowdSystem` を備える。
+- **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
+- **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。
 
-## 入れ方
+## 導入
 
-UPM で導入する。
+### Unity UPM
+
+`Packages/manifest.json` に Git URL を追加する。
 
 ```json
 "com.dreamingdog0529.pathfinding": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Pathfinding/Unity"
 ```
 
-必須 UPM 依存は `com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics`。任意アダプタは対応パッケージ導入時に `versionDefines` で自動有効化される。
+必須 UPM 依存は `com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics`。任意アダプタは対応パッケージ導入時に `versionDefines` で自動有効化する。
 
-### アセンブリ構成
+### Godot 4 .NET
 
-- `UnityKits.Pathfinding` (`Unity/Runtime/`) — 共通基盤 + `AStar` + `FlowField` + Entities 連携を統合したコアアセンブリ
-- `UnityKits.Pathfinding.Editor` (`Unity/Editor/`) — シーンベイクウィンドウと Scene ビューギズモ可視化
-- `UnityKits.Pathfinding.R3` (`Unity/Runtime/R3/`) — `com.cysharp.r3` 向け任意アダプタ
-- `UnityKits.Pathfinding.VContainer` (`Unity/Runtime/VContainer/`) — `jp.hadashikick.vcontainer` 向け任意アダプタ
-- `UnityKits.Pathfinding.Debug` (`Unity/Runtime/Debug/`) — `com.dreamingdog0529.debug` 向け任意アダプタ
-- `UnityKits.Pathfinding.Movement` (`Unity/Runtime/Movement/`) — `com.dreamingdog0529.movement` 向け任意アダプタ
-- `UnityKits.Pathfinding.Movement.Entities` (`Unity/Runtime/MovementEntities/`) — DOTS 版 `UnityKits.Movement` 向け任意アダプタ
+Godot プロジェクトの `.csproj` から `UnityKits.Pathfinding.Godot.csproj` を参照する。
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/packages/Pathfinding/Godot/UnityKits.Pathfinding.Godot.csproj" />
+</ItemGroup>
+```
+
+### Unity アセンブリ構成
+
+- `UnityKits.Pathfinding`: `Unity/Runtime/` 配置。共通基盤・`AStar`・`FlowField`・Entities 連携を統合したコアアセンブリ
+- `UnityKits.Pathfinding.Editor`: `Unity/Editor/` 配置。シーンベイクウィンドウと Scene ビューギズモ可視化
+- `UnityKits.Pathfinding.R3`: `Unity/Runtime/R3/` 配置。`com.cysharp.r3` 向け任意アダプタ
+- `UnityKits.Pathfinding.VContainer`: `Unity/Runtime/VContainer/` 配置。`jp.hadashikick.vcontainer` 向け任意アダプタ
+- `UnityKits.Pathfinding.Debug`: `Unity/Runtime/Debug/` 配置。`com.dreamingdog0529.debug` 向け任意アダプタ
+- `UnityKits.Pathfinding.Movement`: `Unity/Runtime/Movement/` 配置。`com.dreamingdog0529.movement` 向け任意アダプタ
+- `UnityKits.Pathfinding.Movement.Entities`: `Unity/Runtime/MovementEntities/` 配置。DOTS 版 `UnityKits.Movement` 向け任意アダプタ
 
 ## 使い方
 
-### Flow Field（大規模群衆・地面／サーフェス／飛行）
+### Unity Flow Field
 
 ```csharp
 using Unity.Mathematics;
@@ -59,7 +76,7 @@ crowd.AddAgent(spawnPos, maxSpeed: 6f, radius: 0.4f, stoppingDistance: 2.5f, fla
 crowd.Step(field, deltaTime);
 ```
 
-### A\* / HPA\*（個別経路探索）
+### Unity A\* / HPA\*
 
 ```csharp
 using UnityKits.Pathfinding;
@@ -72,4 +89,43 @@ using var world = PathfindingWorld
 
 var profile = AgentProfile.Ground(radius: 0.4f, height: 1.8f);
 var result = await world.Query(start, goal).WithProfile(profile).FindAsync(cancellationToken);
+```
+
+### Godot
+
+`GodotPathfindingWorld.FromNode3D` で `World3D.NavigationMap` へ接続し、`PathfindingWorldGodotExtensions.AttachToNode` でフレーム駆動を有効化する。クエリは Godot の `Vector3` をそのまま渡せる。
+
+```csharp
+using System;
+using System.Threading;
+using Godot;
+using UnityKits.Pathfinding;
+using UnityKits.Pathfinding.Godot;
+
+public sealed partial class NavigationAgentHost : Node3D
+{
+    private GodotPathfindingWorld? _world;
+    private IDisposable? _driverHandle;
+
+    public override void _Ready()
+    {
+        _world = GodotPathfindingWorld.FromNode3D(this);
+        _driverHandle = _world.AttachToNode(this);
+    }
+
+    public async System.Threading.Tasks.Task<PathQueryResult> FindPathAsync(
+        Vector3 start,
+        Vector3 goal,
+        CancellationToken ct = default
+    )
+    {
+        return await _world!.Query(start, goal).FindAsync(ct);
+    }
+
+    public override void _ExitTree()
+    {
+        _driverHandle?.Dispose();
+        _world?.Dispose();
+    }
+}
 ```

@@ -12,6 +12,14 @@ ICU MessageFormat・アセット分割ロード・キー定数自動生成・言
 - **キー定数自動生成と Editor 支援**: ドット区切りキーのネスト静的クラス `TextKey` 定数生成、ICU プレースホルダ整合性検証、翻訳雛形同期、JSON / RFC 4180 CSV 入出力、カスタム Inspector・Audit Window
 - **任意アダプタ**: `UnityKits.AssetLoading` / `R3` / `VContainer` / `UnityKits.Debug` 連携を `versionDefines` ガードで自動有効化
 
+## 入れ方
+
+UPM で導入する。
+
+```json
+"com.dreamingdog0529.localization": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Localization/Unity"
+```
+
 ## 要件
 
 - Unity 6000.6 以上
