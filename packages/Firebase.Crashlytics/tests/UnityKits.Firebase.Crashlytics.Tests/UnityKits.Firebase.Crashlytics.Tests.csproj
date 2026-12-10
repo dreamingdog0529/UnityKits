@@ -12,6 +12,18 @@
     <PackageReference Include="NUnit3TestAdapter" />
   </ItemGroup>
   <ItemGroup>
+    <ProjectReference Include="..\..\..\Firebase.Core\src\UnityKits.Firebase.Core\UnityKits.Firebase.Core.csproj" />
     <ProjectReference Include="..\..\src\UnityKits.Firebase.Crashlytics\UnityKits.Firebase.Crashlytics.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\Firebase\FirebaseCrashlytics.cs" Link="Firebase\FirebaseCrashlytics.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\Firebase\FirebaseCrashlyticsBackend.cs"
+      Link="Firebase\FirebaseCrashlyticsBackend.cs"
+    />
+    <Compile
+      Include="..\..\Unity\Runtime\Firebase\FirebaseCrashlyticsReporter.cs"
+      Link="Firebase\FirebaseCrashlyticsReporter.cs"
+    />
   </ItemGroup>
 </Project>

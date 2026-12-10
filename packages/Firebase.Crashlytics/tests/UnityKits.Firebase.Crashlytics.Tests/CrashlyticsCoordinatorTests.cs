@@ -265,14 +265,18 @@ namespace UnityKits.Firebase.Crashlytics.Tests
             var backend = new ScriptedBackend(async ct =>
             {
                 backendEntered.TrySetResult(true);
-                try
+                var cancelTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                using (ct.Register(() => cancelTcs.TrySetCanceled(ct)))
                 {
-                    await Task.Delay(TimeSpan.FromSeconds(30), ct).ConfigureAwait(false);
-                }
-                catch (OperationCanceledException)
-                {
-                    backendCanceled.TrySetResult(true);
-                    throw;
+                    try
+                    {
+                        await cancelTcs.Task.ConfigureAwait(false);
+                    }
+                    catch (OperationCanceledException)
+                    {
+                        backendCanceled.TrySetResult(true);
+                        throw;
+                    }
                 }
 
                 return new FakeCrashReporter();
