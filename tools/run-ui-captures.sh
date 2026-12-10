@@ -6,6 +6,7 @@
 #
 # 描画にはグラフィックスデバイスが要るため -nographics は付けない。その代わり、サーバーの
 # デスクトップセッション（DISPLAY=:0 等）と XAUTHORITY を自動検出して利用する。
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 cd "$(dirname "$0")/.." || exit 1
 

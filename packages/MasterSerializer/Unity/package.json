@@ -18,5 +18,12 @@
   ],
   "dependencies": {
     "com.unity.addressables": "2.11.2"
-  }
+  },
+  "samples": [
+    {
+      "displayName": "Unity Quickstart",
+      "description": "Addressables を用いた MasterDataProvider 初期化とサンプルマスタ定義",
+      "path": "Samples~/Quickstart"
+    }
+  ]
 }
