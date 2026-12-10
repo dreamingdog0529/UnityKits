@@ -84,6 +84,7 @@
     <Project Path="packages/Pathfinding/tests/UnityKits.Pathfinding.R3.Tests/UnityKits.Pathfinding.R3.Tests.csproj" />
   </Folder>
   <Folder Name="/SaveData/">
+    <Project Path="packages/SaveData/Godot/UnityKits.SaveData.Godot.csproj" />
     <Project Path="packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj" />
     <Project Path="packages/SaveData/src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj" />
     <Project Path="packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj" />

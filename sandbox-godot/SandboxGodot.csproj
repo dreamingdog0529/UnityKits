@@ -18,6 +18,13 @@
     />
     <ProjectReference Include="..\packages\Tween\src\UnityKits.Tween\UnityKits.Tween.csproj" />
     <ProjectReference Include="..\packages\Tween\Godot\UnityKits.Tween.Godot.csproj" />
+    <ProjectReference Include="..\packages\SaveData\src\UnityKits.SaveData\UnityKits.SaveData.csproj" />
+    <ProjectReference Include="..\packages\SaveData\Godot\UnityKits.SaveData.Godot.csproj" />
+    <ProjectReference
+      Include="..\packages\SaveData\src\UnityKits.SaveData.SourceGenerator\UnityKits.SaveData.SourceGenerator.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
     <ProjectReference Include="..\packages\Pathfinding\src\UnityKits.Pathfinding\UnityKits.Pathfinding.csproj" />
   </ItemGroup>
 </Project>

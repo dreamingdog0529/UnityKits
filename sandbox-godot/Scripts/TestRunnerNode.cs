@@ -3,18 +3,44 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Text.Json;
+using System.Threading;
 using System.Threading.Tasks;
 using Godot;
+using MemoryPack;
 using UnityKits.Foundation.Disposables;
 using UnityKits.Lifecycle;
 using UnityKits.Logging;
 using UnityKits.Pathfinding;
 using UnityKits.Pooling;
+using UnityKits.SaveData.Persistence;
+using UnityKits.SaveData.Schema;
+using UnityKits.SaveData.Sessions;
 using UnityKits.Time;
 using UnityKits.Tween;
 
 namespace UnityKits.SandboxGodot
 {
+    [MemoryPackable(GenerateType.VersionTolerant)]
+    public sealed partial record SandboxPlayerProfile(
+        [property: MemoryPackOrder(0)] string Name,
+        [property: MemoryPackOrder(1)] int Level,
+        [property: MemoryPackOrder(2)] float PlayTimeSeconds
+    )
+    {
+        public static SandboxPlayerProfile CreateDefault() => new("Hero", 1, 0f);
+    }
+
+    [MemoryPackable(GenerateType.VersionTolerant)]
+    public sealed partial record SandboxInventoryItem(
+        [property: MemoryPackOrder(0), PlayerDataKey] string Id,
+        [property: MemoryPackOrder(1)] int Quantity
+    );
+
+    [PlayerDataSession]
+    [PlayerDataSingle(typeof(SandboxPlayerProfile), "Profile", Default = nameof(SandboxPlayerProfile.CreateDefault))]
+    [PlayerDataCollection(typeof(SandboxInventoryItem), "Inventory")]
+    public sealed partial class SandboxSaveSession : SaveSession { }
+
     [TimeChannels]
     public sealed partial class SandboxTimeChannels
     {
@@ -62,6 +88,7 @@ namespace UnityKits.SandboxGodot
                 (CoreGodotBridgeCase.CaseName, () => new CoreGodotBridgeCase(this)),
                 (TweenFrameProgressionCase.CaseName, () => new TweenFrameProgressionCase()),
                 (TweenGodotBindingsCase.CaseName, () => new TweenGodotBindingsCase(this)),
+                (SaveDataGodotPersistenceCase.CaseName, () => new SaveDataGodotPersistenceCase()),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
@@ -1391,6 +1418,406 @@ namespace UnityKits.SandboxGodot
                 if (MathF.Abs(actual - expected) > tolerance)
                 {
                     throw new InvalidOperationException($"{message} expected={expected}, actual={actual}");
+                }
+            }
+
+            private static void AssertThrows<TException>(Action action, string message)
+                where TException : Exception
+            {
+                try
+                {
+                    action();
+                }
+                catch (TException)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException(message);
+            }
+        }
+
+        private sealed class SaveDataGodotPersistenceCase : ISandboxTestCase
+        {
+            public const string CaseName = "SaveData.Godot.UserPathAndRoundtrip";
+
+            private readonly string _testRootFolder = $"__sandbox_savedata_{Guid.NewGuid():N}";
+            private readonly CancellationTokenSource _cts = new();
+            private string? _resolvedTestRoot;
+            private string? _externalSymlinkTarget;
+            private Task? _runTask;
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                _resolvedTestRoot = GodotSavePaths.Resolve($"user://{_testRootFolder}");
+                _runTask = RunAsync(_cts.Token);
+            }
+
+            public bool Step(float delta)
+            {
+                if (_runTask is null)
+                {
+                    throw new InvalidOperationException("SaveDataGodotPersistenceCase has not started.");
+                }
+
+                if (!_runTask.IsCompleted)
+                {
+                    return false;
+                }
+
+                _runTask.GetAwaiter().GetResult();
+                return true;
+            }
+
+            private async Task RunAsync(CancellationToken ct)
+            {
+                VerifyPathResolutionAndGuards();
+                VerifySymlinkEscapeGuard();
+                await VerifyDirectBundleRoundtripAsync(ct);
+                await VerifySessionRoundtripAsync(ct);
+                await VerifySlotIsolationAsync(ct);
+                await VerifyCompressedEncryptedRoundtripAsync(ct);
+                await VerifyCancellationPropagationAsync();
+            }
+
+            private void VerifyPathResolutionAndGuards()
+            {
+                var userRoot = GodotSavePaths.UserDataDirectory;
+                var osUserDir = Path.GetFullPath(OS.GetUserDataDir())
+                    .TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+                AssertTrue(!string.IsNullOrWhiteSpace(userRoot), "UserDataDirectory must be non-empty.");
+                AssertTrue(Path.IsPathRooted(userRoot), $"UserDataDirectory must be rooted: {userRoot}");
+                AssertTrue(
+                    string.Equals(userRoot, osUserDir, StringComparison.Ordinal),
+                    $"UserDataDirectory mismatch with OS.GetUserDataDir(): {userRoot} vs {osUserDir}"
+                );
+
+                var fromUri = GodotSavePaths.Resolve(GodotSavePaths.DefaultUserPath);
+                var fromTrailingSlash = GodotSavePaths.Resolve("user://PlayerData/");
+                var fromRelative = GodotSavePaths.Resolve(GodotSavePaths.DefaultRelativePath);
+                var expectedDefault = Path.Combine(userRoot, GodotSavePaths.DefaultRelativePath);
+                AssertTrue(
+                    string.Equals(fromUri, expectedDefault, StringComparison.Ordinal),
+                    $"Default user:// resolution mismatch: {fromUri} vs {expectedDefault}"
+                );
+                AssertTrue(
+                    string.Equals(fromTrailingSlash, expectedDefault, StringComparison.Ordinal),
+                    $"Trailing slash resolution mismatch: {fromTrailingSlash} vs {expectedDefault}"
+                );
+                AssertTrue(
+                    string.Equals(fromRelative, expectedDefault, StringComparison.Ordinal),
+                    $"Relative resolution mismatch: {fromRelative} vs {expectedDefault}"
+                );
+
+                var defaultBackend = new GodotSaveBackend();
+                AssertTrue(
+                    defaultBackend.UserPath == GodotSavePaths.DefaultUserPath
+                        && string.Equals(defaultBackend.RootDirectory, expectedDefault, StringComparison.Ordinal),
+                    "Parameterless GodotSaveBackend() defaults mismatch."
+                );
+
+                var normalizedUri = GodotSavePaths.ToUserUri("saves\\nested/./profile/../slot");
+                AssertTrue(
+                    normalizedUri == "user://saves/nested/slot",
+                    $"ToUserUri normalization mismatch: {normalizedUri}"
+                );
+
+                string[] invalidPaths =
+                [
+                    string.Empty,
+                    "   ",
+                    "user://",
+                    "USER://PlayerData",
+                    "user:///abs",
+                    "user://.",
+                    "user://a/..",
+                    "user://../escape",
+                    "../escape",
+                    "user://a\\..\\..\\escape",
+                    "res://PlayerData",
+                    "file:///tmp/save",
+                    "/tmp/escape",
+                    "C:/escape",
+                    "C:relative",
+                    @"\\server\share",
+                    @"user://\\server\share",
+                    "user://a/../C:",
+                    "user://a/../C:/escape",
+                    "user://foo:bar",
+                    "user://CON",
+                    "user://con.txt",
+                    "user://a/.. ",
+                    "user://a/foo.",
+                    "user://a\0b",
+                    "user://a\nb",
+                    "user://a/   /b",
+                ];
+
+                foreach (var invalid in invalidPaths)
+                {
+                    AssertThrows<ArgumentException>(
+                        () => _ = GodotSavePaths.Resolve(invalid),
+                        $"Expected ArgumentException for invalid path: '{invalid}'"
+                    );
+                    AssertThrows<ArgumentException>(
+                        () => _ = GodotSavePaths.ToUserUri(invalid),
+                        $"Expected ArgumentException in ToUserUri for invalid path: '{invalid}'"
+                    );
+                }
+
+                AssertThrows<ArgumentOutOfRangeException>(
+                    () => _ = GodotSaveBackend.Create($"user://{_testRootFolder}/neg").WithSlot(-1),
+                    "Negative slot must throw ArgumentOutOfRangeException."
+                );
+            }
+
+            private void VerifySymlinkEscapeGuard()
+            {
+                if (_resolvedTestRoot is null)
+                {
+                    throw new InvalidOperationException("Test root not initialized.");
+                }
+
+                Directory.CreateDirectory(_resolvedTestRoot);
+                _externalSymlinkTarget = Path.Combine(
+                    Path.GetTempPath(),
+                    $"unitykits_savedata_escape_{Guid.NewGuid():N}"
+                );
+                var existingExternalSub = Path.Combine(_externalSymlinkTarget, "existing_sub");
+                Directory.CreateDirectory(existingExternalSub);
+                var linkPath = Path.Combine(_resolvedTestRoot, "escape_link");
+                var danglingLinkPath = Path.Combine(_resolvedTestRoot, "dangling_link");
+                var danglingTarget = Path.Combine(Path.GetTempPath(), $"unitykits_savedata_missing_{Guid.NewGuid():N}");
+
+                try
+                {
+                    Directory.CreateSymbolicLink(linkPath, _externalSymlinkTarget);
+                    Directory.CreateSymbolicLink(danglingLinkPath, danglingTarget);
+                }
+                catch (IOException)
+                {
+                    return;
+                }
+                catch (UnauthorizedAccessException)
+                {
+                    return;
+                }
+
+                AssertThrows<ArgumentException>(
+                    () => _ = GodotSavePaths.Resolve($"user://{_testRootFolder}/escape_link/sub"),
+                    "Symbolic link escaping user:// must throw ArgumentException."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = GodotSavePaths.Resolve($"user://{_testRootFolder}/escape_link/existing_sub"),
+                    "Existing subdirectory under escaping symbolic link must throw ArgumentException."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = GodotSavePaths.Resolve($"user://{_testRootFolder}/dangling_link"),
+                    "Dangling symbolic link escaping user:// must throw ArgumentException."
+                );
+            }
+
+            private async Task VerifyDirectBundleRoundtripAsync(CancellationToken ct)
+            {
+                var userPath = $"user://{_testRootFolder}/bundle";
+                var writer = GodotSaveBackend.Create(userPath);
+                AssertTrue(writer.UserPath == userPath, $"Unexpected UserPath: {writer.UserPath}");
+                AssertTrue(writer.Slot is null, "Slot should be null for default backend.");
+
+                var initial = await writer.ReadAsync(ct);
+                AssertTrue(initial is null, "Fresh user:// path should return null bundle.");
+
+                var payload = new byte[] { 1, 2, 3, 42, 255 };
+                await writer.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["raw"] = payload }), ct);
+                AssertTrue(Directory.Exists(writer.RootDirectory), "RootDirectory should exist after WriteAsync.");
+
+                var reader = new GodotSaveBackend($"{_testRootFolder}/bundle");
+                AssertTrue(
+                    string.Equals(reader.RootDirectory, writer.RootDirectory, StringComparison.Ordinal),
+                    "Relative and user:// paths should resolve to the same RootDirectory."
+                );
+
+                var loaded = await reader.ReadAsync(ct);
+                AssertTrue(loaded is not null, "Bundle should be read back from user://.");
+                AssertTrue(loaded!.FormatVersion == 1, $"Unexpected FormatVersion: {loaded.FormatVersion}");
+                AssertTrue(loaded.Documents.TryGetValue("raw", out var loadedBytes), "Document 'raw' missing.");
+                AssertTrue(
+                    loadedBytes!.AsSpan().SequenceEqual(payload),
+                    "Readback payload bytes did not match written payload."
+                );
+            }
+
+            private async Task VerifySessionRoundtripAsync(CancellationToken ct)
+            {
+                var userPath = $"user://{_testRootFolder}/session";
+                var backend = GodotSaveBackend.Create(userPath);
+
+                await using (var session = new SandboxSaveSession(backend))
+                {
+                    var initialLoad = await session.LoadAsync(ct);
+                    AssertTrue(!initialLoad.Found, "Fresh session LoadAsync should report Found=false.");
+                    AssertTrue(session.Profile.Value.Name == "Hero", "Default profile Name mismatch.");
+                    session.Profile.Replace(new SandboxPlayerProfile("Kuwana", 12, 345.5f));
+                    session.Inventory.Upsert(new SandboxInventoryItem("potion", 5));
+                    session.Inventory.Upsert(new SandboxInventoryItem("sword", 1));
+                    AssertTrue(session.IsDirty, "Session should be dirty before CommitAsync.");
+                    await session.CommitAsync(ct);
+                    AssertTrue(!session.IsDirty, "Session should be clean after CommitAsync.");
+                }
+
+                await using var reloaded = await SandboxSaveSession.OpenAsync(GodotSaveBackend.Create(userPath), ct);
+                AssertTrue(reloaded.IsLoaded, "Reloaded session should report IsLoaded.");
+                AssertTrue(
+                    reloaded.LastLoadedFormatVersion == SaveSession.CurrentFormatVersion,
+                    $"Unexpected LastLoadedFormatVersion: {reloaded.LastLoadedFormatVersion}"
+                );
+                AssertTrue(reloaded.Profile.Value.Name == "Kuwana", "Reloaded profile Name mismatch.");
+                AssertTrue(reloaded.Profile.Value.Level == 12, "Reloaded profile Level mismatch.");
+                AssertTrue(
+                    MathF.Abs(reloaded.Profile.Value.PlayTimeSeconds - 345.5f) < 0.001f,
+                    "Reloaded profile PlayTimeSeconds mismatch."
+                );
+                AssertTrue(reloaded.Inventory.Count == 2, "Reloaded inventory count mismatch.");
+                AssertTrue(reloaded.Inventory["potion"].Quantity == 5, "Reloaded potion quantity mismatch.");
+                AssertTrue(reloaded.Inventory["sword"].Quantity == 1, "Reloaded sword quantity mismatch.");
+            }
+
+            private async Task VerifySlotIsolationAsync(CancellationToken ct)
+            {
+                var baseBackend = GodotSaveBackend.Create($"user://{_testRootFolder}/slots");
+                var slot0 = baseBackend.WithSlot(0);
+                var slot1 = baseBackend.WithSlot(1);
+                AssertTrue(slot0.Slot == 0, "Slot 0 property mismatch.");
+                AssertTrue(slot1.Slot == 1, "Slot 1 property mismatch.");
+                AssertTrue(
+                    string.Equals(slot0.RootDirectory, baseBackend.RootDirectory, StringComparison.Ordinal),
+                    "WithSlot should preserve parent RootDirectory."
+                );
+
+                await using (var s0 = await SandboxSaveSession.OpenAsync(slot0, ct))
+                {
+                    s0.Profile.Replace(new SandboxPlayerProfile("SlotZero", 7, 10f));
+                    await s0.CommitAsync(ct);
+                }
+
+                await using (var s1 = await SandboxSaveSession.OpenAsync(slot1, ct))
+                {
+                    s1.Profile.Replace(new SandboxPlayerProfile("SlotOne", 99, 200f));
+                    await s1.CommitAsync(ct);
+                }
+
+                await using var r0 = await SandboxSaveSession.OpenAsync(baseBackend.WithSlot(0), ct);
+                await using var r1 = await SandboxSaveSession.OpenAsync(baseBackend.WithSlot(1), ct);
+                AssertTrue(r0.Profile.Value.Name == "SlotZero" && r0.Profile.Value.Level == 7, "Slot 0 mismatch.");
+                AssertTrue(r1.Profile.Value.Name == "SlotOne" && r1.Profile.Value.Level == 99, "Slot 1 mismatch.");
+            }
+
+            private async Task VerifyCompressedEncryptedRoundtripAsync(CancellationToken ct)
+            {
+                var userPath = $"user://{_testRootFolder}/secure";
+                var key = new byte[32];
+                for (var i = 0; i < key.Length; i++)
+                {
+                    key[i] = (byte)(i + 1);
+                }
+
+                using (var writeBackend = GodotSaveBackend.Create(userPath).WithCompression().WithEncryption(key))
+                {
+                    await using var writer = await SandboxSaveSession.OpenAsync(writeBackend, ct);
+                    writer.Profile.Replace(new SandboxPlayerProfile("EncryptedHero", 50, 999.25f));
+                    await writer.CommitAsync(ct);
+                }
+
+                using (var readBackend = GodotSaveBackend.Create(userPath).WithCompression().WithEncryption(key))
+                {
+                    await using var reader = await SandboxSaveSession.OpenAsync(readBackend, ct);
+                    AssertTrue(reader.IsLoaded, "Encrypted session should load.");
+                    AssertTrue(
+                        reader.Profile.Value.Name == "EncryptedHero" && reader.Profile.Value.Level == 50,
+                        "Encrypted session roundtrip mismatch."
+                    );
+                }
+            }
+
+            private async Task VerifyCancellationPropagationAsync()
+            {
+                var backend = GodotSaveBackend.Create($"user://{_testRootFolder}/cancel");
+                using var canceled = new CancellationTokenSource();
+                canceled.Cancel();
+
+                var readCanceled = false;
+                try
+                {
+                    _ = await backend.ReadAsync(canceled.Token);
+                }
+                catch (OperationCanceledException)
+                {
+                    readCanceled = true;
+                }
+
+                AssertTrue(readCanceled, "ReadAsync with canceled token must throw OperationCanceledException.");
+
+                var writeCanceled = false;
+                try
+                {
+                    await backend.WriteAsync(
+                        new SaveBundle(1, new Dictionary<string, byte[]> { ["k"] = [1] }),
+                        canceled.Token
+                    );
+                }
+                catch (OperationCanceledException)
+                {
+                    writeCanceled = true;
+                }
+
+                AssertTrue(writeCanceled, "WriteAsync with canceled token must throw OperationCanceledException.");
+            }
+
+            public void Dispose()
+            {
+                _cts.Cancel();
+
+                if (_runTask is { IsCompleted: false } pending)
+                {
+                    try
+                    {
+                        pending.Wait(TimeSpan.FromSeconds(2));
+                    }
+                    catch (Exception)
+                    {
+                        // キャンセル・中断時の例外を観測済みにして未観測タスク例外を防ぐ
+                    }
+                }
+                else if (_runTask is { IsFaulted: true } faulted)
+                {
+                    _ = faulted.Exception;
+                }
+
+                _cts.Dispose();
+                DeleteDirectorySafe(_resolvedTestRoot);
+                DeleteDirectorySafe(_externalSymlinkTarget);
+            }
+
+            private static void DeleteDirectorySafe(string? path)
+            {
+                if (string.IsNullOrEmpty(path) || !Directory.Exists(path))
+                {
+                    return;
+                }
+
+                try
+                {
+                    Directory.Delete(path, recursive: true);
+                }
+                catch (IOException ex)
+                {
+                    GD.PrintErr($"[WARN] Failed to cleanup '{path}': {ex.Message}");
+                }
+                catch (UnauthorizedAccessException ex)
+                {
+                    GD.PrintErr($"[WARN] Failed to cleanup '{path}': {ex.Message}");
                 }
             }
 
