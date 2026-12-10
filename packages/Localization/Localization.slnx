@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/Godot/">
+    <Project Path="Godot/UnityKits.Localization.Godot.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Localization/UnityKits.Localization.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Localization.Tests/UnityKits.Localization.Tests.csproj" />
+  </Folder>
+</Solution>

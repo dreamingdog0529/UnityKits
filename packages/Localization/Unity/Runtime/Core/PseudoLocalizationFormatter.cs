@@ -6,7 +6,7 @@ namespace UnityKits.Localization
 {
     public sealed class PseudoLocalizationFormatter : IMessageFormatter
     {
-        private const string PaddingGlyph = "~";
+        private const char PaddingGlyph = '~';
         private const int ExpansionDivisor = 3;
 
         private readonly IMessageFormatter _inner;

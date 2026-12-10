@@ -34,8 +34,8 @@ namespace UnityKits.Localization
             (string Key, object? Value) arg4
         );
 
-        bool TryGetFont(out ResolvedFont font);
+        bool TryGetFontId(out ResolvedFontId font);
 
-        bool TryGetFont(LocaleCode locale, out ResolvedFont font);
+        bool TryGetFontId(LocaleCode locale, out ResolvedFontId font);
     }
 }

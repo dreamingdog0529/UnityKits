@@ -29,5 +29,7 @@
     <ProjectReference Include="..\packages\Pathfinding\Godot\UnityKits.Pathfinding.Godot.csproj" />
     <ProjectReference Include="..\packages\Navigation\src\UnityKits.Navigation\UnityKits.Navigation.csproj" />
     <ProjectReference Include="..\packages\Navigation\Godot\UnityKits.Navigation.Godot.csproj" />
+    <ProjectReference Include="..\packages\Localization\src\UnityKits.Localization\UnityKits.Localization.csproj" />
+    <ProjectReference Include="..\packages\Localization\Godot\UnityKits.Localization.Godot.csproj" />
   </ItemGroup>
 </Project>

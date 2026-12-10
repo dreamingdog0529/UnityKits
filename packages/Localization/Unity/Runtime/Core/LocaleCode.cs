@@ -6,7 +6,7 @@ namespace UnityKits.Localization
 {
     public readonly struct LocaleCode : IEquatable<LocaleCode>, IComparable<LocaleCode>
     {
-        public static readonly LocaleCode Empty = default;
+        public static readonly LocaleCode Empty;
 
         private readonly string? _value;
 
@@ -155,6 +155,14 @@ namespace UnityKits.Localization
         public static bool operator ==(LocaleCode left, LocaleCode right) => left.Equals(right);
 
         public static bool operator !=(LocaleCode left, LocaleCode right) => !left.Equals(right);
+
+        public static bool operator <(LocaleCode left, LocaleCode right) => left.CompareTo(right) < 0;
+
+        public static bool operator <=(LocaleCode left, LocaleCode right) => left.CompareTo(right) <= 0;
+
+        public static bool operator >(LocaleCode left, LocaleCode right) => left.CompareTo(right) > 0;
+
+        public static bool operator >=(LocaleCode left, LocaleCode right) => left.CompareTo(right) >= 0;
 
         private static bool IsAsciiAlphanumeric(string text)
         {

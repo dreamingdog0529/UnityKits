@@ -9,6 +9,8 @@ using Godot;
 using MemoryPack;
 using UnityKits.Foundation.Disposables;
 using UnityKits.Lifecycle;
+using UnityKits.Localization;
+using UnityKits.Localization.Godot;
 using UnityKits.Logging;
 using UnityKits.Navigation;
 using UnityKits.Navigation.Godot;
@@ -95,6 +97,7 @@ namespace UnityKits.SandboxGodot
                 (NavigationGodotTransitionCase.CaseName, () => new NavigationGodotTransitionCase(this)),
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (PathfindingGodotNavigationCase.CaseName, () => new PathfindingGodotNavigationCase(this)),
+                (LocalizationGodotCase.CaseName, () => new LocalizationGodotCase(this)),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
 
@@ -3028,6 +3031,426 @@ namespace UnityKits.SandboxGodot
                     node.GetParent()?.RemoveChild(node);
                     node.QueueFree();
                 }
+            }
+        }
+
+        private sealed class LocalizationGodotCase : ISandboxTestCase
+        {
+            public const string CaseName = "Localization.Godot_JsonLoaderControlBindingAndFontRegistry";
+
+            private readonly Node _host;
+            private Node? _caseRoot;
+            private string? _userOverrideUri;
+            private string? _userOverrideOsDir;
+            private LocalizationService? _service;
+            private TextTableScope? _commonScope;
+            private TextTableScope? _subScope;
+            private GodotFontRegistry? _fontRegistry;
+            private SystemFont? _jaFont;
+            private SystemFont? _enFont;
+            private readonly List<IDisposable> _bindings = [];
+
+            public LocalizationGodotCase(Node host)
+            {
+                _host = host;
+            }
+
+            public string Name => CaseName;
+
+            public void Start()
+            {
+                _caseRoot = new Node { Name = "UnityKits_LocalizationGodotCaseRoot" };
+                _host.AddChild(_caseRoot);
+
+                VerifyLoaderPathValidation();
+
+                // user:// 一時オーバーライドディレクトリを作成
+                var folderName = $"_unitykits_loc_test_{Guid.NewGuid():N}";
+                _userOverrideUri = $"user://{folderName}";
+                _userOverrideOsDir = ProjectSettings.GlobalizePath(_userOverrideUri);
+                Directory.CreateDirectory(_userOverrideOsDir);
+
+                var overrideFilePath = Path.Combine(_userOverrideOsDir, "Common.ja.json");
+                File.WriteAllText(
+                    overrideFilePath,
+                    """
+                    {
+                      "TableId": "Common",
+                      "LocaleCode": "ja",
+                      "Entries": [
+                        { "Key": "greeting", "Text": "ようこそ、{name}さん！（上書き）" },
+                        { "Key": "items", "Text": "{count, plural, =0 {アイテムなし} other {#個のアイテム}}" },
+                        { "Key": "play_button", "Text": "あそぶ" },
+                        { "Key": "placeholder", "Text": "名前を入力（上書き）" }
+                      ]
+                    }
+                    """
+                );
+
+                // 1. res:// 単体ロード検証（Entries配列 / Entriesオブジェクト / ネストパス + フラットJSON）
+                VerifyResOnlyLoading();
+
+                // 2. user:// 優先 → res:// フォールバック、ICU、Control バインド、フォント切替検証
+                var options = new LocalizationOptions
+                {
+                    DefaultLocale = "en",
+                    FallbackLocale = "en",
+                    MissingKeyBehavior = MissingKeyBehavior.FallbackToSource,
+                };
+                options.SupportedLocales.Add(new LocaleOption("en", "English"));
+                options.SupportedLocales.Add(new LocaleOption("ja", "Japanese"));
+                options.SupportedLocales.Add(new LocaleOption("ja-JP", "Japanese (JP)"));
+                options.SupportedLocales.Add(new LocaleOption("fr", "French"));
+                options.LocaleFontIds["en"] = "font_en";
+                options.LocaleFontIds["ja"] = "font_ja";
+
+                _service = LocalizationService
+                    .Create(options)
+                    .WithGodotJsonFiles(_userOverrideUri, "res://Localization")
+                    .Build();
+
+                _commonScope = _service.LoadTableAsync("Common").AsTask().GetAwaiter().GetResult();
+                _subScope = _service.LoadTableAsync("Sub").AsTask().GetAwaiter().GetResult();
+
+                // TranslationServer へ余計な翻訳が登録されていないこと
+                AssertTrue(
+                    TranslationServer.GetLoadedLocales().Length == 0
+                        || TranslationServer.Translate("play_button") == "play_button",
+                    "TranslationServer must not be populated by UnityKits.Localization.Godot."
+                );
+
+                // Control 作成とバインド
+                var titleLabel = new Label { Name = "TitleLabel" };
+                var pluralLabel = new Label { Name = "PluralLabel" };
+                var playButton = new Button { Name = "PlayButton" };
+                var richText = new RichTextLabel { Name = "RichText" };
+                var lineEdit = new LineEdit { Name = "LineEdit" };
+                var textEdit = new TextEdit { Name = "TextEdit" };
+                var linkButton = new LinkButton { Name = "LinkButton" };
+                var customLabel = new Label { Name = "CustomLabel" };
+                var ephemeralLabel = new Label { Name = "EphemeralLabel" };
+
+                _caseRoot.AddChild(titleLabel);
+                _caseRoot.AddChild(pluralLabel);
+                _caseRoot.AddChild(playButton);
+                _caseRoot.AddChild(richText);
+                _caseRoot.AddChild(lineEdit);
+                _caseRoot.AddChild(textEdit);
+                _caseRoot.AddChild(linkButton);
+                _caseRoot.AddChild(customLabel);
+                _caseRoot.AddChild(ephemeralLabel);
+
+                var itemCount = 1;
+                var greetingKey = new TextKey("Common", "greeting");
+                var itemsKey = new TextKey("Common", "items");
+                var playKey = new TextKey("Common", "play_button");
+                var fallbackKey = new TextKey("Common", "fallback_only");
+                var placeholderKey = new TextKey("Common", "placeholder");
+                var subTitleKey = new TextKey("Sub", "title");
+
+                _bindings.Add(titleLabel.BindLocalizedText(_service, greetingKey, TextArgs.From(("name", "Alice"))));
+                _bindings.Add(
+                    pluralLabel.BindLocalizedText(_service, itemsKey, () => TextArgs.From(("count", itemCount)))
+                );
+                _bindings.Add(playButton.BindLocalizedText(_service, playKey));
+                _bindings.Add(richText.BindLocalizedText(_service, fallbackKey));
+                _bindings.Add(lineEdit.BindLocalizedPlaceholderText(_service, placeholderKey));
+                _bindings.Add(textEdit.BindLocalizedText(_service, subTitleKey));
+                _bindings.Add(linkButton.BindLocalizedText(_service, playKey));
+                var customBinding = customLabel.BindLocalizedText(_service, playKey, static (c, text) =>
+                    c.Text = $"[{text}]"
+                );
+                _bindings.Add(customBinding);
+                _bindings.Add(ephemeralLabel.BindLocalizedText(_service, playKey));
+
+                // AutoTranslateMode == Disabled 検証
+                AssertTrue(
+                    titleLabel.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && playButton.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && richText.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && lineEdit.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && textEdit.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && linkButton.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled
+                        && customLabel.AutoTranslateMode == Node.AutoTranslateModeEnum.Disabled,
+                    "Bound controls must have AutoTranslateMode set to Disabled."
+                );
+
+                // 初期ロケール (en) のテキスト反映と ICU 複数形 (one) 検証
+                AssertTrue(titleLabel.Text == "Hello, Alice!", $"Unexpected en greeting: '{titleLabel.Text}'.");
+                AssertTrue(pluralLabel.Text == "1 item", $"Unexpected en singular plural: '{pluralLabel.Text}'.");
+                AssertTrue(playButton.Text == "Play", $"Unexpected en button: '{playButton.Text}'.");
+                AssertTrue(richText.Text == "Source Only Text", $"Unexpected en fallback key: '{richText.Text}'.");
+                AssertTrue(
+                    lineEdit.PlaceholderText == "Enter name...",
+                    $"Unexpected en placeholder: '{lineEdit.PlaceholderText}'."
+                );
+                AssertTrue(textEdit.Text == "Hello", $"Unexpected en Sub.title: '{textEdit.Text}'.");
+                AssertTrue(linkButton.Text == "Play", $"Unexpected en linkButton: '{linkButton.Text}'.");
+                AssertTrue(customLabel.Text == "[Play]", $"Unexpected custom setter text: '{customLabel.Text}'.");
+
+                // 言語別フォントバインド検証
+                _enFont = new SystemFont { FontNames = ["Sans-Serif"] };
+                _jaFont = new SystemFont { FontNames = ["Noto Sans JP"] };
+                _fontRegistry = new GodotFontRegistry().Register("font_en", _enFont).Register("font_ja", _jaFont);
+
+                var fontBinding = titleLabel.BindLocalizedFont(_service, _fontRegistry);
+                _bindings.Add(fontBinding);
+                AssertTrue(
+                    titleLabel.HasThemeFontOverride("font")
+                        && ReferenceEquals(titleLabel.GetThemeFont("font"), _enFont),
+                    "English font override was not applied."
+                );
+
+                // TreeExiting 自動解除と明示 Dispose 解除を準備
+                _caseRoot.RemoveChild(ephemeralLabel);
+                ephemeralLabel.Free();
+                customBinding.Dispose();
+                customBinding.Dispose(); // 冪等性
+
+                // ja-JP へ切替: ja への親フォールバック + user:// オーバーライド優先 + fallback_only のソースフォールバック
+                itemCount = 3;
+                _service.SetLocaleAsync(LocaleCode.Parse("ja-JP")).AsTask().GetAwaiter().GetResult();
+
+                AssertTrue(
+                    titleLabel.Text == "ようこそ、Aliceさん！（上書き）",
+                    $"Expected user:// override for ja-JP->ja, got '{titleLabel.Text}'."
+                );
+                AssertTrue(pluralLabel.Text == "3個のアイテム", $"Unexpected ja plural: '{pluralLabel.Text}'.");
+                AssertTrue(playButton.Text == "あそぶ", $"Unexpected ja button override: '{playButton.Text}'.");
+                AssertTrue(
+                    richText.Text == "Source Only Text",
+                    $"Expected fallback to source for missing ja key, got '{richText.Text}'."
+                );
+                AssertTrue(
+                    lineEdit.PlaceholderText == "名前を入力（上書き）",
+                    $"Unexpected ja placeholder: '{lineEdit.PlaceholderText}'."
+                );
+                AssertTrue(
+                    customLabel.Text == "[Play]",
+                    $"Disposed custom binding must not update on locale change, got '{customLabel.Text}'."
+                );
+                AssertTrue(
+                    titleLabel.HasThemeFontOverride("font")
+                        && ReferenceEquals(titleLabel.GetThemeFont("font"), _jaFont),
+                    "Japanese font override was not applied via ja-JP -> ja fallback."
+                );
+
+                // fr へ切替: Sub/fr.json ネストパス読み込み + フォールバックロケール (en) のフォント適用検証
+                _service.SetLocaleAsync(LocaleCode.Parse("fr")).AsTask().GetAwaiter().GetResult();
+                AssertTrue(textEdit.Text == "Bonjour", $"Expected Sub/fr.json 'Bonjour', got '{textEdit.Text}'.");
+                AssertTrue(
+                    titleLabel.HasThemeFontOverride("font")
+                        && ReferenceEquals(titleLabel.GetThemeFont("font"), _enFont),
+                    "Fallback locale (en) font override should apply when fr has no dedicated font."
+                );
+
+                // フォントバインド明示 Dispose で RemoveThemeFontOverride されること
+                fontBinding.Dispose();
+                AssertTrue(
+                    !titleLabel.HasThemeFontOverride("font"),
+                    "Disposing font binding must remove theme font override."
+                );
+
+                VerifyLocaleFontRemovalAndEdgeCases();
+            }
+
+            private void VerifyLocaleFontRemovalAndEdgeCases()
+            {
+                // 1) フォント未定義ロケール切替時に RemoveThemeFontOverride が呼ばれることを検証
+                var noFallbackFontOptions = new LocalizationOptions { DefaultLocale = "ja", FallbackLocale = "de" };
+                noFallbackFontOptions.LocaleFontIds["ja"] = "font_ja";
+                using var fontOnlyService = LocalizationService.Create(noFallbackFontOptions).Build();
+                using var localRegistry = new GodotFontRegistry().Register("font_ja", _jaFont!);
+
+                var fontLabel = new Label();
+                _caseRoot!.AddChild(fontLabel);
+                using (fontLabel.BindLocalizedFont(fontOnlyService, localRegistry))
+                {
+                    AssertTrue(fontLabel.HasThemeFontOverride("font"), "Initial ja font override must be applied.");
+                    fontOnlyService.SetLocaleAsync(LocaleCode.Parse("de")).AsTask().GetAwaiter().GetResult();
+                    AssertTrue(
+                        !fontLabel.HasThemeFontOverride("font"),
+                        "Switching to a locale without any font mapping must remove theme font override."
+                    );
+                }
+
+                // 2) 翻訳 JSON の空文字/空白スキップとフラット JSON の "entries" 文字列キー検証
+                var edgeSubDir = Path.Combine(_userOverrideOsDir!, "edge");
+                Directory.CreateDirectory(edgeSubDir);
+                File.WriteAllText(
+                    Path.Combine(edgeSubDir, "Edge.json"),
+                    "{\"entries\":\"Source Entries\",\"title\":\"Source Title\"}"
+                );
+                File.WriteAllText(
+                    Path.Combine(edgeSubDir, "Edge.ja.json"),
+                    "{\"TableId\":\"Edge\",\"LocaleCode\":\"ja\",\"Entries\":[{\"Key\":\"title\",\"Text\":\"   \"}]}"
+                );
+
+                var edgeOptions = new LocalizationOptions
+                {
+                    DefaultLocale = "ja",
+                    FallbackLocale = "en",
+                    MissingKeyBehavior = MissingKeyBehavior.FallbackToSource,
+                };
+                using var edgeService = LocalizationService
+                    .Create(edgeOptions)
+                    .WithGodotJsonFiles($"{_userOverrideUri}/edge")
+                    .Build();
+                using var edgeScope = edgeService.LoadTableAsync("Edge").AsTask().GetAwaiter().GetResult();
+                AssertTrue(
+                    edgeService.Get(new TextKey("Edge", "entries")) == "Source Entries",
+                    "Flat JSON with string 'entries' key must parse without JsonException."
+                );
+                AssertTrue(
+                    edgeService.Get(new TextKey("Edge", "title")) == "Source Title",
+                    "Whitespace-only translation entry must be skipped and fall back to source."
+                );
+
+                // 3) 初回バインド例外時に購読がリークしないこと
+                var setterCalls = 0;
+                var threw = false;
+                try
+                {
+                    fontLabel.BindLocalizedText(edgeService, new TextKey("Edge", "title"), (_, _) =>
+                    {
+                        setterCalls++;
+                        throw new InvalidOperationException("Initial setter failure");
+                    });
+                }
+                catch (InvalidOperationException)
+                {
+                    threw = true;
+                }
+
+                AssertTrue(threw, "Initial bind exception must propagate.");
+                edgeService.SetLocaleAsync(LocaleCode.Parse("en")).AsTask().GetAwaiter().GetResult();
+                AssertTrue(
+                    setterCalls == 1,
+                    $"Failed initial binding must not remain subscribed, expected 1 call, got {setterCalls}."
+                );
+            }
+
+            public bool Step(float delta)
+            {
+                return true;
+            }
+
+            public void Dispose()
+            {
+                for (var i = 0; i < _bindings.Count; i++)
+                {
+                    _bindings[i].Dispose();
+                }
+
+                _bindings.Clear();
+                _commonScope?.Dispose();
+                _commonScope = null;
+                _subScope?.Dispose();
+                _subScope = null;
+                _service?.Dispose();
+                _service = null;
+
+                _fontRegistry?.Dispose();
+                _fontRegistry = null;
+
+                if (_caseRoot is not null && GodotObject.IsInstanceValid(_caseRoot))
+                {
+                    _caseRoot.GetParent()?.RemoveChild(_caseRoot);
+                    _caseRoot.Free();
+                }
+
+                _caseRoot = null;
+
+                _jaFont?.Dispose();
+                _jaFont = null;
+                _enFont?.Dispose();
+                _enFont = null;
+
+                if (!string.IsNullOrEmpty(_userOverrideOsDir) && Directory.Exists(_userOverrideOsDir))
+                {
+                    Directory.Delete(_userOverrideOsDir, recursive: true);
+                }
+
+                AssertTrue(
+                    string.IsNullOrEmpty(_userOverrideOsDir) || !Directory.Exists(_userOverrideOsDir),
+                    "Temporary user:// localization override directory must be cleaned up on Dispose."
+                );
+            }
+
+            private static void VerifyResOnlyLoading()
+            {
+                var options = new LocalizationOptions
+                {
+                    DefaultLocale = "ja",
+                    FallbackLocale = "en",
+                    MissingKeyBehavior = MissingKeyBehavior.FallbackToSource,
+                };
+                options.SupportedLocales.Add(new LocaleOption("en", "English"));
+                options.SupportedLocales.Add(new LocaleOption("ja", "Japanese"));
+
+                using var resService = LocalizationService
+                    .Create(options)
+                    .WithGodotJsonFiles("res://Localization")
+                    .Build();
+                using var scope = resService.LoadTableAsync("Common").AsTask().GetAwaiter().GetResult();
+
+                AssertTrue(
+                    resService.Get(new TextKey("Common", "play_button")) == "プレイ",
+                    "res:// Common.ja.json (Entries object format) failed to load."
+                );
+                AssertTrue(
+                    resService.Format(new TextKey("Common", "items"), ("count", 0)) == "アイテムなし",
+                    "res:// Common.ja.json ICU =0 plural failed."
+                );
+                AssertTrue(
+                    resService.Get(new TextKey("Common", "fallback_only")) == "Source Only Text",
+                    "res:// Common.json (Entries array format) fallback failed."
+                );
+            }
+
+            private static void VerifyLoaderPathValidation()
+            {
+                AssertThrows<ArgumentException>(
+                    () => _ = new GodotJsonTextTableLoader("res://Localization/../Secrets"),
+                    "Path traversal '..' in res:// basePath must be rejected."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = new GodotJsonTextTableLoader("user://../Escape"),
+                    "Path traversal '..' in user:// basePath must be rejected."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = new GodotJsonTextTableLoader("http://example.com/loc"),
+                    "Non-Godot scheme 'http://' must be rejected."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = new GodotJsonTextTableLoader("/etc/passwd"),
+                    "OS absolute path must be rejected."
+                );
+                AssertThrows<ArgumentException>(
+                    () => _ = new GodotJsonTextTableLoader("Localization"),
+                    "Scheme-less relative path must be rejected."
+                );
+
+                var loader = new GodotJsonTextTableLoader("res://Localization");
+                AssertThrows<ArgumentException>(
+                    () => _ = loader.LoadSourceTableAsync("../Secrets").AsTask().GetAwaiter().GetResult(),
+                    "Path traversal '..' in tableId must be rejected."
+                );
+            }
+
+            private static void AssertThrows<TException>(Action action, string message)
+                where TException : Exception
+            {
+                try
+                {
+                    action();
+                }
+                catch (TException)
+                {
+                    return;
+                }
+
+                throw new InvalidOperationException(message);
             }
         }
     }
