@@ -10,7 +10,7 @@
     <!-- tools/godot-version.txt の GODOT_DOTNET_SDK_VERSION と一致させること -->
     <PackageVersion Include="Godot.SourceGenerators" Version="4.7.2" />
     <PackageVersion Include="GodotSharp" Version="4.7.2" />
-    <PackageVersion Include="Google.Apis.Drive.v3" Version="1.75.0.4192" />
+    <PackageVersion Include="Google.Apis.Drive.v3" Version="1.79.0.4344" />
     <PackageVersion Include="Google.Apis.Sheets.v4" Version="1.75.0.4178" />
     <PackageVersion Include="MasterMemory" Version="3.0.4" />
     <PackageVersion Include="MasterMemory.Annotations" Version="3.0.4" />
