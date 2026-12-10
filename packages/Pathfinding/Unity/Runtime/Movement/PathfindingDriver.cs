@@ -9,7 +9,7 @@ namespace UnityKits.Pathfinding.Movement
 {
     public sealed class PathfindingDriver : MonoBehaviour
     {
-        private const float FootAnchorElevation = 0.25f;
+        private const float DefaultVoxelSize = 0.5f;
 
         [SerializeField]
         private PathfindingHost _host;
@@ -321,7 +321,17 @@ namespace UnityKits.Pathfinding.Movement
         }
 
         // Ground avoidance evaluates static boundaries at the voxel containing self.Position;
-        // passing the capsule center (~1.0m on a y=0 floor) straddles voxel y=2/3 and triggers 4-way cliff walls.
+        // anchor near the walkable voxel center above the feet (half a voxel up) rather than the capsule center.
+        private float ResolveFootAnchorElevation()
+        {
+            var world = _host != null && _host.HasWorld ? _host.World : _subscribedWorld;
+            var voxelSize =
+                world != null
+                    ? world.VoxelSize
+                    : (_host != null && _host.VolumeAsset != null ? _host.VolumeAsset.VoxelSize : DefaultVoxelSize);
+            return math.isfinite(voxelSize) && voxelSize > 0f ? voxelSize * 0.5f : DefaultVoxelSize * 0.5f;
+        }
+
         private float3 ResolveNavigationPosition()
         {
             if (_motor == null)
@@ -335,13 +345,19 @@ namespace UnityKits.Pathfinding.Movement
                 return pos;
             }
 
-            var halfHeight = _motor.Settings.Height * 0.5f;
+            var currentHeight = _motor.CurrentHeight;
+            if (!math.isfinite(currentHeight) || currentHeight <= 0f)
+            {
+                currentHeight = _motor.Settings.Height;
+            }
+
+            var halfHeight = currentHeight * 0.5f;
             if (!math.isfinite(halfHeight) || halfHeight <= 0f)
             {
                 return pos;
             }
 
-            var footOffset = math.max(0f, halfHeight - FootAnchorElevation);
+            var footOffset = math.max(0f, halfHeight - ResolveFootAnchorElevation());
             return new float3(pos.x, pos.y - footOffset, pos.z);
         }
 

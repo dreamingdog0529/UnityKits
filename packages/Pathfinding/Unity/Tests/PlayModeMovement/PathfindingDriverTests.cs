@@ -498,5 +498,72 @@ namespace UnityKits.Pathfinding.Tests
                 "Disabling PathfindingDriver should unregister its avoidance slot"
             );
         }
+
+        [UnityTest]
+        public IEnumerator PathfindingDriver_FineVoxelSize_ReachesDestination()
+        {
+            const float voxelSize = 0.1f;
+            CreateDotsFloor("FineVoxelFloor", new Vector3(3.2f, -0.5f, 1.6f), new Vector3(8f, 1.0f, 5f));
+
+            var asset = ScriptableObject.CreateInstance<NavigationVolumeAsset>();
+            _created.Add(asset);
+            using (
+                var baked = new VoxelVolumeData(
+                    voxelSize,
+                    new float3(0f, -voxelSize, 0f),
+                    new int3(0, 0, 0),
+                    new int3(3, 1, 1)
+                )
+            )
+            {
+                baked.SetStaticBox(new int3(0, 0, 0), new int3(63, 0, 31), VoxelOccupancy.SolidStatic);
+                baked.RebuildAllDerivedFields();
+                asset.SaveFrom(baked);
+            }
+
+            var hostObj = new GameObject("Host");
+            _created.Add(hostObj);
+            var host = hostObj.AddComponent<PathfindingHost>();
+            host.InitializeFromAsset(asset);
+            Assert.That(host.World.VoxelSize, Is.EqualTo(voxelSize));
+
+            var agentObj = new GameObject("FineVoxelAgent");
+            _created.Add(agentObj);
+            agentObj.transform.position = new Vector3(1.0f, 1.0f, 1.6f);
+            var motor = agentObj.AddComponent<CharacterMotor>();
+            var driver = agentObj.AddComponent<PathfindingDriver>();
+            driver.Host = host;
+            driver.Motor = motor;
+            driver.UseAvoidance = true;
+
+            Assert.That(motor.CurrentHeight, Is.EqualTo(motor.Settings.Height).Within(1e-4f));
+
+            var dest = new Vector3(4.5f, voxelSize * 0.5f, 1.6f);
+            driver.SetDestination(dest);
+            Assert.That(driver.IsNavigating, Is.True);
+            yield return WaitForPendingPaths(host);
+
+            for (var i = 0; i < 400 && driver.IsNavigating; i++)
+            {
+                yield return new WaitForFixedUpdate();
+            }
+
+            Assert.That(
+                driver.IsNavigating,
+                Is.False,
+                "PathfindingDriver should finish navigating upon reaching the destination on a fine VoxelSize volume"
+            );
+            var finalDist = Vector2.Distance(
+                new Vector2(motor.Position.x, motor.Position.z),
+                new Vector2(dest.x, dest.z)
+            );
+            Assert.That(
+                finalDist,
+                Is.LessThan(0.8f),
+                $"Agent should reach destination on VoxelSize={voxelSize} volume (dist={finalDist:F2}m, pos={motor.Position})"
+            );
+
+            driver.Stop();
+        }
     }
 }
