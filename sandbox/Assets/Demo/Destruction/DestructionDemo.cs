@@ -9,6 +9,7 @@ using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.Rendering;
 using UnityKits.Destruction;
+using UnityKits.Sandbox.DemoCommon;
 using Collider = Unity.Physics.Collider;
 using Material = UnityEngine.Material;
 using PhysicsBoxCollider = Unity.Physics.BoxCollider;
@@ -29,7 +30,7 @@ public sealed class DestructionDemo : MonoBehaviour
     private const float RaycastDistance = 200f;
     private const float GuiPanelMargin = 12f;
     private const float GuiPanelWidth = 300f;
-    private const float GuiPanelHeight = 310f;
+    private const float GuiPanelHeight = 356f;
     private const float GuiClickGuardPadding = 4f;
     private const int DeferredDisposeFixedSteps = 2;
 
@@ -108,14 +109,19 @@ public sealed class DestructionDemo : MonoBehaviour
         }
 
         HandleKeyboardInput();
-        HandleMouseInput();
+        HandlePointerInput();
         UpdateChunkColorsAndStats();
     }
 
     private void OnGUI()
     {
-        var panelRect = new Rect(GuiPanelMargin, GuiPanelMargin, GuiPanelWidth, GuiPanelHeight);
-        GUILayout.BeginArea(panelRect, "UnityKits.Destruction Demo (Entities Graphics)", GUI.skin.window);
+        var previousMatrix = DemoGuiLayout.BeginScaledGui(
+            GuiPanelWidth,
+            GuiPanelHeight,
+            GuiPanelMargin,
+            out var layout
+        );
+        GUILayout.BeginArea(layout.PanelRect, "UnityKits.Destruction Demo (Entities Graphics)", GUI.skin.window);
 
         GUILayout.Label($"Grid: {_gridSize}x{_gridSize}x{_gridSize}");
         GUILayout.Label($"Clusters: {_activeClusterCount} (SubClusters: {_subClusterCount})");
@@ -159,10 +165,13 @@ public sealed class DestructionDemo : MonoBehaviour
         _fieldImpulse = GUILayout.HorizontalSlider(_fieldImpulse, 0f, 30f);
 
         GUILayout.Space(6f);
-        GUILayout.Label("Left Click: Sphere Destruction Field");
+        GUILayout.Label("Click / Tap: Sphere Destruction Field");
         GUILayout.Label("Blue: Parent | Orange: SubCluster | Red: Debris");
+        GUILayout.Space(6f);
+        DemoGuiLayout.DrawBackToMenuButton();
 
         GUILayout.EndArea();
+        DemoGuiLayout.EndScaledGui(previousMatrix);
     }
 
     private void OnDestroy()
@@ -190,9 +199,15 @@ public sealed class DestructionDemo : MonoBehaviour
         _cubeMesh = tempCube.GetComponent<MeshFilter>().sharedMesh;
         Destroy(tempCube);
 
-        var shader = Shader.Find("Universal Render Pipeline/Lit")
-            ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-            ?? Shader.Find("Standard");
+        var shader = Shader.Find("Universal Render Pipeline/Lit");
+        if (shader == null)
+        {
+            shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+        }
+        if (shader == null)
+        {
+            shader = Shader.Find("Standard");
+        }
         _chunkMaterial = new Material(shader) { enableInstancing = true };
 
         _renderMeshArray = new RenderMeshArray(new[] { _chunkMaterial }, new[] { _cubeMesh });
@@ -331,19 +346,15 @@ public sealed class DestructionDemo : MonoBehaviour
         }
     }
 
-    private void HandleMouseInput()
+    private void HandlePointerInput()
     {
-        var mouse = Mouse.current;
-        if (mouse == null || !mouse.leftButton.wasPressedThisFrame)
+        if (!DemoPointerInput.TryGetPrimaryPress(out var screenPos))
         {
             return;
         }
 
-        var screenPos = mouse.position.ReadValue();
-        var guiY = Screen.height - screenPos.y;
-        var guardWidth = GuiPanelMargin + GuiPanelWidth + GuiClickGuardPadding;
-        var guardHeight = GuiPanelMargin + GuiPanelHeight + GuiClickGuardPadding;
-        if (screenPos.x <= guardWidth && guiY <= guardHeight)
+        var layout = DemoGuiLayout.ComputeCurrentPanelLayout(GuiPanelWidth, GuiPanelHeight, GuiPanelMargin);
+        if (DemoGuiLayout.IsScreenPointInsidePanel(screenPos, Screen.height, layout, GuiClickGuardPadding))
         {
             return;
         }

@@ -3,6 +3,7 @@
     "rootNamespace": "",
     "references": [
         "UnityKits.Destruction",
+        "UnityKits.Sandbox.DemoCommon",
         "Unity.Collections",
         "Unity.Entities",
         "Unity.Entities.Graphics",

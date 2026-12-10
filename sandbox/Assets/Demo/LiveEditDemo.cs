@@ -4,6 +4,7 @@ using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
 using UnityEngine;
+using UnityKits.Sandbox.DemoCommon;
 using UnityKits.SaveData;
 using UnityKits.SaveData.Documents;
 using UnityKits.SaveData.Persistence;
@@ -67,20 +68,31 @@ namespace UnityKits.SaveData.Unity.Demo
 
     public sealed class LiveEditDemo : MonoBehaviour
     {
+        private const float GuiPanelMargin = 12f;
+        private const float GuiPanelWidth = 340f;
+        private const float GuiPanelHeight = 290f;
+
         DemoSession _session;
         IDisposable _viewerToken;
         IDisposable _profileSubscription;
         IDisposable _itemsSubscription;
         bool _autoMutate;
+        bool _isDestroyed;
         float _nextAutoMutateAt;
         int _itemSerial;
 
         async void Start()
         {
-            _session = await DemoSession.OpenAsync(
+            var session = await DemoSession.OpenAsync(
                 UnitySaveBackend.Create("PlayerDataDemo", NullLogger<DirectorySaveBackend>.Instance)
             );
+            if (_isDestroyed)
+            {
+                await session.DisposeAsync();
+                return;
+            }
 
+            _session = session;
             _profileSubscription = _session.DemoProfile.ObserveChanged().Subscribe(OnProfileChanged);
             _itemsSubscription = _session.Items.ObserveChanged().Subscribe(OnItemsChanged);
 
@@ -111,14 +123,25 @@ namespace UnityKits.SaveData.Unity.Demo
 
         void OnGUI()
         {
+            var previousMatrix = DemoGuiLayout.BeginScaledGui(
+                GuiPanelWidth,
+                GuiPanelHeight,
+                GuiPanelMargin,
+                out var layout
+            );
+
+            GUILayout.BeginArea(layout.PanelRect, "SaveData Live Edit Demo", GUI.skin.window);
             if (_session == null)
             {
                 GUILayout.Label("opening session...");
+                GUILayout.FlexibleSpace();
+                DemoGuiLayout.DrawBackToMenuButton();
+                GUILayout.EndArea();
+                DemoGuiLayout.EndScaledGui(previousMatrix);
                 return;
             }
 
             var profile = _session.DemoProfile.Value;
-            GUILayout.BeginArea(new Rect(10, 10, 340, 240), GUI.skin.box);
             GUILayout.Label($"Name: {profile.Name}  Level: {profile.Level}  Speed: {profile.Speed}");
             GUILayout.Label($"Invincible: {profile.Invincible}  Rank: {profile.Rank}");
             GUILayout.Label($"Items: {_session.Items.Snapshot.Count}  IsDirty: {_session.IsDirty}");
@@ -141,17 +164,24 @@ namespace UnityKits.SaveData.Unity.Demo
                 _ = _session.CommitAsync();
             }
 
+            GUILayout.Space(8f);
+            DemoGuiLayout.DrawBackToMenuButton();
+
             GUILayout.EndArea();
+            DemoGuiLayout.EndScaledGui(previousMatrix);
         }
 
         async void OnDestroy()
         {
+            _isDestroyed = true;
             _viewerToken?.Dispose();
             if (_session != null)
             {
+                var session = _session;
+                _session = null;
                 _profileSubscription?.Dispose();
                 _itemsSubscription?.Dispose();
-                await _session.DisposeAsync();
+                await session.DisposeAsync();
             }
         }
     }
