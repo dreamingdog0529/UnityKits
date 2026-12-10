@@ -18,7 +18,7 @@ namespace UnityKits.Audio.Debug
 
         public static IDisposable BindDebug<TChannels>(
             this IAudio<TChannels> audio,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "audio",
             string controlPrefix = "audio",
             double volumeStep = DefaultVolumeStep,
@@ -31,9 +31,9 @@ namespace UnityKits.Audio.Debug
                 throw new ArgumentNullException(nameof(audio));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (string.IsNullOrWhiteSpace(sectionName))
@@ -157,7 +157,7 @@ namespace UnityKits.Audio.Debug
                 controls.Add(SignalNode.Button($"{idBase}.stop", () => audio.Stop(channel), label: $"Stop {suffix}"));
             }
 
-            return hub.Register(new AudioDebugSection<TChannels>(audio, sectionName), controls);
+            return host.Register(new AudioDebugSection<TChannels>(audio, sectionName), controls);
         }
 
         private sealed class AudioDebugSection<TChannels> : ISignalSection

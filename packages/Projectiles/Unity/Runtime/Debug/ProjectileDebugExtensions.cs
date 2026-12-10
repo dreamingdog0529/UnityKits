@@ -9,15 +9,15 @@ namespace UnityKits.Projectiles.Debug
     public static class ProjectileDebugExtensions
     {
         public static IDisposable BindProjectilesDebug(
-            this SignalHost hub,
+            this SignalHost host,
             World world,
             string sectionName = "projectiles",
             string controlPrefix = "projectiles"
         )
         {
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (world is null || !world.IsCreated)
@@ -35,7 +35,7 @@ namespace UnityKits.Projectiles.Debug
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
             }
 
-            return hub.Register(
+            return host.Register(
                 new ProjectilesDebugSection(world, sectionName),
                 SignalNode.Slider(
                     $"{controlPrefix}.timeScale",

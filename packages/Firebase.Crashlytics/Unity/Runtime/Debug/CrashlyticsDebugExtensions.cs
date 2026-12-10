@@ -13,37 +13,37 @@ namespace UnityKits.Firebase.Crashlytics.Debug
 
         public static IDisposable BindDebug(
             this ICrashReporter reporter,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix
         )
         {
             if (reporter is null)
                 throw new ArgumentNullException(nameof(reporter));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             ValidateNames(sectionName, controlPrefix);
 
-            var scope = hub.Scope().AddSection(sectionName, () => CaptureReporterSnapshot(reporter));
+            var scope = host.Scope().AddSection(sectionName, () => CaptureReporterSnapshot(reporter));
             AddReporterControls(scope, reporter, controlPrefix);
             return scope.Build();
         }
 
         public static IDisposable BindDebug(
             this CrashlyticsCoordinator coordinator,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix
         )
         {
             if (coordinator is null)
                 throw new ArgumentNullException(nameof(coordinator));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             ValidateNames(sectionName, controlPrefix);
 
             var reporter = coordinator.BufferedReporter;
-            var scope = hub.Scope().AddSection(sectionName, () => CaptureCoordinatorSnapshot(coordinator, reporter));
+            var scope = host.Scope().AddSection(sectionName, () => CaptureCoordinatorSnapshot(coordinator, reporter));
             AddReporterControls(scope, reporter, controlPrefix);
             scope.AddButton(
                 $"{controlPrefix}.retryInit",

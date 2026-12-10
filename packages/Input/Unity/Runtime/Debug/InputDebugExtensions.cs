@@ -11,15 +11,15 @@ namespace UnityKits.Input.Debug
 
         public static IDisposable BindDebug(
             this InputService input,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultSectionName
         )
         {
             if (input is null)
                 throw new ArgumentNullException(nameof(input));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             if (string.IsNullOrWhiteSpace(sectionName))
                 throw new ArgumentException("セクション名が空または空白のみです。", nameof(sectionName));
             if (string.IsNullOrWhiteSpace(controlPrefix))
@@ -29,7 +29,7 @@ namespace UnityKits.Input.Debug
                 );
 
             var suppressHolder = new DebugSuppressHolder(input);
-            var registration = hub.Register(
+            var registration = host.Register(
                 new InputDebugSection(input, sectionName),
                 SignalNode.Toggle(
                     $"{controlPrefix}.suppressed",
