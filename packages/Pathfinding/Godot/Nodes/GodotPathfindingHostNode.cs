@@ -16,6 +16,7 @@ namespace UnityKits.Pathfinding.Godot
 
         private IPathfindingWorld? _world;
         private bool _disposeWorldOnPredelete;
+        private bool _isPredeleting;
         private bool _autoTick = true;
         private float _maxDeltaTime = DefaultMaxDeltaTime;
 
@@ -64,7 +65,11 @@ namespace UnityKits.Pathfinding.Godot
         public void Attach(IPathfindingWorld world, bool disposeWorldOnPredelete = false)
         {
             ArgumentNullException.ThrowIfNull(world);
-            ObjectDisposedException.ThrowIf(!GodotObject.IsInstanceValid(this) || IsQueuedForDeletion(), this);
+            ObjectDisposedException.ThrowIf(
+                _isPredeleting || !GodotObject.IsInstanceValid(this) || IsQueuedForDeletion(),
+                this
+            );
+            ObjectDisposedException.ThrowIf(world is GodotPathfindingWorld { IsDisposed: true }, world);
 
             if (_world is not null)
             {
@@ -107,11 +112,17 @@ namespace UnityKits.Pathfinding.Godot
                 return;
             }
 
+            if (world is GodotPathfindingWorld { IsDisposed: true })
+            {
+                HandleExternalWorldDisposed();
+                return;
+            }
+
             try
             {
                 world.Tick();
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException) when (world is GodotPathfindingWorld { IsDisposed: true })
             {
                 HandleExternalWorldDisposed();
             }
@@ -130,6 +141,12 @@ namespace UnityKits.Pathfinding.Godot
                 return;
             }
 
+            if (world is GodotPathfindingWorld { IsDisposed: true })
+            {
+                HandleExternalWorldDisposed();
+                return;
+            }
+
             try
             {
                 if (world.Avoidance.ActiveAgentCount > 0)
@@ -138,7 +155,7 @@ namespace UnityKits.Pathfinding.Godot
                     world.StepAvoidance(clampedDelta);
                 }
             }
-            catch (ObjectDisposedException)
+            catch (ObjectDisposedException) when (world is GodotPathfindingWorld { IsDisposed: true })
             {
                 HandleExternalWorldDisposed();
             }
@@ -154,6 +171,7 @@ namespace UnityKits.Pathfinding.Godot
             // _ExitTree ではなく破棄確定時のみ解除することで、一時的なシーンツリー再配置での接続消失を防ぐ。
             if (what == NotificationPredelete)
             {
+                _isPredeleting = true;
                 var worldToDispose = _disposeWorldOnPredelete ? _world : null;
                 var predeleteHandler = Predeleting;
                 Predeleting = null;
@@ -193,14 +211,9 @@ namespace UnityKits.Pathfinding.Godot
 
         internal static float SanitizeDelta(float rawDelta, float maxDeltaTime)
         {
-            if (float.IsNaN(rawDelta) || rawDelta <= MinDeltaTime)
+            if (!float.IsFinite(rawDelta) || rawDelta <= MinDeltaTime)
             {
                 return MinDeltaTime;
-            }
-
-            if (float.IsPositiveInfinity(rawDelta))
-            {
-                return float.IsPositiveInfinity(maxDeltaTime) ? MinDeltaTime : maxDeltaTime;
             }
 
             return rawDelta > maxDeltaTime ? maxDeltaTime : rawDelta;
@@ -208,12 +221,12 @@ namespace UnityKits.Pathfinding.Godot
 
         internal static void ValidateMaxDeltaTime(float maxDeltaTime, string paramName)
         {
-            if (float.IsNaN(maxDeltaTime) || maxDeltaTime < MinDeltaTime)
+            if (!float.IsFinite(maxDeltaTime) || maxDeltaTime <= MinDeltaTime)
             {
                 throw new ArgumentOutOfRangeException(
                     paramName,
                     maxDeltaTime,
-                    "Max delta time must be a non-negative number or positive infinity."
+                    "Max delta time must be a positive finite number."
                 );
             }
         }

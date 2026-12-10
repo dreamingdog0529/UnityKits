@@ -2326,6 +2326,7 @@ namespace UnityKits.SandboxGodot
             private Task<PathQueryResult>? _asyncQuery;
             private AvoidanceAgentHandle _agentA;
             private AvoidanceAgentHandle _agentB;
+            private AvoidanceAgentHandle _agentDisabled;
             private uint _lastObservedVolumeVersion;
             private uint _versionBeforeObstacleMove;
             private int _pathCompletedCount;
@@ -2377,18 +2378,38 @@ namespace UnityKits.SandboxGodot
             {
                 var world = _world ?? throw new InvalidOperationException("World is not initialized.");
 
-                // Phase 0: NavigationServer3D の非同期マップ・リージョン同期完了を待機
+                // Phase 0: NavigationServer3D の非同期マップ・全リージョン同期完了を待機
                 if (_phase == 0)
                 {
                     _waitFrames++;
                     var probe = NavigationServer3D.MapGetClosestPoint(world.NavigationMap, new Vector3(1f, 0f, 1f));
-                    var regionReady =
-                        _regionRids.Count > 0 && NavigationServer3D.RegionGetIterationId(_regionRids[0]) > 0u;
-                    if (world.MapIterationId == 0u || !regionReady || probe.DistanceTo(new Vector3(1f, 0f, 1f)) > 0.5f)
+                    var allRegionsReady = _regionRids.Count == 3;
+                    for (var i = 0; i < _regionRids.Count; i++)
+                    {
+                        if (NavigationServer3D.RegionGetIterationId(_regionRids[i]) == 0u)
+                        {
+                            allRegionsReady = false;
+                            break;
+                        }
+                    }
+
+                    var area1Probe = NavigationServer3D.MapGetPath(
+                        world.NavigationMap,
+                        new Vector3(1f, 0f, -8f),
+                        new Vector3(3f, 0f, -8f),
+                        optimize: false,
+                        navigationLayers: 1u << 1
+                    );
+                    if (
+                        world.MapIterationId == 0u
+                        || !allRegionsReady
+                        || probe.DistanceTo(new Vector3(1f, 0f, 1f)) > 0.5f
+                        || area1Probe.Length < 2
+                    )
                     {
                         AssertTrue(
                             _waitFrames < 30,
-                            $"NavigationServer3D map did not synchronize in time (frames={_waitFrames}, mapIter={world.MapIterationId}, regIter={NavigationServer3D.RegionGetIterationId(_regionRids[0])}, probe={probe}, regBounds={NavigationServer3D.RegionGetBounds(_regionRids[0])})."
+                            $"NavigationServer3D map did not synchronize in time (frames={_waitFrames}, mapIter={world.MapIterationId}, allRegionsReady={allRegionsReady}, probe={probe}, area1Len={area1Probe.Length})."
                         );
                         return false;
                     }
@@ -2472,34 +2493,50 @@ namespace UnityKits.SandboxGodot
                     return false;
                 }
 
-                // Phase 3: 数フレーム経過後の回避速度・クリーンアップ検証
+                // Phase 3: RVO2 コールバックによる実際の回避偏向・減速および無効エージェント直進を確認
                 _waitFrames++;
-                if (_waitFrames < 3)
+                var hasSafeA = world.Avoidance.TryGetSafeVelocity(_agentA, out var safeA);
+                var hasSafeB = world.Avoidance.TryGetSafeVelocity(_agentB, out var safeB);
+                var hasSafeDisabled = world.Avoidance.TryGetSafeVelocity(_agentDisabled, out var safeDisabled);
+                AssertTrue(
+                    hasSafeA && hasSafeB && hasSafeDisabled,
+                    "TryGetSafeVelocity must succeed for all active avoidance agents."
+                );
+
+                // 正面衝突配置 (+4,0,0) vs (-4,0,0) で RVO2 が実際に横偏向または減速を算出するまで待機
+                var rvoDeflected =
+                    MathF.Abs(safeA.Z) > 0.01f || safeA.X < 3.9f || MathF.Abs(safeB.Z) > 0.01f || safeB.X > -3.9f;
+                if (!rvoDeflected && _waitFrames < 30)
                 {
                     return false;
                 }
 
                 AssertTrue(
-                    world.Avoidance.TryGetSafeVelocity(_agentA, out var safeA)
-                        && safeA.Length <= 4.01f
-                        && float.IsFinite(safeA.X)
-                        && float.IsFinite(safeA.Z),
+                    rvoDeflected,
+                    $"RVO2 avoidance callback did not deflect or decelerate head-on agents within {_waitFrames} frames (safeA={safeA}, safeB={safeB})."
+                );
+                AssertTrue(
+                    safeA.Length <= 4.01f && float.IsFinite(safeA.X) && float.IsFinite(safeA.Z),
                     $"Agent A safe velocity out of bounds: {safeA}."
                 );
                 AssertTrue(
-                    world.Avoidance.TryGetSafeVelocity(_agentB, out var safeB)
-                        && safeB.Length <= 4.01f
-                        && float.IsFinite(safeB.X)
-                        && float.IsFinite(safeB.Z),
+                    safeB.Length <= 4.01f && float.IsFinite(safeB.X) && float.IsFinite(safeB.Z),
                     $"Agent B safe velocity out of bounds: {safeB}."
+                );
+                AssertTrue(
+                    MathF.Abs(safeDisabled.X - 4f) < 0.01f && MathF.Abs(safeDisabled.Z) < 0.01f,
+                    $"AvoidanceQuality.Disabled agent must keep clamped preferred velocity (4,0,0), got {safeDisabled}."
                 );
                 AssertTrue(world.Avoidance.RemoveAgent(_agentA), "RemoveAgent A must succeed.");
                 AssertTrue(world.Avoidance.RemoveAgent(_agentB), "RemoveAgent B must succeed.");
+                AssertTrue(world.Avoidance.RemoveAgent(_agentDisabled), "RemoveAgent Disabled must succeed.");
                 AssertTrue(world.Avoidance.ActiveAgentCount == 0, "ActiveAgentCount must return to 0.");
 
+                // ゼロスケールを含む極端なスケール変更でも例外・NaN なく同期できること
                 _obstacleNode!.Scale = new Vector3(2f, 1.5f, 0.5f);
                 _obstacleNode.SyncNow();
-                _obstacleNode.Bind(world);
+                _obstacleNode.Scale = Vector3.Zero;
+                _obstacleNode.SyncNow();
                 _obstacleNode.Unbind();
                 AssertTrue(!_obstacleNode.IsBound, "ObstacleNode must report unbound after Unbind.");
 
@@ -2694,6 +2731,16 @@ namespace UnityKits.SandboxGodot
                     $"Expected Complete on Area 1 layer, got {area1Status}."
                 );
 
+                // 不許可レイヤー上（Area 1）のゴールへ Area 0 のみ許可で探索した場合は Complete にならず Partial であること
+                var area0OnlyProfile = AgentProfile.Ground(areaMask: 1u << 0);
+                var disallowedGoalStatus = world
+                    .Query(start, new Vector3(2f, 0f, -8f), in area0OnlyProfile)
+                    .FindImmediate(_waypointBuffer);
+                AssertTrue(
+                    disallowedGoalStatus == PathStatus.Partial,
+                    $"Goal on disallowed layer must return Partial (not Complete), got {disallowedGoalStatus}."
+                );
+
                 var noneAllowedProfile = AgentProfile.Ground(areaMask: 0u);
                 var blockedStatus = world.Query(start, goal, in noneAllowedProfile).FindImmediate(_waypointBuffer);
                 AssertTrue(
@@ -2730,20 +2777,38 @@ namespace UnityKits.SandboxGodot
             private void VerifyAvoidanceAgents(GodotPathfindingWorld world)
             {
                 var descA = AvoidanceAgentDescriptor
-                    .Create(new NavVec3(1f, 0f, 7f), new NavVec3(6f, 0f, 0f))
+                    .Create(new NavVec3(2f, 0f, 7f), new NavVec3(6f, 0f, 0f))
                     .WithMaxSpeed(4f);
                 var descB = AvoidanceAgentDescriptor
-                    .Create(new NavVec3(5f, 0f, 7f), new NavVec3(-6f, 0f, 0f))
+                    .Create(new NavVec3(4.5f, 0f, 7f), new NavVec3(-6f, 0f, 0f))
                     .WithMaxSpeed(4f);
+                var descDisabled = new AvoidanceAgentDescriptor(
+                    new NavVec3(2f, 0f, 7f),
+                    NavVec3.Zero,
+                    new NavVec3(6f, 0f, 0f),
+                    radius: 0.5f,
+                    height: 1.8f,
+                    maxSpeed: 4f,
+                    timeHorizon: 1.5f,
+                    neighborDistance: 10f,
+                    maxNeighbors: 10,
+                    priority: 50,
+                    layerMask: AvoidanceAgentDescriptor.AllLayersMask,
+                    areaMask: AgentProfile.AllAreasMask,
+                    mode: LocomotionMode.Ground,
+                    surfaceNormal: NavVec3.Up,
+                    quality: AvoidanceQuality.Disabled
+                );
 
                 _agentA = world.Avoidance.AddAgent(in descA);
                 _agentB = world.Avoidance.AddAgent(in descB);
-                AssertTrue(world.Avoidance.ActiveAgentCount == 2, "ActiveAgentCount must be 2.");
+                _agentDisabled = world.Avoidance.AddAgent(in descDisabled);
+                AssertTrue(world.Avoidance.ActiveAgentCount == 3, "ActiveAgentCount must be 3.");
 
                 AssertTrue(
                     world.Avoidance.UpdateAgentState(
                         _agentA,
-                        new NavVec3(1.2f, 0f, 7f),
+                        new NavVec3(2.2f, 0f, 7f),
                         new NavVec3(2f, 0f, 0f),
                         new NavVec3(6f, 0f, 0f)
                     ),
@@ -2825,6 +2890,64 @@ namespace UnityKits.SandboxGodot
                 AssertTrue(
                     !world.TryGetResult(completedHandle, out _),
                     "Completed handle must be removed after CancelRequest."
+                );
+
+                // MaxQueriesPerFrame バジェット分割と AreaVolume CRUD / MarkRegionDirty 検証
+                var budgetSettings = new PathfindingSettings { MaxQueriesPerFrame = 1 };
+                using (
+                    var budgetedWorld = GodotPathfindingWorld.FromNavigationMap(
+                        world.NavigationMap,
+                        budgetSettings,
+                        ownsMap: false
+                    )
+                )
+                {
+                    var req1 = budgetedWorld.RequestPath(new NavVec3(1f, 0f, 1f), new NavVec3(7f, 0f, 1f), in profile);
+                    var req2 = budgetedWorld.RequestPath(new NavVec3(1f, 0f, 1f), new NavVec3(7f, 0f, 1f), in profile);
+                    budgetedWorld.Tick();
+                    AssertTrue(
+                        budgetedWorld.TryGetResult(req1, out _)
+                            && !budgetedWorld.TryGetResult(req2, out _)
+                            && budgetedWorld.PendingRequestCount == 1,
+                        $"MaxQueriesPerFrame=1 must process only 1 request per Tick (pending={budgetedWorld.PendingRequestCount})."
+                    );
+                    budgetedWorld.Tick();
+                    AssertTrue(
+                        budgetedWorld.TryGetResult(req2, out _) && budgetedWorld.PendingRequestCount == 0,
+                        "Second Tick must complete remaining request."
+                    );
+
+                    var areaDesc = AreaVolumeDescriptor.Box(
+                        new NavVec3(4f, 0f, 7f),
+                        new NavVec3(1f, 1f, 1f),
+                        areaId: 1
+                    );
+                    var areaHandle = budgetedWorld.AddAreaVolume(in areaDesc);
+                    AssertTrue(
+                        areaHandle.IsValid && budgetedWorld.ActiveChunkCount == 1,
+                        "AddAreaVolume must register area."
+                    );
+                    budgetedWorld.UpdateAreaVolume(areaHandle, in areaDesc);
+                    budgetedWorld.MarkRegionDirty(new Aabb(Vector3.Zero, Vector3.One));
+                    var vBefore = budgetedWorld.WorldVersion;
+                    budgetedWorld.Tick();
+                    AssertTrue(
+                        budgetedWorld.WorldVersion > vBefore,
+                        "Tick must increment WorldVersion after AreaVolume/MarkRegionDirty."
+                    );
+                    budgetedWorld.RemoveAreaVolume(areaHandle);
+                    AssertTrue(budgetedWorld.ActiveChunkCount == 0, "RemoveAreaVolume must clear active area count.");
+                }
+
+                // AttachToNode(..., disposeWorldOnDetach: true) による自動破棄検証
+                var ownedTemp = GodotPathfindingWorld.FromNavigationMap(world.NavigationMap, ownsMap: false);
+                using (var tempAttachment = ownedTemp.AttachToNode(_caseRoot!, disposeWorldOnDetach: true))
+                {
+                    AssertTrue(!ownedTemp.IsDisposed, "World must remain alive while attached.");
+                }
+                AssertTrue(
+                    ownedTemp.IsDisposed,
+                    "Disposing attachment with disposeWorldOnDetach=true must dispose world."
                 );
 
                 // 非所有ラッパー Dispose が共有マップを破壊しないこと + Dispose 後 ObjectDisposedException + 多重 Dispose 冪等性

@@ -111,7 +111,7 @@ namespace UnityKits.Pathfinding.Godot
                 if (driver is not null && GodotObject.IsInstanceValid(driver))
                 {
                     driver.GetParent()?.RemoveChild(driver);
-                    driver.Free();
+                    driver.QueueFree();
                 }
 
                 throw;
@@ -134,7 +134,8 @@ namespace UnityKits.Pathfinding.Godot
             private readonly Action _predeleteHandler;
             private readonly Action _worldDisposedHandler;
             private readonly Action _detachedHandler;
-            private int _disposed;
+            private int _detached;
+            private int _worldDisposed;
 
             public HostedPathfindingHandle(
                 IPathfindingWorld world,
@@ -157,7 +158,7 @@ namespace UnityKits.Pathfinding.Godot
 
             internal void DetachWithoutQueueFree()
             {
-                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                if (Interlocked.Exchange(ref _detached, 1) != 0)
                 {
                     return;
                 }
@@ -167,31 +168,61 @@ namespace UnityKits.Pathfinding.Godot
                 ReleaseWorldRegistration(_world);
             }
 
-            private void OnDriverPredeleting() => DisposeCore(fromPredelete: true, disposeWorld: false);
+            private void OnDriverPredeleting()
+            {
+                if (_disposeWorldOnDetach)
+                {
+                    Interlocked.Exchange(ref _worldDisposed, 1);
+                }
 
-            private void OnWorldDisposed() => DisposeCore(fromPredelete: false, disposeWorld: false);
+                DisposeCore(fromPredelete: true, disposeWorld: false);
+            }
+
+            private void OnWorldDisposed()
+            {
+                Interlocked.Exchange(ref _worldDisposed, 1);
+                DisposeCore(fromPredelete: false, disposeWorld: false);
+            }
 
             private void OnDriverDetached() => DisposeCore(fromPredelete: false, disposeWorld: false);
 
             private void DisposeCore(bool fromPredelete, bool disposeWorld)
             {
-                if (Interlocked.Exchange(ref _disposed, 1) != 0)
+                var firstDetach = Interlocked.Exchange(ref _detached, 1) == 0;
+                var shouldDisposeWorld =
+                    !fromPredelete && disposeWorld && Interlocked.Exchange(ref _worldDisposed, 1) == 0;
+
+                if (!firstDetach && !shouldDisposeWorld)
                 {
                     return;
                 }
 
-                UnsubscribeEvents();
-                _driver.Detach();
-                ReleaseWorldRegistration(_world);
-
-                if (!fromPredelete)
+                if (firstDetach)
                 {
-                    if (disposeWorld)
+                    UnsubscribeEvents();
+                    if (!fromPredelete)
+                    {
+                        _driver.Detach();
+                    }
+
+                    ReleaseWorldRegistration(_world);
+                }
+
+                try
+                {
+                    if (shouldDisposeWorld)
                     {
                         _world.Dispose();
                     }
-
-                    if (GodotObject.IsInstanceValid(_driver) && !_driver.IsQueuedForDeletion())
+                }
+                finally
+                {
+                    if (
+                        firstDetach
+                        && !fromPredelete
+                        && GodotObject.IsInstanceValid(_driver)
+                        && !_driver.IsQueuedForDeletion()
+                    )
                     {
                         _driver.GetParent()?.RemoveChild(_driver);
                         _driver.QueueFree();

@@ -168,7 +168,15 @@ namespace UnityKits.Pathfinding.Godot
         }
 
         /// <inheritdoc />
-        public override void _EnterTree() => UpdateProcessState();
+        public override void _EnterTree()
+        {
+            if (IsBound)
+            {
+                _descriptorDirty = true;
+            }
+
+            UpdateProcessState();
+        }
 
         /// <inheritdoc />
         public override void _Ready() => UpdateProcessState();
@@ -182,6 +190,11 @@ namespace UnityKits.Pathfinding.Godot
             }
 
             var position = ResolveWorldPosition();
+            if (!float.IsFinite(position.X) || !float.IsFinite(position.Y) || !float.IsFinite(position.Z))
+            {
+                return;
+            }
+
             var rotation = ResolveWorldRotation();
             var moved = position.DistanceSquaredTo(_lastPosition) > _moveThreshold * _moveThreshold;
             var rotated = MathF.Abs(rotation.Dot(_lastRotation)) < RotationDotThreshold;
@@ -227,10 +240,20 @@ namespace UnityKits.Pathfinding.Godot
 
         private Vector3 ResolveWorldPosition() => IsInsideTree() ? GlobalPosition : Position;
 
-        private Quaternion ResolveWorldRotation() =>
-            IsInsideTree()
-                ? GlobalBasis.Orthonormalized().GetRotationQuaternion()
-                : Basis.Orthonormalized().GetRotationQuaternion();
+        private Quaternion ResolveWorldRotation()
+        {
+            var basis = IsInsideTree() ? GlobalBasis : Basis;
+            var det = basis.Determinant();
+            if (!float.IsFinite(det) || MathF.Abs(det) <= 1e-6f)
+            {
+                return _lastRotation;
+            }
+
+            var q = basis.GetRotationQuaternion();
+            return float.IsFinite(q.X) && float.IsFinite(q.Y) && float.IsFinite(q.Z) && float.IsFinite(q.W)
+                ? q
+                : _lastRotation;
+        }
 
         private ObstacleDescriptor BuildDescriptor(Vector3 position, Quaternion rotation) =>
             new(

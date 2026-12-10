@@ -9,14 +9,15 @@
   <PropertyGroup>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Pathfinding</PackageId>
-    <Version>0.4.0</Version>
     <Description>地面・サーフェス・飛行の共通3D経路探索基盤。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\*.cs" Link="%(Filename)%(Extension)" />
     <Compile Include="..\..\Unity\Runtime\Internal\VoxelPrimitives.cs" Link="Internal\VoxelPrimitives.cs" />
-  </ItemGroup>
-  <ItemGroup>
-    <InternalsVisibleTo Include="UnityKits.Pathfinding.Godot" />
   </ItemGroup>
 </Project>
