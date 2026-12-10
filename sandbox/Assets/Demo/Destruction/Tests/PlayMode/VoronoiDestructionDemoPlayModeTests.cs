@@ -366,6 +366,67 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             LogAssert.NoUnexpectedReceived();
         }
 
+        [UnityTest]
+        public IEnumerator DemoScene_BlastCenterResetBlastCenter_RebuildsRenderMeshArrayWithoutErrors()
+        {
+#if UNITY_EDITOR
+            var loadOp = EditorSceneManager.LoadSceneAsyncInPlayMode(
+                DemoScenePath,
+                new LoadSceneParameters(LoadSceneMode.Single)
+            );
+            Assert.That(loadOp, Is.Not.Null, $"Failed to start loading '{DemoScenePath}'.");
+            while (!loadOp.isDone)
+            {
+                yield return null;
+            }
+#else
+            Assert.Ignore("PlayMode scene load test requires Unity Editor.");
+            yield break;
+#endif
+
+            yield return null;
+            yield return new WaitForFixedUpdate();
+
+            var demo = Object.FindAnyObjectByType<VoronoiBuildingDestructionDemo>();
+            Assert.That(demo, Is.Not.Null);
+
+            var world = World.DefaultGameObjectInjectionWorld;
+            Assert.That(world, Is.Not.Null);
+            var entityManager = world.EntityManager;
+
+            for (var cycle = 0; cycle < 2; cycle++)
+            {
+                demo.SpawnCenterBlast();
+                Assert.That(demo.IsIntact, Is.False, $"Cycle {cycle}: BlastCenter must swap to fractured cluster.");
+                Assert.That(demo.SpawnedChunkEntities.Count, Is.GreaterThan(0));
+
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                yield return null;
+
+                var checkedChunk = demo.SpawnedChunkEntities[0];
+                Assert.That(entityManager.Exists(checkedChunk), Is.True);
+                var renderMeshArray = entityManager.GetSharedComponent<RenderMeshArray>(checkedChunk);
+                var materialMeshInfo = entityManager.GetComponentData<MaterialMeshInfo>(checkedChunk);
+                var materials = renderMeshArray.GetMaterials(materialMeshInfo);
+                Assert.That(materials, Is.Not.Null, $"Cycle {cycle}: RenderMeshArray.GetMaterials must not fail.");
+                Assert.That(materials.Count, Is.GreaterThan(0));
+                Assert.That(materials[0], Is.Not.Null);
+
+                demo.ResetToIntact();
+                yield return null;
+                yield return new WaitForFixedUpdate();
+                yield return new WaitForFixedUpdate();
+                yield return null;
+                demo.UpdateStats();
+
+                Assert.That(demo.IsIntact, Is.True, $"Cycle {cycle}: Reset must restore intact state.");
+                Assert.That(demo.ActiveChunkCount, Is.EqualTo(0));
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
         private static Bounds ComputeCombinedWorldBounds(GameObject root)
         {
             var renderers = root.GetComponentsInChildren<MeshRenderer>(includeInactive: false);

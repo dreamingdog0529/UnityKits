@@ -52,13 +52,6 @@ namespace UnityKits.Destruction.Sandbox
             public int RemainingFixedSteps;
         }
 
-        private struct CachedRenderMeshEntry
-        {
-            public RenderMeshArray RenderMeshArray;
-            public Material Material;
-            public int ChunkCount;
-        }
-
         [SerializeField]
         private VoronoiFractureAsset _fractureAsset;
 
@@ -101,8 +94,6 @@ namespace UnityKits.Destruction.Sandbox
             new List<BlobAssetReference<Collider>>();
         private readonly List<Entity> _spawnedChunkEntities = new List<Entity>();
         private readonly List<PendingDisposal> _pendingDisposals = new List<PendingDisposal>();
-        private readonly Dictionary<VoronoiFractureAsset, CachedRenderMeshEntry> _renderMeshCache =
-            new Dictionary<VoronoiFractureAsset, CachedRenderMeshEntry>();
         private Entity _floorEntity;
         private BlobAssetReference<Collider> _floorCollider;
         private Mesh _floorMesh;
@@ -391,8 +382,6 @@ namespace UnityKits.Destruction.Sandbox
                 _cachedIntactSourceModel = null;
                 _cachedIntactMaterial = null;
             }
-
-            _renderMeshCache.Clear();
 
             if (_floorMaterial != null)
             {
@@ -719,7 +708,9 @@ namespace UnityKits.Destruction.Sandbox
 
                 _clusterHandle = DestructionFactory.CreateCluster(_entityManager, inputs, settings);
 
-                var renderMeshArray = GetOrCreateChunkRenderMeshArray(material, chunkMeshes);
+                // RenderMeshArray は IRefCounted な RenderMeshArrayHost を内部保持し、
+                // 全チャンク破棄時にホストが解放されるためクラスタ生成ごとに新規作成する
+                var renderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
                 var chunkBuffer = _entityManager.GetBuffer<ClusterChunkElement>(_clusterHandle.ClusterEntity);
                 var chunkEntities = new NativeArray<Entity>(chunkBuffer.Length, Allocator.Temp);
                 var hasPriorDamage = false;
@@ -1018,32 +1009,6 @@ namespace UnityKits.Destruction.Sandbox
             {
                 nativeVerts.Dispose();
             }
-        }
-
-        private RenderMeshArray GetOrCreateChunkRenderMeshArray(Material material, Mesh[] chunkMeshes)
-        {
-            if (
-                _fractureAsset != null
-                && _renderMeshCache.TryGetValue(_fractureAsset, out var cached)
-                && cached.Material == material
-                && cached.ChunkCount == chunkMeshes.Length
-            )
-            {
-                return cached.RenderMeshArray;
-            }
-
-            var renderMeshArray = new RenderMeshArray(new[] { material }, chunkMeshes);
-            if (_fractureAsset != null)
-            {
-                _renderMeshCache[_fractureAsset] = new CachedRenderMeshEntry
-                {
-                    RenderMeshArray = renderMeshArray,
-                    Material = material,
-                    ChunkCount = chunkMeshes.Length,
-                };
-            }
-
-            return renderMeshArray;
         }
 
         private void InitializeFloorResources()
