@@ -26,5 +26,7 @@
       ReferenceOutputAssembly="false"
     />
     <ProjectReference Include="..\packages\Pathfinding\src\UnityKits.Pathfinding\UnityKits.Pathfinding.csproj" />
+    <ProjectReference Include="..\packages\Navigation\src\UnityKits.Navigation\UnityKits.Navigation.csproj" />
+    <ProjectReference Include="..\packages\Navigation\Godot\UnityKits.Navigation.Godot.csproj" />
   </ItemGroup>
 </Project>

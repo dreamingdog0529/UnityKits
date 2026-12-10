@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Godot/">
+    <Project Path="Godot/UnityKits.Navigation.Godot.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.Navigation/UnityKits.Navigation.csproj" />
     <Project Path="src/UnityKits.Navigation.R3/UnityKits.Navigation.R3.csproj" />

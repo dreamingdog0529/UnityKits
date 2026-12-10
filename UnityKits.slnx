@@ -72,6 +72,7 @@
     <Project Path="packages/MasterSerializer/samples/CsvQuickstart/CsvQuickstart.csproj" />
   </Folder>
   <Folder Name="/Navigation/">
+    <Project Path="packages/Navigation/Godot/UnityKits.Navigation.Godot.csproj" />
     <Project Path="packages/Navigation/src/UnityKits.Navigation/UnityKits.Navigation.csproj" />
     <Project Path="packages/Navigation/src/UnityKits.Navigation.R3/UnityKits.Navigation.R3.csproj" />
     <Project Path="packages/Navigation/tests/UnityKits.Navigation.Tests/UnityKits.Navigation.Tests.csproj" />
