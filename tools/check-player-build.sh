@@ -4,6 +4,7 @@
 # プロジェクトを開く段階でエディタ向けアセンブリが通ることをまとめて確認する。
 # エディタ内テストだけではプレイヤー専用のコンパイル失敗を拾えないため、その穴を埋める。
 # 使い方: tools/check-player-build.sh（Unity の場所は UNITY_BIN で上書きできる）
+if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 cd "$(dirname "$0")/.." || exit 1
 

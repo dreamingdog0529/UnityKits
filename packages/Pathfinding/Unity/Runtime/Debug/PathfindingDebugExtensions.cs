@@ -9,7 +9,7 @@ namespace UnityKits.Pathfinding.Debug
     {
         public static IDisposable BindDebug(
             this IPathfindingWorld world,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "pathfinding"
         )
         {
@@ -18,9 +18,9 @@ namespace UnityKits.Pathfinding.Debug
                 throw new ArgumentNullException(nameof(world));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (string.IsNullOrWhiteSpace(sectionName))
@@ -28,7 +28,7 @@ namespace UnityKits.Pathfinding.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.RegisterSection(new PathfindingDebugSection(world, sectionName));
+            return host.RegisterSection(new PathfindingDebugSection(world, sectionName));
         }
 
         private static JsonElement WriteDisposedJson()

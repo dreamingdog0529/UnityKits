@@ -114,6 +114,7 @@ namespace UnityKits.Pathfinding.AStar
         internal int DirectSolveCount { get; private set; }
 
         public uint WorldVersion => _volume.WorldVersion;
+        public float VoxelSize => _volume.VoxelSize;
         public LocalAvoidanceSimulation Avoidance => _avoidance;
         ILocalAvoidanceSimulation IPathfindingWorld.Avoidance => _avoidance;
         public int PendingRequestCount => _pendingQueue.Count + (_hasActiveBatch ? _activeBatchQueries.Length : 0);

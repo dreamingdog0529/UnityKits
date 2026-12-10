@@ -9,7 +9,7 @@ namespace UnityKits.AssetLoading.Debug
     {
         public static IDisposable BindDebug(
             this IAssetLoader loader,
-            SignalHost hub,
+            SignalHost host,
             string? loaderName = null,
             string? sectionName = null
         )
@@ -19,9 +19,9 @@ namespace UnityKits.AssetLoading.Debug
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             var trimmedName = string.IsNullOrWhiteSpace(loaderName) ? null : loaderName!.Trim();
@@ -33,7 +33,7 @@ namespace UnityKits.AssetLoading.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.RegisterSection(new AssetLoaderDebugSection(loader, effectiveName, effectiveSection));
+            return host.RegisterSection(new AssetLoaderDebugSection(loader, effectiveName, effectiveSection));
         }
 
         private sealed class AssetLoaderDebugSection : ISignalSection

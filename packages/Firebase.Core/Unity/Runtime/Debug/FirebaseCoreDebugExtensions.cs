@@ -12,7 +12,7 @@ namespace UnityKits.Firebase.Core.Debug
 
         public static IDisposable BindDebug(
             this IFirebaseCore core,
-            SignalHost hub,
+            SignalHost host,
             string? instanceName = null,
             string? sectionName = null
         )
@@ -22,9 +22,9 @@ namespace UnityKits.Firebase.Core.Debug
                 throw new ArgumentNullException(nameof(core));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             var effectiveName = string.IsNullOrWhiteSpace(instanceName) ? DefaultInstanceName : instanceName!;
@@ -39,7 +39,7 @@ namespace UnityKits.Firebase.Core.Debug
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             }
 
-            return hub.RegisterSection(new FirebaseCoreDebugSection(core, effectiveName, effectiveSection));
+            return host.RegisterSection(new FirebaseCoreDebugSection(core, effectiveName, effectiveSection));
         }
 
         private sealed class FirebaseCoreDebugSection : ISignalSection

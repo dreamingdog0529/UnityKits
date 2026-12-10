@@ -9,7 +9,7 @@ namespace UnityKits.Tween.Debug
     {
         public static IDisposable BindDebug(
             this TweenRunner runner,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "tween",
             string controlPrefix = "tween"
         )
@@ -19,9 +19,9 @@ namespace UnityKits.Tween.Debug
                 throw new ArgumentNullException(nameof(runner));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (string.IsNullOrWhiteSpace(sectionName))
@@ -50,7 +50,7 @@ namespace UnityKits.Tween.Debug
                 ),
             };
 
-            return hub.Register(new TweenDebugSection(runner, sectionName), controls);
+            return host.Register(new TweenDebugSection(runner, sectionName), controls);
         }
 
         private sealed class TweenDebugSection : ISignalSection

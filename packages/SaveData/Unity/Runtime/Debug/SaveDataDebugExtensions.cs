@@ -13,15 +13,15 @@ public static class SaveDataDebugExtensions
 {
     public static IDisposable BindDebug(
         this ISaveSession session,
-        SignalHost hub,
+        SignalHost host,
         string sectionName = "savedata",
         string controlPrefix = "savedata"
     )
     {
         if (session is null)
             throw new ArgumentNullException(nameof(session));
-        if (hub is null)
-            throw new ArgumentNullException(nameof(hub));
+        if (host is null)
+            throw new ArgumentNullException(nameof(host));
         if (string.IsNullOrWhiteSpace(sectionName))
             throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
         if (string.IsNullOrWhiteSpace(controlPrefix))
@@ -50,7 +50,7 @@ public static class SaveDataDebugExtensions
             ),
         };
 
-        var registration = hub.Register(section, controls);
+        var registration = host.Register(section, controls);
         return new CompositeSubscription(section, registration);
     }
 

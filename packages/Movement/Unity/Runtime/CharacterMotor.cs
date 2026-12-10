@@ -208,6 +208,8 @@ namespace UnityKits.Movement
 
         public bool IsCrouching => _crouch.IsCrouching;
 
+        public float CurrentHeight => _initialized ? _state.CurrentHeight : _settings.Height;
+
         public int RemainingJumps => _jump.RemainingJumps;
 
         public Vector3 Velocity => _state.Velocity;

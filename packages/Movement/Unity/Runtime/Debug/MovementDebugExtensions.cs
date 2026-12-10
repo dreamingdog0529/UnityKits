@@ -10,21 +10,21 @@ namespace UnityKits.Movement.Debug
     {
         public static IDisposable BindDebug(
             this CharacterMotor motor,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "movement",
             string controlPrefix = "movement"
         )
         {
             if (motor == null)
                 throw new ArgumentNullException(nameof(motor));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             if (string.IsNullOrWhiteSpace(sectionName))
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             if (string.IsNullOrWhiteSpace(controlPrefix))
                 throw new ArgumentException("Control prefix must not be empty or whitespace.", nameof(controlPrefix));
 
-            return hub.Register(
+            return host.Register(
                 new MovementDebugSection(motor, sectionName),
                 SignalNode.Slider(
                     $"{controlPrefix}.maxSpeed",

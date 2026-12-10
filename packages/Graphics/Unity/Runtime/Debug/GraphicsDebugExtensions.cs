@@ -25,7 +25,7 @@ namespace UnityKits.Graphics.Debug
 
         public static IDisposable BindDebug(
             this IGraphicsService graphics,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = DefaultSectionName,
             string controlPrefix = DefaultControlPrefix,
             int maxTargetFrameRate = DefaultMaxTargetFrameRate
@@ -36,9 +36,9 @@ namespace UnityKits.Graphics.Debug
                 throw new ArgumentNullException(nameof(graphics));
             }
 
-            if (hub is null)
+            if (host is null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (string.IsNullOrWhiteSpace(sectionName))
@@ -198,7 +198,7 @@ namespace UnityKits.Graphics.Debug
                 );
             }
 
-            return hub.Register(new GraphicsDebugSection(graphics, sectionName), controls);
+            return host.Register(new GraphicsDebugSection(graphics, sectionName), controls);
         }
 
         private static string FormatFullScreenMode(DisplayFullScreenMode mode)

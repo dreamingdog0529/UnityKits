@@ -11,7 +11,7 @@ namespace UnityKits.MasterSerializer.Debug
     {
         public static IDisposable BindDebug(
             this IMasterDataProvider provider,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "masterData",
             string controlPrefix = "masterData"
         )
@@ -21,9 +21,9 @@ namespace UnityKits.MasterSerializer.Debug
                 throw new ArgumentNullException(nameof(provider));
             }
 
-            if (hub == null)
+            if (host == null)
             {
-                throw new ArgumentNullException(nameof(hub));
+                throw new ArgumentNullException(nameof(host));
             }
 
             if (string.IsNullOrWhiteSpace(sectionName))
@@ -46,7 +46,7 @@ namespace UnityKits.MasterSerializer.Debug
                 SignalNode.Button($"{controlPrefix}.unload", () => UnloadSafely(provider), label: "Unload Master Data"),
             };
 
-            return hub.Register(new MasterDataDebugSection(provider, sectionName), controls);
+            return host.Register(new MasterDataDebugSection(provider, sectionName), controls);
         }
 
         private static void UnloadSafely(IMasterDataProvider provider)

@@ -10,15 +10,15 @@ namespace UnityKits.Navigation.Debug
     {
         public static IDisposable BindDebug(
             this ISceneNavigator navigator,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "navigation",
             string controlPrefix = "navigation"
         )
         {
             if (navigator is null)
                 throw new ArgumentNullException(nameof(navigator));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             if (string.IsNullOrWhiteSpace(sectionName))
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             if (string.IsNullOrWhiteSpace(controlPrefix))
@@ -27,7 +27,7 @@ namespace UnityKits.Navigation.Debug
             var normalizedSection = sectionName.Trim();
             var normalizedPrefix = controlPrefix.Trim();
 
-            return hub.Scope()
+            return host.Scope()
                 .AddSection(normalizedSection, () => BuildSceneSnapshot(navigator))
                 .AddButton(
                     $"{normalizedPrefix}.back",
@@ -46,15 +46,15 @@ namespace UnityKits.Navigation.Debug
 
         public static IDisposable BindDebug(
             this IScreenNavigator navigator,
-            SignalHost hub,
+            SignalHost host,
             string sectionName = "navigation.screens",
             string controlPrefix = "navigation.screens"
         )
         {
             if (navigator is null)
                 throw new ArgumentNullException(nameof(navigator));
-            if (hub is null)
-                throw new ArgumentNullException(nameof(hub));
+            if (host is null)
+                throw new ArgumentNullException(nameof(host));
             if (string.IsNullOrWhiteSpace(sectionName))
                 throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
             if (string.IsNullOrWhiteSpace(controlPrefix))
@@ -63,7 +63,7 @@ namespace UnityKits.Navigation.Debug
             var normalizedSection = sectionName.Trim();
             var normalizedPrefix = controlPrefix.Trim();
 
-            return hub.Scope()
+            return host.Scope()
                 .AddSection(normalizedSection, () => BuildScreenSnapshot(navigator))
                 .AddButton(
                     $"{normalizedPrefix}.back",
