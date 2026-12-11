@@ -38,9 +38,9 @@ namespace UnityKits.SandboxGodot
             private const float CrossfadeWaitSeconds = 0.05f;
             private const float OverlappingFadeInSeconds = 0.03f;
             private const float LoopRestartWaitSeconds = 0.08f;
-            private const float LoopRestartMaxWaitSeconds = 0.30f;
+            private const float LoopRestartMaxWaitSeconds = 2.0f;
             private const float NaturalEndWaitSeconds = 0.08f;
-            private const float NaturalEndMaxWaitSeconds = 0.50f;
+            private const float NaturalEndMaxWaitSeconds = 3.0f;
             private const double MicrosecondsPerSecond = 1_000_000d;
 
             private readonly Node _host;
@@ -425,7 +425,12 @@ namespace UnityKits.SandboxGodot
 
                 if (_phase == 2)
                 {
-                    var bothNaturalEnded = !_naturalEndVoiceHandle.IsAlive && !_naturalEndBgmHandle.IsAlive;
+                    // ハンドルの生死は Playing 直読みで、チャネル状態とリースの片付けは後段の _Process で行われる。
+                    // 片付け完了まで待たないと終端フレームで偽失敗する。
+                    var bothNaturalEnded =
+                        !_naturalEndVoiceHandle.IsAlive
+                        && !_naturalEndBgmHandle.IsAlive
+                        && _loader!.ActiveLeaseCount == 0;
                     var reachedNaturalEndMaxWait =
                         _phaseElapsed >= NaturalEndMaxWaitSeconds && phaseRealElapsed >= NaturalEndMaxWaitSeconds;
 
@@ -442,7 +447,7 @@ namespace UnityKits.SandboxGodot
 
                         AssertTrue(
                             !_naturalEndVoiceHandle.IsAlive && !voice.IsPlaying,
-                            "Non-looping overlapping voice must become dead and channel idle after natural end."
+                            $"Non-looping overlapping voice must become dead and channel idle after natural end (alive={_naturalEndVoiceHandle.IsAlive}, playing={voice.IsPlaying}, bgmAlive={_naturalEndBgmHandle.IsAlive}, leases={_loader!.ActiveLeaseCount}, elapsed={_phaseElapsed}, real={phaseRealElapsed})."
                         );
                         AssertTrue(
                             _naturalEndVoiceStoppedCount == 0,

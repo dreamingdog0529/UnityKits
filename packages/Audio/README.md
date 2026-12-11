@@ -26,7 +26,7 @@ Unity 環境で `UnityKits.Audio` および `UnityKits.Audio.VContainer` を使�
 
 ### Godot 4 .NET
 
-Godot プロジェクトの `.csproj` から `UnityKits.Audio.Godot.csproj` を参照するか、NuGet パッケージ `UnityKits.Audio.Godot` を導入する。
+Godot プロジェクトの `.csproj` から `UnityKits.Audio.Godot.csproj` を参照するか、NuGet パッケージ `UnityKits.Audio.Godot` を導入する。ビルド時にリポジトリ直下の `.local-feed` へ NuGet パッケージも生成されるため、ローカルフィード経由でも導入できる。
 
 ```xml
 <ItemGroup>

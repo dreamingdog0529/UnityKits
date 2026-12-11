@@ -38,8 +38,9 @@ UnityKits/
 ├── packages/        # 各キットの Pure C# 本体・テスト・Unity UPM パッケージ・Godot アダプタ
 ├── sandbox/         # 全 UPM パッケージをローカル参照する動作確認・Unity テスト用プロジェクト
 ├── sandbox-godot/   # Godot アダプタ対応キットをローカル参照する動作確認・Godot ヘッドレステスト用プロジェクト
-├── eng/             # 共通ビルド設定と Roslyn アナライザ配置
+├── eng/             # Roslyn アナライザ配置
 ├── tools/           # 環境セットアップ・リント・整合性検査・テスト・UI キャプチャスクリプト群
+├── Directory.Build.props / Directory.Packages.props / .editorconfig  # 共通ビルド設定
 └── UnityKits.slnx   # 全 .NET プロジェクトを束ねるルート統合ソリューション
 ```
 

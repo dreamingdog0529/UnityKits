@@ -1,6 +1,6 @@
 # Godot Engine (.NET) ピン留めバージョン定義
 # 選定理由: 2026-12 時点の公式最新安定版 4.7.2-stable (2026-08-18 公開)。
-# 4.8 は rc1 プレリリースのため不採用。サーバーの .NET SDK 10.0.404 / net10.0 との互換性を実測済み。
+# 4.8 は rc1 プレリリースのため不採用。サーバーの .NET SDK 10.0.404 / net10.0 との互換性を実測済み。global.json の 10.0.302 は基準値で、rollForward latestFeature により 10.0.404 へ解決される。
 GODOT_VERSION=4.7.2-stable
 GODOT_DOTNET_SDK_VERSION=4.7.2
 GODOT_ASSET_NAME=Godot_v4.7.2-stable_mono_linux_x86_64.zip

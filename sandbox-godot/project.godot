@@ -1,5 +1,5 @@
 ; Engine configuration file.
-; Minimal headless verification project for UnityKits Pure C# kits.
+; Minimal headless verification project for UnityKits Pure C# kits and their Godot adapters.
 
 config_version=5
 
