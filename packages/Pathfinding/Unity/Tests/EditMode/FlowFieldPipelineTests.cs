@@ -1362,6 +1362,11 @@ namespace UnityKits.Pathfinding.Tests
             );
             Assert.That(solidRes.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
             Assert.That(field.AsReadOnly().IsPassable(solidRes.PrimaryResolvedGoal), Is.True);
+
+            var outsideGoal = volume.Origin + (new float3(40, 1, 6) + 0.5f) * voxelSize;
+            var outsideRes = field.SetGoalOrNearestReachable(outsideGoal, new[] { startPos });
+            Assert.That(outsideRes.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(math.distance(outsideRes.PrimaryResolvedGoal, expectedNearest), Is.LessThan(0.01f));
         }
 
         [Test]
