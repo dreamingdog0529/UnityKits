@@ -21,6 +21,15 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         private const int WarmupSteps = 120;
         private const int FramesToWaitAfterResize = 6;
         private const int FramesToWaitBeforeCapture = 3;
+        private const float FieldCloseupCameraYaw = 32f;
+        private const float FieldCloseupCameraPitch = 32f;
+        private const float FieldCloseupCameraDistance = 24f;
+
+        private static readonly Vector3 _overpassCloseupTarget = new Vector3(
+            PathfindingDemoConstants.OverpassBridgeCenter.x,
+            (PathfindingDemoConstants.LowerFloorTopY + PathfindingDemoConstants.OverpassBridgeDeckTopY) * 0.5f,
+            PathfindingDemoConstants.OverpassBridgeCenter.z
+        );
 
         private readonly struct CaptureShot
         {
@@ -33,6 +42,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             public readonly float CameraDistance;
             public readonly bool UiExpanded;
             public readonly bool ShowCandidateRoutes;
+            public readonly FieldVisualizationMode FieldMode;
 
             public CaptureShot(
                 string fileName,
@@ -43,7 +53,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 float cameraPitch,
                 float cameraDistance,
                 bool uiExpanded,
-                bool showCandidateRoutes
+                bool showCandidateRoutes,
+                FieldVisualizationMode fieldMode = FieldVisualizationMode.Off
             )
             {
                 FileName = fileName;
@@ -55,6 +66,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 CameraDistance = cameraDistance;
                 UiExpanded = uiExpanded;
                 ShowCandidateRoutes = showCandidateRoutes;
+                FieldMode = fieldMode;
             }
         }
 
@@ -97,11 +109,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 "pathfinding-1920x1080-overpass-closeup.png",
                 1920,
                 1080,
-                new Vector3(
-                    PathfindingDemoConstants.OverpassBridgeCenter.x,
-                    2.25f,
-                    PathfindingDemoConstants.OverpassBridgeCenter.z
-                ),
+                _overpassCloseupTarget,
                 cameraYaw: 32f,
                 cameraPitch: 26f,
                 cameraDistance: 22f,
@@ -129,6 +137,78 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 cameraDistance: 64f,
                 uiExpanded: true,
                 showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-field-ground-overview.png",
+                1920,
+                1080,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Ground
+            ),
+            new CaptureShot(
+                "pathfinding-1280x720-field-ground-overview.png",
+                1280,
+                720,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Ground
+            ),
+            new CaptureShot(
+                "pathfinding-1080x1920-field-ground-overview.png",
+                1080,
+                1920,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Ground
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-field-ground-closeup.png",
+                1920,
+                1080,
+                _overpassCloseupTarget,
+                cameraYaw: FieldCloseupCameraYaw,
+                cameraPitch: FieldCloseupCameraPitch,
+                cameraDistance: FieldCloseupCameraDistance,
+                uiExpanded: false,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Ground
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-field-surface-overview.png",
+                1920,
+                1080,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Surface
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-field-air-overview.png",
+                1920,
+                1080,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: false,
+                fieldMode: FieldVisualizationMode.Air
             ),
         };
 
@@ -370,7 +450,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             in CaptureShot shot
         )
         {
-            controller.SetFieldVisualization(FieldVisualizationMode.Off);
+            controller.SetFieldVisualization(shot.FieldMode);
             controller.SetGuiCollapsed(!shot.UiExpanded);
             controller.SetCandidateRoutesVisible(shot.ShowCandidateRoutes);
             controller.SetCameraPose(shot.CameraTarget, shot.CameraYaw, shot.CameraPitch, shot.CameraDistance);
