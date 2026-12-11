@@ -316,7 +316,11 @@ namespace UnityKits.Sandbox.PathfindingDemo
                         continue;
                     }
 
-                    var targetSeen = (int)((long)nextPick * nonEmptyLayers / maxArrows);
+                    // 先頭からの等間隔抽出は最上層を落とすため、その抽出は採らない。
+                    var targetSeen =
+                        maxArrows == 1
+                            ? 0
+                            : (int)(((long)nextPick * (nonEmptyLayers - 1) + (maxArrows - 1) / 2) / (maxArrows - 1));
                     if (seen == targetSeen)
                     {
                         _layerQuotas[y] = 1;
