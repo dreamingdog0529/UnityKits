@@ -5,7 +5,8 @@ namespace UnityKits.Sandbox.DemoCommon
     public sealed class DemoMenuController : MonoBehaviour
     {
         private const float MenuPanelWidth = 360f;
-        private const float MenuPanelHeight = 320f;
+        private const float MenuPanelBaseHeight = 76f;
+        private const float DemoEntryHeight = 82f;
         private const float MenuPanelMargin = 16f;
         private const float DemoButtonHeight = 42f;
 
@@ -13,9 +14,11 @@ namespace UnityKits.Sandbox.DemoCommon
 
         private void OnGUI()
         {
+            var demos = DemoSceneCatalog.Demos;
+            var panelHeight = MenuPanelBaseHeight + demos.Count * DemoEntryHeight;
             var previousMatrix = DemoGuiLayout.BeginScaledGui(
                 MenuPanelWidth,
-                MenuPanelHeight,
+                panelHeight,
                 MenuPanelMargin,
                 out var layout,
                 centered: true
@@ -26,7 +29,6 @@ namespace UnityKits.Sandbox.DemoCommon
             GUILayout.Label("Select a demo scene to launch:");
             GUILayout.Space(8f);
 
-            var demos = DemoSceneCatalog.Demos;
             for (var i = 0; i < demos.Count; i++)
             {
                 var entry = demos[i];
