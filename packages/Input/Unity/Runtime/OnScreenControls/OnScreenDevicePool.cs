@@ -3,11 +3,14 @@ using System.Collections.Generic;
 using Unity.Scripting.LifecycleManagement;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.Utilities;
 
 namespace UnityKits.Input.OnScreenControls
 {
     internal static partial class OnScreenDevicePool
     {
+        internal static readonly InternedString OnScreenDeviceUsage = new("OnScreen");
+
         private sealed class Entry
         {
             public Entry(InputDevice device)
@@ -125,6 +128,33 @@ namespace UnityKits.Input.OnScreenControls
             }
         }
 
+        internal static bool IsOnScreenDevice(InputDevice? device)
+        {
+            if (device is null)
+            {
+                return false;
+            }
+
+            foreach (var entry in Entries.Values)
+            {
+                if (ReferenceEquals(entry.Device, device))
+                {
+                    return true;
+                }
+            }
+
+            var usages = device.usages;
+            for (var i = 0; i < usages.Count; i++)
+            {
+                if (usages[i] == OnScreenDeviceUsage)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         private static InputDevice AcquireDevice(string layoutName)
         {
             if (Entries.TryGetValue(layoutName, out var existing))
@@ -155,6 +185,7 @@ namespace UnityKits.Input.OnScreenControls
                 );
             }
 
+            InputSystem.AddDeviceUsage(device, OnScreenDeviceUsage);
             Entries[layoutName] = new Entry(device) { RefCount = 1 };
             return device;
         }

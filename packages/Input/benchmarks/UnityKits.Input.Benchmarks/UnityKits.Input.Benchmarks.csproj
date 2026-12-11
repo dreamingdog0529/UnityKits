@@ -19,6 +19,10 @@
     <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="Runtime\BackInputRouter.cs" />
     <Compile Include="..\..\Unity\Runtime\ButtonActivationMode.cs" Link="Runtime\ButtonActivationMode.cs" />
     <Compile Include="..\..\Unity\Runtime\DeadzoneShape.cs" Link="Runtime\DeadzoneShape.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\DefaultInputDeviceFamilyResolver.cs"
+      Link="Runtime\DefaultInputDeviceFamilyResolver.cs"
+    />
     <Compile Include="..\..\Unity\Runtime\DeviceReconnectPolicy.cs" Link="Runtime\DeviceReconnectPolicy.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputAdjustmentStore.cs" Link="Runtime\IInputAdjustmentStore.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />

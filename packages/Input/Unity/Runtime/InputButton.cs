@@ -35,11 +35,30 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                return action is not null && action.IsPressed();
+                if (action is null || !action.enabled)
+                    return false;
+
+                var state = _actionState!;
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressed;
+
+                return action.IsPressed();
             }
         }
 
-        public bool IsActive => IsPressed;
+        public bool IsActive
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                var action = _action;
+                if (action is null || !action.enabled)
+                    return false;
+
+                var state = _actionState!;
+                return state.ButtonMode == ButtonActivationMode.Toggle ? state.ToggleActive : IsPressed;
+            }
+        }
 
         public void ResetToggle()
         {
@@ -52,11 +71,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _actionState!.MapState;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasPressedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressedAtStep == currentStep;
+
+                return action.WasPressedThisFrame();
             }
         }
 
@@ -66,11 +93,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _actionState!.MapState;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasReleasedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerReleasedAtStep == currentStep;
+
+                return action.WasReleasedThisFrame();
             }
         }
 
@@ -80,11 +115,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _actionState!.MapState;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasPerformedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressedAtStep == currentStep;
+
+                return action.WasPerformedThisFrame();
             }
         }
 
@@ -241,6 +284,10 @@ namespace UnityKits.Input
         public static bool operator ==(InputButton left, InputButton right) => left.Equals(right);
 
         public static bool operator !=(InputButton left, InputButton right) => !left.Equals(right);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsTriggerRole(InputAdjustmentRole role) =>
+            role == InputAdjustmentRole.LeftTrigger || role == InputAdjustmentRole.RightTrigger;
 
         private static async void DispatchBack(
             BackInputRouter router,
