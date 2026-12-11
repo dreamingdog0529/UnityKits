@@ -1179,6 +1179,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             const int ultraTightCapArrows = 4;
             const int overMaxCapArrows = PathfindingFieldVisualizer.MaxArrowCount + 500;
             const float colorChannelTolerance = 0.01f;
+            const float layerYTolerance = 0.01f;
 
             controller.SetFieldVisualization(FieldVisualizationMode.Ground);
             var groundMesh = meshFilter.sharedMesh;
@@ -1254,8 +1255,21 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(airHighCount, Is.GreaterThanOrEqualTo(minArrowsPerElevationBand));
             AssertVertexRgbMatches(airColors, PathfindingDemoConstants.AirColor, colorChannelTolerance);
 
+            Assert.That(
+                groundVertices.Length / PathfindingFieldVisualizer.VerticesPerArrow,
+                Is.GreaterThanOrEqualTo(forcedCapArrows)
+            );
+            Assert.That(
+                surfaceVertices.Length / PathfindingFieldVisualizer.VerticesPerArrow,
+                Is.GreaterThanOrEqualTo(forcedCapArrows)
+            );
+            Assert.That(
+                airVertices.Length / PathfindingFieldVisualizer.VerticesPerArrow,
+                Is.GreaterThanOrEqualTo(forcedCapArrows)
+            );
+
             visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, forcedCapArrows);
-            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(forcedCapArrows));
             var cappedGroundVertices = meshFilter.sharedMesh.vertices;
             Assert.That(
                 CountArrowsInYBand(cappedGroundVertices, expectedLowerGroundY, elevationBandTolerance),
@@ -1273,7 +1287,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 PathfindingDemoConstants.SurfaceColor,
                 forcedCapArrows
             );
-            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(forcedCapArrows));
             var cappedSurfaceVertices = meshFilter.sharedMesh.vertices;
             Assert.That(
                 CountArrowsInYBand(cappedSurfaceVertices, expectedLowerGroundY, elevationBandTolerance),
@@ -1295,7 +1309,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
 
             visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, forcedCapArrows);
-            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(forcedCapArrows));
             var cappedAirVertices = meshFilter.sharedMesh.vertices;
             Assert.That(
                 CountArrowsInYRange(
@@ -1314,6 +1328,33 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(ultraTightCapArrows));
             Assert.That(meshRenderer.enabled, Is.True);
+            ComputeArrowCenterYRange(groundVertices, out var groundMinY, out var groundMaxY);
+            ComputeArrowCenterYRange(meshFilter.sharedMesh.vertices, out var tightGroundMinY, out var tightGroundMaxY);
+            Assert.That(
+                tightGroundMinY,
+                Is.EqualTo(groundMinY).Within(layerYTolerance),
+                "Tight cap must retain the lowest Ground layer."
+            );
+            Assert.That(
+                tightGroundMaxY,
+                Is.EqualTo(groundMaxY).Within(layerYTolerance),
+                "Tight cap must retain the highest Ground layer."
+            );
+
+            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, ultraTightCapArrows);
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(ultraTightCapArrows));
+            ComputeArrowCenterYRange(airVertices, out var airMinY, out var airMaxY);
+            ComputeArrowCenterYRange(meshFilter.sharedMesh.vertices, out var tightAirMinY, out var tightAirMaxY);
+            Assert.That(
+                tightAirMinY,
+                Is.EqualTo(airMinY).Within(layerYTolerance),
+                "Tight cap must retain the lowest Air layer."
+            );
+            Assert.That(
+                tightAirMaxY,
+                Is.EqualTo(airMaxY).Within(layerYTolerance),
+                "Tight cap must retain the highest Air layer."
+            );
 
             visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, overMaxCapArrows);
             Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, PathfindingFieldVisualizer.MaxArrowCount));
@@ -1338,6 +1379,19 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var tailCenter = (vertices[baseIndex] + vertices[baseIndex + 1]) * 0.5f;
             var tip = vertices[baseIndex + PathfindingFieldVisualizer.VerticesPerArrow - 1];
             return (tailCenter + tip) * 0.5f;
+        }
+
+        private static void ComputeArrowCenterYRange(Vector3[] vertices, out float minY, out float maxY)
+        {
+            minY = float.MaxValue;
+            maxY = float.MinValue;
+            var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+            for (var i = 0; i + stride <= vertices.Length; i += stride)
+            {
+                var centerY = ComputeArrowCenter(vertices, i).y;
+                minY = Mathf.Min(minY, centerY);
+                maxY = Mathf.Max(maxY, centerY);
+            }
         }
 
         private static int CountArrowsInYBand(Vector3[] vertices, float targetY, float tolerance)
@@ -1429,6 +1483,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
             Assert.That(controller, Is.Not.Null);
+            controller.enabled = false;
+            controller.RestartAll();
 
             const float visualDiameterMeters = PathfindingDemoConstants.CrowdAgentRadius * 2.0f;
             const float minOpenPairDistanceMeters = visualDiameterMeters;
@@ -1658,6 +1714,22 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 maxCumDispAir,
                 Is.LessThanOrEqualTo(maxSettledCumulativeDisplacementMeters),
                 "Air settled cumulative drift"
+            );
+
+            Assert.That(
+                controller.CountArrived(LocomotionMode.Ground),
+                Is.EqualTo(PathfindingDemoConstants.AgentsPerMode),
+                "Ground agents must still be inside the arrival circle after settling."
+            );
+            Assert.That(
+                controller.CountArrived(LocomotionMode.Surface),
+                Is.EqualTo(PathfindingDemoConstants.AgentsPerMode),
+                "Surface agents must still be inside the arrival circle after settling."
+            );
+            Assert.That(
+                controller.CountArrived(LocomotionMode.Air),
+                Is.EqualTo(PathfindingDemoConstants.AgentsPerMode),
+                "Air agents must still be inside the arrival circle after settling."
             );
 
             LogAssert.NoUnexpectedReceived();
