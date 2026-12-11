@@ -14,7 +14,7 @@
 ## 概要
 
 - **アルゴリズム別構成と単一コアアセンブリ**: Unity 向けでは共通基盤 `UnityKits.Pathfinding` の上に、個別経路探索向けの `UnityKits.Pathfinding.AStar` と大規模群衆向けの `UnityKits.Pathfinding.FlowField` を並列に配置する。`com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics` を標準前提として単一コアアセンブリへ統合する。
-- **Flow Field パスファインディング**: `UnityKits.Pathfinding.FlowField` は Cost Field・Integration Field・Flow Field の 3 段階 Burst + Jobs パイプラインを持つ。地形・目標・方向のダーティ状態を独立管理して変更のない段階を自動スキップし、`FlowFieldCrowdSimulation` の SoA レイアウトと空間ハッシング分離、Entities 6.6 連携の `FlowFieldCrowdSystem` を備える。
+- **Flow Field パスファインディング**: `UnityKits.Pathfinding.FlowField` は Cost Field・Integration Field・Flow Field の 3 段階 Burst + Jobs パイプラインを持つ。地形・目標・方向のダーティ状態を独立管理して変更のない段階を自動スキップし、到達不能時は `SetGoalOrNearestReachable` で現在位置から到達可能な最近点を連結成分ごとの多源ゴールとして解決する。`FlowFieldCrowdSimulation` の SoA レイアウトと空間ハッシング分離、Entities 6.6 連携の `FlowFieldCrowdSystem` を備える。
 - **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
 - **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。
 
@@ -72,6 +72,9 @@ var settings = FlowFieldSettings.Default
 using var field = new FlowFieldWorld(volumeAsset, in surfaceProfile, settings);
 field.SetGoals(new float3[] { playerPos, allyPos });
 
+// 到達不能な目標を現在位置から到達可能な最近点へ解決する場合
+var resolution = field.SetGoalOrNearestReachable(requestedGoal, currentAgentPositions);
+
 // 2. SoA + Burst SortJob + 空間ハッシング分離による群衆シミュレーション
 using var crowd = new FlowFieldCrowdSimulation(settings);
 crowd.AddAgent(spawnPos, maxSpeed: 6f, radius: 0.4f, stoppingDistance: 2.5f, flankWeight: 0.5f);
@@ -79,6 +82,8 @@ crowd.AddAgent(spawnPos, maxSpeed: 6f, radius: 0.4f, stoppingDistance: 2.5f, fla
 // 毎フレーム更新（変更がない場合 Flow Field 再計算は 0ms でスキップ）
 crowd.Step(field, deltaTime);
 ```
+
+`SetGoalOrNearestReachable` は単一の共有 Flow Field に対して連結成分ごとの多源ゴールを設定する。段差からの一方通行降下のように上段成分から下段成分へ到達可能な場合、両成分のゴールはいずれもコスト 0 となるため、上段のエージェントは歩行コストが小さい側のゴールへ向かう。
 
 ### Unity A\* / HPA\*
 

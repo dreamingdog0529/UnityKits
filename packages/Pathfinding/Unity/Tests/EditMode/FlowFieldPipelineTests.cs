@@ -1095,6 +1095,494 @@ namespace UnityKits.Pathfinding.Tests
             Assert.Throws<ArgumentOutOfRangeException>(() => crowd.RemoveAgentSwapBack(1));
         }
 
+        [Test]
+        public void GroundCrowd_TwoVoxelDropCliff_DropsAndAllAgentsReachGoal()
+        {
+            const float voxelSize = 0.75f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Lower floor solid at y=0 (walkable air at y=1), upper terrace solid at y=0..2 for x=0..6 (walkable air at y=3).
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 11), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(0, 1, 0), new int3(6, 2, 11), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(
+                radius: 0.35f,
+                height: 1.6f,
+                maxSlopeAngleDegrees: 45f,
+                maxStepHeight: 0.8f,
+                maxDropHeight: 2.0f
+            );
+            using var field = new FlowFieldWorld(volume, in profile);
+            var settings = FlowFieldSettings.Default.WithSeparation(1.8f, 0.85f, 1.2f);
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+
+            var goal = volume.Origin + (new float3(12, 1, 5) + 0.5f) * voxelSize;
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            var startCells = new[] { new int3(3, 3, 4), new int3(3, 3, 5), new int3(3, 3, 6), new int3(4, 3, 5) };
+            for (var i = 0; i < startCells.Length; i++)
+            {
+                var pos = volume.Origin + (new float3(startCells[i]) + 0.5f) * voxelSize;
+                crowd.AddAgent(pos, maxSpeed: 6.2f, radius: 0.42f, stoppingDistance: 0.5f);
+            }
+
+            const float dt = 0.05f;
+            const int maxSteps = 160;
+            for (var step = 0; step < maxSteps; step++)
+            {
+                crowd.Step(field, dt);
+            }
+
+            var positions = crowd.Positions;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                Assert.That(
+                    math.distance(positions[i], goal),
+                    Is.LessThan(1.8f),
+                    $"Agent {i} failed to drop off 2-voxel cliff and reach lower goal. Final pos={positions[i]}"
+                );
+            }
+        }
+
+        [Test]
+        public void GroundCrowd_OneVoxelStairs_ClimbAndDescendAllOffsetsAndStepSizes()
+        {
+            const float voxelSize = 0.75f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 9), VoxelOccupancy.SolidStatic);
+            for (var stepIdx = 0; stepIdx < 4; stepIdx++)
+            {
+                var xStart = 5 + stepIdx;
+                volume.SetStaticBox(new int3(xStart, 1, 2), new int3(15, 1 + stepIdx, 7), VoxelOccupancy.SolidStatic);
+            }
+
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(
+                radius: 0.35f,
+                height: 1.6f,
+                maxSlopeAngleDegrees: 45f,
+                maxStepHeight: 0.8f,
+                maxDropHeight: 2.0f
+            );
+            using var field = new FlowFieldWorld(volume, in profile);
+
+            var stepSizes = new[] { 0.016f, 0.033f, 0.05f };
+            var offsets = new[]
+            {
+                new float3(0.5f, 0.5f, 0.5f),
+                new float3(0.2f, 0.5f, 0.25f),
+                new float3(0.8f, 0.5f, 0.75f),
+            };
+
+            var bottomGoal = volume.Origin + (new float3(2, 1, 4) + 0.5f) * voxelSize;
+            var topGoal = volume.Origin + (new float3(12, 5, 4) + 0.5f) * voxelSize;
+
+            for (var s = 0; s < stepSizes.Length; s++)
+            {
+                var dt = stepSizes[s];
+                var maxSteps = (int)math.ceil(8.0f / dt);
+
+                // Climb up
+                field.SetGoal(topGoal);
+                field.Rebuild();
+                using (var climbCrowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default))
+                {
+                    for (var o = 0; o < offsets.Length; o++)
+                    {
+                        var startPos = volume.Origin + (new float3(2, 1, 3 + o) + offsets[o]) * voxelSize;
+                        climbCrowd.AddAgent(startPos, maxSpeed: 6.2f, radius: 0.35f, stoppingDistance: 0.5f);
+                    }
+
+                    for (var step = 0; step < maxSteps; step++)
+                    {
+                        climbCrowd.Step(field, dt);
+                    }
+
+                    for (var i = 0; i < climbCrowd.Count; i++)
+                    {
+                        Assert.That(
+                            math.distance(climbCrowd.GetPosition(i), topGoal),
+                            Is.LessThan(2.0f),
+                            $"Climb failed for dt={dt}, agent={i}, pos={climbCrowd.GetPosition(i)}"
+                        );
+                    }
+                }
+
+                // Descend down
+                field.SetGoal(bottomGoal);
+                field.Rebuild();
+                using (var descendCrowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default))
+                {
+                    for (var o = 0; o < offsets.Length; o++)
+                    {
+                        var startPos = volume.Origin + (new float3(12, 5, 3 + o) + offsets[o]) * voxelSize;
+                        descendCrowd.AddAgent(startPos, maxSpeed: 6.2f, radius: 0.35f, stoppingDistance: 0.5f);
+                    }
+
+                    for (var step = 0; step < maxSteps; step++)
+                    {
+                        descendCrowd.Step(field, dt);
+                    }
+
+                    for (var i = 0; i < descendCrowd.Count; i++)
+                    {
+                        Assert.That(
+                            math.distance(descendCrowd.GetPosition(i), bottomGoal),
+                            Is.LessThan(2.0f),
+                            $"Descend failed for dt={dt}, agent={i}, pos={descendCrowd.GetPosition(i)}"
+                        );
+                    }
+                }
+            }
+        }
+
+        [Test]
+        public void GroundCrowd_DiagonalEntryWithSeparation_MakesContinuousProgressToGoal()
+        {
+            const float voxelSize = 0.75f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            for (var stepIdx = 0; stepIdx < 3; stepIdx++)
+            {
+                volume.SetStaticBox(
+                    new int3(6 + stepIdx, 1, 0),
+                    new int3(15, 1 + stepIdx, 15),
+                    VoxelOccupancy.SolidStatic
+                );
+            }
+
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(
+                radius: 0.35f,
+                height: 1.6f,
+                maxSlopeAngleDegrees: 45f,
+                maxStepHeight: 0.8f,
+                maxDropHeight: 2.0f
+            );
+            using var field = new FlowFieldWorld(volume, in profile);
+            var settings = FlowFieldSettings.Default.WithSeparation(1.8f, 0.85f, 1.2f);
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+
+            var goal = volume.Origin + (new float3(13, 4, 13) + 0.5f) * voxelSize;
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            for (var z = 2; z <= 4; z++)
+            {
+                for (var x = 2; x <= 3; x++)
+                {
+                    var pos = volume.Origin + (new float3(x, 1, z) + 0.5f) * voxelSize;
+                    crowd.AddAgent(pos, maxSpeed: 6.2f, radius: 0.42f, stoppingDistance: 0.6f);
+                }
+            }
+
+            const float dt = 0.04f;
+            const int windowSteps = 20;
+            var prevAvgDist = ComputeAverageDistance(crowd, goal);
+            var stalledWindows = 0;
+
+            for (var step = 1; step <= 220; step++)
+            {
+                crowd.Step(field, dt);
+                if (step % windowSteps == 0)
+                {
+                    var avgDist = ComputeAverageDistance(crowd, goal);
+                    if (avgDist > 2.2f && prevAvgDist - avgDist < 0.25f)
+                    {
+                        stalledWindows++;
+                    }
+
+                    prevAvgDist = avgDist;
+                }
+            }
+
+            Assert.That(stalledWindows, Is.EqualTo(0), "Diagonal climb with separation must not stall.");
+            for (var i = 0; i < crowd.Count; i++)
+            {
+                Assert.That(
+                    math.distance(crowd.GetPosition(i), goal),
+                    Is.LessThan(2.2f),
+                    $"Agent {i} did not reach diagonal upper goal. pos={crowd.GetPosition(i)}"
+                );
+            }
+        }
+
+        [Test]
+        public void FlowFieldWorld_SetGoalOrNearestReachable_UnreachableIslandAndSolidTargetResolveNearestAndArrive()
+        {
+            const float voxelSize = 0.75f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Left island: x=1..5, z=1..7, y=0 solid (walkable y=1)
+            volume.SetStaticBox(new int3(1, 0, 1), new int3(5, 0, 7), VoxelOccupancy.SolidStatic);
+            // Solid pillar on left island edge at x=5, z=4, y=1..3
+            volume.SetStaticBox(new int3(5, 1, 4), new int3(5, 3, 4), VoxelOccupancy.SolidStatic);
+            // Disconnected right island across chasm (x=6..9 empty): x=10..14, z=1..7
+            volume.SetStaticBox(new int3(10, 0, 1), new int3(14, 0, 7), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(
+                radius: 0.35f,
+                height: 1.6f,
+                maxSlopeAngleDegrees: 45f,
+                maxStepHeight: 0.8f,
+                maxDropHeight: 2.0f
+            );
+            using var field = new FlowFieldWorld(volume, in profile);
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+
+            var startPos = volume.Origin + (new float3(2, 1, 2) + 0.5f) * voxelSize;
+            crowd.AddAgent(startPos, maxSpeed: 6.0f, radius: 0.35f, stoppingDistance: 0.4f);
+
+            // 1. Disconnected island goal -> resolves to Euclidean nearest reachable cell on left island (5, 1, 6)
+            var remoteGoal = volume.Origin + (new float3(12, 1, 6) + 0.5f) * voxelSize;
+            var expectedNearest = volume.Origin + (new float3(5, 1, 6) + 0.5f) * voxelSize;
+            var res = field.SetGoalOrNearestReachable(remoteGoal, new[] { startPos });
+
+            Assert.That(res.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(res.ResolvedGoalCount, Is.EqualTo(1));
+            Assert.That(math.distance(res.PrimaryResolvedGoal, expectedNearest), Is.LessThan(0.01f));
+
+            for (var step = 0; step < 120; step++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            Assert.That(math.distance(crowd.GetPosition(0), expectedNearest), Is.LessThan(1.0f));
+
+            // 2. Goal inside solid pillar (blocked) with zero snap radius -> resolves to nearest reachable cell
+            var insideSolidGoal = volume.Origin + (new float3(5, 2, 4) + 0.5f) * voxelSize;
+            var solidRes = field.SetGoalOrNearestReachable(
+                insideSolidGoal,
+                new[] { crowd.GetPosition(0) },
+                exactSnapHorizontalRadius: 0,
+                exactSnapVerticalRadius: 0
+            );
+            Assert.That(solidRes.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(field.AsReadOnly().IsPassable(solidRes.PrimaryResolvedGoal), Is.True);
+        }
+
+        [Test]
+        public void FlowFieldWorld_SetGoalOrNearestReachable_MultipleComponentsResolvePerComponentGoals()
+        {
+            const float voxelSize = 0.75f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Island A: x=1..4, z=2..6
+            volume.SetStaticBox(new int3(1, 0, 2), new int3(4, 0, 6), VoxelOccupancy.SolidStatic);
+            // Island B: x=11..14, z=2..6
+            volume.SetStaticBox(new int3(11, 0, 2), new int3(14, 0, 6), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.35f, height: 1.6f);
+            using var field = new FlowFieldWorld(volume, in profile);
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+
+            var startA = volume.Origin + (new float3(1, 1, 4) + 0.5f) * voxelSize;
+            var startB = volume.Origin + (new float3(14, 1, 4) + 0.5f) * voxelSize;
+            crowd.AddAgent(startA, maxSpeed: 6.0f, radius: 0.35f, stoppingDistance: 0.3f);
+            crowd.AddAgent(startB, maxSpeed: 6.0f, radius: 0.35f, stoppingDistance: 0.3f);
+
+            // Chasm midpoint unreachable from both islands
+            var chasmGoal = volume.Origin + (new float3(7, 1, 4) + 0.5f) * voxelSize;
+            var expectedA = volume.Origin + (new float3(4, 1, 4) + 0.5f) * voxelSize;
+            var expectedB = volume.Origin + (new float3(11, 1, 4) + 0.5f) * voxelSize;
+
+            var res = field.SetGoalOrNearestReachable(chasmGoal, new[] { startA, startB });
+            Assert.That(res.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(res.ResolvedGoalCount, Is.EqualTo(2));
+
+            for (var step = 0; step < 100; step++)
+            {
+                crowd.Step(field, 0.05f);
+            }
+
+            Assert.That(math.distance(crowd.GetPosition(0), expectedA), Is.LessThan(0.9f));
+            Assert.That(math.distance(crowd.GetPosition(1), expectedB), Is.LessThan(0.9f));
+        }
+
+        [Test]
+        public void FlowFieldWorld_SetGoalOrNearestReachable_ReachableGoalAndTwoStoryLayerPreservation()
+        {
+            const float voxelSize = 0.5f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(0, 4, 0), new int3(15, 4, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.6f, maxDropHeight: 1.0f);
+            using var field = new FlowFieldWorld(volume, in profile);
+
+            var floor1Start = volume.Origin + (new float3(2, 1, 8) + 0.5f) * voxelSize;
+            var floor1Goal = volume.Origin + (new float3(10, 1, 8) + 0.5f) * voxelSize;
+            var floor2Start = volume.Origin + (new float3(2, 5, 8) + 0.5f) * voxelSize;
+            var floor2Goal = volume.Origin + (new float3(10, 5, 8) + 0.5f) * voxelSize;
+
+            var res1 = field.SetGoalOrNearestReachable(floor1Goal, new[] { floor1Start });
+            Assert.That(res1.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.Exact));
+            Assert.That(math.distance(res1.PrimaryResolvedGoal, floor1Goal), Is.LessThan(0.01f));
+
+            var res2 = field.SetGoalOrNearestReachable(floor2Goal, new[] { floor2Start });
+            Assert.That(res2.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.Exact));
+            Assert.That(math.distance(res2.PrimaryResolvedGoal, floor2Goal), Is.LessThan(0.01f));
+
+            // 1F agent requesting 2F goal must stay on 1F (nearest directly underneath) and never warp to 2F
+            var crossLayerRes = field.SetGoalOrNearestReachable(floor2Goal, new[] { floor1Start });
+            Assert.That(crossLayerRes.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(math.distance(crossLayerRes.PrimaryResolvedGoal, floor1Goal), Is.LessThan(0.01f));
+            Assert.That(math.distance(field.GoalWorld, crossLayerRes.PrimaryResolvedGoal), Is.LessThan(0.001f));
+        }
+
+        [Test]
+        public void FlowFieldWorld_GroundDiagonalCornerCut_IsSymmetricBetweenIntegrationAndForwardBfs()
+        {
+            const float voxelSize = 0.5f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Solid floor at y=0, and a diagonal wall with one open side and one solid pillar at (5,1,4) and (4,1,5)
+            // creating a tight corner squeeze where diagonal corner-cutting must be blocked symmetrically.
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(0, 1, 5), new int3(4, 3, 5), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(5, 1, 0), new int3(5, 3, 4), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(5, 1, 6), new int3(5, 3, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(6, 1, 5), new int3(15, 3, 5), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.6f, maxDropHeight: 1.0f);
+            using var field = new FlowFieldWorld(volume, in profile);
+
+            // Agent in quadrant (x<=4, z<=4), goal in opposite quadrant (x>=6, z>=6) separated by diagonal pinch at (4,1,4)-(5,1,5)
+            var startPos = volume.Origin + (new float3(2, 1, 2) + 0.5f) * voxelSize;
+            var goalPos = volume.Origin + (new float3(8, 1, 8) + 0.5f) * voxelSize;
+
+            field.SetGoal(goalPos);
+            field.Rebuild();
+            Assert.That(
+                field.TrySampleCost(startPos, out _),
+                Is.False,
+                "Reverse Dial integration must reject diagonal corner cut through solid pinch."
+            );
+
+            var res = field.SetGoalOrNearestReachable(goalPos, new[] { startPos });
+            Assert.That(
+                res.Kind,
+                Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable),
+                "Forward BFS must also reject diagonal corner cut and resolve within the start quadrant."
+            );
+            var resolvedCell = field.Bounds.WorldToCell(res.PrimaryResolvedGoal);
+            Assert.That(resolvedCell.x, Is.LessThanOrEqualTo(4));
+            Assert.That(resolvedCell.z, Is.LessThanOrEqualTo(4));
+            Assert.That(math.distance(field.GoalWorld, res.PrimaryResolvedGoal), Is.LessThan(0.001f));
+        }
+
+        [Test]
+        public void FlowFieldCrowd_Ground3DWallSlideFallback_SlidesAlongWallWithoutStall()
+        {
+            const float voxelSize = 0.5f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            // Wall along x=7 from z=0..10 forcing agent to slide along wall then wrap around z=11..15
+            volume.SetStaticBox(new int3(7, 1, 0), new int3(7, 3, 10), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.6f, maxDropHeight: 1.0f);
+            using var field = new FlowFieldWorld(volume, in profile);
+            var goalPos = volume.Origin + (new float3(11, 1, 4) + 0.5f) * voxelSize;
+            field.SetGoal(goalPos);
+            field.Rebuild();
+
+            var settings = FlowFieldSettings.Default.WithSeparation(cellSize: 1.0f, radius: 0.7f, weight: 1.5f);
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            // Place two agents side-by-side right next to the wall so separation pushes one into the wall while sliding
+            crowd.AddAgent(volume.Origin + (new float3(6, 1, 4) + 0.5f) * voxelSize, maxSpeed: 3.5f, radius: 0.2f);
+            crowd.AddAgent(volume.Origin + (new float3(5, 1, 4) + 0.5f) * voxelSize, maxSpeed: 3.5f, radius: 0.2f);
+
+            for (var step = 0; step < 300; step++)
+            {
+                crowd.Step(field, 1f / 30f);
+            }
+
+            Assert.That(math.distance(crowd.GetPosition(0), goalPos), Is.LessThan(0.8f));
+            Assert.That(math.distance(crowd.GetPosition(1), goalPos), Is.LessThan(0.8f));
+        }
+
+        [Test]
+        public void FlowFieldCrowd_Ground3DTwoStorySeparation_ZeroesVerticalSeparationAndPreservesLayer()
+        {
+            const float voxelSize = 0.5f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(0, 4, 0), new int3(15, 4, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f, maxStepHeight: 0.6f, maxDropHeight: 1.0f);
+            using var field = new FlowFieldWorld(volume, in profile);
+            var floor1Goal = volume.Origin + (new float3(12, 1, 8) + 0.5f) * voxelSize;
+            var floor2Goal = volume.Origin + (new float3(12, 5, 8) + 0.5f) * voxelSize;
+            field.SetGoals(new[] { floor1Goal, floor2Goal });
+            field.Rebuild();
+
+            var settings = FlowFieldSettings.Default.WithSeparation(cellSize: 1.0f, radius: 2.5f, weight: 2.0f);
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            var start1 = volume.Origin + (new float3(3, 1, 8) + 0.5f) * voxelSize;
+            var start2 = volume.Origin + (new float3(3, 5, 8) + 0.5f) * voxelSize;
+            crowd.AddAgent(start1, maxSpeed: 3.0f, radius: 0.2f);
+            crowd.AddAgent(start2, maxSpeed: 3.0f, radius: 0.2f);
+
+            for (var step = 0; step < 120; step++)
+            {
+                crowd.Step(field, 1f / 30f);
+                Assert.That(math.abs(crowd.GetPosition(0).y - start1.y), Is.LessThan(0.25f));
+                Assert.That(math.abs(crowd.GetPosition(1).y - start2.y), Is.LessThan(0.25f));
+            }
+
+            Assert.That(math.distance(crowd.GetPosition(0), floor1Goal), Is.LessThan(0.8f));
+            Assert.That(math.distance(crowd.GetPosition(1), floor2Goal), Is.LessThan(0.8f));
+        }
+
+        [Test]
+        public void FlowFieldWorld_SetGoalOrNearestReachable_SupportsSurfaceAndAirModes()
+        {
+            const float voxelSize = 0.5f;
+            using var volume = new VoxelVolumeData(voxelSize, float3.zero, new int3(0, 0, 0), new int3(0, 0, 0));
+            // Two isolated chambers separated by a solid wall at x=7..8 across the entire chunk
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(15, 0, 15), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(7, 0, 0), new int3(8, 15, 15), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            var leftStart = volume.Origin + (new float3(2, 1, 8) + 0.5f) * voxelSize;
+            var leftGoal = volume.Origin + (new float3(5, 1, 8) + 0.5f) * voxelSize;
+            var rightGoal = volume.Origin + (new float3(12, 1, 8) + 0.5f) * voxelSize;
+
+            // Surface mode
+            var surfaceProfile = AgentProfile.Surface(radius: 0.2f, maxSurfaceAngleDeltaDegrees: 100f);
+            using var surfaceField = new FlowFieldWorld(volume, in surfaceProfile);
+            var surfaceExact = surfaceField.SetGoalOrNearestReachable(leftGoal, new[] { leftStart });
+            Assert.That(surfaceExact.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.Exact));
+            Assert.That(math.distance(surfaceField.GoalWorld, surfaceExact.PrimaryResolvedGoal), Is.LessThan(0.001f));
+
+            var surfaceNearest = surfaceField.SetGoalOrNearestReachable(rightGoal, new[] { leftStart });
+            Assert.That(surfaceNearest.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(surfaceField.Bounds.WorldToCell(surfaceNearest.PrimaryResolvedGoal).x, Is.EqualTo(6));
+            Assert.That(math.distance(surfaceField.GoalWorld, surfaceNearest.PrimaryResolvedGoal), Is.LessThan(0.001f));
+
+            // Air mode
+            var airProfile = AgentProfile.Air(radius: 0.2f);
+            using var airField = new FlowFieldWorld(volume, in airProfile);
+            var airStart = volume.Origin + (new float3(2, 6, 8) + 0.5f) * voxelSize;
+            var airLeftGoal = volume.Origin + (new float3(5, 6, 8) + 0.5f) * voxelSize;
+            var airRightGoal = volume.Origin + (new float3(12, 6, 8) + 0.5f) * voxelSize;
+
+            var airExact = airField.SetGoalOrNearestReachable(airLeftGoal, new[] { airStart });
+            Assert.That(airExact.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.Exact));
+            Assert.That(math.distance(airField.GoalWorld, airExact.PrimaryResolvedGoal), Is.LessThan(0.001f));
+
+            var airNearest = airField.SetGoalOrNearestReachable(airRightGoal, new[] { airStart });
+            Assert.That(airNearest.Kind, Is.EqualTo(FlowFieldGoalResolutionKind.NearestReachable));
+            Assert.That(airField.Bounds.WorldToCell(airNearest.PrimaryResolvedGoal).x, Is.EqualTo(6));
+            Assert.That(math.distance(airField.GoalWorld, airNearest.PrimaryResolvedGoal), Is.LessThan(0.001f));
+        }
+
         private static float ComputeAverageDistance(FlowFieldCrowdSimulation crowd, float3 target)
         {
             var positions = crowd.Positions;

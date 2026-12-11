@@ -9,6 +9,7 @@ using UnityEngine.ProBuilder;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityKits.Pathfinding;
+using UnityKits.Pathfinding.FlowField;
 using UnityKits.Sandbox.DemoCommon;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
@@ -535,7 +536,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
 
             var groundGoalBeforeWall = controller.GroundResolvedGoal;
-            controller.SetGoalWorld(new Vector3(0.0f, 2.25f, PathfindingDemoConstants.UpperWallZ - 0.375f));
+            var wallGoal = new Vector3(0.0f, 2.25f, PathfindingDemoConstants.UpperWallZ - 0.375f);
+            controller.SetGoalWorld(wallGoal);
             Assert.That(
                 controller.SurfaceResolvedGoal.y,
                 Is.InRange(1.0f, 4.0f),
@@ -557,9 +559,34 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Surface must accept the vertical wall goal."
             );
             Assert.That(
+                controller.IsGroundUsingNearestGoal,
+                Is.True,
+                "Ground must resolve unreachable mid-wall goal to nearest reachable point."
+            );
+            Assert.That(
                 controller.GroundResolvedGoal,
-                Is.EqualTo(groundGoalBeforeWall),
-                "Ground must reject vertical mid-wall goal and keep previous valid goal."
+                Is.Not.EqualTo(groundGoalBeforeWall),
+                "Ground must update goal to nearest reachable point instead of keeping previous goal."
+            );
+            Assert.That(
+                controller.GroundNote,
+                Does.Contain("nearest"),
+                "Ground status note must indicate nearest reachable fallback."
+            );
+            Assert.That(
+                Vector3.Distance(controller.GroundResolvedGoal, wallGoal),
+                Is.LessThan(Vector3.Distance(groundGoalBeforeWall, wallGoal)),
+                "Ground nearest resolved goal must be closer to requested wall goal than previous goal."
+            );
+            Assert.That(
+                controller.GroundPath.Count,
+                Is.GreaterThan(1),
+                "Ground preview path must point to resolved nearest goal."
+            );
+            Assert.That(
+                Vector3.Distance(controller.GroundPath[controller.GroundPath.Count - 1], controller.GroundResolvedGoal),
+                Is.LessThan(2.0f),
+                "Ground preview path endpoint must match resolved nearest goal."
             );
 
             LogAssert.NoUnexpectedReceived();
@@ -933,14 +960,29 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(allReachable, Is.True, "Valid upper terrace goal must be reachable by all modes.");
             Assert.That(Vector3.Distance(controller.CurrentGoal, newGoal), Is.LessThan(0.01f));
 
-            // Mid-air goal: Air can reach it, Ground cannot; Ground keeps previous goal with status note
+            // Mid-air goal: Air reaches directly, Ground resolves to nearest reachable cell
             var groundGoalBeforeMidAir = controller.GroundResolvedGoal;
             var midAirGoal = new Vector3(0.0f, 9.5f, 0.0f);
             var midAirResult = controller.SetGoalWorld(midAirGoal);
             Assert.That(midAirResult, Is.False, "Mid-air goal must report partial unreachability.");
-            Assert.That(controller.GroundResolvedGoal, Is.EqualTo(groundGoalBeforeMidAir));
-            Assert.That(controller.GroundNote, Is.Not.Empty);
+            Assert.That(
+                controller.IsGroundUsingNearestGoal,
+                Is.True,
+                "Ground must enter nearest reachable fallback for mid-air goal."
+            );
+            Assert.That(
+                controller.GroundResolvedGoal,
+                Is.Not.EqualTo(groundGoalBeforeMidAir),
+                "Ground must update goal toward nearest reachable point below mid-air target."
+            );
+            Assert.That(controller.GroundNote, Does.Contain("nearest"));
             Assert.That(Vector3.Distance(controller.AirResolvedGoal, midAirGoal), Is.LessThan(1.5f));
+            Assert.That(controller.GroundPath.Count, Is.GreaterThan(1));
+            Assert.That(
+                Vector3.Distance(controller.GroundPath[controller.GroundPath.Count - 1], controller.GroundResolvedGoal),
+                Is.LessThan(2.0f),
+                "Ground preview path must end at resolved nearest goal."
+            );
 
             // Out-of-bounds goal: all modes fail, current goal remains unchanged
             var goalBeforeOutside = controller.CurrentGoal;
@@ -981,6 +1023,139 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.EqualTo(0));
 
             LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_GroundMultipleRoutesAndTaps_AllAgentsArriveWithoutStall()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+
+            var routeGoals = new[]
+            {
+                // 1. Default upper terrace goal (via west stairs / bridge or ramp)
+                PathfindingDemoConstants.DefaultGoalPosition,
+                // 2. East ramp mid-slope goal
+                new Vector3(25.5f, 2.625f, 4.5f),
+                // 3. Lower floor goal near west stairs descent
+                new Vector3(-18.0f, 0.375f, -6.0f),
+                // 4. Bridge deck goal (climbing west stairs again)
+                new Vector3(-15.0f, 4.875f, 15.75f),
+                // 5. Unreachable mid-air goal (nearest reachable fallback)
+                new Vector3(0.0f, 9.5f, 0.0f),
+                // 6. Unreachable thick structure interior goal (AirTower interior -> nearest reachable fallback)
+                PathfindingDemoConstants.AirTowerCenter,
+            };
+
+            const int maxStepsPerRoute = 480;
+            const int stallCheckWindowSteps = 40;
+            const float minWindowProgressMeters = 0.35f;
+            const int maxConsecutiveStallWindows = 3;
+
+            for (var r = 0; r < routeGoals.Length; r++)
+            {
+                var requestedGoal = routeGoals[r];
+                controller.SetGoalWorld(requestedGoal);
+                var resolvedGoal = controller.GroundResolvedGoal;
+
+                if (r >= 4)
+                {
+                    Assert.That(
+                        controller.IsGroundUsingNearestGoal,
+                        Is.True,
+                        $"Route {r} must trigger nearest-reachable fallback for Ground."
+                    );
+                    Assert.That(
+                        controller.GroundNote,
+                        Does.Contain("nearest"),
+                        $"Route {r} Ground status note must indicate nearest-reachable fallback."
+                    );
+                    Assert.That(
+                        controller.GroundPath.Count,
+                        Is.GreaterThan(1),
+                        $"Route {r} Ground preview path must target resolved nearest goal."
+                    );
+                    Assert.That(
+                        Vector3.Distance(controller.GroundPath[controller.GroundPath.Count - 1], resolvedGoal),
+                        Is.LessThan(2.0f),
+                        $"Route {r} Ground preview path endpoint must match resolved nearest goal."
+                    );
+                    for (var c = 0; c < controller.CandidatePaths.Count; c++)
+                    {
+                        var candPath = controller.CandidatePaths[c];
+                        if (candPath.Count > 1)
+                        {
+                            Assert.That(
+                                Vector3.Distance(candPath[candPath.Count - 1], resolvedGoal),
+                                Is.LessThan(2.5f),
+                                $"Route {r} candidate path {c} endpoint must match resolved nearest goal."
+                            );
+                        }
+                    }
+                }
+
+                var prevMaxDist = ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal);
+                var consecutiveStalls = 0;
+
+                for (var step = 1; step <= maxStepsPerRoute; step++)
+                {
+                    controller.StepSimulation(FixedSimStep);
+                    if (controller.CountArrived(LocomotionMode.Ground) == PathfindingDemoConstants.AgentsPerMode)
+                    {
+                        break;
+                    }
+
+                    if (step % stallCheckWindowSteps == 0)
+                    {
+                        var currentMaxDist = ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal);
+                        if (
+                            currentMaxDist > PathfindingDemoConstants.ArrivalDistance
+                            && prevMaxDist - currentMaxDist < minWindowProgressMeters
+                        )
+                        {
+                            consecutiveStalls++;
+                            Assert.That(
+                                consecutiveStalls,
+                                Is.LessThan(maxConsecutiveStallWindows),
+                                $"Ground progress stalled on route {r} (requested={requestedGoal}, resolved={resolvedGoal}, maxDist={currentMaxDist:F2}m)."
+                            );
+                        }
+                        else
+                        {
+                            consecutiveStalls = 0;
+                        }
+
+                        prevMaxDist = currentMaxDist;
+                    }
+                }
+
+                Assert.That(
+                    controller.CountArrived(LocomotionMode.Ground),
+                    Is.EqualTo(PathfindingDemoConstants.AgentsPerMode),
+                    $"All Ground agents must arrive on route {r} (requested={requestedGoal}, resolved={resolvedGoal}, maxDist={ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal):F2}m)."
+                );
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private static float ComputeMaxAgentDistance(FlowFieldCrowdSimulation crowd, Vector3 goal)
+        {
+            var positions = crowd.Positions;
+            var goalF3 = (float3)goal;
+            var maxDist = 0f;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var d = math.distance(positions[i], goalF3);
+                if (d > maxDist)
+                {
+                    maxDist = d;
+                }
+            }
+
+            return maxDist;
         }
 
         private static IEnumerator LoadDemoScene()

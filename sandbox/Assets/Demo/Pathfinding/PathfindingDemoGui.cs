@@ -28,6 +28,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public string GroundNote { get; }
         public string SurfaceNote { get; }
         public string AirNote { get; }
+        public bool IsGroundNearestFallback { get; }
+        public Vector3 GroundResolvedGoal { get; }
         public PathfindingDemoRouteDisplayModel RouteDisplayModel { get; }
         public bool IsCollapsed { get; }
 
@@ -41,6 +43,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
             string groundNote,
             string surfaceNote,
             string airNote,
+            bool isGroundNearestFallback,
+            Vector3 groundResolvedGoal,
             PathfindingDemoRouteDisplayModel routeDisplayModel,
             bool isCollapsed
         )
@@ -54,6 +58,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
             GroundNote = groundNote;
             SurfaceNote = surfaceNote;
             AirNote = airNote;
+            IsGroundNearestFallback = isGroundNearestFallback;
+            GroundResolvedGoal = groundResolvedGoal;
             RouteDisplayModel = routeDisplayModel;
             IsCollapsed = isCollapsed;
         }
@@ -109,6 +115,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private static string _cachedGroundNote;
         private static string _cachedSurfaceNote;
         private static string _cachedAirNote;
+        private static bool _cachedGroundNearestFallback;
+        private static Vector3 _cachedGroundResolvedGoal;
         private static float _cachedGroundLength;
         private static float _cachedSurfaceLength;
         private static float _cachedAirLength;
@@ -180,7 +188,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 }
 
                 GUILayout.Space(SectionSpacing);
-                GUILayout.Label(_goalLabel);
+                GUILayout.Label(_goalLabel, _helpStyle);
                 GUILayout.Label(ControlsHelpText, _helpStyle);
 
                 GUILayout.Space(SectionSpacing);
@@ -278,6 +286,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 && _cachedGroundNote == state.GroundNote
                 && _cachedSurfaceNote == state.SurfaceNote
                 && _cachedAirNote == state.AirNote
+                && _cachedGroundNearestFallback == state.IsGroundNearestFallback
+                && _cachedGroundResolvedGoal == state.GroundResolvedGoal
                 && _cachedGroundLength == routeModel.GroundLengthMeters
                 && _cachedSurfaceLength == routeModel.SurfaceLengthMeters
                 && _cachedAirLength == routeModel.AirLengthMeters
@@ -298,6 +308,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
             _cachedGroundNote = state.GroundNote;
             _cachedSurfaceNote = state.SurfaceNote;
             _cachedAirNote = state.AirNote;
+            _cachedGroundNearestFallback = state.IsGroundNearestFallback;
+            _cachedGroundResolvedGoal = state.GroundResolvedGoal;
             _cachedGroundLength = routeModel.GroundLengthMeters;
             _cachedSurfaceLength = routeModel.SurfaceLengthMeters;
             _cachedAirLength = routeModel.AirLengthMeters;
@@ -343,7 +355,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 }
             }
 
-            _goalLabel = $"Goal: ({state.GoalPosition.x:F1}, {state.GoalPosition.y:F1}, {state.GoalPosition.z:F1})";
+            _goalLabel = state.IsGroundNearestFallback
+                ? $"Goal: ({state.GoalPosition.x:F1}, {state.GoalPosition.y:F1}, {state.GoalPosition.z:F1}) [Ground Nearest: ({state.GroundResolvedGoal.x:F1}, {state.GroundResolvedGoal.y:F1}, {state.GroundResolvedGoal.z:F1})]"
+                : $"Goal: ({state.GoalPosition.x:F1}, {state.GoalPosition.y:F1}, {state.GoalPosition.z:F1})";
             _fieldButtonLabel = $"Field Overlay: {state.FieldMode} [F]";
             _candidateToggleLabel = routeModel.ShowCandidateRoutes ? "Candidates: ON [C]" : "Candidates: OFF [C]";
         }
