@@ -9,6 +9,9 @@ namespace UnityKits.AssetLoading.Tests
 {
     public sealed class AssetLoaderTests : IDisposable
     {
+        private static readonly TimeSpan _signalTimeout = TimeSpan.FromSeconds(5);
+        private static readonly string[] _twoAddresses = { "a", "b" };
+
         private FakeAssetBackend _backend = null!;
         private AssetLoader _loader = null!;
 
@@ -474,7 +477,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(_backend.LastCancellationToken.IsCancellationRequested, Is.True);
 
             gate.TrySetResult(true);
-            await finishedSignal;
+            await finishedSignal.WaitAsync(_signalTimeout);
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_backend.ReleaseInvocationCount, Is.EqualTo(0));
 
@@ -499,7 +502,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(_backend.LastCancellationToken.IsCancellationRequested, Is.True);
 
             gate.TrySetResult(true);
-            await releaseSignal;
+            await releaseSignal.WaitAsync(_signalTimeout);
 
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -564,7 +567,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.ThrowsAsync<ObjectDisposedException>(async () => await pending);
 
             gate.TrySetResult(true);
-            await releaseSignal;
+            await releaseSignal.WaitAsync(_signalTimeout);
 
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
@@ -573,8 +576,8 @@ namespace UnityKits.AssetLoading.Tests
         [Test]
         public async Task Events_HandlerThrowsOnLoadedOrFailed_DoesNotHangWaiter()
         {
-            _loader.AssetLoaded += _ => throw new InvalidOperationException("loaded-handler-boom");
-            _loader.LoadFailed += _ => throw new InvalidOperationException("failed-handler-boom");
+            _loader.AssetLoaded += _ => throw new NotSupportedException("loaded-handler-boom");
+            _loader.LoadFailed += _ => throw new NotSupportedException("failed-handler-boom");
 
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _backend.NextLoadGate = gate;
@@ -585,7 +588,10 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(lease.IsValid, Is.True);
 
             _backend.FailOnLoad("ng");
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("ng"));
+            var thrown = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                await _loader.LoadAsync<TestAsset>("ng")
+            );
+            Assert.That(thrown!.Message, Does.Contain("Injected failure"));
         }
 
         [Test]
@@ -759,7 +765,7 @@ namespace UnityKits.AssetLoading.Tests
         }
 
         [Test]
-        public async Task LoadManyAsync_AsyncPartialFailure_RollsBackAcquiredLeases()
+        public void LoadManyAsync_AsyncPartialFailure_RollsBackAcquiredLeases()
         {
             var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             _backend.NextLoadGate = gate;
@@ -768,9 +774,36 @@ namespace UnityKits.AssetLoading.Tests
             var loadTask = _loader.LoadManyAsync<TestAsset>(_manyAddresses).AsTask();
             gate.TrySetResult(true);
 
-            Assert.ThrowsAsync<InvalidOperationException>(async () => await loadTask);
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await loadTask.WaitAsync(_signalTimeout));
             Assert.That(_loader.LoadedCount, Is.EqualTo(0));
             Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(2));
+        }
+
+        [Test]
+        public async Task LoadManyAsync_CanceledWhilePartiallyPending_RollsBackAcquiredLeases()
+        {
+            var gateB = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gateC = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("b", gateB);
+            _backend.SetLoadGate("c", gateC);
+            using var cts = new CancellationTokenSource();
+
+            var loadTask = _loader.LoadManyAsync<TestAsset>(_manyAddresses, cts.Token).AsTask();
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+            Assert.That(_loader.PendingCount, Is.EqualTo(2));
+
+            cts.Cancel();
+
+            Assert.CatchAsync<OperationCanceledException>(async () => await loadTask.WaitAsync(_signalTimeout));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_loader.PendingCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
+
+            gateB.TrySetResult(true);
+            gateC.TrySetResult(true);
+            await Task.Yield();
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
 
         [Test]
@@ -827,6 +860,489 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(released, Has.Count.EqualTo(1));
             Assert.That(released[0].ReleasedByDispose, Is.False);
             Assert.That(statsHistory, Is.Not.Empty);
+        }
+
+        [Test]
+        public async Task LoadAsync_InvalidatedEntryReleaseThrows_DoesNotLeaveUnstartedPending()
+        {
+            var first = await _loader.LoadAsync<TestAsset>("a");
+            first.Asset.IsDestroyed = true;
+            _backend.ThrowOnRelease("a");
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("a"));
+            Assert.That(_loader.PendingCount, Is.EqualTo(0));
+            Assert.That(_loader.IsPending<TestAsset>("a"), Is.False);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+
+            _backend.ClearThrowOnRelease("a");
+            using var reloaded = await _loader.LoadAsync<TestAsset>("a");
+            Assert.That(reloaded.IsValid, Is.True);
+            Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(2));
+        }
+
+        [Test]
+        public async Task LoadAsync_StatsChangedThrowsOnPendingLoad_RollsBackWaiterAndDoesNotLeak()
+        {
+            Action<AssetLoaderStats> throwingHandler = _ => throw new InvalidOperationException("stats-boom");
+            _loader.StatsChanged += throwingHandler;
+            try
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("sole"));
+                Assert.That(_loader.PendingCount, Is.EqualTo(0));
+                Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+                Assert.That(_backend.LoadCount<TestAsset>("sole"), Is.EqualTo(0));
+            }
+            finally
+            {
+                _loader.StatsChanged -= throwingHandler;
+            }
+
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("shared", gate);
+            var starter = _loader.LoadAsync<TestAsset>("shared");
+
+            _loader.StatsChanged += throwingHandler;
+            try
+            {
+                Assert.ThrowsAsync<InvalidOperationException>(async () => await _loader.LoadAsync<TestAsset>("shared"));
+            }
+            finally
+            {
+                _loader.StatsChanged -= throwingHandler;
+            }
+
+            gate.TrySetResult(true);
+            using (var starterLease = await starter)
+            {
+                Assert.That(starterLease.IsValid, Is.True);
+                Assert.That(_loader.GetStats().TotalLeaseCount, Is.EqualTo(1));
+            }
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Lease_ConcurrentAssetReadAndDispose_NeverReturnsNull()
+        {
+            const int iterationCount = 256;
+            const int readsPerIteration = 32;
+            for (var i = 0; i < iterationCount; i++)
+            {
+                var lease = await _loader.LoadAsync<TestAsset>("concurrent-read");
+                using var startGate = new ManualResetEventSlim(false);
+                var sawNullAsset = false;
+
+                var readerTask = Task.Run(() =>
+                {
+                    startGate.Wait();
+                    for (var read = 0; read < readsPerIteration; read++)
+                    {
+                        if (lease.TryGetAsset(out var tryAsset) && tryAsset is null)
+                        {
+                            Volatile.Write(ref sawNullAsset, true);
+                        }
+
+                        try
+                        {
+                            if (lease.Asset is null)
+                            {
+                                Volatile.Write(ref sawNullAsset, true);
+                            }
+                        }
+                        catch (ObjectDisposedException)
+                        {
+                            break;
+                        }
+                    }
+                });
+
+                var disposerTask = Task.Run(() =>
+                {
+                    startGate.Wait();
+                    lease.Dispose();
+                });
+
+                startGate.Set();
+                await Task.WhenAll(readerTask, disposerTask).WaitAsync(_signalTimeout);
+
+                Assert.That(sawNullAsset, Is.False);
+                Assert.That(lease.IsValid, Is.False);
+            }
+        }
+
+        [Test]
+        public void CancelForDispose_WhenBackendCancellationCallbackThrows_StillFaultsWaiter()
+        {
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("a", gate);
+            _backend.OnLoadToken = static token =>
+                token.Register(static () => throw new InvalidOperationException("cancel-callback-boom"));
+
+            try
+            {
+                var pending = _loader.LoadAsync<TestAsset>("a").AsTask();
+
+                Assert.Throws<AggregateException>(() => _loader.Dispose());
+                Assert.ThrowsAsync<ObjectDisposedException>(async () => await pending.WaitAsync(_signalTimeout));
+            }
+            finally
+            {
+                gate.TrySetResult(true);
+            }
+        }
+
+        [Test]
+        public void OnWaiterCanceled_WhenBackendCancellationCallbackThrows_StillCancelsWaiterAndRaisesStats()
+        {
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("a", gate);
+            _backend.OnLoadToken = static token =>
+                token.Register(static () => throw new InvalidOperationException("cancel-callback-boom"));
+
+            var statsHistory = new List<AssetLoaderStats>();
+            _loader.StatsChanged += statsHistory.Add;
+            using var cts = new CancellationTokenSource();
+
+            try
+            {
+                var pending = _loader.LoadAsync<TestAsset>("a", cts.Token).AsTask();
+
+                Assert.Throws<AggregateException>(() => cts.Cancel());
+                Assert.That(pending.IsCanceled, Is.True);
+                Assert.That(statsHistory, Is.Not.Empty);
+                Assert.That(statsHistory[^1].PendingCount, Is.EqualTo(0));
+                Assert.That(statsHistory[^1].TotalCancellations, Is.EqualTo(1));
+            }
+            finally
+            {
+                gate.TrySetResult(true);
+            }
+        }
+
+        [Test]
+        public async Task RunLoadAsync_HandlerThrowsOnLoadedOrFailed_StillRaisesStatsChangedWithoutFaulting()
+        {
+            var loadedStatsSignal = new TaskCompletionSource<AssetLoaderStats>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+            var failedStatsSignal = new TaskCompletionSource<AssetLoaderStats>(
+                TaskCreationOptions.RunContinuationsAsynchronously
+            );
+
+            _loader.AssetLoaded += _ => throw new NotSupportedException("loaded-handler-boom");
+            _loader.LoadFailed += _ => throw new NotSupportedException("failed-handler-boom");
+            _loader.StatsChanged += stats =>
+            {
+                if (stats.LoadedCount == 1 && stats.PendingCount == 0)
+                {
+                    loadedStatsSignal.TrySetResult(stats);
+                }
+
+                if (stats.TotalFailures == 1 && stats.PendingCount == 0)
+                {
+                    failedStatsSignal.TrySetResult(stats);
+                }
+            };
+
+            var okGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("ok", okGate);
+            var okTask = _loader.LoadAsync<TestAsset>("ok").AsTask();
+            okGate.TrySetResult(true);
+
+            using var okLease = await okTask.WaitAsync(_signalTimeout);
+            var loadedStats = await loadedStatsSignal.Task.WaitAsync(_signalTimeout);
+            Assert.That(loadedStats.LoadedCount, Is.EqualTo(1));
+
+            var ngGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("ng", ngGate);
+            _backend.FailOnLoad("ng");
+            var ngTask = _loader.LoadAsync<TestAsset>("ng").AsTask();
+            ngGate.TrySetResult(true);
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await ngTask.WaitAsync(_signalTimeout));
+            var failedStats = await failedStatsSignal.Task.WaitAsync(_signalTimeout);
+            Assert.That(failedStats.TotalFailures, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Dispose_RaceWithBackendFailureBeforeCancelForDispose_DoesNotRaiseLoadFailed()
+        {
+            using var cachedLease = await _loader.LoadAsync<TestAsset>("a");
+            var gateB = new TaskCompletionSource<bool>();
+            _backend.SetLoadGate("b", gateB);
+            _backend.FailOnLoad("b");
+
+            var failures = new List<AssetLoadFailureEvent>();
+            _loader.LoadFailed += failures.Add;
+            _loader.AssetReleased += releaseEvent =>
+            {
+                if (releaseEvent.Key.Address == "a")
+                {
+                    gateB.TrySetResult(true);
+                }
+            };
+
+            var pendingB = _loader.LoadAsync<TestAsset>("b").AsTask();
+            _loader.Dispose();
+
+            Assert.ThrowsAsync<ObjectDisposedException>(async () => await pendingB.WaitAsync(_signalTimeout));
+            Assert.That(failures, Is.Empty);
+            Assert.That(_loader.GetStats().TotalFailures, Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task LoadManyAsync_RollbackDeferredRelease_PostsToCapturedSynchronizationContext()
+        {
+            var syncContext = new RecordingSynchronizationContext();
+            var gateA = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _backend.SetLoadGate("a", gateA);
+
+            var statsCount = 0;
+            Action<AssetLoaderStats> failSecondStats = _ =>
+            {
+                if (++statsCount == 2)
+                {
+                    throw new InvalidOperationException("second-load-stats-boom");
+                }
+            };
+
+            Task<AssetLeaseGroup<TestAsset>> loadTask;
+            var previousContext = SynchronizationContext.Current;
+            SynchronizationContext.SetSynchronizationContext(syncContext);
+            _loader.StatsChanged += failSecondStats;
+            try
+            {
+                loadTask = _loader.LoadManyAsync<TestAsset>(_twoAddresses).AsTask();
+            }
+            finally
+            {
+                _loader.StatsChanged -= failSecondStats;
+                SynchronizationContext.SetSynchronizationContext(previousContext);
+            }
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await loadTask.WaitAsync(_signalTimeout));
+
+            await Task.Run(() => gateA.TrySetResult(true)).WaitAsync(_signalTimeout);
+            await syncContext.WaitForPostCountAsync(1, _signalTimeout);
+
+            syncContext.DrainAll();
+
+            await syncContext.WaitForPostCountAsync(2, _signalTimeout);
+
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
+            Assert.That(_backend.ReleasedAssets, Is.Empty);
+
+            syncContext.DrainAll();
+
+            Assert.That(syncContext.PostCount, Is.GreaterThanOrEqualTo(2));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_backend.ReleasedAssets, Has.Count.EqualTo(1));
+        }
+
+        [Test]
+        public void LoadManyAsync_AlreadyCanceledNonEmpty_CountsCancellationOnceAndSkipsBackend()
+        {
+            var statsCount = 0;
+            _loader.StatsChanged += _ => statsCount++;
+            using var cts = new CancellationTokenSource();
+            cts.Cancel();
+
+            Assert.CatchAsync<OperationCanceledException>(async () =>
+                await _loader.LoadManyAsync<TestAsset>(_manyAddresses, cts.Token)
+            );
+
+            Assert.That(_loader.GetStats().TotalCancellations, Is.EqualTo(1));
+            Assert.That(statsCount, Is.EqualTo(1));
+            Assert.That(_backend.LoadCount<TestAsset>("a"), Is.EqualTo(0));
+            Assert.That(_backend.LoadCount<TestAsset>("b"), Is.EqualTo(0));
+            Assert.That(_backend.LoadCount<TestAsset>("c"), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task StatsChanged_ConcurrentAndReentrantOperations_DeliverSnapshotsInLockOrder()
+        {
+            var reentrantHistory = new List<AssetLoaderStats>();
+            var triggeredReentry = false;
+            AssetLease<TestAsset>? reentrantLease = null;
+            Action<AssetLoaderStats> reentrantHandler = stats =>
+            {
+                reentrantHistory.Add(stats);
+                if (!triggeredReentry && stats.LoadedCount == 1)
+                {
+                    triggeredReentry = true;
+                    reentrantLease = _loader.LoadAsync<TestAsset>("reentrant-b").AsTask().GetAwaiter().GetResult();
+                }
+            };
+
+            _loader.StatsChanged += reentrantHandler;
+            try
+            {
+                using var leaseA = await _loader.LoadAsync<TestAsset>("reentrant-a");
+                reentrantLease?.Dispose();
+            }
+            finally
+            {
+                _loader.StatsChanged -= reentrantHandler;
+            }
+
+            Assert.That(triggeredReentry, Is.True);
+            for (var i = 1; i < reentrantHistory.Count; i++)
+            {
+                Assert.That(
+                    reentrantHistory[i].TotalLoads,
+                    Is.GreaterThanOrEqualTo(reentrantHistory[i - 1].TotalLoads)
+                );
+                Assert.That(
+                    reentrantHistory[i].TotalReleases,
+                    Is.GreaterThanOrEqualTo(reentrantHistory[i - 1].TotalReleases)
+                );
+            }
+
+            using var rootLease = await _loader.LoadAsync<TestAsset>("ordered");
+            var concurrentHistory = new List<AssetLoaderStats>();
+            Action<AssetLoaderStats> recordHandler = concurrentHistory.Add;
+            _loader.StatsChanged += recordHandler;
+            try
+            {
+                const int workerIterations = 128;
+                var worker1 = Task.Run(() =>
+                {
+                    for (var i = 0; i < workerIterations; i++)
+                    {
+                        if (_loader.TryAcquireCached<TestAsset>("ordered", out var cached))
+                        {
+                            cached.Dispose();
+                        }
+                    }
+                });
+                var worker2 = Task.Run(() =>
+                {
+                    for (var i = 0; i < workerIterations; i++)
+                    {
+                        if (_loader.TryAcquireCached<TestAsset>("ordered", out var cached))
+                        {
+                            cached.Dispose();
+                        }
+                    }
+                });
+
+                await Task.WhenAll(worker1, worker2).WaitAsync(_signalTimeout);
+            }
+            finally
+            {
+                _loader.StatsChanged -= recordHandler;
+            }
+
+            Assert.That(concurrentHistory, Is.Not.Empty);
+            for (var i = 1; i < concurrentHistory.Count; i++)
+            {
+                Assert.That(
+                    concurrentHistory[i].CacheHits,
+                    Is.GreaterThanOrEqualTo(concurrentHistory[i - 1].CacheHits)
+                );
+                Assert.That(
+                    concurrentHistory[i].TotalReleases,
+                    Is.GreaterThanOrEqualTo(concurrentHistory[i - 1].TotalReleases)
+                );
+            }
+        }
+
+        [Test]
+        public async Task TryAcquireCached_InvalidatedEntryReleaseThrows_StillRaisesStatsChanged()
+        {
+            var first = await _loader.LoadAsync<TestAsset>("a");
+            first.Asset.IsDestroyed = true;
+            _backend.ThrowOnRelease("a");
+
+            var statsHistory = new List<AssetLoaderStats>();
+            _loader.StatsChanged += statsHistory.Add;
+
+            Assert.Throws<InvalidOperationException>(() => _ = _loader.TryAcquireCached<TestAsset>("a", out _));
+            Assert.That(statsHistory, Has.Count.EqualTo(1));
+            Assert.That(statsHistory[0].LoadedCount, Is.EqualTo(0));
+            Assert.That(statsHistory[0].TotalReleases, Is.EqualTo(1));
+        }
+
+        private sealed class RecordingSynchronizationContext : SynchronizationContext
+        {
+            private readonly object _gate = new();
+            private readonly Queue<(SendOrPostCallback Callback, object? State)> _posted = new();
+            private readonly List<(int TargetCount, TaskCompletionSource<bool> Signal)> _waiters = new();
+            private int _postCount;
+
+            public int PostCount
+            {
+                get
+                {
+                    lock (_gate)
+                    {
+                        return _postCount;
+                    }
+                }
+            }
+
+            public override void Post(SendOrPostCallback d, object? state)
+            {
+                List<TaskCompletionSource<bool>>? ready = null;
+                lock (_gate)
+                {
+                    _postCount++;
+                    _posted.Enqueue((d, state));
+                    for (var i = _waiters.Count - 1; i >= 0; i--)
+                    {
+                        if (_postCount >= _waiters[i].TargetCount)
+                        {
+                            (ready ??= new List<TaskCompletionSource<bool>>()).Add(_waiters[i].Signal);
+                            _waiters.RemoveAt(i);
+                        }
+                    }
+                }
+
+                if (ready is not null)
+                {
+                    for (var i = 0; i < ready.Count; i++)
+                    {
+                        ready[i].TrySetResult(true);
+                    }
+                }
+            }
+
+            public Task<bool> WaitForPostCountAsync(int targetCount, TimeSpan timeout)
+            {
+                TaskCompletionSource<bool> signal;
+                lock (_gate)
+                {
+                    if (_postCount >= targetCount)
+                    {
+                        return Task.FromResult(true);
+                    }
+
+                    signal = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                    _waiters.Add((targetCount, signal));
+                }
+
+                return signal.Task.WaitAsync(timeout);
+            }
+
+            public void DrainAll()
+            {
+                while (true)
+                {
+                    (SendOrPostCallback Callback, object? State) item;
+                    lock (_gate)
+                    {
+                        if (_posted.Count == 0)
+                        {
+                            return;
+                        }
+
+                        item = _posted.Dequeue();
+                    }
+
+                    item.Callback(item.State);
+                }
+            }
         }
     }
 }

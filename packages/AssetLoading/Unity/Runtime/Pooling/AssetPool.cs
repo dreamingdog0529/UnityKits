@@ -150,8 +150,11 @@ namespace UnityKits.AssetLoading.Pooling
                 );
             }
 
+            var activeParent = _activeParent;
+            var inactiveParent = _inactiveParent;
+            var inactiveRootName = _inactiveRootName;
             var policyFactory = _policyFactory
-                ?? (prefab => new PrefabPoolPolicy<T>(prefab, _activeParent, _inactiveParent, _inactiveRootName));
+                ?? (prefab => new PrefabPoolPolicy<T>(prefab, activeParent, inactiveParent, inactiveRootName));
 
             return AssetPool<T>.CreateAsyncCore(
                 _assetLoader,
@@ -169,16 +172,22 @@ namespace UnityKits.AssetLoading.Pooling
     public sealed class AssetPool<T> : IDisposable
         where T : Component
     {
+        private const int FlagFalse = 0;
+        private const int FlagTrue = 1;
+
         private readonly AssetLease<GameObject> _lease;
         private readonly ObjectPool<T> _pool;
         private readonly ILogger? _logger;
-        private bool _disposed;
+        private Action<PoolStats>? _statsChanged;
+        private int _disposed;
+        private int _leaseReleased;
 
         private AssetPool(AssetLease<GameObject> lease, ObjectPool<T> pool, ILogger? logger)
         {
             _lease = lease;
             _pool = pool;
             _logger = logger;
+            _pool.StatsChanged += OnPoolStatsChanged;
         }
 
         public ObjectPool<T> Pool => _pool;
@@ -201,12 +210,12 @@ namespace UnityKits.AssetLoading.Pooling
 
         public long TotalDestroyed => _pool.TotalDestroyed;
 
-        public bool IsDisposed => _disposed || _pool.IsDisposed;
+        public bool IsDisposed => Volatile.Read(ref _disposed) != FlagFalse || _pool.IsDisposed;
 
         public event Action<PoolStats>? StatsChanged
         {
-            add => _pool.StatsChanged += value;
-            remove => _pool.StatsChanged -= value;
+            add => _statsChanged += value;
+            remove => _statsChanged -= value;
         }
 
         public event Action<T>? Rented
@@ -303,19 +312,18 @@ namespace UnityKits.AssetLoading.Pooling
 
         public void Dispose()
         {
-            if (_disposed)
+            if (Interlocked.Exchange(ref _disposed, FlagTrue) != FlagFalse)
             {
                 return;
             }
 
-            _disposed = true;
-
-            if (_pool.CountActive > 0)
+            var activeCount = _pool.CountActive;
+            if (activeCount > 0)
             {
                 _logger?.LogWarning(
                     "AssetPool<{TypeName}> was disposed with {CountActive} instance(s) still rented out. They are destroyed when returned.",
                     typeof(T).Name,
-                    _pool.CountActive
+                    activeCount
                 );
             }
 
@@ -325,8 +333,37 @@ namespace UnityKits.AssetLoading.Pooling
             }
             finally
             {
-                _lease.Dispose();
+                if (_pool.CountActive == 0)
+                {
+                    ReleaseLeaseOnce();
+                }
             }
+        }
+
+        private void OnPoolStatsChanged(PoolStats stats)
+        {
+            try
+            {
+                _statsChanged?.Invoke(stats);
+            }
+            finally
+            {
+                if (Volatile.Read(ref _disposed) != FlagFalse && stats.CountActive == 0)
+                {
+                    ReleaseLeaseOnce();
+                }
+            }
+        }
+
+        private void ReleaseLeaseOnce()
+        {
+            if (Interlocked.Exchange(ref _leaseReleased, FlagTrue) != FlagFalse)
+            {
+                return;
+            }
+
+            _pool.StatsChanged -= OnPoolStatsChanged;
+            _lease.Dispose();
         }
 
         internal static async ValueTask<AssetPool<T>> CreateAsyncCore(
@@ -378,20 +415,51 @@ namespace UnityKits.AssetLoading.Pooling
             }
             catch
             {
-                try
+                if (pool is not null)
                 {
-                    if (pool is not null)
+                    try
                     {
                         pool.Dispose();
                     }
-                    else if (policy is IDisposable disposablePolicy)
+                    catch (Exception cleanupException)
+                    {
+                        logger?.LogError(
+                            cleanupException,
+                            "Failed to dispose pool while cleaning up failed creation of AssetPool<{TypeName}> for '{Address}'.",
+                            typeof(T).Name,
+                            address
+                        );
+                    }
+                }
+                else if (policy is IDisposable disposablePolicy)
+                {
+                    try
                     {
                         disposablePolicy.Dispose();
                     }
+                    catch (Exception cleanupException)
+                    {
+                        logger?.LogError(
+                            cleanupException,
+                            "Failed to dispose policy while cleaning up failed creation of AssetPool<{TypeName}> for '{Address}'.",
+                            typeof(T).Name,
+                            address
+                        );
+                    }
                 }
-                finally
+
+                try
                 {
                     lease.Dispose();
+                }
+                catch (Exception cleanupException)
+                {
+                    logger?.LogError(
+                        cleanupException,
+                        "Failed to release asset lease while cleaning up failed creation of AssetPool<{TypeName}> for '{Address}'.",
+                        typeof(T).Name,
+                        address
+                    );
                 }
 
                 throw;

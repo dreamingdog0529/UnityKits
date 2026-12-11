@@ -1,4 +1,5 @@
 using System;
+using System.Buffers;
 using System.Collections.Generic;
 using System.Text.Json;
 using UnityKits.Debug.Signals;
@@ -7,6 +8,10 @@ namespace UnityKits.AssetLoading.Debug
 {
     public static class AssetLoadingDebugExtensions
     {
+        private const string DefaultLoaderName = "default";
+        private const string DefaultSectionName = "assetLoading";
+        private const string NullAssetTypeName = "null";
+
         public static IDisposable BindDebug(
             this IAssetLoader loader,
             SignalHost host,
@@ -25,12 +30,19 @@ namespace UnityKits.AssetLoading.Debug
             }
 
             var trimmedName = string.IsNullOrWhiteSpace(loaderName) ? null : loaderName!.Trim();
-            var effectiveName = trimmedName ?? "default";
-            var effectiveSection = sectionName
-                ?? (trimmedName is null ? "assetLoading" : $"assetLoading.{trimmedName}");
-            if (string.IsNullOrWhiteSpace(effectiveSection))
+            var effectiveName = trimmedName ?? DefaultLoaderName;
+            string effectiveSection;
+            if (sectionName is not null)
             {
-                throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+                effectiveSection = sectionName.Trim();
+                if (effectiveSection.Length == 0)
+                {
+                    throw new ArgumentException("Section name must not be empty or whitespace.", nameof(sectionName));
+                }
+            }
+            else
+            {
+                effectiveSection = trimmedName is null ? DefaultSectionName : $"{DefaultSectionName}.{trimmedName}";
             }
 
             return host.RegisterSection(new AssetLoaderDebugSection(loader, effectiveName, effectiveSection));
@@ -41,6 +53,7 @@ namespace UnityKits.AssetLoading.Debug
             private readonly IAssetLoader _loader;
             private readonly string _loaderName;
             private readonly List<AssetEntrySnapshot> _entryBuffer = new();
+            private readonly ArrayBufferWriter<byte> _jsonBuffer = new();
 
             public AssetLoaderDebugSection(IAssetLoader loader, string loaderName, string sectionName)
             {
@@ -53,41 +66,51 @@ namespace UnityKits.AssetLoading.Debug
 
             public JsonElement CaptureSnapshot()
             {
-                var stats = _loader.GetStats();
-                object[] entries;
                 lock (_entryBuffer)
                 {
-                    _loader.CopyLoadedEntries(_entryBuffer);
-                    entries = _entryBuffer.Count == 0 ? Array.Empty<object>() : new object[_entryBuffer.Count];
-                    for (var i = 0; i < _entryBuffer.Count; i++)
+                    try
                     {
-                        var entry = _entryBuffer[i];
-                        entries[i] = new
+                        var snapshot = _loader.CaptureSnapshot(_entryBuffer);
+                        var stats = snapshot.Stats;
+
+                        _jsonBuffer.Clear();
+                        using (var writer = new Utf8JsonWriter(_jsonBuffer))
                         {
-                            address = entry.Key.Address,
-                            assetType = entry.Key.AssetType?.Name ?? "null",
-                            leaseCount = entry.LeaseCount,
-                        };
+                            writer.WriteStartObject();
+                            writer.WriteString("loaderName", _loaderName);
+                            writer.WriteBoolean("isDisposed", snapshot.IsDisposed);
+                            writer.WriteNumber("loadedCount", stats.LoadedCount);
+                            writer.WriteNumber("pendingCount", stats.PendingCount);
+                            writer.WriteNumber("totalLeaseCount", stats.TotalLeaseCount);
+                            writer.WriteNumber("totalLoads", stats.TotalLoads);
+                            writer.WriteNumber("cacheHits", stats.CacheHits);
+                            writer.WriteNumber("dedupHits", stats.DedupHits);
+                            writer.WriteNumber("totalReleases", stats.TotalReleases);
+                            writer.WriteNumber("totalFailures", stats.TotalFailures);
+                            writer.WriteNumber("totalCancellations", stats.TotalCancellations);
+                            writer.WriteStartArray("entries");
+                            for (var i = 0; i < _entryBuffer.Count; i++)
+                            {
+                                var entry = _entryBuffer[i];
+                                writer.WriteStartObject();
+                                writer.WriteString("address", entry.Key.Address);
+                                writer.WriteString("assetType", entry.Key.AssetType?.Name ?? NullAssetTypeName);
+                                writer.WriteNumber("leaseCount", entry.LeaseCount);
+                                writer.WriteEndObject();
+                            }
+
+                            writer.WriteEndArray();
+                            writer.WriteEndObject();
+                        }
+
+                        using var document = JsonDocument.Parse(_jsonBuffer.WrittenMemory);
+                        return document.RootElement.Clone();
+                    }
+                    finally
+                    {
+                        _entryBuffer.Clear();
                     }
                 }
-
-                return JsonSerializer.SerializeToElement(
-                    new
-                    {
-                        loaderName = _loaderName,
-                        isDisposed = _loader.IsDisposed,
-                        loadedCount = stats.LoadedCount,
-                        pendingCount = stats.PendingCount,
-                        totalLeaseCount = stats.TotalLeaseCount,
-                        totalLoads = stats.TotalLoads,
-                        cacheHits = stats.CacheHits,
-                        dedupHits = stats.DedupHits,
-                        totalReleases = stats.TotalReleases,
-                        totalFailures = stats.TotalFailures,
-                        totalCancellations = stats.TotalCancellations,
-                        entries,
-                    }
-                );
             }
         }
     }

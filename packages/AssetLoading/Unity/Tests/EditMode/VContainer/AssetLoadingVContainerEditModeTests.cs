@@ -174,5 +174,85 @@ namespace UnityKits.AssetLoading.Tests.EditMode.VContainer
             using var resolver = builder.Build();
             Assert.Throws<InvalidOperationException>(() => resolver.Resolve<IAssetLoader>());
         }
+
+        [Test]
+        public async Task RegisterAssetLoading_SingletonInitialConfigureFailure_RetainsBackendAndConfigureOnRetry()
+        {
+            var backend = new FakeUnityBackend();
+            var configureCalls = 0;
+            AssetLoader? failedLoader = null;
+            var builder = new ContainerBuilder();
+            builder
+                .RegisterAssetLoading(Lifetime.Singleton)
+                .WithBackend(backend)
+                .Configure(loader =>
+                {
+                    configureCalls++;
+                    if (configureCalls == 1)
+                    {
+                        failedLoader = loader;
+                        throw new InvalidOperationException("transient-configure-failure");
+                    }
+                });
+
+            using (var resolver = builder.Build())
+            {
+                Assert.Throws<InvalidOperationException>(() => resolver.Resolve<IAssetLoader>());
+                Assert.That(failedLoader, Is.Not.Null);
+                Assert.That(failedLoader!.IsDisposed, Is.True);
+            }
+
+            using (var retryResolver = builder.Build())
+            {
+                var loader = retryResolver.Resolve<IAssetLoader>();
+                Assert.That(loader, Is.Not.SameAs(failedLoader));
+                Assert.That(configureCalls, Is.EqualTo(2));
+
+                var lease = await loader.LoadAsync<DummyUnityAsset>("retry-ok");
+                Assert.That(lease.IsValid, Is.True);
+            }
+
+            Assert.That(backend.ReleaseCount, Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task RegisterAssetLoading_SingletonInitialBackendFactoryFailure_RetainsFactoryAndConfigureOnRetry()
+        {
+            var backend = new FakeUnityBackend();
+            var factoryCalls = 0;
+            var configureCalls = 0;
+            var builder = new ContainerBuilder();
+            builder
+                .RegisterAssetLoading(Lifetime.Singleton)
+                .WithBackend(_ =>
+                {
+                    factoryCalls++;
+                    if (factoryCalls == 1)
+                    {
+                        throw new InvalidOperationException("transient-factory-failure");
+                    }
+
+                    return backend;
+                })
+                .Configure(_ => configureCalls++);
+
+            using (var resolver = builder.Build())
+            {
+                Assert.Throws<InvalidOperationException>(() => resolver.Resolve<IAssetLoader>());
+                Assert.That(configureCalls, Is.EqualTo(0));
+            }
+
+            using (var retryResolver = builder.Build())
+            {
+                var loader = retryResolver.Resolve<IAssetLoader>();
+                Assert.That(factoryCalls, Is.EqualTo(2));
+                Assert.That(configureCalls, Is.EqualTo(1));
+
+                var lease = await loader.LoadAsync<DummyUnityAsset>("factory-retry-ok");
+                Assert.That(lease.IsValid, Is.True);
+            }
+
+            Assert.That(backend.ReleaseCount, Is.EqualTo(1));
+        }
     }
 }
