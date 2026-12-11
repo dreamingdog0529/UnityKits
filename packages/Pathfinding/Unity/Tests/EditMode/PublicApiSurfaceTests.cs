@@ -71,6 +71,8 @@ namespace UnityKits.Pathfinding.Tests
                 typeof(IPathfindingWorld),
                 typeof(InMemoryPathfindingWorld),
                 typeof(FlowFieldWorld),
+                typeof(FlowFieldGoalResolution),
+                typeof(FlowFieldGoalResolutionKind),
                 typeof(FlowFieldCrowdSimulation),
                 typeof(FlowFieldCrowdSystem),
                 typeof(FlowFieldWorldRegistry),
@@ -120,6 +122,23 @@ namespace UnityKits.Pathfinding.Tests
                     );
                 }
             }
+        }
+
+        [Test]
+        public void FlowFieldWorld_ExposesNearestReachableGoalResolutionApi()
+        {
+            var resolveMethod = typeof(FlowFieldWorld).GetMethod(
+                nameof(FlowFieldWorld.SetGoalOrNearestReachable),
+                BindingFlags.Public | BindingFlags.Instance
+            );
+            var getGoalMethod = typeof(FlowFieldWorld).GetMethod(
+                nameof(FlowFieldWorld.GetGoalWorld),
+                BindingFlags.Public | BindingFlags.Instance
+            );
+
+            Assert.That(resolveMethod, Is.Not.Null);
+            Assert.That(resolveMethod.ReturnType, Is.EqualTo(typeof(FlowFieldGoalResolution)));
+            Assert.That(getGoalMethod, Is.Not.Null);
         }
     }
 }
