@@ -336,7 +336,7 @@ MonoBehaviour:
   m_EditorHideFlags: 0
   m_Script: {fileID: 11500000, guid: ae4450e50ab529349a5e33934d6f80ff, type: 3}
   m_Name: 
-  m_EditorClassIdentifier: Assembly-CSharp::UnityKits.SaveData.Unity.Demo.LiveEditDemo
+  m_EditorClassIdentifier: UnityKits.Sandbox.SaveDataDemo::UnityKits.Sandbox.SaveDataDemo.LiveEditDemo
 --- !u!4 &1594888355
 Transform:
   m_ObjectHideFlags: 0

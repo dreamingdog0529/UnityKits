@@ -1,3 +1,4 @@
+using System.IO;
 using NUnit.Framework;
 using UnityEngine;
 
@@ -118,6 +119,12 @@ namespace UnityKits.Sandbox.DemoCommon.Tests.EditMode
             Assert.That(DemoSceneCatalog.Demos.Count, Is.EqualTo(3));
             Assert.That(DemoSceneCatalog.BuildScenePaths.Count, Is.EqualTo(4));
             Assert.That(DemoSceneCatalog.BuildScenePaths[0], Is.EqualTo(DemoSceneCatalog.MenuScenePath));
+
+            foreach (var scenePath in DemoSceneCatalog.BuildScenePaths)
+            {
+                var fullPath = Path.GetFullPath(Path.Combine(Application.dataPath, "..", scenePath));
+                Assert.That(File.Exists(fullPath), Is.True, $"Scene file not found: {scenePath}");
+            }
         }
     }
 }

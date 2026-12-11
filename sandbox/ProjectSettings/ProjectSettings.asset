@@ -171,8 +171,8 @@ PlayerSettings:
   androidMinAspectRatio: 1
   applicationIdentifier:
     Android: dev.wanwanland.unitykits.demo
-    Standalone: com.Unity-Technologies.com.unity.template.urp-blank
-    iPhone: com.Unity-Technologies.com.unity.template.urp-blank
+    Standalone: dev.wanwanland.unitykits.demo
+    iPhone: dev.wanwanland.unitykits.demo
   buildNumber:
     Standalone: 0
     VisionOS: 0
