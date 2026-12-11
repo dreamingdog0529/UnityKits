@@ -44,6 +44,7 @@ sandbox/Assets/AddressableAssetsData/link.xml.meta
 TestResults/
 test-results.xml
 **/test-results*.xml
+**/PerformanceTestResults.json
 
 # BenchmarkDotNet 出力
 BenchmarkDotNet.Artifacts/
