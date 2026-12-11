@@ -69,8 +69,9 @@ clone 後に一度だけコミット時フックを有効化する。テスト�
 | `tools/setup-unity.sh` | Unity 開発環境の冪等セットアップ・無変更診断・btrfs プールベース更新を実行。`bash tools/setup-unity.sh [--check \| --no-import \| --update-pool-base]` |
 | `tools/install-unity-analyzers.sh` | `eng/analyzers/Microsoft.Unity.Analyzers.dll` を `sandbox/Assets/RoslynAnalyzers/` へ配置。`sh tools/install-unity-analyzers.sh` |
 | `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元。`sh tools/restore-unity-packages.sh` |
-| `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode テストを実行しコンパイルエラー・終了コード・NUnit XML を検証。`tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>]` |
+| `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode / PlayMode テストを実行しコンパイルエラー・終了コード・NUnit XML を検証。既定は EditMode。`tools/check-unity-tests.sh [--platform <EditMode\|PlayMode>] [--assembly <name>] [--filter <expr>]` |
 | `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し実行時・エディタ向けアセンブリのコンパイルを検証。`bash tools/check-player-build.sh` |
+| `tools/build-android-apk.sh` | `sandbox` デモの Android 署名済み APK をビルドし `apksigner` で署名を検証。署名情報はリポジトリ外のプロパティファイルで渡す。`bash tools/build-android-apk.sh [--output <path>] [--signing-properties <path>]` |
 | `tools/setup-godot.sh` | ピン留めされた Godot .NET バイナリの取得・ハッシュ検証・キャッシュ展開・`sandbox-godot` ビルド確認を実行。`bash tools/setup-godot.sh [--check \| --no-build]` |
 | `tools/check-godot-tests.sh` | `sandbox-godot` の警告ゼロビルドと `Godot --headless` 結合テストを実行し結果 JSON・ランタイムエラー・0 件実行を検証。`bash tools/check-godot-tests.sh [--filter <expr>] [--timeout <sec>] [--quit-after <frames>]` |
 | `tools/godot-version.txt` | Godot .NET のピン留めバージョン・ダウンロード URL・SHA256 / SHA512 チェックサム定義 |
@@ -91,7 +92,7 @@ sh tools/install-unity-analyzers.sh
 
 `git worktree` で作業用ワークツリーを作成する場合は、`nugetforunity` CLI 単体復元では Roslyn アナライザ DLL の Editor 無効化 `.meta` が欠落し Editor アセンブリ全体がロード失敗する。そのため `tools/restore-unity-packages.sh` 単体復元を代替にせず、メインリポジトリ側の正常インポート済み `sandbox/Assets/Packages` を `.meta` ごと補完コピーする。正本スクリプト `/home/user/work/_shared/scripts/init-worktree.sh` は既定で元リポジトリから自動同期する。
 
-EditMode テストは標準ゲートスクリプト `tools/check-unity-tests.sh` で実行・結果検証する。特定のテストアセンブリや名前空間・テスト名だけを実行する場合は `--assembly` または `--filter` を指定する。
+EditMode と PlayMode のテストは標準ゲートスクリプト `tools/check-unity-tests.sh` で実行・結果検証する。既定は EditMode で、PlayMode は `--platform PlayMode` を指定する。特定のテストアセンブリや名前空間・テスト名だけを実行する場合は `--assembly` または `--filter` を指定する。
 
 ```bash
 # 全 EditMode テストを実行する場合
@@ -102,6 +103,9 @@ tools/check-unity-tests.sh --filter "UnityKits.Navigation"
 
 # テストアセンブリ名で絞り込む場合
 tools/check-unity-tests.sh --assembly "UnityKits.Navigation.Tests.EditMode"
+
+# PlayMode テストを実行する場合
+tools/check-unity-tests.sh --platform PlayMode
 ```
 
 ### Godot 側のテストとサンドボックス

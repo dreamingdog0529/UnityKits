@@ -18,6 +18,10 @@
 - **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
 - **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。
 
+## ボクセルサイズとエージェント半径
+
+通行可否に使う必要クリアランスはボクセル単位の整数で、`ceil(半径 / ボクセルサイズ + 0.5)` で決まる。半径がボクセルサイズの半分をわずかでも超えると必要クリアランスは 1 ボクセルから 2 ボクセルへ跳ね上がり、階段や狭い通路が通行不能になりやすい。ボリュームをベイクする前に、ボクセルサイズと各エージェント半径から必要クリアランスを検算し、最狭部の幅がそれを満たすか確認する。
+
 ## 導入
 
 ### Unity UPM
