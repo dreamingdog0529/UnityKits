@@ -1008,19 +1008,19 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(controller.IsGuiCollapsed, Is.False);
 
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Off));
-            Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.EqualTo(0));
+            Assert.That(controller.FieldVisualizer.RenderedArrowCount, Is.EqualTo(0));
             controller.CycleFieldVisualization();
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Ground));
-            Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.GreaterThan(0));
+            Assert.That(controller.FieldVisualizer.RenderedArrowCount, Is.GreaterThan(0));
             controller.CycleFieldVisualization();
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Surface));
-            Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.GreaterThan(0));
+            Assert.That(controller.FieldVisualizer.RenderedArrowCount, Is.GreaterThan(0));
             controller.CycleFieldVisualization();
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Air));
-            Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.GreaterThan(0));
+            Assert.That(controller.FieldVisualizer.RenderedArrowCount, Is.GreaterThan(0));
             controller.CycleFieldVisualization();
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Off));
-            Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.EqualTo(0));
+            Assert.That(controller.FieldVisualizer.RenderedArrowCount, Is.EqualTo(0));
 
             LogAssert.NoUnexpectedReceived();
         }
@@ -1139,6 +1139,263 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             }
 
             LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_FieldOverlay_CoversElevationLayersAndPreservesLayersUnderCap()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+
+            var visualizer = controller.FieldVisualizer;
+            Assert.That(visualizer, Is.Not.Null);
+
+            var meshFilter = visualizer.GetComponent<MeshFilter>();
+            var meshRenderer = visualizer.GetComponent<MeshRenderer>();
+            Assert.That(meshFilter, Is.Not.Null);
+            Assert.That(meshRenderer, Is.Not.Null);
+
+            var voxelSize = controller.VolumeAsset.VoxelSize;
+            var lift = PathfindingFieldVisualizer.SurfaceLiftOffset;
+            var elevationBandTolerance = voxelSize * 0.6f;
+            var expectedLowerGroundY = PathfindingDemoConstants.LowerFloorTopY + voxelSize * 0.5f + lift;
+            var expectedUpperGroundY = PathfindingDemoConstants.UpperTerraceTopY + voxelSize * 0.5f + lift;
+            var wallMidMinY = PathfindingDemoConstants.LowerFloorTopY + voxelSize;
+            var wallMidMaxY = PathfindingDemoConstants.UpperTerraceTopY - voxelSize;
+            var frontWallZTolerance = voxelSize * 2.0f;
+            var airHighMinY = PathfindingDemoConstants.UpperTerraceTopY + voxelSize;
+            const int minArrowsPerElevationBand = 20;
+            const int minFrontWallArrows = 4;
+            const int forcedCapArrows = 128;
+            const int ultraTightCapArrows = 4;
+            const int overMaxCapArrows = PathfindingFieldVisualizer.MaxArrowCount + 500;
+            const float colorChannelTolerance = 0.01f;
+
+            controller.SetFieldVisualization(FieldVisualizationMode.Ground);
+            var groundMesh = meshFilter.sharedMesh;
+            Assert.That(meshRenderer.enabled, Is.True);
+            Assert.That(groundMesh, Is.Not.Null);
+            Assert.That(groundMesh.GetTopology(0), Is.EqualTo(MeshTopology.Triangles));
+            Assert.That(
+                visualizer.RenderedArrowCount,
+                Is.InRange(minArrowsPerElevationBand * 2, PathfindingFieldVisualizer.MaxArrowCount)
+            );
+
+            var groundVertices = groundMesh.vertices;
+            var groundColors = groundMesh.colors;
+            var groundLowerCount = CountArrowsInYBand(groundVertices, expectedLowerGroundY, elevationBandTolerance);
+            var groundUpperCount = CountArrowsInYBand(groundVertices, expectedUpperGroundY, elevationBandTolerance);
+            Assert.That(
+                groundLowerCount,
+                Is.GreaterThanOrEqualTo(minArrowsPerElevationBand),
+                $"Ground FieldOverlay must include lower walkable layer arrows near Y={expectedLowerGroundY:F2}m."
+            );
+            Assert.That(
+                groundUpperCount,
+                Is.GreaterThanOrEqualTo(minArrowsPerElevationBand),
+                $"Ground FieldOverlay must include upper walkable layer arrows near Y={expectedUpperGroundY:F2}m."
+            );
+            AssertVertexRgbMatches(groundColors, PathfindingDemoConstants.GroundColor, colorChannelTolerance);
+
+            controller.SetFieldVisualization(FieldVisualizationMode.Surface);
+            var surfaceMesh = meshFilter.sharedMesh;
+            Assert.That(meshRenderer.enabled, Is.True);
+            Assert.That(
+                visualizer.RenderedArrowCount,
+                Is.InRange(minArrowsPerElevationBand * 2, PathfindingFieldVisualizer.MaxArrowCount)
+            );
+
+            var surfaceVertices = surfaceMesh.vertices;
+            var surfaceColors = surfaceMesh.colors;
+            var surfaceLowerCount = CountArrowsInYBand(surfaceVertices, expectedLowerGroundY, elevationBandTolerance);
+            var surfaceUpperCount = CountArrowsInYBand(surfaceVertices, expectedUpperGroundY, elevationBandTolerance);
+            var surfaceFrontWallCount = CountArrowsNearWallPlane(
+                surfaceVertices,
+                PathfindingDemoConstants.UpperWallZ,
+                frontWallZTolerance,
+                wallMidMinY,
+                wallMidMaxY
+            );
+            Assert.That(surfaceLowerCount, Is.GreaterThanOrEqualTo(minArrowsPerElevationBand));
+            Assert.That(surfaceUpperCount, Is.GreaterThanOrEqualTo(minArrowsPerElevationBand));
+            Assert.That(
+                surfaceFrontWallCount,
+                Is.GreaterThanOrEqualTo(minFrontWallArrows),
+                "Surface FieldOverlay must include vertical wall arrows near UpperWallZ."
+            );
+            AssertVertexRgbMatches(surfaceColors, PathfindingDemoConstants.SurfaceColor, colorChannelTolerance);
+
+            controller.SetFieldVisualization(FieldVisualizationMode.Air);
+            var airMesh = meshFilter.sharedMesh;
+            Assert.That(meshRenderer.enabled, Is.True);
+            Assert.That(
+                visualizer.RenderedArrowCount,
+                Is.InRange(minArrowsPerElevationBand * 2, PathfindingFieldVisualizer.MaxArrowCount)
+            );
+
+            var airVertices = airMesh.vertices;
+            var airColors = airMesh.colors;
+            var airLowCount = CountArrowsInYRange(
+                airVertices,
+                PathfindingDemoConstants.LowerFloorTopY,
+                PathfindingDemoConstants.UpperTerraceTopY
+            );
+            var airHighCount = CountArrowsInYRange(airVertices, airHighMinY, float.MaxValue);
+            Assert.That(airLowCount, Is.GreaterThanOrEqualTo(minArrowsPerElevationBand));
+            Assert.That(airHighCount, Is.GreaterThanOrEqualTo(minArrowsPerElevationBand));
+            AssertVertexRgbMatches(airColors, PathfindingDemoConstants.AirColor, colorChannelTolerance);
+
+            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, forcedCapArrows);
+            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            var cappedGroundVertices = meshFilter.sharedMesh.vertices;
+            Assert.That(
+                CountArrowsInYBand(cappedGroundVertices, expectedLowerGroundY, elevationBandTolerance),
+                Is.GreaterThan(0),
+                "Capped Ground overlay must retain lower elevation layer."
+            );
+            Assert.That(
+                CountArrowsInYBand(cappedGroundVertices, expectedUpperGroundY, elevationBandTolerance),
+                Is.GreaterThan(0),
+                "Capped Ground overlay must retain upper elevation layer."
+            );
+
+            visualizer.RebuildFromField(
+                controller.SurfaceField,
+                PathfindingDemoConstants.SurfaceColor,
+                forcedCapArrows
+            );
+            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            var cappedSurfaceVertices = meshFilter.sharedMesh.vertices;
+            Assert.That(
+                CountArrowsInYBand(cappedSurfaceVertices, expectedLowerGroundY, elevationBandTolerance),
+                Is.GreaterThan(0)
+            );
+            Assert.That(
+                CountArrowsInYBand(cappedSurfaceVertices, expectedUpperGroundY, elevationBandTolerance),
+                Is.GreaterThan(0)
+            );
+            Assert.That(
+                CountArrowsNearWallPlane(
+                    cappedSurfaceVertices,
+                    PathfindingDemoConstants.UpperWallZ,
+                    frontWallZTolerance,
+                    wallMidMinY,
+                    wallMidMaxY
+                ),
+                Is.GreaterThan(0)
+            );
+
+            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, forcedCapArrows);
+            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, forcedCapArrows));
+            var cappedAirVertices = meshFilter.sharedMesh.vertices;
+            Assert.That(
+                CountArrowsInYRange(
+                    cappedAirVertices,
+                    PathfindingDemoConstants.LowerFloorTopY,
+                    PathfindingDemoConstants.UpperTerraceTopY
+                ),
+                Is.GreaterThan(0)
+            );
+            Assert.That(CountArrowsInYRange(cappedAirVertices, airHighMinY, float.MaxValue), Is.GreaterThan(0));
+
+            visualizer.RebuildFromField(
+                controller.GroundField,
+                PathfindingDemoConstants.GroundColor,
+                ultraTightCapArrows
+            );
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(ultraTightCapArrows));
+            Assert.That(meshRenderer.enabled, Is.True);
+
+            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, overMaxCapArrows);
+            Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, PathfindingFieldVisualizer.MaxArrowCount));
+
+            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, 0);
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(0));
+            Assert.That(meshRenderer.enabled, Is.False);
+
+            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, -1);
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(0));
+            Assert.That(meshRenderer.enabled, Is.False);
+
+            controller.SetFieldVisualization(FieldVisualizationMode.Off);
+            Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(0));
+            Assert.That(meshRenderer.enabled, Is.False);
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private static Vector3 ComputeArrowCenter(Vector3[] vertices, int baseIndex)
+        {
+            var tailCenter = (vertices[baseIndex] + vertices[baseIndex + 1]) * 0.5f;
+            var tip = vertices[baseIndex + PathfindingFieldVisualizer.VerticesPerArrow - 1];
+            return (tailCenter + tip) * 0.5f;
+        }
+
+        private static int CountArrowsInYBand(Vector3[] vertices, float targetY, float tolerance)
+        {
+            var count = 0;
+            var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+            for (var i = 0; i + stride <= vertices.Length; i += stride)
+            {
+                var center = ComputeArrowCenter(vertices, i);
+                if (Mathf.Abs(center.y - targetY) <= tolerance)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountArrowsInYRange(Vector3[] vertices, float minY, float maxY)
+        {
+            var count = 0;
+            var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+            for (var i = 0; i + stride <= vertices.Length; i += stride)
+            {
+                var center = ComputeArrowCenter(vertices, i);
+                if (center.y >= minY && center.y <= maxY)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static int CountArrowsNearWallPlane(
+            Vector3[] vertices,
+            float wallZ,
+            float zTolerance,
+            float minY,
+            float maxY
+        )
+        {
+            var count = 0;
+            var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+            for (var i = 0; i + stride <= vertices.Length; i += stride)
+            {
+                var center = ComputeArrowCenter(vertices, i);
+                if (center.y >= minY && center.y <= maxY && Mathf.Abs(center.z - wallZ) <= zTolerance)
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        private static void AssertVertexRgbMatches(Color[] colors, Color expected, float tolerance)
+        {
+            Assert.That(colors.Length, Is.GreaterThan(0));
+            for (var i = 0; i < colors.Length; i++)
+            {
+                Assert.That(colors[i].r, Is.EqualTo(expected.r).Within(tolerance));
+                Assert.That(colors[i].g, Is.EqualTo(expected.g).Within(tolerance));
+                Assert.That(colors[i].b, Is.EqualTo(expected.b).Within(tolerance));
+            }
         }
 
         private static float ComputeMaxAgentDistance(FlowFieldCrowdSimulation crowd, Vector3 goal)
