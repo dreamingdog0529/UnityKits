@@ -1,0 +1,34 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <LangVersion>12.0</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <AssemblyName>UnityKits.Audio.Godot</AssemblyName>
+    <RootNamespace>UnityKits.Audio.Godot</RootNamespace>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <IsPackable>true</IsPackable>
+    <PackageId>UnityKits.Audio.Godot</PackageId>
+    <Description>Godot 4 (.NET) adapter for UnityKits.Audio providing hierarchical channel playback, voice pooling, priority stealing, 3D spatial playback, and resource stream loading.</Description>
+    <PackageTags>godot;unitykits;audio;sound;spatial</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
+    <!-- Godot.SourceGenerators の ScriptPathAttribute が利用側の res://... 等と衝突しないようリポジトリルート基準パスを供給 -->
+    <GodotProjectDir>$([MSBuild]::EnsureTrailingSlash('$([System.IO.Path]::GetFullPath('$(MSBuildProjectDirectory)/../../..'))'))</GodotProjectDir>
+    <GodotProjectDirBase64>$([MSBuild]::ConvertToBase64('$(GodotProjectDir)'))</GodotProjectDirBase64>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <None Include="..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\src\UnityKits.Audio\UnityKits.Audio.csproj" PrivateAssets="none" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="GodotSharp" />
+    <PackageReference Include="Godot.SourceGenerators" ReferenceOutputAssembly="false" PrivateAssets="all" />
+    <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
+  </ItemGroup>
+</Project>

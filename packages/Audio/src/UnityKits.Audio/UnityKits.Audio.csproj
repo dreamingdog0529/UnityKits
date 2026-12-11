@@ -17,6 +17,9 @@
     <None Include="..\..\README.md" Pack="true" PackagePath="\" />
   </ItemGroup>
   <ItemGroup>
+    <InternalsVisibleTo Include="UnityKits.Audio.Godot" />
+  </ItemGroup>
+  <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\AssemblyInfo.cs" Link="AssemblyInfo.cs" />
     <Compile Include="..\..\Unity\Runtime\Audio.cs" Link="Audio.cs" />
     <Compile Include="..\..\Unity\Runtime\AudioChannel.cs" Link="AudioChannel.cs" />
