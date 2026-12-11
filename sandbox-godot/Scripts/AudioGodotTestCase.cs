@@ -37,8 +37,10 @@ namespace UnityKits.SandboxGodot
             private const float CrossfadeDurationSeconds = 0.03f;
             private const float CrossfadeWaitSeconds = 0.05f;
             private const float OverlappingFadeInSeconds = 0.03f;
-            private const float LoopRestartWaitSeconds = 0.06f;
+            private const float LoopRestartWaitSeconds = 0.08f;
+            private const float LoopRestartMaxWaitSeconds = 0.30f;
             private const float NaturalEndWaitSeconds = 0.08f;
+            private const float NaturalEndMaxWaitSeconds = 0.50f;
             private const double MicrosecondsPerSecond = 1_000_000d;
 
             private readonly Node _host;
@@ -59,6 +61,7 @@ namespace UnityKits.SandboxGodot
             private float _phaseElapsed;
             private ulong _phaseStartTicksUsec;
             private bool _followTargetMoved;
+            private bool _sawLoopPlayingAfterRestart;
 
             public AudioGodotCase(Node host)
             {
@@ -305,6 +308,7 @@ namespace UnityKits.SandboxGodot
                         _phase = 1;
                         _phaseElapsed = 0f;
                         _phaseStartTicksUsec = Godot.Time.GetTicksUsec();
+                        _sawLoopPlayingAfterRestart = false;
                     }
 
                     return false;
@@ -312,11 +316,28 @@ namespace UnityKits.SandboxGodot
 
                 if (_phase == 1)
                 {
-                    if (_phaseElapsed >= LoopRestartWaitSeconds && phaseRealElapsed >= LoopRestartWaitSeconds)
+                    var audioHost = _caseRoot!.GetNode<Node>("UnityKitsAudio");
+                    var voice2D1 = audioHost.GetNode<AudioStreamPlayer>("Voice2D_1");
+                    var reachedRestartWindow =
+                        _phaseElapsed >= LoopRestartWaitSeconds && phaseRealElapsed >= LoopRestartWaitSeconds;
+
+                    if (reachedRestartWindow && _loopHandle.IsAlive && voice2D1.Playing)
                     {
-                        var audioHost = _caseRoot!.GetNode<Node>("UnityKitsAudio");
+                        _sawLoopPlayingAfterRestart = true;
+                    }
+
+                    if (
+                        reachedRestartWindow
+                        && (
+                            _sawLoopPlayingAfterRestart
+                            || (
+                                _phaseElapsed >= LoopRestartMaxWaitSeconds
+                                && phaseRealElapsed >= LoopRestartMaxWaitSeconds
+                            )
+                        )
+                    )
+                    {
                         var voice3D0 = audioHost.GetNode<AudioStreamPlayer3D>("Voice3D_0");
-                        var voice2D1 = audioHost.GetNode<AudioStreamPlayer>("Voice2D_1");
 
                         AssertTrue(_followHandle.IsAlive, "Followed voice must survive target destruction.");
                         AssertNear(
@@ -347,9 +368,10 @@ namespace UnityKits.SandboxGodot
                             "SetPosition must update 3D GlobalPosition.Z."
                         );
 
-                        // 短い非ネイティブループ音声が ShortTone 長 (0.05s) 超過後も直接 Playing == true であること
+                        // GodotAudioHostNode の ProcessPriority が TestRunnerNode より後なため、
+                        // 終端フレーム単発の Playing == false に左右されないよう再始動後の再生観測で判定する。
                         AssertTrue(
-                            _loopHandle.IsAlive && voice2D1.Playing,
+                            _loopHandle.IsAlive && _sawLoopPlayingAfterRestart,
                             "Looping short voice must be actively playing after restart."
                         );
 
@@ -403,7 +425,15 @@ namespace UnityKits.SandboxGodot
 
                 if (_phase == 2)
                 {
-                    if (_phaseElapsed >= NaturalEndWaitSeconds && phaseRealElapsed >= NaturalEndWaitSeconds)
+                    var bothNaturalEnded = !_naturalEndVoiceHandle.IsAlive && !_naturalEndBgmHandle.IsAlive;
+                    var reachedNaturalEndMaxWait =
+                        _phaseElapsed >= NaturalEndMaxWaitSeconds && phaseRealElapsed >= NaturalEndMaxWaitSeconds;
+
+                    if (
+                        _phaseElapsed >= NaturalEndWaitSeconds
+                        && phaseRealElapsed >= NaturalEndWaitSeconds
+                        && (bothNaturalEnded || reachedNaturalEndMaxWait)
+                    )
                     {
                         var voice = _audio!.Channels.General.Voice;
                         var bgm = _audio.Channels.General.Bgm;
