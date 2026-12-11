@@ -776,11 +776,7 @@ namespace UnityKits.Pathfinding.FlowField
 
             CompletePending();
 
-            var requestedCell = Bounds.WorldToCell(requestedGoal);
-            if (!Bounds.IsInBounds(requestedCell))
-            {
-                return FlowFieldGoalResolution.Unresolved(requestedGoal);
-            }
+            var requestedInBounds = Bounds.IsInBounds(Bounds.WorldToCell(requestedGoal));
 
             EnsureCostFieldUpToDate();
             EnsureReachabilityListBuffers();
@@ -793,12 +789,15 @@ namespace UnityKits.Pathfinding.FlowField
             }
 
             var horizRadius = math.max(0, exactSnapHorizontalRadius);
-            var exactFound = TryFindLayerPreservingPassableCell(
-                requestedGoal,
-                horizRadius,
-                exactSnapVerticalRadius,
-                out var exactCell
-            );
+            var exactCell = default(int3);
+            var exactFound =
+                requestedInBounds
+                && TryFindLayerPreservingPassableCell(
+                    requestedGoal,
+                    horizRadius,
+                    exactSnapVerticalRadius,
+                    out exactCell
+                );
 
             _bfsUnreachableStartCells.Clear();
             _bfsResolvedGoalCells.Clear();
