@@ -127,6 +127,9 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         private const float MaxGroundHorizontalStepRatio = 0.9f;
         private const float MinVelocityEpsilonSq = 1e-6f;
         private const float MinStepDeltaTime = 1e-5f;
+        private const float MinArrivalSlowingWidth = 1.0f;
+        private const float ArrivalSlowingWidthRatio = 0.5f;
+        private const float SettledForceDeadzone = 0.05f;
 
         [ReadOnly]
         public FlowFieldReadOnly Field;
@@ -402,7 +405,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             var effectiveFlow = hasFlow ? flowDir : float3.zero;
             var speedScale = 1f;
 
-            if (stopDist > 0f && distToGoal <= stopDist)
+            if (!isRecovering && stopDist > 0f && distToGoal <= stopDist)
             {
                 if (flankWeight > 1e-4f && math.lengthsq(effectiveFlow) > 1e-4f)
                 {
@@ -431,6 +434,16 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 var tangent = math.normalizesafe(math.cross(upAxis, effectiveFlow), float3.zero) * sign;
                 effectiveFlow = math.normalizesafe(effectiveFlow + tangent * (flankWeight * 0.35f), effectiveFlow);
             }
+            else if (!isRecovering && stopDist > 0f)
+            {
+                var slowWidth = math.max(MinArrivalSlowingWidth, stopDist * ArrivalSlowingWidthRatio);
+                var approachFactor = math.saturate((distToGoal - stopDist) / slowWidth);
+                if (approachFactor < 1f)
+                {
+                    effectiveFlow *= approachFactor;
+                    speedScale = approachFactor;
+                }
+            }
 
             var groundFlow = effectiveFlow;
             if (mode == LocomotionMode.Ground && !isRecovering)
@@ -448,8 +461,9 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
             var isSurfaceCornerWrap =
                 mode == LocomotionMode.Surface
+                && hasFlow
                 && math.lengthsq(surfaceNormal) > 1e-4f
-                && math.abs(math.dot(effectiveFlow, surfaceNormal)) > 0.1f;
+                && math.abs(math.dot(flowDir, surfaceNormal)) > 0.1f;
             if (mode == LocomotionMode.Surface && !isSurfaceCornerWrap && math.lengthsq(surfaceNormal) > 1e-4f)
             {
                 combined -= surfaceNormal * math.dot(combined, surfaceNormal);
@@ -465,8 +479,21 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             float3 vel;
             if (math.isfinite(combinedLen) && combinedLen > 1e-4f)
             {
-                var targetSpeed = speedScale > 0f ? maxSpeed : maxSpeed * math.saturate(combinedLen);
-                vel = (combined / combinedLen) * math.min(maxSpeed, targetSpeed);
+                var flowScaleRef = math.max(1e-4f, FlowWeight);
+                var normalizedCombined = combinedLen / flowScaleRef;
+                var inSettlingDeadzone =
+                    speedScale < 1f
+                    && normalizedCombined <= SettledForceDeadzone
+                    && (speedScale == 0f || math.lengthsq(sepForce) > 1e-4f);
+                if (inSettlingDeadzone)
+                {
+                    vel = float3.zero;
+                }
+                else
+                {
+                    var targetSpeed = speedScale >= 1f ? maxSpeed : maxSpeed * math.saturate(normalizedCombined);
+                    vel = (combined / combinedLen) * math.min(maxSpeed, targetSpeed);
+                }
             }
             else
             {

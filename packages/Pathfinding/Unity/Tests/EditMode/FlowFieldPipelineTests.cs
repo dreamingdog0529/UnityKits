@@ -1588,6 +1588,195 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(math.distance(airField.GoalWorld, airNearest.PrimaryResolvedGoal), Is.LessThan(0.001f));
         }
 
+        [Test]
+        public void FlowFieldCrowd_StraightCorridor_MaintainsSpacingAndSettlesWithoutOscillation()
+        {
+            const int agentCount = 12;
+            const int columns = 4;
+            const float agentRadius = 0.42f;
+            const float visualDiameter = agentRadius * 2.0f;
+            const float separationRadius = 2.5f;
+            const float separationCellSize = 2.6f;
+            const float separationWeight = 3.5f;
+            const float stoppingDistance = 3.2f;
+            const float arrivalDistance = 3.8f;
+            const float spawnSpacing = 1.8f;
+            const float simStep = 0.05f;
+            const int maxTravelSteps = 240;
+            const int settleWarmupSteps = 30;
+            const int settleMeasureSteps = 30;
+            const float minOpenNearestNeighbor = 1.25f;
+            const float maxSettledStepDisplacement = 0.025f;
+            const float maxSettledCumulativeDisplacement = 0.25f;
+            const float baseSpeed = 6.0f;
+            const float minSpeedScale = 0.90f;
+            const float speedScaleSpan = 0.20f;
+            const int speedStride = 5;
+
+            var profile = AgentProfile.Ground(radius: 0.35f, height: 1.6f);
+            var settings = FlowFieldSettings
+                .Default.WithSeparation(
+                    cellSize: separationCellSize,
+                    radius: separationRadius,
+                    weight: separationWeight
+                )
+                .WithInitialAgentCapacity(agentCount * 2);
+
+            using var field = new FlowFieldWorld(float3.zero, new int3(48, 1, 16), 1.0f, in profile, settings);
+            field.SetCostBox(new int3(0, 0, 0), new int3(47, 0, 3), FlowFieldConstants.ImpassableCost);
+            field.SetCostBox(new int3(0, 0, 12), new int3(47, 0, 15), FlowFieldConstants.ImpassableCost);
+            var goal = new float3(40.5f, 0f, 8.0f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(settings);
+            const int rows = (agentCount + columns - 1) / columns;
+            for (var i = 0; i < agentCount; i++)
+            {
+                var col = i % columns;
+                var row = i / columns;
+                var x = 6.5f + (col - (columns - 1) * 0.5f) * spawnSpacing;
+                var z = 8.0f + (row - (rows - 1) * 0.5f) * spawnSpacing;
+                var speedScale =
+                    minSpeedScale + speedScaleSpan * (((i * speedStride) % agentCount) / (float)(agentCount - 1));
+                crowd.AddAgent(
+                    new float3(x, 0f, z),
+                    maxSpeed: baseSpeed * speedScale,
+                    radius: agentRadius,
+                    stoppingDistance: stoppingDistance
+                );
+            }
+
+            var sampleSteps = new[] { 20, 40, 60, 80 };
+            var sampleCursor = 0;
+            var arrivedAll = false;
+
+            for (var step = 1; step <= maxTravelSteps; step++)
+            {
+                crowd.Step(field, simStep);
+
+                if (sampleCursor < sampleSteps.Length && step == sampleSteps[sampleCursor])
+                {
+                    sampleCursor++;
+                    ComputeMinAndMeanNearest(crowd, out var minPair, out var meanNearest);
+                    Assert.That(
+                        minPair,
+                        Is.GreaterThanOrEqualTo(visualDiameter),
+                        $"Corridor step {step} min pair distance fell below diameter."
+                    );
+                    Assert.That(
+                        meanNearest,
+                        Is.GreaterThanOrEqualTo(minOpenNearestNeighbor),
+                        $"Corridor step {step} mean nearest neighbor distance was too small."
+                    );
+                }
+
+                var arrivedCount = 0;
+                var positions = crowd.Positions;
+                for (var i = 0; i < positions.Length; i++)
+                {
+                    if (math.distance(positions[i], goal) <= arrivalDistance)
+                    {
+                        arrivedCount++;
+                    }
+                }
+
+                if (arrivedCount == agentCount)
+                {
+                    arrivedAll = true;
+                    break;
+                }
+            }
+
+            Assert.That(arrivedAll, Is.True, "All agents must arrive in straight corridor within step budget.");
+            Assert.That(sampleCursor, Is.EqualTo(sampleSteps.Length), "All corridor travel samples must execute.");
+
+            for (var s = 0; s < settleWarmupSteps; s++)
+            {
+                crowd.Step(field, simStep);
+            }
+
+            var prevPositions = new float3[agentCount];
+            var cumulativeDisp = new float[agentCount];
+            var cur = crowd.Positions;
+            for (var i = 0; i < agentCount; i++)
+            {
+                prevPositions[i] = cur[i];
+            }
+
+            var maxDisp = 0f;
+            for (var s = 0; s < settleMeasureSteps; s++)
+            {
+                crowd.Step(field, simStep);
+                cur = crowd.Positions;
+                for (var i = 0; i < agentCount; i++)
+                {
+                    var d = math.distance(cur[i], prevPositions[i]);
+                    maxDisp = math.max(maxDisp, d);
+                    cumulativeDisp[i] += d;
+                    prevPositions[i] = cur[i];
+                }
+            }
+
+            var maxCumulativeDisp = 0f;
+            for (var i = 0; i < agentCount; i++)
+            {
+                maxCumulativeDisp = math.max(maxCumulativeDisp, cumulativeDisp[i]);
+            }
+
+            ComputeMinAndMeanNearest(crowd, out var settledMinPair, out _);
+            Assert.That(settledMinPair, Is.GreaterThanOrEqualTo(visualDiameter), "Settled corridor agents overlapped.");
+            Assert.That(
+                maxDisp,
+                Is.LessThanOrEqualTo(maxSettledStepDisplacement),
+                $"Settled corridor agents oscillated (maxStepDisp={maxDisp:F4}m)."
+            );
+            Assert.That(
+                maxCumulativeDisp,
+                Is.LessThanOrEqualTo(maxSettledCumulativeDisplacement),
+                $"Settled corridor cumulative drift exceeded threshold (maxCumDisp={maxCumulativeDisp:F4}m)."
+            );
+        }
+
+        private static void ComputeMinAndMeanNearest(
+            FlowFieldCrowdSimulation crowd,
+            out float minPairDistance,
+            out float meanNearestNeighborDistance
+        )
+        {
+            var positions = crowd.Positions;
+            var count = positions.Length;
+            minPairDistance = float.MaxValue;
+            var nearestSum = 0f;
+
+            for (var i = 0; i < count; i++)
+            {
+                var nearest = float.MaxValue;
+                for (var j = 0; j < count; j++)
+                {
+                    if (i == j)
+                    {
+                        continue;
+                    }
+
+                    var d = math.distance(positions[i], positions[j]);
+                    if (d < nearest)
+                    {
+                        nearest = d;
+                    }
+
+                    if (d < minPairDistance)
+                    {
+                        minPairDistance = d;
+                    }
+                }
+
+                nearestSum += nearest;
+            }
+
+            meanNearestNeighborDistance = nearestSum / math.max(1, count);
+        }
+
         private static float ComputeAverageDistance(FlowFieldCrowdSimulation crowd, float3 target)
         {
             var positions = crowd.Positions;
