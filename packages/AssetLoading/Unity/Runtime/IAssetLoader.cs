@@ -27,6 +27,8 @@ namespace UnityKits.AssetLoading
 
         AssetLoaderStats GetStats();
 
+        AssetLoaderSnapshot CaptureSnapshot(List<AssetEntrySnapshot> destination);
+
         IReadOnlyList<AssetEntrySnapshot> GetLoadedEntries();
 
         void CopyLoadedEntries(List<AssetEntrySnapshot> destination);

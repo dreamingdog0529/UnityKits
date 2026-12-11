@@ -17,6 +17,8 @@ namespace UnityKits.AssetLoading
         private readonly Func<object, bool>? _isNullAsset;
         private readonly Dictionary<AssetKey, Entry> _entries = new();
         private readonly Dictionary<AssetKey, PendingLoad> _pending = new();
+        private readonly Queue<AssetLoaderStats> _statsQueue = new();
+        private bool _drainingStats;
         private bool _disposed;
         private int _totalLeaseCount;
         private long _totalLoads;
@@ -105,6 +107,25 @@ namespace UnityKits.AssetLoading
             }
         }
 
+        public AssetLoaderSnapshot CaptureSnapshot(List<AssetEntrySnapshot> destination)
+        {
+            if (destination is null)
+            {
+                throw new ArgumentNullException(nameof(destination));
+            }
+
+            lock (_gate)
+            {
+                destination.Clear();
+                foreach (var entry in _entries.Values)
+                {
+                    destination.Add(new AssetEntrySnapshot(entry.Key, entry.LeaseCount));
+                }
+
+                return new AssetLoaderSnapshot(GetStatsLocked(), _disposed);
+            }
+        }
+
         public void CopyLoadedEntries(List<AssetEntrySnapshot> destination)
         {
             if (destination is null)
@@ -149,7 +170,6 @@ namespace UnityKits.AssetLoading
             var key = new AssetKey(address, typeof(T));
 
             Entry? invalidatedEntry = null;
-            AssetLoaderStats statsSnapshot = default;
             AssetLease<T>? acquired = null;
 
             lock (_gate)
@@ -165,7 +185,7 @@ namespace UnityKits.AssetLoading
                         cached.Released = true;
                         _totalReleases++;
                         invalidatedEntry = cached;
-                        statsSnapshot = GetStatsLocked();
+                        EnqueueStatsChangedLocked();
                     }
                     else
                     {
@@ -173,15 +193,22 @@ namespace UnityKits.AssetLoading
                         _totalLeaseCount++;
                         _cacheHits++;
                         acquired = new AssetLease<T>(this, cached, typed.Asset);
-                        statsSnapshot = GetStatsLocked();
+                        EnqueueStatsChangedLocked();
                     }
                 }
             }
 
             if (invalidatedEntry is not null)
             {
-                InvokeReleaseAndEvents(invalidatedEntry, releasedByDispose: false);
-                RaiseStatsChanged(statsSnapshot);
+                try
+                {
+                    InvokeReleaseAndEvents(invalidatedEntry, releasedByDispose: false);
+                }
+                finally
+                {
+                    DrainStatsChanged();
+                }
+
                 lease = null;
                 return false;
             }
@@ -190,7 +217,7 @@ namespace UnityKits.AssetLoading
             {
                 try
                 {
-                    RaiseStatsChanged(statsSnapshot);
+                    DrainStatsChanged();
                 }
                 catch
                 {
@@ -218,124 +245,141 @@ namespace UnityKits.AssetLoading
             where T : class
         {
             ValidateAddress(address);
+            var key = new AssetKey(address, typeof(T));
 
-            if (cancellationToken.IsCancellationRequested)
+            while (true)
             {
-                AssetLoaderStats cancelStats;
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    lock (_gate)
+                    {
+                        ThrowIfDisposedLocked();
+                        _totalCancellations++;
+                        EnqueueStatsChangedLocked();
+                    }
+
+                    DrainStatsChanged();
+                    return new ValueTask<AssetLease<T>>(Task.FromCanceled<AssetLease<T>>(cancellationToken));
+                }
+
+                Entry? invalidatedEntry = null;
+                AssetLease<T>? cachedLease = null;
+                PendingLoad<T>? pending = null;
+                PendingLoad<T>.Waiter? waiter = null;
+                var created = false;
+
                 lock (_gate)
                 {
                     ThrowIfDisposedLocked();
-                    _totalCancellations++;
-                    cancelStats = GetStatsLocked();
-                }
 
-                RaiseStatsChanged(cancelStats);
-                return new ValueTask<AssetLease<T>>(Task.FromCanceled<AssetLease<T>>(cancellationToken));
-            }
-
-            var key = new AssetKey(address, typeof(T));
-            Entry? invalidatedEntry = null;
-            AssetLease<T>? cachedLease = null;
-            PendingLoad<T>? pending = null;
-            PendingLoad<T>.Waiter? waiter = null;
-            var created = false;
-            AssetLoaderStats statsSnapshot;
-
-            lock (_gate)
-            {
-                ThrowIfDisposedLocked();
-
-                if (_entries.TryGetValue(key, out var cached))
-                {
-                    var typed = (Entry<T>)cached;
-                    if (IsNullAsset(typed.Asset))
+                    if (_entries.TryGetValue(key, out var cached))
                     {
-                        _entries.Remove(key);
-                        _totalLeaseCount -= cached.LeaseCount;
-                        cached.Released = true;
-                        _totalReleases++;
-                        invalidatedEntry = cached;
+                        var typed = (Entry<T>)cached;
+                        if (IsNullAsset(typed.Asset))
+                        {
+                            _entries.Remove(key);
+                            _totalLeaseCount -= cached.LeaseCount;
+                            cached.Released = true;
+                            _totalReleases++;
+                            invalidatedEntry = cached;
+                            EnqueueStatsChangedLocked();
+                        }
+                        else
+                        {
+                            cached.LeaseCount++;
+                            _totalLeaseCount++;
+                            _cacheHits++;
+                            cachedLease = new AssetLease<T>(this, cached, typed.Asset);
+                            EnqueueStatsChangedLocked();
+                        }
                     }
                     else
                     {
-                        cached.LeaseCount++;
-                        _totalLeaseCount++;
-                        _cacheHits++;
-                        cachedLease = new AssetLease<T>(this, cached, typed.Asset);
-                        statsSnapshot = GetStatsLocked();
-                        goto AfterLock;
+                        if (_pending.TryGetValue(key, out var existing))
+                        {
+                            pending = (PendingLoad<T>)existing;
+                            _dedupHits++;
+                        }
+                        else
+                        {
+                            pending = new PendingLoad<T>(this, key);
+                            _pending[key] = pending;
+                            _totalLoads++;
+                            created = true;
+                        }
+
+                        // 待機者の登録をバックエンド起動より先に行わないと、同期完了するバックエンドで
+                        // 完了通知とリース枠の予約が間に合わなくなる
+                        waiter = pending.AddWaiterLocked(cancellationToken);
+                        EnqueueStatsChangedLocked();
                     }
                 }
 
-                if (_pending.TryGetValue(key, out var existing))
+                if (invalidatedEntry is not null)
                 {
-                    pending = (PendingLoad<T>)existing;
-                    _dedupHits++;
-                }
-                else
-                {
-                    pending = new PendingLoad<T>(this, key);
-                    _pending[key] = pending;
-                    _totalLoads++;
-                    created = true;
+                    // 無効化解放で例外が起きても未起動 PendingLoad を残さないため、登録と分離して先に解放する
+                    try
+                    {
+                        InvokeReleaseAndEvents(invalidatedEntry, releasedByDispose: false);
+                    }
+                    finally
+                    {
+                        DrainStatsChanged();
+                    }
+
+                    continue;
                 }
 
-                // 待機者の登録をバックエンド起動より先に行わないと、同期完了するバックエンドで
-                // 完了通知とリース枠の予約が間に合わなくなる
-                waiter = pending.AddWaiterLocked(cancellationToken);
-                statsSnapshot = GetStatsLocked();
-            }
-
-            AfterLock:
-            if (invalidatedEntry is not null)
-            {
-                InvokeReleaseAndEvents(invalidatedEntry, releasedByDispose: false);
-            }
-
-            if (cachedLease is not null)
-            {
-                try
-                {
-                    RaiseStatsChanged(statsSnapshot);
-                }
-                catch
+                if (cachedLease is not null)
                 {
                     try
                     {
-                        cachedLease.Dispose();
+                        DrainStatsChanged();
                     }
                     catch
                     {
-                        // 元のイベント例外を優先して送出する
+                        try
+                        {
+                            cachedLease.Dispose();
+                        }
+                        catch
+                        {
+                            // 元のイベント例外を優先して送出する
+                        }
+
+                        throw;
                     }
 
+                    return new ValueTask<AssetLease<T>>(cachedLease);
+                }
+
+                try
+                {
+                    pending!.RegisterWaiterCancellation(waiter!);
+                    DrainStatsChanged();
+                }
+                catch
+                {
+                    pending!.RollbackWaiterOnStatsFailure(waiter!);
                     throw;
                 }
-
-                return new ValueTask<AssetLease<T>>(cachedLease);
-            }
-
-            pending!.RegisterWaiterCancellation(waiter!);
-            try
-            {
-                RaiseStatsChanged(statsSnapshot);
-            }
-            finally
-            {
-                if (created)
+                finally
                 {
-                    if (pending.IsCompleted)
+                    if (created)
                     {
-                        pending.Dispose();
-                    }
-                    else
-                    {
-                        _ = RunLoadAsync(address, pending);
+                        if (pending!.IsCompleted)
+                        {
+                            pending.Dispose();
+                        }
+                        else
+                        {
+                            _ = RunLoadAsync(address, pending);
+                        }
                     }
                 }
-            }
 
-            return new ValueTask<AssetLease<T>>(waiter!.Source.Task);
+                return new ValueTask<AssetLease<T>>(waiter!.Source.Task);
+            }
         }
 
         public async ValueTask<AssetLeaseGroup<T>> LoadManyAsync<T>(
@@ -350,6 +394,7 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(addresses));
             }
 
+            var callerSyncContext = SynchronizationContext.Current;
             var initialCapacity =
                 addresses is ICollection<string> collection ? collection.Count
                 : addresses is IReadOnlyCollection<string> readOnlyCollection ? readOnlyCollection.Count
@@ -361,22 +406,21 @@ namespace UnityKits.AssetLoading
                 addressList.Add(address);
             }
 
-            if (addressList.Count == 0)
+            if (cancellationToken.IsCancellationRequested)
             {
-                if (cancellationToken.IsCancellationRequested)
+                lock (_gate)
                 {
-                    AssetLoaderStats cancelStats;
-                    lock (_gate)
-                    {
-                        ThrowIfDisposedLocked();
-                        _totalCancellations++;
-                        cancelStats = GetStatsLocked();
-                    }
-
-                    RaiseStatsChanged(cancelStats);
-                    cancellationToken.ThrowIfCancellationRequested();
+                    ThrowIfDisposedLocked();
+                    _totalCancellations++;
+                    EnqueueStatsChangedLocked();
                 }
 
+                DrainStatsChanged();
+                cancellationToken.ThrowIfCancellationRequested();
+            }
+
+            if (addressList.Count == 0)
+            {
                 return new AssetLeaseGroup<T>(Array.Empty<AssetLease<T>>());
             }
 
@@ -438,6 +482,7 @@ namespace UnityKits.AssetLoading
 
                 if (pending is not null)
                 {
+                    var rollbackSyncContext = SynchronizationContext.Current ?? callerSyncContext;
                     for (var i = 0; i < pending.Count; i++)
                     {
                         var task = pending[i].Task;
@@ -452,31 +497,86 @@ namespace UnityKits.AssetLoading
                                 // ロールバック中に元の失敗例外を上書きしない
                             }
                         }
+                        else if (task.IsFaulted)
+                        {
+                            _ = task.Exception;
+                        }
                         else if (!task.IsCompleted)
                         {
-                            _ = task.ContinueWith(
-                                static completed =>
-                                {
-                                    if (completed.Status == TaskStatus.RanToCompletion)
+                            if (rollbackSyncContext is not null)
+                            {
+                                _ = task.ContinueWith(
+                                    static (completed, state) =>
                                     {
-                                        try
+                                        if (completed.Status == TaskStatus.RanToCompletion)
                                         {
-                                            completed.Result.Dispose();
+                                            var deferredLease = completed.Result;
+                                            try
+                                            {
+                                                ((SynchronizationContext)state!).Post(
+                                                    static leaseObj =>
+                                                    {
+                                                        try
+                                                        {
+                                                            ((AssetLease<T>)leaseObj!).Dispose();
+                                                        }
+                                                        catch
+                                                        {
+                                                            // 後発完了のロールバック解放で未観測例外を残さない
+                                                        }
+                                                    },
+                                                    deferredLease
+                                                );
+                                            }
+                                            catch
+                                            {
+                                                try
+                                                {
+                                                    deferredLease.Dispose();
+                                                }
+                                                catch
+                                                {
+                                                    // 後発完了のロールバック解放で未観測例外を残さない
+                                                }
+                                            }
                                         }
-                                        catch
+                                        else
                                         {
-                                            // 後発完了のロールバック解放で未観測例外を残さない
+                                            _ = completed.Exception;
                                         }
-                                    }
-                                    else
+                                    },
+                                    rollbackSyncContext,
+                                    CancellationToken.None,
+                                    TaskContinuationOptions.ExecuteSynchronously,
+                                    TaskScheduler.Default
+                                );
+                            }
+                            else
+                            {
+                                _ = task.ContinueWith(
+                                    static completed =>
                                     {
-                                        _ = completed.Exception;
-                                    }
-                                },
-                                CancellationToken.None,
-                                TaskContinuationOptions.ExecuteSynchronously,
-                                TaskScheduler.Default
-                            );
+                                        if (completed.Status == TaskStatus.RanToCompletion)
+                                        {
+                                            try
+                                            {
+                                                completed.Result.Dispose();
+                                            }
+                                            catch
+                                            {
+                                                // 後発完了のロールバック解放で未観測例外を残さない
+                                            }
+                                        }
+                                        else
+                                        {
+                                            _ = completed.Exception;
+                                        }
+                                    },
+                                    CancellationToken.None,
+                                    TaskContinuationOptions.ExecuteSynchronously,
+                                    TaskScheduler.Default
+                                );
+                            }
                         }
                     }
                 }
@@ -521,7 +621,6 @@ namespace UnityKits.AssetLoading
         {
             Entry[]? entriesToRelease = null;
             PendingLoad[]? pendingsToCancel = null;
-            AssetLoaderStats statsSnapshot = default;
             var changed = false;
 
             lock (_gate)
@@ -558,7 +657,7 @@ namespace UnityKits.AssetLoading
 
                 if (changed)
                 {
-                    statsSnapshot = GetStatsLocked();
+                    EnqueueStatsChangedLocked();
                 }
             }
 
@@ -598,7 +697,7 @@ namespace UnityKits.AssetLoading
             {
                 try
                 {
-                    RaiseStatsChanged(statsSnapshot);
+                    DrainStatsChanged();
                 }
                 catch (Exception exception)
                 {
@@ -620,7 +719,6 @@ namespace UnityKits.AssetLoading
         internal AssetLease<T> RetainEntry<T>(Entry entry, T asset)
             where T : class
         {
-            AssetLoaderStats statsSnapshot;
             AssetLease<T> retained;
             lock (_gate)
             {
@@ -632,12 +730,12 @@ namespace UnityKits.AssetLoading
                 entry.LeaseCount++;
                 _totalLeaseCount++;
                 retained = new AssetLease<T>(this, entry, asset);
-                statsSnapshot = GetStatsLocked();
+                EnqueueStatsChangedLocked();
             }
 
             try
             {
-                RaiseStatsChanged(statsSnapshot);
+                DrainStatsChanged();
             }
             catch
             {
@@ -659,7 +757,6 @@ namespace UnityKits.AssetLoading
         internal void ReleaseLease(Entry entry)
         {
             var shouldRelease = false;
-            AssetLoaderStats statsSnapshot;
 
             lock (_gate)
             {
@@ -678,7 +775,7 @@ namespace UnityKits.AssetLoading
                     shouldRelease = true;
                 }
 
-                statsSnapshot = GetStatsLocked();
+                EnqueueStatsChangedLocked();
             }
 
             if (shouldRelease)
@@ -689,12 +786,12 @@ namespace UnityKits.AssetLoading
                 }
                 finally
                 {
-                    RaiseStatsChanged(statsSnapshot);
+                    DrainStatsChanged();
                 }
             }
             else
             {
-                RaiseStatsChanged(statsSnapshot);
+                DrainStatsChanged();
             }
         }
 
@@ -707,13 +804,29 @@ namespace UnityKits.AssetLoading
 
                 if (IsDisposed || pending.IsCompleted)
                 {
-                    loaded.Release();
+                    try
+                    {
+                        loaded.Release();
+                    }
+                    catch
+                    {
+                        // fire-and-forget 経路で破棄後解放例外が未観測タスク例外にならないように隔離する
+                    }
+
                     return;
                 }
 
                 if (IsNullAsset(loaded.Asset))
                 {
-                    loaded.Release();
+                    try
+                    {
+                        loaded.Release();
+                    }
+                    catch
+                    {
+                        // null 解放例外より null 返却エラーの通知を優先する
+                    }
+
                     pending.CompleteException(
                         new InvalidOperationException($"Asset backend returned a null asset for address '{address}'.")
                     );
@@ -780,9 +893,67 @@ namespace UnityKits.AssetLoading
             );
         }
 
-        private void RaiseStatsChanged(AssetLoaderStats stats)
+        private void EnqueueStatsChangedLocked()
         {
-            StatsChanged?.Invoke(stats);
+            if (StatsChanged is not null)
+            {
+                _statsQueue.Enqueue(GetStatsLocked());
+            }
+        }
+
+        private void DrainStatsChanged()
+        {
+            lock (_gate)
+            {
+                if (_drainingStats || _statsQueue.Count == 0)
+                {
+                    return;
+                }
+
+                _drainingStats = true;
+            }
+
+            Exception? firstException = null;
+            while (true)
+            {
+                AssetLoaderStats next;
+                lock (_gate)
+                {
+                    if (_statsQueue.Count == 0)
+                    {
+                        _drainingStats = false;
+                        break;
+                    }
+
+                    next = _statsQueue.Dequeue();
+                }
+
+                try
+                {
+                    StatsChanged?.Invoke(next);
+                }
+                catch (Exception exception)
+                {
+                    firstException ??= exception;
+                }
+            }
+
+            if (firstException is not null)
+            {
+                ExceptionDispatchInfo.Capture(firstException).Throw();
+            }
+        }
+
+        private void DrainStatsChangedSafe()
+        {
+            try
+            {
+                DrainStatsChanged();
+            }
+            catch
+            {
+                // fire-and-forget 経路で統計通知ハンドラ例外が未観測タスク例外にならないように隔離する
+            }
         }
 
         private void RaiseAssetLoaded(AssetKey key, int leaseCount)
@@ -826,6 +997,8 @@ namespace UnityKits.AssetLoading
 
         internal abstract class Entry
         {
+            private volatile bool _released;
+
             protected Entry(AssetKey key)
             {
                 Key = key;
@@ -835,7 +1008,11 @@ namespace UnityKits.AssetLoading
 
             public int LeaseCount { get; set; }
 
-            public bool Released { get; set; }
+            public bool Released
+            {
+                get => _released;
+                set => _released = value;
+            }
 
             public abstract void Release();
         }
@@ -936,11 +1113,72 @@ namespace UnityKits.AssetLoading
                 }
             }
 
+            public void RollbackWaiterOnStatsFailure(Waiter waiter)
+            {
+                var shouldCancelCts = false;
+                var removed = false;
+                CancellationTokenRegistration registration = default;
+
+                lock (_owner._gate)
+                {
+                    if (!_completed && !waiter.Settled)
+                    {
+                        waiter.Settled = true;
+                        _waiters.Remove(waiter);
+                        removed = true;
+                        registration = waiter.TakeRegistrationLocked();
+
+                        if (_waiters.Count == 0)
+                        {
+                            _completed = true;
+                            _owner.RemovePendingLocked(_key, this);
+                            shouldCancelCts = BeginCancelInternalCtsLocked();
+                        }
+
+                        _owner.EnqueueStatsChangedLocked();
+                    }
+                }
+
+                registration.Dispose();
+
+                if (shouldCancelCts)
+                {
+                    try
+                    {
+                        ExecuteCancelInternalCts();
+                    }
+                    catch
+                    {
+                        // 元のイベント例外を優先して送出する
+                    }
+                }
+
+                if (removed)
+                {
+                    waiter.Source.TrySetCanceled(waiter.Token);
+                    _owner.DrainStatsChangedSafe();
+                }
+                else if (
+                    !waiter.Source.TrySetCanceled(waiter.Token)
+                    && waiter.Source.Task.Status == TaskStatus.RanToCompletion
+                )
+                {
+                    try
+                    {
+                        waiter.Source.Task.Result.Dispose();
+                    }
+                    catch
+                    {
+                        // 元のイベント例外を優先して送出する
+                    }
+                }
+            }
+
             public void CompleteSuccess(LoadedAsset<T> loaded)
             {
                 Waiter[]? settledWaiters;
                 AssetLease<T>[]? leases;
-                AssetLoaderStats statsSnapshot;
+                CancellationTokenRegistration[]? registrations;
 
                 lock (_owner._gate)
                 {
@@ -948,7 +1186,7 @@ namespace UnityKits.AssetLoading
                     {
                         settledWaiters = null;
                         leases = null;
-                        statsSnapshot = default;
+                        registrations = null;
                     }
                     else
                     {
@@ -960,7 +1198,8 @@ namespace UnityKits.AssetLoading
                         {
                             settledWaiters = Array.Empty<Waiter>();
                             leases = Array.Empty<AssetLease<T>>();
-                            statsSnapshot = _owner.GetStatsLocked();
+                            registrations = Array.Empty<CancellationTokenRegistration>();
+                            _owner.EnqueueStatsChangedLocked();
                         }
                         else
                         {
@@ -970,50 +1209,89 @@ namespace UnityKits.AssetLoading
 
                             settledWaiters = _waiters.ToArray();
                             leases = new AssetLease<T>[waiterCount];
+                            registrations = new CancellationTokenRegistration[waiterCount];
                             for (var i = 0; i < waiterCount; i++)
                             {
                                 settledWaiters[i].Settled = true;
+                                registrations[i] = settledWaiters[i].TakeRegistrationLocked();
                                 leases[i] = new AssetLease<T>(_owner, entry, loaded.Asset);
                             }
 
                             _waiters.Clear();
-                            statsSnapshot = _owner.GetStatsLocked();
+                            _owner.EnqueueStatsChangedLocked();
                         }
                     }
                 }
 
                 if (settledWaiters is null)
                 {
-                    loaded.Release();
+                    try
+                    {
+                        loaded.Release();
+                    }
+                    catch
+                    {
+                        // fire-and-forget 経路で破棄後解放例外が未観測タスク例外にならないように隔離する
+                    }
+
                     return;
                 }
 
                 if (settledWaiters.Length == 0)
                 {
-                    loaded.Release();
-                    _owner.RaiseStatsChanged(statsSnapshot);
+                    try
+                    {
+                        loaded.Release();
+                    }
+                    catch
+                    {
+                        // fire-and-forget 経路で解放例外が統計通知や未観測タスク例外へ波及しないように隔離する
+                    }
+                    finally
+                    {
+                        _owner.DrainStatsChangedSafe();
+                    }
+
                     return;
                 }
 
                 for (var i = 0; i < settledWaiters.Length; i++)
                 {
-                    settledWaiters[i].DisposeRegistration();
-                    settledWaiters[i].Source.TrySetResult(leases![i]);
+                    registrations![i].Dispose();
+                    if (!settledWaiters[i].Source.TrySetResult(leases![i]))
+                    {
+                        try
+                        {
+                            leases![i].Dispose();
+                        }
+                        catch
+                        {
+                            // fire-and-forget 経路で放棄リース解放例外が未観測タスク例外にならないように隔離する
+                        }
+                    }
                 }
 
-                _owner.RaiseAssetLoaded(_key, settledWaiters.Length);
-                _owner.RaiseStatsChanged(statsSnapshot);
+                try
+                {
+                    _owner.RaiseAssetLoaded(_key, settledWaiters.Length);
+                }
+                catch
+                {
+                    // fire-and-forget 経路でイベント例外が統計通知や未観測タスク例外へ波及しないように隔離する
+                }
+
+                _owner.DrainStatsChangedSafe();
             }
 
             public void CompleteException(Exception exception)
             {
                 Waiter[]? settledWaiters;
-                AssetLoaderStats statsSnapshot;
+                CancellationTokenRegistration[]? registrations;
                 var canceledException = exception as OperationCanceledException;
 
                 lock (_owner._gate)
                 {
-                    if (_completed)
+                    if (_completed || _owner._disposed)
                     {
                         return;
                     }
@@ -1022,9 +1300,11 @@ namespace UnityKits.AssetLoading
                     _owner.RemovePendingLocked(_key, this);
 
                     settledWaiters = _waiters.ToArray();
+                    registrations = new CancellationTokenRegistration[settledWaiters.Length];
                     for (var i = 0; i < settledWaiters.Length; i++)
                     {
                         settledWaiters[i].Settled = true;
+                        registrations[i] = settledWaiters[i].TakeRegistrationLocked();
                     }
 
                     _waiters.Clear();
@@ -1038,12 +1318,12 @@ namespace UnityKits.AssetLoading
                         _owner._totalFailures++;
                     }
 
-                    statsSnapshot = _owner.GetStatsLocked();
+                    _owner.EnqueueStatsChangedLocked();
                 }
 
                 for (var i = 0; i < settledWaiters.Length; i++)
                 {
-                    settledWaiters[i].DisposeRegistration();
+                    registrations[i].Dispose();
                     if (canceledException is not null)
                     {
                         settledWaiters[i].Source.TrySetCanceled(canceledException.CancellationToken);
@@ -1056,15 +1336,23 @@ namespace UnityKits.AssetLoading
 
                 if (canceledException is null)
                 {
-                    _owner.RaiseLoadFailed(_key, exception);
+                    try
+                    {
+                        _owner.RaiseLoadFailed(_key, exception);
+                    }
+                    catch
+                    {
+                        // fire-and-forget 経路でイベント例外が統計通知や未観測タスク例外へ波及しないように隔離する
+                    }
                 }
 
-                _owner.RaiseStatsChanged(statsSnapshot);
+                _owner.DrainStatsChangedSafe();
             }
 
             public override void CancelForDispose()
             {
                 Waiter[] settledWaiters;
+                CancellationTokenRegistration[] registrations;
                 var shouldCancelCts = false;
 
                 lock (_owner._gate)
@@ -1078,29 +1366,36 @@ namespace UnityKits.AssetLoading
                     _owner.RemovePendingLocked(_key, this);
 
                     settledWaiters = _waiters.ToArray();
+                    registrations = new CancellationTokenRegistration[settledWaiters.Length];
                     for (var i = 0; i < settledWaiters.Length; i++)
                     {
                         settledWaiters[i].Settled = true;
+                        registrations[i] = settledWaiters[i].TakeRegistrationLocked();
                     }
 
                     _waiters.Clear();
                     shouldCancelCts = BeginCancelInternalCtsLocked();
                 }
 
-                for (var i = 0; i < settledWaiters.Length; i++)
+                for (var i = 0; i < registrations.Length; i++)
                 {
-                    settledWaiters[i].DisposeRegistration();
+                    registrations[i].Dispose();
                 }
 
-                if (shouldCancelCts)
+                try
                 {
-                    ExecuteCancelInternalCts();
+                    if (shouldCancelCts)
+                    {
+                        ExecuteCancelInternalCts();
+                    }
                 }
-
-                var disposedException = new ObjectDisposedException(nameof(AssetLoader));
-                for (var i = 0; i < settledWaiters.Length; i++)
+                finally
                 {
-                    settledWaiters[i].Source.TrySetException(disposedException);
+                    var disposedException = new ObjectDisposedException(nameof(AssetLoader));
+                    for (var i = 0; i < settledWaiters.Length; i++)
+                    {
+                        settledWaiters[i].Source.TrySetException(disposedException);
+                    }
                 }
             }
 
@@ -1133,7 +1428,7 @@ namespace UnityKits.AssetLoading
             private void OnWaiterCanceled(Waiter waiter, CancellationToken token)
             {
                 var shouldCancelCts = false;
-                AssetLoaderStats statsSnapshot;
+                CancellationTokenRegistration registration;
 
                 lock (_owner._gate)
                 {
@@ -1143,6 +1438,7 @@ namespace UnityKits.AssetLoading
                     }
 
                     waiter.Settled = true;
+                    registration = waiter.TakeRegistrationLocked();
                     _waiters.Remove(waiter);
                     _owner._totalCancellations++;
 
@@ -1153,18 +1449,23 @@ namespace UnityKits.AssetLoading
                         shouldCancelCts = BeginCancelInternalCtsLocked();
                     }
 
-                    statsSnapshot = _owner.GetStatsLocked();
+                    _owner.EnqueueStatsChangedLocked();
                 }
 
-                waiter.DisposeRegistration();
+                registration.Dispose();
 
-                if (shouldCancelCts)
+                try
                 {
-                    ExecuteCancelInternalCts();
+                    if (shouldCancelCts)
+                    {
+                        ExecuteCancelInternalCts();
+                    }
                 }
-
-                waiter.Source.TrySetCanceled(token);
-                _owner.RaiseStatsChanged(statsSnapshot);
+                finally
+                {
+                    waiter.Source.TrySetCanceled(token);
+                    _owner.DrainStatsChanged();
+                }
             }
 
             private bool BeginCancelInternalCtsLocked()
@@ -1232,11 +1533,11 @@ namespace UnityKits.AssetLoading
 
                 public bool Settled { get; set; }
 
-                public void DisposeRegistration()
+                public CancellationTokenRegistration TakeRegistrationLocked()
                 {
                     var registration = _registration;
                     _registration = default;
-                    registration.Dispose();
+                    return registration;
                 }
 
                 public void Cancel()

@@ -32,20 +32,24 @@ namespace UnityKits.AssetLoading
         {
             get
             {
-                if (Volatile.Read(ref _entry) is not { Released: false })
+                var entry = Volatile.Read(ref _entry);
+                var asset = Volatile.Read(ref _asset);
+                if (entry is not { Released: false } || asset is null)
                 {
                     throw new ObjectDisposedException(nameof(AssetLease<T>));
                 }
 
-                return _asset!;
+                return asset;
             }
         }
 
         public bool TryGetAsset([NotNullWhen(true)] out T? asset)
         {
-            if (Volatile.Read(ref _entry) is { Released: false })
+            var entry = Volatile.Read(ref _entry);
+            var localAsset = Volatile.Read(ref _asset);
+            if (entry is { Released: false } && localAsset is not null)
             {
-                asset = _asset!;
+                asset = localAsset;
                 return true;
             }
 
@@ -59,7 +63,7 @@ namespace UnityKits.AssetLoading
         public AssetLease<T> Retain()
         {
             var entry = Volatile.Read(ref _entry);
-            var asset = _asset;
+            var asset = Volatile.Read(ref _asset);
             if (entry is not { Released: false } || asset is null)
             {
                 throw new ObjectDisposedException(nameof(AssetLease<T>));
@@ -76,7 +80,7 @@ namespace UnityKits.AssetLoading
                 return;
             }
 
-            _asset = null;
+            Volatile.Write(ref _asset, null);
             _owner.ReleaseLease(entry);
         }
     }
