@@ -9,8 +9,44 @@ using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.FlowField
 {
+    public enum FlowFieldGoalResolutionKind
+    {
+        None = 0,
+        Exact = 1,
+        NearestReachable = 2,
+    }
+
+    public readonly struct FlowFieldGoalResolution
+    {
+        public FlowFieldGoalResolutionKind Kind { get; }
+        public float3 RequestedGoal { get; }
+        public float3 PrimaryResolvedGoal { get; }
+        public int ResolvedGoalCount { get; }
+
+        public bool IsSuccess => Kind != FlowFieldGoalResolutionKind.None;
+        public bool IsNearestFallback => Kind == FlowFieldGoalResolutionKind.NearestReachable;
+
+        public FlowFieldGoalResolution(
+            FlowFieldGoalResolutionKind kind,
+            float3 requestedGoal,
+            float3 primaryResolvedGoal,
+            int resolvedGoalCount
+        )
+        {
+            Kind = kind;
+            RequestedGoal = requestedGoal;
+            PrimaryResolvedGoal = primaryResolvedGoal;
+            ResolvedGoalCount = resolvedGoalCount;
+        }
+
+        public static FlowFieldGoalResolution Unresolved(float3 requestedGoal) =>
+            new(FlowFieldGoalResolutionKind.None, requestedGoal, float3.zero, 0);
+    }
+
     public struct FlowFieldReadOnly
     {
+        private const float VerticalTransitionFlowThreshold = 0.1f;
+
         [ReadOnly]
         public NativeArray<byte> CostField;
 
@@ -165,7 +201,7 @@ namespace UnityKits.Pathfinding.FlowField
             {
                 var normal = SurfaceNormals[idx];
                 // 外角回り込みや内角遷移（床→壁・壁→屋上・壁→天井）時は法線成分を保持するため baseDir を直接返す。
-                if (math.abs(math.dot(baseDir, normal)) > 0.1f)
+                if (math.abs(math.dot(baseDir, normal)) > VerticalTransitionFlowThreshold)
                 {
                     direction = baseDir;
                     return true;
@@ -179,6 +215,16 @@ namespace UnityKits.Pathfinding.FlowField
 
             if (Mode == LocomotionMode.Ground || Bounds.Dimensions.y == 1)
             {
+                if (
+                    Mode == LocomotionMode.Ground
+                    && Bounds.Dimensions.y > 1
+                    && math.abs(baseDir.y) > VerticalTransitionFlowThreshold
+                )
+                {
+                    direction = baseDir;
+                    return true;
+                }
+
                 direction = SampleBilinearXZ(worldPosition, cell.y, baseDir);
                 return true;
             }
@@ -360,6 +406,14 @@ namespace UnityKits.Pathfinding.FlowField
 
     public sealed class FlowFieldWorld : IFlowField
     {
+        public const int DefaultGoalSnapHorizontalRadius = 3;
+        private const int GroundDefaultGoalSnapVerticalRadius = 1;
+        private const int PreferredVerticalSnapRadius = 1;
+        private const int FallbackVerticalSnapRadius = 2;
+        private const int AgentStartSnapRadius = 3;
+        private const int DefaultParallelBatchSize = 64;
+        private const float SurfaceNormalDotEpsilon = 1e-3f;
+
         private struct ObstacleEntry
         {
             public uint Generation;
@@ -399,6 +453,14 @@ namespace UnityKits.Pathfinding.FlowField
         private NativeList<PreparedObstacle> _activeObstacles;
         private NativeList<PreparedAreaVolume> _activeAreaVolumes;
 
+        private NativeArray<int> _bfsVisitedGeneration;
+        private NativeArray<byte> _bfsBidirectionalCovered;
+        private NativeArray<uint> _bfsQueue;
+        private NativeList<int3> _bfsStartCells;
+        private NativeHashSet<int> _bfsStartCellSet;
+        private NativeList<int3> _bfsUnreachableStartCells;
+        private NativeList<int3> _bfsResolvedGoalCells;
+
         private ObstacleEntry[] _obstacleSlots = new ObstacleEntry[16];
         private readonly Queue<int> _freeObstacleSlots = new();
         private AreaVolumeEntry[] _areaVolumeSlots = new AreaVolumeEntry[16];
@@ -416,6 +478,9 @@ namespace UnityKits.Pathfinding.FlowField
         internal bool IsDisposed => _disposed;
         internal NativeArray<float3> GoalPositionsArray => _goalWorldPositions.AsArray();
         internal NativeArray<int> GoalOwnersArray => _goalOwners;
+        internal NativeArray<byte> SurfaceMasksArray => _surfaceMasks;
+        internal int MaxStepVoxels => TraversalRules.ComputeMaxStepVoxels(in _profile, Bounds.CellSize);
+        internal int MaxDropVoxels => TraversalRules.ComputeMaxDropVoxels(in _profile, Bounds.CellSize);
 
         public FlowFieldGridBounds Bounds { get; }
         public AgentProfile Profile => _profile;
@@ -684,6 +749,387 @@ namespace UnityKits.Pathfinding.FlowField
             _flowDirty = true;
         }
 
+        public float3 GetGoalWorld(int index)
+        {
+            ThrowIfDisposed();
+            CompletePending();
+            if ((uint)index >= (uint)_goalWorldPositions.Length)
+            {
+                throw new ArgumentOutOfRangeException(nameof(index));
+            }
+
+            return _goalWorldPositions[index];
+        }
+
+        public FlowFieldGoalResolution SetGoalOrNearestReachable(
+            float3 requestedGoal,
+            ReadOnlySpan<float3> agentPositions,
+            int exactSnapHorizontalRadius = DefaultGoalSnapHorizontalRadius,
+            int exactSnapVerticalRadius = -1
+        )
+        {
+            ThrowIfDisposed();
+            if (!math.all(math.isfinite(requestedGoal)))
+            {
+                throw new ArgumentException("Goal position must be finite.", nameof(requestedGoal));
+            }
+
+            CompletePending();
+
+            var requestedCell = Bounds.WorldToCell(requestedGoal);
+            if (!Bounds.IsInBounds(requestedCell))
+            {
+                return FlowFieldGoalResolution.Unresolved(requestedGoal);
+            }
+
+            EnsureCostFieldUpToDate();
+            EnsureReachabilityListBuffers();
+
+            _bfsStartCells.Clear();
+            CollectUniqueStartCells(agentPositions, _bfsStartCells);
+            if (_bfsStartCells.Length == 0)
+            {
+                return FlowFieldGoalResolution.Unresolved(requestedGoal);
+            }
+
+            var horizRadius = math.max(0, exactSnapHorizontalRadius);
+            var exactFound = TryFindLayerPreservingPassableCell(
+                requestedGoal,
+                horizRadius,
+                exactSnapVerticalRadius,
+                out var exactCell
+            );
+
+            _bfsUnreachableStartCells.Clear();
+            _bfsResolvedGoalCells.Clear();
+
+            if (exactFound)
+            {
+                var exactWorld = Bounds.CellToWorldCenter(exactCell);
+                SetGoal(exactWorld);
+                EnsureIntegrationFieldUpToDate();
+
+                var anyReachable = false;
+                for (var i = 0; i < _bfsStartCells.Length; i++)
+                {
+                    var startCell = _bfsStartCells[i];
+                    var startIdx = Bounds.CellToIndex(startCell);
+                    if (_integrationField[startIdx] == FlowFieldConstants.UnreachableCost)
+                    {
+                        _bfsUnreachableStartCells.Add(startCell);
+                    }
+                    else
+                    {
+                        anyReachable = true;
+                    }
+                }
+
+                if (_bfsUnreachableStartCells.Length == 0)
+                {
+                    Rebuild();
+                    return new FlowFieldGoalResolution(FlowFieldGoalResolutionKind.Exact, requestedGoal, exactWorld, 1);
+                }
+
+                if (anyReachable)
+                {
+                    _bfsResolvedGoalCells.Add(exactCell);
+                }
+            }
+            else
+            {
+                for (var i = 0; i < _bfsStartCells.Length; i++)
+                {
+                    _bfsUnreachableStartCells.Add(_bfsStartCells[i]);
+                }
+            }
+
+            EnsureBfsGridBuffers();
+            var maxStep = MaxStepVoxels;
+            var maxDrop = MaxDropVoxels;
+            var minDot = math.cos(math.radians(_profile.MaxSurfaceAngleDeltaDegrees)) - SurfaceNormalDotEpsilon;
+
+            var resolveJob = new ResolveNearestReachableGoalsJob
+            {
+                CostField = _costField,
+                SurfaceNormals = _surfaceNormals,
+                SurfaceMasks = _surfaceMasks,
+                UnreachableStartCells = _bfsUnreachableStartCells.AsArray(),
+                Bounds = Bounds,
+                Mode = _profile.Mode,
+                MaxStepVoxels = maxStep,
+                MaxDropVoxels = maxDrop,
+                MinSurfaceNormalDot = minDot,
+                RequestedGoal = requestedGoal,
+                VisitedGeneration = _bfsVisitedGeneration,
+                BidirectionalCovered = _bfsBidirectionalCovered,
+                Queue = _bfsQueue,
+                OutGoalCells = _bfsResolvedGoalCells,
+            };
+            resolveJob.Schedule().Complete();
+
+            if (_bfsResolvedGoalCells.Length == 0)
+            {
+                return FlowFieldGoalResolution.Unresolved(requestedGoal);
+            }
+
+            var primarySlot = 0;
+            var primaryGoal = Bounds.CellToWorldCenter(_bfsResolvedGoalCells[0]);
+            var primaryIdx = Bounds.CellToIndex(_bfsResolvedGoalCells[0]);
+            var primaryDistSq = math.distancesq(primaryGoal, requestedGoal);
+
+            for (var i = 1; i < _bfsResolvedGoalCells.Length; i++)
+            {
+                var cell = _bfsResolvedGoalCells[i];
+                var worldPos = Bounds.CellToWorldCenter(cell);
+                var idx = Bounds.CellToIndex(cell);
+                var distSq = math.distancesq(worldPos, requestedGoal);
+                if (distSq < primaryDistSq || (distSq == primaryDistSq && idx < primaryIdx))
+                {
+                    primarySlot = i;
+                    primaryDistSq = distSq;
+                    primaryIdx = idx;
+                    primaryGoal = worldPos;
+                }
+            }
+
+            _goalCells.Clear();
+            _goalWorldPositions.Clear();
+            _goalCells.Add(_bfsResolvedGoalCells[primarySlot]);
+            _goalWorldPositions.Add(primaryGoal);
+            for (var i = 0; i < _bfsResolvedGoalCells.Length; i++)
+            {
+                if (i == primarySlot)
+                {
+                    continue;
+                }
+
+                var cell = _bfsResolvedGoalCells[i];
+                _goalCells.Add(cell);
+                _goalWorldPositions.Add(Bounds.CellToWorldCenter(cell));
+            }
+
+            _integrationDirty = true;
+            _flowDirty = true;
+            Rebuild();
+
+            return new FlowFieldGoalResolution(
+                FlowFieldGoalResolutionKind.NearestReachable,
+                requestedGoal,
+                primaryGoal,
+                _goalCells.Length
+            );
+        }
+
+        private void EnsureCostFieldUpToDate()
+        {
+            if (!_baseCostDirty && !_costDirty)
+            {
+                return;
+            }
+
+            ScheduleCostFieldUpdate(default).Complete();
+        }
+
+        private void EnsureIntegrationFieldUpToDate()
+        {
+            if (!_baseCostDirty && !_costDirty && !_integrationDirty)
+            {
+                return;
+            }
+
+            var handle = ScheduleCostFieldUpdate(default);
+            handle = ScheduleIntegrationUpdate(handle);
+            handle.Complete();
+        }
+
+        private void EnsureReachabilityListBuffers()
+        {
+            if (!_bfsStartCells.IsCreated)
+            {
+                _bfsStartCells = new NativeList<int3>(16, Allocator.Persistent);
+            }
+
+            if (!_bfsStartCellSet.IsCreated)
+            {
+                _bfsStartCellSet = new NativeHashSet<int>(16, Allocator.Persistent);
+            }
+
+            if (!_bfsUnreachableStartCells.IsCreated)
+            {
+                _bfsUnreachableStartCells = new NativeList<int3>(16, Allocator.Persistent);
+            }
+
+            if (!_bfsResolvedGoalCells.IsCreated)
+            {
+                _bfsResolvedGoalCells = new NativeList<int3>(8, Allocator.Persistent);
+            }
+        }
+
+        private void EnsureBfsGridBuffers()
+        {
+            var cellCount = Bounds.CellCount;
+            if (!_bfsVisitedGeneration.IsCreated)
+            {
+                _bfsVisitedGeneration = new NativeArray<int>(cellCount, Allocator.Persistent);
+            }
+
+            if (!_bfsBidirectionalCovered.IsCreated)
+            {
+                _bfsBidirectionalCovered = new NativeArray<byte>(cellCount, Allocator.Persistent);
+            }
+
+            if (!_bfsQueue.IsCreated)
+            {
+                _bfsQueue = new NativeArray<uint>(cellCount, Allocator.Persistent);
+            }
+        }
+
+        private void CollectUniqueStartCells(ReadOnlySpan<float3> agentPositions, NativeList<int3> output)
+        {
+            _bfsStartCellSet.Clear();
+            var startVertRadius =
+                _profile.Mode == LocomotionMode.Ground ? GroundDefaultGoalSnapVerticalRadius : AgentStartSnapRadius;
+
+            for (var i = 0; i < agentPositions.Length; i++)
+            {
+                var pos = agentPositions[i];
+                if (!math.all(math.isfinite(pos)))
+                {
+                    continue;
+                }
+
+                if (!TryFindNearestPassableWithinLimits(pos, AgentStartSnapRadius, startVertRadius, out var cell))
+                {
+                    continue;
+                }
+
+                if (_bfsStartCellSet.Add(Bounds.CellToIndex(cell)))
+                {
+                    output.Add(cell);
+                }
+            }
+        }
+
+        private bool TryFindLayerPreservingPassableCell(
+            float3 worldPos,
+            int maxHorizontalRadius,
+            int explicitVerticalRadius,
+            out int3 passableCell
+        )
+        {
+            if (explicitVerticalRadius >= 0)
+            {
+                return TryFindNearestPassableWithinLimits(
+                    worldPos,
+                    maxHorizontalRadius,
+                    explicitVerticalRadius,
+                    out passableCell
+                );
+            }
+
+            if (_profile.Mode == LocomotionMode.Ground)
+            {
+                return TryFindNearestPassableWithinLimits(
+                    worldPos,
+                    maxHorizontalRadius,
+                    GroundDefaultGoalSnapVerticalRadius,
+                    out passableCell
+                );
+            }
+
+            if (
+                TryFindNearestPassableWithinLimits(
+                    worldPos,
+                    maxHorizontalRadius,
+                    PreferredVerticalSnapRadius,
+                    out passableCell
+                )
+            )
+            {
+                return true;
+            }
+
+            return TryFindNearestPassableWithinLimits(
+                worldPos,
+                maxHorizontalRadius,
+                FallbackVerticalSnapRadius,
+                out passableCell
+            );
+        }
+
+        private bool TryFindNearestPassableWithinLimits(
+            float3 worldPos,
+            int maxHorizontalRadius,
+            int maxVerticalRadius,
+            out int3 passableCell
+        )
+        {
+            passableCell = default;
+            var maxVert = Bounds.Dimensions.y == 1 ? 0 : math.max(0, maxVerticalRadius);
+            var maxHoriz = math.max(0, maxHorizontalRadius);
+
+            var centerCell = Bounds.WorldToCell(worldPos);
+            if (
+                centerCell.x < -maxHoriz
+                || centerCell.x >= Bounds.Dimensions.x + maxHoriz
+                || centerCell.y < -maxVert
+                || centerCell.y >= Bounds.Dimensions.y + maxVert
+                || centerCell.z < -maxHoriz
+                || centerCell.z >= Bounds.Dimensions.z + maxHoriz
+            )
+            {
+                return false;
+            }
+
+            var clampedCenter = math.clamp(centerCell, int3.zero, Bounds.Dimensions - new int3(1));
+            var found = false;
+            var bestDistSq = float.MaxValue;
+            var bestIdx = int.MaxValue;
+            var maxR = math.max(maxHoriz, maxVert);
+
+            for (var r = 0; r <= maxR && !found; r++)
+            {
+                var dyLimit = math.min(r, maxVert);
+                var horizLimit = math.min(r, maxHoriz);
+                for (var dy = -dyLimit; dy <= dyLimit; dy++)
+                {
+                    for (var dz = -horizLimit; dz <= horizLimit; dz++)
+                    {
+                        for (var dx = -horizLimit; dx <= horizLimit; dx++)
+                        {
+                            if (math.max(math.abs(dx), math.max(math.abs(dy), math.abs(dz))) != r)
+                            {
+                                continue;
+                            }
+
+                            var cell = clampedCenter + new int3(dx, dy, dz);
+                            if (!Bounds.IsInBounds(cell))
+                            {
+                                continue;
+                            }
+
+                            var idx = Bounds.CellToIndex(cell);
+                            if (_costField[idx] == FlowFieldConstants.ImpassableCost)
+                            {
+                                continue;
+                            }
+
+                            var distSq = math.distancesq(Bounds.CellToWorldCenter(cell), worldPos);
+                            if (distSq < bestDistSq || (distSq == bestDistSq && idx < bestIdx))
+                            {
+                                bestDistSq = distSq;
+                                bestIdx = idx;
+                                passableCell = cell;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return found;
+        }
+
         public void SetCellCost(int3 cell, byte cost)
         {
             ThrowIfDisposed();
@@ -877,6 +1323,41 @@ namespace UnityKits.Pathfinding.FlowField
             }
 
             var handle = _hasPendingHandle ? JobHandle.CombineDependencies(dependency, _pendingHandle) : dependency;
+            handle = ScheduleCostFieldUpdate(handle);
+            handle = ScheduleIntegrationUpdate(handle);
+
+            if (_flowDirty)
+            {
+                var maxStep = MaxStepVoxels;
+                var maxDrop = MaxDropVoxels;
+                var minDot = math.cos(math.radians(_profile.MaxSurfaceAngleDeltaDegrees)) - SurfaceNormalDotEpsilon;
+
+                var flowJob = new BuildFlowVectorsJob
+                {
+                    CostField = _costField,
+                    IntegrationField = _integrationField,
+                    SurfaceNormals = _surfaceNormals,
+                    SurfaceMasks = _surfaceMasks,
+                    Bounds = Bounds,
+                    Mode = _profile.Mode,
+                    MaxStepVoxels = maxStep,
+                    MaxDropVoxels = maxDrop,
+                    MinSurfaceNormalDot = minDot,
+                    FlowVectors = _flowVectors,
+                };
+                handle = flowJob.Schedule(Bounds.CellCount, DefaultParallelBatchSize, handle);
+                _flowDirty = false;
+                FlowRebuildCount++;
+                Version++;
+            }
+
+            _pendingHandle = handle;
+            _hasPendingHandle = true;
+            return handle;
+        }
+
+        private JobHandle ScheduleCostFieldUpdate(JobHandle handle)
+        {
             var cellCount = Bounds.CellCount;
 
             if (_baseCostDirty && _volume is not null)
@@ -891,7 +1372,7 @@ namespace UnityKits.Pathfinding.FlowField
                     SurfaceNormals = _surfaceNormals,
                     SurfaceMasks = _surfaceMasks,
                 };
-                handle = baseJob.Schedule(cellCount, 64, handle);
+                handle = baseJob.Schedule(cellCount, DefaultParallelBatchSize, handle);
                 _baseCostDirty = false;
                 _costDirty = true;
             }
@@ -908,70 +1389,49 @@ namespace UnityKits.Pathfinding.FlowField
                     Profile = _profile,
                     CostField = _costField,
                 };
-                handle = modJob.Schedule(cellCount, 64, handle);
+                handle = modJob.Schedule(cellCount, DefaultParallelBatchSize, handle);
                 _costDirty = false;
                 _integrationDirty = true;
                 CostRebuildCount++;
             }
 
-            if (_integrationDirty)
-            {
-                var maxStep = TraversalRules.ComputeMaxStepVoxels(in _profile, Bounds.CellSize);
-                var maxDrop = TraversalRules.ComputeMaxDropVoxels(in _profile, Bounds.CellSize);
-                var minDot = math.cos(math.radians(_profile.MaxSurfaceAngleDeltaDegrees)) - 1e-3f;
+            return handle;
+        }
 
-                var dialJob = new DialIntegrationFieldJob
-                {
-                    CostField = _costField,
-                    SurfaceNormals = _surfaceNormals,
-                    SurfaceMasks = _surfaceMasks,
-                    Goals = _goalCells.AsArray(),
-                    Bounds = Bounds,
-                    Profile = _profile,
-                    MaxStepVoxels = maxStep,
-                    MaxDropVoxels = maxDrop,
-                    MinSurfaceNormalDot = minDot,
-                    VerticalCostMultiplier = _profile.VerticalCostMultiplier,
-                    IntegrationField = _integrationField,
-                    GoalOwners = _goalOwners,
-                    BucketHeads = _bucketHeads,
-                    CellBucket = _cellBucket,
-                    PrevInBucket = _prevInBucket,
-                    NextInBucket = _nextInBucket,
-                };
-                handle = dialJob.Schedule(handle);
-                _integrationDirty = false;
-                _flowDirty = true;
-                IntegrationRebuildCount++;
+        private JobHandle ScheduleIntegrationUpdate(JobHandle handle)
+        {
+            if (!_integrationDirty)
+            {
+                return handle;
             }
 
-            if (_flowDirty)
+            var maxStep = MaxStepVoxels;
+            var maxDrop = MaxDropVoxels;
+            var minDot = math.cos(math.radians(_profile.MaxSurfaceAngleDeltaDegrees)) - SurfaceNormalDotEpsilon;
+
+            var dialJob = new DialIntegrationFieldJob
             {
-                var maxStep = TraversalRules.ComputeMaxStepVoxels(in _profile, Bounds.CellSize);
-                var maxDrop = TraversalRules.ComputeMaxDropVoxels(in _profile, Bounds.CellSize);
-                var minDot = math.cos(math.radians(_profile.MaxSurfaceAngleDeltaDegrees)) - 1e-3f;
-
-                var flowJob = new BuildFlowVectorsJob
-                {
-                    CostField = _costField,
-                    IntegrationField = _integrationField,
-                    SurfaceNormals = _surfaceNormals,
-                    SurfaceMasks = _surfaceMasks,
-                    Bounds = Bounds,
-                    Mode = _profile.Mode,
-                    MaxStepVoxels = maxStep,
-                    MaxDropVoxels = maxDrop,
-                    MinSurfaceNormalDot = minDot,
-                    FlowVectors = _flowVectors,
-                };
-                handle = flowJob.Schedule(cellCount, 64, handle);
-                _flowDirty = false;
-                FlowRebuildCount++;
-                Version++;
-            }
-
-            _pendingHandle = handle;
-            _hasPendingHandle = true;
+                CostField = _costField,
+                SurfaceNormals = _surfaceNormals,
+                SurfaceMasks = _surfaceMasks,
+                Goals = _goalCells.AsArray(),
+                Bounds = Bounds,
+                Profile = _profile,
+                MaxStepVoxels = maxStep,
+                MaxDropVoxels = maxDrop,
+                MinSurfaceNormalDot = minDot,
+                VerticalCostMultiplier = _profile.VerticalCostMultiplier,
+                IntegrationField = _integrationField,
+                GoalOwners = _goalOwners,
+                BucketHeads = _bucketHeads,
+                CellBucket = _cellBucket,
+                PrevInBucket = _prevInBucket,
+                NextInBucket = _nextInBucket,
+            };
+            handle = dialJob.Schedule(handle);
+            _integrationDirty = false;
+            _flowDirty = true;
+            IntegrationRebuildCount++;
             return handle;
         }
 
@@ -1284,6 +1744,41 @@ namespace UnityKits.Pathfinding.FlowField
                 if (_activeAreaVolumes.IsCreated)
                 {
                     _activeAreaVolumes.Dispose();
+                }
+
+                if (_bfsVisitedGeneration.IsCreated)
+                {
+                    _bfsVisitedGeneration.Dispose();
+                }
+
+                if (_bfsBidirectionalCovered.IsCreated)
+                {
+                    _bfsBidirectionalCovered.Dispose();
+                }
+
+                if (_bfsQueue.IsCreated)
+                {
+                    _bfsQueue.Dispose();
+                }
+
+                if (_bfsStartCells.IsCreated)
+                {
+                    _bfsStartCells.Dispose();
+                }
+
+                if (_bfsStartCellSet.IsCreated)
+                {
+                    _bfsStartCellSet.Dispose();
+                }
+
+                if (_bfsUnreachableStartCells.IsCreated)
+                {
+                    _bfsUnreachableStartCells.Dispose();
+                }
+
+                if (_bfsResolvedGoalCells.IsCreated)
+                {
+                    _bfsResolvedGoalCells.Dispose();
                 }
 
                 if (_ownsVolume)
