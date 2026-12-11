@@ -4,7 +4,10 @@ namespace UnityKits.Input
     {
         private RebindResult() { }
 
-        public sealed record Completed(string Path) : RebindResult;
+        public sealed record Completed(string Path) : RebindResult
+        {
+            public InputBindingConflict? ResolvedConflict { get; init; }
+        }
 
         public sealed record Canceled() : RebindResult
         {

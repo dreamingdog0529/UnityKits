@@ -56,6 +56,29 @@ namespace UnityKits.Input
             return new RebindBuilder(_bindings!, _action!, _bindingIndex, _options!.WithSuppressInput(suppress));
         }
 
+        public RebindBuilder WithConflictScope(RebindConflictScope conflictScope)
+        {
+            EnsureValid();
+            return new RebindBuilder(_bindings!, _action!, _bindingIndex, _options!.WithConflictScope(conflictScope));
+        }
+
+        public RebindBuilder WithConflictResolution(RebindConflictResolution conflictResolution)
+        {
+            EnsureValid();
+            return new RebindBuilder(
+                _bindings!,
+                _action!,
+                _bindingIndex,
+                _options!.WithConflictResolution(conflictResolution)
+            );
+        }
+
+        public RebindBuilder AllowScrollWheelDirections()
+        {
+            EnsureValid();
+            return new RebindBuilder(_bindings!, _action!, _bindingIndex, _options!.AllowScrollWheelDirections());
+        }
+
         public RebindBuilder Configure(Action<InputActionRebindingExtensions.RebindingOperation>? configureOperation)
         {
             EnsureValid();

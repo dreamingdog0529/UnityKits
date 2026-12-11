@@ -43,11 +43,25 @@ namespace UnityEngine
     public static class Application
     {
         public static bool isPlaying => true;
+        public static bool isBatchMode => false;
 
         public static event Action<bool>? focusChanged
         {
             add { }
             remove { }
+        }
+    }
+
+    public static class SystemInfo
+    {
+        public static Rendering.GraphicsDeviceType graphicsDeviceType => Rendering.GraphicsDeviceType.Null;
+    }
+
+    namespace Rendering
+    {
+        public enum GraphicsDeviceType
+        {
+            Null = 4,
         }
     }
 
@@ -133,7 +147,7 @@ namespace UnityEngine.InputSystem
     {
         public string path { get; set; } = string.Empty;
         public string name { get; set; } = string.Empty;
-        public InputDevice? device { get; set; }
+        public InputDevice device { get; set; } = null!;
         public InputControl? parent { get; set; }
         public bool noisy { get; set; }
         public bool synthetic { get; set; }
@@ -171,7 +185,10 @@ namespace UnityEngine.InputSystem
         public Controls.Vector2Control? position { get; set; }
     }
 
-    public class Mouse : Pointer { }
+    public class Mouse : Pointer
+    {
+        public Controls.DeltaControl? scroll { get; set; }
+    }
 
     public class Touchscreen : Pointer { }
 
@@ -195,18 +212,39 @@ namespace UnityEngine.InputSystem
 
     public static class InputControlPath
     {
+        [Flags]
+        public enum HumanReadableStringOptions
+        {
+            None = 0,
+            OmitDevice = 1 << 1,
+        }
+
         public static bool Matches(string expected, InputControl control) => false;
 
         public static bool MatchesPrefix(string expected, InputControl control) => false;
+
+        public static string ToHumanReadableString(
+            string path,
+            out string? deviceLayoutName,
+            out string? controlPath,
+            HumanReadableStringOptions options = HumanReadableStringOptions.None
+        )
+        {
+            deviceLayoutName = null;
+            controlPath = path;
+            return path;
+        }
     }
 
     public struct InputBinding
     {
+        public string name { get; set; }
         public string path { get; set; }
         public string? overridePath { get; set; }
         public string effectivePath => overridePath ?? path;
         public string groups { get; set; }
         public bool isComposite { get; set; }
+        public bool isPartOfComposite { get; set; }
     }
 
     public struct InputControlScheme
@@ -344,7 +382,7 @@ namespace UnityEngine.InputSystem
         public bool enabled => actionMap?.enabled ?? false;
         public InputControl? activeControl => null;
         public Type? activeValueType => typeof(Vector2);
-        public IReadOnlyList<InputBinding> bindings => _bindings;
+        public Utilities.ReadOnlyArray<InputBinding> bindings => new(_bindings.ToArray());
 
         public event Action<CallbackContext>? started
         {
@@ -385,6 +423,8 @@ namespace UnityEngine.InputSystem
 
         public void RemoveBindingOverride(int bindingIndex) { }
 
+        public void RemoveAllBindingOverrides() { }
+
         public void ApplyBindingOverride(int bindingIndex, string path) { }
 
         // ベンチマークで生 InputAction 呼び出しが定数畳み込みされないよう、Unity ランタイム側の非インライン呼び出し境界を再現する
@@ -424,19 +464,43 @@ namespace UnityEngine.InputSystem
         public static RebindingOperation PerformInteractiveRebinding(this InputAction action, int bindingIndex = -1) =>
             new();
 
+        public static string GetBindingDisplayString(
+            this InputAction action,
+            int bindingIndex,
+            out string? deviceLayoutName,
+            out string? controlPath
+        )
+        {
+            deviceLayoutName = null;
+            controlPath = null;
+            return string.Empty;
+        }
+
         public sealed class RebindingOperation : IDisposable
         {
             public InputControl? selectedControl { get; }
+
+            public IReadOnlyList<InputControl> candidates { get; } = Array.Empty<InputControl>();
 
             public RebindingOperation WithControlsExcluding(string path) => this;
 
             public RebindingOperation WithCancelingThrough(string path) => this;
 
+            public RebindingOperation WithExpectedControlType(string layoutName) => this;
+
+            public RebindingOperation OnMatchWaitForAnother(float seconds) => this;
+
+            public RebindingOperation OnPotentialMatch(Action<RebindingOperation> callback) => this;
+
             public RebindingOperation OnCancel(Action<RebindingOperation> callback) => this;
 
             public RebindingOperation OnComplete(Action<RebindingOperation> callback) => this;
 
+            public RebindingOperation RemoveCandidate(InputControl control) => this;
+
             public RebindingOperation Start() => this;
+
+            public void Complete() { }
 
             public void Cancel() { }
 

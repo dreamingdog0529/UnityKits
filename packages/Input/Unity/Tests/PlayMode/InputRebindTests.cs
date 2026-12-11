@@ -709,6 +709,184 @@ namespace UnityKits.Input.Tests
                 Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(originalPath));
             });
 
+        [UnityTest]
+        public IEnumerator Rebind_DefaultConflictScope_AllowsOtherMapKeyAndEntireAssetRejects() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var index = FindBindingIndex(jump, JumpKeyboardPath);
+
+                // UI.Submit の <Keyboard>/enter は別マップのため、既定の SameActionMap では競合しない
+                var defaultTask = service.Bindings.RebindAsync(jump, index, CancellationToken.None);
+                Press(keyboard.enterKey);
+
+                var defaultResult = await defaultTask.WithTimeout(RebindTimeout);
+                Assert.That(defaultResult, Is.EqualTo(new RebindResult.Completed("<Keyboard>/enter")));
+                Assert.That(((RebindResult.Completed)defaultResult).ResolvedConflict, Is.Null);
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo("<Keyboard>/enter"));
+
+                Release(keyboard.enterKey);
+                InputSystem.Update();
+                await Awaitable.NextFrameAsync();
+
+                service.Bindings.Reset(jump, index);
+
+                var entireAssetTask = service
+                    .Bindings.Rebind(jump, index)
+                    .WithConflictScope(RebindConflictScope.EntireAsset)
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.enterKey);
+
+                var entireAssetResult = await entireAssetTask.WithTimeout(RebindTimeout);
+                Assert.That(entireAssetResult, Is.InstanceOf<RebindResult.Conflicted>());
+                var conflicted = (RebindResult.Conflicted)entireAssetResult;
+                Assert.That(conflicted.Conflict.Action.name, Is.EqualTo("Submit"));
+                Assert.That(jump.bindings[index].effectivePath, Is.EqualTo(JumpKeyboardPath));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_ConflictResolutionSwap_SwapsSlotsAndSetsResolvedConflict() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+                var interact = master.Player.Interact;
+                var interactIndex = FindBindingIndex(interact, "<Keyboard>/e");
+
+                var task = service
+                    .Bindings.Rebind(jump, jumpIndex)
+                    .WithConflictResolution(RebindConflictResolution.Swap)
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.eKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
+                var completed = (RebindResult.Completed)result;
+                Assert.That(completed.Path, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(completed.ResolvedConflict, Is.Not.Null);
+                Assert.That(completed.ResolvedConflict!.Value.Action, Is.SameAs(interact));
+                Assert.That(completed.ResolvedConflict.Value.BindingIndex, Is.EqualTo(interactIndex));
+                Assert.That(completed.ResolvedConflict.Value.Path, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo(JumpKeyboardPath));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_ConflictResolutionOverwrite_UnbindsConflictingSlotAndSetsResolvedConflict() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+                var interact = master.Player.Interact;
+                var interactIndex = FindBindingIndex(interact, "<Keyboard>/e");
+
+                var task = service
+                    .Bindings.Rebind(jump, jumpIndex)
+                    .WithConflictResolution(RebindConflictResolution.Overwrite)
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.eKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
+                var completed = (RebindResult.Completed)result;
+                Assert.That(completed.Path, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(completed.ResolvedConflict, Is.Not.Null);
+                Assert.That(completed.ResolvedConflict!.Value.Action, Is.SameAs(interact));
+                Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo(string.Empty));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_ConflictResolutionAllow_KeepsConflictingSlotWithNullResolvedConflict() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+                var interact = master.Player.Interact;
+                var interactIndex = FindBindingIndex(interact, "<Keyboard>/e");
+
+                var task = service
+                    .Bindings.Rebind(jump, jumpIndex)
+                    .WithConflictResolution(RebindConflictResolution.Allow)
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.eKey);
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.InstanceOf<RebindResult.Completed>());
+                var completed = (RebindResult.Completed)result;
+                Assert.That(completed.Path, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(completed.ResolvedConflict, Is.Null);
+                Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo("<Keyboard>/e"));
+                Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo("<Keyboard>/e"));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_ConflictResolutionSwap_WhenStoreSaveThrows_RollsBackBothSlots() =>
+            RunAsync(async () =>
+            {
+                var keyboard = InputSystem.AddDevice<Keyboard>();
+                using var master = new TestInputMaster();
+                var store = new FakeStore { SaveException = new InvalidOperationException("save failed") };
+                using var service = new InputService(master.Asset, store);
+                var jump = master.Player.Jump;
+                var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+                var interact = master.Player.Interact;
+                var interactIndex = FindBindingIndex(interact, "<Keyboard>/e");
+
+                var task = service
+                    .Bindings.Rebind(jump, jumpIndex)
+                    .WithConflictResolution(RebindConflictResolution.Swap)
+                    .StartAsync(CancellationToken.None);
+                Press(keyboard.eKey);
+
+                InvalidOperationException? caught = null;
+                try
+                {
+                    await task.WithTimeout(RebindTimeout);
+                }
+                catch (InvalidOperationException ex)
+                {
+                    caught = ex;
+                }
+
+                Assert.That(caught, Is.Not.Null);
+                Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo(JumpKeyboardPath));
+                Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo("<Keyboard>/e"));
+            });
+
+        [UnityTest]
+        public IEnumerator Rebind_AllowScrollWheelDirections_BindsScrollDirectionControl() =>
+            RunAsync(async () =>
+            {
+                var mouse = InputSystem.AddDevice<Mouse>();
+                using var master = new TestInputMaster();
+                using var service = new InputService(master.Asset, new FakeStore());
+                var jump = master.Player.Jump;
+                var jumpIndex = FindBindingIndex(jump, JumpKeyboardPath);
+
+                var task = service
+                    .Bindings.Rebind(jump, jumpIndex)
+                    .AllowScrollWheelDirections()
+                    .StartAsync(CancellationToken.None);
+                Set(mouse.scroll, new Vector2(0f, 120f));
+
+                var result = await task.WithTimeout(RebindTimeout);
+                Assert.That(result, Is.EqualTo(new RebindResult.Completed("<Mouse>/scroll/up")));
+                Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo("<Mouse>/scroll/up"));
+            });
+
         private static IEnumerator RunAsync(Func<Task> body)
         {
             var task = body();
