@@ -5,7 +5,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
     <AssemblyName>UnityKits.Navigation.Godot</AssemblyName>
-    <RootNamespace>UnityKits.Navigation</RootNamespace>
+    <RootNamespace>UnityKits.Navigation.Godot</RootNamespace>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Navigation.Godot</PackageId>
