@@ -13,70 +13,138 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
     public static class PathfindingDemoConstants
     {
-        public const float VoxelSize = 0.5f;
+        public const float LegacyTerrainWidthX = 30.0f;
+        public const float LegacyTerrainDepthZ = 26.0f;
+        public const float MinRequiredTerrainWidthX = 64.0f;
+        public const float MinRequiredTerrainDepthZ = 56.0f;
+        public const float TerrainWidthX = 68.0f;
+        public const float TerrainDepthZ = 60.0f;
+
+        public const float VoxelSize = 0.75f;
         public const int AgentsPerMode = 12;
 
-        public const float GroundSpeed = 4.6f;
-        public const float SurfaceSpeed = 4.2f;
-        public const float AirSpeed = 5.4f;
+        public const float GroundSpeed = 6.2f;
+        public const float SurfaceSpeed = 5.6f;
+        public const float AirSpeed = 7.2f;
 
-        public const float GroundAgentRadius = 0.25f;
+        // VoxelSize 0.75m に対して reqClearance=1 (<=0.375m) / reqHeight=3 (2.25m) / maxStep=1 (0.75m) / maxDrop=2 (1.5m)
+        public const float GroundAgentRadius = 0.35f;
         public const float GroundAgentHeight = 1.6f;
         public const float GroundMaxSlopeDegrees = 45f;
-        public const float GroundMaxStepHeight = 0.6f;
+        public const float GroundMaxStepHeight = 0.8f;
         public const float GroundMaxDropHeight = 2.0f;
 
-        public const float SurfaceAgentRadius = 0.3f;
+        public const float SurfaceAgentRadius = 0.35f;
         public const float SurfaceMaxAngleDeltaDegrees = 95f;
         public const float SurfaceWallCostMultiplier = 1.0f;
 
-        public const float AirAgentRadius = 0.25f;
-        public const float AirPreferredWallClearance = 0.75f;
+        public const float AirAgentRadius = 0.35f;
+        public const float AirPreferredWallClearance = 1.125f;
         public const float AirVerticalCostMultiplier = 1.1f;
-        public const float AirTurnRadius = 0.5f;
+        public const float AirTurnRadius = 0.75f;
 
-        public const float CrowdAgentRadius = 0.35f;
-        public const float ArrivalDistance = 1.5f;
-        public const float StoppingDistance = 0.6f;
+        public const float CrowdAgentRadius = 0.42f;
+        public const float ArrivalDistance = 2.0f;
+        public const float StoppingDistance = 0.75f;
         public const float MaxStepDeltaTime = 0.05f;
-        public const int GoalSnapSearchRadiusCells = 4;
-        public const float RaycastGoalOffset = 0.25f;
+        public const int GoalSnapSearchRadiusCells = 3;
+        public const int GroundGoalSnapMaxVerticalCells = 1;
+        public const int SurfaceGoalSnapMaxVerticalCells = 2;
+        public const int AirGoalSnapMaxVerticalCells = 2;
+        public const float RaycastGoalOffset = VoxelSize * 0.5f;
 
-        public const float GuiPanelWidth = 336f;
-        public const float GuiPanelHeight = 388f;
-        public const float GuiPanelMargin = 16f;
+        public const float GuiPanelWidth = 344f;
+        public const float GuiPanelExpandedHeight = 472f;
+        public const float GuiPanelCollapsedHeight = 112f;
+        public const float GuiPanelMargin = 14f;
         public const float GuiHitPadding = 8f;
 
-        public const float PathLineWidth = 0.14f;
-        public const float PathLineLiftOffset = 0.18f;
-        public const float CameraMinVerticalFov = 48f;
-        public const float CameraMinHorizontalFov = 72f;
-        public const float CameraMaxVerticalFov = 110f;
-        public const float SeparationCellSize = 1.5f;
-        public const float SeparationRadius = 0.7f;
+        public const float PathLineWidth = 0.28f;
+        public const float CandidatePathLineWidth = 0.12f;
+        public const float PathLineLiftOffset = 0.24f;
+        public const float CandidatePathLineLiftOffset = 0.14f;
+
+        public const float CameraMinVerticalFov = 46f;
+        public const float CameraMinHorizontalFov = 68f;
+        public const float CameraMaxVerticalFov = 105f;
+        public const float CameraNearClipPlane = 0.3f;
+        public const float CameraFarClipPlane = 300f;
+
+        public const float CameraDefaultYawDegrees = 0f;
+        public const float CameraDefaultPitchDegrees = 48f;
+        public const float CameraDefaultDistance = 68f;
+        public const float CameraMinDistance = 14f;
+        public const float CameraMaxDistance = 95f;
+        public const float CameraMinPitchDegrees = 15f;
+        public const float CameraMaxPitchDegrees = 80f;
+        public const float CameraTargetMinX = -32f;
+        public const float CameraTargetMaxX = 32f;
+        public const float CameraTargetMinZ = -28f;
+        public const float CameraTargetMaxZ = 28f;
+        public const float CameraOrbitSensitivityDegPerPixel = 0.28f;
+        public const float CameraPanSpeedFactor = 0.0016f;
+        public const float CameraWheelZoomSpeed = 4.5f;
+        public const float CameraPinchZoomSensitivity = 0.08f;
+
+        public const float TapMaxDurationSeconds = 0.35f;
+        public const float TapMaxMoveInches = 0.18f;
+        public const float TapMinMovePixels = 12f;
+        public const float TapMaxMovePixels = 48f;
+        public const float DefaultScreenDpi = 96f;
+
+        public const float SeparationCellSize = 1.8f;
+        public const float SeparationRadius = 0.85f;
         public const float SeparationWeight = 1.2f;
         public const float FlowWeight = 1.0f;
         public const float SnapNoteThresholdMultiplier = 1.5f;
-        public const float AirSpawnLayerOffsetY = 0.5f;
+        public const float AirSpawnLayerOffsetY = 0.75f;
         public const int FieldVisualizationModeCount = 4;
 
-        public static readonly Bounds VolumeBounds = new Bounds(new Vector3(0f, 5.5f, 0f), new Vector3(32f, 13f, 28f));
+        public const int CandidateRouteCount = 3;
 
-        public static readonly Vector3 GroundStartCenter = new Vector3(-11.0f, 0.25f, -10.5f);
-        public static readonly Vector3 SurfaceStartCenter = new Vector3(0.0f, 0.25f, -10.0f);
-        public static readonly Vector3 AirStartCenter = new Vector3(9.5f, 2.25f, -10.0f);
-        public static readonly Vector3 DefaultGoalPosition = new Vector3(2.0f, 4.25f, 9.5f);
+        // 経由点分割によるボクセル離散化と接続点折り返しの許容差
+        public const float CandidateShortestToleranceMeters = VoxelSize * 4.0f;
+        public const float CandidateMinExtraLengthMeters = 10.0f;
+
+        public static readonly Bounds VolumeBounds = new Bounds(new Vector3(0f, 6.75f, 0f), new Vector3(72f, 15f, 63f));
+
+        public static readonly Vector3 CameraDefaultTarget = new Vector3(0f, 1.5f, 0f);
+
+        public static readonly Vector3 GroundStartCenter = new Vector3(-14.0f, 0.375f, -21.0f);
+        public static readonly Vector3 SurfaceStartCenter = new Vector3(0.0f, 0.375f, -21.0f);
+        public static readonly Vector3 AirStartCenter = new Vector3(12.0f, 3.0f, -21.0f);
+        public static readonly Vector3 DefaultGoalPosition = new Vector3(0.0f, 4.875f, 19.5f);
 
         public static readonly Color GroundColor = new Color(0.18f, 0.53f, 0.87f, 1f);
         public static readonly Color SurfaceColor = new Color(0.95f, 0.61f, 0.07f, 1f);
         public static readonly Color AirColor = new Color(0.10f, 0.74f, 0.61f, 1f);
         public static readonly Color GoalColor = new Color(0.91f, 0.30f, 0.24f, 1f);
 
-        public static readonly Vector3 AirTowerCenter = new Vector3(6.5f, 6.0f, -1.5f);
-        public static readonly Vector3 AirTowerSize = new Vector3(3.0f, 12.0f, 3.0f);
-        public const float UpperWallZ = 5.0f;
-        public const float UpperTerraceTopY = 4.0f;
+        public static readonly Color CandidateOverpassOverColor = new Color(0.45f, 0.78f, 0.96f, 0.82f);
+        public static readonly Color CandidateOverpassUnderColor = new Color(0.69f, 0.55f, 0.92f, 0.82f);
+        public static readonly Color CandidateEastRampColor = new Color(0.88f, 0.56f, 0.52f, 0.82f);
+
+        public static readonly Vector3 AirTowerCenter = new Vector3(6.0f, 6.75f, -1.5f);
+        public static readonly Vector3 AirTowerSize = new Vector3(4.5f, 13.5f, 4.5f);
+
+        public static readonly Vector3 OverpassBridgeCenter = new Vector3(-15.0f, 4.125f, 15.75f);
+        public static readonly Vector3 OverpassBridgeSize = new Vector3(12.0f, 0.75f, 4.5f);
+        public const float OverpassBridgeDeckTopY = 4.5f;
+        public const float OverpassUnderpassClearanceY = 3.75f;
+
+        public const float UpperWallZ = 12.0f;
+        public const float UpperTerraceTopY = 4.5f;
         public const float LowerFloorTopY = 0.0f;
+
+        // 候補ルート経由点（3つの構造的に別な Ground ルート）
+        public static readonly Vector3 CandidateOverViaArch = new Vector3(-24.0f, 0.375f, -10.5f);
+        public static readonly Vector3 CandidateOverViaBridge = new Vector3(-15.0f, 4.875f, 15.75f);
+
+        public static readonly Vector3 CandidateUnderViaBridge = new Vector3(-15.0f, 0.375f, 15.75f);
+        public static readonly Vector3 CandidateUnderViaNorthRamp = new Vector3(-15.0f, 2.25f, 24.75f);
+
+        public static readonly Vector3 CandidateEastViaArch = new Vector3(25.5f, 0.375f, -10.5f);
+        public static readonly Vector3 CandidateEastViaRampTop = new Vector3(25.5f, 4.875f, 13.5f);
 
         public static AgentProfile CreateGroundProfile()
         {
