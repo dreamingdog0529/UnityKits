@@ -14,8 +14,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
     public sealed class PathfindingDemoController : MonoBehaviour
     {
         private const int SpawnColumns = 4;
-        private const float SpawnHorizontalSpacing = 0.85f;
-        private const float SpawnVerticalSpacing = 0.85f;
+        private const int SpeedVariationStride = 5;
+        private const float SingleAgentSpeedLerp = 0.5f;
         private const float MinVelocityLengthSq = 1e-4f;
         private const float RotationLerpSpeed = 12f;
         private const float RaycastMaxDistance = 200f;
@@ -878,15 +878,27 @@ namespace UnityKits.Sandbox.PathfindingDemo
             {
                 var col = i % SpawnColumns;
                 var row = i / SpawnColumns;
-                var offsetX = (col - (SpawnColumns - 1) * 0.5f) * SpawnHorizontalSpacing;
-                var offsetZ = (row - (rows - 1) * 0.5f) * SpawnVerticalSpacing;
+                var offsetX = (col - (SpawnColumns - 1) * 0.5f) * PathfindingDemoConstants.SpawnHorizontalSpacing;
+                var offsetZ = (row - (rows - 1) * 0.5f) * PathfindingDemoConstants.SpawnVerticalSpacing;
                 var offsetY =
                     mode == LocomotionMode.Air ? (row % 2) * PathfindingDemoConstants.AirSpawnLayerOffsetY : 0f;
                 var spawnPos = new float3(center.x + offsetX, center.y + offsetY, center.z + offsetZ);
+                var speedT =
+                    PathfindingDemoConstants.AgentsPerMode > 1
+                        ? ((i * SpeedVariationStride) % PathfindingDemoConstants.AgentsPerMode)
+                            / (float)(PathfindingDemoConstants.AgentsPerMode - 1)
+                        : SingleAgentSpeedLerp;
+                var individualSpeed =
+                    speed
+                    * Mathf.Lerp(
+                        PathfindingDemoConstants.AgentSpeedVariationMin,
+                        PathfindingDemoConstants.AgentSpeedVariationMax,
+                        speedT
+                    );
 
                 crowd.AddAgent(
                     spawnPos,
-                    maxSpeed: speed,
+                    maxSpeed: individualSpeed,
                     radius: PathfindingDemoConstants.CrowdAgentRadius,
                     stoppingDistance: PathfindingDemoConstants.StoppingDistance,
                     flankWeight: 0f,
