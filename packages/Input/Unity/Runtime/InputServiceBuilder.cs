@@ -11,9 +11,19 @@ namespace UnityKits.Input
         private readonly bool _cloneTemplate;
 
         private IInputBindingStore? _bindingStore;
+        private IInputAdjustmentStore? _adjustmentStore;
         private ILogger<InputService>? _logger;
         private bool _ownsAsset;
         private bool _loadBindings;
+        private bool _loadAdjustments;
+        private InputDeviceMode _deviceMode = InputDeviceMode.AnyDevice;
+        private List<InputDevice>? _initialDevices;
+        private IInputDeviceFamilyResolver? _deviceFamilyResolver;
+        private IInputHintFormatter? _hintFormatter;
+        private float _stickThreshold = InputServiceConfig.DefaultDeviceSwitchThreshold;
+        private float _pointerPixels = InputServiceConfig.DefaultPointerSwitchDistancePixels;
+        private float _cooldownSeconds = InputServiceConfig.DefaultDeviceSwitchCooldownSeconds;
+        private bool _isSessionManaged;
         private List<(InputActionMap? Map, string? Name)>? _initialMaps;
         private List<(InputActionMap? Map, string? Name)>? _overlayMaps;
 
@@ -33,6 +43,91 @@ namespace UnityKits.Input
         public InputServiceBuilder WithPlayerPrefsStore(string key = PlayerPrefsInputBindingStore.DefaultKey)
         {
             _bindingStore = new PlayerPrefsInputBindingStore(key);
+            return this;
+        }
+
+        public InputServiceBuilder WithAdjustmentStore(IInputAdjustmentStore? adjustmentStore)
+        {
+            _adjustmentStore = adjustmentStore;
+            return this;
+        }
+
+        public InputServiceBuilder WithPlayerPrefsAdjustmentStore(string? key = null)
+        {
+            _adjustmentStore = key is null
+                ? new PlayerPrefsInputAdjustmentStore()
+                : new PlayerPrefsInputAdjustmentStore(key);
+            return this;
+        }
+
+        public InputServiceBuilder LoadAdjustments(bool loadAdjustments = true)
+        {
+            _loadAdjustments = loadAdjustments;
+            return this;
+        }
+
+        public InputServiceBuilder WithDeviceMode(InputDeviceMode mode)
+        {
+            _deviceMode = mode;
+            return this;
+        }
+
+        public InputServiceBuilder WithInitialDevices(ReadOnlySpan<InputDevice> devices)
+        {
+            _initialDevices ??= new List<InputDevice>(devices.Length);
+            _initialDevices.Clear();
+            for (var i = 0; i < devices.Length; i++)
+            {
+                var device = devices[i];
+                if (device is null)
+                    throw new ArgumentException("初期デバイス配列に null を含めることはできません。", nameof(devices));
+
+                _initialDevices.Add(device);
+            }
+
+            return this;
+        }
+
+        public InputServiceBuilder WithDeviceFamilyResolver(IInputDeviceFamilyResolver? resolver)
+        {
+            _deviceFamilyResolver = resolver;
+            return this;
+        }
+
+        public InputServiceBuilder WithHintFormatter(IInputHintFormatter? formatter)
+        {
+            _hintFormatter = formatter;
+            return this;
+        }
+
+        public InputServiceBuilder WithDeviceSwitchThresholds(
+            float stickThreshold,
+            float pointerPixels,
+            float cooldownSeconds
+        )
+        {
+            if (float.IsNaN(stickThreshold) || float.IsInfinity(stickThreshold) || stickThreshold < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(stickThreshold),
+                    stickThreshold,
+                    "0 以上の有限値が必要です。"
+                );
+            if (float.IsNaN(pointerPixels) || float.IsInfinity(pointerPixels) || pointerPixels < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(pointerPixels),
+                    pointerPixels,
+                    "0 以上の有限値が必要です。"
+                );
+            if (float.IsNaN(cooldownSeconds) || float.IsInfinity(cooldownSeconds) || cooldownSeconds < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(cooldownSeconds),
+                    cooldownSeconds,
+                    "0 以上の有限値が必要です。"
+                );
+
+            _stickThreshold = stickThreshold;
+            _pointerPixels = pointerPixels;
+            _cooldownSeconds = cooldownSeconds;
             return this;
         }
 
@@ -99,15 +194,55 @@ namespace UnityKits.Input
             return this;
         }
 
+        internal InputServiceBuilder AsSessionManaged()
+        {
+            _isSessionManaged = true;
+            return this;
+        }
+
         public InputService Build()
         {
             var asset = _cloneTemplate ? UnityEngine.Object.Instantiate(_sourceAsset) : _sourceAsset;
-            var service = new InputService(asset, _bindingStore, _ownsAsset, _logger);
+            var config = new InputServiceConfig
+            {
+                BindingStore = _bindingStore,
+                AdjustmentStore = _adjustmentStore,
+                OwnsAsset = _ownsAsset,
+                DeviceMode = _deviceMode,
+                InitialDevices = _initialDevices,
+                DeviceFamilyResolver = _deviceFamilyResolver,
+                HintFormatter = _hintFormatter,
+                DeviceSwitchStickThreshold = _stickThreshold,
+                DeviceSwitchPointerPixels = _pointerPixels,
+                DeviceSwitchCooldownSeconds = _cooldownSeconds,
+                IsSessionManaged = _isSessionManaged,
+            };
+
+            InputService service;
+            try
+            {
+                service = new InputService(asset, config, _logger);
+            }
+            catch
+            {
+                if (_ownsAsset && asset != null)
+                {
+                    if (UnityEngine.Application.isPlaying)
+                        UnityEngine.Object.Destroy(asset);
+                    else
+                        UnityEngine.Object.DestroyImmediate(asset);
+                }
+
+                throw;
+            }
 
             try
             {
                 if (_loadBindings)
                     service.Bindings.Load();
+
+                if (_loadAdjustments)
+                    service.Adjustments.Load();
 
                 if (_initialMaps is not null && _initialMaps.Count > 0)
                 {

@@ -8,38 +8,83 @@ namespace UnityKits.Input
         public static InputBindingConflict? FindConflict(
             InputActionAsset asset,
             InputAction targetAction,
-            int targetBindingIndex
+            int targetBindingIndex,
+            RebindConflictScope scope = RebindConflictScope.SameActionMap
         )
         {
             var targetBinding = targetAction.bindings[targetBindingIndex];
-            var targetPath = targetBinding.effectivePath;
-            if (string.IsNullOrEmpty(targetPath))
+            return FindConflict(asset, targetAction, targetBindingIndex, targetBinding.effectivePath, scope);
+        }
+
+        public static InputBindingConflict? FindConflict(
+            InputActionAsset asset,
+            InputAction targetAction,
+            int targetBindingIndex,
+            string? candidatePath,
+            RebindConflictScope scope = RebindConflictScope.SameActionMap
+        )
+        {
+            if (string.IsNullOrEmpty(candidatePath))
                 return null;
 
+            var targetBinding = targetAction.bindings[targetBindingIndex];
             var targetGroups = targetBinding.groups.AsSpan();
+
+            if (scope == RebindConflictScope.SameActionMap)
+            {
+                var targetMap = targetAction.actionMap;
+                return targetMap is null
+                    ? null
+                    : FindConflictInMap(targetMap, targetAction, targetBindingIndex, candidatePath!, targetGroups);
+            }
+
+            if (scope != RebindConflictScope.EntireAsset)
+                throw new ArgumentOutOfRangeException(nameof(scope), scope, "未定義の競合走査範囲が指定されました。");
+
             var maps = asset.actionMaps;
             for (var m = 0; m < maps.Count; m++)
             {
-                var actions = maps[m].actions;
-                for (var a = 0; a < actions.Count; a++)
+                var conflict = FindConflictInMap(
+                    maps[m],
+                    targetAction,
+                    targetBindingIndex,
+                    candidatePath!,
+                    targetGroups
+                );
+                if (conflict is not null)
+                    return conflict;
+            }
+
+            return null;
+        }
+
+        private static InputBindingConflict? FindConflictInMap(
+            InputActionMap map,
+            InputAction targetAction,
+            int targetBindingIndex,
+            string candidatePath,
+            ReadOnlySpan<char> targetGroups
+        )
+        {
+            var actions = map.actions;
+            for (var a = 0; a < actions.Count; a++)
+            {
+                var action = actions[a];
+                var bindings = action.bindings;
+                for (var i = 0; i < bindings.Count; i++)
                 {
-                    var action = actions[a];
-                    var bindings = action.bindings;
-                    for (var i = 0; i < bindings.Count; i++)
-                    {
-                        if (ReferenceEquals(action, targetAction) && i == targetBindingIndex)
-                            continue;
+                    if (ReferenceEquals(action, targetAction) && i == targetBindingIndex)
+                        continue;
 
-                        var binding = bindings[i];
-                        if (binding.isComposite)
-                            continue;
-                        if (!string.Equals(binding.effectivePath, targetPath, StringComparison.OrdinalIgnoreCase))
-                            continue;
-                        if (!InputBindingPathRules.GroupsOverlap(targetGroups, binding.groups.AsSpan()))
-                            continue;
+                    var binding = bindings[i];
+                    if (binding.isComposite)
+                        continue;
+                    if (!string.Equals(binding.effectivePath, candidatePath, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    if (!InputBindingPathRules.GroupsOverlap(targetGroups, binding.groups.AsSpan()))
+                        continue;
 
-                        return new InputBindingConflict(action, i, targetPath);
-                    }
+                    return new InputBindingConflict(action, i, candidatePath);
                 }
             }
 

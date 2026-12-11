@@ -14,24 +14,61 @@
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />
   </ItemGroup>
   <ItemGroup>
+    <Compile Include="..\..\Unity\Runtime\ActionState.cs" Link="Runtime\ActionState.cs" />
+    <Compile Include="..\..\Unity\Runtime\AimContextSettings.cs" Link="Runtime\AimContextSettings.cs" />
     <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="Runtime\BackInputRouter.cs" />
+    <Compile Include="..\..\Unity\Runtime\ButtonActivationMode.cs" Link="Runtime\ButtonActivationMode.cs" />
+    <Compile Include="..\..\Unity\Runtime\DeadzoneShape.cs" Link="Runtime\DeadzoneShape.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\DefaultInputDeviceFamilyResolver.cs"
+      Link="Runtime\DefaultInputDeviceFamilyResolver.cs"
+    />
+    <Compile Include="..\..\Unity\Runtime\DefaultInputHintFormatter.cs" Link="Runtime\DefaultInputHintFormatter.cs" />
+    <Compile Include="..\..\Unity\Runtime\DeviceReconnectPolicy.cs" Link="Runtime\DeviceReconnectPolicy.cs" />
+    <Compile Include="..\..\Unity\Runtime\IInputAdjustmentStore.cs" Link="Runtime\IInputAdjustmentStore.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="Runtime\IInputBindingStore.cs" />
+    <Compile Include="..\..\Unity\Runtime\IInputDeviceFamilyResolver.cs" Link="Runtime\IInputDeviceFamilyResolver.cs" />
+    <Compile Include="..\..\Unity\Runtime\IInputHintFormatter.cs" Link="Runtime\IInputHintFormatter.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputAdjustmentMath.cs" Link="Runtime\InputAdjustmentMath.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputAdjustmentRole.cs" Link="Runtime\InputAdjustmentRole.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputAdjustmentSnapshot.cs" Link="Runtime\InputAdjustmentSnapshot.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputAdjustments.cs" Link="Runtime\InputAdjustments.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingConflict.cs" Link="Runtime\InputBindingConflict.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingPathRules.cs" Link="Runtime\InputBindingPathRules.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingRules.cs" Link="Runtime\InputBindingRules.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputBindingSlot.cs" Link="Runtime\InputBindingSlot.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindings.cs" Link="Runtime\InputBindings.cs" />
     <Compile Include="..\..\Unity\Runtime\InputButton.cs" Link="Runtime\InputButton.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputDeviceFamily.cs" Link="Runtime\InputDeviceFamily.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputDeviceMode.cs" Link="Runtime\InputDeviceMode.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputDevices.cs" Link="Runtime\InputDevices.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputHint.cs" Link="Runtime\InputHint.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputHintKind.cs" Link="Runtime\InputHintKind.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputHintPart.cs" Link="Runtime\InputHintPart.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputHints.cs" Link="Runtime\InputHints.cs" />
     <Compile Include="..\..\Unity\Runtime\InputService.cs" Link="Runtime\InputService.cs" />
     <Compile Include="..\..\Unity\Runtime\InputServiceBuilder.cs" Link="Runtime\InputServiceBuilder.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputServiceConfig.cs" Link="Runtime\InputServiceConfig.cs" />
     <Compile Include="..\..\Unity\Runtime\InputValue.cs" Link="Runtime\InputValue.cs" />
+    <Compile Include="..\..\Unity\Runtime\KeyboardMousePolicy.cs" Link="Runtime\KeyboardMousePolicy.cs" />
     <Compile Include="..\..\Unity\Runtime\MapState.cs" Link="Runtime\MapState.cs" />
     <Compile Include="..\..\Unity\Runtime\NoOpDisposable.cs" Link="Runtime\NoOpDisposable.cs" />
+    <Compile Include="..\..\Unity\Runtime\OuterBoostSettings.cs" Link="Runtime\OuterBoostSettings.cs" />
+    <Compile
+      Include="..\..\Unity\Runtime\PlayerPrefsInputAdjustmentStore.cs"
+      Link="Runtime\PlayerPrefsInputAdjustmentStore.cs"
+    />
     <Compile
       Include="..\..\Unity\Runtime\PlayerPrefsInputBindingStore.cs"
       Link="Runtime\PlayerPrefsInputBindingStore.cs"
     />
+    <Compile Include="..\..\Unity\Runtime\PointerSettings.cs" Link="Runtime\PointerSettings.cs" />
     <Compile Include="..\..\Unity\Runtime\RebindBuilder.cs" Link="Runtime\RebindBuilder.cs" />
+    <Compile Include="..\..\Unity\Runtime\RebindConflictResolution.cs" Link="Runtime\RebindConflictResolution.cs" />
+    <Compile Include="..\..\Unity\Runtime\RebindConflictScope.cs" Link="Runtime\RebindConflictScope.cs" />
     <Compile Include="..\..\Unity\Runtime\RebindOptions.cs" Link="Runtime\RebindOptions.cs" />
     <Compile Include="..\..\Unity\Runtime\RebindResult.cs" Link="Runtime\RebindResult.cs" />
+    <Compile Include="..\..\Unity\Runtime\StickSettings.cs" Link="Runtime\StickSettings.cs" />
+    <Compile Include="..\..\Unity\Runtime\TriggerSettings.cs" Link="Runtime\TriggerSettings.cs" />
   </ItemGroup>
 </Project>

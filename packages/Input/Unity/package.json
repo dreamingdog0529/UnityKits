@@ -1,8 +1,8 @@
 {
   "name": "com.dreamingdog0529.input",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "displayName": "UnityKits Input",
-  "description": "Unity Input System のライフサイクル、マップ切替、ポーリング読み取り、イベント購読、リバインド、戻る入力ルーティング、オンスクリーン操作を統合するパッケージ",
+  "description": "Unity Input System のアセット管理、マップ切替、ポーリング読み取り、イベント購読、リバインド、ローカルマルチプレイ、入力調整、操作ヒント、戻る入力ルーティング、オンスクリーン操作を統合するパッケージ",
   "unity": "6000.6",
   "author": {
     "name": "dreamingdog0529",

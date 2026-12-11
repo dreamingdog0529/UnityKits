@@ -9,15 +9,19 @@ namespace UnityKits.Input
     public readonly struct InputButton : IEquatable<InputButton>
     {
         private readonly InputAction? _action;
-        private readonly MapState? _mapState;
+        private readonly ActionState? _actionState;
 
-        internal InputButton(InputAction action, MapState mapState)
+        internal InputButton(InputAction action, ActionState actionState)
         {
             _action = action;
-            _mapState = mapState;
+            _actionState = actionState;
         }
 
-        internal InputService? Service => _mapState?.Service;
+        internal InputAction? Action => _action;
+
+        internal ActionState? State => _actionState;
+
+        internal InputService? Service => _actionState?.Service;
 
         public bool IsValid => _action is not null;
 
@@ -31,8 +35,34 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                return action is not null && action.IsPressed();
+                if (action is null || !action.enabled)
+                    return false;
+
+                var state = _actionState!;
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressed;
+
+                return action.IsPressed();
             }
+        }
+
+        public bool IsActive
+        {
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
+            get
+            {
+                var action = _action;
+                if (action is null || !action.enabled)
+                    return false;
+
+                var state = _actionState!;
+                return state.ButtonMode == ButtonActivationMode.Toggle ? state.ToggleActive : IsPressed;
+            }
+        }
+
+        public void ResetToggle()
+        {
+            _actionState?.ResetToggle();
         }
 
         public bool WasPressedThisFrame
@@ -41,11 +71,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _mapState!;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasPressedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressedAtStep == currentStep;
+
+                return action.WasPressedThisFrame();
             }
         }
 
@@ -55,11 +93,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _mapState!;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasReleasedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerReleasedAtStep == currentStep;
+
+                return action.WasReleasedThisFrame();
             }
         }
 
@@ -69,11 +115,19 @@ namespace UnityKits.Input
             get
             {
                 var action = _action;
-                if (action is null)
+                if (action is null || !action.enabled)
                     return false;
 
-                var mapState = _mapState!;
-                return mapState.ActivatedAtStep != mapState.Service.CurrentUpdateStep && action.WasPerformedThisFrame();
+                var state = _actionState!;
+                var mapState = state.MapState;
+                var currentStep = mapState.Service.CurrentUpdateStep;
+                if (mapState.ActivatedAtStep == currentStep)
+                    return false;
+
+                if (IsTriggerRole(state.Role))
+                    return state.TriggerPressedAtStep == currentStep;
+
+                return action.WasPerformedThisFrame();
             }
         }
 
@@ -83,7 +137,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Started,
                 _ => handler(),
@@ -97,7 +151,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Performed,
                 _ => handler(),
@@ -111,7 +165,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Canceled,
                 _ => handler(),
@@ -128,7 +182,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Started,
                 handler,
@@ -145,7 +199,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Performed,
                 handler,
@@ -162,7 +216,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Canceled,
                 handler,
@@ -180,7 +234,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(router));
 
             EnsureValid();
-            var service = _mapState!.Service;
+            var service = _actionState!.Service;
             service.ThrowIfDisposed();
 
             if (cancellationToken.IsCancellationRequested)
@@ -214,7 +268,7 @@ namespace UnityKits.Input
 
         public bool Equals(InputButton other)
         {
-            return ReferenceEquals(_action, other._action) && ReferenceEquals(_mapState, other._mapState);
+            return ReferenceEquals(_action, other._action) && ReferenceEquals(_actionState, other._actionState);
         }
 
         public override bool Equals(object? obj)
@@ -224,12 +278,16 @@ namespace UnityKits.Input
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(_action, _mapState);
+            return HashCode.Combine(_action, _actionState);
         }
 
         public static bool operator ==(InputButton left, InputButton right) => left.Equals(right);
 
         public static bool operator !=(InputButton left, InputButton right) => !left.Equals(right);
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool IsTriggerRole(InputAdjustmentRole role) =>
+            role == InputAdjustmentRole.LeftTrigger || role == InputAdjustmentRole.RightTrigger;
 
         private static async void DispatchBack(
             BackInputRouter router,
@@ -256,7 +314,7 @@ namespace UnityKits.Input
 
         private void EnsureValid()
         {
-            if (_action is null || _mapState is null)
+            if (_action is null || _actionState is null)
                 throw new InvalidOperationException("未初期化の InputButton には購読できません。");
         }
 

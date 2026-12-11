@@ -21,19 +21,13 @@
     "autoReferenced": false,
     "defineConstraints": [
         "UNITY_INCLUDE_TESTS",
-        "UNITYKITS_INPUT_ONSCREENCONTROLS",
-        "UNITYKITS_INPUT_ONSCREENCONTROLS_R3"
+        "UNITYKITS_INPUT_R3"
     ],
     "versionDefines": [
         {
-            "name": "com.unity.inputsystem",
-            "expression": "",
-            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS"
-        },
-        {
             "name": "com.cysharp.r3",
             "expression": "",
-            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS_R3"
+            "define": "UNITYKITS_INPUT_R3"
         }
     ],
     "noEngineReferences": false

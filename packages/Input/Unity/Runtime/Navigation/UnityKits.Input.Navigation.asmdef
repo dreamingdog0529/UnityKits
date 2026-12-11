@@ -3,7 +3,8 @@
     "rootNamespace": "UnityKits.Input.Navigation",
     "references": [
         "UnityKits.Input",
-        "UnityKits.Navigation"
+        "UnityKits.Navigation",
+        "Unity.InputSystem"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

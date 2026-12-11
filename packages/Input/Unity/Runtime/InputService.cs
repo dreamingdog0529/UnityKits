@@ -7,6 +7,7 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 
 namespace UnityKits.Input
 {
@@ -18,6 +19,8 @@ namespace UnityKits.Input
         private readonly bool _ownsAsset;
         private readonly Action _onBeforeUpdate;
         private readonly Dictionary<InputActionMap, MapState> _mapStates = new();
+        private readonly Dictionary<InputAction, ActionState> _actionStates = new();
+        private readonly List<ActionState> _trackedActionStates = new();
         private readonly List<InputActionMap> _baseMaps = new();
         private readonly List<MapScope> _pushedScopes = new();
         private readonly List<OverlayScope> _overlays = new();
@@ -42,14 +45,21 @@ namespace UnityKits.Input
             bool ownsAsset = false,
             ILogger<InputService>? logger = null
         )
+            : this(asset, new InputServiceConfig { BindingStore = bindingStore, OwnsAsset = ownsAsset }, logger) { }
+
+        internal InputService(InputActionAsset asset, InputServiceConfig config, ILogger<InputService>? logger = null)
         {
             if (asset == null)
                 throw new ArgumentNullException(nameof(asset));
+            if (config is null)
+                throw new ArgumentNullException(nameof(config));
 
             _asset = asset;
-            _ownsAsset = ownsAsset;
+            _ownsAsset = config.OwnsAsset;
             _activeMapsView = new ReadOnlyCollection<InputActionMap>(_activeMaps);
             _onBeforeUpdate = OnBeforeUpdate;
+
+            var effectiveLogger = logger ?? NullLogger<InputService>.Instance;
 
             // コンストラクタで暗黙 I/O を行わず全マップ無効から開始するため、Load と SwitchMap は呼び出し側へ委ねる
             _asset.Disable();
@@ -61,12 +71,27 @@ namespace UnityKits.Input
             }
 
             InputSystem.onBeforeUpdate += _onBeforeUpdate;
-            Bindings = new InputBindings(
-                this,
-                _asset,
-                bindingStore ?? NullInputBindingStore.Instance,
-                logger ?? NullLogger<InputService>.Instance
-            );
+            try
+            {
+                Bindings = new InputBindings(
+                    this,
+                    _asset,
+                    config.BindingStore ?? NullInputBindingStore.Instance,
+                    effectiveLogger
+                );
+                Devices = new InputDevices(this, _asset, config, effectiveLogger);
+                Adjustments = new InputAdjustments(this, _asset, config.AdjustmentStore, effectiveLogger);
+                Hints = new InputHints(this, _asset, config.HintFormatter);
+            }
+            catch
+            {
+                InputSystem.onBeforeUpdate -= _onBeforeUpdate;
+                Hints?.DisposeInternal();
+                Adjustments?.DisposeInternal();
+                Devices?.DisposeInternal();
+                Bindings?.DisposeInternal();
+                throw;
+            }
         }
 
         public static InputServiceBuilder FromAsset(InputActionAsset asset)
@@ -88,6 +113,12 @@ namespace UnityKits.Input
         public InputActionAsset Asset => _asset;
 
         public InputBindings Bindings { get; }
+
+        public InputDevices Devices { get; }
+
+        public InputAdjustments Adjustments { get; }
+
+        public InputHints Hints { get; }
 
         public IReadOnlyList<InputActionMap> ActiveMaps => _activeMapsView;
 
@@ -125,26 +156,31 @@ namespace UnityKits.Input
             return map;
         }
 
-        public InputButton GetButton(InputAction action)
+        public InputButton GetButton(InputAction action, InputAdjustmentRole? role = null)
         {
             ThrowIfDisposed();
             var map = ValidateActionAndGetMap(action);
-            return new InputButton(action, GetOrCreateMapState(map));
+            return new InputButton(action, GetOrCreateActionState(action, map, role));
         }
 
-        public InputButton GetButton(string mapName, string actionName)
+        public InputButton GetButton(string mapName, string actionName, InputAdjustmentRole? role = null)
         {
             ThrowIfDisposed();
             var action = ResolveAction(mapName, actionName);
-            return new InputButton(action, GetOrCreateMapState(action.actionMap!));
+            return new InputButton(action, GetOrCreateActionState(action, action.actionMap!, role));
         }
 
-        public bool TryGetButton(string mapName, string actionName, out InputButton button)
+        public bool TryGetButton(
+            string mapName,
+            string actionName,
+            out InputButton button,
+            InputAdjustmentRole? role = null
+        )
         {
             ThrowIfDisposed();
             if (TryResolveAction(mapName, actionName, out var action, out var map))
             {
-                button = new InputButton(action, GetOrCreateMapState(map));
+                button = new InputButton(action, GetOrCreateActionState(action, map, role));
                 return true;
             }
 
@@ -152,29 +188,34 @@ namespace UnityKits.Input
             return false;
         }
 
-        public InputValue<T> GetValue<T>(InputAction action)
+        public InputValue<T> GetValue<T>(InputAction action, InputAdjustmentRole? role = null)
             where T : struct
         {
             ThrowIfDisposed();
             var map = ValidateActionAndGetMap(action);
-            return new InputValue<T>(action, GetOrCreateMapState(map));
+            return new InputValue<T>(action, GetOrCreateActionState(action, map, role));
         }
 
-        public InputValue<T> GetValue<T>(string mapName, string actionName)
+        public InputValue<T> GetValue<T>(string mapName, string actionName, InputAdjustmentRole? role = null)
             where T : struct
         {
             ThrowIfDisposed();
             var action = ResolveAction(mapName, actionName);
-            return new InputValue<T>(action, GetOrCreateMapState(action.actionMap!));
+            return new InputValue<T>(action, GetOrCreateActionState(action, action.actionMap!, role));
         }
 
-        public bool TryGetValue<T>(string mapName, string actionName, out InputValue<T> value)
+        public bool TryGetValue<T>(
+            string mapName,
+            string actionName,
+            out InputValue<T> value,
+            InputAdjustmentRole? role = null
+        )
             where T : struct
         {
             ThrowIfDisposed();
             if (TryResolveAction(mapName, actionName, out var action, out var map))
             {
-                value = new InputValue<T>(action, GetOrCreateMapState(map));
+                value = new InputValue<T>(action, GetOrCreateActionState(action, map, role));
                 return true;
             }
 
@@ -355,6 +396,9 @@ namespace UnityKits.Input
             }
             finally
             {
+                Hints.DisposeInternal();
+                Adjustments.DisposeInternal();
+                Devices.DisposeInternal();
                 Bindings.DisposeInternal();
 
                 ActionSubscription[]? snapshot = null;
@@ -377,6 +421,8 @@ namespace UnityKits.Input
 
                 InputSystem.onBeforeUpdate -= _onBeforeUpdate;
 
+                _actionStates.Clear();
+                _trackedActionStates.Clear();
                 _mapStates.Clear();
                 _baseMaps.Clear();
                 _pushedScopes.Clear();
@@ -464,10 +510,92 @@ namespace UnityKits.Input
 
         private void OnBeforeUpdate()
         {
+            if (_disposed)
+                return;
             unchecked
             {
                 _currentUpdateStep++;
             }
+        }
+
+        internal ActionState GetOrCreateActionState(InputAction action)
+        {
+            var map = ValidateActionAndGetMap(action);
+            return GetOrCreateActionState(action, map, role: null);
+        }
+
+        internal InputAction ResolveActionInternal(string mapName, string actionName) =>
+            ResolveAction(mapName, actionName);
+
+        internal void ValidateActionBelongsToAsset(InputAction action)
+        {
+            _ = ValidateActionAndGetMap(action);
+        }
+
+        internal void ResetAllActionStatesForDeviceLost()
+        {
+            for (var i = 0; i < _trackedActionStates.Count; i++)
+            {
+                _trackedActionStates[i].ResetTransientState();
+            }
+
+            Adjustments.ResetAllToggles();
+        }
+
+        internal void BounceActiveMapsForDeviceLost()
+        {
+            if (_disposed || _activeMaps.Count == 0)
+                return;
+
+            var snapshot = _activeMaps.ToArray();
+            for (var i = 0; i < snapshot.Length; i++)
+            {
+                var map = snapshot[i];
+                if (map.enabled)
+                {
+                    map.Disable();
+                    if (!_disposed && ContainsMap(_activeMaps, map))
+                        map.Enable();
+                }
+            }
+        }
+
+        internal IReadOnlyList<ActionState> TrackedActionStates => _trackedActionStates;
+
+        private ActionState GetOrCreateActionState(InputAction action, InputActionMap map, InputAdjustmentRole? role)
+        {
+            if (!_actionStates.TryGetValue(action, out var state))
+            {
+                state = new ActionState(action, GetOrCreateMapState(map));
+                if (role.HasValue)
+                {
+                    state.Role = role.Value;
+                    state.HasExplicitRole = true;
+                    if (role.Value is InputAdjustmentRole.Look or InputAdjustmentRole.Move)
+                        Adjustments.WarnIfGlobalDeadzoneConflicts();
+                }
+
+                _actionStates[action] = state;
+                _trackedActionStates.Add(state);
+                return state;
+            }
+
+            if (role.HasValue)
+            {
+                if (state.HasExplicitRole && state.Role != role.Value)
+                {
+                    throw new InvalidOperationException(
+                        $"アクション '{action.name}' には既に役割 '{state.Role}' が設定されており、異なる役割 '{role.Value}' は指定できません。"
+                    );
+                }
+
+                state.Role = role.Value;
+                if (role.Value is InputAdjustmentRole.Look or InputAdjustmentRole.Move)
+                    Adjustments.WarnIfGlobalDeadzoneConflicts();
+                state.HasExplicitRole = true;
+            }
+
+            return state;
         }
 
         private void PopScope(MapScope scope)
@@ -517,6 +645,7 @@ namespace UnityKits.Input
                     return;
 
                 _notifiedSuppressed = current;
+                Devices.OnSuppressedChanged(current);
                 IsSuppressedChanged?.Invoke(current);
             }
         }

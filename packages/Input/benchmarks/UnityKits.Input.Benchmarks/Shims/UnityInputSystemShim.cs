@@ -17,6 +17,19 @@ namespace UnityEngine
             this.x = x;
             this.y = y;
         }
+
+        public float sqrMagnitude => x * x + y * y;
+
+        public static Vector2 operator -(Vector2 a, Vector2 b) => new(a.x - b.x, a.y - b.y);
+    }
+
+    public static class Mathf
+    {
+        public static float Abs(float f) => MathF.Abs(f);
+
+        public static float Sqrt(float f) => MathF.Sqrt(f);
+
+        public static float Clamp(float value, float min, float max) => Math.Clamp(value, min, max);
     }
 
     public class Object
@@ -32,6 +45,33 @@ namespace UnityEngine
     public static class Application
     {
         public static bool isPlaying => true;
+        public static bool isBatchMode => false;
+
+        public static event Action<bool>? focusChanged
+        {
+            add { }
+            remove { }
+        }
+    }
+
+    public static class SystemInfo
+    {
+        public static Rendering.GraphicsDeviceType graphicsDeviceType => Rendering.GraphicsDeviceType.Null;
+    }
+
+    namespace Rendering
+    {
+        public enum GraphicsDeviceType
+        {
+            Null = 4,
+        }
+    }
+
+    public static class JsonUtility
+    {
+        public static string ToJson(object obj) => string.Empty;
+
+        public static T? FromJson<T>(string json) => default;
     }
 
     public static class Debug
@@ -63,6 +103,22 @@ namespace UnityEngine.InputSystem
     {
         public static event Action? onBeforeUpdate;
 
+        public static event Action? onAfterUpdate
+        {
+            add { }
+            remove { }
+        }
+
+        public static event Action<LowLevel.InputEventPtr, InputDevice>? onEvent
+        {
+            add { }
+            remove { }
+        }
+
+        public static InputSettings? settings { get; } = new();
+
+        public static Utilities.ReadOnlyArray<InputDevice> devices { get; } = new(Array.Empty<InputDevice>());
+
         public static Utilities.IObservable<InputControl> onAnyButtonPress { get; } = new DummyControlObservable();
 
         public static void AdvanceUpdateStep() => onBeforeUpdate?.Invoke();
@@ -83,25 +139,114 @@ namespace UnityEngine.InputSystem
         }
     }
 
-    public sealed class InputControl
+    public sealed class InputSettings
+    {
+        public float defaultDeadzoneMin { get; set; } = 0.125f;
+        public float defaultDeadzoneMax { get; set; } = 0.925f;
+    }
+
+    public class InputControl
     {
         public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public InputDevice device { get; set; } = null!;
+        public InputControl? parent { get; set; }
+        public bool noisy { get; set; }
+        public bool synthetic { get; set; }
+    }
+
+    public class InputControl<TValue> : InputControl
+        where TValue : struct
+    {
+        public TValue ReadValue() => default;
+
+        public TValue ReadValueFromEvent(LowLevel.InputEventPtr eventPtr) => default;
+
+        public bool ReadValueFromEvent(LowLevel.InputEventPtr eventPtr, out TValue value)
+        {
+            value = default;
+            return false;
+        }
+    }
+
+    public class InputDevice : InputControl
+    {
+        public const int InvalidDeviceId = 0;
+
+        public int deviceId { get; set; }
+        public bool added { get; set; } = true;
+        public string layout { get; set; } = string.Empty;
+        public Utilities.ReadOnlyArray<InputControl> allControls { get; } = new(Array.Empty<InputControl>());
+    }
+
+    public class Keyboard : InputDevice { }
+
+    public class Pointer : InputDevice
+    {
+        public Controls.DeltaControl? delta { get; set; }
+        public Controls.Vector2Control? position { get; set; }
+    }
+
+    public class Mouse : Pointer
+    {
+        public Controls.DeltaControl? scroll { get; set; }
+    }
+
+    public class Touchscreen : Pointer { }
+
+    public class Gamepad : InputDevice, Haptics.IDualMotorRumble
+    {
+        public static Gamepad? current { get; set; }
+
+        public void SetMotorSpeeds(float lowFrequency, float highFrequency) { }
+
+        public void PauseHaptics() { }
+
+        public void ResumeHaptics() { }
+
+        public void ResetHaptics() { }
+    }
+
+    public static class InputControlExtensions
+    {
+        public static bool HasValueChangeInEvent(this InputControl control, LowLevel.InputEventPtr eventPtr) => false;
     }
 
     public static class InputControlPath
     {
+        [Flags]
+        public enum HumanReadableStringOptions
+        {
+            None = 0,
+            OmitDevice = 1 << 1,
+        }
+
         public static bool Matches(string expected, InputControl control) => false;
 
         public static bool MatchesPrefix(string expected, InputControl control) => false;
+
+        public static string ToHumanReadableString(
+            string path,
+            out string? deviceLayoutName,
+            out string? controlPath,
+            HumanReadableStringOptions options = HumanReadableStringOptions.None
+        )
+        {
+            deviceLayoutName = null;
+            controlPath = path;
+            return path;
+        }
     }
 
     public struct InputBinding
     {
+        public string name { get; set; }
         public string path { get; set; }
         public string? overridePath { get; set; }
         public string effectivePath => overridePath ?? path;
         public string groups { get; set; }
         public bool isComposite { get; set; }
+        public bool isPartOfComposite { get; set; }
     }
 
     public struct InputControlScheme
@@ -111,13 +256,18 @@ namespace UnityEngine.InputSystem
             public string controlPath { get; set; }
         }
 
+        public string name { get; set; }
         public string bindingGroup { get; set; }
         public IReadOnlyList<DeviceRequirement> deviceRequirements { get; set; }
+
+        public bool SupportsDevice(InputDevice device) => false;
     }
 
     public sealed class InputActionAsset : Object, IEnumerable<InputAction>
     {
         private readonly List<InputActionMap> _maps = new();
+
+        public Utilities.ReadOnlyArray<InputDevice>? devices { get; set; }
 
         public IReadOnlyList<InputActionMap> actionMaps => _maps;
 
@@ -232,7 +382,9 @@ namespace UnityEngine.InputSystem
         public string name { get; }
         public InputActionMap? actionMap { get; }
         public bool enabled => actionMap?.enabled ?? false;
-        public IReadOnlyList<InputBinding> bindings => _bindings;
+        public InputControl? activeControl => null;
+        public Type? activeValueType => typeof(Vector2);
+        public Utilities.ReadOnlyArray<InputBinding> bindings => new(_bindings.ToArray());
 
         public event Action<CallbackContext>? started
         {
@@ -273,6 +425,8 @@ namespace UnityEngine.InputSystem
 
         public void RemoveBindingOverride(int bindingIndex) { }
 
+        public void RemoveAllBindingOverrides() { }
+
         public void ApplyBindingOverride(int bindingIndex, string path) { }
 
         // ベンチマークで生 InputAction 呼び出しが定数畳み込みされないよう、Unity ランタイム側の非インライン呼び出し境界を再現する
@@ -300,6 +454,8 @@ namespace UnityEngine.InputSystem
 
         public struct CallbackContext
         {
+            public InputControl? control => null;
+
             public TValue ReadValue<TValue>()
                 where TValue : struct => default;
         }
@@ -310,19 +466,43 @@ namespace UnityEngine.InputSystem
         public static RebindingOperation PerformInteractiveRebinding(this InputAction action, int bindingIndex = -1) =>
             new();
 
+        public static string GetBindingDisplayString(
+            this InputAction action,
+            int bindingIndex,
+            out string? deviceLayoutName,
+            out string? controlPath
+        )
+        {
+            deviceLayoutName = null;
+            controlPath = null;
+            return string.Empty;
+        }
+
         public sealed class RebindingOperation : IDisposable
         {
             public InputControl? selectedControl { get; }
+
+            public IReadOnlyList<InputControl> candidates { get; } = Array.Empty<InputControl>();
 
             public RebindingOperation WithControlsExcluding(string path) => this;
 
             public RebindingOperation WithCancelingThrough(string path) => this;
 
+            public RebindingOperation WithExpectedControlType(string layoutName) => this;
+
+            public RebindingOperation OnMatchWaitForAnother(float seconds) => this;
+
+            public RebindingOperation OnPotentialMatch(Action<RebindingOperation> callback) => this;
+
             public RebindingOperation OnCancel(Action<RebindingOperation> callback) => this;
 
             public RebindingOperation OnComplete(Action<RebindingOperation> callback) => this;
 
+            public RebindingOperation RemoveCandidate(InputControl control) => this;
+
             public RebindingOperation Start() => this;
+
+            public void Complete() { }
 
             public void Cancel() { }
 
@@ -331,8 +511,193 @@ namespace UnityEngine.InputSystem
     }
 }
 
+namespace UnityEngine.InputSystem.LowLevel
+{
+    public static class InputState
+    {
+        public static double currentTime { get; set; }
+    }
+
+    public readonly struct InputEventPtr
+    {
+        public bool valid => false;
+        public Utilities.FourCC type => default;
+        public double time => 0.0;
+
+        public bool IsA<TEvent>()
+            where TEvent : struct => false;
+    }
+
+    public struct StateEvent
+    {
+        public const int Type = 0x53544154;
+    }
+
+    public struct DeltaStateEvent
+    {
+        public const int Type = 0x444C5441;
+    }
+}
+
+namespace UnityEngine.InputSystem.Controls
+{
+    public class ButtonControl : InputControl<float>
+    {
+        public float pressPointOrDefault => 0.5f;
+    }
+
+    public class AxisControl : InputControl<float> { }
+
+    public class StickControl : InputControl<UnityEngine.Vector2> { }
+
+    public class Vector2Control : InputControl<UnityEngine.Vector2> { }
+
+    public class DeltaControl : Vector2Control { }
+}
+
+namespace UnityEngine.InputSystem.Haptics
+{
+    public interface IHaptics
+    {
+        void PauseHaptics();
+        void ResumeHaptics();
+        void ResetHaptics();
+    }
+
+    public interface IDualMotorRumble : IHaptics
+    {
+        void SetMotorSpeeds(float lowFrequency, float highFrequency);
+    }
+}
+
+namespace UnityEngine.InputSystem.Users
+{
+    using System;
+
+    public enum InputUserChange
+    {
+        Added,
+        Removed,
+        DevicePaired,
+        DeviceUnpaired,
+        DeviceLost,
+        DeviceRegained,
+    }
+
+    [Flags]
+    public enum InputUserPairingOptions
+    {
+        None = 0,
+        ForcePlatformUserAccountSelection = 1,
+        ForceNoPlatformUserAccountSelection = 2,
+        UnpairCurrentDevicesFromUser = 8,
+    }
+
+    public struct InputUser : IEquatable<InputUser>
+    {
+        public uint id { get; set; }
+        public bool valid => id != 0;
+        public Utilities.ReadOnlyArray<InputDevice> pairedDevices => new(Array.Empty<InputDevice>());
+        public Utilities.ReadOnlyArray<InputDevice> lostDevices => new(Array.Empty<InputDevice>());
+
+        public static event Action<InputUser, InputUserChange, InputDevice>? onChange
+        {
+            add { }
+            remove { }
+        }
+
+        public static InputUser CreateUserWithoutPairedDevices() => new() { id = 1 };
+
+        public static InputUser PerformPairingWithDevice(
+            InputDevice device,
+            InputUser user = default,
+            InputUserPairingOptions options = InputUserPairingOptions.None
+        ) => user;
+
+        public void AssociateActionsWithUser(InputActionAsset? actions) { }
+
+        public void UnpairDevice(InputDevice device) { }
+
+        public void UnpairDevices() { }
+
+        public void UnpairDevicesAndRemoveUser() { }
+
+        public bool Equals(InputUser other) => id == other.id;
+
+        public override bool Equals(object? obj) => obj is InputUser other && Equals(other);
+
+        public override int GetHashCode() => id.GetHashCode();
+
+        public static bool operator ==(InputUser left, InputUser right) => left.Equals(right);
+
+        public static bool operator !=(InputUser left, InputUser right) => !left.Equals(right);
+    }
+}
+
+namespace Unity.Collections.LowLevel.Unsafe
+{
+    using System.Runtime.CompilerServices;
+
+    public static class UnsafeUtility
+    {
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static TTo As<TFrom, TTo>(ref TFrom from) => Unsafe.As<TFrom, TTo>(ref from);
+    }
+}
+
+namespace UnityKits.Input.OnScreenControls
+{
+    using UnityEngine.InputSystem;
+
+    internal static class OnScreenDevicePool
+    {
+        internal static bool IsOnScreenDevice(InputDevice? device) => false;
+    }
+}
+
 namespace UnityEngine.InputSystem.Utilities
 {
+    using System;
+    using System.Collections;
+    using System.Collections.Generic;
+
+    public readonly struct FourCC : IEquatable<FourCC>
+    {
+        private readonly int _code;
+
+        public FourCC(int code) => _code = code;
+
+        public bool Equals(FourCC other) => _code == other._code;
+
+        public override bool Equals(object? obj) => obj is FourCC other && Equals(other);
+
+        public override int GetHashCode() => _code;
+
+        public static bool operator ==(FourCC left, FourCC right) => left._code == right._code;
+
+        public static bool operator !=(FourCC left, FourCC right) => left._code != right._code;
+
+        public static implicit operator FourCC(int code) => new(code);
+    }
+
+    public readonly struct ReadOnlyArray<TValue> : IReadOnlyList<TValue>
+    {
+        private readonly TValue[] _array;
+
+        public ReadOnlyArray(TValue[]? array) => _array = array ?? Array.Empty<TValue>();
+
+        public int Count => _array?.Length ?? 0;
+
+        public TValue this[int index] => _array[index];
+
+        public IEnumerator<TValue> GetEnumerator() =>
+            ((IEnumerable<TValue>)(_array ?? Array.Empty<TValue>())).GetEnumerator();
+
+        IEnumerator IEnumerable.GetEnumerator() => GetEnumerator();
+
+        public static implicit operator ReadOnlyArray<TValue>(TValue[] array) => new(array);
+    }
+
     public interface IObservable<out T>
     {
         IDisposable Subscribe(IObserver<T> observer);

@@ -28,6 +28,15 @@ namespace UnityKits.Input.Debug.Tests
                 Assert.That(inputSection.GetProperty("isRebinding").GetBoolean(), Is.False);
                 Assert.That(inputSection.GetProperty("overrideCount").GetInt32(), Is.EqualTo(1));
                 Assert.That(inputSection.GetProperty("activeMaps")[0].GetString(), Is.EqualTo("Player"));
+                Assert.That(inputSection.GetProperty("deviceMode").GetString(), Is.EqualTo("AnyDevice"));
+                Assert.That(inputSection.GetProperty("activeDeviceFamily").GetString(), Is.Not.Null);
+                Assert.That(inputSection.GetProperty("activeControlScheme").GetString(), Is.Not.Null);
+                Assert.That(inputSection.GetProperty("hasLostDevice").GetBoolean(), Is.False);
+                Assert.That(inputSection.GetProperty("hasUnsavedAdjustments").GetBoolean(), Is.False);
+
+                service.Adjustments.VibrationScale = 0.4f;
+                hub.TryGetSection("input", out var afterAdjustSec);
+                Assert.That(afterAdjustSec!.Data!.Value.GetProperty("hasUnsavedAdjustments").GetBoolean(), Is.True);
 
                 var toggleResult = await hub.SetValueAsync("input.suppressed", true);
                 Assert.That(toggleResult.IsSuccess, Is.True);
@@ -131,7 +140,7 @@ namespace UnityKits.Input.Debug.Tests
             using var service = InputService.FromAsset(master.Asset).Build();
             using var hub = SignalHost.Create().Build();
 
-            Assert.Throws<ArgumentNullException>(() => InputDebugExtensions.BindDebug(null!, hub));
+            Assert.Throws<ArgumentNullException>(() => InputDebugExtensions.BindDebug((InputService)null!, hub));
             Assert.Throws<ArgumentNullException>(() => service.BindDebug(null!));
             Assert.Throws<ArgumentException>(() => service.BindDebug(hub, sectionName: null!));
             Assert.Throws<ArgumentException>(() => service.BindDebug(hub, sectionName: ""));
@@ -156,6 +165,57 @@ namespace UnityKits.Input.Debug.Tests
             Assert.That(section.GetProperty("disposed").GetBoolean(), Is.True);
             Assert.That(section.GetProperty("activeMaps").GetArrayLength(), Is.EqualTo(0));
             Assert.That(section.GetProperty("overrideCount").GetInt32(), Is.EqualTo(0));
+        }
+
+        [Test]
+        public async Task BindDebug_Session_CapturesPlayersControlsSuppressAllAndHandlesDispose()
+        {
+            using var template = new TestInputMaster();
+            using var session = InputSession.FromTemplate(template.Asset).WithMaxPlayers(6).Build();
+            using var hub = SignalHost.Create().Build();
+
+            Assert.Throws<ArgumentNullException>(() => InputDebugExtensions.BindDebug((InputSession)null!, hub));
+            Assert.Throws<ArgumentNullException>(() => session.BindDebug(null!));
+            Assert.Throws<ArgumentException>(() => session.BindDebug(hub, sectionName: ""));
+            Assert.Throws<ArgumentException>(() => session.BindDebug(hub, controlPrefix: "   "));
+
+            using var debugBinding = session.BindDebug(hub);
+
+            var pad = InputSystem.AddDevice<Gamepad>();
+            try
+            {
+                var player = session.Join(pad);
+
+                Assert.That(hub.TryGetSection("inputSession", out var sectionSec), Is.True);
+                var data = sectionSec!.Data!.Value;
+                Assert.That(data.GetProperty("disposed").GetBoolean(), Is.False);
+                Assert.That(data.GetProperty("maxPlayers").GetInt32(), Is.EqualTo(6));
+                Assert.That(data.GetProperty("playerCount").GetInt32(), Is.EqualTo(1));
+                Assert.That(data.GetProperty("players").GetArrayLength(), Is.EqualTo(1));
+                Assert.That(data.GetProperty("players")[0].GetProperty("playerIndex").GetInt32(), Is.EqualTo(0));
+                Assert.That(data.GetProperty("players")[0].GetProperty("isSuppressed").GetBoolean(), Is.False);
+
+                var suppressResult = await hub.SetValueAsync("inputSession.suppressed", true);
+                Assert.That(suppressResult.IsSuccess, Is.True);
+                Assert.That(player.Input.IsSuppressed, Is.True);
+
+                var resumeResult = await hub.SetValueAsync("inputSession.suppressed", false);
+                Assert.That(resumeResult.IsSuccess, Is.True);
+                Assert.That(player.Input.IsSuppressed, Is.False);
+
+                session.Dispose();
+
+                Assert.That(hub.TryGetSection("inputSession", out var disposedSec), Is.True);
+                Assert.That(disposedSec!.Data!.Value.GetProperty("disposed").GetBoolean(), Is.True);
+                Assert.That(disposedSec.Data!.Value.GetProperty("playerCount").GetInt32(), Is.EqualTo(0));
+                Assert.That((await hub.SetValueAsync("inputSession.suppressed", true)).IsSuccess, Is.False);
+            }
+            finally
+            {
+                if (pad.added)
+                    InputSystem.RemoveDevice(pad);
+                InputSession.ResetStaticState();
+            }
         }
     }
 }

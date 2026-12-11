@@ -364,6 +364,9 @@ namespace UnityKits.Input.Tests
                 Is.EqualTo(new[] { "<Pointer>/position", "<Pointer>/delta", "<Mouse>/scroll" })
             );
             Assert.That(options.SuppressInput, Is.True);
+            Assert.That(options.ConflictScope, Is.EqualTo(RebindConflictScope.SameActionMap));
+            Assert.That(options.ConflictResolution, Is.EqualTo(RebindConflictResolution.Reject));
+            Assert.That(options.PreferScrollWheelDirections, Is.False);
             Assert.That(options.ConfigureOperation, Is.Null);
         }
 
@@ -374,6 +377,10 @@ namespace UnityKits.Input.Tests
             var conflict = new InputBindingConflict(master.Player.Interact, 0, InteractKeyboardPath);
 
             RebindResult completed = new RebindResult.Completed(UnusedKeyboardPath);
+            RebindResult resolvedCompleted = new RebindResult.Completed(UnusedKeyboardPath)
+            {
+                ResolvedConflict = conflict,
+            };
             RebindResult canceled = new RebindResult.Canceled();
             RebindResult conflicted = new RebindResult.Conflicted(conflict);
             RebindResult mismatch = new RebindResult.DeviceMismatch(JumpGamepadPath);
@@ -382,6 +389,12 @@ namespace UnityKits.Input.Tests
                 completed is RebindResult.Completed(var completedPath) ? completedPath : null,
                 Is.EqualTo(UnusedKeyboardPath)
             );
+            Assert.That(((RebindResult.Completed)completed).ResolvedConflict, Is.Null);
+            Assert.That(
+                resolvedCompleted is RebindResult.Completed(var resolvedPath) ? resolvedPath : null,
+                Is.EqualTo(UnusedKeyboardPath)
+            );
+            Assert.That(((RebindResult.Completed)resolvedCompleted).ResolvedConflict, Is.EqualTo(conflict));
             Assert.That(canceled is RebindResult.Canceled, Is.True);
             Assert.That(
                 conflicted is RebindResult.Conflicted(var extractedConflict) ? extractedConflict : default,
@@ -517,6 +530,11 @@ namespace UnityKits.Input.Tests
             Assert.Throws<InvalidOperationException>(() => builder.WithoutCancel());
             Assert.Throws<InvalidOperationException>(() => builder.Exclude("<Mouse>/scroll"));
             Assert.Throws<InvalidOperationException>(() => builder.SuppressInput(false));
+            Assert.Throws<InvalidOperationException>(() => builder.WithConflictScope(RebindConflictScope.EntireAsset));
+            Assert.Throws<InvalidOperationException>(() =>
+                builder.WithConflictResolution(RebindConflictResolution.Swap)
+            );
+            Assert.Throws<InvalidOperationException>(() => builder.AllowScrollWheelDirections());
             Assert.Throws<InvalidOperationException>(() => builder.Configure(_ => { }));
             Assert.Throws<InvalidOperationException>(() => builder.StartAsync());
         }
