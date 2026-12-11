@@ -5,12 +5,17 @@ using Unity.Mathematics;
 using Unity.Physics;
 using UnityEditor;
 using UnityEngine;
-using UnityKits.Destruction.Sandbox.Editor;
+using UnityKits.Destruction;
+using UnityKits.Sandbox.DestructionDemo.Editor;
 
-namespace UnityKits.Destruction.Sandbox.Tests.EditMode
+namespace UnityKits.Sandbox.DestructionDemo.Tests.EditMode
 {
     public sealed class VoronoiMeshClipperTests
     {
+        private const int InitialUvCapacity = 256;
+        private const int MinTriangleVertexCount = 3;
+        private const float CapUvToleranceSq = 1e-5f;
+
         [Test]
         public void BakedBuildingAAsset_ExistsAndBuildsValidConvexColliders()
         {
@@ -23,18 +28,18 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
 
             var anchorCount = 0;
             var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
-            var uvs = new List<Vector2>(256);
+            var uvs = new List<Vector2>(InitialUvCapacity);
             for (var i = 0; i < asset.Chunks.Count; i++)
             {
                 var chunk = asset.Chunks[i];
                 Assert.That(chunk.Mesh, Is.Not.Null, $"Chunk {i} mesh must not be null.");
-                Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(3));
+                Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(MinTriangleVertexCount));
                 uvs.Clear();
                 chunk.Mesh.GetUVs(0, uvs);
                 var hasCapVertex = false;
                 for (var u = 0; u < uvs.Count; u++)
                 {
-                    if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < 1e-5f)
+                    if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < CapUvToleranceSq)
                     {
                         hasCapVertex = true;
                         break;
@@ -84,7 +89,7 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
         public void AllSixBakedBuildingAAssets_ExistHaveValidConvexCollidersAndExpectedConvexityFlags()
         {
             var physicsMaterial = DestructibleGraphBuilder.CreateCollisionEventMaterial();
-            var uvs = new List<Vector2>(256);
+            var uvs = new List<Vector2>(InitialUvCapacity);
 
             for (var m = 0; m < VoronoiFractureGenerator.AllDemoMethods.Length; m++)
             {
@@ -103,7 +108,7 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
                 {
                     var chunk = asset.Chunks[i];
                     Assert.That(chunk.Mesh, Is.Not.Null, $"{method} chunk {i} mesh must not be null.");
-                    Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(3));
+                    Assert.That(chunk.Mesh.vertexCount, Is.GreaterThanOrEqualTo(MinTriangleVertexCount));
                     Assert.That(chunk.Mass, Is.GreaterThanOrEqualTo(DestructionConstants.MinMass));
                     Assert.That(
                         chunk.IsNonConvex,
@@ -122,7 +127,7 @@ namespace UnityKits.Destruction.Sandbox.Tests.EditMode
                     var hasCapVertex = false;
                     for (var u = 0; u < uvs.Count; u++)
                     {
-                        if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < 1e-5f)
+                        if ((uvs[u] - asset.InteriorCapUv).sqrMagnitude < CapUvToleranceSq)
                         {
                             hasCapVertex = true;
                             break;

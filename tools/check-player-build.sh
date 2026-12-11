@@ -14,7 +14,7 @@ unity_resolve_bin "sandbox" "check-player-build" || exit 1
 
 log=$(mktemp) || exit 1
 trap 'rm -f "$log"' EXIT
-"$UNITY_RESOLVED_BIN" -batchmode -nographics -quit -projectPath sandbox -executeMethod UnityKits.PlayerBuildCheck.Run -logFile "$log"
+"$UNITY_RESOLVED_BIN" -batchmode -nographics -quit -projectPath sandbox -executeMethod UnityKits.Sandbox.Editor.PlayerBuildCheck.Run -logFile "$log"
 status=$?
 
 if grep -q "error CS" "$log"; then

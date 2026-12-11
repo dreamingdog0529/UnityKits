@@ -1,0 +1,23 @@
+{
+    "name": "UnityKits.Sandbox.SaveDataDemo",
+    "rootNamespace": "UnityKits.Sandbox.SaveDataDemo",
+    "references": [
+        "UnityKits.SaveData",
+        "UnityKits.SaveData.R3",
+        "UnityKits.Sandbox.DemoCommon",
+        "R3.Unity"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "MemoryPack.Core.dll",
+        "R3.dll",
+        "Microsoft.Extensions.Logging.Abstractions.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

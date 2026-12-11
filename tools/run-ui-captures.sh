@@ -368,7 +368,7 @@ log=$(mktemp) || { echo "run-ui-captures: 一時ログファイルの作成に�
 report=$(mktemp) || { echo "run-ui-captures: 一時レポートファイルの作成に失敗" >&2; exit 3; }
 
 "$UNITY_BIN" -batchmode -projectPath sandbox \
-  -executeMethod UnityKits.UiCaptureRunner.Run \
+  -executeMethod UnityKits.Sandbox.Editor.UiCaptureRunner.Run \
   -uiCaptureDir "$output_dir" \
   -uiCaptureTargets "$targets_csv" \
   -uiCaptureResolutions "$resolutions_csv" \

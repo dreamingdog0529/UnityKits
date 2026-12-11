@@ -9,15 +9,18 @@ using UnityEngine;
 using UnityEngine.Rendering;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityKits.Destruction;
+using UnityKits.Sandbox.DemoCommon;
+using UnityKits.Sandbox.DestructionDemo;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
 #endif
 
-namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
+namespace UnityKits.Sandbox.DestructionDemo.Tests.PlayMode
 {
     public sealed class VoronoiDestructionDemoPlayModeTests
     {
-        private const string DemoScenePath = "Assets/Demo/VoronoiDestructionDemoScene.unity";
+        private const string DemoScenePath = DemoSceneCatalog.VoronoiDestructionScenePath;
         private const int MaxWaitFramesAfterBlast = 90;
         private const float MinimumFallDisplacement = 0.05f;
         private const float BoundsTolerance = 0.05f;
@@ -26,6 +29,10 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
         private const float AccumulatedHitStrain = 10f;
         private const float AccumulatedHitRadius = 2.0f;
         private const float AccumulatedHitImpulse = 8f;
+        private const float InvalidInputStrain = 100f;
+        private const float MethodBlastRadius = 2.2f;
+        private const float MethodBlastStrain = 45f;
+        private const float MethodBlastImpulse = 10f;
         private static readonly float3 _upperBlastTarget = new float3(0f, 3.0f, 0f);
         private static readonly float3 _outsideBlastTarget = new float3(15f, 0f, 15f);
 
@@ -57,7 +64,6 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             Assert.That(world, Is.Not.Null);
             var entityManager = world.EntityManager;
 
-            // 1. 開始時は無傷の元モデルのみ表示し、破片クラスタは未生成
             Assert.That(demo.IsIntact, Is.True, "Demo must start in intact state.");
             Assert.That(demo.IntactModelRoot, Is.Not.Null);
             Assert.That(demo.IntactModelRoot.activeSelf, Is.True, "Intact model must be visible at start.");
@@ -82,10 +88,20 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             );
             AssertIntactRenderSettingsMatchFragments(demo.IntactModelRoot, demo.FractureAsset.ExteriorMaterial);
 
-            // 2. 建物外への爆破・非有限値入力・しきい値未満の弱い入力では無傷表示を維持
             demo.SpawnSphereRequest(_outsideBlastTarget);
-            demo.SpawnSphereRequest(_upperBlastTarget, AccumulatedHitRadius, 100f, AccumulatedHitImpulse, float.NaN);
-            demo.SpawnSphereRequest(new float3(float.NaN, 1f, 0f), AccumulatedHitRadius, 100f, AccumulatedHitImpulse);
+            demo.SpawnSphereRequest(
+                _upperBlastTarget,
+                AccumulatedHitRadius,
+                InvalidInputStrain,
+                AccumulatedHitImpulse,
+                float.NaN
+            );
+            demo.SpawnSphereRequest(
+                new float3(float.NaN, 1f, 0f),
+                AccumulatedHitRadius,
+                InvalidInputStrain,
+                AccumulatedHitImpulse
+            );
             yield return new WaitForFixedUpdate();
             demo.UpdateStats();
             Assert.That(demo.IsIntact, Is.True, "Outside or non-finite blast must not swap intact building.");
@@ -97,7 +113,6 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             Assert.That(demo.IsIntact, Is.True, "Sub-threshold damage must keep building intact.");
             Assert.That(demo.ClusterEntity, Is.EqualTo(Entity.Null));
 
-            // 3. しきい値を超えるダメージで無傷モデルを消し、同一位置・向き・大きさの破片クラスタへ置き換えて破壊を継続
             demo.SpawnSphereRequest(_upperBlastTarget);
 
             Assert.That(demo.IsIntact, Is.False, "Threshold-exceeding damage must swap to fractured cluster.");
@@ -178,7 +193,6 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
                 "Bottom anchor fragments should remain attached after upper blast."
             );
 
-            // 4. リセット操作で元の無傷モデル表示へ完全復帰
             demo.SpawnCenterBlast();
             yield return new WaitForFixedUpdate();
 
@@ -196,7 +210,6 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
             Assert.That(demo.ActiveChunkCount, Is.EqualTo(0));
             Assert.That(demo.DetachedChunkCount, Is.EqualTo(0));
 
-            // 5. 無傷蓄積歪みのリセットクリアおよび蓄積しきい値到達での差し替えと破壊引き継ぎを検証
             var cumulativeTarget = FindHighestNonAnchorChunkWorldPosition(demo);
             demo.SpawnSphereRequest(
                 cumulativeTarget,
@@ -298,7 +311,12 @@ namespace UnityKits.Destruction.Sandbox.Tests.PlayMode
                 Assert.That(demo.ClusterEntity, Is.EqualTo(Entity.Null));
 
                 var blastTarget = FindHighestNonAnchorChunkWorldPosition(demo);
-                demo.SpawnSphereRequest(blastTarget, radius: 2.2f, strainAmount: 45f, impulseStrength: 10f);
+                demo.SpawnSphereRequest(
+                    blastTarget,
+                    radius: MethodBlastRadius,
+                    strainAmount: MethodBlastStrain,
+                    impulseStrength: MethodBlastImpulse
+                );
 
                 Assert.That(demo.IsIntact, Is.False, $"{method} must swap to fractured cluster on damage.");
                 Assert.That(demo.ClusterEntity, Is.Not.EqualTo(Entity.Null));

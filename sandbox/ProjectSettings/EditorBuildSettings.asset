@@ -6,16 +6,16 @@ EditorBuildSettings:
   serializedVersion: 2
   m_Scenes:
   - enabled: 1
-    path: Assets/Demo/DemoMenuScene.unity
+    path: Assets/Demo/Scenes/DemoMenuScene.unity
     guid: fd6ee1fd0760ffcbb8513fc7f1378f5f
   - enabled: 1
-    path: Assets/Demo/VoronoiDestructionDemoScene.unity
+    path: Assets/Demo/Scenes/VoronoiDestructionDemoScene.unity
     guid: 78af02b52c54222ada4d804d2c183c26
   - enabled: 1
-    path: Assets/Demo/DestructionDemoScene.unity
+    path: Assets/Demo/Scenes/DestructionDemoScene.unity
     guid: e5f6a7b8c9d041239456789abcdef012
   - enabled: 1
-    path: Assets/Demo/DemoScene.unity
+    path: Assets/Demo/Scenes/SaveDataDemoScene.unity
     guid: 2c884defb94f29a4e9293f3c24cea3de
   - enabled: 1
     path: Assets/Scenes/SampleScene.unity
