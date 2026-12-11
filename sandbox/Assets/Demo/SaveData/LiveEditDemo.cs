@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using MemoryPack;
 using Microsoft.Extensions.Logging.Abstractions;
 using R3;
@@ -11,7 +10,7 @@ using UnityKits.SaveData.Persistence;
 using UnityKits.SaveData.Schema;
 using UnityKits.SaveData.Unity;
 
-namespace UnityKits.SaveData.Unity.Demo
+namespace UnityKits.Sandbox.SaveDataDemo
 {
     public enum DemoRank
     {
@@ -23,14 +22,17 @@ namespace UnityKits.SaveData.Unity.Demo
     [MemoryPackable(GenerateType.VersionTolerant)]
     public partial class DemoProfile
     {
+        private const int DefaultProfileLevel = 1;
+        private const float DefaultProfileSpeed = 3.5f;
+
         [MemoryPackOrder(0)]
         public string Name { get; set; } = "Hero";
 
         [MemoryPackOrder(1)]
-        public int Level { get; set; } = 1;
+        public int Level { get; set; } = DefaultProfileLevel;
 
         [MemoryPackOrder(2)]
-        public float Speed { get; set; } = 3.5f;
+        public float Speed { get; set; } = DefaultProfileSpeed;
 
         [MemoryPackOrder(3)]
         public bool Invincible { get; set; }
@@ -71,6 +73,10 @@ namespace UnityKits.SaveData.Unity.Demo
         private const float GuiPanelMargin = 12f;
         private const float GuiPanelWidth = 340f;
         private const float GuiPanelHeight = 290f;
+        private const float AutoMutateIntervalSeconds = 2f;
+        private const float GuiSectionSpace = 8f;
+        private const int LevelIncrement = 1;
+        private const int DefaultItemCount = 1;
 
         DemoSession _session;
         IDisposable _viewerToken;
@@ -116,8 +122,8 @@ namespace UnityKits.SaveData.Unity.Demo
         {
             if (_autoMutate && UnityEngine.Time.time >= _nextAutoMutateAt)
             {
-                _nextAutoMutateAt = UnityEngine.Time.time + 2f;
-                _session?.DemoProfile.Update(p => p.WithLevel(p.Level + 1));
+                _nextAutoMutateAt = UnityEngine.Time.time + AutoMutateIntervalSeconds;
+                _session?.DemoProfile.Update(p => p.WithLevel(p.Level + LevelIncrement));
             }
         }
 
@@ -148,13 +154,13 @@ namespace UnityKits.SaveData.Unity.Demo
 
             if (GUILayout.Button("Level +1 (game-side write)"))
             {
-                _session.DemoProfile.Update(p => p.WithLevel(p.Level + 1));
+                _session.DemoProfile.Update(p => p.WithLevel(p.Level + LevelIncrement));
             }
 
             if (GUILayout.Button("Add Item (game-side write)"))
             {
                 _itemSerial++;
-                _session.Items.Upsert(new DemoItem { ItemId = $"item-{_itemSerial}", Count = 1 });
+                _session.Items.Upsert(new DemoItem { ItemId = $"item-{_itemSerial}", Count = DefaultItemCount });
             }
 
             _autoMutate = GUILayout.Toggle(_autoMutate, " Auto Level+1 every 2s");
@@ -164,7 +170,7 @@ namespace UnityKits.SaveData.Unity.Demo
                 _ = _session.CommitAsync();
             }
 
-            GUILayout.Space(8f);
+            GUILayout.Space(GuiSectionSpace);
             DemoGuiLayout.DrawBackToMenuButton();
 
             GUILayout.EndArea();

@@ -1,9 +1,11 @@
 using System;
 using UnityEditor;
 using UnityEngine;
+using UnityKits.Destruction;
 using UnityKits.Destruction.Editor;
+using UnityKits.Sandbox.DestructionDemo;
 
-namespace UnityKits.Destruction.Sandbox.Editor
+namespace UnityKits.Sandbox.DestructionDemo.Editor
 {
     public static class VoronoiFractureGenerator
     {
@@ -11,7 +13,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
             "Assets/ThirdParty/Kenney/CityKitCommercial/Models/FBX format/building-a.fbx";
         public const string DefaultColormapTexturePath =
             "Assets/ThirdParty/Kenney/CityKitCommercial/Models/FBX format/Textures/colormap.png";
-        public const string DefaultOutputDirectory = "Assets/Demo/Destruction/Voronoi/Generated";
+        public const string DefaultOutputDirectory = "Assets/Demo/Destruction/Generated";
         public const string DefaultAssetPath = DefaultOutputDirectory + "/VoronoiBuildingA.asset";
         public const string DefaultMaterialPath = DefaultOutputDirectory + "/BuildingA_Exterior.mat";
 
@@ -153,7 +155,7 @@ namespace UnityKits.Destruction.Sandbox.Editor
             EnsureFolderPath(DefaultOutputDirectory);
 
             var material = AssetDatabase.LoadAssetAtPath<Material>(DefaultMaterialPath);
-            var shader = VoronoiBuildingDestructionDemo.FindLitShader();
+            var shader = DestructionDemoEnvironment.FindLitShader();
             if (shader == null)
             {
                 throw new InvalidOperationException("No compatible Lit shader found for BuildingA_Exterior material.");

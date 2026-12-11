@@ -1,6 +1,6 @@
 {
     "name": "UnityKits.Sandbox.DestructionDemo",
-    "rootNamespace": "",
+    "rootNamespace": "UnityKits.Sandbox.DestructionDemo",
     "references": [
         "UnityKits.Destruction",
         "UnityKits.Sandbox.DemoCommon",
