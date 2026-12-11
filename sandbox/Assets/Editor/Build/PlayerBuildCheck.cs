@@ -4,10 +4,13 @@ using UnityEditor;
 using UnityEditor.Build.Reporting;
 using UnityEngine;
 
-namespace UnityKits
+namespace UnityKits.Sandbox.Editor
 {
     public static class PlayerBuildCheck
     {
+        private const int ExitCodeSuccess = 0;
+        private const int ExitCodeFailure = 1;
+
         public static void Run()
         {
             string[] scenes = EditorBuildSettings
@@ -19,7 +22,7 @@ namespace UnityKits
                 UnityEngine.Debug.LogError(
                     "[PlayerBuildCheck] Build Settings に有効なシーンが無いためプレイヤービルドを確認できない"
                 );
-                EditorApplication.Exit(1);
+                EditorApplication.Exit(ExitCodeFailure);
                 return;
             }
 
@@ -42,14 +45,14 @@ namespace UnityKits
                 UnityEngine.Debug.LogError(
                     $"[PlayerBuildCheck] プレイヤービルドが失敗した: target={target} errors={report.summary.totalErrors}"
                 );
-                EditorApplication.Exit(1);
+                EditorApplication.Exit(ExitCodeFailure);
                 return;
             }
 
             UnityEngine.Debug.Log(
                 $"[PlayerBuildCheck] プレイヤービルドが成功した: target={target} warnings={report.summary.totalWarnings}"
             );
-            EditorApplication.Exit(0);
+            EditorApplication.Exit(ExitCodeSuccess);
         }
     }
 }

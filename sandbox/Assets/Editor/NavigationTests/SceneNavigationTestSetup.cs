@@ -8,11 +8,10 @@ using UnityEditor.AddressableAssets.Settings;
 using UnityEditor.AddressableAssets.Settings.GroupSchemas;
 using UnityEditor.SceneManagement;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 using UnityKits.Navigation;
 using UnityKits.Navigation.TestFixtures;
 
-namespace UnityKits.Navigation.Sandbox
+namespace UnityKits.Sandbox.Editor.NavigationTests
 {
     public static class SceneNavigationTestSetup
     {

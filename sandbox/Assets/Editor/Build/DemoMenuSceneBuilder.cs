@@ -4,11 +4,12 @@ using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityKits.Sandbox.DemoCommon;
 
-namespace UnityKits
+namespace UnityKits.Sandbox.Editor
 {
     public static class DemoMenuSceneBuilder
     {
         private static readonly Color _backgroundColor = new Color(0.11f, 0.13f, 0.17f, 1f);
+        private static readonly Vector3 _cameraPosition = new Vector3(0f, 1f, -10f);
 
         [MenuItem("UnityKits/Demo/Build Menu Scene And Register Build Settings")]
         public static void BuildMenuSceneAndRegisterBuildSettings()
@@ -25,7 +26,7 @@ namespace UnityKits
             var camera = cameraGo.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = _backgroundColor;
-            cameraGo.transform.position = new Vector3(0f, 1f, -10f);
+            cameraGo.transform.position = _cameraPosition;
 
             var menuGo = new GameObject("DemoMenu");
             menuGo.AddComponent<DemoMenuController>();

@@ -7,10 +7,12 @@ using UnityEditor.Build.Reporting;
 using UnityEngine;
 using UnityKits.Sandbox.DemoCommon;
 
-namespace UnityKits
+namespace UnityKits.Sandbox.Editor
 {
     public static class AndroidApkBuilder
     {
+        private const int ExitCodeSuccess = 0;
+        private const int ExitCodeFailure = 1;
         private const string DefaultApplicationId = "dev.wanwanland.unitykits.demo";
         private const string OutputPathEnvVar = "UNITYKITS_APK_OUTPUT_PATH";
         private const string ApplicationIdEnvVar = "UNITYKITS_ANDROID_APP_ID";
@@ -22,7 +24,10 @@ namespace UnityKits
         public static void Build()
         {
             var previousAppId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
-            var exitCode = 1;
+            var previousScriptingBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android);
+            var previousTargetArchitectures = PlayerSettings.Android.targetArchitectures;
+            var previousBuildAppBundle = EditorUserBuildSettings.buildAppBundle;
+            var exitCode = ExitCodeFailure;
             try
             {
                 exitCode = RunBuild();
@@ -30,11 +35,16 @@ namespace UnityKits
             catch (Exception ex)
             {
                 UnityEngine.Debug.LogError($"[AndroidApkBuilder] 例外によりビルドを中断: {ex}");
-                exitCode = 1;
+                exitCode = ExitCodeFailure;
             }
             finally
             {
-                RestorePlayerSettings(previousAppId);
+                RestorePlayerSettings(
+                    previousAppId,
+                    previousScriptingBackend,
+                    previousTargetArchitectures,
+                    previousBuildAppBundle
+                );
             }
 
             EditorApplication.Exit(exitCode);
@@ -47,7 +57,7 @@ namespace UnityKits
                 UnityEngine.Debug.LogError(
                     $"[AndroidApkBuilder] activeBuildTarget が Android ではない: {EditorUserBuildSettings.activeBuildTarget} (-buildTarget android を指定すること)"
                 );
-                return 1;
+                return ExitCodeFailure;
             }
 
             var outputPath = Environment.GetEnvironmentVariable(OutputPathEnvVar);
@@ -83,13 +93,13 @@ namespace UnityKits
                 UnityEngine.Debug.LogError(
                     "[AndroidApkBuilder] 署名用の環境変数が不足している: UNITYKITS_ANDROID_KEYSTORE_PATH / KEYSTORE_PASS / KEYALIAS_NAME / KEYALIAS_PASS"
                 );
-                return 1;
+                return ExitCodeFailure;
             }
 
             if (!File.Exists(keystorePath))
             {
                 UnityEngine.Debug.LogError($"[AndroidApkBuilder] keystore ファイルが存在しない: {keystorePath}");
-                return 1;
+                return ExitCodeFailure;
             }
 
             var appId = Environment.GetEnvironmentVariable(ApplicationIdEnvVar);
@@ -105,7 +115,7 @@ namespace UnityKits
                 if (!File.Exists(fullScenePath))
                 {
                     UnityEngine.Debug.LogError($"[AndroidApkBuilder] 必須シーンが存在しない: {scenePath}");
-                    return 1;
+                    return ExitCodeFailure;
                 }
             }
 
@@ -138,28 +148,38 @@ namespace UnityKits
                 UnityEngine.Debug.LogError(
                     $"[AndroidApkBuilder] Android APK ビルド失敗: result={report.summary.result} errors={report.summary.totalErrors} warnings={report.summary.totalWarnings}"
                 );
-                return 1;
+                return ExitCodeFailure;
             }
 
             UnityEngine.Debug.Log(
                 $"[AndroidApkBuilder] Android APK ビルド成功: output={outputPath} size={report.summary.totalSize} warnings={report.summary.totalWarnings}"
             );
-            return 0;
+            return ExitCodeSuccess;
         }
 
-        private static void RestorePlayerSettings(string previousAppId)
+        private static void RestorePlayerSettings(
+            string previousAppId,
+            ScriptingImplementation previousScriptingBackend,
+            AndroidArchitecture previousTargetArchitectures,
+            bool previousBuildAppBundle
+        )
         {
-            // ProjectSettings.asset へ鍵パスや一時 appId が残留する事故を防ぐため、ビルド終了時にメモリ上の設定を復元
+            // ProjectSettings.asset へ鍵パスや一時設定が残留する事故を防ぐため、ビルド終了時に復元して保存
             if (!string.IsNullOrWhiteSpace(previousAppId))
             {
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, previousAppId);
             }
+
+            PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, previousScriptingBackend);
+            PlayerSettings.Android.targetArchitectures = previousTargetArchitectures;
+            EditorUserBuildSettings.buildAppBundle = previousBuildAppBundle;
 
             PlayerSettings.Android.useCustomKeystore = false;
             PlayerSettings.Android.keystoreName = string.Empty;
             PlayerSettings.Android.keystorePass = string.Empty;
             PlayerSettings.Android.keyaliasName = string.Empty;
             PlayerSettings.Android.keyaliasPass = string.Empty;
+            AssetDatabase.SaveAssets();
         }
     }
 }

@@ -196,7 +196,7 @@ set +e
     -quit \
     -projectPath "$sandbox_dir" \
     -buildTarget android \
-    -executeMethod UnityKits.AndroidApkBuilder.Build \
+    -executeMethod UnityKits.Sandbox.Editor.AndroidApkBuilder.Build \
     -logFile "$log_file"
 rc=$?
 set -e

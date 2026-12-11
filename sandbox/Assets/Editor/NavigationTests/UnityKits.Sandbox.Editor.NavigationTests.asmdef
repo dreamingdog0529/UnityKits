@@ -1,0 +1,32 @@
+{
+    "name": "UnityKits.Sandbox.Editor.NavigationTests",
+    "rootNamespace": "UnityKits.Sandbox.Editor.NavigationTests",
+    "references": [
+        "Unity.Addressables",
+        "Unity.Addressables.Editor",
+        "UnityKits.Navigation",
+        "UnityKits.Navigation.VContainer",
+        "UnityKits.Navigation.Unity.TestFixtures",
+        "VContainer"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [
+        "UNITY_INCLUDE_TESTS",
+        "UNITYKITS_NAVIGATION_VCONTAINER"
+    ],
+    "versionDefines": [
+        {
+            "name": "jp.hadashikick.vcontainer",
+            "expression": "",
+            "define": "UNITYKITS_NAVIGATION_VCONTAINER"
+        }
+    ],
+    "noEngineReferences": false
+}
