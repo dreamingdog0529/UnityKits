@@ -74,6 +74,8 @@ namespace UnityKits.AssetLoading.Tests
             }
         }
 
+        private const int MaxWaitFrames = 300;
+
         private FakePlayModeBackend _backend = null!;
         private AssetLoader _loader = null!;
 
@@ -175,10 +177,7 @@ namespace UnityKits.AssetLoading.Tests
         public IEnumerator CachedUnityObject_DestroyedExternallyDuringPlayMode_IsRejectedAndReloaded()
         {
             var firstTask = _loader.LoadAsync<PlayModeAsset>("dynamic").AsTask();
-            while (!firstTask.IsCompleted)
-            {
-                yield return null;
-            }
+            yield return WaitForCompletion(firstTask);
 
             var first = firstTask.GetAwaiter().GetResult();
             UnityEngine.Object.Destroy(first.Asset);
@@ -189,10 +188,7 @@ namespace UnityKits.AssetLoading.Tests
             Assert.That(first.IsValid, Is.False);
 
             var reloadTask = _loader.LoadAsync<PlayModeAsset>("dynamic").AsTask();
-            while (!reloadTask.IsCompleted)
-            {
-                yield return null;
-            }
+            yield return WaitForCompletion(reloadTask);
 
             using var reloaded = reloadTask.GetAwaiter().GetResult();
             Assert.That(reloaded.IsValid, Is.True);
@@ -203,12 +199,22 @@ namespace UnityKits.AssetLoading.Tests
         private static IEnumerator RunAsync(Func<Task> body)
         {
             var task = body();
+            yield return WaitForCompletion(task);
+            task.GetAwaiter().GetResult();
+        }
+
+        private static IEnumerator WaitForCompletion(Task task)
+        {
+            var waitedFrames = 0;
             while (!task.IsCompleted)
             {
+                if (++waitedFrames > MaxWaitFrames)
+                {
+                    Assert.Fail($"Task did not complete within {MaxWaitFrames} frames.");
+                }
+
                 yield return null;
             }
-
-            task.GetAwaiter().GetResult();
         }
     }
 }

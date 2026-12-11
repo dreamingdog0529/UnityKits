@@ -87,6 +87,41 @@ namespace UnityKits.AssetLoading
     }
 
     /// <summary>
+    /// ローダの統計情報と破棄状態を一貫して取得したスナップショット。
+    /// </summary>
+    public readonly struct AssetLoaderSnapshot : IEquatable<AssetLoaderSnapshot>
+    {
+        public AssetLoaderSnapshot(AssetLoaderStats stats, bool isDisposed)
+        {
+            Stats = stats;
+            IsDisposed = isDisposed;
+        }
+
+        public AssetLoaderStats Stats { get; }
+
+        public bool IsDisposed { get; }
+
+        public bool Equals(AssetLoaderSnapshot other)
+        {
+            return Stats.Equals(other.Stats) && IsDisposed == other.IsDisposed;
+        }
+
+        public override bool Equals(object? obj)
+        {
+            return obj is AssetLoaderSnapshot other && Equals(other);
+        }
+
+        public override int GetHashCode()
+        {
+            return HashCode.Combine(Stats, IsDisposed);
+        }
+
+        public static bool operator ==(AssetLoaderSnapshot left, AssetLoaderSnapshot right) => left.Equals(right);
+
+        public static bool operator !=(AssetLoaderSnapshot left, AssetLoaderSnapshot right) => !left.Equals(right);
+    }
+
+    /// <summary>
     /// 読み込み済みキャッシュエントリの観測用スナップショット。
     /// </summary>
     public readonly struct AssetEntrySnapshot : IEquatable<AssetEntrySnapshot>
