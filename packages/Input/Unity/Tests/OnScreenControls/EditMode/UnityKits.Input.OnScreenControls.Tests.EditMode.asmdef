@@ -17,15 +17,8 @@
     ],
     "autoReferenced": false,
     "defineConstraints": [
-        "UNITY_INCLUDE_TESTS",
-        "UNITYKITS_INPUT_ONSCREENCONTROLS"
+        "UNITY_INCLUDE_TESTS"
     ],
-    "versionDefines": [
-        {
-            "name": "com.unity.inputsystem",
-            "expression": "",
-            "define": "UNITYKITS_INPUT_ONSCREENCONTROLS"
-        }
-    ],
+    "versionDefines": [],
     "noEngineReferences": false
 }

@@ -36,6 +36,21 @@ namespace UnityKits.Input.VContainer
             return new InputRegistrationBuilder(options);
         }
 
+        public static InputSessionRegistrationBuilder RegisterInputSession(
+            this IContainerBuilder builder,
+            InputActionAsset template
+        )
+        {
+            if (builder is null)
+                throw new ArgumentNullException(nameof(builder));
+            if (template == null)
+                throw new ArgumentNullException(nameof(template));
+
+            var options = new InputSessionRegistrationOptions(template);
+            RegisterSessionCore(builder, options);
+            return new InputSessionRegistrationBuilder(options);
+        }
+
         private static void RegisterCore(IContainerBuilder builder, InputRegistrationOptions options)
         {
             builder.Register(
@@ -61,11 +76,63 @@ namespace UnityKits.Input.VContainer
                         store = resolvedStore as IInputBindingStore;
                     }
 
+                    var adjustmentStore = options.AdjustmentStore;
+                    if (
+                        !options.HasExplicitAdjustmentStore
+                        && adjustmentStore is null
+                        && resolver.TryResolve(typeof(IInputAdjustmentStore), out var resolvedAdjustmentStore)
+                    )
+                    {
+                        adjustmentStore = resolvedAdjustmentStore as IInputAdjustmentStore;
+                    }
+
+                    var deviceFamilyResolver = options.DeviceFamilyResolver;
+                    if (
+                        !options.HasExplicitDeviceFamilyResolver
+                        && deviceFamilyResolver is null
+                        && resolver.TryResolve(typeof(IInputDeviceFamilyResolver), out var resolvedFamilyResolver)
+                    )
+                    {
+                        deviceFamilyResolver = resolvedFamilyResolver as IInputDeviceFamilyResolver;
+                    }
+
+                    var hintFormatter = options.HintFormatter;
+                    if (
+                        !options.HasExplicitHintFormatter
+                        && hintFormatter is null
+                        && resolver.TryResolve(typeof(IInputHintFormatter), out var resolvedHintFormatter)
+                    )
+                    {
+                        hintFormatter = resolvedHintFormatter as IInputHintFormatter;
+                    }
+
                     var serviceBuilder = options.CloneTemplate
                         ? InputService.FromTemplate(options.SourceAsset)
                         : InputService.FromAsset(options.SourceAsset).OwnsAsset(options.OwnsAsset);
 
-                    serviceBuilder.WithBindingStore(store).WithLogger(logger).LoadBindings(options.ShouldLoadBindings);
+                    serviceBuilder
+                        .WithBindingStore(store)
+                        .WithAdjustmentStore(adjustmentStore)
+                        .WithDeviceFamilyResolver(deviceFamilyResolver)
+                        .WithHintFormatter(hintFormatter)
+                        .WithLogger(logger)
+                        .LoadBindings(options.ShouldLoadBindings)
+                        .LoadAdjustments(options.ShouldLoadAdjustments);
+
+                    if (options.DeviceMode.HasValue)
+                        serviceBuilder.WithDeviceMode(options.DeviceMode.Value);
+
+                    if (options.InitialDevices is { Length: > 0 } initialDevices)
+                        serviceBuilder.WithInitialDevices(initialDevices);
+
+                    if (options.HasDeviceSwitchThresholds)
+                    {
+                        serviceBuilder.WithDeviceSwitchThresholds(
+                            options.StickSwitchThreshold,
+                            options.PointerSwitchPixels,
+                            options.DeviceSwitchCooldownSeconds
+                        );
+                    }
 
                     if (options.InitialMapNames is not null)
                     {
@@ -99,6 +166,77 @@ namespace UnityKits.Input.VContainer
             );
 
             builder.Register(resolver => resolver.Resolve<InputService>().Bindings, Lifetime.Singleton);
+            builder.Register(resolver => resolver.Resolve<InputService>().Devices, Lifetime.Singleton);
+            builder.Register(resolver => resolver.Resolve<InputService>().Adjustments, Lifetime.Singleton);
+            builder.Register(resolver => resolver.Resolve<InputService>().Hints, Lifetime.Singleton);
+        }
+
+        private static void RegisterSessionCore(IContainerBuilder builder, InputSessionRegistrationOptions options)
+        {
+            builder.Register(
+                resolver =>
+                {
+                    var sessionBuilder = InputSession.FromTemplate(options.Template);
+
+                    if (options.MaxPlayers.HasValue)
+                        sessionBuilder.WithMaxPlayers(options.MaxPlayers.Value);
+
+                    if (options.KeyboardMousePolicy.HasValue)
+                        sessionBuilder.WithKeyboardMousePolicy(options.KeyboardMousePolicy.Value);
+
+                    if (options.ReconnectPolicy.HasValue)
+                        sessionBuilder.WithReconnectPolicy(options.ReconnectPolicy.Value);
+
+                    if (options.BindingStoreFactory is not null)
+                        sessionBuilder.WithBindingStoreFactory(options.BindingStoreFactory);
+
+                    if (options.AdjustmentStoreFactory is not null)
+                        sessionBuilder.WithAdjustmentStoreFactory(options.AdjustmentStoreFactory);
+
+                    if (options.PlayerLoggerFactory is not null)
+                        sessionBuilder.WithPlayerLoggerFactory(options.PlayerLoggerFactory);
+
+                    IInputDeviceFamilyResolver? containerFamilyResolver = null;
+                    if (resolver.TryResolve(typeof(IInputDeviceFamilyResolver), out var resolvedFamilyResolver))
+                        containerFamilyResolver = resolvedFamilyResolver as IInputDeviceFamilyResolver;
+
+                    IInputHintFormatter? containerHintFormatter = null;
+                    if (resolver.TryResolve(typeof(IInputHintFormatter), out var resolvedHintFormatter))
+                        containerHintFormatter = resolvedHintFormatter as IInputHintFormatter;
+
+                    if (
+                        containerFamilyResolver is not null
+                        || containerHintFormatter is not null
+                        || options.HasPlayerConfigurers
+                    )
+                    {
+                        sessionBuilder.ConfigurePlayer(
+                            (playerBuilder, playerIndex) =>
+                            {
+                                if (containerFamilyResolver is not null)
+                                    playerBuilder.WithDeviceFamilyResolver(containerFamilyResolver);
+                                if (containerHintFormatter is not null)
+                                    playerBuilder.WithHintFormatter(containerHintFormatter);
+
+                                options.ApplyPlayerConfiguration(playerBuilder, playerIndex);
+                            }
+                        );
+                    }
+
+                    var session = sessionBuilder.Build();
+                    try
+                    {
+                        options.ApplyConfiguration(session);
+                        return session;
+                    }
+                    catch
+                    {
+                        session.Dispose();
+                        throw;
+                    }
+                },
+                Lifetime.Singleton
+            );
         }
     }
 
@@ -122,6 +260,95 @@ namespace UnityKits.Input.VContainer
         {
             _options.BindingStore = new PlayerPrefsInputBindingStore(key);
             _options.HasExplicitBindingStore = true;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithAdjustmentStore(IInputAdjustmentStore? adjustmentStore)
+        {
+            _options.AdjustmentStore = adjustmentStore;
+            _options.HasExplicitAdjustmentStore = true;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithPlayerPrefsAdjustmentStore(
+            string key = PlayerPrefsInputAdjustmentStore.DefaultKey
+        )
+        {
+            _options.AdjustmentStore = new PlayerPrefsInputAdjustmentStore(key);
+            _options.HasExplicitAdjustmentStore = true;
+            return this;
+        }
+
+        public InputRegistrationBuilder LoadAdjustments(bool loadAdjustments = true)
+        {
+            _options.ShouldLoadAdjustments = loadAdjustments;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithDeviceMode(InputDeviceMode mode)
+        {
+            _options.DeviceMode = mode;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithInitialDevices(params InputDevice[] devices)
+        {
+            if (devices is null)
+                throw new ArgumentNullException(nameof(devices));
+
+            var copy = new InputDevice[devices.Length];
+            for (var i = 0; i < devices.Length; i++)
+            {
+                copy[i] = devices[i] ?? throw new ArgumentNullException(nameof(devices));
+            }
+
+            _options.InitialDevices = copy;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithDeviceFamilyResolver(IInputDeviceFamilyResolver? resolver)
+        {
+            _options.DeviceFamilyResolver = resolver;
+            _options.HasExplicitDeviceFamilyResolver = true;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithHintFormatter(IInputHintFormatter? formatter)
+        {
+            _options.HintFormatter = formatter;
+            _options.HasExplicitHintFormatter = true;
+            return this;
+        }
+
+        public InputRegistrationBuilder WithDeviceSwitchThresholds(
+            float stickThreshold,
+            float pointerPixels,
+            float cooldownSeconds
+        )
+        {
+            if (float.IsNaN(stickThreshold) || float.IsInfinity(stickThreshold) || stickThreshold < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(stickThreshold),
+                    stickThreshold,
+                    "0 以上の有限値が必要です。"
+                );
+            if (float.IsNaN(pointerPixels) || float.IsInfinity(pointerPixels) || pointerPixels < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(pointerPixels),
+                    pointerPixels,
+                    "0 以上の有限値が必要です。"
+                );
+            if (float.IsNaN(cooldownSeconds) || float.IsInfinity(cooldownSeconds) || cooldownSeconds < 0f)
+                throw new ArgumentOutOfRangeException(
+                    nameof(cooldownSeconds),
+                    cooldownSeconds,
+                    "0 以上の有限値が必要です。"
+                );
+
+            _options.HasDeviceSwitchThresholds = true;
+            _options.StickSwitchThreshold = stickThreshold;
+            _options.PointerSwitchPixels = pointerPixels;
+            _options.DeviceSwitchCooldownSeconds = cooldownSeconds;
             return this;
         }
 
@@ -190,6 +417,32 @@ namespace UnityKits.Input.VContainer
         public IInputBindingStore? BindingStore { get; set; }
 
         public bool HasExplicitBindingStore { get; set; }
+
+        public IInputAdjustmentStore? AdjustmentStore { get; set; }
+
+        public bool HasExplicitAdjustmentStore { get; set; }
+
+        public bool ShouldLoadAdjustments { get; set; }
+
+        public InputDeviceMode? DeviceMode { get; set; }
+
+        public InputDevice[]? InitialDevices { get; set; }
+
+        public IInputDeviceFamilyResolver? DeviceFamilyResolver { get; set; }
+
+        public bool HasExplicitDeviceFamilyResolver { get; set; }
+
+        public IInputHintFormatter? HintFormatter { get; set; }
+
+        public bool HasExplicitHintFormatter { get; set; }
+
+        public bool HasDeviceSwitchThresholds { get; set; }
+
+        public float StickSwitchThreshold { get; set; }
+
+        public float PointerSwitchPixels { get; set; }
+
+        public float DeviceSwitchCooldownSeconds { get; set; }
 
         public ILogger<InputService>? Logger { get; set; }
 

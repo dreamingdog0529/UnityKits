@@ -2,6 +2,7 @@ using System.Collections;
 using NUnit.Framework;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.InputSystem.LowLevel;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 
@@ -108,13 +109,13 @@ namespace UnityKits.Input.OnScreenControls.Tests
                 {
                     if (binding.Device is Gamepad virtualGamepad)
                     {
-                        Press(virtualGamepad.buttonSouth);
-                        Release(virtualGamepad.buttonSouth);
+                        PressGamepadSouth(virtualGamepad);
+                        ReleaseGamepad(virtualGamepad);
                     }
 
                     Assert.That(session.PlayerCount, Is.EqualTo(0));
 
-                    Press(physicalGamepad.buttonSouth);
+                    PressGamepadSouth(physicalGamepad);
                     Assert.That(session.PlayerCount, Is.EqualTo(1));
                     Assert.That(session.FindPlayerByDevice(physicalGamepad), Is.Not.Null);
                 }
@@ -155,6 +156,18 @@ namespace UnityKits.Input.OnScreenControls.Tests
             {
                 UnityEngine.Object.Destroy(asset);
             }
+        }
+
+        private static void PressGamepadSouth(Gamepad gamepad)
+        {
+            InputSystem.QueueStateEvent(gamepad, new GamepadState(GamepadButton.South));
+            InputSystem.Update();
+        }
+
+        private static void ReleaseGamepad(Gamepad gamepad)
+        {
+            InputSystem.QueueStateEvent(gamepad, new GamepadState());
+            InputSystem.Update();
         }
 
         private OnScreenStickElement CreateStick()

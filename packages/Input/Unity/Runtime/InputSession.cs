@@ -779,7 +779,10 @@ namespace UnityKits.Input
                         )
                     )
                     {
-                        lostPlayer.Input.Devices.ReplaceDevicesInternal(resolvedDevices.ToArray());
+                        lostPlayer.Input.Devices.ReplaceDevicesInternal(
+                            resolvedDevices.ToArray(),
+                            regainedDevice: device
+                        );
                         UpdateUnpairedDeviceListening();
                         return;
                     }

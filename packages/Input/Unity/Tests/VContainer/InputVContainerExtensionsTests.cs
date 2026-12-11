@@ -155,6 +155,146 @@ namespace UnityKits.Input.VContainer.Tests
             var builder = new ContainerBuilder();
             Assert.Throws<ArgumentNullException>(() => builder.RegisterInput(null!));
             Assert.Throws<ArgumentNullException>(() => builder.RegisterInputAsset(null!));
+            Assert.Throws<ArgumentNullException>(() => builder.RegisterInputSession(null!));
+        }
+
+        [Test]
+        public void RegisterInput_AutoRegistersSubServicesAndResolvesOptionalDependencies()
+        {
+            using var master = new TestInputMaster();
+            var adjustmentStore = new FakeAdjustmentStore
+            {
+                Snapshot = new InputAdjustmentSnapshot { VibrationScale = 0.25f },
+            };
+            var familyResolver = new FakeDeviceFamilyResolver();
+            var hintFormatter = new FakeHintFormatter();
+
+            var builder = new ContainerBuilder();
+            builder.RegisterInstance<IInputAdjustmentStore>(adjustmentStore);
+            builder.RegisterInstance<IInputDeviceFamilyResolver>(familyResolver);
+            builder.RegisterInstance<IInputHintFormatter>(hintFormatter);
+            builder
+                .RegisterInputAsset(master.Asset, ownsAsset: false)
+                .LoadAdjustments()
+                .WithDeviceMode(InputDeviceMode.Assigned)
+                .WithDeviceSwitchThresholds(0.3f, 20f, 0.2f);
+
+            using (var container = builder.Build())
+            {
+                var service = container.Resolve<InputService>();
+                Assert.That(container.Resolve<InputDevices>(), Is.SameAs(service.Devices));
+                Assert.That(container.Resolve<InputAdjustments>(), Is.SameAs(service.Adjustments));
+                Assert.That(container.Resolve<InputHints>(), Is.SameAs(service.Hints));
+                Assert.That(service.Devices.Mode, Is.EqualTo(InputDeviceMode.Assigned));
+                Assert.That(adjustmentStore.LoadCount, Is.EqualTo(1));
+                Assert.That(service.Adjustments.VibrationScale, Is.EqualTo(0.25f).Within(0.001f));
+
+                service.Hints.ForcedDeviceFamily = InputDeviceFamily.Xbox;
+                var hint = service.Hints.GetHint(master.Player.Jump);
+                Assert.That(hint.Parts[0].GlyphKey, Does.StartWith("custom:"));
+            }
+
+            // 明示 null 指定時はコンテナからのフォールバック解決を抑止する
+            var nullOverrideStore = new FakeAdjustmentStore();
+            var nullOverrideBuilder = new ContainerBuilder();
+            nullOverrideBuilder.RegisterInstance<IInputAdjustmentStore>(nullOverrideStore);
+            nullOverrideBuilder
+                .RegisterInputAsset(master.Asset, ownsAsset: false)
+                .WithAdjustmentStore(null)
+                .LoadAdjustments();
+
+            using (var container = nullOverrideBuilder.Build())
+            {
+                var service = container.Resolve<InputService>();
+                Assert.That(nullOverrideStore.LoadCount, Is.EqualTo(0));
+                service.Adjustments.Save();
+                Assert.That(nullOverrideStore.SaveCount, Is.EqualTo(0));
+            }
+        }
+
+        [Test]
+        public void RegisterInputSession_BuildsConfiguredSessionAndDisposesWithContainer()
+        {
+            using var template = new TestInputMaster();
+            var configured = false;
+            var configuredPlayerIndices = new System.Collections.Generic.List<int>();
+
+            var builder = new ContainerBuilder();
+            builder
+                .RegisterInputSession(template.Asset)
+                .WithMaxPlayers(6)
+                .WithKeyboardMousePolicy(KeyboardMousePolicy.SharedKeyboard)
+                .WithReconnectPolicy(DeviceReconnectPolicy.SameDeviceOnly)
+                .ConfigurePlayer(
+                    (playerBuilder, index) =>
+                    {
+                        configuredPlayerIndices.Add(index);
+                        playerBuilder.WithInitialMap("Player");
+                    }
+                )
+                .Configure(_ => configured = true);
+
+            InputSession session;
+            using (var container = builder.Build())
+            {
+                session = container.Resolve<InputSession>();
+                Assert.That(configured, Is.True);
+                Assert.That(session.MaxPlayers, Is.EqualTo(6));
+                Assert.That(session.PlayerCount, Is.EqualTo(0));
+            }
+
+            Assert.That(session.IsDisposed, Is.True);
+            Assert.That(configuredPlayerIndices, Is.Empty);
+        }
+
+        private sealed class FakeAdjustmentStore : IInputAdjustmentStore
+        {
+            public InputAdjustmentSnapshot? Snapshot { get; set; }
+
+            public int LoadCount { get; private set; }
+
+            public int SaveCount { get; private set; }
+
+            public InputAdjustmentSnapshot? Load()
+            {
+                LoadCount++;
+                return Snapshot;
+            }
+
+            public void Save(InputAdjustmentSnapshot snapshot)
+            {
+                SaveCount++;
+                Snapshot = snapshot;
+            }
+
+            public void Clear() => Snapshot = null;
+        }
+
+        private sealed class FakeDeviceFamilyResolver : IInputDeviceFamilyResolver
+        {
+            public InputDeviceFamily Resolve(InputDevice device) => InputDeviceFamily.Xbox;
+        }
+
+        private sealed class FakeHintFormatter : IInputHintFormatter
+        {
+            public string FormatGlyphKey(
+                InputDeviceFamily deviceFamily,
+                string? deviceLayoutName,
+                string controlPath,
+                string controlName
+            ) => $"custom:{controlName}";
+
+            public string FormatPartDisplayText(
+                string rawDisplayText,
+                InputDeviceFamily deviceFamily,
+                string controlPath,
+                string controlName
+            ) => rawDisplayText;
+
+            public string FormatCompositeDisplayText(
+                InputHintKind kind,
+                System.Collections.Generic.IReadOnlyList<InputHintPart> parts
+            ) => parts.Count > 0 ? parts[0].DisplayText : string.Empty;
         }
 
         private sealed class FakeBindingStore : IInputBindingStore

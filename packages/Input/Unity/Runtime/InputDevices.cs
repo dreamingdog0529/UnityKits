@@ -345,7 +345,7 @@ namespace UnityKits.Input
                 AssignedDevicesChanged?.Invoke();
         }
 
-        internal void ReplaceDevicesInternal(ReadOnlySpan<InputDevice> devices)
+        internal void ReplaceDevicesInternal(ReadOnlySpan<InputDevice> devices, InputDevice? regainedDevice = null)
         {
             for (var i = 0; i < devices.Length; i++)
             {
@@ -353,6 +353,7 @@ namespace UnityKits.Input
                     throw new ArgumentException("デバイス配列に null を含めることはできません。", nameof(devices));
             }
 
+            var hadLostDevices = _lostDevices.Count > 0;
             EnsureAssignedMode();
             StopHaptics();
 
@@ -379,6 +380,9 @@ namespace UnityKits.Input
                 SetActiveDevice(nextActive, updateSwitchTime: false, switchTime: 0d);
 
             AssignedDevicesChanged?.Invoke();
+
+            if (hadLostDevices && regainedDevice is not null)
+                DeviceRegained?.Invoke(regainedDevice);
         }
 
         internal void UseAnyDeviceInternal()
