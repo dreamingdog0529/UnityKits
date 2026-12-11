@@ -415,10 +415,10 @@ namespace UnityKits.Input.Tests
             var kbCount = service.Bindings.GetBindingSlotCount(jump, "Keyboard&Mouse", includeCompositeHeaders: false);
             Assert.That(kbCount, Is.EqualTo(1));
 
-            Span<InputBindingSlot> buffer = stackalloc InputBindingSlot[4];
+            var buffer = new InputBindingSlot[4];
             var written = service.Bindings.GetBindingSlots(
                 jump,
-                buffer,
+                buffer.AsSpan(),
                 "Keyboard&Mouse",
                 includeCompositeHeaders: false
             );

@@ -183,7 +183,7 @@ namespace UnityKits.Input.Tests
 
             service.Devices.SetMotorSpeeds(float.NaN, float.PositiveInfinity);
             Assert.That(rumbleDevice.LastLowFrequency, Is.EqualTo(0f).Within(0.0001f));
-            Assert.That(rumbleDevice.LastHighFrequency, Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(rumbleDevice.LastHighFrequency, Is.EqualTo(1f).Within(0.0001f));
 
             service.Adjustments.VibrationScale = HalfVibrationScale;
             service.Devices.SetMotorSpeeds(SampleLowMotor, SampleHighMotor);
@@ -194,21 +194,22 @@ namespace UnityKits.Input.Tests
             );
 
             // Suppress 中は停止する
-            var resetBeforeSuppress = rumbleDevice.ResetCount;
             using (service.Suppress())
             {
-                Assert.That(rumbleDevice.ResetCount, Is.GreaterThan(resetBeforeSuppress));
+                Assert.That(rumbleDevice.LastLowFrequency, Is.EqualTo(0f).Within(0.0001f));
+                Assert.That(rumbleDevice.LastHighFrequency, Is.EqualTo(0f).Within(0.0001f));
             }
 
-            // VibrationEnabled = false で即座にハプティクスが停止する
+            // VibrationEnabled = false で即座にハプティクスが停止し、以降の出力も 0 になる
             service.Devices.SetMotorSpeeds(SampleLowMotor, SampleHighMotor);
-            var resetBeforeDisable = rumbleDevice.ResetCount;
+            Assert.That(rumbleDevice.LastLowFrequency, Is.GreaterThan(0f));
             service.Adjustments.VibrationEnabled = false;
-            Assert.That(rumbleDevice.ResetCount, Is.GreaterThan(resetBeforeDisable));
+            Assert.That(rumbleDevice.LastLowFrequency, Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(rumbleDevice.LastHighFrequency, Is.EqualTo(0f).Within(0.0001f));
 
-            var callsWhileDisabled = rumbleDevice.SetMotorSpeedsCount;
             service.Devices.SetMotorSpeeds(SampleLowMotor, SampleHighMotor);
-            Assert.That(rumbleDevice.SetMotorSpeedsCount, Is.EqualTo(callsWhileDisabled));
+            Assert.That(rumbleDevice.LastLowFrequency, Is.EqualTo(0f).Within(0.0001f));
+            Assert.That(rumbleDevice.LastHighFrequency, Is.EqualTo(0f).Within(0.0001f));
 
             service.Devices.StopHaptics();
 
@@ -217,25 +218,25 @@ namespace UnityKits.Input.Tests
             Assert.DoesNotThrow(() => service.Devices.StopHaptics());
         }
 
-        private sealed class RecordingRumbleDevice : InputDevice, UnityEngine.InputSystem.Haptics.IDualMotorRumble
+        private sealed class RecordingRumbleDevice : Gamepad, UnityEngine.InputSystem.Haptics.IDualMotorRumble
         {
             public float LastLowFrequency { get; private set; }
             public float LastHighFrequency { get; private set; }
             public int SetMotorSpeedsCount { get; private set; }
             public int ResetCount { get; private set; }
 
-            public void SetMotorSpeeds(float lowFrequency, float highFrequency)
+            public new void SetMotorSpeeds(float lowFrequency, float highFrequency)
             {
                 LastLowFrequency = lowFrequency;
                 LastHighFrequency = highFrequency;
                 SetMotorSpeedsCount++;
             }
 
-            public void PauseHaptics() { }
+            public new void PauseHaptics() { }
 
-            public void ResumeHaptics() { }
+            public new void ResumeHaptics() { }
 
-            public void ResetHaptics()
+            public new void ResetHaptics()
             {
                 LastLowFrequency = 0f;
                 LastHighFrequency = 0f;

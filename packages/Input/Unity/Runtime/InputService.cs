@@ -571,6 +571,8 @@ namespace UnityKits.Input
                 {
                     state.Role = role.Value;
                     state.HasExplicitRole = true;
+                    if (role.Value is InputAdjustmentRole.Look or InputAdjustmentRole.Move)
+                        Adjustments.WarnIfGlobalDeadzoneConflicts();
                 }
 
                 _actionStates[action] = state;
@@ -588,6 +590,8 @@ namespace UnityKits.Input
                 }
 
                 state.Role = role.Value;
+                if (role.Value is InputAdjustmentRole.Look or InputAdjustmentRole.Move)
+                    Adjustments.WarnIfGlobalDeadzoneConflicts();
                 state.HasExplicitRole = true;
             }
 

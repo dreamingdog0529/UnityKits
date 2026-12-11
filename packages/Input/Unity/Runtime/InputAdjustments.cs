@@ -63,7 +63,6 @@ namespace UnityKits.Input
             _onAfterUpdate = OnAfterUpdate;
 
             InputSystem.onAfterUpdate += _onAfterUpdate;
-            WarnIfGlobalDeadzoneConflicts();
         }
 
         internal Func<double>? TimeProvider { get; set; }
@@ -829,7 +828,7 @@ namespace UnityKits.Input
             Changed?.Invoke();
         }
 
-        private void WarnIfGlobalDeadzoneConflicts()
+        internal void WarnIfGlobalDeadzoneConflicts()
         {
             if (_hasWarnedGlobalDeadzoneConflict)
                 return;
