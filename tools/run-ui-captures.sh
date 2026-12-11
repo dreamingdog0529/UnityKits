@@ -320,18 +320,12 @@ fi
 UNITY_BIN=${UNITY_BIN:-}
 if [ -n "$UNITY_BIN" ] && [[ "$UNITY_BIN" == */* ]]; then
   UNITY_BIN="$(resolve_invoked_path "$UNITY_BIN")"
+  export UNITY_BIN
 fi
-if [ -z "$UNITY_BIN" ]; then
-  if command -v Unity > /dev/null 2>&1; then
-    UNITY_BIN=$(command -v Unity)
-  else
-    UNITY_BIN=$(ls -d "$HOME"/Unity/Hub/Editor/*/Editor/Unity 2> /dev/null | sort -V | tail -1)
-  fi
-fi
-if [ -z "$UNITY_BIN" ] || [ ! -x "$UNITY_BIN" ]; then
-  echo "run-ui-captures: Unity が見つからない。UNITY_BIN で場所を指定する" >&2
-  exit 3
-fi
+source "tools/lib/resolve-unity.sh" || exit 3
+unity_check_lockfile "sandbox" "run-ui-captures" || exit 3
+unity_resolve_bin "sandbox" "run-ui-captures" || exit 3
+UNITY_BIN="$UNITY_RESOLVED_BIN"
 
 uid=$(id -u)
 export XDG_RUNTIME_DIR=${XDG_RUNTIME_DIR:-/run/user/$uid}

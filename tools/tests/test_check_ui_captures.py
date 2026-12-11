@@ -386,12 +386,21 @@ class RunUiCapturesVerifyIntegrationTest(unittest.TestCase):
 
     def _create_mock_unity(self, mode: str) -> Path:
         mock_bin = self.tmp_dir / f"mock-unity-{mode}.py"
+        version_file = REPO_ROOT / "sandbox" / "ProjectSettings" / "ProjectVersion.txt"
+        project_version = next(
+            line.split(":", 1)[1].strip()
+            for line in version_file.read_text(encoding="utf-8").splitlines()
+            if line.startswith("m_EditorVersion:")
+        )
         script = f"""#!/usr/bin/env python3
 import sys
 from pathlib import Path
 from PIL import Image, ImageDraw
 
 args = sys.argv[1:]
+if "-version" in args:
+    print("{project_version}")
+    raise SystemExit(0)
 def get_arg(flag):
     idx = args.index(flag)
     return args[idx + 1]

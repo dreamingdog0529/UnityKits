@@ -13,6 +13,7 @@
 | レイヤ | プロジェクト / パッケージ | 役割 |
 | --- | --- | --- |
 | Pure C# コア | `packages/Navigation/src/UnityKits.Navigation/UnityKits.Navigation.csproj` | `netstandard2.1` 向けのエンジン非依存コア。`Scenes`・`Screens`・`Internal` のみを収録 |
+| Pure C# R3 アダプタ | `packages/Navigation/src/UnityKits.Navigation.R3/UnityKits.Navigation.R3.csproj` | Pure C# 向けの R3 購読アダプタ |
 | Unity アダプタ | `packages/Navigation/Unity/` | Unity 6000.6 向け UPM パッケージ。Pure C# コアに Unity 組み込みシーン読み込みと Addressables 連携を統合 |
 | Godot アダプタ | `packages/Navigation/Godot/UnityKits.Navigation.Godot.csproj` | Godot 4 .NET 向けアダプタ。`GodotSceneBackend`・`PackedSceneSource`・`GodotSceneHandle`・`IGodotSceneContent`・`CanvasItemScreenPresentation` を提供 |
 

@@ -579,6 +579,12 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
 
             // 非凸 MeshCollider は Physics.OverlapBox による内部ボクセル判定をすり抜けるため凸化する
             meshCollider.convex = true;
+            if (!meshCollider.convex || meshCollider.sharedMesh == null)
+            {
+                throw new InvalidOperationException(
+                    $"Terrain '{name}' must have a convex MeshCollider with a mesh for volume baking."
+                );
+            }
 
             return go;
         }

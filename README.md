@@ -156,6 +156,16 @@ tools/run-ui-captures.sh
 tools/run-ui-captures.sh -t LogViewer -r 1920x1080
 ```
 
+Pathfinding デモの UI 込みキャプチャは `PathfindingDemoCaptureTool` で撮る。PlayMode へ入って画面そのものを撮影するため IMGUI が写り、X ディスプレイが必要で `-nographics` と `-quit` は付けない。撮影が終わると自ら終了する。保存先は `-captureOutputDir` で指定し、省略時は `../pathfinding-captures` になる。
+
+```bash
+"$UNITY_BIN" -batchmode -projectPath sandbox \
+  -executeMethod UnityKits.Sandbox.PathfindingDemo.Editor.PathfindingDemoCaptureTool.CaptureBatch \
+  -captureOutputDir /path/to/output -logFile /tmp/pathfinding-capture.log
+```
+
+Unity の batchmode 実行や APK ビルドは、作業と無関係な設定資産を書き換えることがある。コミット前に `git status` で `sandbox/Assets/AddressableAssetsData/AddressableAssetSettings.asset` と `sandbox/Assets/Settings/URP-Asset.asset` と `sandbox/Assets/UniversalRenderPipelineGlobalSettings.asset` と `sandbox/ProjectSettings/ProjectSettings.asset` の差分と未追跡ファイルを確認し、自分の変更でないものはステージしない。
+
 ## ライセンス
 
 [LICENSE](LICENSE) を参照。

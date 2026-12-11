@@ -81,6 +81,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 Assert.That(pb.gameObject.isStatic, Is.True, $"Terrain '{pb.name}' must be marked static.");
                 var col = pb.GetComponent<Collider>();
                 Assert.That(col, Is.Not.Null, $"Terrain '{pb.name}' must have a Collider.");
+                Assert.That(
+                    col is MeshCollider { convex: true },
+                    Is.True,
+                    $"Terrain '{pb.name}' must have a convex MeshCollider for volume baking."
+                );
                 if (!hasBounds)
                 {
                     combinedBounds = col.bounds;
