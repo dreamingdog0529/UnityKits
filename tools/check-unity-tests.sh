@@ -1,8 +1,8 @@
 #!/bin/bash
-# Unity EditMode テストの実行・結果検証スクリプト。
-# sandbox プロジェクトに対して Unity Test Runner (EditMode) をバッチモード実行し、
+# Unity EditMode / PlayMode テストの実行・結果検証スクリプト。
+# sandbox プロジェクトに対して Unity Test Runner をバッチモード実行し、
 # コンパイルエラー・Unity 終了コード・NUnit XML の実行件数および失敗件数を検証する。
-# 使い方: tools/check-unity-tests.sh [--assembly <name>] [--filter <expr>] [Unity引数...]
+# 使い方: tools/check-unity-tests.sh [--platform <EditMode|PlayMode>] [--assembly <name>] [--filter <expr>] [Unity引数...]
 
 # sh 起動時の構文エラー防止のため bash で再実行
 if [ -z "${BASH_VERSION:-}" ]; then
@@ -19,20 +19,39 @@ usage() {
   tools/check-unity-tests.sh [オプション] [Unity引数...]
 
 オプション:
-  --assembly <アセンブリ名>   -assemblyNames として Unity へ渡す（複数指定可）
-  --filter <フィルタ式>       -testFilter として Unity へ渡す（複数指定可）
-  -h, --help                  このヘルプを表示して終了する
+  --platform <EditMode|PlayMode>  テストプラットフォーム（既定: EditMode）
+  --assembly <アセンブリ名>       -assemblyNames として Unity へ渡す（複数指定可）
+  --filter <フィルタ式>           -testFilter として Unity へ渡す（複数指定可）
+  -h, --help                      このヘルプを表示して終了する
 
 環境変数:
-  UNITY_BIN                   Unity Editor 実行ファイルのパス
+  UNITY_BIN                       Unity Editor 実行ファイルのパス
 EOF
 }
 
+platform="EditMode"
 declare -a assemblies=()
 declare -a filters=()
 declare -a extra_args=()
 while [ "$#" -gt 0 ]; do
   case "$1" in
+    --platform)
+      if [ "$#" -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
+        echo "check-unity-tests: --platform には EditMode または PlayMode が必要" >&2
+        exit 2
+      fi
+      platform="$2"
+      shift 2
+      ;;
+    --platform=*)
+      val="${1#--platform=}"
+      if [ -z "$val" ] || [[ "$val" == -* ]]; then
+        echo "check-unity-tests: --platform には EditMode または PlayMode が必要" >&2
+        exit 2
+      fi
+      platform="$val"
+      shift
+      ;;
     --assembly)
       if [ "$#" -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
         echo "check-unity-tests: --assembly にはアセンブリ名が必要" >&2
@@ -82,6 +101,11 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
+if [ "$platform" != "EditMode" ] && [ "$platform" != "PlayMode" ]; then
+  echo "check-unity-tests: --platform は EditMode または PlayMode のみ指定できる（指定値: $platform）" >&2
+  exit 2
+fi
+
 if [ "${#assemblies[@]}" -gt 0 ]; then
   joined_assemblies=$(IFS=';'; echo "${assemblies[*]}")
   extra_args+=("-assemblyNames" "$joined_assemblies")
@@ -110,7 +134,7 @@ trap cleanup EXIT
 trap 'exit 130' INT
 trap 'exit 143' TERM
 
-"$UNITY_RESOLVED_BIN" -batchmode -nographics -projectPath sandbox -runTests -testPlatform EditMode -testResults "$results" -logFile "$log" ${extra_args[@]+"${extra_args[@]}"} &
+"$UNITY_RESOLVED_BIN" -batchmode -nographics -projectPath sandbox -runTests -testPlatform "$platform" -testResults "$results" -logFile "$log" ${extra_args[@]+"${extra_args[@]}"} &
 unity_pid=$!
 wait "$unity_pid"
 status=$?
@@ -164,9 +188,9 @@ if [ "$total" -eq 0 ]; then
 fi
 
 if [ "$status" -ne 0 ] || [ "$failed" -gt 0 ] || [ "$inconclusive" -gt 0 ] || [ "$run_result" != "Passed" ]; then
-  echo "check-unity-tests: EditMode テストが失敗した（Unity 終了コード $status, result=$run_result, total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped）" >&2
+  echo "check-unity-tests: $platform テストが失敗した（Unity 終了コード $status, result=$run_result, total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped）" >&2
   exit 1
 fi
 
-echo "check-unity-tests: OK (total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped)"
+echo "check-unity-tests: OK (platform=$platform, total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped)"
 exit 0

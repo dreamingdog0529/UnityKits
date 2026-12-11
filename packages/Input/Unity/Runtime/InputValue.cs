@@ -9,21 +9,32 @@ namespace UnityKits.Input
         where T : struct
     {
         private readonly InputAction? _action;
-        private readonly MapState? _mapState;
+        private readonly ActionState? _actionState;
 
-        internal InputValue(InputAction action, MapState mapState)
+        internal InputValue(InputAction action, ActionState actionState)
         {
             _action = action;
-            _mapState = mapState;
+            _actionState = actionState;
         }
 
-        internal InputService? Service => _mapState?.Service;
+        internal InputAction? Action => _action;
+
+        internal ActionState? State => _actionState;
+
+        internal InputService? Service => _actionState?.Service;
 
         public bool IsValid => _action is not null;
 
         public string Name => _action?.name ?? string.Empty;
 
         public bool IsEnabled => _action is not null && _action.enabled;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public T ReadRaw()
+        {
+            var action = _action;
+            return action is not null ? action.ReadValue<T>() : default;
+        }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public T Read()
@@ -38,7 +49,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Started,
                 ctx => handler(ctx.ReadValue<T>()),
@@ -52,7 +63,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Performed,
                 ctx => handler(ctx.ReadValue<T>()),
@@ -66,7 +77,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Canceled,
                 _ => handler(),
@@ -83,7 +94,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Started,
                 handler,
@@ -100,7 +111,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Performed,
                 handler,
@@ -117,7 +128,7 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(handler));
 
             EnsureValid();
-            return _mapState!.Service.Subscribe(
+            return _actionState!.Service.Subscribe(
                 _action!,
                 InputService.SubscriptionPhase.Canceled,
                 handler,
@@ -127,7 +138,7 @@ namespace UnityKits.Input
 
         public bool Equals(InputValue<T> other)
         {
-            return ReferenceEquals(_action, other._action) && ReferenceEquals(_mapState, other._mapState);
+            return ReferenceEquals(_action, other._action) && ReferenceEquals(_actionState, other._actionState);
         }
 
         public override bool Equals(object? obj)
@@ -137,7 +148,7 @@ namespace UnityKits.Input
 
         public override int GetHashCode()
         {
-            return HashCode.Combine(_action, _mapState);
+            return HashCode.Combine(_action, _actionState);
         }
 
         public static bool operator ==(InputValue<T> left, InputValue<T> right) => left.Equals(right);
@@ -146,7 +157,7 @@ namespace UnityKits.Input
 
         private void EnsureValid()
         {
-            if (_action is null || _mapState is null)
+            if (_action is null || _actionState is null)
                 throw new InvalidOperationException("未初期化の InputValue には購読できません。");
         }
     }

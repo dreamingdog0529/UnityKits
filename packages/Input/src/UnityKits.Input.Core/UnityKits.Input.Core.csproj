@@ -10,7 +10,9 @@
   <ItemGroup>
     <Compile Include="..\..\Unity\Runtime\Internal\Polyfills.cs" Link="Internal\Polyfills.cs" />
     <Compile Include="..\..\Unity\Runtime\BackInputRouter.cs" Link="BackInputRouter.cs" />
+    <Compile Include="..\..\Unity\Runtime\DeadzoneShape.cs" Link="DeadzoneShape.cs" />
     <Compile Include="..\..\Unity\Runtime\IInputBindingStore.cs" Link="IInputBindingStore.cs" />
+    <Compile Include="..\..\Unity\Runtime\InputAdjustmentMath.cs" Link="InputAdjustmentMath.cs" />
     <Compile Include="..\..\Unity\Runtime\InputBindingPathRules.cs" Link="InputBindingPathRules.cs" />
     <Compile Include="..\..\Unity\Runtime\NoOpDisposable.cs" Link="NoOpDisposable.cs" />
   </ItemGroup>

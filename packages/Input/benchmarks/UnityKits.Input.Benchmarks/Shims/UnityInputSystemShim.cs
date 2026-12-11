@@ -83,9 +83,18 @@ namespace UnityEngine.InputSystem
         }
     }
 
-    public sealed class InputControl
+    public class InputControl
     {
         public string path { get; set; } = string.Empty;
+        public string name { get; set; } = string.Empty;
+        public InputDevice? device { get; set; }
+    }
+
+    public class InputDevice : InputControl
+    {
+        public int deviceId { get; set; }
+        public bool added { get; set; } = true;
+        public string layout { get; set; } = string.Empty;
     }
 
     public static class InputControlPath
@@ -328,6 +337,14 @@ namespace UnityEngine.InputSystem
 
             public void Dispose() { }
         }
+    }
+}
+
+namespace UnityEngine.InputSystem.LowLevel
+{
+    public static class InputState
+    {
+        public static double currentTime { get; set; }
     }
 }
 
