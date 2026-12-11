@@ -78,13 +78,14 @@ namespace UnityKits.AssetLoading.Pooling.Tests.PlayMode
                     }
                 )
             );
-            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
+            Assert.That(_loader.LoadedCount, Is.EqualTo(1));
             Assert.That(instance == null, Is.False);
 
             handle.Dispose();
             yield return null;
 
             Assert.That(instance == null, Is.True);
+            Assert.That(_loader.LoadedCount, Is.EqualTo(0));
         }
 
         [UnityTest]
@@ -175,8 +176,19 @@ namespace UnityKits.AssetLoading.Pooling.Tests.PlayMode
             {
                 cancellationToken.ThrowIfCancellationRequested();
 
-                var tcs = new TaskCompletionSource<LoadedAsset<T>>();
-                var registration = cancellationToken.Register(() => tcs.TrySetCanceled(cancellationToken));
+                var tcs = new TaskCompletionSource<LoadedAsset<T>>(TaskCreationOptions.RunContinuationsAsynchronously);
+                CancellationTokenRegistration registration = default;
+                registration = cancellationToken.Register(() =>
+                {
+                    try
+                    {
+                        tcs.TrySetCanceled(cancellationToken);
+                    }
+                    finally
+                    {
+                        registration.Dispose();
+                    }
+                });
 
                 if (!_pending.TryGetValue(address, out var queue))
                 {
@@ -205,7 +217,14 @@ namespace UnityKits.AssetLoading.Pooling.Tests.PlayMode
 
                                 released = true;
                                 ReleaseCount++;
-                                if (asset is UnityEngine.Object unityObject && unityObject != null)
+                                if (asset is Component component)
+                                {
+                                    if (component != null && component.gameObject != null)
+                                    {
+                                        UnityEngine.Object.Destroy(component.gameObject);
+                                    }
+                                }
+                                else if (asset is UnityEngine.Object unityObject && unityObject != null)
                                 {
                                     UnityEngine.Object.Destroy(unityObject);
                                 }
