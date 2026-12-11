@@ -7,9 +7,12 @@
 - 構成と範囲:
   - **純 .NET パッケージ（`netstandard2.1` コア）**: `UnityKits.Audio` にチャネル階層・`AudioDefinition`・`AudioPlayRequest`・`AudioPosition`・`IAudioPositionSource`・`AudioSpatialSettings`・`AudioPlaybackHandle`・`NullAudioBackend`・ソースジェネレータを収録し、`UnityKits.Audio.R3` で R3 購読アダプタを提供する。Unity ランタイム非依存で単体テストやヘッドレス環境でも利用できる。
   - **Unity 再生層（UPM アセンブリ `UnityKits.Audio`）**: 純 C# コアに Unity 再生バックエンドとして `UnityAudio`・`UnityAudioBuilder<TChannels>`・`IAudioResourceLoader`・`AudioResourceLease`・`AudioUnityExtensions`・ボイスプールを統合している。**`Microsoft.Extensions.Logging.Abstractions.dll` の導入が前提**。
+  - **Godot 4 .NET 再生層（NuGet `UnityKits.Audio.Godot`）**: `packages/Audio/Godot/UnityKits.Audio.Godot.csproj` として提供する。`GodotAudio`・`GodotAudioBuilder<TChannels>`・`GodotAudioBackend`・`IGodotAudioStreamLoader`・`GodotAudioStreamLease`・`GodotResourceAudioStreamLoader`・`Node3DPositionSource`・`AudioGodotExtensions` を収録し、Godot の `AudioStreamPlayer` / `AudioStreamPlayer3D` と `AudioServer` バスへ接続する。`UnityKits.AssetLoading` には依存しない。
   - **任意アダプタ**: R3 / VContainer / AssetLoading / Debug は `versionDefines` により導入済みパッケージに応じて自動有効化される。
 
 ## 入れ方
+
+### Unity UPM
 
 UPM で導入する。
 
@@ -20,6 +23,16 @@ UPM で導入する。
 任意アダプタは導入済みパッケージに応じて `versionDefines` で自動有効化される。
 
 Unity 環境で `UnityKits.Audio` および `UnityKits.Audio.VContainer` を使用する場合は `Microsoft.Extensions.Logging.Abstractions.dll` を導入する。`UnityKits.Audio.Debug` を使用する場合は加えて `System.Text.Json.dll` が必要。
+
+### Godot 4 .NET
+
+Godot プロジェクトの `.csproj` から `UnityKits.Audio.Godot.csproj` を参照するか、NuGet パッケージ `UnityKits.Audio.Godot` を導入する。
+
+```xml
+<ItemGroup>
+  <ProjectReference Include="path/to/packages/Audio/Godot/UnityKits.Audio.Godot.csproj" />
+</ItemGroup>
+```
 
 ## 使い方
 
@@ -196,3 +209,47 @@ builder
     .WithLogger(logger)
     .Configure(audio => audio.Channels.General.SetVolume(0.8f));
 ```
+
+### 8. Godot 4 .NET での利用
+
+`GodotAudio.Create<TChannels>(hostNode)` で親 `Node` 配下にホストノードを生成して使用する。音声リソースは既定で `GodotResourceAudioStreamLoader` により `ResourceLoader.Load<AudioStream>` から読み込み、`WithStreamLoader` で差し替えられる。チャネル単位のルーティングには Unity の `AudioMixerGroup` に代わり `WithBus` で Godot オーディオバス名を指定する。
+
+```csharp
+using Godot;
+using UnityKits.Audio;
+using UnityKits.Audio.Godot;
+
+using var audio = GodotAudio
+    .Create<AudioChannels>(this)
+    .WithPooledSourceCount(16)
+    .WithListenerNode(camera3D)
+    .WithBus(c => c.General.Bgm, "BGM")
+    .WithBus(c => c.General.Se, "SFX")
+    .Build();
+
+await audio
+    .PlayExclusive(audio.Channels.General.Bgm, "res://audio/title.ogg")
+    .WithFade(fadeInSeconds: 0.5f, fadeOutSeconds: 0.5f)
+    .Loop()
+    .StartAsync();
+
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "res://audio/hit.wav")
+    .AtPosition(hitPosition)
+    .StartAsync();
+
+await audio
+    .PlayOverlapping(audio.Channels.General.Se, "res://audio/engine.wav")
+    .Follow(targetNode3D)
+    .Loop()
+    .StartAsync();
+```
+
+Godot 層の仕様差と制約:
+
+- `AudioRolloffMode.Linear` は Godot 4 の `AudioStreamPlayer3D` に完全一致する線形減衰モードが存在しないため、`AttenuationModelEnum.InverseDistance` に近似マッピングする。
+- `AudioSpatialSettings.Spread` は `AudioStreamPlayer3D` に対応するプロパティが存在しないため反映せず、0 より大きい値が指定された場合は警告ログを出力する。
+- `AudioSpatialSettings.DopplerLevel` は Godot 側が連続倍率ではなく列挙切替のため、0 以下で `Disabled`、0 より大きい値で `IdleStep` に割り当てる。
+- `AudioSpatialSettings.SpatialBlend` が 0 より大きい場合は 3D 再生ノードを使用し、`PanningStrength` に反映する。
+- `AudioOptions.DontDestroyOnLoad` は Unity 固有機能のため、Godot ではシーン遷移時の生存期間を親 `Node` の配置で管理する。
+- ループ再生は共有 `AudioStream` リソースを書き換えないようプレイヤー側の終了検知で再再生する。`AudioStream` リソース自体にネイティブループが有効な場合は `Loop = false` 指定でも Godot 側ループが継続する。

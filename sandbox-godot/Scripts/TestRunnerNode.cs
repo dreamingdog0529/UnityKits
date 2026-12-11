@@ -98,6 +98,7 @@ namespace UnityKits.SandboxGodot
                 (PathfindingFrameQueryCase.CaseName, () => new PathfindingFrameQueryCase()),
                 (PathfindingGodotNavigationCase.CaseName, () => new PathfindingGodotNavigationCase(this)),
                 (LocalizationGodotCase.CaseName, () => new LocalizationGodotCase(this)),
+                (AudioGodotCase.CaseName, () => new AudioGodotCase(this)),
                 (CrossKitFrameIntegrationCase.CaseName, () => new CrossKitFrameIntegrationCase()),
             ];
 
