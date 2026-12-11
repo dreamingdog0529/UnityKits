@@ -129,6 +129,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         private const float MinStepDeltaTime = 1e-5f;
         private const float MinArrivalSlowingWidth = 1.0f;
         private const float ArrivalSlowingWidthRatio = 0.5f;
+        private const float MinArrivalApproachFactor = 0.02f;
         private const float SettledForceDeadzone = 0.05f;
 
         [ReadOnly]
@@ -265,7 +266,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 SurfaceNormals[index] = surfaceNormal;
             }
 
-            // 2. Spatial-hashed O(N) separation steering with dynamic search radius based on separation radius.
+            // 2. Spatial-hashed separation steering with dynamic search radius based on separation radius.
             var myCell = SpatialHashHelper.WorldToSpatialCell(myPos, InvSpatialCellSize, isGround2D);
             var searchRadius = math.clamp((int)math.ceil(maxSepRadius * InvSpatialCellSize), 1, 3);
             var minDy = isGround2D ? 0 : -searchRadius;
@@ -437,7 +438,11 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             else if (!isRecovering && stopDist > 0f)
             {
                 var slowWidth = math.max(MinArrivalSlowingWidth, stopDist * ArrivalSlowingWidthRatio);
-                var approachFactor = math.saturate((distToGoal - stopDist) / slowWidth);
+                // 残距離比例だけでは停止円へ漸近するだけで到達しないため、下限なしの比例減速は採らない。
+                var approachFactor = math.max(
+                    MinArrivalApproachFactor,
+                    math.saturate((distToGoal - stopDist) / slowWidth)
+                );
                 if (approachFactor < 1f)
                 {
                     effectiveFlow *= approachFactor;

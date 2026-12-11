@@ -146,7 +146,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 PathfindingDemoConstants.CameraDefaultYawDegrees,
                 PathfindingDemoConstants.CameraDefaultPitchDegrees,
                 PathfindingDemoConstants.CameraDefaultDistance,
-                uiExpanded: true,
+                uiExpanded: false,
                 showCandidateRoutes: false,
                 fieldMode: FieldVisualizationMode.Ground
             ),
@@ -158,7 +158,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 PathfindingDemoConstants.CameraDefaultYawDegrees,
                 PathfindingDemoConstants.CameraDefaultPitchDegrees,
                 PathfindingDemoConstants.CameraDefaultDistance,
-                uiExpanded: true,
+                uiExpanded: false,
                 showCandidateRoutes: false,
                 fieldMode: FieldVisualizationMode.Ground
             ),
@@ -170,7 +170,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 PathfindingDemoConstants.CameraDefaultYawDegrees,
                 PathfindingDemoConstants.CameraDefaultPitchDegrees,
                 PathfindingDemoConstants.CameraDefaultDistance,
-                uiExpanded: true,
+                uiExpanded: false,
                 showCandidateRoutes: false,
                 fieldMode: FieldVisualizationMode.Ground
             ),
@@ -194,7 +194,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 PathfindingDemoConstants.CameraDefaultYawDegrees,
                 PathfindingDemoConstants.CameraDefaultPitchDegrees,
                 PathfindingDemoConstants.CameraDefaultDistance,
-                uiExpanded: true,
+                uiExpanded: false,
                 showCandidateRoutes: false,
                 fieldMode: FieldVisualizationMode.Surface
             ),
@@ -206,7 +206,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 PathfindingDemoConstants.CameraDefaultYawDegrees,
                 PathfindingDemoConstants.CameraDefaultPitchDegrees,
                 PathfindingDemoConstants.CameraDefaultDistance,
-                uiExpanded: true,
+                uiExpanded: false,
                 showCandidateRoutes: false,
                 fieldMode: FieldVisualizationMode.Air
             ),
