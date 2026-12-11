@@ -13,6 +13,228 @@ namespace UnityKits.Pathfinding.FlowField.Internal
         public const byte SolidBit = 1 << 7;
     }
 
+    internal static class FlowFieldNeighborRules
+    {
+        public const int GroundElevationCostPenaltyPerVoxel = 4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool CanTransitionGround(
+            in NativeArray<byte> costField,
+            in NativeArray<byte> surfaceMasks,
+            in FlowFieldGridBounds bounds,
+            int3 fromCell,
+            int3 toCell,
+            int maxStepVoxels,
+            int maxDropVoxels
+        )
+        {
+            var dx = toCell.x - fromCell.x;
+            var dy = toCell.y - fromCell.y;
+            var dz = toCell.z - fromCell.z;
+            if ((dx == 0 && dz == 0) || math.abs(dx) > 1 || math.abs(dz) > 1)
+            {
+                return false;
+            }
+
+            if (dy > maxStepVoxels || dy < -maxDropVoxels)
+            {
+                return false;
+            }
+
+            if (!bounds.IsInBounds(toCell))
+            {
+                return false;
+            }
+
+            if (costField[bounds.CellToIndex(toCell)] == FlowFieldConstants.ImpassableCost)
+            {
+                return false;
+            }
+
+            if (
+                dy != 0
+                && !FlowFieldStepValidation.HasVerticalClearanceForStep(in surfaceMasks, in bounds, fromCell, toCell)
+            )
+            {
+                return false;
+            }
+
+            if (dx != 0 && dz != 0)
+            {
+                if (dy == 0)
+                {
+                    var cA = costField[bounds.CellToIndex(new int3(toCell.x, fromCell.y, fromCell.z))];
+                    var cB = costField[bounds.CellToIndex(new int3(fromCell.x, fromCell.y, toCell.z))];
+                    if (cA == FlowFieldConstants.ImpassableCost || cB == FlowFieldConstants.ImpassableCost)
+                    {
+                        return false;
+                    }
+                }
+                else
+                {
+                    var highY = math.max(fromCell.y, toCell.y);
+                    var highA = bounds.CellToIndex(new int3(toCell.x, highY, fromCell.z));
+                    var highB = bounds.CellToIndex(new int3(fromCell.x, highY, toCell.z));
+                    if (
+                        (surfaceMasks[highA] & SurfaceMaskFlags.SolidBit) != 0
+                        || (surfaceMasks[highB] & SurfaceMaskFlags.SolidBit) != 0
+                    )
+                    {
+                        return false;
+                    }
+
+                    // 逆展開と順方向展開で斜め角抜け判定が非対称になるのを防ぐため両端の高さで対称判定する
+                    var colAPassable =
+                        costField[bounds.CellToIndex(new int3(toCell.x, fromCell.y, fromCell.z))]
+                            != FlowFieldConstants.ImpassableCost
+                        || costField[bounds.CellToIndex(new int3(toCell.x, toCell.y, fromCell.z))]
+                            != FlowFieldConstants.ImpassableCost;
+                    var colBPassable =
+                        costField[bounds.CellToIndex(new int3(fromCell.x, fromCell.y, toCell.z))]
+                            != FlowFieldConstants.ImpassableCost
+                        || costField[bounds.CellToIndex(new int3(fromCell.x, toCell.y, toCell.z))]
+                            != FlowFieldConstants.ImpassableCost;
+                    if (!colAPassable || !colBPassable)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool CanTransitionSurface(
+            in NativeArray<byte> costField,
+            in NativeArray<byte> surfaceMasks,
+            in NativeArray<float3> surfaceNormals,
+            in FlowFieldGridBounds bounds,
+            int3 fromCell,
+            int fromIdx,
+            int3 toCell,
+            int toIdx,
+            float minSurfaceNormalDot
+        )
+        {
+            if (costField[toIdx] == FlowFieldConstants.ImpassableCost)
+            {
+                return false;
+            }
+
+            var delta = toCell - fromCell;
+            var manhattan = math.abs(delta.x) + math.abs(delta.y) + math.abs(delta.z);
+            if (manhattan == 0 || manhattan == 3)
+            {
+                return false;
+            }
+
+            if (manhattan == 2)
+            {
+                var a = delta.x != 0 ? new int3(delta.x, 0, 0) : new int3(0, delta.y, 0);
+                var b = delta.z != 0 ? new int3(0, 0, delta.z) : new int3(0, delta.y, 0);
+                var solidA = (surfaceMasks[bounds.CellToIndex(fromCell + a)] & SurfaceMaskFlags.SolidBit) != 0;
+                var solidB = (surfaceMasks[bounds.CellToIndex(fromCell + b)] & SurfaceMaskFlags.SolidBit) != 0;
+
+                if (solidA && solidB)
+                {
+                    return false;
+                }
+
+                var maskFrom = surfaceMasks[fromIdx];
+                var toFaceMask = surfaceMasks[toIdx] & SurfaceMaskFlags.FaceMask;
+                if (!solidA && !solidB && ((maskFrom & SurfaceMaskFlags.FaceMask) & toFaceMask) == 0)
+                {
+                    return false;
+                }
+            }
+
+            return math.dot(surfaceNormals[fromIdx], surfaceNormals[toIdx]) >= minSurfaceNormalDot;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public static bool CanTransitionAir(
+            in NativeArray<byte> costField,
+            in NativeArray<byte> surfaceMasks,
+            in FlowFieldGridBounds bounds,
+            int3 fromCell,
+            int3 toCell
+        )
+        {
+            var toIdx = bounds.CellToIndex(toCell);
+            if (costField[toIdx] == FlowFieldConstants.ImpassableCost)
+            {
+                return false;
+            }
+
+            var delta = toCell - fromCell;
+            var manhattan = math.abs(delta.x) + math.abs(delta.y) + math.abs(delta.z);
+            if (manhattan == 0)
+            {
+                return false;
+            }
+
+            if (manhattan > 1)
+            {
+                if (delta.x != 0)
+                {
+                    var fx = bounds.CellToIndex(fromCell + new int3(delta.x, 0, 0));
+                    if (
+                        costField[fx] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[fx] & SurfaceMaskFlags.SolidBit) != 0
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                if (delta.y != 0)
+                {
+                    var fy = bounds.CellToIndex(fromCell + new int3(0, delta.y, 0));
+                    if (
+                        costField[fy] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[fy] & SurfaceMaskFlags.SolidBit) != 0
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                if (delta.z != 0)
+                {
+                    var fz = bounds.CellToIndex(fromCell + new int3(0, 0, delta.z));
+                    if (
+                        costField[fz] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[fz] & SurfaceMaskFlags.SolidBit) != 0
+                    )
+                    {
+                        return false;
+                    }
+                }
+
+                if (manhattan == 3)
+                {
+                    var eXY = bounds.CellToIndex(fromCell + new int3(delta.x, delta.y, 0));
+                    var eXZ = bounds.CellToIndex(fromCell + new int3(delta.x, 0, delta.z));
+                    var eYZ = bounds.CellToIndex(fromCell + new int3(0, delta.y, delta.z));
+                    if (
+                        costField[eXY] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[eXY] & SurfaceMaskFlags.SolidBit) != 0
+                        || costField[eXZ] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[eXZ] & SurfaceMaskFlags.SolidBit) != 0
+                        || costField[eYZ] == FlowFieldConstants.ImpassableCost
+                        || (surfaceMasks[eYZ] & SurfaceMaskFlags.SolidBit) != 0
+                    )
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+    }
+
     internal static class FlowFieldStepValidation
     {
         /// <summary>
@@ -603,25 +825,30 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         continue;
                     }
 
-                    // Diagonal corner-cutting prevention at current elevation.
                     var isDiag = dx != 0 && dz != 0;
-                    if (isDiag)
-                    {
-                        var cA = CostField[Bounds.CellToIndex(new int3(nx, current.y, current.z))];
-                        var cB = CostField[Bounds.CellToIndex(new int3(current.x, current.y, nz))];
-                        if (cA == FlowFieldConstants.ImpassableCost || cB == FlowFieldConstants.ImpassableCost)
-                        {
-                            continue;
-                        }
-                    }
-
                     var baseScale = isDiag
                         ? FlowFieldConstants.Diagonal2DCostScale
                         : FlowFieldConstants.StraightCostScale;
 
                     if (is2D)
                     {
-                        var nextIdx = Bounds.CellToIndex(new int3(nx, 0, nz));
+                        var nextCell = new int3(nx, 0, nz);
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionGround(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                nextCell,
+                                current,
+                                MaxStepVoxels,
+                                MaxDropVoxels
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        var nextIdx = Bounds.CellToIndex(nextCell);
                         var cellCost = CostField[nextIdx];
                         if (cellCost != FlowFieldConstants.ImpassableCost)
                         {
@@ -631,20 +858,11 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         continue;
                     }
 
-                    // Backward expansion from current (closer to goal) to next (farther from goal):
-                    // next.y == current.y: flat
-                    // next.y < current.y (dy < 0): agent steps UP from next -> current (limit: MaxStepVoxels)
-                    // next.y > current.y (dy > 0): agent drops DOWN from next -> current (limit: MaxDropVoxels)
-                    var minDy = -MaxStepVoxels;
-                    var maxDy = MaxDropVoxels;
-                    for (var dy = minDy; dy <= maxDy; dy++)
+                    var minNy = math.max(0, current.y - MaxStepVoxels);
+                    var maxNy = math.min(Bounds.Dimensions.y - 1, current.y + MaxDropVoxels);
+                    for (var ny = minNy; ny <= maxNy; ny++)
                     {
-                        var ny = current.y + dy;
-                        if (ny < 0 || ny >= Bounds.Dimensions.y)
-                        {
-                            continue;
-                        }
-
+                        var dy = ny - current.y;
                         var nextCell = new int3(nx, ny, nz);
                         var nextIdx = Bounds.CellToIndex(nextCell);
                         var cellCost = CostField[nextIdx];
@@ -654,19 +872,24 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         }
 
                         if (
-                            dy != 0
-                            && !FlowFieldStepValidation.HasVerticalClearanceForStep(
+                            !FlowFieldNeighborRules.CanTransitionGround(
+                                in CostField,
                                 in SurfaceMasks,
                                 in Bounds,
                                 nextCell,
-                                current
+                                current,
+                                MaxStepVoxels,
+                                MaxDropVoxels
                             )
                         )
                         {
                             continue;
                         }
 
-                        var scale = dy == 0 ? baseScale : baseScale + math.abs(dy) * 4;
+                        var scale =
+                            dy == 0
+                                ? baseScale
+                                : baseScale + math.abs(dy) * FlowFieldNeighborRules.GroundElevationCostPenaltyPerVoxel;
                         Relax(nextIdx, currentCost, (uint)(cellCost * scale), owner, ref queuedCount);
                     }
                 }
@@ -675,9 +898,6 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
         private void ExpandSurface(int3 current, int currentIdx, uint currentCost, int owner, ref int queuedCount)
         {
-            var nFrom = SurfaceNormals[currentIdx];
-            var maskFrom = SurfaceMasks[currentIdx];
-
             for (var dz = -1; dz <= 1; dz++)
             {
                 for (var dy = -1; dy <= 1; dy++)
@@ -697,39 +917,24 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         }
 
                         var nextIdx = Bounds.CellToIndex(next);
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionSurface(
+                                in CostField,
+                                in SurfaceMasks,
+                                in SurfaceNormals,
+                                in Bounds,
+                                current,
+                                currentIdx,
+                                next,
+                                nextIdx,
+                                MinSurfaceNormalDot
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
                         var cellCost = CostField[nextIdx];
-                        if (cellCost == FlowFieldConstants.ImpassableCost)
-                        {
-                            continue;
-                        }
-
-                        if (manhattan == 2)
-                        {
-                            var a = dx != 0 ? new int3(dx, 0, 0) : new int3(0, dy, 0);
-                            var b = dz != 0 ? new int3(0, 0, dz) : new int3(0, dy, 0);
-                            var solidA =
-                                (SurfaceMasks[Bounds.CellToIndex(current + a)] & SurfaceMaskFlags.SolidBit) != 0;
-                            var solidB =
-                                (SurfaceMasks[Bounds.CellToIndex(current + b)] & SurfaceMaskFlags.SolidBit) != 0;
-
-                            if (solidA && solidB)
-                            {
-                                continue;
-                            }
-
-                            var toFaceMask = SurfaceMasks[nextIdx] & SurfaceMaskFlags.FaceMask;
-                            if (!solidA && !solidB && ((maskFrom & SurfaceMaskFlags.FaceMask) & toFaceMask) == 0)
-                            {
-                                continue;
-                            }
-                        }
-
-                        var nTo = SurfaceNormals[nextIdx];
-                        if (math.dot(nFrom, nTo) < MinSurfaceNormalDot)
-                        {
-                            continue;
-                        }
-
                         var scale =
                             manhattan == 2
                                 ? FlowFieldConstants.Diagonal2DCostScale
@@ -762,70 +967,21 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             continue;
                         }
 
-                        var nextIdx = Bounds.CellToIndex(next);
-                        var cellCost = CostField[nextIdx];
-                        if (cellCost == FlowFieldConstants.ImpassableCost)
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionAir(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                current,
+                                next
+                            )
+                        )
                         {
                             continue;
                         }
 
-                        if (manhattan > 1)
-                        {
-                            if (dx != 0)
-                            {
-                                var fx = Bounds.CellToIndex(current + new int3(dx, 0, 0));
-                                if (
-                                    CostField[fx] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fx] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (dy != 0)
-                            {
-                                var fy = Bounds.CellToIndex(current + new int3(0, dy, 0));
-                                if (
-                                    CostField[fy] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fy] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (dz != 0)
-                            {
-                                var fz = Bounds.CellToIndex(current + new int3(0, 0, dz));
-                                if (
-                                    CostField[fz] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fz] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (manhattan == 3)
-                            {
-                                var eXY = Bounds.CellToIndex(current + new int3(dx, dy, 0));
-                                var eXZ = Bounds.CellToIndex(current + new int3(dx, 0, dz));
-                                var eYZ = Bounds.CellToIndex(current + new int3(0, dy, dz));
-                                if (
-                                    CostField[eXY] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eXY] & SurfaceMaskFlags.SolidBit) != 0
-                                    || CostField[eXZ] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eXZ] & SurfaceMaskFlags.SolidBit) != 0
-                                    || CostField[eYZ] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eYZ] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-                        }
-
+                        var nextIdx = Bounds.CellToIndex(next);
+                        var cellCost = CostField[nextIdx];
                         var scale = manhattan switch
                         {
                             1 => FlowFieldConstants.StraightCostScale,
@@ -1061,21 +1217,23 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         continue;
                     }
 
-                    if (dx != 0 && dz != 0)
-                    {
-                        var cA = CostField[Bounds.CellToIndex(new int3(nx, cell.y, cell.z))];
-                        var cB = CostField[Bounds.CellToIndex(new int3(cell.x, cell.y, nz))];
-                        if (cA == FlowFieldConstants.ImpassableCost || cB == FlowFieldConstants.ImpassableCost)
-                        {
-                            continue;
-                        }
-                    }
-
                     if (is2D)
                     {
-                        var nIdx = Bounds.CellToIndex(new int3(nx, 0, nz));
+                        var neighbor = new int3(nx, 0, nz);
+                        var nIdx = Bounds.CellToIndex(neighbor);
                         var nCost = IntegrationField[nIdx];
-                        if (nCost < bestCost)
+                        if (
+                            nCost < bestCost
+                            && FlowFieldNeighborRules.CanTransitionGround(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                cell,
+                                neighbor,
+                                MaxStepVoxels,
+                                MaxDropVoxels
+                            )
+                        )
                         {
                             bestCost = nCost;
                             bestDelta = new int3(dx, 0, dz);
@@ -1084,17 +1242,10 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         continue;
                     }
 
-                    // Forward move from cell -> neighbor:
-                    // dy > 0: step UP (limit MaxStepVoxels)
-                    // dy < 0: drop DOWN (limit MaxDropVoxels)
-                    for (var dy = -MaxDropVoxels; dy <= MaxStepVoxels; dy++)
+                    var minY = math.max(0, cell.y - MaxDropVoxels);
+                    var maxY = math.min(Bounds.Dimensions.y - 1, cell.y + MaxStepVoxels);
+                    for (var ny = minY; ny <= maxY; ny++)
                     {
-                        var ny = cell.y + dy;
-                        if (ny < 0 || ny >= Bounds.Dimensions.y)
-                        {
-                            continue;
-                        }
-
                         var neighbor = new int3(nx, ny, nz);
                         var nIdx = Bounds.CellToIndex(neighbor);
                         var nCost = IntegrationField[nIdx];
@@ -1104,12 +1255,14 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         }
 
                         if (
-                            dy != 0
-                            && !FlowFieldStepValidation.HasVerticalClearanceForStep(
+                            !FlowFieldNeighborRules.CanTransitionGround(
+                                in CostField,
                                 in SurfaceMasks,
                                 in Bounds,
                                 cell,
-                                neighbor
+                                neighbor,
+                                MaxStepVoxels,
+                                MaxDropVoxels
                             )
                         )
                         {
@@ -1117,7 +1270,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                         }
 
                         bestCost = nCost;
-                        bestDelta = new int3(dx, dy, dz);
+                        bestDelta = new int3(dx, ny - cell.y, dz);
                     }
                 }
             }
@@ -1125,9 +1278,6 @@ namespace UnityKits.Pathfinding.FlowField.Internal
 
         private void FindBestSurfaceNeighbor(int3 cell, int cellIdx, ref uint bestCost, ref int3 bestDelta)
         {
-            var nFrom = SurfaceNormals[cellIdx];
-            var maskFrom = SurfaceMasks[cellIdx];
-
             for (var dz = -1; dz <= 1; dz++)
             {
                 for (var dy = -1; dy <= 1; dy++)
@@ -1153,26 +1303,19 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             continue;
                         }
 
-                        if (manhattan == 2)
-                        {
-                            var a = dx != 0 ? new int3(dx, 0, 0) : new int3(0, dy, 0);
-                            var b = dz != 0 ? new int3(0, 0, dz) : new int3(0, dy, 0);
-                            var solidA = (SurfaceMasks[Bounds.CellToIndex(cell + a)] & SurfaceMaskFlags.SolidBit) != 0;
-                            var solidB = (SurfaceMasks[Bounds.CellToIndex(cell + b)] & SurfaceMaskFlags.SolidBit) != 0;
-
-                            if (solidA && solidB)
-                            {
-                                continue;
-                            }
-
-                            var toFaceMask = SurfaceMasks[nIdx] & SurfaceMaskFlags.FaceMask;
-                            if (!solidA && !solidB && ((maskFrom & SurfaceMaskFlags.FaceMask) & toFaceMask) == 0)
-                            {
-                                continue;
-                            }
-                        }
-
-                        if (math.dot(nFrom, SurfaceNormals[nIdx]) < MinSurfaceNormalDot)
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionSurface(
+                                in CostField,
+                                in SurfaceMasks,
+                                in SurfaceNormals,
+                                in Bounds,
+                                cell,
+                                cellIdx,
+                                next,
+                                nIdx,
+                                MinSurfaceNormalDot
+                            )
+                        )
                         {
                             continue;
                         }
@@ -1192,8 +1335,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 {
                     for (var dx = -1; dx <= 1; dx++)
                     {
-                        var manhattan = math.abs(dx) + math.abs(dy) + math.abs(dz);
-                        if (manhattan == 0)
+                        if (dx == 0 && dy == 0 && dz == 0)
                         {
                             continue;
                         }
@@ -1211,61 +1353,17 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                             continue;
                         }
 
-                        if (manhattan > 1)
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionAir(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                cell,
+                                next
+                            )
+                        )
                         {
-                            if (dx != 0)
-                            {
-                                var fx = Bounds.CellToIndex(cell + new int3(dx, 0, 0));
-                                if (
-                                    CostField[fx] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fx] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (dy != 0)
-                            {
-                                var fy = Bounds.CellToIndex(cell + new int3(0, dy, 0));
-                                if (
-                                    CostField[fy] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fy] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (dz != 0)
-                            {
-                                var fz = Bounds.CellToIndex(cell + new int3(0, 0, dz));
-                                if (
-                                    CostField[fz] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[fz] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
-
-                            if (manhattan == 3)
-                            {
-                                var eXY = Bounds.CellToIndex(cell + new int3(dx, dy, 0));
-                                var eXZ = Bounds.CellToIndex(cell + new int3(dx, 0, dz));
-                                var eYZ = Bounds.CellToIndex(cell + new int3(0, dy, dz));
-                                if (
-                                    CostField[eXY] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eXY] & SurfaceMaskFlags.SolidBit) != 0
-                                    || CostField[eXZ] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eXZ] & SurfaceMaskFlags.SolidBit) != 0
-                                    || CostField[eYZ] == FlowFieldConstants.ImpassableCost
-                                    || (SurfaceMasks[eYZ] & SurfaceMaskFlags.SolidBit) != 0
-                                )
-                                {
-                                    continue;
-                                }
-                            }
+                            continue;
                         }
 
                         bestCost = nCost;
@@ -1273,6 +1371,296 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                     }
                 }
             }
+        }
+    }
+
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
+    internal struct ResolveNearestReachableGoalsJob : IJob
+    {
+        private const uint BidirectionalQueueFlag = 0x80000000u;
+        private const uint QueueIndexMask = 0x7FFFFFFFu;
+
+        [ReadOnly]
+        public NativeArray<byte> CostField;
+
+        [ReadOnly]
+        public NativeArray<float3> SurfaceNormals;
+
+        [ReadOnly]
+        public NativeArray<byte> SurfaceMasks;
+
+        [ReadOnly]
+        public NativeArray<int3> UnreachableStartCells;
+
+        public FlowFieldGridBounds Bounds;
+        public LocomotionMode Mode;
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
+        public float MinSurfaceNormalDot;
+        public float3 RequestedGoal;
+
+        public NativeArray<int> VisitedGeneration;
+        public NativeArray<byte> BidirectionalCovered;
+        public NativeArray<uint> Queue;
+
+        public NativeList<int3> OutGoalCells;
+
+        public void Execute()
+        {
+            var cellCount = Bounds.CellCount;
+            for (var i = 0; i < cellCount; i++)
+            {
+                VisitedGeneration[i] = 0;
+                BidirectionalCovered[i] = 0;
+            }
+
+            var maxBidiDy = math.min(MaxStepVoxels, MaxDropVoxels);
+            var is2D = Bounds.Dimensions.y == 1;
+
+            for (var s = 0; s < UnreachableStartCells.Length; s++)
+            {
+                var startCell = UnreachableStartCells[s];
+                if (!Bounds.IsInBounds(startCell))
+                {
+                    continue;
+                }
+
+                var startIdx = Bounds.CellToIndex(startCell);
+                if (CostField[startIdx] == FlowFieldConstants.ImpassableCost)
+                {
+                    continue;
+                }
+
+                if (BidirectionalCovered[startIdx] != 0)
+                {
+                    continue;
+                }
+
+                var gen = s + 1;
+                var head = 0;
+                var tail = 0;
+
+                VisitedGeneration[startIdx] = gen;
+                BidirectionalCovered[startIdx] = 1;
+                Queue[tail++] = (uint)startIdx | BidirectionalQueueFlag;
+
+                var bestCell = startCell;
+                var bestIdx = startIdx;
+                var bestDistSq = math.distancesq(Bounds.CellToWorldCenter(startCell), RequestedGoal);
+
+                while (head < tail)
+                {
+                    var entry = Queue[head++];
+                    var currentBidi = (entry & BidirectionalQueueFlag) != 0u;
+                    var currentIdx = (int)(entry & QueueIndexMask);
+                    var currentCell = Bounds.IndexToCell(currentIdx);
+
+                    var distSq = math.distancesq(Bounds.CellToWorldCenter(currentCell), RequestedGoal);
+                    if (distSq < bestDistSq || (distSq == bestDistSq && currentIdx < bestIdx))
+                    {
+                        bestDistSq = distSq;
+                        bestIdx = currentIdx;
+                        bestCell = currentCell;
+                    }
+
+                    switch (Mode)
+                    {
+                        case LocomotionMode.Ground:
+                            ExpandForwardGround(currentCell, currentBidi, is2D, maxBidiDy, gen, ref tail);
+                            break;
+                        case LocomotionMode.Surface:
+                            ExpandForwardSurface(currentCell, currentIdx, currentBidi, gen, ref tail);
+                            break;
+                        case LocomotionMode.Air:
+                            ExpandForwardAir(currentCell, currentBidi, gen, ref tail);
+                            break;
+                    }
+                }
+
+                AddUniqueGoalCell(bestCell);
+            }
+        }
+
+        private void ExpandForwardGround(
+            int3 currentCell,
+            bool currentBidi,
+            bool is2D,
+            int maxBidiDy,
+            int gen,
+            ref int tail
+        )
+        {
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dz == 0)
+                    {
+                        continue;
+                    }
+
+                    var nx = currentCell.x + dx;
+                    var nz = currentCell.z + dz;
+                    if (nx < 0 || nx >= Bounds.Dimensions.x || nz < 0 || nz >= Bounds.Dimensions.z)
+                    {
+                        continue;
+                    }
+
+                    var minY = is2D ? 0 : math.max(0, currentCell.y - MaxDropVoxels);
+                    var maxY = is2D ? 0 : math.min(Bounds.Dimensions.y - 1, currentCell.y + MaxStepVoxels);
+                    for (var ny = minY; ny <= maxY; ny++)
+                    {
+                        var nextCell = new int3(nx, ny, nz);
+                        var nextIdx = Bounds.CellToIndex(nextCell);
+                        if (VisitedGeneration[nextIdx] == gen)
+                        {
+                            continue;
+                        }
+
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionGround(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                currentCell,
+                                nextCell,
+                                MaxStepVoxels,
+                                MaxDropVoxels
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        VisitedGeneration[nextIdx] = gen;
+                        var nextBidi = currentBidi && math.abs(ny - currentCell.y) <= maxBidiDy;
+                        if (nextBidi)
+                        {
+                            BidirectionalCovered[nextIdx] = 1;
+                        }
+
+                        Queue[tail++] = nextBidi ? ((uint)nextIdx | BidirectionalQueueFlag) : (uint)nextIdx;
+                    }
+                }
+            }
+        }
+
+        private void ExpandForwardSurface(int3 currentCell, int currentIdx, bool currentBidi, int gen, ref int tail)
+        {
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        var manhattan = math.abs(dx) + math.abs(dy) + math.abs(dz);
+                        if (manhattan == 0 || manhattan == 3)
+                        {
+                            continue;
+                        }
+
+                        var nextCell = currentCell + new int3(dx, dy, dz);
+                        if (!Bounds.IsInBounds(nextCell))
+                        {
+                            continue;
+                        }
+
+                        var nextIdx = Bounds.CellToIndex(nextCell);
+                        if (VisitedGeneration[nextIdx] == gen)
+                        {
+                            continue;
+                        }
+
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionSurface(
+                                in CostField,
+                                in SurfaceMasks,
+                                in SurfaceNormals,
+                                in Bounds,
+                                currentCell,
+                                currentIdx,
+                                nextCell,
+                                nextIdx,
+                                MinSurfaceNormalDot
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        VisitedGeneration[nextIdx] = gen;
+                        if (currentBidi)
+                        {
+                            BidirectionalCovered[nextIdx] = 1;
+                        }
+
+                        Queue[tail++] = currentBidi ? ((uint)nextIdx | BidirectionalQueueFlag) : (uint)nextIdx;
+                    }
+                }
+            }
+        }
+
+        private void ExpandForwardAir(int3 currentCell, bool currentBidi, int gen, ref int tail)
+        {
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                for (var dy = -1; dy <= 1; dy++)
+                {
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dy == 0 && dz == 0)
+                        {
+                            continue;
+                        }
+
+                        var nextCell = currentCell + new int3(dx, dy, dz);
+                        if (!Bounds.IsInBounds(nextCell))
+                        {
+                            continue;
+                        }
+
+                        var nextIdx = Bounds.CellToIndex(nextCell);
+                        if (VisitedGeneration[nextIdx] == gen)
+                        {
+                            continue;
+                        }
+
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionAir(
+                                in CostField,
+                                in SurfaceMasks,
+                                in Bounds,
+                                currentCell,
+                                nextCell
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        VisitedGeneration[nextIdx] = gen;
+                        if (currentBidi)
+                        {
+                            BidirectionalCovered[nextIdx] = 1;
+                        }
+
+                        Queue[tail++] = currentBidi ? ((uint)nextIdx | BidirectionalQueueFlag) : (uint)nextIdx;
+                    }
+                }
+            }
+        }
+
+        private void AddUniqueGoalCell(int3 cell)
+        {
+            for (var i = 0; i < OutGoalCells.Length; i++)
+            {
+                if (OutGoalCells[i].Equals(cell))
+                {
+                    return;
+                }
+            }
+
+            OutGoalCells.Add(cell);
         }
     }
 }

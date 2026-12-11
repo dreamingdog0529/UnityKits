@@ -122,8 +122,20 @@ namespace UnityKits.Pathfinding.FlowField.Internal
     [BurstCompile(FloatPrecision.Standard, FloatMode.Fast)]
     internal struct ComputeSeparationAndSteerJob : IJobParallelFor
     {
+        private const float GroundCellVerticalMargin = 0.05f;
+        private const float GroundVerticalFollowRate = 20f;
+        private const float MaxGroundHorizontalStepRatio = 0.9f;
+        private const float MinVelocityEpsilonSq = 1e-6f;
+        private const float MinStepDeltaTime = 1e-5f;
+
         [ReadOnly]
         public FlowFieldReadOnly Field;
+
+        [ReadOnly]
+        public NativeArray<byte> SurfaceMasks;
+
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
 
         [ReadOnly]
         public NativeArray<float3> GoalPositions;
@@ -335,7 +347,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             {
                 sepForce -= surfaceNormal * math.dot(sepForce, surfaceNormal);
             }
-            else if (isGround2D)
+            else if (mode == LocomotionMode.Ground)
             {
                 sepForce.y = 0f;
             }
@@ -420,7 +432,15 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 effectiveFlow = math.normalizesafe(effectiveFlow + tangent * (flankWeight * 0.35f), effectiveFlow);
             }
 
-            var combined = effectiveFlow * FlowWeight + sepForce * SeparationWeight;
+            var groundFlow = effectiveFlow;
+            if (mode == LocomotionMode.Ground && !isRecovering)
+            {
+                var flowMag = math.length(effectiveFlow);
+                groundFlow =
+                    math.normalizesafe(new float3(effectiveFlow.x, 0f, effectiveFlow.z), float3.zero) * flowMag;
+            }
+
+            var combined = groundFlow * FlowWeight + sepForce * SeparationWeight;
             if (!math.all(math.isfinite(combined)))
             {
                 combined = float3.zero;
@@ -434,7 +454,7 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             {
                 combined -= surfaceNormal * math.dot(combined, surfaceNormal);
             }
-            else if (isGround2D)
+            else if (mode == LocomotionMode.Ground && !isRecovering)
             {
                 combined.y = 0f;
             }
@@ -474,6 +494,26 @@ namespace UnityKits.Pathfinding.FlowField.Internal
                 NextPositions[index] = myPos;
                 Velocities[index] = float3.zero;
                 return;
+            }
+
+            if (mode == LocomotionMode.Ground && !isGround2D && !isRecovering)
+            {
+                if (
+                    TryResolveGround3DStep(
+                        myPos,
+                        vel,
+                        math.normalizesafe(groundFlow, float3.zero),
+                        maxSpeed,
+                        DeltaTime,
+                        out var groundNextPos,
+                        out var groundVel
+                    )
+                )
+                {
+                    NextPositions[index] = groundNextPos;
+                    Velocities[index] = groundVel;
+                    return;
+                }
             }
 
             if (isRecovering || Field.IsPassable(candidate))
@@ -554,14 +594,14 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             var okX = Field.IsPassable(slideX);
             var okZ = Field.IsPassable(slideZ);
 
-            if (okX && !okZ)
+            if (okX && (!okZ || math.abs(vel.x) >= math.abs(vel.z)))
             {
                 NextPositions[index] = slideX;
                 Velocities[index] = new float3(vel.x, 0f, 0f);
                 return;
             }
 
-            if (okZ && !okX)
+            if (okZ)
             {
                 NextPositions[index] = slideZ;
                 Velocities[index] = new float3(0f, 0f, vel.z);
@@ -582,6 +622,276 @@ namespace UnityKits.Pathfinding.FlowField.Internal
             // Fallback: follow pure flow direction without separation push into the wall.
             var flowOnly = myPos + effectiveFlow * (maxSpeed * DeltaTime);
             NextPositions[index] = Field.IsPassable(flowOnly) ? flowOnly : myPos;
+        }
+
+        private bool TryResolveGround3DStep(
+            float3 myPos,
+            float3 horizontalVel,
+            float3 horizontalFlow,
+            float maxSpeed,
+            float dt,
+            out float3 nextPos,
+            out float3 resolvedVel
+        )
+        {
+            nextPos = myPos;
+            resolvedVel = horizontalVel;
+
+            var currentCell = Field.Bounds.WorldToCell(myPos);
+            if (!Field.Bounds.IsInBounds(currentCell))
+            {
+                return false;
+            }
+
+            var currentIdx = Field.Bounds.CellToIndex(currentCell);
+            if (
+                Field.CostField[currentIdx] == FlowFieldConstants.ImpassableCost
+                || Field.IntegrationField[currentIdx] == FlowFieldConstants.UnreachableCost
+            )
+            {
+                return false;
+            }
+
+            var maxHorizontalStep = MaxGroundHorizontalStepRatio * Field.Bounds.CellSize;
+            var stepDisp = new float3(horizontalVel.x * dt, 0f, horizontalVel.z * dt);
+            var stepLen = math.length(stepDisp);
+            if (stepLen > maxHorizontalStep && stepLen > MinVelocityEpsilonSq)
+            {
+                stepDisp *= maxHorizontalStep / stepLen;
+            }
+
+            if (TryResolveGroundTargetPosition(currentCell, myPos, myPos + stepDisp, dt, out nextPos))
+            {
+                var disp = nextPos - myPos;
+                var horizSq = disp.x * disp.x + disp.z * disp.z;
+                resolvedVel = horizSq > MinVelocityEpsilonSq && dt > MinStepDeltaTime ? disp / dt : float3.zero;
+                return true;
+            }
+
+            var slideXTarget = new float3(myPos.x + stepDisp.x, myPos.y, myPos.z);
+            var slideZTarget = new float3(myPos.x, myPos.y, myPos.z + stepDisp.z);
+            var posX = myPos;
+            var posZ = myPos;
+            var okX =
+                math.abs(stepDisp.x) > MinStepDeltaTime
+                && TryResolveGroundTargetPosition(currentCell, myPos, slideXTarget, dt, out posX);
+            var okZ =
+                math.abs(stepDisp.z) > MinStepDeltaTime
+                && TryResolveGroundTargetPosition(currentCell, myPos, slideZTarget, dt, out posZ);
+
+            if (okX && (!okZ || math.abs(stepDisp.x) >= math.abs(stepDisp.z)))
+            {
+                nextPos = posX;
+                var disp = nextPos - myPos;
+                var horizSq = disp.x * disp.x + disp.z * disp.z;
+                resolvedVel = horizSq > MinVelocityEpsilonSq && dt > MinStepDeltaTime ? disp / dt : float3.zero;
+                return true;
+            }
+
+            if (okZ)
+            {
+                nextPos = posZ;
+                var disp = nextPos - myPos;
+                var horizSq = disp.x * disp.x + disp.z * disp.z;
+                resolvedVel = horizSq > MinVelocityEpsilonSq && dt > MinStepDeltaTime ? disp / dt : float3.zero;
+                return true;
+            }
+
+            var flowDist = math.min(maxSpeed * dt, maxHorizontalStep);
+            if (flowDist > MinStepDeltaTime && math.lengthsq(horizontalFlow) > MinVelocityEpsilonSq)
+            {
+                var flowTarget = myPos + horizontalFlow * flowDist;
+                if (TryResolveGroundTargetPosition(currentCell, myPos, flowTarget, dt, out nextPos))
+                {
+                    var disp = nextPos - myPos;
+                    var horizSq = disp.x * disp.x + disp.z * disp.z;
+                    resolvedVel = horizSq > MinVelocityEpsilonSq && dt > MinStepDeltaTime ? disp / dt : float3.zero;
+                    return true;
+                }
+            }
+
+            if (
+                flowDist > MinStepDeltaTime
+                && Field.IntegrationField[currentIdx] > 0u
+                && TryFindBestGroundNeighborCell(currentCell, currentIdx, out var bestNeighbor)
+            )
+            {
+                var neighborCenter = Field.Bounds.CellToWorldCenter(bestNeighbor);
+                var toCenterXZ = new float3(neighborCenter.x - myPos.x, 0f, neighborCenter.z - myPos.z);
+                var distXZ = math.length(toCenterXZ);
+                if (distXZ > MinStepDeltaTime)
+                {
+                    var moveDist = math.min(flowDist, distXZ);
+                    var steerTarget = myPos + (toCenterXZ / distXZ) * moveDist;
+                    if (TryResolveGroundTargetPosition(currentCell, myPos, steerTarget, dt, out nextPos))
+                    {
+                        var disp = nextPos - myPos;
+                        var horizSq = disp.x * disp.x + disp.z * disp.z;
+                        resolvedVel = horizSq > MinVelocityEpsilonSq && dt > MinStepDeltaTime ? disp / dt : float3.zero;
+                        return true;
+                    }
+                }
+            }
+
+            if (TryResolveGroundTargetPosition(currentCell, myPos, myPos, dt, out nextPos))
+            {
+                resolvedVel = float3.zero;
+                return true;
+            }
+
+            return false;
+        }
+
+        private bool TryResolveGroundTargetPosition(
+            int3 currentCell,
+            float3 currentPos,
+            float3 targetXZ,
+            float dt,
+            out float3 resolvedPos
+        )
+        {
+            var probeCell = Field.Bounds.WorldToCell(new float3(targetXZ.x, currentPos.y, targetXZ.z));
+            if (
+                probeCell.x < 0
+                || probeCell.x >= Field.Bounds.Dimensions.x
+                || probeCell.z < 0
+                || probeCell.z >= Field.Bounds.Dimensions.z
+            )
+            {
+                resolvedPos = currentPos;
+                return false;
+            }
+
+            var dx = probeCell.x - currentCell.x;
+            var dz = probeCell.z - currentCell.z;
+            if (dx == 0 && dz == 0)
+            {
+                var centerY = Field.Bounds.CellToWorldCenter(currentCell).y;
+                var minY = Field.Bounds.Origin.y + (currentCell.y + GroundCellVerticalMargin) * Field.Bounds.CellSize;
+                var maxY =
+                    Field.Bounds.Origin.y + (currentCell.y + 1f - GroundCellVerticalMargin) * Field.Bounds.CellSize;
+                var followAlpha = math.saturate(dt * GroundVerticalFollowRate);
+                var nextY = math.clamp(math.lerp(currentPos.y, centerY, followAlpha), minY, maxY);
+                resolvedPos = new float3(targetXZ.x, nextY, targetXZ.z);
+                return true;
+            }
+
+            if (math.abs(dx) > 1 || math.abs(dz) > 1)
+            {
+                resolvedPos = currentPos;
+                return false;
+            }
+
+            var found = false;
+            var bestCost = FlowFieldConstants.UnreachableCost;
+            var bestAbsDy = int.MaxValue;
+            var bestCell = currentCell;
+
+            var minYCell = math.max(0, currentCell.y - MaxDropVoxels);
+            var maxYCell = math.min(Field.Bounds.Dimensions.y - 1, currentCell.y + MaxStepVoxels);
+            for (var ny = minYCell; ny <= maxYCell; ny++)
+            {
+                var candidateCell = new int3(probeCell.x, ny, probeCell.z);
+                var candIdx = Field.Bounds.CellToIndex(candidateCell);
+                var candCost = Field.IntegrationField[candIdx];
+                if (candCost == FlowFieldConstants.UnreachableCost)
+                {
+                    continue;
+                }
+
+                if (
+                    !FlowFieldNeighborRules.CanTransitionGround(
+                        in Field.CostField,
+                        in SurfaceMasks,
+                        in Field.Bounds,
+                        currentCell,
+                        candidateCell,
+                        MaxStepVoxels,
+                        MaxDropVoxels
+                    )
+                )
+                {
+                    continue;
+                }
+
+                var absDy = math.abs(ny - currentCell.y);
+                if (!found || candCost < bestCost || (candCost == bestCost && absDy < bestAbsDy))
+                {
+                    found = true;
+                    bestCost = candCost;
+                    bestAbsDy = absDy;
+                    bestCell = candidateCell;
+                }
+            }
+
+            if (!found)
+            {
+                resolvedPos = currentPos;
+                return false;
+            }
+
+            var landingY = Field.Bounds.CellToWorldCenter(bestCell).y;
+            resolvedPos = new float3(targetXZ.x, landingY, targetXZ.z);
+            return true;
+        }
+
+        private bool TryFindBestGroundNeighborCell(int3 currentCell, int currentIdx, out int3 bestNeighbor)
+        {
+            var bestCost = Field.IntegrationField[currentIdx];
+            bestNeighbor = currentCell;
+            var found = false;
+
+            for (var dz = -1; dz <= 1; dz++)
+            {
+                for (var dx = -1; dx <= 1; dx++)
+                {
+                    if (dx == 0 && dz == 0)
+                    {
+                        continue;
+                    }
+
+                    var nx = currentCell.x + dx;
+                    var nz = currentCell.z + dz;
+                    if (nx < 0 || nx >= Field.Bounds.Dimensions.x || nz < 0 || nz >= Field.Bounds.Dimensions.z)
+                    {
+                        continue;
+                    }
+
+                    var minYCell = math.max(0, currentCell.y - MaxDropVoxels);
+                    var maxYCell = math.min(Field.Bounds.Dimensions.y - 1, currentCell.y + MaxStepVoxels);
+                    for (var ny = minYCell; ny <= maxYCell; ny++)
+                    {
+                        var neighbor = new int3(nx, ny, nz);
+                        var nIdx = Field.Bounds.CellToIndex(neighbor);
+                        var nCost = Field.IntegrationField[nIdx];
+                        if (nCost >= bestCost)
+                        {
+                            continue;
+                        }
+
+                        if (
+                            !FlowFieldNeighborRules.CanTransitionGround(
+                                in Field.CostField,
+                                in SurfaceMasks,
+                                in Field.Bounds,
+                                currentCell,
+                                neighbor,
+                                MaxStepVoxels,
+                                MaxDropVoxels
+                            )
+                        )
+                        {
+                            continue;
+                        }
+
+                        bestCost = nCost;
+                        bestNeighbor = neighbor;
+                        found = true;
+                    }
+                }
+            }
+
+            return found;
         }
     }
 }

@@ -347,6 +347,9 @@ namespace UnityKits.Pathfinding.FlowField
             var steerJob = new ComputeSeparationAndSteerJob
             {
                 Field = field.AsReadOnly(),
+                SurfaceMasks = field.SurfaceMasksArray,
+                MaxStepVoxels = field.MaxStepVoxels,
+                MaxDropVoxels = field.MaxDropVoxels,
                 GoalPositions = field.GoalPositionsArray,
                 GoalOwners = field.GoalOwnersArray,
                 Positions = posSlice,
