@@ -22,7 +22,6 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private const float MinCameraAspect = 0.01f;
         private const float AspectChangeThreshold = 0.001f;
         private const float ParallelUpDotThreshold = 0.99f;
-        private const int PreferredVerticalSnapCells = 1;
 
         [SerializeField]
         private NavigationVolumeAsset _volumeAsset;
@@ -73,6 +72,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private readonly List<Vector3> _groundPath = new List<Vector3>(64);
         private readonly List<Vector3> _surfacePath = new List<Vector3>(64);
         private readonly List<Vector3> _airPath = new List<Vector3>(64);
+        private readonly float3[] _agentPositionsScratch = new float3[PathfindingDemoConstants.AgentsPerMode];
         private readonly PathfindingDemoCameraRig _cameraRig = new PathfindingDemoCameraRig();
         private readonly PathfindingDemoRouteComparison _routeComparison = new PathfindingDemoRouteComparison();
 
@@ -103,6 +103,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private string _groundNote = string.Empty;
         private string _surfaceNote = string.Empty;
         private string _airNote = string.Empty;
+        private FlowFieldGoalResolutionKind _groundGoalResolutionKind;
+        private FlowFieldGoalResolutionKind _surfaceGoalResolutionKind;
+        private FlowFieldGoalResolutionKind _airGoalResolutionKind;
         private int _groundArrived;
         private int _surfaceArrived;
         private int _airArrived;
@@ -138,6 +141,11 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public string GroundNote => _groundNote;
         public string SurfaceNote => _surfaceNote;
         public string AirNote => _airNote;
+        public bool IsGroundUsingNearestGoal =>
+            _groundGoalResolutionKind == FlowFieldGoalResolutionKind.NearestReachable;
+        public FlowFieldGoalResolutionKind GroundGoalResolutionKind => _groundGoalResolutionKind;
+        public FlowFieldGoalResolutionKind SurfaceGoalResolutionKind => _surfaceGoalResolutionKind;
+        public FlowFieldGoalResolutionKind AirGoalResolutionKind => _airGoalResolutionKind;
         public FieldVisualizationMode FieldMode => _fieldMode;
         public PathfindingFieldVisualizer FieldVisualizer => _fieldVisualizer;
         public bool IsInitialized => _isInitialized;
@@ -219,6 +227,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 _groundNote,
                 _surfaceNote,
                 _airNote,
+                IsGroundUsingNearestGoal,
+                _groundResolvedGoal,
                 _routeDisplayModel,
                 _isGuiCollapsed
             );
@@ -548,9 +558,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
         {
             return mode switch
             {
-                LocomotionMode.Ground => CountArrived(_groundCrowd, _groundResolvedGoal),
-                LocomotionMode.Surface => CountArrived(_surfaceCrowd, _surfaceResolvedGoal),
-                LocomotionMode.Air => CountArrived(_airCrowd, _airResolvedGoal),
+                LocomotionMode.Ground => CountArrived(_groundCrowd, _groundField, _groundResolvedGoal),
+                LocomotionMode.Surface => CountArrived(_surfaceCrowd, _surfaceField, _surfaceResolvedGoal),
+                LocomotionMode.Air => CountArrived(_airCrowd, _airField, _airResolvedGoal),
                 _ => 0,
             };
         }
@@ -608,87 +618,51 @@ namespace UnityKits.Sandbox.PathfindingDemo
             var surfaceStart = GetStartCenter(LocomotionMode.Surface);
             var airStart = GetStartCenter(LocomotionMode.Air);
 
-            var groundFound = TryFindNearestPassable(
-                _groundField,
-                LocomotionMode.Ground,
-                worldGoal,
-                out var groundCandidate
+            var groundPositions = CollectAgentPositionsOrFallback(_groundCrowd, groundStart);
+            var groundRes = _groundField.SetGoalOrNearestReachable(
+                (float3)worldGoal,
+                groundPositions,
+                PathfindingDemoConstants.GoalSnapSearchRadiusCells,
+                PathfindingDemoConstants.GroundGoalSnapMaxVerticalCells
             );
-            var surfaceFound = TryFindNearestPassable(
-                _surfaceField,
-                LocomotionMode.Surface,
-                worldGoal,
-                out var surfaceCandidate
-            );
-            var airFound = TryFindNearestPassable(_airField, LocomotionMode.Air, worldGoal, out var airCandidate);
 
-            var groundHandle = ScheduleFieldRebuild(_groundField, groundFound ? groundCandidate : _groundResolvedGoal);
-            var surfaceHandle = ScheduleFieldRebuild(
-                _surfaceField,
-                surfaceFound ? surfaceCandidate : _surfaceResolvedGoal
+            var surfacePositions = CollectAgentPositionsOrFallback(_surfaceCrowd, surfaceStart);
+            var surfaceRes = _surfaceField.SetGoalOrNearestReachable(
+                (float3)worldGoal,
+                surfacePositions,
+                PathfindingDemoConstants.GoalSnapSearchRadiusCells
             );
-            var airHandle = ScheduleFieldRebuild(_airField, airFound ? airCandidate : _airResolvedGoal);
-            JobHandle.CompleteAll(ref groundHandle, ref surfaceHandle, ref airHandle);
-            _groundField.CompletePending();
-            _surfaceField.CompletePending();
-            _airField.CompletePending();
 
-            var groundOk = FinalizeModeGoal(
-                _groundField,
-                groundStart,
+            var airPositions = CollectAgentPositionsOrFallback(_airCrowd, airStart);
+            var airRes = _airField.SetGoalOrNearestReachable(
+                (float3)worldGoal,
+                airPositions,
+                PathfindingDemoConstants.GoalSnapSearchRadiusCells
+            );
+
+            var groundExact = FinalizeModeResolution(
+                in groundRes,
                 worldGoal,
-                groundFound,
-                groundCandidate,
                 ref _groundResolvedGoal,
-                out _groundNote,
-                out var groundNeedsRollback
+                out _groundGoalResolutionKind,
+                out _groundNote
             );
-            var surfaceOk = FinalizeModeGoal(
-                _surfaceField,
-                surfaceStart,
+            var surfaceExact = FinalizeModeResolution(
+                in surfaceRes,
                 worldGoal,
-                surfaceFound,
-                surfaceCandidate,
                 ref _surfaceResolvedGoal,
-                out _surfaceNote,
-                out var surfaceNeedsRollback
+                out _surfaceGoalResolutionKind,
+                out _surfaceNote
             );
-            var airOk = FinalizeModeGoal(
-                _airField,
-                airStart,
+            var airExact = FinalizeModeResolution(
+                in airRes,
                 worldGoal,
-                airFound,
-                airCandidate,
                 ref _airResolvedGoal,
-                out _airNote,
-                out var airNeedsRollback
+                out _airGoalResolutionKind,
+                out _airNote
             );
 
-            if (groundNeedsRollback || surfaceNeedsRollback || airNeedsRollback)
-            {
-                var rbGround = groundNeedsRollback ? ScheduleFieldRebuild(_groundField, _groundResolvedGoal) : default;
-                var rbSurface = surfaceNeedsRollback
-                    ? ScheduleFieldRebuild(_surfaceField, _surfaceResolvedGoal)
-                    : default;
-                var rbAir = airNeedsRollback ? ScheduleFieldRebuild(_airField, _airResolvedGoal) : default;
-                JobHandle.CompleteAll(ref rbGround, ref rbSurface, ref rbAir);
-                if (groundNeedsRollback)
-                {
-                    _groundField.CompletePending();
-                }
-
-                if (surfaceNeedsRollback)
-                {
-                    _surfaceField.CompletePending();
-                }
-
-                if (airNeedsRollback)
-                {
-                    _airField.CompletePending();
-                }
-            }
-
-            if (groundOk || surfaceOk || airOk)
+            if (groundRes.IsSuccess || surfaceRes.IsSuccess || airRes.IsSuccess)
             {
                 _currentGoal = worldGoal;
                 if (_goalMarker != null)
@@ -707,7 +681,29 @@ namespace UnityKits.Sandbox.PathfindingDemo
             RefreshArrivedCounts();
 
             RefreshFieldVisualizer();
-            return groundOk && surfaceOk && airOk;
+            return groundExact && surfaceExact && airExact;
+        }
+
+        private ReadOnlySpan<float3> CollectAgentPositionsOrFallback(
+            FlowFieldCrowdSimulation crowd,
+            Vector3 fallbackStart
+        )
+        {
+            if (crowd != null && crowd.Count > 0)
+            {
+                crowd.CompletePending();
+                var positions = crowd.Positions;
+                var count = Mathf.Min(positions.Length, _agentPositionsScratch.Length);
+                for (var i = 0; i < count; i++)
+                {
+                    _agentPositionsScratch[i] = positions[i];
+                }
+
+                return _agentPositionsScratch.AsSpan(0, count);
+            }
+
+            _agentPositionsScratch[0] = (float3)fallbackStart;
+            return _agentPositionsScratch.AsSpan(0, 1);
         }
 
         private void RebuildRouteDisplayModel()
@@ -722,43 +718,36 @@ namespace UnityKits.Sandbox.PathfindingDemo
             );
         }
 
-        private static JobHandle ScheduleFieldRebuild(FlowFieldWorld field, Vector3 goal)
-        {
-            field.SetGoal((float3)goal);
-            return field.ScheduleRebuild();
-        }
-
-        private static bool FinalizeModeGoal(
-            FlowFieldWorld field,
-            Vector3 referenceStart,
+        private static bool FinalizeModeResolution(
+            in FlowFieldGoalResolution resolution,
             Vector3 requestedGoal,
-            bool foundCandidate,
-            Vector3 candidateGoal,
             ref Vector3 currentValidGoal,
-            out string statusNote,
-            out bool needsRollback
+            out FlowFieldGoalResolutionKind kind,
+            out string statusNote
         )
         {
-            needsRollback = false;
-            if (!foundCandidate)
+            kind = resolution.Kind;
+            if (resolution.Kind == FlowFieldGoalResolutionKind.None)
             {
                 statusNote = "(blocked: kept)";
                 return false;
             }
 
-            if (
-                !field.TrySampleCost((float3)referenceStart, out var cost)
-                || cost == FlowFieldConstants.UnreachableCost
-            )
+            var resolved = new Vector3(
+                resolution.PrimaryResolvedGoal.x,
+                resolution.PrimaryResolvedGoal.y,
+                resolution.PrimaryResolvedGoal.z
+            );
+            currentValidGoal = resolved;
+
+            if (resolution.Kind == FlowFieldGoalResolutionKind.NearestReachable)
             {
-                statusNote = "(unreachable: kept)";
-                needsRollback = true;
+                statusNote = "(nearest)";
                 return false;
             }
 
-            currentValidGoal = candidateGoal;
             statusNote =
-                Vector3.Distance(requestedGoal, candidateGoal)
+                Vector3.Distance(requestedGoal, resolved)
                 > PathfindingDemoConstants.VoxelSize * PathfindingDemoConstants.SnapNoteThresholdMultiplier
                     ? "(snapped)"
                     : string.Empty;
@@ -807,121 +796,6 @@ namespace UnityKits.Sandbox.PathfindingDemo
             {
                 TryTapScreenPoint(tappedScreenPos, mainCamera);
             }
-        }
-
-        private static bool TryFindNearestPassable(
-            FlowFieldWorld field,
-            LocomotionMode mode,
-            Vector3 worldPos,
-            out Vector3 passablePos
-        )
-        {
-            var maxHorizontalRadius = PathfindingDemoConstants.GoalSnapSearchRadiusCells;
-
-            if (mode == LocomotionMode.Ground)
-            {
-                return TryFindNearestPassableWithinVerticalLimit(
-                    field,
-                    worldPos,
-                    maxHorizontalRadius,
-                    PathfindingDemoConstants.GroundGoalSnapMaxVerticalCells,
-                    out passablePos
-                );
-            }
-
-            if (
-                TryFindNearestPassableWithinVerticalLimit(
-                    field,
-                    worldPos,
-                    maxHorizontalRadius,
-                    PreferredVerticalSnapCells,
-                    out passablePos
-                )
-            )
-            {
-                return true;
-            }
-
-            var fallbackVerticalLimit =
-                mode == LocomotionMode.Surface
-                    ? PathfindingDemoConstants.SurfaceGoalSnapMaxVerticalCells
-                    : PathfindingDemoConstants.AirGoalSnapMaxVerticalCells;
-
-            if (fallbackVerticalLimit <= PreferredVerticalSnapCells)
-            {
-                return false;
-            }
-
-            return TryFindNearestPassableWithinVerticalLimit(
-                field,
-                worldPos,
-                maxHorizontalRadius,
-                fallbackVerticalLimit,
-                out passablePos
-            );
-        }
-
-        private static bool TryFindNearestPassableWithinVerticalLimit(
-            FlowFieldWorld field,
-            Vector3 worldPos,
-            int maxHorizontalRadius,
-            int maxVerticalCells,
-            out Vector3 passablePos
-        )
-        {
-            field.CompletePending();
-            var view = field.AsReadOnly();
-            var bounds = view.Bounds;
-            var centerCell = bounds.WorldToCell((float3)worldPos);
-
-            var found = false;
-            var bestDistSq = float.MaxValue;
-            var bestPos = float3.zero;
-            var maxRadius = math.max(maxHorizontalRadius, maxVerticalCells);
-
-            for (var r = 0; r <= maxRadius && !found; r++)
-            {
-                var dyLimit = math.min(r, maxVerticalCells);
-                var horizontalLimit = math.min(r, maxHorizontalRadius);
-
-                for (var dy = -dyLimit; dy <= dyLimit; dy++)
-                {
-                    for (var dz = -horizontalLimit; dz <= horizontalLimit; dz++)
-                    {
-                        for (var dx = -horizontalLimit; dx <= horizontalLimit; dx++)
-                        {
-                            if (math.max(math.abs(dx), math.max(math.abs(dy), math.abs(dz))) != r)
-                            {
-                                continue;
-                            }
-
-                            var cell = centerCell + new int3(dx, dy, dz);
-                            if (!bounds.IsInBounds(cell))
-                            {
-                                continue;
-                            }
-
-                            // 初回 Rebuild 前でも通行可能セルを拾えるよう CostField で判定する
-                            if (view.CostField[bounds.CellToIndex(cell)] == FlowFieldConstants.ImpassableCost)
-                            {
-                                continue;
-                            }
-
-                            var cellWorld = bounds.CellToWorldCenter(cell);
-                            var distSq = math.distancesq(cellWorld, (float3)worldPos);
-                            if (distSq < bestDistSq)
-                            {
-                                bestDistSq = distSq;
-                                bestPos = cellWorld;
-                                found = true;
-                            }
-                        }
-                    }
-                }
-            }
-
-            passablePos = new Vector3(bestPos.x, bestPos.y, bestPos.z);
-            return found;
         }
 
         private void RebuildPreviewPath(
@@ -1082,9 +956,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         private void RefreshArrivedCounts()
         {
-            _groundArrived = CountArrived(_groundCrowd, _groundResolvedGoal);
-            _surfaceArrived = CountArrived(_surfaceCrowd, _surfaceResolvedGoal);
-            _airArrived = CountArrived(_airCrowd, _airResolvedGoal);
+            _groundArrived = CountArrived(_groundCrowd, _groundField, _groundResolvedGoal);
+            _surfaceArrived = CountArrived(_surfaceCrowd, _surfaceField, _surfaceResolvedGoal);
+            _airArrived = CountArrived(_airCrowd, _airField, _airResolvedGoal);
         }
 
         private static void SyncCrowdVisuals(
@@ -1151,7 +1025,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
         }
 
-        private static int CountArrived(FlowFieldCrowdSimulation crowd, Vector3 goal)
+        private static int CountArrived(FlowFieldCrowdSimulation crowd, FlowFieldWorld field, Vector3 primaryGoal)
         {
             if (crowd == null)
             {
@@ -1159,14 +1033,31 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
 
             var positions = crowd.Positions;
-            var goalF3 = (float3)goal;
             var arrivalSq = PathfindingDemoConstants.ArrivalDistance * PathfindingDemoConstants.ArrivalDistance;
+            var goalCount = field != null ? field.GoalCount : 0;
+            var primaryF3 = (float3)primaryGoal;
             var arrived = 0;
+
             for (var i = 0; i < positions.Length; i++)
             {
-                if (math.distancesq(positions[i], goalF3) <= arrivalSq)
+                var pos = positions[i];
+                if (goalCount <= 1)
                 {
-                    arrived++;
+                    if (math.distancesq(pos, primaryF3) <= arrivalSq)
+                    {
+                        arrived++;
+                    }
+
+                    continue;
+                }
+
+                for (var g = 0; g < goalCount; g++)
+                {
+                    if (math.distancesq(pos, field.GetGoalWorld(g)) <= arrivalSq)
+                    {
+                        arrived++;
+                        break;
+                    }
                 }
             }
 
