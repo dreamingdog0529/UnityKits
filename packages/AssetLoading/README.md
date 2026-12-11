@@ -7,7 +7,7 @@
 
 ## 入れ方
 
-UPM で導入します。`com.unity.addressables` を標準依存としています。
+UPM で導入します。必須依存は `com.dreamingdog0529.core` `0.5.0` と `com.unity.addressables` です。Addressables の宣言版 `2.11.2` は Unity `6000.6` 向け公式リリース版を最低版としたもので、導入先プロジェクトはそれより新しい版を使えます。
 
 ```json
 "com.dreamingdog0529.assetloading": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/AssetLoading/Unity"
@@ -26,6 +26,7 @@ UPM で導入します。`com.unity.addressables` を標準依存としていま
 
 - **共有キャッシュと同時読み込みの重複排除**: `(Address, Type)` 単位（Address は Ordinal 比較）で 1 回だけ読み込み、最後の `AssetLease<T>` 破棄時に解放。キャッシュヒット時は同期完了 `ValueTask<AssetLease<T>>` でゼロアロケーション返却。Unity 上では破棄済み `UnityEngine.Object` を標準で拒否。
 - **リース操作の拡張**: `AssetLease<T>.Retain()` による独立リース複製、`TryGetAsset(out T)` による非例外取得、`TryAcquireCached<T>` による同期キャッシュ取得、`LoadManyAsync<T>`（部分失敗時の自動ロールバック付き `AssetLeaseGroup<T>`）、`UseAsync<T>` スコープ利用。
+- **アセットプール**: `AssetPool` と `AssetPoolBuilder<T>` による Component プレハブのプール構築。リースはプールが保持し、貸出中インスタンスが残る破棄では最後の返却まで解放を遅延。
 - **統計・C# イベント**: 統計スナップショット `AssetLoaderStats`、エントリ一覧 `GetLoadedEntries()`、C# イベント（`StatsChanged` / `AssetLoaded` / `AssetReleased` / `LoadFailed`）。
 
 ## 使い方
@@ -65,4 +66,13 @@ loader.ObserveLoadFailed().Subscribe(e => LogError(e.Key.Address, e.Exception)).
 
 // Debug
 loader.BindDebug(signalHost, "scene").AddTo(disposables);
+```
+
+### アセットプール
+
+```csharp
+using UnityKits.AssetLoading.Pooling;
+
+using var pool = await AssetPool.Create<Enemy>(loader, "enemies/slime").WithPrewarm(8).BuildAsync();
+using var handle = pool.Rent();
 ```

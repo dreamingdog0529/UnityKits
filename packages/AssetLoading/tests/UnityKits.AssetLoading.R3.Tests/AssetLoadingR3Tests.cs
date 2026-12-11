@@ -819,5 +819,25 @@ namespace UnityKits.AssetLoading.R3.Tests
             Assert.That(loadedValues, Is.EqualTo(_one));
             Assert.That(pendingValues, Is.EqualTo(_one));
         }
+
+        [TestCase(true)]
+        [TestCase(false)]
+        public void ObserveLoadedCount_Subscribe_RegistersHandlerBeforeSingleInitialSnapshot(bool replayCurrent)
+        {
+            using var loader = new ControlledLoader();
+            var getStatsCalls = 0;
+            var subscribersAtSnapshot = 0;
+            loader.OnGetStats = () =>
+            {
+                getStatsCalls++;
+                subscribersAtSnapshot = loader.StatsChangedSubscriberCount;
+                return CreateStats(loadedCount: 1, totalLoads: 1);
+            };
+
+            using var sub = loader.ObserveLoadedCount(replayCurrent).Subscribe(_ => { });
+
+            Assert.That(getStatsCalls, Is.EqualTo(1));
+            Assert.That(subscribersAtSnapshot, Is.EqualTo(1));
+        }
     }
 }
