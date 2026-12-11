@@ -128,19 +128,17 @@ namespace UnityKits.AssetLoading.VContainer
                     }
                 }
 
+                if (_clearAfterCreate)
+                {
+                    Clear();
+                }
+
                 return loader;
             }
             catch
             {
                 loader?.Dispose();
                 throw;
-            }
-            finally
-            {
-                if (_clearAfterCreate)
-                {
-                    Clear();
-                }
             }
         }
 

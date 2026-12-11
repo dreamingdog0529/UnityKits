@@ -14,7 +14,7 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetLoaderStatsObservable(loader, replayCurrent);
+            return new AssetLoaderStatsObservable<AssetLoaderStats>(loader, static stats => stats, replayCurrent);
         }
 
         public static Observable<int> ObserveLoadedCount(this IAssetLoader loader, bool replayCurrent = true)
@@ -24,7 +24,7 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetLoaderCountObservable(loader, observeLoaded: true, replayCurrent);
+            return new AssetLoaderStatsObservable<int>(loader, static stats => stats.LoadedCount, replayCurrent);
         }
 
         public static Observable<int> ObservePendingCount(this IAssetLoader loader, bool replayCurrent = true)
@@ -34,7 +34,7 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetLoaderCountObservable(loader, observeLoaded: false, replayCurrent);
+            return new AssetLoaderStatsObservable<int>(loader, static stats => stats.PendingCount, replayCurrent);
         }
 
         public static Observable<AssetLoadEvent> ObserveAssetLoaded(this IAssetLoader loader)
@@ -44,7 +44,11 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetLoadedObservable(loader);
+            return new AssetLoaderEventObservable<AssetLoadEvent>(
+                loader,
+                static (source, handler) => source.AssetLoaded += handler,
+                static (source, handler) => source.AssetLoaded -= handler
+            );
         }
 
         public static Observable<AssetReleaseEvent> ObserveAssetReleased(this IAssetLoader loader)
@@ -54,7 +58,11 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetReleasedObservable(loader);
+            return new AssetLoaderEventObservable<AssetReleaseEvent>(
+                loader,
+                static (source, handler) => source.AssetReleased += handler,
+                static (source, handler) => source.AssetReleased -= handler
+            );
         }
 
         public static Observable<AssetLoadFailureEvent> ObserveLoadFailed(this IAssetLoader loader)
@@ -64,30 +72,211 @@ namespace UnityKits.AssetLoading
                 throw new ArgumentNullException(nameof(loader));
             }
 
-            return new AssetLoadFailedObservable(loader);
+            return new AssetLoaderEventObservable<AssetLoadFailureEvent>(
+                loader,
+                static (source, handler) => source.LoadFailed += handler,
+                static (source, handler) => source.LoadFailed -= handler
+            );
         }
     }
 
-    internal sealed class AssetLoaderStatsObservable : Observable<AssetLoaderStats>
+    internal abstract class SerializedSubscription<T> : IDisposable
+    {
+        private readonly Observer<T> _observer;
+        private readonly bool _distinctUntilChanged;
+        private readonly object _gate = new();
+        private Queue<T>? _queue;
+        private bool _draining;
+        private bool _disposed;
+        private bool _hasLastValue;
+        private T _lastValue = default!;
+
+        protected SerializedSubscription(Observer<T> observer, bool distinctUntilChanged, bool startBuffering)
+        {
+            _observer = observer;
+            _distinctUntilChanged = distinctUntilChanged;
+            _draining = startBuffering;
+        }
+
+        public void Dispose()
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                _disposed = true;
+                _queue?.Clear();
+            }
+
+            Unsubscribe();
+        }
+
+        protected abstract void Unsubscribe();
+
+        protected void EnqueueAndDrain(T value)
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    return;
+                }
+
+                if (_draining)
+                {
+                    (_queue ??= new Queue<T>()).Enqueue(value);
+                    return;
+                }
+
+                if (_distinctUntilChanged && _hasLastValue && EqualityComparer<T>.Default.Equals(value, _lastValue))
+                {
+                    return;
+                }
+
+                _hasLastValue = true;
+                _lastValue = value;
+                _draining = true;
+            }
+
+            DrainLoop(hasFirst: true, firstValue: value);
+        }
+
+        protected bool CompleteInitialBuffering(T snapshot, bool replayCurrent)
+        {
+            lock (_gate)
+            {
+                if (_disposed)
+                {
+                    _draining = false;
+                    return false;
+                }
+
+                var hasBuffered = _queue is not null && _queue.Count > 0;
+                if (replayCurrent)
+                {
+                    // 登録直後からスナップショット取得までに既に届いたイベントがある場合、
+                    // snapshot を先頭に挿入すると時系列が逆転するため到着済みキューをそのまま流す。
+                    if (!hasBuffered)
+                    {
+                        (_queue ??= new Queue<T>()).Enqueue(snapshot);
+                    }
+                }
+                else if (!hasBuffered)
+                {
+                    _hasLastValue = true;
+                    _lastValue = snapshot;
+                    _draining = false;
+                    return true;
+                }
+            }
+
+            return DrainLoop(hasFirst: false, firstValue: default!);
+        }
+
+        private bool DrainLoop(bool hasFirst, T firstValue)
+        {
+            var hasCurrent = hasFirst;
+            var current = firstValue;
+            var releasedDraining = false;
+
+            try
+            {
+                while (true)
+                {
+                    if (!hasCurrent)
+                    {
+                        lock (_gate)
+                        {
+                            if (_disposed || _queue is null || _queue.Count == 0)
+                            {
+                                _draining = false;
+                                releasedDraining = true;
+                                return !_disposed;
+                            }
+
+                            var found = false;
+                            while (_queue.Count > 0)
+                            {
+                                var candidate = _queue.Dequeue();
+                                if (
+                                    _distinctUntilChanged
+                                    && _hasLastValue
+                                    && EqualityComparer<T>.Default.Equals(candidate, _lastValue)
+                                )
+                                {
+                                    continue;
+                                }
+
+                                _hasLastValue = true;
+                                _lastValue = candidate;
+                                current = candidate;
+                                found = true;
+                                break;
+                            }
+
+                            if (!found)
+                            {
+                                _draining = false;
+                                releasedDraining = true;
+                                return true;
+                            }
+                        }
+                    }
+
+                    if (_observer.IsDisposed)
+                    {
+                        Dispose();
+                        return false;
+                    }
+
+                    _observer.OnNext(current);
+                    hasCurrent = false;
+
+                    if (_observer.IsDisposed)
+                    {
+                        Dispose();
+                        return false;
+                    }
+                }
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
+            finally
+            {
+                if (!releasedDraining)
+                {
+                    lock (_gate)
+                    {
+                        _draining = false;
+                    }
+                }
+            }
+        }
+    }
+
+    internal sealed class AssetLoaderStatsObservable<T> : Observable<T>
     {
         private readonly IAssetLoader _loader;
+        private readonly Func<AssetLoaderStats, T> _selector;
         private readonly bool _replayCurrent;
 
-        public AssetLoaderStatsObservable(IAssetLoader loader, bool replayCurrent)
+        public AssetLoaderStatsObservable(IAssetLoader loader, Func<AssetLoaderStats, T> selector, bool replayCurrent)
         {
             _loader = loader;
+            _selector = selector;
             _replayCurrent = replayCurrent;
         }
 
-        protected override IDisposable SubscribeCore(Observer<AssetLoaderStats> observer)
+        protected override IDisposable SubscribeCore(Observer<T> observer)
         {
-            var subscription = new Subscription(_loader, observer);
-            if (!_replayCurrent)
-            {
-                return subscription;
-            }
-
-            if (!subscription.ReplayAndDrain(_loader.GetStats()))
+            var subscription = new Subscription(_loader, _selector, observer);
+            if (!subscription.Initialize(_replayCurrent))
             {
                 return Disposable.Empty;
             }
@@ -95,344 +284,107 @@ namespace UnityKits.AssetLoading
             return subscription;
         }
 
-        private sealed class Subscription : IDisposable
+        private sealed class Subscription : SerializedSubscription<T>
         {
             private IAssetLoader? _loader;
-            private readonly Observer<AssetLoaderStats> _observer;
+            private readonly Func<AssetLoaderStats, T> _selector;
             private readonly Action<AssetLoaderStats> _handler;
-            private readonly object _gate = new();
-            private bool _replaying;
-            private Queue<AssetLoaderStats>? _buffered;
 
-            public Subscription(IAssetLoader loader, Observer<AssetLoaderStats> observer)
+            public Subscription(IAssetLoader loader, Func<AssetLoaderStats, T> selector, Observer<T> observer)
+                : base(observer, distinctUntilChanged: true, startBuffering: true)
             {
                 _loader = loader;
-                _observer = observer;
+                _selector = selector;
                 _handler = OnStatsChanged;
                 loader.StatsChanged += _handler;
             }
 
-            public bool ReplayAndDrain(AssetLoaderStats initialValue)
+            public bool Initialize(bool replayCurrent)
             {
-                lock (_gate)
-                {
-                    _replaying = true;
-                }
-
+                T snapshot;
                 try
                 {
-                    _observer.OnNext(initialValue);
-                    if (_observer.IsDisposed)
+                    var loader = _loader;
+                    if (loader is null)
                     {
-                        Dispose();
                         return false;
                     }
 
-                    while (true)
-                    {
-                        AssetLoaderStats next;
-                        lock (_gate)
-                        {
-                            if (_buffered is null || _buffered.Count == 0)
-                            {
-                                _replaying = false;
-                                return true;
-                            }
-
-                            next = _buffered.Dequeue();
-                        }
-
-                        _observer.OnNext(next);
-                        if (_observer.IsDisposed)
-                        {
-                            Dispose();
-                            return false;
-                        }
-                    }
+                    snapshot = _selector(loader.GetStats());
                 }
                 catch
                 {
                     Dispose();
                     throw;
                 }
+
+                return CompleteInitialBuffering(snapshot, replayCurrent);
             }
 
-            public void Dispose()
+            protected override void Unsubscribe()
             {
                 var loader = Interlocked.Exchange(ref _loader, null);
                 if (loader is not null)
                 {
                     loader.StatsChanged -= _handler;
                 }
-
-                lock (_gate)
-                {
-                    _replaying = false;
-                    _buffered?.Clear();
-                }
             }
 
             private void OnStatsChanged(AssetLoaderStats stats)
             {
-                lock (_gate)
-                {
-                    if (_loader is null)
-                    {
-                        return;
-                    }
-
-                    if (_replaying)
-                    {
-                        (_buffered ??= new Queue<AssetLoaderStats>()).Enqueue(stats);
-                        return;
-                    }
-                }
-
-                _observer.OnNext(stats);
+                EnqueueAndDrain(_selector(stats));
             }
         }
     }
 
-    internal sealed class AssetLoaderCountObservable : Observable<int>
+    internal sealed class AssetLoaderEventObservable<T> : Observable<T>
     {
         private readonly IAssetLoader _loader;
-        private readonly bool _observeLoaded;
-        private readonly bool _replayCurrent;
+        private readonly Action<IAssetLoader, Action<T>> _subscribe;
+        private readonly Action<IAssetLoader, Action<T>> _unsubscribe;
 
-        public AssetLoaderCountObservable(IAssetLoader loader, bool observeLoaded, bool replayCurrent)
+        public AssetLoaderEventObservable(
+            IAssetLoader loader,
+            Action<IAssetLoader, Action<T>> subscribe,
+            Action<IAssetLoader, Action<T>> unsubscribe
+        )
         {
             _loader = loader;
-            _observeLoaded = observeLoaded;
-            _replayCurrent = replayCurrent;
+            _subscribe = subscribe;
+            _unsubscribe = unsubscribe;
         }
 
-        protected override IDisposable SubscribeCore(Observer<int> observer)
+        protected override IDisposable SubscribeCore(Observer<T> observer)
         {
-            var initialValue = _observeLoaded ? _loader.LoadedCount : _loader.PendingCount;
-            var subscription = new Subscription(_loader, _observeLoaded, observer, initialValue);
-            if (!_replayCurrent)
-            {
-                return subscription;
-            }
-
-            if (!subscription.ReplayAndDrain(initialValue))
-            {
-                return Disposable.Empty;
-            }
-
-            return subscription;
+            return new Subscription(_loader, observer, _subscribe, _unsubscribe);
         }
 
-        private sealed class Subscription : IDisposable
+        private sealed class Subscription : SerializedSubscription<T>
         {
             private IAssetLoader? _loader;
-            private readonly bool _observeLoaded;
-            private readonly Observer<int> _observer;
-            private readonly Action<AssetLoaderStats> _handler;
-            private readonly object _gate = new();
-            private int _lastValue;
-            private bool _replaying;
-            private Queue<int>? _buffered;
+            private readonly Action<IAssetLoader, Action<T>> _unsubscribe;
+            private readonly Action<T> _handler;
 
-            public Subscription(IAssetLoader loader, bool observeLoaded, Observer<int> observer, int initialValue)
+            public Subscription(
+                IAssetLoader loader,
+                Observer<T> observer,
+                Action<IAssetLoader, Action<T>> subscribe,
+                Action<IAssetLoader, Action<T>> unsubscribe
+            )
+                : base(observer, distinctUntilChanged: false, startBuffering: false)
             {
                 _loader = loader;
-                _observeLoaded = observeLoaded;
-                _observer = observer;
-                _lastValue = initialValue;
-                _handler = OnStatsChanged;
-                loader.StatsChanged += _handler;
+                _unsubscribe = unsubscribe;
+                _handler = EnqueueAndDrain;
+                subscribe(loader, _handler);
             }
 
-            public bool ReplayAndDrain(int initialValue)
-            {
-                lock (_gate)
-                {
-                    _replaying = true;
-                }
-
-                try
-                {
-                    _observer.OnNext(initialValue);
-                    if (_observer.IsDisposed)
-                    {
-                        Dispose();
-                        return false;
-                    }
-
-                    while (true)
-                    {
-                        int next;
-                        lock (_gate)
-                        {
-                            if (_buffered is null || _buffered.Count == 0)
-                            {
-                                _replaying = false;
-                                return true;
-                            }
-
-                            next = _buffered.Dequeue();
-                        }
-
-                        _observer.OnNext(next);
-                        if (_observer.IsDisposed)
-                        {
-                            Dispose();
-                            return false;
-                        }
-                    }
-                }
-                catch
-                {
-                    Dispose();
-                    throw;
-                }
-            }
-
-            public void Dispose()
+            protected override void Unsubscribe()
             {
                 var loader = Interlocked.Exchange(ref _loader, null);
                 if (loader is not null)
                 {
-                    loader.StatsChanged -= _handler;
-                }
-
-                lock (_gate)
-                {
-                    _replaying = false;
-                    _buffered?.Clear();
-                }
-            }
-
-            private void OnStatsChanged(AssetLoaderStats stats)
-            {
-                var current = _observeLoaded ? stats.LoadedCount : stats.PendingCount;
-                lock (_gate)
-                {
-                    if (_loader is null || current == _lastValue)
-                    {
-                        return;
-                    }
-
-                    _lastValue = current;
-                    if (_replaying)
-                    {
-                        (_buffered ??= new Queue<int>()).Enqueue(current);
-                        return;
-                    }
-                }
-
-                _observer.OnNext(current);
-            }
-        }
-    }
-
-    internal sealed class AssetLoadedObservable : Observable<AssetLoadEvent>
-    {
-        private readonly IAssetLoader _loader;
-
-        public AssetLoadedObservable(IAssetLoader loader)
-        {
-            _loader = loader;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<AssetLoadEvent> observer)
-        {
-            return new Subscription(_loader, observer);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IAssetLoader? _loader;
-            private readonly Action<AssetLoadEvent> _handler;
-
-            public Subscription(IAssetLoader loader, Observer<AssetLoadEvent> observer)
-            {
-                _loader = loader;
-                _handler = observer.OnNext;
-                loader.AssetLoaded += _handler;
-            }
-
-            public void Dispose()
-            {
-                var loader = Interlocked.Exchange(ref _loader, null);
-                if (loader is not null)
-                {
-                    loader.AssetLoaded -= _handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class AssetReleasedObservable : Observable<AssetReleaseEvent>
-    {
-        private readonly IAssetLoader _loader;
-
-        public AssetReleasedObservable(IAssetLoader loader)
-        {
-            _loader = loader;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<AssetReleaseEvent> observer)
-        {
-            return new Subscription(_loader, observer);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IAssetLoader? _loader;
-            private readonly Action<AssetReleaseEvent> _handler;
-
-            public Subscription(IAssetLoader loader, Observer<AssetReleaseEvent> observer)
-            {
-                _loader = loader;
-                _handler = observer.OnNext;
-                loader.AssetReleased += _handler;
-            }
-
-            public void Dispose()
-            {
-                var loader = Interlocked.Exchange(ref _loader, null);
-                if (loader is not null)
-                {
-                    loader.AssetReleased -= _handler;
-                }
-            }
-        }
-    }
-
-    internal sealed class AssetLoadFailedObservable : Observable<AssetLoadFailureEvent>
-    {
-        private readonly IAssetLoader _loader;
-
-        public AssetLoadFailedObservable(IAssetLoader loader)
-        {
-            _loader = loader;
-        }
-
-        protected override IDisposable SubscribeCore(Observer<AssetLoadFailureEvent> observer)
-        {
-            return new Subscription(_loader, observer);
-        }
-
-        private sealed class Subscription : IDisposable
-        {
-            private IAssetLoader? _loader;
-            private readonly Action<AssetLoadFailureEvent> _handler;
-
-            public Subscription(IAssetLoader loader, Observer<AssetLoadFailureEvent> observer)
-            {
-                _loader = loader;
-                _handler = observer.OnNext;
-                loader.LoadFailed += _handler;
-            }
-
-            public void Dispose()
-            {
-                var loader = Interlocked.Exchange(ref _loader, null);
-                if (loader is not null)
-                {
-                    loader.LoadFailed -= _handler;
+                    _unsubscribe(loader, _handler);
                 }
             }
         }
