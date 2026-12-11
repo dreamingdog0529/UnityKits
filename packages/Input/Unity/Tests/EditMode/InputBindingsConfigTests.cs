@@ -303,7 +303,7 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
-        public void BeginBatch_CommitDefersSaveAndChangedToSingleNotification()
+        public void BeginBatch_OutermostDisposeCommitsOnceAndSupportsNestingAndNoOpSkip()
         {
             var store = new FakeStore();
             using var master = new TestInputMaster();
@@ -315,15 +315,23 @@ namespace UnityKits.Input.Tests
             var changedCount = 0;
             service.Bindings.Changed += () => changedCount++;
 
-            using (var batch = service.Bindings.BeginBatch())
+            // 変更 0 件のバッチは Save も Changed も発火しない
+            using (service.Bindings.BeginBatch()) { }
+
+            Assert.That(store.SaveCount, Is.EqualTo(0));
+            Assert.That(changedCount, Is.EqualTo(0));
+
+            // ネストしたバッチは最外 Dispose 時に 1 回だけ Save + Changed を発火する
+            using (service.Bindings.BeginBatch())
             {
                 service.Bindings.SetBinding(jump, jumpIndex, UnusedKeyboardPath);
-                service.Bindings.Unbind(interact, interactIndex);
+                using (service.Bindings.BeginBatch())
+                {
+                    service.Bindings.Unbind(interact, interactIndex);
+                }
 
                 Assert.That(store.SaveCount, Is.EqualTo(0));
                 Assert.That(changedCount, Is.EqualTo(0));
-
-                batch.Commit();
             }
 
             Assert.That(store.SaveCount, Is.EqualTo(1));
@@ -333,7 +341,7 @@ namespace UnityKits.Input.Tests
         }
 
         [Test]
-        public void BeginBatch_DisposeWithoutCommitOrException_RollsBackAtomically()
+        public void BeginBatch_SaveException_RollsBackAtomically()
         {
             var store = new FakeStore();
             using var master = new TestInputMaster();
@@ -348,35 +356,23 @@ namespace UnityKits.Input.Tests
             var changedCount = 0;
             service.Bindings.Changed += () => changedCount++;
 
-            // 未コミット破棄でロールバックされること
-            using (service.Bindings.BeginBatch())
+            store.SaveException = new InvalidOperationException("disk full");
+            Assert.Throws<InvalidOperationException>(() =>
             {
+                using var batch = service.Bindings.BeginBatch();
                 service.Bindings.SetBinding(jump, jumpIndex, SecondUnusedKeyboardPath);
                 service.Bindings.Unbind(interact, interactIndex);
-            }
+            });
 
             Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo(UnusedKeyboardPath));
             Assert.That(interact.bindings[interactIndex].overridePath, Is.Null);
             Assert.That(interact.bindings[interactIndex].effectivePath, Is.EqualTo(InteractKeyboardPath));
             Assert.That(store.SaveCount, Is.EqualTo(saveCountBeforeBatch));
             Assert.That(changedCount, Is.EqualTo(0));
-
-            // 例外送出時もロールバックされること
-            Assert.Throws<InvalidOperationException>(() =>
-            {
-                using var batch = service.Bindings.BeginBatch();
-                service.Bindings.ResetAll();
-                throw new InvalidOperationException("abort batch");
-            });
-
-            Assert.That(jump.bindings[jumpIndex].effectivePath, Is.EqualTo(UnusedKeyboardPath));
-            Assert.That(interact.bindings[interactIndex].overridePath, Is.Null);
-            Assert.That(store.SaveCount, Is.EqualTo(saveCountBeforeBatch));
-            Assert.That(changedCount, Is.EqualTo(0));
         }
 
         [Test]
-        public void BeginBatch_RejectsRebindAsyncNestedBatchAndLoad()
+        public void BeginBatch_RejectsRebindAsyncAndLoad()
         {
             using var master = new TestInputMaster();
             using var service = new InputService(master.Asset, new FakeStore());
@@ -387,8 +383,54 @@ namespace UnityKits.Input.Tests
 
             Assert.Throws<InvalidOperationException>(() => service.Bindings.RebindAsync(jump, jumpIndex));
             Assert.Throws<InvalidOperationException>(() => service.Bindings.Rebind(jump, jumpIndex).StartAsync());
-            Assert.Throws<InvalidOperationException>(() => service.Bindings.BeginBatch());
             Assert.Throws<InvalidOperationException>(() => service.Bindings.Load());
+        }
+
+        [Test]
+        public void Swap_AcrossIncompatibleSchemes_ThrowsArgumentExceptionWithoutMutation()
+        {
+            var store = new FakeStore();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, store);
+            var jump = master.Player.Jump;
+            var kbIndex = FindBindingIndex(jump, JumpKeyboardPath);
+            var gpIndex = FindBindingIndex(jump, JumpGamepadPath);
+
+            Assert.Throws<ArgumentException>(() => service.Bindings.Swap(jump, kbIndex, jump, gpIndex));
+            Assert.That(jump.bindings[kbIndex].effectivePath, Is.EqualTo(JumpKeyboardPath));
+            Assert.That(jump.bindings[gpIndex].effectivePath, Is.EqualTo(JumpGamepadPath));
+            Assert.That(store.SaveCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void SlotQueryAndResetAction_SupportSchemeFilterAndSpanDestination()
+        {
+            var store = new FakeStore();
+            using var master = new TestInputMaster();
+            using var service = new InputService(master.Asset, store);
+            var jump = master.Player.Jump;
+            var kbIndex = FindBindingIndex(jump, JumpKeyboardPath);
+            var gpIndex = FindBindingIndex(jump, JumpGamepadPath);
+
+            var kbCount = service.Bindings.GetBindingSlotCount(jump, "Keyboard&Mouse", includeCompositeHeaders: false);
+            Assert.That(kbCount, Is.EqualTo(1));
+
+            Span<InputBindingSlot> buffer = stackalloc InputBindingSlot[4];
+            var written = service.Bindings.GetBindingSlots(
+                jump,
+                buffer,
+                "Keyboard&Mouse",
+                includeCompositeHeaders: false
+            );
+            Assert.That(written, Is.EqualTo(1));
+            Assert.That(buffer[0].BindingIndex, Is.EqualTo(kbIndex));
+
+            service.Bindings.SetBinding(jump, kbIndex, UnusedKeyboardPath);
+            service.Bindings.SetBinding(jump, gpIndex, UnusedGamepadPath);
+            service.Bindings.ResetAction(jump, "Keyboard&Mouse");
+
+            Assert.That(jump.bindings[kbIndex].overridePath, Is.Null);
+            Assert.That(jump.bindings[gpIndex].effectivePath, Is.EqualTo(UnusedGamepadPath));
         }
 
         [Test]

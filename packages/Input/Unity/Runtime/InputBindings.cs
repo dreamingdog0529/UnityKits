@@ -66,7 +66,10 @@ namespace UnityKits.Input
         private IDisposable? _pressSubscription;
         private Action<InputDevice>? _deviceLostHandler;
         private Action? _disposeActiveOperation;
-        private BindingBatchScope? _activeBatch;
+        private int _batchDepth;
+        private List<BindingOverrideEntry>? _batchSnapshot;
+        private bool _batchDirty;
+        private bool _batchClearedOnly;
         private bool _isRebinding;
 
         internal InputBindings(
@@ -121,17 +124,62 @@ namespace UnityKits.Input
             _store.SaveOverridesJson(_asset.SaveBindingOverridesAsJson());
         }
 
-        public int GetBindingSlotCount(InputAction action)
+        public int GetBindingSlotCount(
+            InputAction action,
+            string? controlScheme = null,
+            bool includeCompositeHeaders = true
+        )
         {
             _service.ThrowIfDisposed();
             if (action is null)
                 throw new ArgumentNullException(nameof(action));
 
             ValidateAction(action);
-            return action.bindings.Count;
+            var targetGroup = controlScheme is null ? null : ResolveSchemeBindingGroup(controlScheme);
+            var bindings = action.bindings;
+            var count = 0;
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                if (MatchesSlotFilter(bindings[i], targetGroup, includeCompositeHeaders))
+                    count++;
+            }
+
+            return count;
         }
 
-        public void GetBindingSlots(InputAction action, List<InputBindingSlot> destination)
+        public int GetBindingSlots(
+            InputAction action,
+            Span<InputBindingSlot> destination,
+            string? controlScheme = null,
+            bool includeCompositeHeaders = true
+        )
+        {
+            _service.ThrowIfDisposed();
+            if (action is null)
+                throw new ArgumentNullException(nameof(action));
+
+            ValidateAction(action);
+            var targetGroup = controlScheme is null ? null : ResolveSchemeBindingGroup(controlScheme);
+            var bindings = action.bindings;
+            var written = 0;
+            for (var i = 0; i < bindings.Count && written < destination.Length; i++)
+            {
+                var binding = bindings[i];
+                if (!MatchesSlotFilter(binding, targetGroup, includeCompositeHeaders))
+                    continue;
+
+                destination[written++] = CreateBindingSlot(binding, i);
+            }
+
+            return written;
+        }
+
+        public void GetBindingSlots(
+            InputAction action,
+            List<InputBindingSlot> destination,
+            string? controlScheme = null,
+            bool includeCompositeHeaders = true
+        )
         {
             _service.ThrowIfDisposed();
             if (action is null)
@@ -142,14 +190,23 @@ namespace UnityKits.Input
             ValidateAction(action);
             destination.Clear();
 
+            var targetGroup = controlScheme is null ? null : ResolveSchemeBindingGroup(controlScheme);
             var bindings = action.bindings;
             for (var i = 0; i < bindings.Count; i++)
             {
-                destination.Add(CreateBindingSlot(bindings[i], i));
+                var binding = bindings[i];
+                if (!MatchesSlotFilter(binding, targetGroup, includeCompositeHeaders))
+                    continue;
+
+                destination.Add(CreateBindingSlot(binding, i));
             }
         }
 
-        public IReadOnlyList<InputBindingSlot> GetBindingSlots(InputAction action)
+        public IReadOnlyList<InputBindingSlot> GetBindingSlots(
+            InputAction action,
+            string? controlScheme = null,
+            bool includeCompositeHeaders = true
+        )
         {
             _service.ThrowIfDisposed();
             if (action is null)
@@ -157,11 +214,24 @@ namespace UnityKits.Input
 
             ValidateAction(action);
 
+            var targetGroup = controlScheme is null ? null : ResolveSchemeBindingGroup(controlScheme);
             var bindings = action.bindings;
-            var result = new InputBindingSlot[bindings.Count];
+            var count = 0;
             for (var i = 0; i < bindings.Count; i++)
             {
-                result[i] = CreateBindingSlot(bindings[i], i);
+                if (MatchesSlotFilter(bindings[i], targetGroup, includeCompositeHeaders))
+                    count++;
+            }
+
+            var result = new InputBindingSlot[count];
+            var written = 0;
+            for (var i = 0; i < bindings.Count; i++)
+            {
+                var binding = bindings[i];
+                if (!MatchesSlotFilter(binding, targetGroup, includeCompositeHeaders))
+                    continue;
+
+                result[written++] = CreateBindingSlot(binding, i);
             }
 
             return result;
@@ -200,9 +270,9 @@ namespace UnityKits.Input
             var previousOverridePath = action.bindings[bindingIndex].overridePath;
             action.ApplyBindingOverride(bindingIndex, string.Empty);
 
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
-                _activeBatch.MarkMutated();
+                MarkBatchMutated();
                 return;
             }
 
@@ -267,10 +337,25 @@ namespace UnityKits.Input
                 {
                     var conflictAction = conflict.Value.Action;
                     var conflictIndex = conflict.Value.BindingIndex;
-                    var conflictPreviousOverridePath = conflictAction.bindings[conflictIndex].overridePath;
+                    var conflictBinding = conflictAction.bindings[conflictIndex];
+                    var swapPathForConflict = previousEffectivePath ?? string.Empty;
+                    if (
+                        !string.IsNullOrEmpty(swapPathForConflict)
+                        && !InputBindingRules.IsDeviceAllowed(_asset, conflictBinding, swapPathForConflict)
+                    )
+                        return new RebindResult.Conflicted(conflict.Value);
 
-                    action.ApplyBindingOverride(bindingIndex, path);
-                    conflictAction.ApplyBindingOverride(conflictIndex, previousEffectivePath ?? string.Empty);
+                    var conflictPreviousOverridePath = conflictBinding.overridePath;
+                    ApplyDualOverrideAtomically(
+                        action,
+                        bindingIndex,
+                        path,
+                        previousOverridePath,
+                        conflictAction,
+                        conflictIndex,
+                        swapPathForConflict,
+                        conflictPreviousOverridePath
+                    );
 
                     CommitDualMutation(
                         action,
@@ -290,8 +375,16 @@ namespace UnityKits.Input
                     var conflictIndex = conflict.Value.BindingIndex;
                     var conflictPreviousOverridePath = conflictAction.bindings[conflictIndex].overridePath;
 
-                    action.ApplyBindingOverride(bindingIndex, path);
-                    conflictAction.ApplyBindingOverride(conflictIndex, string.Empty);
+                    ApplyDualOverrideAtomically(
+                        action,
+                        bindingIndex,
+                        path,
+                        previousOverridePath,
+                        conflictAction,
+                        conflictIndex,
+                        string.Empty,
+                        conflictPreviousOverridePath
+                    );
 
                     CommitDualMutation(
                         action,
@@ -342,8 +435,38 @@ namespace UnityKits.Input
             var firstEffectivePath = firstBinding.effectivePath ?? string.Empty;
             var secondEffectivePath = secondBinding.effectivePath ?? string.Empty;
 
-            firstAction.ApplyBindingOverride(firstBindingIndex, secondEffectivePath);
-            secondAction.ApplyBindingOverride(secondBindingIndex, firstEffectivePath);
+            if (
+                !string.IsNullOrEmpty(secondEffectivePath)
+                && !InputBindingRules.IsDeviceAllowed(_asset, firstBinding, secondEffectivePath)
+            )
+            {
+                throw new ArgumentException(
+                    $"入れ替え先のパス '{secondEffectivePath}' は指定されたスロットのコントロールスキームに適合しません。",
+                    nameof(secondBindingIndex)
+                );
+            }
+
+            if (
+                !string.IsNullOrEmpty(firstEffectivePath)
+                && !InputBindingRules.IsDeviceAllowed(_asset, secondBinding, firstEffectivePath)
+            )
+            {
+                throw new ArgumentException(
+                    $"入れ替え先のパス '{firstEffectivePath}' は指定されたスロットのコントロールスキームに適合しません。",
+                    nameof(firstBindingIndex)
+                );
+            }
+
+            ApplyDualOverrideAtomically(
+                firstAction,
+                firstBindingIndex,
+                secondEffectivePath,
+                firstPreviousOverride,
+                secondAction,
+                secondBindingIndex,
+                firstEffectivePath,
+                secondPreviousOverride
+            );
 
             CommitDualMutation(
                 firstAction,
@@ -438,7 +561,7 @@ namespace UnityKits.Input
             CommitSingleMutation(action, bindingIndex, previousOverridePath);
         }
 
-        public void ResetAction(InputAction action)
+        public void ResetAction(InputAction action, string? controlScheme = null)
         {
             _service.ThrowIfDisposed();
             ThrowIfRebinding();
@@ -447,18 +570,29 @@ namespace UnityKits.Input
 
             ValidateAction(action);
 
+            var targetGroup = controlScheme is null ? null : ResolveSchemeBindingGroup(controlScheme);
             var bindings = action.bindings;
-            var previousOverrides = new string?[bindings.Count];
+            List<BindingOverrideEntry>? previousOverrides = null;
             for (var i = 0; i < bindings.Count; i++)
             {
-                previousOverrides[i] = bindings[i].overridePath;
+                var binding = bindings[i];
+                if (binding.isComposite || binding.overridePath is null)
+                    continue;
+                if (
+                    targetGroup is not null
+                    && !InputBindingPathRules.ContainsGroup(binding.groups.AsSpan(), targetGroup.AsSpan())
+                )
+                    continue;
+
+                previousOverrides ??= new List<BindingOverrideEntry>();
+                previousOverrides.Add(new BindingOverrideEntry(action, i, binding.overridePath));
+                action.RemoveBindingOverride(i);
             }
 
-            action.RemoveAllBindingOverrides();
-
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
-                _activeBatch.MarkMutated();
+                if (previousOverrides is not null)
+                    MarkBatchMutated();
                 return;
             }
 
@@ -468,13 +602,8 @@ namespace UnityKits.Input
             }
             catch
             {
-                if (!_service.IsDisposed && _asset != null)
-                {
-                    for (var i = 0; i < previousOverrides.Length; i++)
-                    {
-                        RestoreOverride(action, i, previousOverrides[i]);
-                    }
-                }
+                if (!_service.IsDisposed && _asset != null && previousOverrides is not null)
+                    RestoreSnapshot(previousOverrides);
 
                 throw;
             }
@@ -517,9 +646,10 @@ namespace UnityKits.Input
                 }
             }
 
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
-                _activeBatch.MarkMutated();
+                if (previousOverrides is not null)
+                    MarkBatchMutated();
                 return;
             }
 
@@ -543,10 +673,10 @@ namespace UnityKits.Input
             _service.ThrowIfDisposed();
             ThrowIfRebinding();
 
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
                 _asset.RemoveAllBindingOverrides();
-                _activeBatch.MarkResetAll();
+                MarkBatchResetAll();
                 return;
             }
 
@@ -567,15 +697,20 @@ namespace UnityKits.Input
             Changed?.Invoke();
         }
 
-        public BindingBatchScope BeginBatch()
+        public IDisposable BeginBatch()
         {
             _service.ThrowIfDisposed();
             ThrowIfRebinding();
-            ThrowIfInBatch("バインディングのバッチ処理が既に実行中です。");
 
-            var scope = new BindingBatchScope(this, CaptureSnapshot());
-            _activeBatch = scope;
-            return scope;
+            if (_batchDepth == 0)
+            {
+                _batchSnapshot = CaptureSnapshot();
+                _batchDirty = false;
+                _batchClearedOnly = false;
+            }
+
+            _batchDepth++;
+            return new BindingBatchScope(this);
         }
 
         internal void DisposeInternal()
@@ -592,7 +727,10 @@ namespace UnityKits.Input
             _currentOperation?.Dispose();
             _currentOperation = null;
             _disposeActiveOperation = null;
-            _activeBatch = null;
+            _batchDepth = 0;
+            _batchSnapshot = null;
+            _batchDirty = false;
+            _batchClearedOnly = false;
             _isRebinding = false;
             Changed = null;
             IsRebindingChanged = null;
@@ -600,9 +738,9 @@ namespace UnityKits.Input
 
         private void CommitSingleMutation(InputAction action, int bindingIndex, string? previousOverridePath)
         {
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
-                _activeBatch.MarkMutated();
+                MarkBatchMutated();
                 return;
             }
 
@@ -629,9 +767,9 @@ namespace UnityKits.Input
             string? secondPreviousOverridePath
         )
         {
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
             {
-                _activeBatch.MarkMutated();
+                MarkBatchMutated();
                 return;
             }
 
@@ -653,20 +791,59 @@ namespace UnityKits.Input
             Changed?.Invoke();
         }
 
-        private void CommitBatch(
-            BindingBatchScope scope,
-            List<BindingOverrideEntry> snapshot,
-            bool isDirty,
-            bool clearedOnly
+        private static void ApplyDualOverrideAtomically(
+            InputAction firstAction,
+            int firstBindingIndex,
+            string firstNewPath,
+            string? firstPreviousOverridePath,
+            InputAction secondAction,
+            int secondBindingIndex,
+            string secondNewPath,
+            string? secondPreviousOverridePath
         )
         {
-            if (!ReferenceEquals(_activeBatch, scope))
+            firstAction.ApplyBindingOverride(firstBindingIndex, firstNewPath);
+            try
+            {
+                secondAction.ApplyBindingOverride(secondBindingIndex, secondNewPath);
+            }
+            catch
+            {
+                RestoreOverride(firstAction, firstBindingIndex, firstPreviousOverridePath);
+                RestoreOverride(secondAction, secondBindingIndex, secondPreviousOverridePath);
+                throw;
+            }
+        }
+
+        private void MarkBatchMutated()
+        {
+            _batchDirty = true;
+            _batchClearedOnly = false;
+        }
+
+        private void MarkBatchResetAll()
+        {
+            _batchDirty = true;
+            _batchClearedOnly = true;
+        }
+
+        private void EndBatchScope()
+        {
+            if (_batchDepth <= 0)
                 return;
 
-            _service.ThrowIfDisposed();
-            _activeBatch = null;
+            _batchDepth--;
+            if (_batchDepth > 0)
+                return;
 
-            if (!isDirty)
+            var snapshot = _batchSnapshot;
+            var isDirty = _batchDirty;
+            var clearedOnly = _batchClearedOnly;
+            _batchSnapshot = null;
+            _batchDirty = false;
+            _batchClearedOnly = false;
+
+            if (!isDirty || _service.IsDisposed || _asset == null)
                 return;
 
             try
@@ -678,7 +855,7 @@ namespace UnityKits.Input
             }
             catch
             {
-                if (!_service.IsDisposed && _asset != null)
+                if (!_service.IsDisposed && _asset != null && snapshot is not null)
                     RestoreSnapshot(snapshot);
                 throw;
             }
@@ -686,14 +863,18 @@ namespace UnityKits.Input
             Changed?.Invoke();
         }
 
-        private void RollbackBatch(BindingBatchScope scope, List<BindingOverrideEntry> snapshot)
+        private static bool MatchesSlotFilter(InputBinding binding, string? targetGroup, bool includeCompositeHeaders)
         {
-            if (!ReferenceEquals(_activeBatch, scope))
-                return;
+            if (!includeCompositeHeaders && binding.isComposite)
+                return false;
 
-            _activeBatch = null;
-            if (!_service.IsDisposed && _asset != null)
-                RestoreSnapshot(snapshot);
+            if (targetGroup is null)
+                return true;
+
+            if (binding.isComposite)
+                return true;
+
+            return InputBindingPathRules.ContainsGroup(binding.groups.AsSpan(), targetGroup.AsSpan());
         }
 
         private List<BindingOverrideEntry> CaptureSnapshot()
@@ -816,7 +997,7 @@ namespace UnityKits.Input
                     if (isAssignedMode)
                         operation.OnMatchWaitForAnother(0f);
 
-                    // スクロール方向コントロール（up/down/left/right）は AxisControl のため、Button 既定制限を緩めて許可する
+                    // スクロール方向コントロールは AxisControl のため、Button 既定制限を緩めて許可する
                     if (options.PreferScrollWheelDirections)
                         operation.WithExpectedControlType("Axis");
 
@@ -1002,15 +1183,42 @@ namespace UnityKits.Input
                                     {
                                         var conflictAction = conflict.Value.Action;
                                         var conflictIndex = conflict.Value.BindingIndex;
+                                        var conflictBinding = conflictAction.bindings[conflictIndex];
+                                        var swapPathForConflict = previousEffectivePath ?? string.Empty;
+                                        if (
+                                            !string.IsNullOrEmpty(swapPathForConflict)
+                                            && !InputBindingRules.IsDeviceAllowed(
+                                                _asset,
+                                                conflictBinding,
+                                                swapPathForConflict
+                                            )
+                                        )
+                                        {
+                                            RestoreOverride(action, bindingIndex, previousOverridePath);
+                                            CleanupOperationResources(
+                                                op,
+                                                action,
+                                                suppressScope,
+                                                wasActionEnabled,
+                                                wasMapInActiveMaps
+                                            );
+                                            _rebindConflictMessage(
+                                                _logger,
+                                                action.name,
+                                                bindingIndex,
+                                                conflict.Value.Path,
+                                                null
+                                            );
+                                            completion.TrySetResult(new RebindResult.Conflicted(conflict.Value));
+                                            return;
+                                        }
+
                                         resolvedConflictRollback = new BindingOverrideEntry(
                                             conflictAction,
                                             conflictIndex,
-                                            conflictAction.bindings[conflictIndex].overridePath
+                                            conflictBinding.overridePath
                                         );
-                                        conflictAction.ApplyBindingOverride(
-                                            conflictIndex,
-                                            previousEffectivePath ?? string.Empty
-                                        );
+                                        conflictAction.ApplyBindingOverride(conflictIndex, swapPathForConflict);
 
                                         CleanupOperationResources(
                                             op,
@@ -1307,7 +1515,7 @@ namespace UnityKits.Input
 
         private void ThrowIfInBatch(string message)
         {
-            if (_activeBatch is not null)
+            if (_batchDepth > 0)
                 throw new InvalidOperationException(message);
         }
 
@@ -1470,54 +1678,19 @@ namespace UnityKits.Input
             internal string? OverridePath { get; }
         }
 
-        public sealed class BindingBatchScope : IDisposable
+        private sealed class BindingBatchScope : IDisposable
         {
-            private readonly List<BindingOverrideEntry> _snapshot;
             private InputBindings? _owner;
-            private bool _isDirty;
-            private bool _clearedOnly;
-            private bool _completed;
 
-            internal BindingBatchScope(InputBindings owner, List<BindingOverrideEntry> snapshot)
+            internal BindingBatchScope(InputBindings owner)
             {
                 _owner = owner;
-                _snapshot = snapshot;
-            }
-
-            public void Commit()
-            {
-                if (_completed)
-                    throw new InvalidOperationException("このバッチスコープは既に完了または破棄されています。");
-
-                var owner = _owner;
-                _completed = true;
-                _owner = null;
-
-                owner?.CommitBatch(this, _snapshot, _isDirty, _clearedOnly);
             }
 
             public void Dispose()
             {
-                if (_completed)
-                    return;
-
-                var owner = _owner;
-                _completed = true;
-                _owner = null;
-
-                owner?.RollbackBatch(this, _snapshot);
-            }
-
-            internal void MarkMutated()
-            {
-                _isDirty = true;
-                _clearedOnly = false;
-            }
-
-            internal void MarkResetAll()
-            {
-                _isDirty = true;
-                _clearedOnly = true;
+                var owner = Interlocked.Exchange(ref _owner, null);
+                owner?.EndBatchScope();
             }
         }
     }

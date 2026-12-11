@@ -270,11 +270,11 @@ namespace UnityKits.Input.VContainer
             return this;
         }
 
-        public InputRegistrationBuilder WithPlayerPrefsAdjustmentStore(
-            string key = PlayerPrefsInputAdjustmentStore.DefaultKey
-        )
+        public InputRegistrationBuilder WithPlayerPrefsAdjustmentStore(string? key = null)
         {
-            _options.AdjustmentStore = new PlayerPrefsInputAdjustmentStore(key);
+            _options.AdjustmentStore = new PlayerPrefsInputAdjustmentStore(
+                key ?? PlayerPrefsInputAdjustmentStore.DefaultKey
+            );
             _options.HasExplicitAdjustmentStore = true;
             return this;
         }

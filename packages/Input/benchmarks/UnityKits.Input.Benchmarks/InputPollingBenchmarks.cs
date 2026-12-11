@@ -17,9 +17,11 @@ public class InputSingleReadBenchmarks
 
     private InputService _service = null!;
     private InputAction _rawMove = null!;
+    private InputAction _rawLook = null!;
     private InputAction _rawJump = null!;
     private InputAction _rawGuardedJump = null!;
     private InputValue<Vector2> _move;
+    private InputValue<Vector2> _look;
     private InputButton _jump;
     private InputButton _guardedJump;
     private InputButton _defaultButton;
@@ -33,10 +35,18 @@ public class InputSingleReadBenchmarks
         var ui = asset.AddMap("UI");
 
         _rawMove = player.AddAction("Move");
+        _rawLook = player.AddAction("Look");
         _rawJump = player.AddAction("Jump");
         _rawGuardedJump = ui.AddAction("Confirm");
 
         _rawMove.SetBenchmarkState(
+            new Vector2(SampleX, SampleY),
+            pressed: true,
+            pressedThisFrame: false,
+            releasedThisFrame: false,
+            performedThisFrame: true
+        );
+        _rawLook.SetBenchmarkState(
             new Vector2(SampleX, SampleY),
             pressed: true,
             pressedThisFrame: false,
@@ -60,6 +70,7 @@ public class InputSingleReadBenchmarks
 
         _service = new InputService(asset);
         _move = _service.GetValue<Vector2>(_rawMove);
+        _look = _service.GetValue<Vector2>(_rawLook, InputAdjustmentRole.Look);
         _jump = _service.GetButton(_rawJump);
         _guardedJump = _service.GetButton(_rawGuardedJump);
         _defaultButton = default;
@@ -83,6 +94,12 @@ public class InputSingleReadBenchmarks
     public Vector2 Handle_ReadValue_Vector2() => _move.Read();
 
     [Benchmark]
+    public Vector2 Handle_ReadValue_LookAdjusted_Vector2() => _look.Read();
+
+    [Benchmark]
+    public Vector2 Handle_ReadRaw_Look_Vector2() => _look.ReadRaw();
+
+    [Benchmark]
     public Vector2 Handle_Default_ReadValue_Vector2() => _defaultValue.Read();
 
     [Benchmark]
@@ -90,6 +107,12 @@ public class InputSingleReadBenchmarks
 
     [Benchmark]
     public bool Handle_IsPressed() => _jump.IsPressed;
+
+    [Benchmark]
+    public bool Handle_IsActive() => _jump.IsActive;
+
+    [Benchmark]
+    public InputHint Handle_GetHint_Cached() => _service.Hints.GetHint(_jump);
 
     [Benchmark]
     public bool Raw_WasPressedThisFrame() => _rawJump.WasPressedThisFrame();

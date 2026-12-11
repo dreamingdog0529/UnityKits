@@ -516,12 +516,6 @@ namespace UnityKits.Input
             {
                 _currentUpdateStep++;
             }
-
-            var currentTime = InputState.currentTime;
-            for (var i = 0; i < _trackedActionStates.Count; i++)
-            {
-                Adjustments.OnBeforeUpdateStep(_trackedActionStates[i], _currentUpdateStep, currentTime);
-            }
         }
 
         internal ActionState GetOrCreateActionState(InputAction action)

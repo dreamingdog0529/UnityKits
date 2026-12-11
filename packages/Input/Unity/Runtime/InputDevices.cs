@@ -32,7 +32,7 @@ namespace UnityKits.Input
         private readonly bool _isSessionManaged;
         private readonly float _stickThreshold;
         private readonly float _stickThresholdSqr;
-        private readonly float _pointerPixelsSqr;
+        private readonly float _pointerPixels;
         private readonly float _cooldownSeconds;
         private readonly List<InputDevice> _assignedDevices = new(DefaultDeviceCapacity);
         private readonly ReadOnlyCollection<InputDevice> _assignedDevicesView;
@@ -51,6 +51,8 @@ namespace UnityKits.Input
         private InputDeviceFamily _activeDeviceFamily = InputDeviceFamily.Unknown;
         private string? _activeControlScheme;
         private double _lastSwitchTime = double.NegativeInfinity;
+        private int _pendingPointerDeviceId = InputDevice.InvalidDeviceId;
+        private float _pendingPointerDistance;
         private bool _disposed;
 
         internal InputDevices(
@@ -67,7 +69,7 @@ namespace UnityKits.Input
             _isSessionManaged = config.IsSessionManaged;
             _stickThreshold = config.DeviceSwitchStickThreshold;
             _stickThresholdSqr = _stickThreshold * _stickThreshold;
-            _pointerPixelsSqr = config.DeviceSwitchPointerPixels * config.DeviceSwitchPointerPixels;
+            _pointerPixels = config.DeviceSwitchPointerPixels;
             _cooldownSeconds = config.DeviceSwitchCooldownSeconds;
 
             _assignedDevicesView = new ReadOnlyCollection<InputDevice>(_assignedDevices);
@@ -660,12 +662,10 @@ namespace UnityKits.Input
                     {
                         if (ReferenceEquals(vector2, pointer.delta))
                         {
-                            if (
-                                vector2.ReadValueFromEvent(eventPtr, out var delta)
-                                && delta.sqrMagnitude >= _pointerPixelsSqr
-                            )
+                            if (vector2.ReadValueFromEvent(eventPtr, out var delta) && delta.sqrMagnitude > 0f)
                             {
-                                return true;
+                                if (AccumulatePointerDistance(device.deviceId, Mathf.Sqrt(delta.sqrMagnitude)))
+                                    return true;
                             }
 
                             continue;
@@ -676,7 +676,10 @@ namespace UnityKits.Input
                             if (vector2.ReadValueFromEvent(eventPtr, out var position))
                             {
                                 var diff = position - pointer.position.ReadValue();
-                                if (diff.sqrMagnitude >= _pointerPixelsSqr)
+                                if (
+                                    diff.sqrMagnitude > 0f
+                                    && AccumulatePointerDistance(device.deviceId, Mathf.Sqrt(diff.sqrMagnitude))
+                                )
                                     return true;
                             }
 
@@ -711,8 +714,26 @@ namespace UnityKits.Input
             return false;
         }
 
+        private bool AccumulatePointerDistance(int deviceId, float distance)
+        {
+            if (_pendingPointerDeviceId != deviceId)
+            {
+                _pendingPointerDeviceId = deviceId;
+                _pendingPointerDistance = 0f;
+            }
+
+            _pendingPointerDistance += distance;
+            if (_pendingPointerDistance < _pointerPixels)
+                return false;
+
+            _pendingPointerDistance = 0f;
+            return true;
+        }
+
         private void SetActiveDevice(InputDevice? device, bool updateSwitchTime, double switchTime)
         {
+            _pendingPointerDeviceId = InputDevice.InvalidDeviceId;
+            _pendingPointerDistance = 0f;
             var nextId = device?.deviceId ?? InputDevice.InvalidDeviceId;
             var nextFamily = device is null ? InputDeviceFamily.Unknown : _resolver.Resolve(device);
             var nextScheme = ResolveControlScheme(device);

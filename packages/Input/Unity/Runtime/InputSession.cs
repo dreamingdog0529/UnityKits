@@ -18,6 +18,7 @@ namespace UnityKits.Input
         private const int MinSlotIndex = 0;
 
         private static int _packageListenCount;
+        private static int _staticGeneration;
 
         private readonly InputActionAsset _template;
         private readonly InputPlayer?[] _slots;
@@ -36,6 +37,7 @@ namespace UnityKits.Input
         private readonly Action<InputDevice, InputDeviceChange> _onDeviceChange;
 
         private int _joiningScopeCount;
+        private int _listenGeneration;
         private bool _unpairedListenerActive;
         private bool _deviceChangeHooked;
         private bool _disposed;
@@ -91,6 +93,7 @@ namespace UnityKits.Input
         [OnCodeUnloading]
         internal static void ResetStaticState()
         {
+            _staticGeneration++;
             if (_packageListenCount <= 0)
                 return;
 
@@ -846,26 +849,27 @@ namespace UnityKits.Input
             if (shouldListen && !_unpairedListenerActive)
             {
                 InputUser.onUnpairedDeviceUsed += _onUnpairedDeviceUsed;
-                AcquireUnpairedDeviceListening();
+                _listenGeneration = AcquireUnpairedDeviceListening();
                 _unpairedListenerActive = true;
             }
             else if (!shouldListen && _unpairedListenerActive)
             {
                 InputUser.onUnpairedDeviceUsed -= _onUnpairedDeviceUsed;
-                ReleaseUnpairedDeviceListening();
+                ReleaseUnpairedDeviceListening(_listenGeneration);
                 _unpairedListenerActive = false;
             }
         }
 
-        private static void AcquireUnpairedDeviceListening()
+        private static int AcquireUnpairedDeviceListening()
         {
             ++InputUser.listenForUnpairedDeviceActivity;
             _packageListenCount++;
+            return _staticGeneration;
         }
 
-        private static void ReleaseUnpairedDeviceListening()
+        private static void ReleaseUnpairedDeviceListening(int generation)
         {
-            if (_packageListenCount <= 0)
+            if (generation != _staticGeneration || _packageListenCount <= 0)
                 return;
 
             _packageListenCount--;

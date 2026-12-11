@@ -63,6 +63,7 @@ namespace UnityKits.Input
             _onAfterUpdate = OnAfterUpdate;
 
             InputSystem.onAfterUpdate += _onAfterUpdate;
+            WarnIfGlobalDeadzoneConflicts();
         }
 
         internal Func<double>? TimeProvider { get; set; }
@@ -193,6 +194,8 @@ namespace UnityKits.Input
                     return;
 
                 _vibrationEnabled = value;
+                if (!_vibrationEnabled)
+                    _service.Devices.StopHaptics();
                 MarkDirtyAndNotify();
             }
         }
@@ -213,6 +216,8 @@ namespace UnityKits.Input
                     return;
 
                 _vibrationScale = clamped;
+                if (_vibrationScale <= 0f)
+                    _service.Devices.StopHaptics();
                 MarkDirtyAndNotify();
             }
         }
@@ -436,15 +441,9 @@ namespace UnityKits.Input
                 throw new ArgumentNullException(nameof(snapshot));
 
             ApplySnapshotInternal(snapshot, markUnsaved: true);
+            if (!_vibrationEnabled || _vibrationScale <= 0f)
+                _service.Devices.StopHaptics();
             Changed?.Invoke();
-        }
-
-        internal void OnBeforeUpdateStep(ActionState state, uint currentStep, double currentTime)
-        {
-            // 入力イベント反映後の onAfterUpdate で 1 ステップ 1 回更新するため、BeforeUpdate 側では重複更新しない
-            _ = state;
-            _ = currentStep;
-            _ = currentTime;
         }
 
         internal Vector2 ApplyVector2(ActionState state, Vector2 raw, InputControl? activeControl)

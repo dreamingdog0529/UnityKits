@@ -815,7 +815,6 @@ namespace UnityKits.Input
                     return scheme.name;
             }
 
-            // スキーム定義に一致しない場合は先頭のグループトークンを返す
             var separatorIndex = groups!.IndexOf(';');
             return separatorIndex >= 0 ? groups.Substring(0, separatorIndex).Trim() : groups.Trim();
         }

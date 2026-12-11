@@ -27,6 +27,8 @@ namespace UnityEngine
     {
         public static float Abs(float f) => MathF.Abs(f);
 
+        public static float Sqrt(float f) => MathF.Sqrt(f);
+
         public static float Clamp(float value, float min, float max) => Math.Clamp(value, min, max);
     }
 
