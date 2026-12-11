@@ -2,6 +2,7 @@
     "name": "UnityKits.Sandbox.PathfindingDemo.Editor",
     "rootNamespace": "UnityKits.Sandbox.PathfindingDemo.Editor",
     "references": [
+        "Unity.ProBuilder",
         "UnityKits.Pathfinding",
         "UnityKits.Pathfinding.Editor",
         "UnityKits.Sandbox.DemoCommon",

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -21,6 +22,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private const float MinCameraAspect = 0.01f;
         private const float AspectChangeThreshold = 0.001f;
         private const float ParallelUpDotThreshold = 0.99f;
+        private const int PreferredVerticalSnapCells = 1;
 
         [SerializeField]
         private NavigationVolumeAsset _volumeAsset;
@@ -59,6 +61,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private LineRenderer _airPathLine;
 
         [SerializeField]
+        private LineRenderer[] _candidatePathLines;
+
+        [SerializeField]
         private PathfindingFieldVisualizer _fieldVisualizer;
 
         [SerializeField]
@@ -68,6 +73,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private readonly List<Vector3> _groundPath = new List<Vector3>(64);
         private readonly List<Vector3> _surfacePath = new List<Vector3>(64);
         private readonly List<Vector3> _airPath = new List<Vector3>(64);
+        private readonly PathfindingDemoCameraRig _cameraRig = new PathfindingDemoCameraRig();
+        private readonly PathfindingDemoRouteComparison _routeComparison = new PathfindingDemoRouteComparison();
 
         private AgentProfile _groundProfile;
         private AgentProfile _surfaceProfile;
@@ -96,10 +103,17 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private string _groundNote = string.Empty;
         private string _surfaceNote = string.Empty;
         private string _airNote = string.Empty;
+        private int _groundArrived;
+        private int _surfaceArrived;
+        private int _airArrived;
 
+        private PathfindingDemoRouteDisplayModel _routeDisplayModel;
         private FieldVisualizationMode _fieldMode = FieldVisualizationMode.Off;
+        private bool _showCandidateRoutes = true;
+        private bool _isGuiCollapsed;
         private float _lastAppliedAspect = -1f;
         private Camera _cachedMainCamera;
+        private Func<Vector2, bool> _isPointInsideGuiDelegate;
         private bool _isInitialized;
 
         public NavigationVolumeAsset VolumeAsset => _volumeAsset;
@@ -112,6 +126,11 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public IReadOnlyList<Vector3> GroundPath => _groundPath;
         public IReadOnlyList<Vector3> SurfacePath => _surfacePath;
         public IReadOnlyList<Vector3> AirPath => _airPath;
+        public IReadOnlyList<IReadOnlyList<Vector3>> CandidatePaths => _routeComparison.CandidatePaths;
+        public PathfindingDemoCameraRig CameraRig => _cameraRig;
+        public PathfindingDemoRouteDisplayModel RouteDisplayModel => _routeDisplayModel;
+        public bool ShowCandidateRoutes => _showCandidateRoutes;
+        public bool IsGuiCollapsed => _isGuiCollapsed;
         public Vector3 CurrentGoal => _currentGoal;
         public Vector3 GroundResolvedGoal => _groundResolvedGoal;
         public Vector3 SurfaceResolvedGoal => _surfaceResolvedGoal;
@@ -136,7 +155,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
             LineRenderer groundPathLine,
             LineRenderer surfacePathLine,
             LineRenderer airPathLine,
-            PathfindingFieldVisualizer fieldVisualizer
+            PathfindingFieldVisualizer fieldVisualizer,
+            LineRenderer[] candidatePathLines = null
         )
         {
             _volumeAsset = volumeAsset;
@@ -152,12 +172,15 @@ namespace UnityKits.Sandbox.PathfindingDemo
             _surfacePathLine = surfacePathLine;
             _airPathLine = airPathLine;
             _fieldVisualizer = fieldVisualizer;
+            _candidatePathLines = candidatePathLines;
         }
 
         private void Start()
         {
             InitializeIfNeeded();
-            ApplyCameraFraming(ResolveMainCamera());
+            var mainCamera = ResolveMainCamera();
+            _cameraRig.ApplyToCamera(mainCamera);
+            ApplyCameraFraming(mainCamera);
         }
 
         private void Update()
@@ -167,9 +190,10 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 return;
             }
 
-            ApplyCameraFraming(ResolveMainCamera());
+            var mainCamera = ResolveMainCamera();
+            ApplyCameraFraming(mainCamera);
             HandleKeyboardInput();
-            HandlePointerInput();
+            HandlePointerInput(mainCamera);
 
             var dt = Mathf.Min(Time.deltaTime, PathfindingDemoConstants.MaxStepDeltaTime);
             if (dt > 0f)
@@ -188,13 +212,15 @@ namespace UnityKits.Sandbox.PathfindingDemo
             var state = new PathfindingDemoGuiState(
                 _currentGoal,
                 _fieldMode,
-                CountArrived(_groundCrowd, _groundResolvedGoal),
-                CountArrived(_surfaceCrowd, _surfaceResolvedGoal),
-                CountArrived(_airCrowd, _airResolvedGoal),
+                _groundArrived,
+                _surfaceArrived,
+                _airArrived,
                 PathfindingDemoConstants.AgentsPerMode,
                 _groundNote,
                 _surfaceNote,
-                _airNote
+                _airNote,
+                _routeDisplayModel,
+                _isGuiCollapsed
             );
 
             var command = PathfindingDemoGui.Draw(in state);
@@ -217,6 +243,15 @@ namespace UnityKits.Sandbox.PathfindingDemo
                     break;
                 case PathfindingDemoGuiCommand.ResetGoal:
                     ResetGoal();
+                    break;
+                case PathfindingDemoGuiCommand.ResetView:
+                    ResetCameraView();
+                    break;
+                case PathfindingDemoGuiCommand.ToggleCandidateRoutes:
+                    SetCandidateRoutesVisible(!_showCandidateRoutes);
+                    break;
+                case PathfindingDemoGuiCommand.ToggleCollapsed:
+                    SetGuiCollapsed(!_isGuiCollapsed);
                     break;
             }
         }
@@ -263,6 +298,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 Debug.LogError("[PathfindingDemo] Baked NavigationVolumeAsset is missing.");
                 return;
             }
+
+            _isPointInsideGuiDelegate ??= IsScreenPointInsideActiveGui;
 
             try
             {
@@ -337,9 +374,13 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 return;
             }
 
-            _groundCrowd.Step(_groundField, deltaTime);
-            _surfaceCrowd.Step(_surfaceField, deltaTime);
-            _airCrowd.Step(_airField, deltaTime);
+            var groundHandle = _groundCrowd.ScheduleStep(_groundField, deltaTime);
+            var surfaceHandle = _surfaceCrowd.ScheduleStep(_surfaceField, deltaTime);
+            var airHandle = _airCrowd.ScheduleStep(_airField, deltaTime);
+            JobHandle.CompleteAll(ref groundHandle, ref surfaceHandle, ref airHandle);
+            _groundCrowd.CompletePending();
+            _surfaceCrowd.CompletePending();
+            _airCrowd.CompletePending();
 
             SyncAllVisuals(deltaTime);
         }
@@ -395,6 +436,104 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
         }
 
+        public void SetCandidateRoutesVisible(bool visible)
+        {
+            _showCandidateRoutes = visible;
+            _routeComparison.SyncLineRenderers(_candidatePathLines, _showCandidateRoutes);
+            RebuildRouteDisplayModel();
+        }
+
+        public void SetGuiCollapsed(bool collapsed)
+        {
+            _isGuiCollapsed = collapsed;
+        }
+
+        public void ResetCameraView()
+        {
+            _cameraRig.ResetView();
+            _cameraRig.ApplyToCamera(ResolveMainCamera());
+        }
+
+        public void SetCameraPose(Vector3 target, float yawDegrees, float pitchDegrees, float distance)
+        {
+            _cameraRig.SetPose(target, yawDegrees, pitchDegrees, distance);
+            _cameraRig.ApplyToCamera(ResolveMainCamera());
+        }
+
+        public bool IsScreenPointInsideActiveGui(Vector2 screenPos)
+        {
+            var panelHeight = _isGuiCollapsed
+                ? PathfindingDemoConstants.GuiPanelCollapsedHeight
+                : PathfindingDemoConstants.GuiPanelExpandedHeight;
+            var layout = DemoGuiLayout.ComputeCurrentPanelLayout(
+                PathfindingDemoConstants.GuiPanelWidth,
+                panelHeight,
+                PathfindingDemoConstants.GuiPanelMargin
+            );
+            return DemoGuiLayout.IsScreenPointInsidePanel(
+                screenPos,
+                Screen.height,
+                layout,
+                PathfindingDemoConstants.GuiHitPadding
+            );
+        }
+
+        public bool TryTapScreenPoint(Vector2 screenPos, Camera cameraOverride = null)
+        {
+            if (!_isInitialized || IsScreenPointInsideActiveGui(screenPos))
+            {
+                return false;
+            }
+
+            var targetCamera = cameraOverride != null ? cameraOverride : ResolveMainCamera();
+            if (targetCamera == null)
+            {
+                return false;
+            }
+
+            var ray = targetCamera.ScreenPointToRay(screenPos);
+            if (
+                Physics.Raycast(ray, out var hit, RaycastMaxDistance, _terrainLayerMask, QueryTriggerInteraction.Ignore)
+            )
+            {
+                var target = hit.point + hit.normal * PathfindingDemoConstants.RaycastGoalOffset;
+                return SetGoalWorld(target);
+            }
+
+            return false;
+        }
+
+        public PathStatus TryFindPathImmediate(
+            Vector3 start,
+            Vector3 goal,
+            in AgentProfile profile,
+            List<Vector3> destination
+        )
+        {
+            if (destination == null)
+            {
+                throw new ArgumentNullException(nameof(destination));
+            }
+
+            destination.Clear();
+            if (!_isInitialized || _astarWorld == null)
+            {
+                return PathStatus.Unreachable;
+            }
+
+            _waypointScratch.Clear();
+            var status = _astarWorld.FindPathImmediate((float3)start, (float3)goal, in profile, _waypointScratch);
+            if (status == PathStatus.Complete || status == PathStatus.Partial)
+            {
+                for (var i = 0; i < _waypointScratch.Count; i++)
+                {
+                    destination.Add(_waypointScratch[i].Position.ToVector3());
+                }
+            }
+
+            return status;
+        }
+
         public bool SetGoalWorld(Vector3 worldGoal)
         {
             if (!_isInitialized)
@@ -433,6 +572,23 @@ namespace UnityKits.Sandbox.PathfindingDemo
             _surfaceField = null;
             _airField = null;
             _astarWorld = null;
+            if (_agentsRoot != null)
+            {
+                if (Application.isPlaying)
+                {
+                    Destroy(_agentsRoot.gameObject);
+                }
+                else
+                {
+                    DestroyImmediate(_agentsRoot.gameObject);
+                }
+
+                _agentsRoot = null;
+            }
+
+            _groundVisuals = Array.Empty<Transform>();
+            _surfaceVisuals = Array.Empty<Transform>();
+            _airVisuals = Array.Empty<Transform>();
             _isInitialized = false;
         }
 
@@ -448,27 +604,89 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         private bool ApplyGoalInternal(Vector3 worldGoal)
         {
-            var groundOk = ApplyGoalForMode(
+            var groundStart = GetStartCenter(LocomotionMode.Ground);
+            var surfaceStart = GetStartCenter(LocomotionMode.Surface);
+            var airStart = GetStartCenter(LocomotionMode.Air);
+
+            var groundFound = TryFindNearestPassable(
                 _groundField,
-                GetStartCenter(LocomotionMode.Ground),
+                LocomotionMode.Ground,
                 worldGoal,
-                ref _groundResolvedGoal,
-                out _groundNote
+                out var groundCandidate
             );
-            var surfaceOk = ApplyGoalForMode(
+            var surfaceFound = TryFindNearestPassable(
                 _surfaceField,
-                GetStartCenter(LocomotionMode.Surface),
+                LocomotionMode.Surface,
                 worldGoal,
+                out var surfaceCandidate
+            );
+            var airFound = TryFindNearestPassable(_airField, LocomotionMode.Air, worldGoal, out var airCandidate);
+
+            var groundHandle = ScheduleFieldRebuild(_groundField, groundFound ? groundCandidate : _groundResolvedGoal);
+            var surfaceHandle = ScheduleFieldRebuild(
+                _surfaceField,
+                surfaceFound ? surfaceCandidate : _surfaceResolvedGoal
+            );
+            var airHandle = ScheduleFieldRebuild(_airField, airFound ? airCandidate : _airResolvedGoal);
+            JobHandle.CompleteAll(ref groundHandle, ref surfaceHandle, ref airHandle);
+            _groundField.CompletePending();
+            _surfaceField.CompletePending();
+            _airField.CompletePending();
+
+            var groundOk = FinalizeModeGoal(
+                _groundField,
+                groundStart,
+                worldGoal,
+                groundFound,
+                groundCandidate,
+                ref _groundResolvedGoal,
+                out _groundNote,
+                out var groundNeedsRollback
+            );
+            var surfaceOk = FinalizeModeGoal(
+                _surfaceField,
+                surfaceStart,
+                worldGoal,
+                surfaceFound,
+                surfaceCandidate,
                 ref _surfaceResolvedGoal,
-                out _surfaceNote
+                out _surfaceNote,
+                out var surfaceNeedsRollback
             );
-            var airOk = ApplyGoalForMode(
+            var airOk = FinalizeModeGoal(
                 _airField,
-                GetStartCenter(LocomotionMode.Air),
+                airStart,
                 worldGoal,
+                airFound,
+                airCandidate,
                 ref _airResolvedGoal,
-                out _airNote
+                out _airNote,
+                out var airNeedsRollback
             );
+
+            if (groundNeedsRollback || surfaceNeedsRollback || airNeedsRollback)
+            {
+                var rbGround = groundNeedsRollback ? ScheduleFieldRebuild(_groundField, _groundResolvedGoal) : default;
+                var rbSurface = surfaceNeedsRollback
+                    ? ScheduleFieldRebuild(_surfaceField, _surfaceResolvedGoal)
+                    : default;
+                var rbAir = airNeedsRollback ? ScheduleFieldRebuild(_airField, _airResolvedGoal) : default;
+                JobHandle.CompleteAll(ref rbGround, ref rbSurface, ref rbAir);
+                if (groundNeedsRollback)
+                {
+                    _groundField.CompletePending();
+                }
+
+                if (surfaceNeedsRollback)
+                {
+                    _surfaceField.CompletePending();
+                }
+
+                if (airNeedsRollback)
+                {
+                    _airField.CompletePending();
+                }
+            }
 
             if (groundOk || surfaceOk || airOk)
             {
@@ -479,30 +697,72 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 }
             }
 
-            RebuildPreviewPath(
-                GetStartCenter(LocomotionMode.Ground),
-                _groundResolvedGoal,
-                in _groundProfile,
-                _groundPath,
-                _groundPathLine
-            );
-            RebuildPreviewPath(
-                GetStartCenter(LocomotionMode.Surface),
-                _surfaceResolvedGoal,
-                in _surfaceProfile,
-                _surfacePath,
-                _surfacePathLine
-            );
-            RebuildPreviewPath(
-                GetStartCenter(LocomotionMode.Air),
-                _airResolvedGoal,
-                in _airProfile,
-                _airPath,
-                _airPathLine
-            );
+            RebuildPreviewPath(groundStart, _groundResolvedGoal, in _groundProfile, _groundPath, _groundPathLine);
+            RebuildPreviewPath(surfaceStart, _surfaceResolvedGoal, in _surfaceProfile, _surfacePath, _surfacePathLine);
+            RebuildPreviewPath(airStart, _airResolvedGoal, in _airProfile, _airPath, _airPathLine);
+
+            _routeComparison.Evaluate(_astarWorld, groundStart, _groundResolvedGoal, in _groundProfile);
+            _routeComparison.SyncLineRenderers(_candidatePathLines, _showCandidateRoutes);
+            RebuildRouteDisplayModel();
+            RefreshArrivedCounts();
 
             RefreshFieldVisualizer();
             return groundOk && surfaceOk && airOk;
+        }
+
+        private void RebuildRouteDisplayModel()
+        {
+            _routeDisplayModel = new PathfindingDemoRouteDisplayModel(
+                PathfindingDemoRouteComparison.ComputePathLength(_groundPath),
+                PathfindingDemoRouteComparison.ComputePathLength(_surfacePath),
+                PathfindingDemoRouteComparison.ComputePathLength(_airPath),
+                _routeComparison.Summaries,
+                _routeComparison.ShortestCandidateIndex,
+                _showCandidateRoutes
+            );
+        }
+
+        private static JobHandle ScheduleFieldRebuild(FlowFieldWorld field, Vector3 goal)
+        {
+            field.SetGoal((float3)goal);
+            return field.ScheduleRebuild();
+        }
+
+        private static bool FinalizeModeGoal(
+            FlowFieldWorld field,
+            Vector3 referenceStart,
+            Vector3 requestedGoal,
+            bool foundCandidate,
+            Vector3 candidateGoal,
+            ref Vector3 currentValidGoal,
+            out string statusNote,
+            out bool needsRollback
+        )
+        {
+            needsRollback = false;
+            if (!foundCandidate)
+            {
+                statusNote = "(blocked: kept)";
+                return false;
+            }
+
+            if (
+                !field.TrySampleCost((float3)referenceStart, out var cost)
+                || cost == FlowFieldConstants.UnreachableCost
+            )
+            {
+                statusNote = "(unreachable: kept)";
+                needsRollback = true;
+                return false;
+            }
+
+            currentValidGoal = candidateGoal;
+            statusNote =
+                Vector3.Distance(requestedGoal, candidateGoal)
+                > PathfindingDemoConstants.VoxelSize * PathfindingDemoConstants.SnapNoteThresholdMultiplier
+                    ? "(snapped)"
+                    : string.Empty;
+            return true;
         }
 
         private void HandleKeyboardInput()
@@ -522,89 +782,94 @@ namespace UnityKits.Sandbox.PathfindingDemo
             {
                 CycleFieldVisualization();
             }
-        }
 
-        private void HandlePointerInput()
-        {
-            if (!DemoPointerInput.TryGetPrimaryPress(out var screenPos))
+            if (keyboard.cKey.wasPressedThisFrame)
             {
-                return;
+                SetCandidateRoutesVisible(!_showCandidateRoutes);
             }
 
-            var layout = DemoGuiLayout.ComputeCurrentPanelLayout(
-                PathfindingDemoConstants.GuiPanelWidth,
-                PathfindingDemoConstants.GuiPanelHeight,
-                PathfindingDemoConstants.GuiPanelMargin
-            );
+            if (keyboard.vKey.wasPressedThisFrame)
+            {
+                ResetCameraView();
+            }
+        }
+
+        private void HandlePointerInput(Camera mainCamera)
+        {
             if (
-                DemoGuiLayout.IsScreenPointInsidePanel(
-                    screenPos,
-                    Screen.height,
-                    layout,
-                    PathfindingDemoConstants.GuiHitPadding
+                _cameraRig.UpdateFromInputSystem(
+                    mainCamera,
+                    _isPointInsideGuiDelegate,
+                    Time.unscaledTime,
+                    out var tappedScreenPos
                 )
             )
             {
-                return;
-            }
-
-            var mainCamera = ResolveMainCamera();
-            if (mainCamera == null)
-            {
-                return;
-            }
-
-            var ray = mainCamera.ScreenPointToRay(screenPos);
-            if (
-                Physics.Raycast(ray, out var hit, RaycastMaxDistance, _terrainLayerMask, QueryTriggerInteraction.Ignore)
-            )
-            {
-                var target = hit.point + hit.normal * PathfindingDemoConstants.RaycastGoalOffset;
-                SetGoalWorld(target);
+                TryTapScreenPoint(tappedScreenPos, mainCamera);
             }
         }
 
-        private bool ApplyGoalForMode(
+        private static bool TryFindNearestPassable(
             FlowFieldWorld field,
-            Vector3 referenceStart,
-            Vector3 requestedGoal,
-            ref Vector3 currentValidGoal,
-            out string statusNote
+            LocomotionMode mode,
+            Vector3 worldPos,
+            out Vector3 passablePos
         )
         {
-            if (!TryFindNearestPassable(field, requestedGoal, out var candidateGoal))
-            {
-                field.SetGoal((float3)currentValidGoal);
-                field.Rebuild();
-                statusNote = "(blocked: kept)";
-                return false;
-            }
+            var maxHorizontalRadius = PathfindingDemoConstants.GoalSnapSearchRadiusCells;
 
-            field.SetGoal((float3)candidateGoal);
-            field.Rebuild();
+            if (mode == LocomotionMode.Ground)
+            {
+                return TryFindNearestPassableWithinVerticalLimit(
+                    field,
+                    worldPos,
+                    maxHorizontalRadius,
+                    PathfindingDemoConstants.GroundGoalSnapMaxVerticalCells,
+                    out passablePos
+                );
+            }
 
             if (
-                !field.TrySampleCost((float3)referenceStart, out var cost)
-                || cost == FlowFieldConstants.UnreachableCost
+                TryFindNearestPassableWithinVerticalLimit(
+                    field,
+                    worldPos,
+                    maxHorizontalRadius,
+                    PreferredVerticalSnapCells,
+                    out passablePos
+                )
             )
             {
-                field.SetGoal((float3)currentValidGoal);
-                field.Rebuild();
-                statusNote = "(unreachable: kept)";
+                return true;
+            }
+
+            var fallbackVerticalLimit =
+                mode == LocomotionMode.Surface
+                    ? PathfindingDemoConstants.SurfaceGoalSnapMaxVerticalCells
+                    : PathfindingDemoConstants.AirGoalSnapMaxVerticalCells;
+
+            if (fallbackVerticalLimit <= PreferredVerticalSnapCells)
+            {
                 return false;
             }
 
-            currentValidGoal = candidateGoal;
-            statusNote =
-                Vector3.Distance(requestedGoal, candidateGoal)
-                > PathfindingDemoConstants.VoxelSize * PathfindingDemoConstants.SnapNoteThresholdMultiplier
-                    ? "(snapped)"
-                    : string.Empty;
-            return true;
+            return TryFindNearestPassableWithinVerticalLimit(
+                field,
+                worldPos,
+                maxHorizontalRadius,
+                fallbackVerticalLimit,
+                out passablePos
+            );
         }
 
-        private static bool TryFindNearestPassable(FlowFieldWorld field, Vector3 worldPos, out Vector3 passablePos)
+        private static bool TryFindNearestPassableWithinVerticalLimit(
+            FlowFieldWorld field,
+            Vector3 worldPos,
+            int maxHorizontalRadius,
+            int maxVerticalCells,
+            out Vector3 passablePos
+        )
         {
+            field.CompletePending();
             var view = field.AsReadOnly();
             var bounds = view.Bounds;
             var centerCell = bounds.WorldToCell((float3)worldPos);
@@ -612,15 +877,18 @@ namespace UnityKits.Sandbox.PathfindingDemo
             var found = false;
             var bestDistSq = float.MaxValue;
             var bestPos = float3.zero;
-            var maxRadius = PathfindingDemoConstants.GoalSnapSearchRadiusCells;
+            var maxRadius = math.max(maxHorizontalRadius, maxVerticalCells);
 
             for (var r = 0; r <= maxRadius && !found; r++)
             {
-                for (var dy = -r; dy <= r; dy++)
+                var dyLimit = math.min(r, maxVerticalCells);
+                var horizontalLimit = math.min(r, maxHorizontalRadius);
+
+                for (var dy = -dyLimit; dy <= dyLimit; dy++)
                 {
-                    for (var dz = -r; dz <= r; dz++)
+                    for (var dz = -horizontalLimit; dz <= horizontalLimit; dz++)
                     {
-                        for (var dx = -r; dx <= r; dx++)
+                        for (var dx = -horizontalLimit; dx <= horizontalLimit; dx++)
                         {
                             if (math.max(math.abs(dx), math.max(math.abs(dy), math.abs(dz))) != r)
                             {
@@ -633,12 +901,13 @@ namespace UnityKits.Sandbox.PathfindingDemo
                                 continue;
                             }
 
-                            var cellWorld = bounds.CellToWorldCenter(cell);
-                            if (!view.IsPassable(cellWorld))
+                            // 初回 Rebuild 前でも通行可能セルを拾えるよう CostField で判定する
+                            if (view.CostField[bounds.CellToIndex(cell)] == FlowFieldConstants.ImpassableCost)
                             {
                                 continue;
                             }
 
+                            var cellWorld = bounds.CellToWorldCenter(cell);
                             var distSq = math.distancesq(cellWorld, (float3)worldPos);
                             if (distSq < bestDistSq)
                             {
@@ -808,6 +1077,14 @@ namespace UnityKits.Sandbox.PathfindingDemo
             SyncCrowdVisuals(_groundCrowd, _groundVisuals, useSurfaceNormal: false, deltaTime);
             SyncCrowdVisuals(_surfaceCrowd, _surfaceVisuals, useSurfaceNormal: true, deltaTime);
             SyncCrowdVisuals(_airCrowd, _airVisuals, useSurfaceNormal: false, deltaTime);
+            RefreshArrivedCounts();
+        }
+
+        private void RefreshArrivedCounts()
+        {
+            _groundArrived = CountArrived(_groundCrowd, _groundResolvedGoal);
+            _surfaceArrived = CountArrived(_surfaceCrowd, _surfaceResolvedGoal);
+            _airArrived = CountArrived(_airCrowd, _airResolvedGoal);
         }
 
         private static void SyncCrowdVisuals(
@@ -830,6 +1107,11 @@ namespace UnityKits.Sandbox.PathfindingDemo
             for (var i = 0; i < count; i++)
             {
                 var tr = visuals[i];
+                if (tr == null)
+                {
+                    continue;
+                }
+
                 var p = positions[i];
                 var worldPos = new Vector3(p.x, p.y, p.z);
 

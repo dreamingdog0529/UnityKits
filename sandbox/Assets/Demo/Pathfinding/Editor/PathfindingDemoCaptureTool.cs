@@ -1,5 +1,7 @@
 using System;
+using System.Collections;
 using System.IO;
+using System.Reflection;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
@@ -7,90 +9,213 @@ using UnityKits.Sandbox.DemoCommon;
 
 namespace UnityKits.Sandbox.PathfindingDemo.Editor
 {
+    [InitializeOnLoad]
     public static class PathfindingDemoCaptureTool
     {
         private const string OutputDirArg = "-captureOutputDir";
         private const string DefaultOutputDir = "../pathfinding-captures";
-        private const float SimulationStepSeconds = 0.05f;
-        private const int WarmupSteps = 90;
-        private const int OverlayWidth = 1920;
-        private const int OverlayHeight = 1080;
-        private const int RenderTextureDepthBits = 24;
+        private const string SessionActiveKey = "UnityKits.PathfindingDemoCaptureTool.Active";
+        private const string SessionOutputDirKey = "UnityKits.PathfindingDemoCaptureTool.OutputDir";
 
-        private static readonly (int Width, int Height, string Label)[] _resolutions =
+        private const float SimulationStepSeconds = 0.05f;
+        private const int WarmupSteps = 120;
+        private const int FramesToWaitAfterResize = 6;
+        private const int FramesToWaitBeforeCapture = 3;
+
+        private readonly struct CaptureShot
         {
-            (1920, 1080, "1920x1080"),
-            (1280, 720, "1280x720"),
-            (1080, 1920, "1080x1920"),
+            public readonly string FileName;
+            public readonly int Width;
+            public readonly int Height;
+            public readonly Vector3 CameraTarget;
+            public readonly float CameraYaw;
+            public readonly float CameraPitch;
+            public readonly float CameraDistance;
+            public readonly bool UiExpanded;
+            public readonly bool ShowCandidateRoutes;
+
+            public CaptureShot(
+                string fileName,
+                int width,
+                int height,
+                Vector3 cameraTarget,
+                float cameraYaw,
+                float cameraPitch,
+                float cameraDistance,
+                bool uiExpanded,
+                bool showCandidateRoutes
+            )
+            {
+                FileName = fileName;
+                Width = width;
+                Height = height;
+                CameraTarget = cameraTarget;
+                CameraYaw = cameraYaw;
+                CameraPitch = cameraPitch;
+                CameraDistance = cameraDistance;
+                UiExpanded = uiExpanded;
+                ShowCandidateRoutes = showCandidateRoutes;
+            }
+        }
+
+        private static readonly CaptureShot[] _shots =
+        {
+            new CaptureShot(
+                "pathfinding-1920x1080-overview.png",
+                1920,
+                1080,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1280x720-overview.png",
+                1280,
+                720,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1080x1920-overview.png",
+                1080,
+                1920,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                PathfindingDemoConstants.CameraDefaultYawDegrees,
+                PathfindingDemoConstants.CameraDefaultPitchDegrees,
+                PathfindingDemoConstants.CameraDefaultDistance,
+                uiExpanded: true,
+                showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-overpass-closeup.png",
+                1920,
+                1080,
+                new Vector3(
+                    PathfindingDemoConstants.OverpassBridgeCenter.x,
+                    2.25f,
+                    PathfindingDemoConstants.OverpassBridgeCenter.z
+                ),
+                cameraYaw: 32f,
+                cameraPitch: 26f,
+                cameraDistance: 22f,
+                uiExpanded: false,
+                showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-rotated.png",
+                1920,
+                1080,
+                PathfindingDemoConstants.CameraDefaultTarget,
+                cameraYaw: 135f,
+                cameraPitch: 38f,
+                cameraDistance: 58f,
+                uiExpanded: true,
+                showCandidateRoutes: true
+            ),
+            new CaptureShot(
+                "pathfinding-1920x1080-candidates.png",
+                1920,
+                1080,
+                new Vector3(0f, 1.5f, 3.0f),
+                cameraYaw: -18f,
+                cameraPitch: 52f,
+                cameraDistance: 64f,
+                uiExpanded: true,
+                showCandidateRoutes: true
+            ),
         };
+
+        static PathfindingDemoCaptureTool()
+        {
+            EditorApplication.playModeStateChanged -= OnPlayModeStateChanged;
+            EditorApplication.playModeStateChanged += OnPlayModeStateChanged;
+        }
 
         public static void CaptureBatch()
         {
-            PathfindingDemoController controller = null;
             try
             {
                 var outputDir = ParseOutputDir();
                 Directory.CreateDirectory(outputDir);
 
                 EditorSceneManager.OpenScene(DemoSceneCatalog.PathfindingScenePath, OpenSceneMode.Single);
+                EnsureGameViewOpen();
 
-                controller = UnityEngine.Object.FindAnyObjectByType<PathfindingDemoController>();
-                if (controller == null)
+                SessionState.SetString(SessionOutputDirKey, outputDir);
+                SessionState.SetBool(SessionActiveKey, true);
+
+                if (EditorApplication.isPlaying)
                 {
-                    throw new InvalidOperationException("PathfindingDemoController not found in scene.");
+                    StartCaptureRunner(outputDir);
                 }
-
-                var camera = Camera.main;
-                if (camera == null)
+                else
                 {
-                    throw new InvalidOperationException("Main Camera not found in scene.");
+                    EditorApplication.EnterPlaymode();
                 }
-
-                controller.InitializeIfNeeded();
-                for (var i = 0; i < WarmupSteps; i++)
-                {
-                    controller.StepSimulation(SimulationStepSeconds);
-                }
-
-                foreach (var (width, height, label) in _resolutions)
-                {
-                    controller.SetFieldVisualization(FieldVisualizationMode.Off);
-                    controller.ApplyCameraFraming(camera, (float)width / height);
-                    RenderCameraToPng(camera, width, height, Path.Combine(outputDir, $"pathfinding-{label}.png"));
-                }
-
-                controller.ApplyCameraFraming(camera, (float)OverlayWidth / OverlayHeight);
-                controller.SetFieldVisualization(FieldVisualizationMode.Surface);
-                RenderCameraToPng(
-                    camera,
-                    OverlayWidth,
-                    OverlayHeight,
-                    Path.Combine(outputDir, $"pathfinding-{OverlayWidth}x{OverlayHeight}-field-surface.png")
-                );
-
-                controller.SetFieldVisualization(FieldVisualizationMode.Ground);
-                RenderCameraToPng(
-                    camera,
-                    OverlayWidth,
-                    OverlayHeight,
-                    Path.Combine(outputDir, $"pathfinding-{OverlayWidth}x{OverlayHeight}-field-ground.png")
-                );
-
-                Debug.Log($"[PathfindingDemoCaptureTool] Captured screenshots to '{outputDir}'.");
-                EditorApplication.Exit(0);
             }
             catch (Exception ex)
             {
+                ClearSessionState();
                 Debug.LogException(ex);
-                EditorApplication.Exit(1);
+                ExitIfBatchMode(1);
             }
-            finally
+        }
+
+        private static void OnPlayModeStateChanged(PlayModeStateChange state)
+        {
+            if (state == PlayModeStateChange.ExitingPlayMode || state == PlayModeStateChange.EnteredEditMode)
             {
-                if (controller != null)
-                {
-                    UnityEngine.Object.DestroyImmediate(controller.gameObject);
-                }
+                ClearSessionState();
+                return;
             }
+
+            if (state != PlayModeStateChange.EnteredPlayMode)
+            {
+                return;
+            }
+
+            if (!SessionState.GetBool(SessionActiveKey, false))
+            {
+                return;
+            }
+
+            var outputDir = SessionState.GetString(SessionOutputDirKey, Path.GetFullPath(DefaultOutputDir));
+            StartCaptureRunner(outputDir);
+        }
+
+        private static void ExitIfBatchMode(int code)
+        {
+            if (Application.isBatchMode)
+            {
+                EditorApplication.Exit(code);
+            }
+        }
+
+        private static void StartCaptureRunner(string outputDir)
+        {
+            var existing = UnityEngine.Object.FindAnyObjectByType<CaptureRunner>();
+            if (existing != null)
+            {
+                return;
+            }
+
+            var runnerGo = new GameObject("PathfindingDemoCaptureRunner");
+            UnityEngine.Object.DontDestroyOnLoad(runnerGo);
+            var runner = runnerGo.AddComponent<CaptureRunner>();
+            runner.Begin(outputDir);
+        }
+
+        private static void ClearSessionState()
+        {
+            SessionState.SetBool(SessionActiveKey, false);
+            SessionState.EraseString(SessionOutputDirKey);
         }
 
         private static string ParseOutputDir()
@@ -107,43 +232,251 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             return Path.GetFullPath(DefaultOutputDir);
         }
 
-        private static void RenderCameraToPng(Camera camera, int width, int height, string filePath)
+        private static EditorWindow EnsureGameViewOpen()
         {
-            var previousTarget = camera.targetTexture;
-            var previousActive = RenderTexture.active;
-            RenderTexture rt = null;
-            Texture2D tex = null;
-
-            try
+            var gameViewType = typeof(EditorWindow).Assembly.GetType("UnityEditor.GameView");
+            if (gameViewType == null)
             {
-                rt = new RenderTexture(width, height, RenderTextureDepthBits, RenderTextureFormat.ARGB32);
-                tex = new Texture2D(width, height, TextureFormat.RGB24, false);
-
-                camera.targetTexture = rt;
-                camera.Render();
-                camera.Render();
-
-                RenderTexture.active = rt;
-                tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
-                tex.Apply();
-
-                var pngBytes = tex.EncodeToPNG();
-                File.WriteAllBytes(filePath, pngBytes);
+                throw new InvalidOperationException("Could not resolve UnityEditor.GameView type.");
             }
-            finally
+
+            var gameView = EditorWindow.GetWindow(gameViewType, false, "Game", true);
+            gameView.Show();
+            gameView.Focus();
+            gameView.Repaint();
+            return gameView;
+        }
+
+        private static void SetGameViewResolution(int width, int height)
+        {
+            var editorAssembly = typeof(EditorWindow).Assembly;
+            var gameViewType = editorAssembly.GetType("UnityEditor.GameView");
+            var gameViewSizesType = editorAssembly.GetType("UnityEditor.GameViewSizes");
+            var gameViewSizeType = editorAssembly.GetType("UnityEditor.GameViewSize");
+            var gameViewSizeTypeEnum = editorAssembly.GetType("UnityEditor.GameViewSizeType");
+
+            if (
+                gameViewType == null
+                || gameViewSizesType == null
+                || gameViewSizeType == null
+                || gameViewSizeTypeEnum == null
+            )
             {
-                camera.targetTexture = previousTarget;
-                RenderTexture.active = previousActive;
-                if (rt != null)
+                throw new InvalidOperationException("Failed to resolve UnityEditor GameView reflection types.");
+            }
+
+            var gameView = EnsureGameViewOpen();
+            var singletonGenericType = typeof(ScriptableSingleton<>).MakeGenericType(gameViewSizesType);
+            var instanceProperty = singletonGenericType.GetProperty(
+                "instance",
+                BindingFlags.Public | BindingFlags.Static
+            );
+            var sizesInstance = instanceProperty?.GetValue(null);
+            if (sizesInstance == null)
+            {
+                throw new InvalidOperationException("Failed to acquire UnityEditor.GameViewSizes singleton.");
+            }
+
+            const BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic;
+            var groupTypeProp = gameViewType.GetProperty("currentSizeGroupType", flags)
+                ?? gameViewSizesType.GetProperty("currentGroupType", flags);
+            var groupTypeTarget = groupTypeProp?.DeclaringType == gameViewType ? (object)gameView : sizesInstance;
+            var groupType = groupTypeProp?.GetValue(groupTypeTarget);
+            if (groupType == null)
+            {
+                throw new InvalidOperationException("Failed to read GameViewSizeGroupType.");
+            }
+
+            var getGroupMethod = gameViewSizesType.GetMethod("GetGroup", flags);
+            var group = getGroupMethod?.Invoke(sizesInstance, new[] { groupType });
+            if (group == null)
+            {
+                throw new InvalidOperationException("Failed to acquire GameViewSizeGroup.");
+            }
+
+            var groupClass = group.GetType();
+            var getTotalCountMethod = groupClass.GetMethod("GetTotalCount", flags);
+            var getGameViewSizeMethod = groupClass.GetMethod("GetGameViewSize", flags);
+            var addCustomSizeMethod = groupClass.GetMethod("AddCustomSize", flags);
+            var widthProp = gameViewSizeType.GetProperty("width", flags);
+            var heightProp = gameViewSizeType.GetProperty("height", flags);
+            var sizeTypeProp = gameViewSizeType.GetProperty("sizeType", flags);
+
+            if (
+                getTotalCountMethod == null
+                || getGameViewSizeMethod == null
+                || addCustomSizeMethod == null
+                || widthProp == null
+                || heightProp == null
+            )
+            {
+                throw new InvalidOperationException("Failed to resolve GameViewSizeGroup methods.");
+            }
+
+            var fixedResolutionEnum = Enum.Parse(gameViewSizeTypeEnum, "FixedResolution");
+            var totalCount = (int)getTotalCountMethod.Invoke(group, null);
+            var targetIndex = -1;
+
+            for (var i = 0; i < totalCount; i++)
+            {
+                var sizeObj = getGameViewSizeMethod.Invoke(group, new object[] { i });
+                if (sizeObj == null)
                 {
-                    rt.Release();
-                    UnityEngine.Object.DestroyImmediate(rt);
+                    continue;
                 }
 
-                if (tex != null)
+                var w = (int)widthProp.GetValue(sizeObj);
+                var h = (int)heightProp.GetValue(sizeObj);
+                var isFixed = sizeTypeProp == null || Equals(sizeTypeProp.GetValue(sizeObj), fixedResolutionEnum);
+                if (isFixed && w == width && h == height)
                 {
-                    UnityEngine.Object.DestroyImmediate(tex);
+                    targetIndex = i;
+                    break;
                 }
+            }
+
+            if (targetIndex < 0)
+            {
+                var customSize = Activator.CreateInstance(
+                    gameViewSizeType,
+                    new[] { fixedResolutionEnum, width, height, $"{width}x{height}" }
+                );
+                addCustomSizeMethod.Invoke(group, new[] { customSize });
+                targetIndex = (int)getTotalCountMethod.Invoke(group, null) - 1;
+            }
+
+            var sizeSelectionCallback = gameViewType.GetMethod("SizeSelectionCallback", flags);
+            if (sizeSelectionCallback != null)
+            {
+                sizeSelectionCallback.Invoke(gameView, new object[] { targetIndex, null });
+            }
+            else
+            {
+                var selectedSizeIndexProp = gameViewType.GetProperty("selectedSizeIndex", flags);
+                if (selectedSizeIndexProp == null)
+                {
+                    throw new InvalidOperationException("Failed to select GameView resolution index.");
+                }
+
+                selectedSizeIndexProp.SetValue(gameView, targetIndex);
+            }
+
+            gameView.Repaint();
+        }
+
+        private static void ApplyControllerCaptureState(
+            PathfindingDemoController controller,
+            Camera mainCamera,
+            in CaptureShot shot
+        )
+        {
+            controller.SetFieldVisualization(FieldVisualizationMode.Off);
+            controller.SetGuiCollapsed(!shot.UiExpanded);
+            controller.SetCandidateRoutesVisible(shot.ShowCandidateRoutes);
+            controller.SetCameraPose(shot.CameraTarget, shot.CameraYaw, shot.CameraPitch, shot.CameraDistance);
+            controller.ApplyCameraFraming(mainCamera, (float)shot.Width / shot.Height);
+        }
+
+        private sealed class CaptureRunner : MonoBehaviour
+        {
+            public void Begin(string outputDir)
+            {
+                StartCoroutine(RunGuarded(CaptureSequence(outputDir)));
+            }
+
+            private IEnumerator RunGuarded(IEnumerator routine)
+            {
+                while (true)
+                {
+                    bool hasNext;
+                    try
+                    {
+                        hasNext = routine.MoveNext();
+                    }
+                    catch (Exception ex)
+                    {
+                        ClearSessionState();
+                        Debug.LogException(ex);
+                        ExitIfBatchMode(1);
+                        yield break;
+                    }
+
+                    if (!hasNext)
+                    {
+                        yield break;
+                    }
+
+                    yield return routine.Current;
+                }
+            }
+
+            private static IEnumerator CaptureSequence(string outputDir)
+            {
+                yield return null;
+                yield return null;
+
+                var controller = UnityEngine.Object.FindAnyObjectByType<PathfindingDemoController>();
+                if (controller == null)
+                {
+                    throw new InvalidOperationException("PathfindingDemoController not found in PlayMode scene.");
+                }
+
+                var mainCamera = Camera.main;
+                if (mainCamera == null)
+                {
+                    throw new InvalidOperationException("Main Camera not found in PlayMode scene.");
+                }
+
+                controller.InitializeIfNeeded();
+                for (var i = 0; i < WarmupSteps; i++)
+                {
+                    controller.StepSimulation(SimulationStepSeconds);
+                }
+
+                for (var shotIndex = 0; shotIndex < _shots.Length; shotIndex++)
+                {
+                    var shot = _shots[shotIndex];
+                    SetGameViewResolution(shot.Width, shot.Height);
+
+                    for (var frame = 0; frame < FramesToWaitAfterResize; frame++)
+                    {
+                        yield return null;
+                    }
+
+                    ApplyControllerCaptureState(controller, mainCamera, in shot);
+
+                    for (var frame = 0; frame < FramesToWaitBeforeCapture; frame++)
+                    {
+                        yield return null;
+                    }
+
+                    yield return new WaitForEndOfFrame();
+
+                    var tex = ScreenCapture.CaptureScreenshotAsTexture();
+                    if (tex == null)
+                    {
+                        throw new InvalidOperationException(
+                            $"ScreenCapture.CaptureScreenshotAsTexture returned null for '{shot.FileName}'."
+                        );
+                    }
+
+                    try
+                    {
+                        var filePath = Path.Combine(outputDir, shot.FileName);
+                        File.WriteAllBytes(filePath, tex.EncodeToPNG());
+                        Debug.Log(
+                            $"[PathfindingDemoCaptureTool] Saved '{shot.FileName}' ({tex.width}x{tex.height}) to '{filePath}'."
+                        );
+                    }
+                    finally
+                    {
+                        UnityEngine.Object.Destroy(tex);
+                    }
+                }
+
+                ClearSessionState();
+                Debug.Log($"[PathfindingDemoCaptureTool] Captured {_shots.Length} screenshots to '{outputDir}'.");
+                ExitIfBatchMode(0);
             }
         }
     }

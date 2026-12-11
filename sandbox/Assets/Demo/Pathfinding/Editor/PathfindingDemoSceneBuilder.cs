@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityEngine.ProBuilder;
 using UnityKits.Pathfinding;
 using UnityKits.Pathfinding.Editor;
 using UnityKits.Sandbox.DemoCommon;
@@ -15,17 +16,18 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         public const string GeneratedRootFolder = "Assets/Demo/Pathfinding/Generated";
         public const string VolumeAssetPath = GeneratedRootFolder + "/PathfindingDemoVolume.asset";
 
+        private const int TerrainLayer = 0;
+        private const int CylinderAxisDivisions = 16;
+        private const float CylinderRadius = 1.5f;
+        private const float CylinderHeight = 3.75f;
+        private const int CylinderHeightCuts = 0;
+
         private const float LightIntensity = 1.25f;
         private const float FillLightIntensity = 0.35f;
-        private const float CameraNearClipPlane = 0.3f;
-        private const float CameraFarClipPlane = 200f;
-        private const float CameraFieldOfView = 48f;
 
-        private static readonly Vector3 _cameraPosition = new Vector3(-0.5f, 25.0f, -24.5f);
-        private static readonly Vector3 _cameraEulerAngles = new Vector3(45f, 0f, 0f);
-        private static readonly Vector3 _lightPosition = new Vector3(0f, 18f, 0f);
+        private static readonly Vector3 _lightPosition = new Vector3(0f, 36f, 0f);
         private static readonly Vector3 _lightEulerAngles = new Vector3(52f, -32f, 0f);
-        private static readonly Vector3 _fillLightPosition = new Vector3(0f, 12f, 0f);
+        private static readonly Vector3 _fillLightPosition = new Vector3(0f, 24f, 0f);
         private static readonly Vector3 _fillLightEulerAngles = new Vector3(35f, 145f, 0f);
         private static readonly Color _cameraBackgroundColor = new Color(0.14f, 0.16f, 0.20f, 1f);
 
@@ -139,19 +141,19 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             var groundPrefab = CreateOrUpdateAgentPrefab(
                 GeneratedRootFolder + "/GroundAgent.prefab",
                 PrimitiveType.Capsule,
-                new Vector3(0.48f, 0.45f, 0.48f),
+                new Vector3(0.75f, 0.72f, 0.75f),
                 groundMat
             );
             var surfacePrefab = CreateOrUpdateAgentPrefab(
                 GeneratedRootFolder + "/SurfaceAgent.prefab",
                 PrimitiveType.Cube,
-                new Vector3(0.46f, 0.30f, 0.56f),
+                new Vector3(0.72f, 0.48f, 0.84f),
                 surfaceMat
             );
             var airPrefab = CreateOrUpdateAgentPrefab(
                 GeneratedRootFolder + "/AirAgent.prefab",
                 PrimitiveType.Sphere,
-                new Vector3(0.48f, 0.32f, 0.62f),
+                new Vector3(0.75f, 0.50f, 0.92f),
                 airMat
             );
 
@@ -187,15 +189,48 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 "GroundPathLine",
                 demoRoot.transform,
                 lineMat,
-                PathfindingDemoConstants.GroundColor
+                PathfindingDemoConstants.GroundColor,
+                PathfindingDemoConstants.PathLineWidth
             );
             var surfaceLine = CreatePathLine(
                 "SurfacePathLine",
                 demoRoot.transform,
                 lineMat,
-                PathfindingDemoConstants.SurfaceColor
+                PathfindingDemoConstants.SurfaceColor,
+                PathfindingDemoConstants.PathLineWidth
             );
-            var airLine = CreatePathLine("AirPathLine", demoRoot.transform, lineMat, PathfindingDemoConstants.AirColor);
+            var airLine = CreatePathLine(
+                "AirPathLine",
+                demoRoot.transform,
+                lineMat,
+                PathfindingDemoConstants.AirColor,
+                PathfindingDemoConstants.PathLineWidth
+            );
+
+            var candidateLines = new[]
+            {
+                CreatePathLine(
+                    "CandidateOverpassOverLine",
+                    demoRoot.transform,
+                    lineMat,
+                    PathfindingDemoConstants.CandidateOverpassOverColor,
+                    PathfindingDemoConstants.CandidatePathLineWidth
+                ),
+                CreatePathLine(
+                    "CandidateOverpassUnderLine",
+                    demoRoot.transform,
+                    lineMat,
+                    PathfindingDemoConstants.CandidateOverpassUnderColor,
+                    PathfindingDemoConstants.CandidatePathLineWidth
+                ),
+                CreatePathLine(
+                    "CandidateEastRampLine",
+                    demoRoot.transform,
+                    lineMat,
+                    PathfindingDemoConstants.CandidateEastRampColor,
+                    PathfindingDemoConstants.CandidatePathLineWidth
+                ),
+            };
 
             var fieldOverlayGo = new GameObject("FieldOverlay");
             fieldOverlayGo.transform.SetParent(demoRoot.transform, false);
@@ -219,7 +254,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 groundLine,
                 surfaceLine,
                 airLine,
-                fieldVisualizer
+                fieldVisualizer,
+                candidateLines
             );
 
             EditorUtility.SetDirty(controller);
@@ -254,11 +290,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             var camera = cameraObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.SolidColor;
             camera.backgroundColor = _cameraBackgroundColor;
-            camera.nearClipPlane = CameraNearClipPlane;
-            camera.farClipPlane = CameraFarClipPlane;
-            camera.fieldOfView = CameraFieldOfView;
+            camera.nearClipPlane = PathfindingDemoConstants.CameraNearClipPlane;
+            camera.farClipPlane = PathfindingDemoConstants.CameraFarClipPlane;
+            camera.fieldOfView = PathfindingDemoConstants.CameraMinVerticalFov;
             cameraObject.AddComponent<AudioListener>();
-            cameraObject.transform.SetPositionAndRotation(_cameraPosition, Quaternion.Euler(_cameraEulerAngles));
+            new PathfindingDemoCameraRig().ApplyToCamera(camera);
         }
 
         private static void BuildTerrainHierarchy(
@@ -272,72 +308,196 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         {
             var root = new GameObject("TerrainRoot").transform;
 
-            CreateBox("LowerFloor", root, new Vector3(0f, -0.5f, 0f), new Vector3(30f, 1f, 26f), floorMat);
-            CreateBox("UpperTerrace", root, new Vector3(4f, 2f, 9f), new Vector3(20f, 4f, 8f), upperMat);
+            // 1. LowerFloor (68m x 60m, top y = 0.0)
+            CreateProBuilderCube(
+                "LowerFloor",
+                root,
+                new Vector3(0f, -0.5f, 0f),
+                new Vector3(PathfindingDemoConstants.TerrainWidthX, 1f, PathfindingDemoConstants.TerrainDepthZ),
+                floorMat
+            );
 
-            var archRoot = new GameObject("WestArch").transform;
-            archRoot.SetParent(root, false);
-            CreateBox(
+            // 2. UpperTerrace (x in [-9, 21], z in [12, 27], y in [0, 4.5])
+            CreateProBuilderCube(
+                "UpperTerrace",
+                root,
+                new Vector3(6f, 2.25f, 19.5f),
+                new Vector3(30f, 4.5f, 15f),
+                upperMat
+            );
+
+            // 3. WestArch (x in [-28.5, -19.5], z in [-12, -9], opening width 6m, height 3.75m)
+            var westArchRoot = new GameObject("WestArch").transform;
+            westArchRoot.SetParent(root, false);
+            CreateProBuilderCube(
                 "ArchPillarLeft",
-                archRoot,
-                new Vector3(-13.5f, 1.75f, -6.5f),
-                new Vector3(1f, 3.5f, 1.5f),
+                westArchRoot,
+                new Vector3(-27.75f, 1.875f, -10.5f),
+                new Vector3(1.5f, 3.75f, 3.0f),
                 bridgeMat
             );
-            CreateBox(
+            CreateProBuilderCube(
                 "ArchPillarRight",
-                archRoot,
-                new Vector3(-8.5f, 1.75f, -6.5f),
-                new Vector3(1f, 3.5f, 1.5f),
+                westArchRoot,
+                new Vector3(-20.25f, 1.875f, -10.5f),
+                new Vector3(1.5f, 3.75f, 3.0f),
                 bridgeMat
             );
-            CreateBox("ArchBeam", archRoot, new Vector3(-11f, 3.75f, -6.5f), new Vector3(6f, 0.5f, 1.5f), bridgeMat);
+            CreateProBuilderCube(
+                "ArchBeam",
+                westArchRoot,
+                new Vector3(-24.0f, 4.125f, -10.5f),
+                new Vector3(9.0f, 0.75f, 3.0f),
+                bridgeMat
+            );
 
+            // 4. WestStairs (6 steps, x in [-27, -21], z in [-4.5, 4.5], depth=1.5m, rise=0.75m)
             var stairsRoot = new GameObject("WestStairs").transform;
             stairsRoot.SetParent(root, false);
-            for (var i = 0; i < 4; i++)
+            for (var i = 0; i < 6; i++)
             {
-                var stepHeight = (i + 1) * 0.5f;
-                var z = -4.0f + i * 1.0f;
-                CreateBox(
+                var stepHeight = (i + 1) * 0.75f;
+                var z = -3.75f + i * 1.5f;
+                CreateProBuilderCube(
                     $"StairStep_{i + 1}",
                     stairsRoot,
-                    new Vector3(-12f, stepHeight * 0.5f, z),
-                    new Vector3(4f, stepHeight, 1f),
+                    new Vector3(-24.0f, stepHeight * 0.5f, z),
+                    new Vector3(6.0f, stepHeight, 1.5f),
                     stairsMat
                 );
             }
 
-            CreateBox("WestMidTerrace", root, new Vector3(-12f, 1f, 0.75f), new Vector3(4f, 2f, 2.5f), stairsMat);
+            // 5. WestUpperLanding (x in [-28.5, -21], z in [4.5, 19.5], y in [0, 4.5])
+            CreateProBuilderCube(
+                "WestUpperLanding",
+                root,
+                new Vector3(-24.75f, 2.25f, 12.0f),
+                new Vector3(7.5f, 4.5f, 15.0f),
+                upperMat
+            );
 
-            var rampRoot = new GameObject("WestRamp").transform;
-            rampRoot.SetParent(root, false);
-            var rampSlope = CreateBox(
-                "RampSurface",
-                rampRoot,
-                new Vector3(-12f, 2.78f, 4.0f),
-                new Vector3(4f, 0.5f, 4.5f),
+            // 6. OverpassBridge (x in [-21, -9], z in [13.5, 18.0], y in [3.75, 4.5], underpass clearance 3.75m)
+            CreateProBuilderCube(
+                "OverpassBridge",
+                root,
+                PathfindingDemoConstants.OverpassBridgeCenter,
+                PathfindingDemoConstants.OverpassBridgeSize,
+                bridgeMat
+            );
+
+            // 7. NorthUnderpassRamp (x in [-21, -9] rising east y: 0 -> 4.5, z in [22.5, 27.0])
+            var northRampRoot = new GameObject("NorthUnderpassRamp").transform;
+            northRampRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "NorthRampSurface",
+                northRampRoot,
+                new Vector3(-15.0f, 1.90f, 24.75f),
+                new Vector3(12.85f, 0.75f, 4.5f),
+                stairsMat,
+                Quaternion.Euler(0f, 0f, 20.556f)
+            );
+            CreateProBuilderCube(
+                "NorthRampBase_1",
+                northRampRoot,
+                new Vector3(-16.5f, 0.45f, 24.75f),
+                new Vector3(3.0f, 0.9f, 4.5f),
                 stairsMat
             );
-            rampSlope.transform.rotation = Quaternion.Euler(-26.565f, 0f, 0f);
-            CreateBox("RampBase", rampRoot, new Vector3(-12f, 1f, 4.0f), new Vector3(4f, 2f, 4f), stairsMat);
+            CreateProBuilderCube(
+                "NorthRampBase_2",
+                northRampRoot,
+                new Vector3(-13.5f, 1.0f, 24.75f),
+                new Vector3(3.0f, 2.0f, 4.5f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "NorthRampBase_3",
+                northRampRoot,
+                new Vector3(-10.5f, 1.55f, 24.75f),
+                new Vector3(3.0f, 3.1f, 4.5f),
+                stairsMat
+            );
 
-            CreateBox("WestUpperLanding", root, new Vector3(-12f, 2f, 8.0f), new Vector3(4f, 4f, 4f), upperMat);
+            // 8. EastArch (x in [21.0, 30.0], z in [-12, -9], opening width 6m, height 3.75m)
+            var eastArchRoot = new GameObject("EastArch").transform;
+            eastArchRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "EastArchPillarLeft",
+                eastArchRoot,
+                new Vector3(21.75f, 1.875f, -10.5f),
+                new Vector3(1.5f, 3.75f, 3.0f),
+                bridgeMat
+            );
+            CreateProBuilderCube(
+                "EastArchPillarRight",
+                eastArchRoot,
+                new Vector3(29.25f, 1.875f, -10.5f),
+                new Vector3(1.5f, 3.75f, 3.0f),
+                bridgeMat
+            );
+            CreateProBuilderCube(
+                "EastArchBeam",
+                eastArchRoot,
+                new Vector3(25.5f, 4.125f, -10.5f),
+                new Vector3(9.0f, 0.75f, 3.0f),
+                bridgeMat
+            );
 
-            // Overpass bridge spanning over lower floor tunnel (x: -10..-6, clearance y: 0..3.5)
-            CreateBox("OverpassBridge", root, new Vector3(-8f, 3.75f, 8.0f), new Vector3(4.2f, 0.5f, 3.0f), bridgeMat);
+            // 9. EastRamp (x in [22.5, 28.5], z in [-3.0, 12.0] rising north y: 0 -> 4.5)
+            var eastRampRoot = new GameObject("EastRamp").transform;
+            eastRampRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "EastRampSurface",
+                eastRampRoot,
+                new Vector3(25.5f, 1.89f, 4.5f),
+                new Vector3(6.0f, 0.75f, 15.66f),
+                stairsMat,
+                Quaternion.Euler(-16.699f, 0f, 0f)
+            );
+            CreateProBuilderCube(
+                "EastRampBase_1",
+                eastRampRoot,
+                new Vector3(25.5f, 0.35f, 2.0f),
+                new Vector3(6.0f, 0.7f, 4.0f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "EastRampBase_2",
+                eastRampRoot,
+                new Vector3(25.5f, 0.95f, 6.0f),
+                new Vector3(6.0f, 1.9f, 4.0f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "EastRampBase_3",
+                eastRampRoot,
+                new Vector3(25.5f, 1.55f, 10.0f),
+                new Vector3(6.0f, 3.1f, 4.0f),
+                stairsMat
+            );
 
-            // Scattered cylinder obstacles on lower floor
+            // 10. EastUpperLanding (x in [21, 28.5], z in [12, 24], y in [0, 4.5])
+            CreateProBuilderCube(
+                "EastUpperLanding",
+                root,
+                new Vector3(24.75f, 2.25f, 18.0f),
+                new Vector3(7.5f, 4.5f, 12.0f),
+                upperMat
+            );
+
+            // 11. CylinderObstacles (7 ProBuilder cylinders on lower floor)
             var cylindersRoot = new GameObject("CylinderObstacles").transform;
             cylindersRoot.SetParent(root, false);
-            CreateCylinder("Cylinder_01", cylindersRoot, new Vector3(-4.5f, 1.5f, -5.0f), 1.0f, 3.0f, obstacleMat);
-            CreateCylinder("Cylinder_02", cylindersRoot, new Vector3(-1.5f, 1.5f, -3.0f), 1.0f, 3.0f, obstacleMat);
-            CreateCylinder("Cylinder_03", cylindersRoot, new Vector3(1.5f, 1.5f, -1.0f), 1.0f, 3.0f, obstacleMat);
-            CreateCylinder("Cylinder_04", cylindersRoot, new Vector3(-3.5f, 1.5f, 1.0f), 1.0f, 3.0f, obstacleMat);
-            CreateCylinder("Cylinder_05", cylindersRoot, new Vector3(2.5f, 1.5f, 2.0f), 1.0f, 3.0f, obstacleMat);
+            CreateProBuilderCylinder("Cylinder_01", cylindersRoot, new Vector3(-7.5f, 1.875f, -12.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_02", cylindersRoot, new Vector3(-3.0f, 1.875f, -6.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_03", cylindersRoot, new Vector3(3.0f, 1.875f, -9.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_04", cylindersRoot, new Vector3(-6.0f, 1.875f, 1.5f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_05", cylindersRoot, new Vector3(1.5f, 1.875f, 4.5f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_06", cylindersRoot, new Vector3(12.0f, 1.875f, -12.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_07", cylindersRoot, new Vector3(15.0f, 1.875f, 3.0f), obstacleMat);
 
-            // Tall tower forcing Air agents to detour laterally rather than flying straight through
-            CreateBox(
+            // 12. AirTower
+            CreateProBuilderCube(
                 "AirTower",
                 root,
                 PathfindingDemoConstants.AirTowerCenter,
@@ -346,47 +506,79 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             );
         }
 
-        private static GameObject CreateBox(
+        private static GameObject CreateProBuilderCube(
             string name,
             Transform parent,
-            Vector3 position,
-            Vector3 scale,
-            Material material
+            Vector3 center,
+            Vector3 size,
+            Material material,
+            Quaternion? rotation = null
         )
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-            go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = position;
-            go.transform.localScale = scale;
-            go.isStatic = true;
-            if (go.TryGetComponent<MeshRenderer>(out var renderer))
-            {
-                renderer.sharedMaterial = material;
-            }
-
-            return go;
+            var pb = ShapeGenerator.GenerateCube(PivotLocation.Center, size);
+            return ConfigureProBuilderTerrain(pb, name, parent, center, rotation ?? Quaternion.identity, material);
         }
 
-        private static GameObject CreateCylinder(
+        private static GameObject CreateProBuilderCylinder(
             string name,
             Transform parent,
-            Vector3 position,
-            float radius,
-            float height,
+            Vector3 center,
             Material material
         )
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
+            var pb = ShapeGenerator.GenerateCylinder(
+                PivotLocation.Center,
+                CylinderAxisDivisions,
+                CylinderRadius,
+                CylinderHeight,
+                CylinderHeightCuts
+            );
+            return ConfigureProBuilderTerrain(pb, name, parent, center, Quaternion.identity, material);
+        }
+
+        private static GameObject ConfigureProBuilderTerrain(
+            ProBuilderMesh pb,
+            string name,
+            Transform parent,
+            Vector3 position,
+            Quaternion rotation,
+            Material material
+        )
+        {
+            var go = pb.gameObject;
             go.name = name;
-            go.transform.SetParent(parent, false);
-            go.transform.position = position;
-            go.transform.localScale = new Vector3(radius * 2f, height * 0.5f, radius * 2f);
+            go.layer = TerrainLayer;
             go.isStatic = true;
+
+            go.transform.SetParent(parent, false);
+            go.transform.SetPositionAndRotation(position, rotation);
+            go.transform.localScale = Vector3.one;
+
+            pb.ToMesh();
+            pb.Refresh();
+
             if (go.TryGetComponent<MeshRenderer>(out var renderer))
             {
                 renderer.sharedMaterial = material;
             }
+
+            if (go.TryGetComponent<BoxCollider>(out var boxCollider))
+            {
+                UnityEngine.Object.DestroyImmediate(boxCollider);
+            }
+
+            if (!go.TryGetComponent<MeshCollider>(out var meshCollider))
+            {
+                meshCollider = go.AddComponent<MeshCollider>();
+            }
+
+            if (go.TryGetComponent<MeshFilter>(out var meshFilter))
+            {
+                meshCollider.sharedMesh = meshFilter.sharedMesh;
+            }
+
+            // 非凸 MeshCollider は Physics.OverlapBox による内部ボクセル判定をすり抜けるため凸化する
+            meshCollider.convex = true;
 
             return go;
         }
@@ -409,37 +601,43 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             disc.name = "BaseDisc";
             disc.transform.SetParent(markerRoot, false);
             disc.transform.localPosition = new Vector3(0f, -0.18f, 0f);
-            disc.transform.localScale = new Vector3(2.4f, 0.12f, 2.4f);
+            disc.transform.localScale = new Vector3(3.4f, 0.16f, 3.4f);
             UnityEngine.Object.DestroyImmediate(disc.GetComponent<Collider>());
             disc.GetComponent<MeshRenderer>().sharedMaterial = material;
 
             var beacon = GameObject.CreatePrimitive(PrimitiveType.Cylinder);
             beacon.name = "Beacon";
             beacon.transform.SetParent(markerRoot, false);
-            beacon.transform.localPosition = new Vector3(0f, 1.3f, 0f);
-            beacon.transform.localScale = new Vector3(0.42f, 1.35f, 0.42f);
+            beacon.transform.localPosition = new Vector3(0f, 1.85f, 0f);
+            beacon.transform.localScale = new Vector3(0.58f, 1.85f, 0.58f);
             UnityEngine.Object.DestroyImmediate(beacon.GetComponent<Collider>());
             beacon.GetComponent<MeshRenderer>().sharedMaterial = material;
 
             var orb = GameObject.CreatePrimitive(PrimitiveType.Sphere);
             orb.name = "BeaconOrb";
             orb.transform.SetParent(markerRoot, false);
-            orb.transform.localPosition = new Vector3(0f, 2.85f, 0f);
-            orb.transform.localScale = new Vector3(0.95f, 0.95f, 0.95f);
+            orb.transform.localPosition = new Vector3(0f, 4.0f, 0f);
+            orb.transform.localScale = new Vector3(1.35f, 1.35f, 1.35f);
             UnityEngine.Object.DestroyImmediate(orb.GetComponent<Collider>());
             orb.GetComponent<MeshRenderer>().sharedMaterial = material;
 
             return markerRoot;
         }
 
-        private static LineRenderer CreatePathLine(string name, Transform parent, Material material, Color color)
+        private static LineRenderer CreatePathLine(
+            string name,
+            Transform parent,
+            Material material,
+            Color color,
+            float width
+        )
         {
             var go = new GameObject(name);
             go.transform.SetParent(parent, false);
             var line = go.AddComponent<LineRenderer>();
             line.sharedMaterial = material;
-            line.startWidth = PathfindingDemoConstants.PathLineWidth;
-            line.endWidth = PathfindingDemoConstants.PathLineWidth;
+            line.startWidth = width;
+            line.endWidth = width;
             line.startColor = color;
             line.endColor = color;
             line.useWorldSpace = true;
@@ -488,6 +686,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 shader = Shader.Find("Standard");
             }
 
+            if (shader == null)
+            {
+                throw new InvalidOperationException($"No compatible Lit shader found for '{assetPath}'.");
+            }
+
             var mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
             if (mat == null)
             {
@@ -521,6 +724,12 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             {
                 shader = Shader.Find("Universal Render Pipeline/Unlit");
             }
+
+            if (shader == null)
+            {
+                throw new InvalidOperationException($"No compatible Unlit shader found for '{assetPath}'.");
+            }
+
             var mat = AssetDatabase.LoadAssetAtPath<Material>(assetPath);
             if (mat == null)
             {

@@ -1,9 +1,11 @@
 using System.Collections;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Linq;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
+using UnityEngine.ProBuilder;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityKits.Pathfinding;
@@ -18,14 +20,14 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
     {
         private const string DemoScenePath = DemoSceneCatalog.PathfindingScenePath;
         private const float FixedSimStep = 0.05f;
-        private const int MaxSimulationSteps = 500;
-        private const float WestElevatedCorridorMaxX = -6.0f;
-        private const float WestElevatedCorridorMinY = 1.5f;
-        private const float WestElevatedCorridorMinZ = 0.0f;
+        private const int MaxSimulationSteps = 700;
         private const float WallClimbMinY = 1.0f;
-        private const float WallClimbMaxY = 3.5f;
-        private const float WallClimbZBand = 1.5f;
+        private const float WallClimbMaxY = 4.0f;
+        private const float WallClimbZBand = 2.0f;
         private const float WallMaxHorizontalNormalY = 0.5f;
+        private const float BridgeDeckMinY = 4.2f;
+        private const float BridgeDeckMaxY = 5.6f;
+        private const float BridgeUnderpassMaxY = 3.0f;
 
         [Test]
         public void DemoSceneCatalog_RegistersPathfindingDemoAndBuildScene()
@@ -43,6 +45,712 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
         }
 
         [UnityTest]
+        public IEnumerator DemoScene_LargeMapDimensionsAndProBuilderMeshes_MeetRequirements()
+        {
+            yield return LoadDemoScene();
+
+            var terrainRoot = GameObject.Find("TerrainRoot");
+            Assert.That(terrainRoot, Is.Not.Null, "TerrainRoot must exist in demo scene.");
+
+            var terrainRenderers = terrainRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: false);
+            Assert.That(
+                terrainRenderers.Length,
+                Is.GreaterThanOrEqualTo(15),
+                "Terrain objects must be present under TerrainRoot."
+            );
+            foreach (var r in terrainRenderers)
+            {
+                Assert.That(
+                    r.GetComponent<ProBuilderMesh>(),
+                    Is.Not.Null,
+                    $"Every terrain MeshRenderer ('{r.name}') must retain a ProBuilderMesh component."
+                );
+            }
+
+            var pbMeshes = terrainRoot.GetComponentsInChildren<ProBuilderMesh>(includeInactive: false);
+            Assert.That(
+                pbMeshes.Length,
+                Is.GreaterThanOrEqualTo(15),
+                "Terrain objects must retain ProBuilderMesh components for Editor editing."
+            );
+
+            var hasBounds = false;
+            var combinedBounds = new Bounds();
+            foreach (var pb in pbMeshes)
+            {
+                Assert.That(pb.gameObject.isStatic, Is.True, $"Terrain '{pb.name}' must be marked static.");
+                var col = pb.GetComponent<Collider>();
+                Assert.That(col, Is.Not.Null, $"Terrain '{pb.name}' must have a Collider.");
+                if (!hasBounds)
+                {
+                    combinedBounds = col.bounds;
+                    hasBounds = true;
+                }
+                else
+                {
+                    combinedBounds.Encapsulate(col.bounds);
+                }
+            }
+
+            Assert.That(hasBounds, Is.True);
+            Assert.That(
+                combinedBounds.size.x,
+                Is.GreaterThanOrEqualTo(PathfindingDemoConstants.MinRequiredTerrainWidthX),
+                $"Terrain X width ({combinedBounds.size.x:F2}m) must be >= {PathfindingDemoConstants.MinRequiredTerrainWidthX:F1}m."
+            );
+            Assert.That(
+                combinedBounds.size.z,
+                Is.GreaterThanOrEqualTo(PathfindingDemoConstants.MinRequiredTerrainDepthZ),
+                $"Terrain Z depth ({combinedBounds.size.z:F2}m) must be >= {PathfindingDemoConstants.MinRequiredTerrainDepthZ:F1}m."
+            );
+
+            var legacyArea =
+                PathfindingDemoConstants.LegacyTerrainWidthX * PathfindingDemoConstants.LegacyTerrainDepthZ;
+            var actualArea = combinedBounds.size.x * combinedBounds.size.z;
+            var areaRatio = actualArea / legacyArea;
+            Assert.That(
+                areaRatio,
+                Is.GreaterThanOrEqualTo(4.0f),
+                $"Terrain footprint area ratio ({areaRatio:F2}x) must be >= 4.0x."
+            );
+
+            TestContext.WriteLine(
+                $"[PathfindingDemoMetrics] TerrainBounds=({combinedBounds.size.x:F2}m x {combinedBounds.size.z:F2}m), Area={actualArea:F1}m2, Ratio={areaRatio:F2}x, ProBuilderMeshes={pbMeshes.Length}"
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_OverpassOverAndUnderRoutes_BothPassableAndCrowdReaches()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+            var groundProfile = PathfindingDemoConstants.CreateGroundProfile();
+            var bridgeMinX =
+                PathfindingDemoConstants.OverpassBridgeCenter.x - PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+            var bridgeMaxX =
+                PathfindingDemoConstants.OverpassBridgeCenter.x + PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+            var bridgeMinZ =
+                PathfindingDemoConstants.OverpassBridgeCenter.z - PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+            var bridgeMaxZ =
+                PathfindingDemoConstants.OverpassBridgeCenter.z + PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+
+            // 1. Overpass OVER route (WestUpperLanding -> UpperTerrace across OverpassBridge)
+            var overPath = new List<Vector3>(64);
+            var overStatus = controller.TryFindPathImmediate(
+                new Vector3(-24.0f, 4.875f, 15.75f),
+                new Vector3(-3.0f, 4.875f, 15.75f),
+                in groundProfile,
+                overPath
+            );
+            Assert.That(overStatus, Is.EqualTo(PathStatus.Complete), "Overpass OVER path must be complete.");
+            Assert.That(
+                PathContainsSampleInBox(
+                    overPath,
+                    bridgeMinX,
+                    bridgeMaxX,
+                    BridgeDeckMinY,
+                    BridgeDeckMaxY,
+                    bridgeMinZ,
+                    bridgeMaxZ
+                ),
+                Is.True,
+                "Overpass OVER path must cross OverpassBridge at deck top elevation."
+            );
+
+            // 2. Overpass UNDER route (South of bridge -> North of bridge under OverpassBridge)
+            var underPath = new List<Vector3>(64);
+            var underStatus = controller.TryFindPathImmediate(
+                new Vector3(-15.0f, 0.375f, 4.0f),
+                new Vector3(-15.0f, 0.375f, 22.0f),
+                in groundProfile,
+                underPath
+            );
+            Assert.That(underStatus, Is.EqualTo(PathStatus.Complete), "Overpass UNDER path must be complete.");
+            Assert.That(
+                PathContainsSampleInBox(
+                    underPath,
+                    bridgeMinX,
+                    bridgeMaxX,
+                    PathfindingDemoConstants.LowerFloorTopY,
+                    BridgeUnderpassMaxY,
+                    bridgeMinZ,
+                    bridgeMaxZ
+                ),
+                Is.True,
+                "Overpass UNDER path must pass beneath OverpassBridge within underpass clearance height."
+            );
+
+            // 3. Verify Ground crowd traverses underpass to reach north-west lower goal
+            var underGoal = new Vector3(-15.0f, 0.375f, 22.0f);
+            Assert.That(controller.SetGoalWorld(underGoal), Is.True, "Underpass goal must be reachable by all modes.");
+            var groundPassedUnderBridge = false;
+            var requiredArrivals = PathfindingDemoConstants.AgentsPerMode / 2;
+            for (var step = 0; step < MaxSimulationSteps; step++)
+            {
+                controller.StepSimulation(FixedSimStep);
+                if (!groundPassedUnderBridge)
+                {
+                    var positions = controller.GroundCrowd.Positions;
+                    for (var i = 0; i < positions.Length; i++)
+                    {
+                        var p = positions[i];
+                        if (
+                            p.x >= bridgeMinX
+                            && p.x <= bridgeMaxX
+                            && p.z >= bridgeMinZ
+                            && p.z <= bridgeMaxZ
+                            && p.y <= BridgeUnderpassMaxY
+                        )
+                        {
+                            groundPassedUnderBridge = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (groundPassedUnderBridge && controller.CountArrived(LocomotionMode.Ground) >= requiredArrivals)
+                {
+                    break;
+                }
+            }
+
+            Assert.That(groundPassedUnderBridge, Is.True, "Ground crowd must actually pass underneath OverpassBridge.");
+            Assert.That(
+                controller.CountArrived(LocomotionMode.Ground),
+                Is.GreaterThanOrEqualTo(requiredArrivals),
+                "Ground crowd must reach the underpass destination."
+            );
+
+            // 4. Verify Ground crowd traverses OVER OverpassBridge deck and arrives
+            controller.RestartMode(LocomotionMode.Ground);
+            var overDeckGoal = new Vector3(-15.0f, 4.875f, 15.75f);
+            Assert.That(controller.SetGoalWorld(overDeckGoal), Is.True, "Overpass deck goal must be reachable.");
+            var groundCrossedOverBridge = false;
+            for (var step = 0; step < MaxSimulationSteps; step++)
+            {
+                controller.StepSimulation(FixedSimStep);
+                if (!groundCrossedOverBridge)
+                {
+                    var positions = controller.GroundCrowd.Positions;
+                    for (var i = 0; i < positions.Length; i++)
+                    {
+                        var p = positions[i];
+                        if (
+                            p.x >= bridgeMinX
+                            && p.x <= bridgeMaxX
+                            && p.z >= bridgeMinZ
+                            && p.z <= bridgeMaxZ
+                            && p.y >= BridgeDeckMinY
+                            && p.y <= BridgeDeckMaxY
+                        )
+                        {
+                            groundCrossedOverBridge = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (groundCrossedOverBridge && controller.CountArrived(LocomotionMode.Ground) >= requiredArrivals)
+                {
+                    break;
+                }
+            }
+
+            Assert.That(
+                groundCrossedOverBridge,
+                Is.True,
+                "Ground crowd must actually traverse OVER OverpassBridge deck."
+            );
+            Assert.That(
+                controller.CountArrived(LocomotionMode.Ground),
+                Is.GreaterThanOrEqualTo(requiredArrivals),
+                "Ground crowd must reach the overpass deck destination."
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_MultipleCandidateRoutes_AllReachableDistinctAndShortestMatchesSelected()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+
+            var displayModel = controller.RouteDisplayModel;
+            Assert.That(
+                displayModel.CandidateRoutes.Count,
+                Is.GreaterThanOrEqualTo(PathfindingDemoConstants.CandidateRouteCount),
+                "At least 3 Ground candidate routes must be evaluated."
+            );
+
+            var minCandidateLength = float.MaxValue;
+            var minCandidateIndex = -1;
+            var maxCandidateLength = 0f;
+            var shortestCount = 0;
+
+            for (var i = 0; i < displayModel.CandidateRoutes.Count; i++)
+            {
+                var candidate = displayModel.CandidateRoutes[i];
+                Assert.That(candidate.IsReachable, Is.True, $"Candidate '{candidate.Name}' must be reachable.");
+                Assert.That(candidate.LengthMeters, Is.GreaterThan(0f));
+                if (candidate.LengthMeters < minCandidateLength)
+                {
+                    minCandidateLength = candidate.LengthMeters;
+                    minCandidateIndex = i;
+                }
+
+                if (candidate.LengthMeters > maxCandidateLength)
+                {
+                    maxCandidateLength = candidate.LengthMeters;
+                }
+
+                if (candidate.IsShortest)
+                {
+                    shortestCount++;
+                }
+
+                TestContext.WriteLine(
+                    $"[PathfindingDemoMetrics] Candidate[{i}] '{candidate.Name}': {candidate.LengthMeters:F2}m (Shortest={candidate.IsShortest})"
+                );
+            }
+
+            Assert.That(shortestCount, Is.EqualTo(1), "Exactly one candidate must be marked shortest.");
+            Assert.That(
+                displayModel.ShortestCandidateIndex,
+                Is.EqualTo(minCandidateIndex),
+                "ShortestCandidateIndex must match minimum candidate length."
+            );
+            Assert.That(
+                displayModel.CandidateRoutes[minCandidateIndex].IsShortest,
+                Is.True,
+                "Minimum-length candidate must carry IsShortest=true."
+            );
+
+            // Structural distinctness verification on candidate waypoint sequences
+            var bridgeMinX =
+                PathfindingDemoConstants.OverpassBridgeCenter.x - PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+            var bridgeMaxX =
+                PathfindingDemoConstants.OverpassBridgeCenter.x + PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+            var bridgeMinZ =
+                PathfindingDemoConstants.OverpassBridgeCenter.z - PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+            var bridgeMaxZ =
+                PathfindingDemoConstants.OverpassBridgeCenter.z + PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+
+            Assert.That(
+                controller
+                    .CandidatePaths[0]
+                    .Any(p =>
+                        p.x >= bridgeMinX
+                        && p.x <= bridgeMaxX
+                        && p.z >= bridgeMinZ
+                        && p.z <= bridgeMaxZ
+                        && p.y >= BridgeDeckMinY
+                    ),
+                Is.True,
+                "Candidate 0 must cross OVER OverpassBridge."
+            );
+            Assert.That(
+                controller
+                    .CandidatePaths[1]
+                    .Any(p =>
+                        p.x >= bridgeMinX
+                        && p.x <= bridgeMaxX
+                        && p.z >= bridgeMinZ
+                        && p.z <= bridgeMaxZ
+                        && p.y <= BridgeUnderpassMaxY
+                    ),
+                Is.True,
+                "Candidate 1 must pass UNDER OverpassBridge."
+            );
+            Assert.That(
+                controller.CandidatePaths[2].Any(p => p.x >= 20.0f),
+                Is.True,
+                "Candidate 2 must route via East corridor."
+            );
+
+            var selectedGroundLength = displayModel.GroundLengthMeters;
+            Assert.That(
+                selectedGroundLength,
+                Is.LessThanOrEqualTo(minCandidateLength + PathfindingDemoConstants.CandidateShortestToleranceMeters),
+                $"Unconstrained Ground path ({selectedGroundLength:F2}m) must be <= shortest candidate ({minCandidateLength:F2}m) + tolerance ({PathfindingDemoConstants.CandidateShortestToleranceMeters:F2}m)."
+            );
+            Assert.That(
+                maxCandidateLength,
+                Is.GreaterThanOrEqualTo(selectedGroundLength + PathfindingDemoConstants.CandidateMinExtraLengthMeters),
+                $"At least one candidate ({maxCandidateLength:F2}m) must be clearly longer than selected ({selectedGroundLength:F2}m)."
+            );
+
+            TestContext.WriteLine(
+                $"[PathfindingDemoMetrics] SelectedLengths: Ground={displayModel.GroundLengthMeters:F2}m, Surface={displayModel.SurfaceLengthMeters:F2}m, Air={displayModel.AirLengthMeters:F2}m"
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_ScreenTapRaycastGuiRejectionAndLayerPreservingSnapping_WorkCorrectly()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            var camera = Camera.main;
+            Assert.That(controller, Is.Not.Null);
+            Assert.That(camera, Is.Not.Null);
+
+            // 1. UI panel rejection
+            var guiScreenPos = new Vector2(40f, Screen.height - 40f);
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(guiScreenPos),
+                Is.True,
+                "Top-left point must fall inside active GUI panel."
+            );
+            var goalBeforeGuiTap = controller.CurrentGoal;
+            Assert.That(
+                controller.TryTapScreenPoint(guiScreenPos, camera),
+                Is.False,
+                "Tapping inside GUI panel must not change goal."
+            );
+            Assert.That(controller.CurrentGoal, Is.EqualTo(goalBeforeGuiTap));
+
+            // 2. Screen-coordinate tap -> Raycast -> Goal update -> Display model update -> 3-mode movement
+            var targetWorld = new Vector3(12.0f, PathfindingDemoConstants.UpperTerraceTopY, 21.0f);
+            var tapScreenPos = camera.WorldToScreenPoint(targetWorld);
+            Assert.That(tapScreenPos.z, Is.GreaterThan(0f));
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(new Vector2(tapScreenPos.x, tapScreenPos.y)),
+                Is.False,
+                "Target screen point must be outside GUI panel."
+            );
+
+            var groundLenBefore = controller.RouteDisplayModel.GroundLengthMeters;
+            var surfaceLenBefore = controller.RouteDisplayModel.SurfaceLengthMeters;
+            var airLenBefore = controller.RouteDisplayModel.AirLengthMeters;
+            var tapResult = controller.TryTapScreenPoint(new Vector2(tapScreenPos.x, tapScreenPos.y), camera);
+            Assert.That(tapResult, Is.True, "Screen tap on UpperTerrace must succeed for all 3 modes.");
+            Assert.That(
+                Vector3.Distance(
+                    controller.CurrentGoal,
+                    new Vector3(
+                        12.0f,
+                        PathfindingDemoConstants.UpperTerraceTopY + PathfindingDemoConstants.RaycastGoalOffset,
+                        21.0f
+                    )
+                ),
+                Is.LessThan(1.2f),
+                "CurrentGoal must move to tapped terrain location."
+            );
+            Assert.That(
+                Mathf.Abs(controller.RouteDisplayModel.GroundLengthMeters - groundLenBefore),
+                Is.GreaterThan(0.5f),
+                "Display model Ground path length must update when goal changes."
+            );
+            Assert.That(
+                Mathf.Abs(controller.RouteDisplayModel.SurfaceLengthMeters - surfaceLenBefore),
+                Is.GreaterThan(0.5f),
+                "Display model Surface path length must update when goal changes."
+            );
+            Assert.That(
+                Mathf.Abs(controller.RouteDisplayModel.AirLengthMeters - airLenBefore),
+                Is.GreaterThan(0.5f),
+                "Display model Air path length must update when goal changes."
+            );
+            Assert.That(
+                controller.RouteDisplayModel.GroundLengthMeters,
+                Is.EqualTo(PathfindingDemoRouteComparison.ComputePathLength(controller.GroundPath)).Within(0.05f)
+            );
+            Assert.That(
+                controller.RouteDisplayModel.SurfaceLengthMeters,
+                Is.EqualTo(PathfindingDemoRouteComparison.ComputePathLength(controller.SurfacePath)).Within(0.05f)
+            );
+            Assert.That(
+                controller.RouteDisplayModel.AirLengthMeters,
+                Is.EqualTo(PathfindingDemoRouteComparison.ComputePathLength(controller.AirPath)).Within(0.05f)
+            );
+
+            var initialGroundDist = Vector3.Distance(
+                ToVector3(controller.GroundCrowd.GetPosition(0)),
+                controller.GroundResolvedGoal
+            );
+            var initialSurfaceDist = Vector3.Distance(
+                ToVector3(controller.SurfaceCrowd.GetPosition(0)),
+                controller.SurfaceResolvedGoal
+            );
+            var initialAirDist = Vector3.Distance(
+                ToVector3(controller.AirCrowd.GetPosition(0)),
+                controller.AirResolvedGoal
+            );
+
+            for (var i = 0; i < 60; i++)
+            {
+                controller.StepSimulation(FixedSimStep);
+            }
+
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), controller.GroundResolvedGoal),
+                Is.LessThan(initialGroundDist - 1.0f),
+                "Ground crowd must move toward tapped goal without pressing restart."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), controller.SurfaceResolvedGoal),
+                Is.LessThan(initialSurfaceDist - 1.0f),
+                "Surface crowd must move toward tapped goal without pressing restart."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), controller.AirResolvedGoal),
+                Is.LessThan(initialAirDist - 1.0f),
+                "Air crowd must move toward tapped goal without pressing restart."
+            );
+
+            // 3. Layer-preserving snapping across bridge top, underpass floor, ramp, and vertical wall
+            Assert.That(controller.SetGoalWorld(new Vector3(-15.0f, 4.875f, 15.75f)), Is.True);
+            Assert.That(
+                controller.GroundResolvedGoal.y,
+                Is.GreaterThanOrEqualTo(BridgeDeckMinY),
+                "Bridge top goal must stay on upper deck and never snap to lower floor."
+            );
+
+            Assert.That(controller.SetGoalWorld(new Vector3(-15.0f, 0.375f, 15.75f)), Is.True);
+            Assert.That(
+                controller.GroundResolvedGoal.y,
+                Is.LessThanOrEqualTo(1.5f),
+                "Bridge underpass goal must stay on lower floor and never snap to bridge deck."
+            );
+
+            Assert.That(controller.SetGoalWorld(new Vector3(25.5f, 2.625f, 4.5f)), Is.True);
+            Assert.That(
+                controller.GroundResolvedGoal.y,
+                Is.InRange(1.2f, 4.0f),
+                "East ramp goal must stay on ramp elevation."
+            );
+
+            var groundGoalBeforeWall = controller.GroundResolvedGoal;
+            controller.SetGoalWorld(new Vector3(0.0f, 2.25f, PathfindingDemoConstants.UpperWallZ - 0.375f));
+            Assert.That(
+                controller.SurfaceResolvedGoal.y,
+                Is.InRange(1.0f, 4.0f),
+                "Vertical wall goal must stay on wall height for Surface mode."
+            );
+            Assert.That(
+                Mathf.Abs(controller.SurfaceResolvedGoal.x),
+                Is.LessThan(2.0f),
+                "Surface goal must actually move to front wall X=0 (not stay at previous EastRamp X=25.5)."
+            );
+            Assert.That(
+                Mathf.Abs(controller.SurfaceResolvedGoal.z - PathfindingDemoConstants.UpperWallZ),
+                Is.LessThan(1.5f),
+                "Surface goal must stay on front wall Z."
+            );
+            Assert.That(
+                controller.SurfaceNote,
+                Does.Not.Contain("kept"),
+                "Surface must accept the vertical wall goal."
+            );
+            Assert.That(
+                controller.GroundResolvedGoal,
+                Is.EqualTo(groundGoalBeforeWall),
+                "Ground must reject vertical mid-wall goal and keep previous valid goal."
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_CameraRigGestureDisambiguationAndPostRotationRaycast_WorkCorrectly()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            var camera = Camera.main;
+            Assert.That(controller, Is.Not.Null);
+            Assert.That(camera, Is.Not.Null);
+
+            var rig = controller.CameraRig;
+            rig.ResetView();
+            rig.ApplyToCamera(camera);
+
+            var initialTarget = rig.Target;
+            var initialYaw = rig.YawDegrees;
+            var initialPitch = rig.PitchDegrees;
+            var initialDistance = rig.Distance;
+
+            // 1. Short tap below threshold emits tap and does not rotate camera
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 1.0f, startedOnGui: false);
+            rig.MovePrimaryPointer(new Vector2(604f, 503f), dpi: 96f);
+            var isTap = rig.EndPrimaryPointer(new Vector2(604f, 503f), 1.12f, endedOnGui: false, out var tapPos);
+            Assert.That(isTap, Is.True, "Short movement within threshold must emit tap.");
+            Assert.That(tapPos, Is.EqualTo(new Vector2(604f, 503f)));
+            Assert.That(rig.YawDegrees, Is.EqualTo(initialYaw));
+            Assert.That(rig.PitchDegrees, Is.EqualTo(initialPitch));
+
+            // 2. Swipe above threshold rotates yaw & pitch, preserves target & distance, never emits tap
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 2.0f, startedOnGui: false);
+            rig.MovePrimaryPointer(new Vector2(760f, 420f), dpi: 96f);
+            var swipeEmittedTap = rig.EndPrimaryPointer(new Vector2(760f, 420f), 2.2f, endedOnGui: false, out _);
+            Assert.That(swipeEmittedTap, Is.False, "Swipe exceeding threshold must never emit tap.");
+            Assert.That(
+                Mathf.Abs(rig.YawDegrees - initialYaw),
+                Is.GreaterThan(5f),
+                "Horizontal swipe must change yaw."
+            );
+            Assert.That(
+                Mathf.Abs(rig.PitchDegrees - initialPitch),
+                Is.GreaterThan(2f),
+                "Vertical swipe must change pitch."
+            );
+            Assert.That(
+                Vector3.Distance(rig.Target, initialTarget),
+                Is.LessThan(0.001f),
+                "Orbit rotation must preserve focus target."
+            );
+            Assert.That(
+                Mathf.Abs(rig.Distance - initialDistance),
+                Is.LessThan(0.001f),
+                "Orbit rotation must preserve zoom distance."
+            );
+
+            // 2b. Fast 1-frame flick without intermediate MovePrimaryPointer must never emit tap
+            var yawBeforeFlick = rig.YawDegrees;
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 2.5f, startedOnGui: false);
+            var flickEmittedTap = rig.EndPrimaryPointer(
+                new Vector2(780f, 500f),
+                2.55f,
+                endedOnGui: false,
+                out _,
+                dpi: 96f
+            );
+            Assert.That(flickEmittedTap, Is.False, "Fast 1-frame flick exceeding threshold must not emit tap.");
+            Assert.That(
+                Mathf.Abs(rig.YawDegrees - yawBeforeFlick),
+                Is.GreaterThan(5f),
+                "Fast flick must still rotate."
+            );
+
+            // 2c. Long press exceeding TapMaxDurationSeconds must not emit tap
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 2.6f, startedOnGui: false);
+            var longPressTap = rig.EndPrimaryPointer(
+                new Vector2(602f, 501f),
+                2.6f + PathfindingDemoConstants.TapMaxDurationSeconds + 0.1f,
+                endedOnGui: false,
+                out _,
+                dpi: 96f
+            );
+            Assert.That(longPressTap, Is.False, "Long press exceeding TapMaxDurationSeconds must not emit tap.");
+
+            // 2d. Press outside GUI then release inside GUI must not emit tap
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 3.2f, startedOnGui: false);
+            var releaseOnGuiTap = rig.EndPrimaryPointer(
+                new Vector2(602f, 501f),
+                3.25f,
+                endedOnGui: true,
+                out _,
+                dpi: 96f
+            );
+            Assert.That(releaseOnGuiTap, Is.False, "Releasing inside GUI panel must not emit tap.");
+
+            // 3. Pitch clamp exact upper/lower bounds
+            rig.Orbit(new Vector2(0f, 5000f));
+            Assert.That(
+                rig.PitchDegrees,
+                Is.EqualTo(PathfindingDemoConstants.CameraMinPitchDegrees).Within(0.01f),
+                "Extreme positive vertical delta must clamp to CameraMinPitchDegrees."
+            );
+            rig.Orbit(new Vector2(0f, -5000f));
+            Assert.That(
+                rig.PitchDegrees,
+                Is.EqualTo(PathfindingDemoConstants.CameraMaxPitchDegrees).Within(0.01f),
+                "Extreme negative vertical delta must clamp to CameraMaxPitchDegrees."
+            );
+
+            // 4. Multi-touch pan / secondary pan / pinch / wheel cancel tap and clamp exact bounds
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 3.5f, startedOnGui: false);
+            rig.NotifyMultiTouchPan(new Vector2(50000f, 50000f));
+            Assert.That(
+                rig.EndPrimaryPointer(new Vector2(600f, 500f), 3.55f, endedOnGui: false, out _, dpi: 96f),
+                Is.False
+            );
+            Assert.That(
+                rig.Target.x,
+                Is.InRange(PathfindingDemoConstants.CameraTargetMinX, PathfindingDemoConstants.CameraTargetMaxX)
+            );
+            Assert.That(
+                rig.Target.z,
+                Is.InRange(PathfindingDemoConstants.CameraTargetMinZ, PathfindingDemoConstants.CameraTargetMaxZ)
+            );
+
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 3.8f, startedOnGui: false);
+            rig.NotifySecondaryPan(new Vector2(-120f, 60f));
+            Assert.That(
+                rig.EndPrimaryPointer(new Vector2(600f, 500f), 3.85f, endedOnGui: false, out _, dpi: 96f),
+                Is.False
+            );
+
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 4.0f, startedOnGui: false);
+            rig.NotifyPinchZoom(50000f);
+            Assert.That(
+                rig.EndPrimaryPointer(new Vector2(600f, 500f), 4.05f, endedOnGui: false, out _, dpi: 96f),
+                Is.False
+            );
+            Assert.That(
+                rig.Distance,
+                Is.EqualTo(PathfindingDemoConstants.CameraMinDistance).Within(0.01f),
+                "Extreme pinch-in must clamp to CameraMinDistance."
+            );
+
+            rig.BeginPrimaryPointer(new Vector2(600f, 500f), 5.0f, startedOnGui: false);
+            rig.NotifyWheelZoom(-50000f);
+            Assert.That(
+                rig.EndPrimaryPointer(new Vector2(600f, 500f), 5.05f, endedOnGui: false, out _, dpi: 96f),
+                Is.False
+            );
+            Assert.That(
+                rig.Distance,
+                Is.EqualTo(PathfindingDemoConstants.CameraMaxDistance).Within(0.01f),
+                "Extreme wheel-out must clamp to CameraMaxDistance."
+            );
+
+            // 5. Started-on-GUI pointer neither rotates nor emits tap
+            var yawBeforeGui = rig.YawDegrees;
+            rig.BeginPrimaryPointer(new Vector2(40f, Screen.height - 40f), 6.0f, startedOnGui: true);
+            rig.MovePrimaryPointer(new Vector2(200f, Screen.height - 100f), dpi: 96f);
+            Assert.That(
+                rig.EndPrimaryPointer(new Vector2(200f, Screen.height - 100f), 6.1f, endedOnGui: false, out _),
+                Is.False
+            );
+            Assert.That(rig.YawDegrees, Is.EqualTo(yawBeforeGui));
+
+            // 6. Raycast after rotation accurately hits terrain
+            var postRotateTarget = new Vector3(-15.0f, PathfindingDemoConstants.OverpassBridgeDeckTopY, 15.75f);
+            controller.SetCameraPose(postRotateTarget, 125f, 40f, 45f);
+            var rotatedScreen = camera.WorldToScreenPoint(postRotateTarget);
+            Assert.That(rotatedScreen.z, Is.GreaterThan(0f));
+            Assert.That(
+                controller.TryTapScreenPoint(new Vector2(rotatedScreen.x, rotatedScreen.y), camera),
+                Is.True,
+                "Tap after camera rotation must raycast and set goal on visible terrain."
+            );
+            Assert.That(
+                Vector3.Distance(
+                    controller.CurrentGoal,
+                    new Vector3(
+                        -15.0f,
+                        PathfindingDemoConstants.OverpassBridgeDeckTopY + PathfindingDemoConstants.RaycastGoalOffset,
+                        15.75f
+                    )
+                ),
+                Is.LessThan(1.5f),
+                "Post-rotation tap must land on OverpassBridge deck."
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
         public IEnumerator DemoScene_ThreeLocomotionModes_ShowStructuralRouteDivergenceAndReachGoal()
         {
             yield return LoadDemoScene();
@@ -57,62 +765,43 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(controller.SurfacePath.Count, Is.GreaterThan(2), "Surface preview path must be valid.");
             Assert.That(controller.AirPath.Count, Is.GreaterThan(2), "Air preview path must be valid.");
 
-            var groundLength = ComputePathLength(controller.GroundPath);
-            var surfaceLength = ComputePathLength(controller.SurfacePath);
-            var airLength = ComputePathLength(controller.AirPath);
+            var groundLength = PathfindingDemoRouteComparison.ComputePathLength(controller.GroundPath);
+            var surfaceLength = PathfindingDemoRouteComparison.ComputePathLength(controller.SurfacePath);
+            var airLength = PathfindingDemoRouteComparison.ComputePathLength(controller.AirPath);
 
             Assert.That(
                 groundLength,
-                Is.GreaterThan(airLength * 1.25f),
+                Is.GreaterThan(airLength * 1.15f),
                 $"Ground detour path ({groundLength:F2}m) must be clearly longer than Air path ({airLength:F2}m)."
             );
             Assert.That(
                 groundLength,
-                Is.GreaterThan(surfaceLength * 1.15f),
-                $"Ground detour path ({groundLength:F2}m) must be longer than Surface wall-climb path ({surfaceLength:F2}m)."
-            );
-            Assert.That(
-                controller.GroundPath.Any(p =>
-                    p.x < WestElevatedCorridorMaxX && p.y > WestElevatedCorridorMinY && p.z > WestElevatedCorridorMinZ
-                ),
-                Is.True,
-                "Ground path must ascend via the west elevated corridor (stairs/ramp/overpass)."
+                Is.GreaterThan(surfaceLength * 1.10f),
+                $"Ground detour path ({groundLength:F2}m) must be clearly longer than Surface wall-climb path ({surfaceLength:F2}m)."
             );
 
-            var groundUsedWestElevatedCorridor = false;
+            // Measure FlowField + A* + Candidate rebuild cost on goal update
+            var sw = Stopwatch.StartNew();
+            controller.SetGoalWorld(PathfindingDemoConstants.DefaultGoalPosition);
+            sw.Stop();
+            TestContext.WriteLine(
+                $"[PathfindingDemoMetrics] SetGoalWorldRebuildMs={sw.Elapsed.TotalMilliseconds:F2}ms"
+            );
+
             var surfaceClimbedFrontWall = false;
             var airEnteredTower = false;
             var towerBounds = new Bounds(
                 PathfindingDemoConstants.AirTowerCenter,
-                PathfindingDemoConstants.AirTowerSize - new Vector3(0.4f, 0.4f, 0.4f)
+                PathfindingDemoConstants.AirTowerSize - new Vector3(0.6f, 0.6f, 0.6f)
             );
 
             var groundArrivalStep = -1;
-            var surfaceArrivalStep = -1;
             var airArrivalStep = -1;
             var requiredArrivals = PathfindingDemoConstants.AgentsPerMode / 2;
 
             for (var step = 0; step < MaxSimulationSteps; step++)
             {
                 controller.StepSimulation(FixedSimStep);
-
-                if (!groundUsedWestElevatedCorridor)
-                {
-                    var groundPositions = controller.GroundCrowd.Positions;
-                    for (var i = 0; i < groundPositions.Length; i++)
-                    {
-                        var p = groundPositions[i];
-                        if (
-                            p.x < WestElevatedCorridorMaxX
-                            && p.y > WestElevatedCorridorMinY
-                            && p.z > WestElevatedCorridorMinZ
-                        )
-                        {
-                            groundUsedWestElevatedCorridor = true;
-                            break;
-                        }
-                    }
-                }
 
                 if (!surfaceClimbedFrontWall)
                 {
@@ -154,11 +843,6 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                     groundArrivalStep = step;
                 }
 
-                if (surfaceArrivalStep < 0 && controller.CountArrived(LocomotionMode.Surface) > 0)
-                {
-                    surfaceArrivalStep = step;
-                }
-
                 if (airArrivalStep < 0 && controller.CountArrived(LocomotionMode.Air) > 0)
                 {
                     airArrivalStep = step;
@@ -174,11 +858,6 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 }
             }
 
-            Assert.That(
-                groundUsedWestElevatedCorridor,
-                Is.True,
-                "Ground crowd must traverse the west elevated stairs/ramp/overpass corridor."
-            );
             Assert.That(
                 surfaceClimbedFrontWall,
                 Is.True,
@@ -226,11 +905,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             controller.RestartMode(LocomotionMode.Ground);
             var groundAfterReset = controller.GroundCrowd.GetPosition(0);
             Assert.That(
-                Vector3.Distance(
-                    new Vector3(groundAfterReset.x, groundAfterReset.y, groundAfterReset.z),
-                    PathfindingDemoConstants.GroundStartCenter
-                ),
-                Is.LessThan(3.0f),
+                Vector3.Distance(ToVector3(groundAfterReset), PathfindingDemoConstants.GroundStartCenter),
+                Is.LessThan(3.5f),
                 "RestartMode(Ground) must reset Ground agents near start anchor."
             );
             Assert.That(
@@ -242,52 +918,47 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             controller.RestartAll();
             var airAfterReset = controller.AirCrowd.GetPosition(0);
             Assert.That(
-                Vector3.Distance(
-                    new Vector3(airAfterReset.x, airAfterReset.y, airAfterReset.z),
-                    PathfindingDemoConstants.AirStartCenter
-                ),
-                Is.LessThan(3.0f),
+                Vector3.Distance(ToVector3(airAfterReset), PathfindingDemoConstants.AirStartCenter),
+                Is.LessThan(3.5f),
                 "RestartAll must reset Air agents near start anchor."
             );
 
-            var newGoal = new Vector3(8.0f, 4.25f, 9.5f);
+            var newGoal = new Vector3(10.0f, 4.875f, 19.5f);
             var allReachable = controller.SetGoalWorld(newGoal);
             Assert.That(allReachable, Is.True, "Valid upper terrace goal must be reachable by all modes.");
             Assert.That(Vector3.Distance(controller.CurrentGoal, newGoal), Is.LessThan(0.01f));
 
-            // Mid-air goal: Air can reach it, but Ground cannot; Ground must keep previous goal with a status note
+            // Mid-air goal: Air can reach it, Ground cannot; Ground keeps previous goal with status note
             var groundGoalBeforeMidAir = controller.GroundResolvedGoal;
-            var midAirGoal = new Vector3(0.0f, 7.5f, 0.0f);
+            var midAirGoal = new Vector3(0.0f, 9.5f, 0.0f);
             var midAirResult = controller.SetGoalWorld(midAirGoal);
-            Assert.That(midAirResult, Is.False, "Mid-air goal must report partial/mode-specific unreachability.");
-            Assert.That(
-                controller.GroundResolvedGoal,
-                Is.EqualTo(groundGoalBeforeMidAir),
-                "Ground must keep its previous valid goal when target is in mid-air."
-            );
-            Assert.That(controller.GroundNote, Is.Not.Empty, "Ground must show a status note for mid-air target.");
-            Assert.That(
-                Vector3.Distance(controller.AirResolvedGoal, midAirGoal),
-                Is.LessThan(1.0f),
-                "Air must accept the mid-air target."
-            );
+            Assert.That(midAirResult, Is.False, "Mid-air goal must report partial unreachability.");
+            Assert.That(controller.GroundResolvedGoal, Is.EqualTo(groundGoalBeforeMidAir));
+            Assert.That(controller.GroundNote, Is.Not.Empty);
+            Assert.That(Vector3.Distance(controller.AirResolvedGoal, midAirGoal), Is.LessThan(1.5f));
 
-            // Out-of-bounds goal: all modes fail, current goal marker remains unchanged
+            // Out-of-bounds goal: all modes fail, current goal remains unchanged
             var goalBeforeOutside = controller.CurrentGoal;
-            var outsideResult = controller.SetGoalWorld(new Vector3(100f, 100f, 100f));
-            Assert.That(outsideResult, Is.False, "Out-of-bounds goal must be reported as unreachable.");
-            Assert.That(
-                controller.CurrentGoal,
-                Is.EqualTo(goalBeforeOutside),
-                "When all modes reject a goal, CurrentGoal must stay at previous valid position."
-            );
+            var outsideResult = controller.SetGoalWorld(new Vector3(200f, 200f, 200f));
+            Assert.That(outsideResult, Is.False);
+            Assert.That(controller.CurrentGoal, Is.EqualTo(goalBeforeOutside));
 
             controller.ResetGoal();
             Assert.That(
                 Vector3.Distance(controller.CurrentGoal, PathfindingDemoConstants.DefaultGoalPosition),
-                Is.LessThan(0.01f),
-                "ResetGoal must restore DefaultGoalPosition."
+                Is.LessThan(0.01f)
             );
+
+            // Candidate visibility and GUI collapse toggles
+            controller.SetCandidateRoutesVisible(false);
+            Assert.That(controller.ShowCandidateRoutes, Is.False);
+            controller.SetCandidateRoutesVisible(true);
+            Assert.That(controller.ShowCandidateRoutes, Is.True);
+
+            controller.SetGuiCollapsed(true);
+            Assert.That(controller.IsGuiCollapsed, Is.True);
+            controller.SetGuiCollapsed(false);
+            Assert.That(controller.IsGuiCollapsed, Is.False);
 
             Assert.That(controller.FieldMode, Is.EqualTo(FieldVisualizationMode.Off));
             Assert.That(controller.FieldVisualizer.RenderedSegmentCount, Is.EqualTo(0));
@@ -327,15 +998,61 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             yield return new WaitForFixedUpdate();
         }
 
-        private static float ComputePathLength(IReadOnlyList<Vector3> points)
+        private static Vector3 ToVector3(float3 v)
         {
-            var total = 0f;
-            for (var i = 1; i < points.Count; i++)
+            return new Vector3(v.x, v.y, v.z);
+        }
+
+        private static bool PathContainsSampleInBox(
+            IReadOnlyList<Vector3> path,
+            float minX,
+            float maxX,
+            float minY,
+            float maxY,
+            float minZ,
+            float maxZ
+        )
+        {
+            for (var i = 0; i < path.Count; i++)
             {
-                total += Vector3.Distance(points[i - 1], points[i]);
+                if (IsInsideBox(path[i], minX, maxX, minY, maxY, minZ, maxZ))
+                {
+                    return true;
+                }
+
+                if (i + 1 >= path.Count)
+                {
+                    continue;
+                }
+
+                var a = path[i];
+                var b = path[i + 1];
+                var dist = Vector3.Distance(a, b);
+                var steps = Mathf.Max(1, Mathf.CeilToInt(dist / 0.5f));
+                for (var s = 1; s < steps; s++)
+                {
+                    var sample = Vector3.Lerp(a, b, (float)s / steps);
+                    if (IsInsideBox(sample, minX, maxX, minY, maxY, minZ, maxZ))
+                    {
+                        return true;
+                    }
+                }
             }
 
-            return total;
+            return false;
+        }
+
+        private static bool IsInsideBox(
+            Vector3 p,
+            float minX,
+            float maxX,
+            float minY,
+            float maxY,
+            float minZ,
+            float maxZ
+        )
+        {
+            return p.x >= minX && p.x <= maxX && p.y >= minY && p.y <= maxY && p.z >= minZ && p.z <= maxZ;
         }
     }
 }

@@ -6,6 +6,7 @@
         "UnityKits.Sandbox.DemoCommon",
         "UnityKits.Sandbox.PathfindingDemo",
         "Unity.Mathematics",
+        "Unity.ProBuilder",
         "UnityEngine.TestRunner"
     ],
     "includePlatforms": [],
