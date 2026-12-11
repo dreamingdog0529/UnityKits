@@ -31,5 +31,12 @@
     <ProjectReference Include="..\packages\Navigation\Godot\UnityKits.Navigation.Godot.csproj" />
     <ProjectReference Include="..\packages\Localization\src\UnityKits.Localization\UnityKits.Localization.csproj" />
     <ProjectReference Include="..\packages\Localization\Godot\UnityKits.Localization.Godot.csproj" />
+    <ProjectReference Include="..\packages\Audio\src\UnityKits.Audio\UnityKits.Audio.csproj" />
+    <ProjectReference Include="..\packages\Audio\Godot\UnityKits.Audio.Godot.csproj" />
+    <ProjectReference
+      Include="..\packages\Audio\src\UnityKits.Audio.SourceGenerator\UnityKits.Audio.SourceGenerator.csproj"
+      OutputItemType="Analyzer"
+      ReferenceOutputAssembly="false"
+    />
   </ItemGroup>
 </Project>
