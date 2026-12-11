@@ -1,20 +1,21 @@
 {
-  "name": "UnityKits.Sandbox.DestructionDemo.Editor",
-  "rootNamespace": "UnityKits.Destruction.Sandbox.Editor",
-  "references": [
-    "UnityKits.Destruction",
-    "UnityKits.Destruction.Editor",
-    "UnityKits.Sandbox.DestructionDemo"
-  ],
-  "includePlatforms": [
-    "Editor"
-  ],
-  "excludePlatforms": [],
-  "allowUnsafeCode": false,
-  "overrideReferences": false,
-  "precompiledReferences": [],
-  "autoReferenced": false,
-  "defineConstraints": [],
-  "versionDefines": [],
-  "noEngineReferences": false
+    "name": "UnityKits.Sandbox.DestructionDemo.Editor",
+    "rootNamespace": "UnityKits.Sandbox.DestructionDemo.Editor",
+    "references": [
+        "UnityKits.Destruction",
+        "UnityKits.Destruction.Editor",
+        "UnityKits.Sandbox.DemoCommon",
+        "UnityKits.Sandbox.DestructionDemo"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
 }

@@ -1,0 +1,25 @@
+{
+    "name": "UnityKits.Sandbox.Editor",
+    "rootNamespace": "UnityKits.Sandbox.Editor",
+    "references": [
+        "UnityKits.Sandbox.DemoCommon",
+        "UnityKits.Core",
+        "UnityKits.Debug",
+        "UnityKits.UI",
+        "UnityKits.UI.Testing"
+    ],
+    "includePlatforms": [
+        "Editor"
+    ],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": true,
+    "precompiledReferences": [
+        "Microsoft.Extensions.Logging.Abstractions.dll",
+        "System.Text.Json.dll"
+    ],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

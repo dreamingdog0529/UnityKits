@@ -22,16 +22,16 @@ namespace UnityKits.Sandbox.DemoCommon
     public static class DemoSceneCatalog
     {
         public const string MenuSceneName = "DemoMenuScene";
-        public const string MenuScenePath = "Assets/Demo/DemoMenuScene.unity";
+        public const string MenuScenePath = "Assets/Demo/Scenes/DemoMenuScene.unity";
 
         public const string VoronoiDestructionSceneName = "VoronoiDestructionDemoScene";
-        public const string VoronoiDestructionScenePath = "Assets/Demo/VoronoiDestructionDemoScene.unity";
+        public const string VoronoiDestructionScenePath = "Assets/Demo/Scenes/VoronoiDestructionDemoScene.unity";
 
         public const string DestructionSceneName = "DestructionDemoScene";
-        public const string DestructionScenePath = "Assets/Demo/DestructionDemoScene.unity";
+        public const string DestructionScenePath = "Assets/Demo/Scenes/DestructionDemoScene.unity";
 
-        public const string SaveDataSceneName = "DemoScene";
-        public const string SaveDataScenePath = "Assets/Demo/DemoScene.unity";
+        public const string SaveDataSceneName = "SaveDataDemoScene";
+        public const string SaveDataScenePath = "Assets/Demo/Scenes/SaveDataDemoScene.unity";
 
         private static readonly DemoSceneEntry[] _demos =
         {

@@ -2,15 +2,24 @@ using System;
 using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
+using UnityKits.Destruction;
+using UnityKits.Sandbox.DemoCommon;
+using UnityKits.Sandbox.DestructionDemo;
 
-namespace UnityKits.Destruction.Sandbox.Editor
+namespace UnityKits.Sandbox.DestructionDemo.Editor
 {
     public static class VoronoiDestructionDemoSceneBuilder
     {
-        public const string DefaultScenePath = "Assets/Demo/VoronoiDestructionDemoScene.unity";
+        public const string DefaultScenePath = DemoSceneCatalog.VoronoiDestructionScenePath;
+
+        private const float LightIntensity = 1.2f;
+        private const float CameraNearClipPlane = 0.3f;
+        private const float CameraFarClipPlane = 1000f;
+        private const float CameraFieldOfView = 60f;
 
         private static readonly Vector3 _cameraPosition = new Vector3(0f, 3.6f, -6.8f);
         private static readonly Vector3 _cameraEulerAngles = new Vector3(16f, 0f, 0f);
+        private static readonly Vector3 _lightPosition = new Vector3(0f, 8f, 0f);
         private static readonly Vector3 _lightEulerAngles = new Vector3(50f, -30f, 0f);
 
         [MenuItem("UnityKits.Destruction/Voronoi Demo/Build Demo Scene")]
@@ -64,16 +73,16 @@ namespace UnityKits.Destruction.Sandbox.Editor
             var lightObject = new GameObject("Directional Light");
             var light = lightObject.AddComponent<Light>();
             light.type = LightType.Directional;
-            light.intensity = 1.2f;
+            light.intensity = LightIntensity;
             light.shadows = LightShadows.Soft;
-            lightObject.transform.SetPositionAndRotation(new Vector3(0f, 8f, 0f), Quaternion.Euler(_lightEulerAngles));
+            lightObject.transform.SetPositionAndRotation(_lightPosition, Quaternion.Euler(_lightEulerAngles));
 
             var cameraObject = new GameObject("Main Camera") { tag = "MainCamera" };
             var camera = cameraObject.AddComponent<Camera>();
             camera.clearFlags = CameraClearFlags.Skybox;
-            camera.nearClipPlane = 0.3f;
-            camera.farClipPlane = 1000f;
-            camera.fieldOfView = 60f;
+            camera.nearClipPlane = CameraNearClipPlane;
+            camera.farClipPlane = CameraFarClipPlane;
+            camera.fieldOfView = CameraFieldOfView;
             cameraObject.AddComponent<AudioListener>();
             cameraObject.transform.SetPositionAndRotation(_cameraPosition, Quaternion.Euler(_cameraEulerAngles));
 
