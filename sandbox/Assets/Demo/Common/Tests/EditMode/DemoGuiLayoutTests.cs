@@ -114,10 +114,10 @@ namespace UnityKits.Sandbox.DemoCommon.Tests.EditMode
         }
 
         [Test]
-        public void DemoSceneCatalog_ContainsMenuAndThreeDemos()
+        public void DemoSceneCatalog_ContainsMenuAndAllDemos()
         {
-            Assert.That(DemoSceneCatalog.Demos.Count, Is.EqualTo(3));
-            Assert.That(DemoSceneCatalog.BuildScenePaths.Count, Is.EqualTo(4));
+            Assert.That(DemoSceneCatalog.Demos.Count, Is.EqualTo(4));
+            Assert.That(DemoSceneCatalog.BuildScenePaths.Count, Is.EqualTo(5));
             Assert.That(DemoSceneCatalog.BuildScenePaths[0], Is.EqualTo(DemoSceneCatalog.MenuScenePath));
 
             foreach (var scenePath in DemoSceneCatalog.BuildScenePaths)

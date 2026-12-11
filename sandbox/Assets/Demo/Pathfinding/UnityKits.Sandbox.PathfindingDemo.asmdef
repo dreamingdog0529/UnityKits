@@ -1,0 +1,20 @@
+{
+    "name": "UnityKits.Sandbox.PathfindingDemo",
+    "rootNamespace": "UnityKits.Sandbox.PathfindingDemo",
+    "references": [
+        "UnityKits.Pathfinding",
+        "UnityKits.Sandbox.DemoCommon",
+        "Unity.Collections",
+        "Unity.Mathematics",
+        "Unity.InputSystem"
+    ],
+    "includePlatforms": [],
+    "excludePlatforms": [],
+    "allowUnsafeCode": false,
+    "overrideReferences": false,
+    "precompiledReferences": [],
+    "autoReferenced": false,
+    "defineConstraints": [],
+    "versionDefines": [],
+    "noEngineReferences": false
+}

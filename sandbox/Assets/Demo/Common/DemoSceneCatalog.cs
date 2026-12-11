@@ -33,6 +33,9 @@ namespace UnityKits.Sandbox.DemoCommon
         public const string SaveDataSceneName = "SaveDataDemoScene";
         public const string SaveDataScenePath = "Assets/Demo/Scenes/SaveDataDemoScene.unity";
 
+        public const string PathfindingSceneName = "PathfindingDemoScene";
+        public const string PathfindingScenePath = "Assets/Demo/Scenes/PathfindingDemoScene.unity";
+
         private static readonly DemoSceneEntry[] _demos =
         {
             new DemoSceneEntry(
@@ -53,6 +56,12 @@ namespace UnityKits.Sandbox.DemoCommon
                 "SaveData Live Edit",
                 "Transactional profile & item persistence demo"
             ),
+            new DemoSceneEntry(
+                PathfindingSceneName,
+                PathfindingScenePath,
+                "Pathfinding (Ground / Surface / Air)",
+                "3-mode FlowField crowd & route comparison"
+            ),
         };
 
         private static readonly string[] _buildScenePaths =
@@ -61,6 +70,7 @@ namespace UnityKits.Sandbox.DemoCommon
             VoronoiDestructionScenePath,
             DestructionScenePath,
             SaveDataScenePath,
+            PathfindingScenePath,
         };
 
         public static IReadOnlyList<DemoSceneEntry> Demos => _demos;
