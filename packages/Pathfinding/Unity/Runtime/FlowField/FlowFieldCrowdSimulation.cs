@@ -7,8 +7,8 @@ using UnityKits.Pathfinding.FlowField.Internal;
 namespace UnityKits.Pathfinding.FlowField
 {
     /// <summary>
-    /// SoA (Structure of Arrays) レイアウトと Burst SortJob + 空間ハッシングによる
-    /// O(N) 分離ステアリング＆Flow Field 群衆シミュレーション。
+    /// SoA レイアウトと Burst SortJob と空間ハッシングによる分離ステアリングと Flow Field 群衆シミュレーション。
+    /// 毎ステップのソートは O(N log N)。近傍探索は密度が有界なら平均 O(N)、同一近傍へ集中すると最悪 O(N^2)。
     /// </summary>
     public sealed class FlowFieldCrowdSimulation : IDisposable
     {
@@ -343,7 +343,7 @@ namespace UnityKits.Pathfinding.FlowField
             var rangesJob = new BuildSpatialCellRangesJob { SortedPairs = pairsSlice, CellRanges = _cellRanges };
             var h3 = rangesJob.Schedule(h2);
 
-            // Phase 4: O(N) spatial-hashed separation + O(1) Flow Field sampling + integration.
+            // Phase 4: Spatial-hashed separation + Flow Field sampling + integration.
             var steerJob = new ComputeSeparationAndSteerJob
             {
                 Field = field.AsReadOnly(),

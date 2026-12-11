@@ -1738,6 +1738,131 @@ namespace UnityKits.Pathfinding.Tests
             );
         }
 
+        [Test]
+        public void FlowFieldCrowd_SingleAgent_ReachesStoppingCircleAndStops()
+        {
+            const float stoppingDistance = 3.2f;
+            const float simStep = 0.05f;
+            const int maxTravelSteps = 400;
+            const int stoppedSteps = 30;
+            const float stoppedTolerance = 0.0001f;
+
+            var profile = AgentProfile.Ground(radius: 0.35f, height: 1.6f);
+            using var field = new FlowFieldWorld(
+                float3.zero,
+                new int3(40, 1, 24),
+                1.0f,
+                in profile,
+                FlowFieldSettings.Default
+            );
+            var goal = new float3(28.5f, 0f, 12.0f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+            crowd.AddAgent(
+                new float3(8.5f, 0f, 12.0f),
+                maxSpeed: 6.0f,
+                radius: 0.42f,
+                stoppingDistance: stoppingDistance
+            );
+
+            var arrivalStep = -1;
+            for (var step = 1; step <= maxTravelSteps; step++)
+            {
+                crowd.Step(field, simStep);
+                if (math.distance(crowd.Positions[0], goal) <= stoppingDistance)
+                {
+                    arrivalStep = step;
+                    break;
+                }
+            }
+
+            Assert.That(
+                arrivalStep,
+                Is.GreaterThan(0),
+                $"Single agent must reach the stopping circle, not approach it forever (distance={math.distance(crowd.Positions[0], goal):F4}m)."
+            );
+
+            var stoppedPosition = crowd.Positions[0];
+            for (var step = 0; step < stoppedSteps; step++)
+            {
+                crowd.Step(field, simStep);
+            }
+
+            Assert.That(math.distance(crowd.Positions[0], stoppedPosition), Is.LessThanOrEqualTo(stoppedTolerance));
+            Assert.That(math.distance(crowd.Positions[0], goal), Is.LessThanOrEqualTo(stoppingDistance));
+        }
+
+        [Test]
+        public void FlowFieldCrowd_FlankingAgent_KeepsMovingAroundGoal()
+        {
+            const float stoppingDistance = 3.2f;
+            const float flankWeight = 0.5f;
+            const float simStep = 0.05f;
+            const int maxTravelSteps = 400;
+            const int orbitSteps = 60;
+            const float minOrbitTravel = 2.0f;
+            const float maxOrbitDistance = stoppingDistance + 2.0f;
+
+            var profile = AgentProfile.Ground(radius: 0.35f, height: 1.6f);
+            using var field = new FlowFieldWorld(
+                float3.zero,
+                new int3(40, 1, 24),
+                1.0f,
+                in profile,
+                FlowFieldSettings.Default
+            );
+            var goal = new float3(28.5f, 0f, 12.0f);
+            field.SetGoal(goal);
+            field.Rebuild();
+
+            using var crowd = new FlowFieldCrowdSimulation(FlowFieldSettings.Default);
+            crowd.AddAgent(
+                new float3(8.5f, 0f, 12.0f),
+                maxSpeed: 6.0f,
+                radius: 0.42f,
+                stoppingDistance: stoppingDistance,
+                flankWeight: flankWeight
+            );
+
+            var reachedStoppingCircle = false;
+            for (var step = 0; step < maxTravelSteps && !reachedStoppingCircle; step++)
+            {
+                crowd.Step(field, simStep);
+                reachedStoppingCircle = math.distance(crowd.Positions[0], goal) <= stoppingDistance;
+            }
+
+            Assert.That(
+                reachedStoppingCircle,
+                Is.True,
+                $"Flanking agent must reach the stopping circle (distance={math.distance(crowd.Positions[0], goal):F4}m)."
+            );
+
+            var previous = crowd.Positions[0];
+            var orbitTravel = 0f;
+            var farthest = 0f;
+            for (var step = 0; step < orbitSteps; step++)
+            {
+                crowd.Step(field, simStep);
+                var current = crowd.Positions[0];
+                orbitTravel += math.distance(current, previous);
+                farthest = math.max(farthest, math.distance(current, goal));
+                previous = current;
+            }
+
+            Assert.That(
+                orbitTravel,
+                Is.GreaterThanOrEqualTo(minOrbitTravel),
+                "Encirclement is continuous orbiting, not arrival."
+            );
+            Assert.That(
+                farthest,
+                Is.LessThanOrEqualTo(maxOrbitDistance),
+                $"Flanking agent drifted away (farthest={farthest:F4}m)."
+            );
+        }
+
         private static void ComputeMinAndMeanNearest(
             FlowFieldCrowdSimulation crowd,
             out float minPairDistance,
