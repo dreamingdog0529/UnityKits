@@ -88,6 +88,7 @@ crowd.Step(field, deltaTime);
 ### Unity A\* / HPA\*
 
 ```csharp
+using UnityEngine;
 using UnityKits.Pathfinding;
 using UnityKits.Pathfinding.AStar;
 
@@ -97,7 +98,12 @@ using var world = PathfindingWorld
     .Build();
 
 var profile = AgentProfile.Ground(radius: 0.4f, height: 1.8f);
-var result = await world.Query(start, goal).WithProfile(profile).FindAsync(cancellationToken);
+Vector3 start = transform.position;
+Vector3 goal = target.position;
+var result = await world
+    .Query(start.ToNavVec3(), goal.ToNavVec3())
+    .WithProfile(profile)
+    .FindAsync(cancellationToken);
 ```
 
 ### Godot
