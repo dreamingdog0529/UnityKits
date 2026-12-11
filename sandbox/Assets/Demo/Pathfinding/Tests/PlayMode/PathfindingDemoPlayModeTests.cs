@@ -984,11 +984,18 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Ground preview path must end at resolved nearest goal."
             );
 
-            // Out-of-bounds goal: all modes fail, current goal remains unchanged
-            var goalBeforeOutside = controller.CurrentGoal;
-            var outsideResult = controller.SetGoalWorld(new Vector3(200f, 200f, 200f));
+            // Out-of-bounds goal: resolved to nearest reachable cells inside volume
+            var outsideGoal = new Vector3(200f, 200f, 200f);
+            var outsideResult = controller.SetGoalWorld(outsideGoal);
             Assert.That(outsideResult, Is.False);
-            Assert.That(controller.CurrentGoal, Is.EqualTo(goalBeforeOutside));
+            Assert.That(Vector3.Distance(controller.CurrentGoal, outsideGoal), Is.LessThan(0.01f));
+            Assert.That(controller.IsGroundUsingNearestGoal, Is.True);
+            Assert.That(controller.GroundNote, Does.Contain("nearest"));
+            Assert.That(
+                PathfindingDemoConstants.VolumeBounds.Contains(controller.GroundResolvedGoal),
+                Is.True,
+                "Out-of-bounds goal must resolve Ground to a reachable point inside volume bounds."
+            );
 
             controller.ResetGoal();
             Assert.That(
@@ -1413,6 +1420,378 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             }
 
             return maxDist;
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_CrowdSeparation_SpreadsInOpenAreaAndSettlesAtGoal()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+
+            const float visualDiameterMeters = PathfindingDemoConstants.CrowdAgentRadius * 2.0f;
+            const float minOpenPairDistanceMeters = visualDiameterMeters;
+            const float minOpenNearestNeighborMeters = 1.25f;
+            const float minOpenSpreadMeters = 1.75f;
+            const float minSettledPairDistanceMeters = visualDiameterMeters;
+            const float maxSettledStepDisplacementMeters = 0.025f;
+            const float maxSettledCumulativeDisplacementMeters = 0.25f;
+            const float minOpenTravelProgressMeters = 5.0f;
+            const int maxArrivalSteps = 480;
+            const int settleWarmupSteps = 30;
+            const int settleMeasureSteps = 30;
+
+            var sampleSteps = new[] { 20, 35, 50, 65, 80 };
+            var sampleCursor = 0;
+            var groundFinalSampleProgress = 0f;
+            var surfaceFinalSampleProgress = 0f;
+            var airFinalSampleProgress = 0f;
+
+            var groundWorstMinPair = float.MaxValue;
+            var groundWorstMeanNearest = float.MaxValue;
+            var groundWorstSpread = float.MaxValue;
+            var surfaceWorstMinPair = float.MaxValue;
+            var surfaceWorstMeanNearest = float.MaxValue;
+            var surfaceWorstSpread = float.MaxValue;
+            var airWorstMinPair = float.MaxValue;
+            var airWorstMeanNearest = float.MaxValue;
+            var airWorstSpread = float.MaxValue;
+
+            var arrivalStep = -1;
+            for (var step = 1; step <= maxArrivalSteps; step++)
+            {
+                controller.StepSimulation(FixedSimStep);
+
+                if (sampleCursor < sampleSteps.Length && step == sampleSteps[sampleCursor])
+                {
+                    sampleCursor++;
+                    ComputeCrowdSpreadMetrics(controller.GroundCrowd, out var gMin, out var gNearest, out var gSpread);
+                    ComputeCrowdSpreadMetrics(controller.SurfaceCrowd, out var sMin, out var sNearest, out var sSpread);
+                    ComputeCrowdSpreadMetrics(controller.AirCrowd, out var aMin, out var aNearest, out var aSpread);
+
+                    groundWorstMinPair = Mathf.Min(groundWorstMinPair, gMin);
+                    groundWorstMeanNearest = Mathf.Min(groundWorstMeanNearest, gNearest);
+                    groundWorstSpread = Mathf.Min(groundWorstSpread, gSpread);
+                    surfaceWorstMinPair = Mathf.Min(surfaceWorstMinPair, sMin);
+                    surfaceWorstMeanNearest = Mathf.Min(surfaceWorstMeanNearest, sNearest);
+                    surfaceWorstSpread = Mathf.Min(surfaceWorstSpread, sSpread);
+                    airWorstMinPair = Mathf.Min(airWorstMinPair, aMin);
+                    airWorstMeanNearest = Mathf.Min(airWorstMeanNearest, aNearest);
+                    airWorstSpread = Mathf.Min(airWorstSpread, aSpread);
+
+                    if (sampleCursor == sampleSteps.Length)
+                    {
+                        groundFinalSampleProgress = math.distance(
+                            ComputeCrowdCentroid(controller.GroundCrowd),
+                            (float3)PathfindingDemoConstants.GroundStartCenter
+                        );
+                        surfaceFinalSampleProgress = math.distance(
+                            ComputeCrowdCentroid(controller.SurfaceCrowd),
+                            (float3)PathfindingDemoConstants.SurfaceStartCenter
+                        );
+                        airFinalSampleProgress = math.distance(
+                            ComputeCrowdCentroid(controller.AirCrowd),
+                            (float3)PathfindingDemoConstants.AirStartCenter
+                        );
+                    }
+
+                    TestContext.WriteLine(
+                        $"[CrowdSeparation] step={step} Ground(min={gMin:F3},nn={gNearest:F3},spread={gSpread:F3}) "
+                            + $"Surface(min={sMin:F3},nn={sNearest:F3},spread={sSpread:F3}) "
+                            + $"Air(min={aMin:F3},nn={aNearest:F3},spread={aSpread:F3})"
+                    );
+                }
+
+                if (
+                    arrivalStep < 0
+                    && controller.CountArrived(LocomotionMode.Ground) == PathfindingDemoConstants.AgentsPerMode
+                    && controller.CountArrived(LocomotionMode.Surface) == PathfindingDemoConstants.AgentsPerMode
+                    && controller.CountArrived(LocomotionMode.Air) == PathfindingDemoConstants.AgentsPerMode
+                )
+                {
+                    arrivalStep = step;
+                    break;
+                }
+            }
+
+            Assert.That(
+                arrivalStep,
+                Is.GreaterThan(0),
+                $"All modes must arrive within {maxArrivalSteps} steps. "
+                    + $"Arrived G={controller.CountArrived(LocomotionMode.Ground)}, "
+                    + $"S={controller.CountArrived(LocomotionMode.Surface)}, "
+                    + $"A={controller.CountArrived(LocomotionMode.Air)}"
+            );
+
+            Assert.That(sampleCursor, Is.EqualTo(sampleSteps.Length), "All open-area travel samples must execute.");
+            Assert.That(
+                groundFinalSampleProgress,
+                Is.GreaterThanOrEqualTo(minOpenTravelProgressMeters),
+                "Ground must have traveled away from start during open-area sampling."
+            );
+            Assert.That(
+                surfaceFinalSampleProgress,
+                Is.GreaterThanOrEqualTo(minOpenTravelProgressMeters),
+                "Surface must have traveled away from start during open-area sampling."
+            );
+            Assert.That(
+                airFinalSampleProgress,
+                Is.GreaterThanOrEqualTo(minOpenTravelProgressMeters),
+                "Air must have traveled away from start during open-area sampling."
+            );
+
+            for (var s = 0; s < settleWarmupSteps; s++)
+            {
+                controller.StepSimulation(FixedSimStep);
+            }
+
+            var prevGround = SnapshotPositions(controller.GroundCrowd);
+            var prevSurface = SnapshotPositions(controller.SurfaceCrowd);
+            var prevAir = SnapshotPositions(controller.AirCrowd);
+            var cumGround = new float[prevGround.Length];
+            var cumSurface = new float[prevSurface.Length];
+            var cumAir = new float[prevAir.Length];
+            var maxStepDispGround = 0f;
+            var maxStepDispSurface = 0f;
+            var maxStepDispAir = 0f;
+
+            for (var s = 0; s < settleMeasureSteps; s++)
+            {
+                controller.StepSimulation(FixedSimStep);
+                maxStepDispGround = Mathf.Max(
+                    maxStepDispGround,
+                    ComputeMaxStepDisplacementAndUpdate(controller.GroundCrowd, prevGround, cumGround)
+                );
+                maxStepDispSurface = Mathf.Max(
+                    maxStepDispSurface,
+                    ComputeMaxStepDisplacementAndUpdate(controller.SurfaceCrowd, prevSurface, cumSurface)
+                );
+                maxStepDispAir = Mathf.Max(
+                    maxStepDispAir,
+                    ComputeMaxStepDisplacementAndUpdate(controller.AirCrowd, prevAir, cumAir)
+                );
+            }
+
+            var maxCumDispGround = cumGround.Max();
+            var maxCumDispSurface = cumSurface.Max();
+            var maxCumDispAir = cumAir.Max();
+
+            ComputeCrowdSpreadMetrics(controller.GroundCrowd, out var gSettledMin, out _, out _);
+            ComputeCrowdSpreadMetrics(controller.SurfaceCrowd, out var sSettledMin, out _, out _);
+            ComputeCrowdSpreadMetrics(controller.AirCrowd, out var aSettledMin, out _, out _);
+            var crossModeMinSettled = ComputeMinCrossModePairDistance(
+                controller.GroundCrowd,
+                controller.SurfaceCrowd,
+                controller.AirCrowd
+            );
+
+            TestContext.WriteLine(
+                $"[CrowdSeparation] arrivalStep={arrivalStep} "
+                    + $"openWorst Ground(min={groundWorstMinPair:F3},nn={groundWorstMeanNearest:F3},spread={groundWorstSpread:F3}) "
+                    + $"Surface(min={surfaceWorstMinPair:F3},nn={surfaceWorstMeanNearest:F3},spread={surfaceWorstSpread:F3}) "
+                    + $"Air(min={airWorstMinPair:F3},nn={airWorstMeanNearest:F3},spread={airWorstSpread:F3}) "
+                    + $"settledMinPair(G={gSettledMin:F3},S={sSettledMin:F3},A={aSettledMin:F3},cross={crossModeMinSettled:F3}) "
+                    + $"settledMaxStepDisp(G={maxStepDispGround:F4},S={maxStepDispSurface:F4},A={maxStepDispAir:F4}) "
+                    + $"settledMaxCumDisp(G={maxCumDispGround:F4},S={maxCumDispSurface:F4},A={maxCumDispAir:F4})"
+            );
+
+            Assert.That(groundWorstMinPair, Is.GreaterThanOrEqualTo(minOpenPairDistanceMeters), "Ground open min pair");
+            Assert.That(
+                surfaceWorstMinPair,
+                Is.GreaterThanOrEqualTo(minOpenPairDistanceMeters),
+                "Surface open min pair"
+            );
+            Assert.That(airWorstMinPair, Is.GreaterThanOrEqualTo(minOpenPairDistanceMeters), "Air open min pair");
+
+            Assert.That(
+                groundWorstMeanNearest,
+                Is.GreaterThanOrEqualTo(minOpenNearestNeighborMeters),
+                "Ground open mean nearest neighbor"
+            );
+            Assert.That(
+                surfaceWorstMeanNearest,
+                Is.GreaterThanOrEqualTo(minOpenNearestNeighborMeters),
+                "Surface open mean nearest neighbor"
+            );
+            Assert.That(
+                airWorstMeanNearest,
+                Is.GreaterThanOrEqualTo(minOpenNearestNeighborMeters),
+                "Air open mean nearest neighbor"
+            );
+
+            Assert.That(groundWorstSpread, Is.GreaterThanOrEqualTo(minOpenSpreadMeters), "Ground open spread");
+            Assert.That(surfaceWorstSpread, Is.GreaterThanOrEqualTo(minOpenSpreadMeters), "Surface open spread");
+            Assert.That(airWorstSpread, Is.GreaterThanOrEqualTo(minOpenSpreadMeters), "Air open spread");
+
+            Assert.That(gSettledMin, Is.GreaterThanOrEqualTo(minSettledPairDistanceMeters), "Ground settled min pair");
+            Assert.That(sSettledMin, Is.GreaterThanOrEqualTo(minSettledPairDistanceMeters), "Surface settled min pair");
+            Assert.That(aSettledMin, Is.GreaterThanOrEqualTo(minSettledPairDistanceMeters), "Air settled min pair");
+
+            Assert.That(
+                maxStepDispGround,
+                Is.LessThanOrEqualTo(maxSettledStepDisplacementMeters),
+                "Ground settled oscillation"
+            );
+            Assert.That(
+                maxStepDispSurface,
+                Is.LessThanOrEqualTo(maxSettledStepDisplacementMeters),
+                "Surface settled oscillation"
+            );
+            Assert.That(
+                maxStepDispAir,
+                Is.LessThanOrEqualTo(maxSettledStepDisplacementMeters),
+                "Air settled oscillation"
+            );
+
+            Assert.That(
+                maxCumDispGround,
+                Is.LessThanOrEqualTo(maxSettledCumulativeDisplacementMeters),
+                "Ground settled cumulative drift"
+            );
+            Assert.That(
+                maxCumDispSurface,
+                Is.LessThanOrEqualTo(maxSettledCumulativeDisplacementMeters),
+                "Surface settled cumulative drift"
+            );
+            Assert.That(
+                maxCumDispAir,
+                Is.LessThanOrEqualTo(maxSettledCumulativeDisplacementMeters),
+                "Air settled cumulative drift"
+            );
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private static void ComputeCrowdSpreadMetrics(
+            FlowFieldCrowdSimulation crowd,
+            out float minPairDistance,
+            out float meanNearestNeighborDistance,
+            out float meanSpreadFromCentroid
+        )
+        {
+            var positions = crowd.Positions;
+            var count = positions.Length;
+            minPairDistance = float.MaxValue;
+            var centroid = float3.zero;
+            for (var i = 0; i < count; i++)
+            {
+                centroid += positions[i];
+            }
+
+            centroid /= math.max(1, count);
+
+            var nearestSum = 0f;
+            var spreadSum = 0f;
+            for (var i = 0; i < count; i++)
+            {
+                var p = positions[i];
+                spreadSum += math.distance(p, centroid);
+                var nearest = float.MaxValue;
+                for (var j = 0; j < count; j++)
+                {
+                    if (i == j)
+                    {
+                        continue;
+                    }
+
+                    var d = math.distance(p, positions[j]);
+                    if (d < nearest)
+                    {
+                        nearest = d;
+                    }
+
+                    if (d < minPairDistance)
+                    {
+                        minPairDistance = d;
+                    }
+                }
+
+                nearestSum += nearest;
+            }
+
+            meanNearestNeighborDistance = nearestSum / math.max(1, count);
+            meanSpreadFromCentroid = spreadSum / math.max(1, count);
+        }
+
+        private static float3[] SnapshotPositions(FlowFieldCrowdSimulation crowd)
+        {
+            var positions = crowd.Positions;
+            var result = new float3[positions.Length];
+            for (var i = 0; i < positions.Length; i++)
+            {
+                result[i] = positions[i];
+            }
+
+            return result;
+        }
+
+        private static float3 ComputeCrowdCentroid(FlowFieldCrowdSimulation crowd)
+        {
+            var positions = crowd.Positions;
+            var centroid = float3.zero;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                centroid += positions[i];
+            }
+
+            return centroid / math.max(1, positions.Length);
+        }
+
+        private static float ComputeMaxStepDisplacementAndUpdate(
+            FlowFieldCrowdSimulation crowd,
+            float3[] previous,
+            float[] cumulative
+        )
+        {
+            var positions = crowd.Positions;
+            var maxDisp = 0f;
+            for (var i = 0; i < positions.Length; i++)
+            {
+                var d = math.distance(positions[i], previous[i]);
+                if (d > maxDisp)
+                {
+                    maxDisp = d;
+                }
+
+                cumulative[i] += d;
+                previous[i] = positions[i];
+            }
+
+            return maxDisp;
+        }
+
+        private static float ComputeMinCrossModePairDistance(
+            FlowFieldCrowdSimulation a,
+            FlowFieldCrowdSimulation b,
+            FlowFieldCrowdSimulation c
+        )
+        {
+            var minDist = float.MaxValue;
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(a, b));
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(b, c));
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(a, c));
+            return minDist;
+        }
+
+        private static float ComputeMinPairBetween(FlowFieldCrowdSimulation first, FlowFieldCrowdSimulation second)
+        {
+            var posA = first.Positions;
+            var posB = second.Positions;
+            var minDist = float.MaxValue;
+            for (var i = 0; i < posA.Length; i++)
+            {
+                for (var j = 0; j < posB.Length; j++)
+                {
+                    var d = math.distance(posA[i], posB[j]);
+                    if (d < minDist)
+                    {
+                        minDist = d;
+                    }
+                }
+            }
+
+            return minDist;
         }
 
         private static IEnumerator LoadDemoScene()

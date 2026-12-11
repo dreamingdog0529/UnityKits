@@ -44,8 +44,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float AirTurnRadius = 0.75f;
 
         public const float CrowdAgentRadius = 0.42f;
-        public const float ArrivalDistance = 2.0f;
-        public const float StoppingDistance = 0.75f;
+        public const float ArrivalDistance = 3.8f;
+        public const float StoppingDistance = 3.2f;
         public const float MaxStepDeltaTime = 0.05f;
         public const int GoalSnapSearchRadiusCells = 3;
         public const int GroundGoalSnapMaxVerticalCells = 1;
@@ -92,10 +92,14 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float TapMaxMovePixels = 48f;
         public const float DefaultScreenDpi = 96f;
 
-        public const float SeparationCellSize = 1.8f;
-        public const float SeparationRadius = 0.85f;
-        public const float SeparationWeight = 1.2f;
+        public const float SeparationCellSize = 2.6f;
+        public const float SeparationRadius = 2.5f;
+        public const float SeparationWeight = 3.5f;
         public const float FlowWeight = 1.0f;
+        public const float SpawnHorizontalSpacing = 1.8f;
+        public const float SpawnVerticalSpacing = 1.8f;
+        public const float AgentSpeedVariationMin = 0.90f;
+        public const float AgentSpeedVariationMax = 1.10f;
         public const float SnapNoteThresholdMultiplier = 1.5f;
         public const float AirSpawnLayerOffsetY = 0.75f;
         public const int FieldVisualizationModeCount = 4;
