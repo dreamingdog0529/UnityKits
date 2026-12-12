@@ -8,9 +8,7 @@
     "Unity.Mathematics",
     "Unity.PerformanceTesting",
     "UnityEngine.TestRunner",
-    "UnityEditor.TestRunner",
-    "Unity.Entities",
-    "Unity.Transforms"
+    "UnityEditor.TestRunner"
   ],
   "includePlatforms": [],
   "excludePlatforms": [],

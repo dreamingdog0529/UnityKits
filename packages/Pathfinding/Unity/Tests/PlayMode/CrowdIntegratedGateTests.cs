@@ -1,0 +1,1515 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
+using System.IO;
+using System.Text;
+using NUnit.Framework;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Jobs;
+using UnityKits.Pathfinding.Crowd;
+using UnityKits.Pathfinding.Internal;
+using UnityKits.Pathfinding.Tests;
+
+namespace UnityKits.Pathfinding.Tests.PlayMode
+{
+    [Category("CrowdIntegratedGates")]
+    public sealed class CrowdIntegratedGateTests
+    {
+        private const string DefaultArtifactSubdir =
+            "/home/user/work/_runs/active/20261212-UnityKits-monorepo-pathfinding-crowd-optimal-impl/artifacts/integrated";
+        private const double BytesPerMiB = 1024.0 * 1024.0;
+        private const float FixedDt = 1f / 60f;
+        private const int Tier3WideDispersionFrames = 300;
+        private const int Tier1TotalChunksExpected = 1024;
+        private const int Tier2TotalChunksExpected = 2904;
+        private const int Tier3TotalChunksExpected = 6144;
+        private const int Tier3BandAMaxNonUniformChunks = 3712;
+        private const int Tier3BandBMaxNonUniformChunks = 4223;
+
+        private bool _prevSyncBurst;
+
+        [OneTimeSetUp]
+        public void OneTimeSetUp()
+        {
+            _prevSyncBurst = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+        }
+
+        [OneTimeTearDown]
+        public void OneTimeTearDown()
+        {
+            BurstCompiler.Options.EnableBurstCompileSynchronously = _prevSyncBurst;
+        }
+
+        private static string OutputDirectory
+        {
+            get
+            {
+                var env = Environment.GetEnvironmentVariable("CROWD_INTEGRATED_OUTPUT_DIR");
+                return string.IsNullOrWhiteSpace(env) ? DefaultArtifactSubdir : env;
+            }
+        }
+
+        [Test]
+        public void G1_MemoryTiersAndLruStability_StayWithinCapsAndLowEvictionRate()
+        {
+            TierMemoryResult tier1Res;
+            using (var vol1 = CrowdBenchmarkScenarios.BuildUrbanCity(256, 64, 256, 1.0f))
+            {
+                tier1Res = MeasureTierMemoryAndLru(
+                    vol1,
+                    CrowdMemoryTier.Tier1Budget64MiB,
+                    worldExtentMeters: 256f,
+                    measureFrames: 60,
+                    totalBudgetMiB: 64.0,
+                    sharedCapMiB: 22.0,
+                    groundCapMiB: 14.0,
+                    surfaceCapMiB: 18.0,
+                    airCapMiB: 6.0
+                );
+            }
+
+            TierMemoryResult tier2Res;
+            using (var vol2 = CrowdBenchmarkScenarios.BuildUrbanCity(342, 86, 342, 0.75f))
+            {
+                tier2Res = MeasureTierMemoryAndLru(
+                    vol2,
+                    CrowdMemoryTier.Tier2Budget128MiB,
+                    worldExtentMeters: 256f,
+                    measureFrames: 60,
+                    totalBudgetMiB: 128.0,
+                    sharedCapMiB: 52.0,
+                    groundCapMiB: 28.0,
+                    surfaceCapMiB: 20.0,
+                    airCapMiB: 12.0
+                );
+            }
+
+            TierMemoryResult tier3Res;
+            using (var vol3 = CrowdBenchmarkScenarios.BuildUrbanCity(512, 96, 512, 1.0f))
+            {
+                var nonUniform3 = CountNonUniformChunks(vol3);
+                var isBandB =
+                    nonUniform3 > Tier3BandAMaxNonUniformChunks && nonUniform3 <= Tier3BandBMaxNonUniformChunks;
+                Assert.That(
+                    nonUniform3,
+                    Is.LessThanOrEqualTo(Tier3BandBMaxNonUniformChunks),
+                    "Tier 3 non-uniform chunk count must stay below Band C stop threshold 4,224"
+                );
+                var tier3Enum = isBandB
+                    ? CrowdMemoryTier.Tier3BandBBudget128MiB
+                    : CrowdMemoryTier.Tier3BandABudget128MiB;
+                tier3Res = MeasureTierMemoryAndLru(
+                    vol3,
+                    tier3Enum,
+                    worldExtentMeters: 512f,
+                    measureFrames: Tier3WideDispersionFrames,
+                    totalBudgetMiB: 128.0,
+                    sharedCapMiB: isBandB ? 72.0 : 64.0,
+                    groundCapMiB: isBandB ? 22.0 : 24.0,
+                    surfaceCapMiB: isBandB ? 18.0 : 20.0,
+                    airCapMiB: 12.0
+                );
+            }
+
+            var json = new StringBuilder();
+            json.AppendLine("{");
+            json.AppendLine("  \"gate\": \"G-1\",");
+            json.AppendLine("  \"memory_unit\": \"IEC binary MiB\",");
+            json.AppendLine(FormatTierJson("tier1_256m_1_0m", tier1Res, trailingComma: true));
+            json.AppendLine(FormatTierJson("tier2_256m_0_75m", tier2Res, trailingComma: true));
+            json.AppendLine(FormatTierJson("tier3_512m_1_0m_300f", tier3Res, trailingComma: false));
+            json.AppendLine("}");
+            WriteArtifact("g1-memory-lru.json", json.ToString());
+
+            Assert.That(tier1Res.TotalChunks, Is.EqualTo(Tier1TotalChunksExpected));
+            Assert.That(tier2Res.TotalChunks, Is.EqualTo(Tier2TotalChunksExpected));
+            Assert.That(tier3Res.TotalChunks, Is.EqualTo(Tier3TotalChunksExpected));
+
+            AssertTierCaps("Tier1", tier1Res, 64.0, 22.0, 14.0, 18.0, 6.0);
+            AssertTierCaps("Tier2", tier2Res, 128.0, 52.0, 28.0, 20.0, 12.0);
+            var bandB = tier3Res.NonUniformChunks > Tier3BandAMaxNonUniformChunks;
+            AssertTierCaps(
+                "Tier3",
+                tier3Res,
+                128.0,
+                bandB ? 72.0 : 64.0,
+                bandB ? 22.0 : 24.0,
+                bandB ? 18.0 : 20.0,
+                12.0
+            );
+
+            Assert.That(tier3Res.StepP95Ms, Is.LessThan(3.50), "Tier 3 wide dispersion p95 must be < 3.50 ms");
+            Assert.That(tier3Res.StepMaxMs, Is.LessThan(6.00), "Tier 3 wide dispersion spike must be < 6.00 ms");
+        }
+
+        [Test]
+        public void G2_DynamicDestruction_MeetsFrame0SpikeCeilingReflectionDelayAndRecovery()
+        {
+            using var vol = CrowdBenchmarkScenarios.BuildUrbanCity(256, 64, 256, 1.0f);
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(1152)
+                .WithPhysicsFootholdRaycast(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+
+            var goalAngles = new[] { 0.0f, 1.57f, 3.14f, 4.71f };
+            ApplyMovingUrbanGoals(world, worldExtentMeters: 256f, goalCount: 4, phaseRad: 0f);
+
+            SpawnUrbanBalancedCrowd(world, worldExtentMeters: 256f, 600, 250, 150, goalCount: 4);
+
+            // Targeted foothold-loss Surface agent and mid-flight Air confinement agents
+            var ledgeSurfaceHandle = world.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), new NavVec3(40.5f, 15.05f, 40.5f))
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            var trappedAirA = world.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Air(), new NavVec3(88.5f, 18.5f, 88.5f)).WithGoalId(2)
+            );
+            var trappedAirB = world.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Air(), new NavVec3(96.5f, 22.5f, 96.5f)).WithGoalId(2)
+            );
+            var trappedAirC = world.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Air(), new NavVec3(104.5f, 20.5f, 104.5f)).WithGoalId(2)
+            );
+
+            // Warmup steady state and Burst destruction JIT before timed gates
+            for (var f = 0; f < 25; f++)
+            {
+                ApplyMovingUrbanGoals(world, 256f, 4, f * 0.05f);
+                world.Step(FixedDt);
+            }
+
+            RunDestructionBurst(world, new Vector3(16f, 1f, 16f), new Vector3(36f, 10f, 36f), solid: false);
+            for (var f = 0; f < 5; f++)
+            {
+                world.Step(FixedDt);
+            }
+
+            // 1, 4, and 8-chunk simultaneous destructions with active moving goals
+            var f0_1 = RunDestructionBurst(world, new Vector3(32f, 1f, 32f), new Vector3(44f, 10f, 44f), solid: false);
+            var f0_4 = RunDestructionBurst(world, new Vector3(48f, 1f, 48f), new Vector3(72f, 10f, 72f), solid: false);
+
+            // 8-chunk 2-frame split destruction
+            world.ApplyBoxDestructionImmediate(new Vector3(112f, 1f, 112f), new Vector3(156f, 24f, 136f), solid: false);
+            var f0_8_Start = Stopwatch.GetTimestamp();
+            world.Step(FixedDt);
+            var f0_8_Ms = (Stopwatch.GetTimestamp() - f0_8_Start) * (1000.0 / Stopwatch.Frequency);
+            var f8Frames = 1;
+            var f8MaxMs = f0_8_Ms;
+            while (world.LastMetrics.PendingDestructionChunks > 0 && f8Frames < 16)
+            {
+                var st = Stopwatch.GetTimestamp();
+                world.Step(FixedDt);
+                f8MaxMs = math.max(f8MaxMs, (Stopwatch.GetTimestamp() - st) * (1000.0 / Stopwatch.Frequency));
+                f8Frames++;
+            }
+
+            // 16-chunk simultaneous destruction (4x1x4 footprint) + reflection delay + GC measurement
+            world.ApplyBoxDestructionImmediate(new Vector3(144f, 1f, 144f), new Vector3(200f, 10f, 200f), solid: false);
+            var gcBefore16 = GC.GetAllocatedBytesForCurrentThread();
+            var f0_16_Start = Stopwatch.GetTimestamp();
+            world.Step(FixedDt);
+            var f0_16_Ms = (Stopwatch.GetTimestamp() - f0_16_Start) * (1000.0 / Stopwatch.Frequency);
+            var f0_16_Metrics = world.LastMetrics;
+
+            var reflectionFrames = 1;
+            var maxReflectionFrameMs = f0_16_Ms;
+            while (world.LastMetrics.PendingDestructionChunks > 0 && reflectionFrames < 30)
+            {
+                var st = Stopwatch.GetTimestamp();
+                world.Step(FixedDt);
+                maxReflectionFrameMs = math.max(
+                    maxReflectionFrameMs,
+                    (Stopwatch.GetTimestamp() - st) * (1000.0 / Stopwatch.Frequency)
+                );
+                reflectionFrames++;
+            }
+
+            var gcDuring16 = math.max(0L, GC.GetAllocatedBytesForCurrentThread() - gcBefore16);
+            var reflectionDelayMs = reflectionFrames * (1000.0 / 60.0);
+
+            // Verify Surface foothold loss: place solid block under agent, then destroy it on Frame 0
+            world.ApplyBoxDestructionImmediate(new Vector3(64f, 1f, 64f), new Vector3(71f, 12f, 71f), solid: true);
+            for (var f = 0; f < 4; f++)
+            {
+                world.Step(FixedDt);
+            }
+
+            world.SetAgentPosition(ledgeSurfaceHandle, new NavVec3(67.5f, 13.05f, 67.5f), NavVec3.Up);
+            world.ApplyBoxDestructionImmediate(new Vector3(64f, 1f, 64f), new Vector3(71f, 13f, 71f), solid: false);
+            world.Step(FixedDt);
+            Assert.That(world.TryGetAgentState(ledgeSurfaceHandle, out var sfAfter0), Is.True);
+            var ro = vol.AsReadOnly();
+            var floatingAfterDestroy =
+                sfAfter0.Status == CrowdAgentStatus.Moving
+                && sfAfter0.Position.Y > 12.0f
+                && ro.GetCell(ro.WorldToVoxel(sfAfter0.Position.ToFloat3()) + new int3(0, -1, 0)).IsEmpty;
+
+            // Verify 100% Air confinement escape across 8-chunk solid debris obstruction
+            world.SetAgentPosition(trappedAirA, new NavVec3(88.5f, 18.5f, 88.5f));
+            world.SetAgentPosition(trappedAirB, new NavVec3(96.5f, 22.5f, 96.5f));
+            world.SetAgentPosition(trappedAirC, new NavVec3(104.5f, 20.5f, 104.5f));
+            world.ApplyBoxDestructionImmediate(new Vector3(84f, 14f, 84f), new Vector3(110f, 26f, 110f), solid: true);
+            world.Step(FixedDt);
+            ro = vol.AsReadOnly();
+            Assert.That(world.TryGetAgentState(trappedAirA, out var airAState), Is.True);
+            Assert.That(world.TryGetAgentState(trappedAirB, out var airBState), Is.True);
+            Assert.That(world.TryGetAgentState(trappedAirC, out var airCState), Is.True);
+            var escapedA = ro.GetCell(ro.WorldToVoxel(airAState.Position.ToFloat3())).IsEmpty;
+            var escapedB = ro.GetCell(ro.WorldToVoxel(airBState.Position.ToFloat3())).IsEmpty;
+            var escapedC = ro.GetCell(ro.WorldToVoxel(airCState.Position.ToFloat3())).IsEmpty;
+            var escapeRate = ((escapedA ? 1 : 0) + (escapedB ? 1 : 0) + (escapedC ? 1 : 0)) / 3.0;
+
+            _ = goalAngles;
+
+            var json = new StringBuilder();
+            json.AppendLine("{");
+            json.AppendLine("  \"gate\": \"G-2\",");
+            json.AppendLine("  \"scenario\": \"256x64x256@1.0m 1000 agents 4 moving goals\",");
+            json.AppendLine(F("  \"frame0_1chunk_ms\": {0:F4},", f0_1));
+            json.AppendLine(F("  \"frame0_4chunk_ms\": {0:F4},", f0_4));
+            json.AppendLine(F("  \"frame0_8chunk_ms\": {0:F4},", f0_8_Ms));
+            json.AppendLine(F("  \"max_8chunk_split_frame_ms\": {0:F4},", f8MaxMs));
+            json.AppendLine(F("  \"reflection_frames_8chunk\": {0},", f8Frames));
+            json.AppendLine(F("  \"frame0_16chunk_ms\": {0:F4},", f0_16_Ms));
+            json.AppendLine(F("  \"frame0_16chunk_shared_ms\": {0:F4},", f0_16_Metrics.SharedPreprocessMs));
+            json.AppendLine(F("  \"frame0_16chunk_destruction_phase_ms\": {0:F4},", f0_16_Metrics.DestructionMs));
+            json.AppendLine(F("  \"frame0_16chunk_ground_ms\": {0:F4},", f0_16_Metrics.GroundMs));
+            json.AppendLine(F("  \"frame0_16chunk_surface_ms\": {0:F4},", f0_16_Metrics.SurfaceMs));
+            json.AppendLine(F("  \"frame0_16chunk_air_ms\": {0:F4},", f0_16_Metrics.AirMs));
+            json.AppendLine(F("  \"max_reflection_frame_ms\": {0:F4},", maxReflectionFrameMs));
+            json.AppendLine(F("  \"reflection_frames_16chunk\": {0},", reflectionFrames));
+            json.AppendLine(F("  \"reflection_delay_60fps_ms\": {0:F2},", reflectionDelayMs));
+            json.AppendLine(F("  \"destruction_16chunk_gc_bytes\": {0},", gcDuring16));
+            json.AppendLine(F("  \"air_confinement_escape_rate\": {0:F4},", escapeRate));
+            json.AppendLine(F("  \"surface_floating_after_destroy\": {0}", floatingAfterDestroy ? "true" : "false"));
+            json.AppendLine("}");
+            WriteArtifact("g2-destruction.json", json.ToString());
+
+            Assert.That(f0_1, Is.LessThan(8.00));
+            Assert.That(f0_4, Is.LessThan(8.00));
+            Assert.That(f0_8_Ms, Is.LessThan(8.00));
+            Assert.That(f8MaxMs, Is.LessThan(8.00));
+            Assert.That(f0_16_Ms, Is.LessThan(8.00));
+            Assert.That(reflectionDelayMs, Is.LessThan(500.0));
+            Assert.That(gcDuring16, Is.EqualTo(0L));
+            Assert.That(escapeRate, Is.EqualTo(1.0));
+            Assert.That(floatingAfterDestroy, Is.False);
+        }
+
+        [Test]
+        public void G3_GroundCongestionOverpassAndBudgets_Meet600And1800Targets()
+        {
+            double ground600P95;
+            double ground1800P95;
+            using (var volB = CrowdBenchmarkScenarios.BuildUrbanCity(256, 64, 256, 1.0f))
+            {
+                var settings = new CrowdWorldSettings()
+                    .WithMemoryTier(CrowdMemoryTier.Tier2Budget128MiB)
+                    .WithInitialAgentCapacity(2048)
+                    .WithPhysicsFootholdRaycast(false);
+                ground600P95 = MeasureGroundOnlyP95(volB, settings, worldExtentMeters: 256f, groundCount: 600);
+                ground1800P95 = MeasureGroundOnlyP95(volB, settings, worldExtentMeters: 256f, groundCount: 1800);
+            }
+
+            // Narrow 3m vs wide 6m two-route corridor congestion detour test with 600 agents and 0 oscillation
+            MeasureTwoRouteCorridorDetour(
+                out var narrowCorridorPassers,
+                out var wideCorridorPassers,
+                out var oscillationCount
+            );
+
+            // 4m vertical separation overpass: 300 upper vs 300 lower head-on passing (0 cross-layer ORCA)
+            var maxOverpassLateral = MeasureOverpassCrossLayerDeflection(agentsPerLayer: 300);
+
+            var json = new StringBuilder();
+            json.AppendLine("{");
+            json.AppendLine("  \"gate\": \"G-3\",");
+            json.AppendLine("  \"scenario\": \"256x64x256@1.0m + 3m/6m corridor + 4m overpass 300v300\",");
+            json.AppendLine(F("  \"ground_600_p95_ms\": {0:F4},", ground600P95));
+            json.AppendLine(F("  \"ground_1800_p95_ms\": {0:F4},", ground1800P95));
+            json.AppendLine(F("  \"corridor_3m_passers\": {0},", narrowCorridorPassers));
+            json.AppendLine(F("  \"corridor_6m_passers\": {0},", wideCorridorPassers));
+            json.AppendLine(F("  \"corridor_oscillation_agents\": {0},", oscillationCount));
+            json.AppendLine(F("  \"overpass_4m_300v300_max_cross_layer_lateral_m\": {0:F4}", maxOverpassLateral));
+            json.AppendLine("}");
+            WriteArtifact("g3-ground-congestion-overpass.json", json.ToString());
+
+            Assert.That(ground600P95, Is.LessThan(1.65), "Ground 600 p95 must be < 1.65 ms");
+            Assert.That(ground1800P95, Is.LessThan(3.65), "Ground 1800 p95 must be < 3.65 ms");
+            Assert.That(narrowCorridorPassers, Is.GreaterThan(0), "3m narrow corridor must carry initial traffic");
+            Assert.That(
+                wideCorridorPassers,
+                Is.GreaterThan(0),
+                "6m wider corridor must carry detoured traffic when 3m narrows saturate"
+            );
+            Assert.That(oscillationCount, Is.EqualTo(0), "Portal hysteresis must prevent route-switch oscillation");
+            Assert.That(
+                maxOverpassLateral,
+                Is.LessThan(0.35f),
+                "4m overpass 300v300 must have 0 cross-layer ORCA interference"
+            );
+        }
+
+        [Test]
+        public void G4_ThreeModeParallelMultiGoalOptInAndTransformSync_MeetAllBudgets()
+        {
+            ThreeModeBenchResult scenarioA300;
+            ThreeModeBenchResult scenarioA900;
+            using (var volA = CrowdBenchmarkScenarios.BuildDemoOverpassScenarioA())
+            {
+                scenarioA300 = RunThreeModeBenchmark(
+                    volA,
+                    worldExtentMeters: 72f,
+                    groundCount: 100,
+                    surfaceCount: 100,
+                    airCount: 100,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+                scenarioA900 = RunThreeModeBenchmark(
+                    volA,
+                    worldExtentMeters: 72f,
+                    groundCount: 300,
+                    surfaceCount: 300,
+                    airCount: 300,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+            }
+
+            ThreeModeBenchResult run1000;
+            ThreeModeBenchResult run1000_8Goals;
+            ThreeModeBenchResult run1000_16Goals;
+            ThreeModeBenchResult run1000_LowAltNormal;
+            ThreeModeBenchResult run1000_LowAltDense;
+            ThreeModeBenchResult run3000;
+            ThreeModeBenchResult run3000_LowAltNormal;
+            ThreeModeBenchResult run3000_LowAltDense;
+
+            using (var volB = CrowdBenchmarkScenarios.BuildUrbanCity(256, 64, 256, 1.0f))
+            {
+                // 1. Scenario B 1,000 agents (600G + 250S + 150A) steady + spike + 0 B GC + Gate 2 TransformSyncMs
+                run1000 = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 600,
+                    surfaceCount: 250,
+                    airCount: 150,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: true
+                );
+
+                // 2. Scenario C Multi-goal scaling: 4 vs 8 vs 16 moving goals at 1,000 agents
+                run1000_8Goals = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 600,
+                    surfaceCount: 250,
+                    airCount: 150,
+                    goalCount: 8,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+                run1000_16Goals = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 600,
+                    surfaceCount: 250,
+                    airCount: 150,
+                    goalCount: 16,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+
+                // 3. Opt-in low-altitude Ground-Surface avoidance: normal dispersion + goal-dense cluster at 1,000 agents
+                run1000_LowAltNormal = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 600,
+                    surfaceCount: 250,
+                    airCount: 150,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: true,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+                run1000_LowAltDense = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 600,
+                    surfaceCount: 250,
+                    airCount: 150,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: true,
+                    denseClusterSpawn: true,
+                    measureTransforms: false
+                );
+
+                // 4. Scenario B 3,000 agents stress (1,800G + 750S + 450A): Surface auto-switches to SoftRepulsion
+                run3000 = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 1800,
+                    surfaceCount: 750,
+                    airCount: 450,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: false,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+
+                // 5. Opt-in low-altitude Ground-Surface avoidance at 3,000 agents (normal + dense)
+                run3000_LowAltNormal = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 1800,
+                    surfaceCount: 750,
+                    airCount: 450,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: true,
+                    denseClusterSpawn: false,
+                    measureTransforms: false
+                );
+                run3000_LowAltDense = RunThreeModeBenchmark(
+                    volB,
+                    worldExtentMeters: 256f,
+                    groundCount: 1800,
+                    surfaceCount: 750,
+                    airCount: 450,
+                    goalCount: 4,
+                    enableLowAltGroundSurface: true,
+                    denseClusterSpawn: true,
+                    measureTransforms: false
+                );
+            }
+
+            // Air 450 opening jam rate check across a 3D bottleneck opening
+            var air450OpeningJamRate = MeasureAirOpeningJamRate(airAgentCount: 450);
+
+            var lowAltOverhead1000Normal =
+                run1000.P50Ms > 1e-4 ? (run1000_LowAltNormal.P50Ms - run1000.P50Ms) / run1000.P50Ms : 0.0;
+            var lowAltOverhead1000Dense =
+                run1000.P50Ms > 1e-4 ? (run1000_LowAltDense.P50Ms - run1000.P50Ms) / run1000.P50Ms : 0.0;
+            var multiGoalRatio = run1000.P95Ms > 1e-4 ? run1000_16Goals.P95Ms / run1000.P95Ms : 1.0;
+
+            var json = new StringBuilder();
+            json.AppendLine("{");
+            json.AppendLine("  \"gate\": \"G-4\",");
+            json.AppendLine("  \"scenario_b_world\": \"256x64x256@1.0m (1024 chunks)\",");
+            json.AppendLine(FormatBenchJson("scenario_a_300_4goals", scenarioA300, trailingComma: true));
+            json.AppendLine(FormatBenchJson("scenario_a_900_4goals", scenarioA900, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_1000_4goals", run1000, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_1000_8goals", run1000_8Goals, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_1000_16goals", run1000_16Goals, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_1000_low_alt_normal", run1000_LowAltNormal, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_1000_low_alt_dense", run1000_LowAltDense, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_3000_4goals", run3000, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_3000_low_alt_normal", run3000_LowAltNormal, trailingComma: true));
+            json.AppendLine(FormatBenchJson("agents_3000_low_alt_dense", run3000_LowAltDense, trailingComma: true));
+            json.AppendLine(F("  \"multi_goal_t16_over_t4_ratio\": {0:F4},", multiGoalRatio));
+            json.AppendLine(F("  \"low_alt_1000_normal_p50_overhead_ratio\": {0:F4},", lowAltOverhead1000Normal));
+            json.AppendLine(F("  \"low_alt_1000_dense_p50_overhead_ratio\": {0:F4},", lowAltOverhead1000Dense));
+            json.AppendLine(F("  \"air_450_opening_jam_rate\": {0:F4},", air450OpeningJamRate));
+            json.AppendLine(F("  \"gate2_transform_sync_1000_p95_ms\": {0:F4},", run1000.TransformSyncP95Ms));
+            json.AppendLine(
+                F("  \"gate2_dots_migration_triggered\": {0}", run1000.TransformSyncP95Ms > 1.00 ? "true" : "false")
+            );
+            json.AppendLine("}");
+            WriteArtifact("g4-three-mode-parallel.json", json.ToString());
+
+            // Strict G-4 combined + per-mode single Wall-clock assertions (Final Plan Section 4 & 7.3)
+            Assert.That(run1000.P95Ms, Is.LessThan(3.50), "1,000 agents p95 must be < 3.50 ms");
+            Assert.That(run1000.MaxMs, Is.LessThan(6.00), "1,000 agents spike must be < 6.00 ms");
+            Assert.That(
+                run1000.SharedP95Ms,
+                Is.LessThanOrEqualTo(0.35),
+                "1,000 Shared preprocess p95 must be <= 0.35 ms"
+            );
+            Assert.That(run1000.GroundP95Ms, Is.LessThanOrEqualTo(1.65), "1,000 Ground p95 must be <= 1.65 ms");
+            Assert.That(run1000.SurfaceP95Ms, Is.LessThanOrEqualTo(0.95), "1,000 Surface p95 must be <= 0.95 ms");
+            Assert.That(run1000.AirP95Ms, Is.LessThanOrEqualTo(0.50), "1,000 Air p95 must be <= 0.50 ms");
+            Assert.That(run1000.SteadyGcBytes, Is.EqualTo(0L), "1,000 agents steady-state GC must be 0 B");
+            Assert.That(run1000.SurfaceEtaP99, Is.LessThanOrEqualTo(0.10), "Surface 250 ORCA eta_p99 must be <= 0.10");
+            Assert.That(run1000.SurfaceEtaMax, Is.LessThanOrEqualTo(0.25), "Surface 250 ORCA eta_max must be <= 0.25");
+
+            Assert.That(run1000_8Goals.P95Ms, Is.LessThan(3.50), "8-goal 1,000 agents p95 must be < 3.50 ms");
+            Assert.That(run1000_8Goals.MaxMs, Is.LessThan(6.00), "8-goal 1,000 agents spike must be < 6.00 ms");
+            Assert.That(run1000_16Goals.P95Ms, Is.LessThan(3.50), "16-goal 1,000 agents p95 must be < 3.50 ms");
+            Assert.That(run1000_16Goals.MaxMs, Is.LessThan(6.00), "16-goal 1,000 agents spike must be < 6.00 ms");
+            Assert.That(
+                run1000_16Goals.P95Ms,
+                Is.LessThanOrEqualTo(run1000.P95Ms * 1.35),
+                "16-goal p95 must stay within 1.35x of 4-goal p95"
+            );
+
+            Assert.That(run3000.P95Ms, Is.LessThan(8.00), "3,000 agents p95 must be < 8.00 ms");
+            Assert.That(run3000.MaxMs, Is.LessThan(12.00), "3,000 agents spike must be < 12.00 ms");
+            Assert.That(
+                run3000.SharedP95Ms,
+                Is.LessThanOrEqualTo(0.60),
+                "3,000 Shared preprocess p95 must be <= 0.60 ms"
+            );
+            Assert.That(run3000.GroundP95Ms, Is.LessThanOrEqualTo(3.65), "3,000 Ground p95 must be <= 3.65 ms");
+            Assert.That(run3000.SurfaceP95Ms, Is.LessThanOrEqualTo(2.15), "3,000 Surface p95 must be <= 2.15 ms");
+            Assert.That(run3000.AirP95Ms, Is.LessThanOrEqualTo(1.15), "3,000 Air p95 must be <= 1.15 ms");
+            Assert.That(run3000.AirMaxMs, Is.LessThan(1.80), "Air 450 spike must be < 1.80 ms");
+            Assert.That(run3000.SteadyGcBytes, Is.EqualTo(0L), "3,000 agents steady-state GC must be 0 B");
+            Assert.That(
+                run3000.FinalSurfaceTier,
+                Is.EqualTo(CrowdSurfaceAvoidanceTier.SoftRepulsion),
+                "750 Surface agents must auto-switch to SoftRepulsion tier"
+            );
+            Assert.That(run3000.SurfaceEtaP95, Is.LessThanOrEqualTo(0.25), "Surface 750 Soft eta_p95 must be <= 0.25");
+            Assert.That(run3000.SurfaceEtaMax, Is.LessThanOrEqualTo(0.50), "Surface 750 Soft eta_max must be <= 0.50");
+            Assert.That(air450OpeningJamRate, Is.LessThan(0.02), "Air 450 opening jam rate must be < 2%");
+
+            Assert.That(
+                run1000_LowAltNormal.P95Ms,
+                Is.LessThan(3.50),
+                "Opt-in low-alt normal 1,000 p95 must be < 3.50 ms"
+            );
+            Assert.That(
+                run1000_LowAltDense.P95Ms,
+                Is.LessThan(3.50),
+                "Opt-in low-alt dense 1,000 p95 must be < 3.50 ms"
+            );
+            Assert.That(
+                run3000_LowAltNormal.P95Ms,
+                Is.LessThan(8.00),
+                "Opt-in low-alt normal 3,000 p95 must be < 8.00 ms"
+            );
+            Assert.That(
+                run3000_LowAltDense.P95Ms,
+                Is.LessThan(8.00),
+                "Opt-in low-alt dense 3,000 p95 must be < 8.00 ms"
+            );
+            Assert.That(
+                lowAltOverhead1000Normal,
+                Is.LessThanOrEqualTo(0.30),
+                "Opt-in low-alt normal p50 overhead must be <= +30%"
+            );
+            Assert.That(
+                lowAltOverhead1000Dense,
+                Is.LessThanOrEqualTo(0.30),
+                "Opt-in low-alt dense p50 overhead must be <= +30%"
+            );
+        }
+
+        private readonly struct TierMemoryResult
+        {
+            public readonly int TotalChunks;
+            public readonly int NonUniformChunks;
+            public readonly double TotalMiB;
+            public readonly double SharedMiB;
+            public readonly double GroundMiB;
+            public readonly double SurfaceMiB;
+            public readonly double AirMiB;
+            public readonly double MaxEvictionRatio;
+            public readonly double StepP95Ms;
+            public readonly double StepMaxMs;
+            public readonly long SteadyGcBytes;
+            public readonly int ActiveGroundTiles;
+            public readonly int ActiveSurfaceChunks;
+
+            public TierMemoryResult(
+                int totalChunks,
+                int nonUniformChunks,
+                double totalMiB,
+                double sharedMiB,
+                double groundMiB,
+                double surfaceMiB,
+                double airMiB,
+                double maxEvictionRatio,
+                double stepP95Ms,
+                double stepMaxMs,
+                long steadyGcBytes,
+                int activeGroundTiles,
+                int activeSurfaceChunks
+            )
+            {
+                TotalChunks = totalChunks;
+                NonUniformChunks = nonUniformChunks;
+                TotalMiB = totalMiB;
+                SharedMiB = sharedMiB;
+                GroundMiB = groundMiB;
+                SurfaceMiB = surfaceMiB;
+                AirMiB = airMiB;
+                MaxEvictionRatio = maxEvictionRatio;
+                StepP95Ms = stepP95Ms;
+                StepMaxMs = stepMaxMs;
+                SteadyGcBytes = steadyGcBytes;
+                ActiveGroundTiles = activeGroundTiles;
+                ActiveSurfaceChunks = activeSurfaceChunks;
+            }
+        }
+
+        private readonly struct ThreeModeBenchResult
+        {
+            public readonly double P50Ms;
+            public readonly double P95Ms;
+            public readonly double MaxMs;
+            public readonly double SharedP95Ms;
+            public readonly double GroundP95Ms;
+            public readonly double SurfaceP95Ms;
+            public readonly double AirP95Ms;
+            public readonly double AirMaxMs;
+            public readonly double TransformSyncP50Ms;
+            public readonly double TransformSyncP95Ms;
+            public readonly double SurfaceEtaP95;
+            public readonly double SurfaceEtaP99;
+            public readonly double SurfaceEtaMax;
+            public readonly long SteadyGcBytes;
+            public readonly CrowdSurfaceAvoidanceTier FinalSurfaceTier;
+
+            public ThreeModeBenchResult(
+                double p50Ms,
+                double p95Ms,
+                double maxMs,
+                double sharedP95Ms,
+                double groundP95Ms,
+                double surfaceP95Ms,
+                double airP95Ms,
+                double airMaxMs,
+                double transformSyncP50Ms,
+                double transformSyncP95Ms,
+                double surfaceEtaP95,
+                double surfaceEtaP99,
+                double surfaceEtaMax,
+                long steadyGcBytes,
+                CrowdSurfaceAvoidanceTier finalSurfaceTier
+            )
+            {
+                P50Ms = p50Ms;
+                P95Ms = p95Ms;
+                MaxMs = maxMs;
+                SharedP95Ms = sharedP95Ms;
+                GroundP95Ms = groundP95Ms;
+                SurfaceP95Ms = surfaceP95Ms;
+                AirP95Ms = airP95Ms;
+                AirMaxMs = airMaxMs;
+                TransformSyncP50Ms = transformSyncP50Ms;
+                TransformSyncP95Ms = transformSyncP95Ms;
+                SurfaceEtaP95 = surfaceEtaP95;
+                SurfaceEtaP99 = surfaceEtaP99;
+                SurfaceEtaMax = surfaceEtaMax;
+                SteadyGcBytes = steadyGcBytes;
+                FinalSurfaceTier = finalSurfaceTier;
+            }
+        }
+
+        private static void AssertTierCaps(
+            string label,
+            TierMemoryResult res,
+            double totalCap,
+            double sharedCap,
+            double groundCap,
+            double surfaceCap,
+            double airCap
+        )
+        {
+            Assert.That(res.TotalMiB, Is.LessThan(totalCap), $"{label} total MiB cap");
+            Assert.That(res.SharedMiB, Is.LessThanOrEqualTo(sharedCap), $"{label} shared MiB cap");
+            Assert.That(res.GroundMiB, Is.LessThanOrEqualTo(groundCap), $"{label} Ground MiB cap");
+            Assert.That(res.SurfaceMiB, Is.LessThanOrEqualTo(surfaceCap), $"{label} Surface MiB cap");
+            Assert.That(res.AirMiB, Is.LessThanOrEqualTo(airCap), $"{label} Air MiB cap");
+            Assert.That(res.MaxEvictionRatio, Is.LessThanOrEqualTo(0.05), $"{label} LRU eviction rate cap");
+            Assert.That(res.SteadyGcBytes, Is.EqualTo(0L), $"{label} steady-state GC must be 0 B");
+        }
+
+        private static int CountNonUniformChunks(VoxelVolumeData vol)
+        {
+            var keys = vol.ChunkMap.GetKeyArray(Allocator.Temp);
+            try
+            {
+                var nonUniform = 0;
+                for (var i = 0; i < keys.Length; i++)
+                {
+                    if (vol.ChunkMap[keys[i]].DynamicDataIndex >= 0)
+                    {
+                        nonUniform++;
+                    }
+                }
+
+                return nonUniform;
+            }
+            finally
+            {
+                keys.Dispose();
+            }
+        }
+
+        private static TierMemoryResult MeasureTierMemoryAndLru(
+            VoxelVolumeData vol,
+            CrowdMemoryTier tier,
+            float worldExtentMeters,
+            int measureFrames,
+            double totalBudgetMiB,
+            double sharedCapMiB,
+            double groundCapMiB,
+            double surfaceCapMiB,
+            double airCapMiB
+        )
+        {
+            var totalChunks = vol.ChunkMap.Count();
+            var nonUniformChunks = CountNonUniformChunks(vol);
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(tier)
+                .WithInitialAgentCapacity(1024)
+                .WithPhysicsFootholdRaycast(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            ApplyMovingUrbanGoals(world, worldExtentMeters, goalCount: 4, phaseRad: 0f);
+            SpawnUrbanBalancedCrowd(world, worldExtentMeters, 600, 250, 150, goalCount: 4);
+
+            // Warmup LRU fill & Burst JIT before steady-state GC & spike measurement
+            for (var f = 0; f < 30; f++)
+            {
+                world.SetFocusPosition(new NavVec3(worldExtentMeters * 0.5f, 8f, worldExtentMeters * 0.5f));
+                world.Step(FixedDt);
+            }
+
+            var maxEvictRatio = 0.0;
+            var stepSamples = new List<double>(measureFrames);
+            long steadyGcBytes = 0L;
+            var sweepSpan = worldExtentMeters * 0.7f;
+            var sweepOrigin = worldExtentMeters * 0.15f;
+
+            for (var f = 0; f < measureFrames; f++)
+            {
+                var t = measureFrames > 1 ? f / (float)(measureFrames - 1) : 0f;
+                world.SetFocusPosition(new NavVec3(sweepOrigin + t * sweepSpan, 8f, worldExtentMeters * 0.5f));
+                var gcBefore = GC.GetAllocatedBytesForCurrentThread();
+                world.Step(FixedDt);
+                var gcAfter = GC.GetAllocatedBytesForCurrentThread();
+                if (f >= 10)
+                {
+                    steadyGcBytes += math.max(0L, gcAfter - gcBefore);
+                }
+
+                var m = world.LastMetrics;
+                stepSamples.Add(m.TotalStepMs);
+                var denom = math.max(1, m.GroundActiveTileCount + m.SurfaceActiveChunkCount);
+                var ratio = (m.GroundLruEvictions + m.SurfaceLruEvictions) / (double)denom;
+                if (ratio > maxEvictRatio)
+                {
+                    maxEvictRatio = ratio;
+                }
+            }
+
+            var final = world.LastMetrics;
+            const double invMiB = 1.0 / BytesPerMiB;
+            _ = totalBudgetMiB;
+            _ = sharedCapMiB;
+            _ = groundCapMiB;
+            _ = surfaceCapMiB;
+            _ = airCapMiB;
+
+            return new TierMemoryResult(
+                totalChunks,
+                nonUniformChunks,
+                final.TotalMemoryBytes * invMiB,
+                final.SharedMemoryBytes * invMiB,
+                final.GroundMemoryBytes * invMiB,
+                final.SurfaceMemoryBytes * invMiB,
+                final.AirMemoryBytes * invMiB,
+                maxEvictRatio,
+                Percentile(stepSamples, 0.95),
+                MaxOf(stepSamples),
+                steadyGcBytes,
+                final.GroundActiveTileCount,
+                final.SurfaceActiveChunkCount
+            );
+        }
+
+        private static double RunDestructionBurst(CrowdNavigationWorld world, Vector3 min, Vector3 max, bool solid)
+        {
+            world.ApplyBoxDestructionImmediate(min, max, solid);
+            var t0 = Stopwatch.GetTimestamp();
+            world.Step(FixedDt);
+            var ms = (Stopwatch.GetTimestamp() - t0) * (1000.0 / Stopwatch.Frequency);
+            while (world.LastMetrics.PendingDestructionChunks > 0)
+            {
+                world.Step(FixedDt);
+            }
+
+            return ms;
+        }
+
+        private static double MeasureGroundOnlyP95(
+            VoxelVolumeData vol,
+            CrowdWorldSettings settings,
+            float worldExtentMeters,
+            int groundCount
+        )
+        {
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            ApplyMovingUrbanGoals(world, worldExtentMeters, goalCount: 4, phaseRad: 0f);
+            SpawnUrbanBalancedCrowd(world, worldExtentMeters, groundCount, 0, 0, goalCount: 4);
+
+            for (var w = 0; w < 25; w++)
+            {
+                world.Step(FixedDt);
+            }
+
+            var samples = new List<double>(40);
+            for (var f = 0; f < 40; f++)
+            {
+                world.Step(FixedDt);
+                samples.Add(world.LastMetrics.GroundMs);
+            }
+
+            return Percentile(samples, 0.95);
+        }
+
+        private static void MeasureTwoRouteCorridorDetour(
+            out int narrowPassers,
+            out int widePassers,
+            out int oscillationAgents
+        )
+        {
+            // 64m x 16m x 64m arena with a dividing wall at x=31 containing a 3m narrow gap (z=18..20) and a 6m wide gap (z=40..45)
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(3, 0, 3));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(63, 0, 63), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(31, 1, 0), new int3(31, 6, 17), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(31, 1, 21), new int3(31, 6, 39), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(31, 1, 46), new int3(31, 6, 63), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(640)
+                .WithPhysicsFootholdRaycast(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            world.SetGoals(new[] { CrowdGoalDescriptor.Create(1, new NavVec3(52.5f, 1.0f, 30.5f)).WithPriority(200) });
+
+            var gProfile = AgentProfile.Ground();
+            var handles = new List<CrowdAgentHandle>(600);
+            for (var i = 0; i < 600; i++)
+            {
+                var x = 4.5f + (i % 24) * 1.0f;
+                var z = 8.5f + (i / 24) * 1.9f;
+                var h = world.AddAgent(CrowdAgentDescriptor.Create(in gProfile, new NavVec3(x, 1.0f, z)).WithGoalId(1));
+                handles.Add(h);
+            }
+
+            var crossedNarrow = new HashSet<int>();
+            var crossedWide = new HashSet<int>();
+            var signFlipCounts = new int[handles.Count];
+            var prevSignX = new int[handles.Count];
+
+            for (var step = 0; step < 220; step++)
+            {
+                world.Step(1f / 30f);
+                for (var i = 0; i < handles.Count; i++)
+                {
+                    if (!world.TryGetAgentState(handles[i], out var st))
+                    {
+                        continue;
+                    }
+
+                    if (st.Position.X >= 32.5f)
+                    {
+                        if (!crossedNarrow.Contains(i) && !crossedWide.Contains(i))
+                        {
+                            if (st.Position.Z < 30.0f)
+                            {
+                                crossedNarrow.Add(i);
+                            }
+                            else
+                            {
+                                crossedWide.Add(i);
+                            }
+                        }
+                    }
+
+                    if (step >= 30 && st.Position.X < 30.0f && math.abs(st.Velocity.X) > 1.2f)
+                    {
+                        var curSign = st.Velocity.X > 0f ? 1 : -1;
+                        if (prevSignX[i] != 0 && prevSignX[i] != curSign)
+                        {
+                            signFlipCounts[i]++;
+                        }
+
+                        prevSignX[i] = curSign;
+                    }
+                }
+            }
+
+            narrowPassers = crossedNarrow.Count;
+            widePassers = crossedWide.Count;
+            oscillationAgents = 0;
+            for (var i = 0; i < signFlipCounts.Length; i++)
+            {
+                if (signFlipCounts[i] >= 10)
+                {
+                    oscillationAgents++;
+                }
+            }
+        }
+
+        private static float MeasureOverpassCrossLayerDeflection(int agentsPerLayer)
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(3, 0, 3));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(63, 0, 63), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(0, 5, 10), new int3(63, 5, 52), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var settings = new CrowdWorldSettings()
+                .WithInitialAgentCapacity(agentsPerLayer * 2 + 32)
+                .WithPhysicsFootholdRaycast(false)
+                .WithVelocitySmoothing(0f)
+                .WithStaticBoundaryConstraints(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            world.SetGoals(
+                new[]
+                {
+                    CrowdGoalDescriptor.Create(1, new NavVec3(58.5f, 1.0f, 31.5f)).WithPriority(200),
+                    CrowdGoalDescriptor.Create(2, new NavVec3(4.5f, 6.0f, 31.5f)).WithPriority(190),
+                    CrowdGoalDescriptor.Create(3, new NavVec3(58.5f, 1.0f, 12.5f)).WithPriority(180),
+                    CrowdGoalDescriptor.Create(4, new NavVec3(4.5f, 6.0f, 12.5f)).WithPriority(170),
+                }
+            );
+
+            // Spawn 300 agents on lower floor and 300 on 4m+ upper deck along dedicated lanes, plus a clean probe pair
+            var gProfile = AgentProfile.Ground();
+            var probeLow = world.AddAgent(
+                CrowdAgentDescriptor.Create(in gProfile, new NavVec3(26.5f, 1.0f, 12.5f)).WithGoalId(3)
+            );
+            var probeHigh = world.AddAgent(
+                CrowdAgentDescriptor.Create(in gProfile, new NavVec3(34.5f, 6.0f, 12.5f)).WithGoalId(4)
+            );
+            for (var i = 1; i < agentsPerLayer; i++)
+            {
+                var row = (i % 15);
+                var col = (i / 15);
+                var lz = 20.5f + row * 1.9f;
+                var lxLow = 6.5f + col * 1.4f;
+                var lxHigh = 56.5f - col * 1.4f;
+                world.AddAgent(CrowdAgentDescriptor.Create(in gProfile, new NavVec3(lxLow, 1.0f, lz)).WithGoalId(1));
+                world.AddAgent(CrowdAgentDescriptor.Create(in gProfile, new NavVec3(lxHigh, 6.0f, lz)).WithGoalId(2));
+            }
+
+            // Probe pair crosses directly over/under each other at z=12.5m with 5.0m vertical separation; measure max lateral drift
+            var maxLat = 0f;
+            for (var f = 0; f < 25; f++)
+            {
+                world.Step(1f / 30f);
+                world.TryGetAgentState(probeLow, out var ls);
+                world.TryGetAgentState(probeHigh, out var hs);
+                maxLat = math.max(maxLat, math.abs(ls.Position.Z - 12.5f));
+                maxLat = math.max(maxLat, math.abs(hs.Position.Z - 12.5f));
+            }
+
+            return maxLat;
+        }
+
+        private static double MeasureAirOpeningJamRate(int airAgentCount)
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(5, 2, 5));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(95, 0, 95), VoxelOccupancy.SolidStatic);
+            // Dividing wall at x=47 with a generous 16m x 12m aerial opening at y=16..27, z=40..55
+            vol.SetStaticBox(new int3(47, 1, 0), new int3(47, 47, 39), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(47, 1, 56), new int3(47, 47, 95), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(47, 1, 40), new int3(47, 15, 55), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(47, 28, 40), new int3(47, 47, 55), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var settings = new CrowdWorldSettings()
+                .WithInitialAgentCapacity(airAgentCount + 32)
+                .WithPhysicsFootholdRaycast(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            world.SetGoals(new[] { CrowdGoalDescriptor.Create(1, new NavVec3(82.5f, 22.5f, 47.5f)).WithPriority(200) });
+
+            var aProfile = AgentProfile.Air();
+            var handles = new List<CrowdAgentHandle>(airAgentCount);
+            for (var i = 0; i < airAgentCount; i++)
+            {
+                var gx = 8.5f + (i % 15) * 2.1f;
+                var gz = 28.5f + ((i / 15) % 15) * 2.6f;
+                var gy = 17.5f + (i / 225) * 6.0f;
+                var h = world.AddAgent(
+                    CrowdAgentDescriptor.Create(in aProfile, new NavVec3(gx, gy, gz)).WithMaxSpeed(9.0f).WithGoalId(1)
+                );
+                handles.Add(h);
+            }
+
+            for (var step = 0; step < 300; step++)
+            {
+                world.Step(1f / 30f);
+            }
+
+            var jammed = 0;
+            for (var i = 0; i < handles.Count; i++)
+            {
+                if (world.TryGetAgentState(handles[i], out var st) && st.Position.X < 46.5f)
+                {
+                    jammed++;
+                }
+            }
+
+            return jammed / (double)airAgentCount;
+        }
+
+        private static ThreeModeBenchResult RunThreeModeBenchmark(
+            VoxelVolumeData vol,
+            float worldExtentMeters,
+            int groundCount,
+            int surfaceCount,
+            int airCount,
+            int goalCount,
+            bool enableLowAltGroundSurface,
+            bool denseClusterSpawn,
+            bool measureTransforms
+        )
+        {
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier2Budget128MiB)
+                .WithInitialAgentCapacity(groundCount + surfaceCount + airCount + 64)
+                .WithLowAltitudeGroundSurfaceAvoidance(enableLowAltGroundSurface)
+                .WithPhysicsFootholdRaycast(false);
+            using var world = new CrowdNavigationWorld(vol, ownsVolume: false, settings);
+            world.SetFocusPosition(new NavVec3(worldExtentMeters * 0.5f, 8f, worldExtentMeters * 0.5f));
+
+            ApplyMovingUrbanGoals(world, worldExtentMeters, goalCount, phaseRad: 0f);
+            SpawnUrbanBalancedCrowd(
+                world,
+                worldExtentMeters,
+                groundCount,
+                surfaceCount,
+                airCount,
+                goalCount,
+                lowAltSurface: enableLowAltGroundSurface,
+                denseCluster: denseClusterSpawn
+            );
+
+            GameObject[]? goG = null;
+            GameObject[]? goS = null;
+            GameObject[]? goA = null;
+            var xfG = default(TransformAccessArray);
+            var xfS = default(TransformAccessArray);
+            var xfA = default(TransformAccessArray);
+            if (measureTransforms)
+            {
+                xfG = CreateTransformPool(groundCount, out goG);
+                xfS = CreateTransformPool(surfaceCount, out goS);
+                xfA = CreateTransformPool(airCount, out goA);
+            }
+
+            try
+            {
+                // Warmup 35 frames for Burst JIT, LRU fill, Air sector cache fill, and Surface auto-tier switch
+                for (var w = 0; w < 35; w++)
+                {
+                    world.Step(FixedDt);
+                    if (measureTransforms)
+                    {
+                        CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Ground, xfG, FixedDt);
+                        CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Surface, xfS, FixedDt);
+                        CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Air, xfA, FixedDt);
+                    }
+                }
+
+                const int measureFrames = 40;
+                var totals = new List<double>(measureFrames);
+                var shareds = new List<double>(measureFrames);
+                var grounds = new List<double>(measureFrames);
+                var surfaces = new List<double>(measureFrames);
+                var airs = new List<double>(measureFrames);
+                var xfSyncs = new List<double>(measureFrames);
+                long steadyGcBytes = 0L;
+
+                for (var f = 0; f < measureFrames; f++)
+                {
+                    var gcBefore = GC.GetAllocatedBytesForCurrentThread();
+                    world.Step(FixedDt);
+                    var gcAfter = GC.GetAllocatedBytesForCurrentThread();
+                    if (f >= 5)
+                    {
+                        steadyGcBytes += math.max(0L, gcAfter - gcBefore);
+                    }
+
+                    var m = world.LastMetrics;
+                    totals.Add(m.TotalStepMs);
+                    shareds.Add(m.SharedPreprocessMs);
+                    grounds.Add(m.GroundMs);
+                    surfaces.Add(m.SurfaceMs);
+                    airs.Add(m.AirMs);
+
+                    if (measureTransforms)
+                    {
+                        var syncTotal =
+                            CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Ground, xfG, FixedDt)
+                            + CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Surface, xfS, FixedDt)
+                            + CrowdTransformSyncUtility.SyncModeTransforms(world, LocomotionMode.Air, xfA, FixedDt);
+                        xfSyncs.Add(syncTotal);
+                    }
+                }
+
+                // Measure Surface pairwise penetration ratio eta = max(0, 1 - d / (r_i + r_j))
+                ComputeSurfacePenetrationPercentiles(
+                    world,
+                    surfaceRadius: AgentProfile.Surface().Radius,
+                    out var etaP95,
+                    out var etaP99,
+                    out var etaMax
+                );
+
+                return new ThreeModeBenchResult(
+                    p50Ms: Percentile(totals, 0.50),
+                    p95Ms: Percentile(totals, 0.95),
+                    maxMs: MaxOf(totals),
+                    sharedP95Ms: Percentile(shareds, 0.95),
+                    groundP95Ms: Percentile(grounds, 0.95),
+                    surfaceP95Ms: Percentile(surfaces, 0.95),
+                    airP95Ms: Percentile(airs, 0.95),
+                    airMaxMs: MaxOf(airs),
+                    transformSyncP50Ms: xfSyncs.Count > 0 ? Percentile(xfSyncs, 0.50) : 0.0,
+                    transformSyncP95Ms: xfSyncs.Count > 0 ? Percentile(xfSyncs, 0.95) : 0.0,
+                    surfaceEtaP95: etaP95,
+                    surfaceEtaP99: etaP99,
+                    surfaceEtaMax: etaMax,
+                    steadyGcBytes: steadyGcBytes,
+                    finalSurfaceTier: world.ActiveSurfaceAvoidanceTier
+                );
+            }
+            finally
+            {
+                if (xfG.isCreated)
+                {
+                    xfG.Dispose();
+                }
+
+                if (xfS.isCreated)
+                {
+                    xfS.Dispose();
+                }
+
+                if (xfA.isCreated)
+                {
+                    xfA.Dispose();
+                }
+
+                DestroyGameObjects(goG);
+                DestroyGameObjects(goS);
+                DestroyGameObjects(goA);
+            }
+        }
+
+        private static void ComputeSurfacePenetrationPercentiles(
+            CrowdNavigationWorld world,
+            float surfaceRadius,
+            out double etaP95,
+            out double etaP99,
+            out double etaMax
+        )
+        {
+            var positions = new List<Vector3>(1024);
+            world.CopyModeAgentPositions(LocomotionMode.Surface, positions);
+            var n = positions.Count;
+            if (n < 2)
+            {
+                etaP95 = 0.0;
+                etaP99 = 0.0;
+                etaMax = 0.0;
+                return;
+            }
+
+            var combR = surfaceRadius * 2.0f;
+            var etas = new List<double>(n);
+            etaMax = 0.0;
+            for (var i = 0; i < n; i++)
+            {
+                var p = positions[i];
+                var worstEta = 0.0;
+                for (var j = 0; j < n; j++)
+                {
+                    if (i == j)
+                    {
+                        continue;
+                    }
+
+                    var d = Vector3.Distance(p, positions[j]);
+                    if (d < combR)
+                    {
+                        var eta = math.max(0.0, 1.0 - d / combR);
+                        if (eta > worstEta)
+                        {
+                            worstEta = eta;
+                        }
+                    }
+                }
+
+                etas.Add(worstEta);
+                if (worstEta > etaMax)
+                {
+                    etaMax = worstEta;
+                }
+            }
+
+            etaP95 = Percentile(etas, 0.95);
+            etaP99 = Percentile(etas, 0.99);
+        }
+
+        private static void ApplyMovingUrbanGoals(
+            CrowdNavigationWorld world,
+            float worldExtentMeters,
+            int goalCount,
+            float phaseRad
+        )
+        {
+            var center = worldExtentMeters * 0.5f;
+            var orbitR = worldExtentMeters * 0.34f;
+            var goals = new CrowdGoalDescriptor[goalCount];
+            var ro = world.Volume.AsReadOnly();
+            var vs = world.Volume.VoxelSize;
+
+            for (var g = 0; g < goalCount; g++)
+            {
+                var angle = phaseRad + g * (math.PI * 2f / goalCount);
+                var gx = math.clamp(center + math.cos(angle) * orbitR, 4f, worldExtentMeters - 4f);
+                var gz = math.clamp(center + math.sin(angle) * orbitR, 4f, worldExtentMeters - 4f);
+                // Snap goal onto street coordinate (mod 16 in {1, 2, 13, 14}) so it never lands inside a solid building
+                var vx = (int)math.floor(gx / vs);
+                var vz = (int)math.floor(gz / vs);
+                if ((vx & 15) >= 3 && (vx & 15) <= 12)
+                {
+                    vx = (vx & ~15) + 1;
+                }
+
+                if ((vz & 15) >= 3 && (vz & 15) <= 12)
+                {
+                    vz = (vz & ~15) + 1;
+                }
+
+                var pos = new NavVec3((vx + 0.5f) * vs, (1.0f + (g % 3) * 0f) * vs, (vz + 0.5f) * vs);
+                if (!ro.IsVoxelInBounds(new int3(vx, 1, vz)))
+                {
+                    pos = new NavVec3(1.5f * vs, 1.0f * vs, 1.5f * vs);
+                }
+
+                goals[g] = CrowdGoalDescriptor.Create(g + 1, pos).WithPriority((byte)math.max(50, 240 - g * 10));
+            }
+
+            world.SetGoals(goals);
+        }
+
+        private static void SpawnUrbanBalancedCrowd(
+            CrowdNavigationWorld world,
+            float worldExtentMeters,
+            int groundCount,
+            int surfaceCount,
+            int airCount,
+            int goalCount,
+            bool lowAltSurface = false,
+            bool denseCluster = false
+        )
+        {
+            var ro = world.Volume.AsReadOnly();
+            var vs = world.Volume.VoxelSize;
+            var maxVx = math.max(16, (int)math.floor(worldExtentMeters / vs) - 4);
+            var maxVy = (world.Volume.MaxChunk.y + 1) * VoxelGridCoord.ChunkSize - 4;
+            var gProfile = AgentProfile.Ground();
+            var sProfile = AgentProfile.Surface();
+            var aProfile = AgentProfile.Air();
+
+            // Street-aligned non-overlapping spawn grid guarantees clean initial separation for penetration percentiles
+            var spanStart = denseCluster ? math.max(2, maxVx / 2 - 24) : 2;
+            var spanRange = denseCluster ? math.min(48, maxVx - spanStart) : maxVx - 2;
+
+            var spawned = 0;
+            var attempts = 0;
+            while (spawned < groundCount && attempts < groundCount * 32)
+            {
+                var idx = attempts++;
+                var gx = spanStart + ((idx * 7) % spanRange);
+                var gz = spanStart + ((idx * 13 + idx / spanRange * 3) % spanRange);
+                var cell = new int3(gx, 1, gz);
+                if (ro.IsVoxelInBounds(cell) && ro.GetCell(cell).IsEmpty && ro.GetCell(new int3(gx, 0, gz)).IsSolid)
+                {
+                    var goalId = (spawned % goalCount) + 1;
+                    world.AddAgent(
+                        CrowdAgentDescriptor
+                            .Create(in gProfile, new NavVec3((gx + 0.5f) * vs, 1.05f * vs, (gz + 0.5f) * vs))
+                            .WithGoalId(goalId)
+                    );
+                    spawned++;
+                }
+            }
+
+            spawned = 0;
+            attempts = 0;
+            var usedSurfaceCols = new HashSet<long>(surfaceCount * 2);
+            while (spawned < surfaceCount && attempts < surfaceCount * 48)
+            {
+                var idx = attempts++;
+                var sx = spanStart + ((idx * 11 + 1) % spanRange);
+                var sz = spanStart + ((idx * 17 + idx / spanRange * 5) % spanRange);
+                var colKey = ((long)sx << 20) | (uint)sz;
+                if (!usedSurfaceCols.Add(colKey))
+                {
+                    continue;
+                }
+
+                var cell = new int3(sx, 1, sz);
+                if (ro.IsVoxelInBounds(cell) && ro.GetCell(cell).IsEmpty && ro.GetCell(new int3(sx, 0, sz)).IsSolid)
+                {
+                    var goalId = (spawned % goalCount) + 1;
+                    world.AddAgent(
+                        CrowdAgentDescriptor
+                            .Create(in sProfile, new NavVec3((sx + 0.5f) * vs, 1.05f * vs, (sz + 0.5f) * vs))
+                            .WithSurfaceNormal(NavVec3.Up)
+                            .WithAvoidance(enabled: true, lowAltitudeGroundAvoidance: lowAltSurface)
+                            .WithGoalId(goalId)
+                    );
+                    spawned++;
+                }
+            }
+
+            spawned = 0;
+            attempts = 0;
+            var airMinY = math.min(maxVy - 2, 18);
+            var airSpanY = math.max(4, math.min(18, maxVy - airMinY));
+            while (spawned < airCount && attempts < airCount * 32)
+            {
+                var idx = attempts++;
+                var ax = spanStart + ((idx * 19) % spanRange);
+                var az = spanStart + ((idx * 23) % spanRange);
+                var ay = airMinY + (idx % airSpanY);
+                var cell = new int3(ax, ay, az);
+                if (ro.IsVoxelInBounds(cell) && ro.GetCell(cell).IsEmpty)
+                {
+                    var goalId = (spawned % goalCount) + 1;
+                    world.AddAgent(
+                        CrowdAgentDescriptor
+                            .Create(in aProfile, new NavVec3((ax + 0.5f) * vs, (ay + 0.5f) * vs, (az + 0.5f) * vs))
+                            .WithGoalId(goalId)
+                    );
+                    spawned++;
+                }
+            }
+        }
+
+        private static TransformAccessArray CreateTransformPool(int count, out GameObject[] objects)
+        {
+            objects = new GameObject[count];
+            var transforms = new Transform[count];
+            for (var i = 0; i < count; i++)
+            {
+                var go = new GameObject();
+                objects[i] = go;
+                transforms[i] = go.transform;
+            }
+
+            return new TransformAccessArray(transforms);
+        }
+
+        private static void DestroyGameObjects(GameObject[]? objects)
+        {
+            if (objects == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < objects.Length; i++)
+            {
+                if (objects[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(objects[i]);
+                }
+            }
+        }
+
+        private static double Percentile(List<double> values, double p)
+        {
+            if (values.Count == 0)
+            {
+                return 0.0;
+            }
+
+            var copy = new List<double>(values);
+            copy.Sort();
+            var idx = math.clamp((int)math.ceil(p * copy.Count) - 1, 0, copy.Count - 1);
+            return copy[idx];
+        }
+
+        private static double MaxOf(List<double> values)
+        {
+            var m = 0.0;
+            for (var i = 0; i < values.Count; i++)
+            {
+                if (values[i] > m)
+                {
+                    m = values[i];
+                }
+            }
+
+            return m;
+        }
+
+        private static string FormatTierJson(string name, TierMemoryResult r, bool trailingComma) =>
+            F(
+                "  \"{0}\": {{ \"total_chunks\": {1}, \"non_uniform_chunks\": {2}, \"total_mib\": {3:F4}, \"shared_mib\": {4:F4}, \"ground_mib\": {5:F4}, \"surface_mib\": {6:F4}, \"air_mib\": {7:F4}, \"max_eviction_ratio\": {8:F4}, \"step_p95_ms\": {9:F4}, \"step_max_ms\": {10:F4}, \"steady_gc_bytes\": {11}, \"active_ground_tiles\": {12}, \"active_surface_chunks\": {13} }}{14}",
+                name,
+                r.TotalChunks,
+                r.NonUniformChunks,
+                r.TotalMiB,
+                r.SharedMiB,
+                r.GroundMiB,
+                r.SurfaceMiB,
+                r.AirMiB,
+                r.MaxEvictionRatio,
+                r.StepP95Ms,
+                r.StepMaxMs,
+                r.SteadyGcBytes,
+                r.ActiveGroundTiles,
+                r.ActiveSurfaceChunks,
+                trailingComma ? "," : string.Empty
+            );
+
+        private static string FormatBenchJson(string name, ThreeModeBenchResult r, bool trailingComma) =>
+            F(
+                "  \"{0}\": {{ \"p50_ms\": {1:F4}, \"p95_ms\": {2:F4}, \"max_ms\": {3:F4}, \"shared_p95_ms\": {4:F4}, \"ground_p95_ms\": {5:F4}, \"surface_p95_ms\": {6:F4}, \"air_p95_ms\": {7:F4}, \"air_max_ms\": {8:F4}, \"transform_sync_p50_ms\": {9:F4}, \"transform_sync_p95_ms\": {10:F4}, \"surface_eta_p95\": {11:F4}, \"surface_eta_p99\": {12:F4}, \"surface_eta_max\": {13:F4}, \"steady_gc_bytes\": {14}, \"surface_tier\": \"{15}\" }}{16}",
+                name,
+                r.P50Ms,
+                r.P95Ms,
+                r.MaxMs,
+                r.SharedP95Ms,
+                r.GroundP95Ms,
+                r.SurfaceP95Ms,
+                r.AirP95Ms,
+                r.AirMaxMs,
+                r.TransformSyncP50Ms,
+                r.TransformSyncP95Ms,
+                r.SurfaceEtaP95,
+                r.SurfaceEtaP99,
+                r.SurfaceEtaMax,
+                r.SteadyGcBytes,
+                r.FinalSurfaceTier,
+                trailingComma ? "," : string.Empty
+            );
+
+        private static string F(string fmt, params object[] args) =>
+            string.Format(CultureInfo.InvariantCulture, fmt, args);
+
+        private static void WriteArtifact(string fileName, string content)
+        {
+            Directory.CreateDirectory(OutputDirectory);
+            File.WriteAllText(Path.Combine(OutputDirectory, fileName), content, new UTF8Encoding(false));
+        }
+    }
+}

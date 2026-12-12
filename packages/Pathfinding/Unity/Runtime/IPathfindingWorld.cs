@@ -5,15 +5,6 @@ using System.Threading.Tasks;
 
 namespace UnityKits.Pathfinding
 {
-    public interface IFlowField : IDisposable
-    {
-        NavVec3 GoalWorld { get; }
-        LocomotionMode Mode { get; }
-        int CoveredVoxelCount { get; }
-        bool TrySampleDirection(NavVec3 worldPosition, out NavVec3 direction);
-        bool TrySampleCost(NavVec3 worldPosition, out float cost);
-    }
-
     public interface ILocalAvoidanceSimulation : IDisposable
     {
         AvoidanceSettings Settings { get; }

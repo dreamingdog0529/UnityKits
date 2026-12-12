@@ -1,0 +1,35 @@
+{
+  "name": "UnityKits.Pathfinding.Crowd.Entities.Tests",
+  "rootNamespace": "UnityKits.Pathfinding.Crowd.Entities.Tests",
+  "references": [
+    "UnityKits.Pathfinding",
+    "UnityKits.Pathfinding.Crowd.Entities",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.Transforms",
+    "UnityEngine.TestRunner",
+    "UnityEditor.TestRunner"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": true,
+  "precompiledReferences": [
+    "nunit.framework.dll"
+  ],
+  "autoReferenced": false,
+  "defineConstraints": [
+    "UNITY_INCLUDE_TESTS",
+    "UNITYKITS_PATHFINDING_ENTITIES"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.entities",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_ENTITIES"
+    }
+  ],
+  "noEngineReferences": false
+}

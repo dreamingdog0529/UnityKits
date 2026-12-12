@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityKits.Pathfinding;
-using UnityKits.Pathfinding.FlowField;
+using UnityKits.Pathfinding.Crowd;
 
 namespace UnityKits.Sandbox.PathfindingDemo
 {
@@ -14,11 +14,6 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float SurfaceLiftOffset = 0.18f;
         public const int VerticesPerArrow = 7;
 
-        private const int PlanarStride = 2;
-        private const int AirStride = 3;
-        private const int AxisX = 0;
-        private const int AxisY = 1;
-        private const int AxisZ = 2;
         private const int IndicesPerArrow = 9;
         private const float ArrowLengthScale = 1.15f;
         private const float ArrowShaftWidthScale = 0.22f;
@@ -29,17 +24,34 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private const float MidColorLerp = 0.55f;
         private const float MinDirectionLengthSq = 1e-4f;
         private const float ParallelAxisThreshold = 0.95f;
+        private const float LayerBinMeters = 0.75f;
+        private const int AirOverlayStrideX = 9;
+        private const int AirOverlayStrideZ = 9;
+        private static readonly float[] _airOverlayLayersY = { 2.25f, 6.0f, 10.5f, 14.25f };
 
         private readonly List<Vector3> _vertices = new List<Vector3>(MaxArrowCount * VerticesPerArrow);
         private readonly List<Color> _colors = new List<Color>(MaxArrowCount * VerticesPerArrow);
         private readonly List<int> _indices = new List<int>(MaxArrowCount * IndicesPerArrow);
-        private readonly List<int> _candidateCells = new List<int>(MaxArrowCount);
 
-        private int[] _layerStarts = Array.Empty<int>();
-        private int[] _layerCounts = Array.Empty<int>();
-        private int[] _layerQuotas = Array.Empty<int>();
+        private readonly List<(Vector3 Position, Vector3 Direction, float Cost)> _groundOverlayScratch = new List<(
+            Vector3,
+            Vector3,
+            float
+        )>(1024);
+        private readonly List<(
+            Vector3 Position,
+            Vector3 Direction,
+            Vector3 Normal,
+            float Cost
+        )> _surfaceOverlayScratch = new List<(Vector3, Vector3, Vector3, float)>(1024);
+        private readonly List<List<Vector3>> _airPathsScratch = new List<List<Vector3>>(16);
+        private readonly List<(Vector3 Position, Vector3 Direction, Vector3 Normal, float Cost)> _unifiedSamples =
+            new List<(Vector3, Vector3, Vector3, float)>(2048);
+
+        private readonly Dictionary<int, List<int>> _layerBuckets = new Dictionary<int, List<int>>(32);
+        private readonly List<int> _sortedLayerKeys = new List<int>(32);
+
         private int _renderedArrowCount;
-
         private MeshFilter _meshFilter;
         private MeshRenderer _meshRenderer;
         private Mesh _mesh;
@@ -79,60 +91,125 @@ namespace UnityKits.Sandbox.PathfindingDemo
             ClearBuffersAndMesh();
         }
 
-        public void RebuildFromField(FlowFieldWorld field, Color baseColor, int maxArrowCount = MaxArrowCount)
+        public void RebuildFromCrowdWorld(
+            CrowdNavigationWorld crowdWorld,
+            LocomotionMode mode,
+            Vector3 activeGoalPosition,
+            Color baseColor,
+            int maxArrowCount = MaxArrowCount
+        )
         {
             EnsureMesh();
             ClearBuffersAndMesh();
 
-            if (field == null || maxArrowCount <= 0)
+            if (crowdWorld == null || maxArrowCount <= 0)
             {
                 return;
             }
 
-            field.CompletePending();
-            var view = field.AsReadOnly();
-            if (!view.IsCreated)
+            _unifiedSamples.Clear();
+            var cellSize = Mathf.Max(0.25f, crowdWorld.VoxelSize);
+
+            if (mode == LocomotionMode.Ground)
             {
-                return;
+                crowdWorld.WarmOverlayFields(LocomotionMode.Ground);
+                crowdWorld.CopyGroundFlowOverlay(goalSlot: 0, _groundOverlayScratch, stride: 1);
+                if (_groundOverlayScratch.Count == 0)
+                {
+                    crowdWorld.CopyGroundFlowOverlay(goalSlot: 1, _groundOverlayScratch, stride: 1);
+                }
+
+                for (var i = 0; i < _groundOverlayScratch.Count; i++)
+                {
+                    var s = _groundOverlayScratch[i];
+                    _unifiedSamples.Add((s.Position, s.Direction, Vector3.up, s.Cost));
+                }
+            }
+            else if (mode == LocomotionMode.Surface)
+            {
+                crowdWorld.WarmOverlayFields(LocomotionMode.Surface);
+                crowdWorld.CopySurfaceFlowOverlay(goalSlot: 0, _surfaceOverlayScratch, stride: 1);
+                if (_surfaceOverlayScratch.Count == 0)
+                {
+                    crowdWorld.CopySurfaceFlowOverlay(goalSlot: 1, _surfaceOverlayScratch, stride: 1);
+                }
+
+                for (var i = 0; i < _surfaceOverlayScratch.Count; i++)
+                {
+                    var s = _surfaceOverlayScratch[i];
+                    _unifiedSamples.Add((s.Position, s.Direction, s.Normal, s.Cost));
+                }
+            }
+            else
+            {
+                // Air 3D overlay: cached sector path polylines plus 3D elevation sample vectors toward active goal
+                crowdWorld.CopyAirPathsOverlay(_airPathsScratch, maxPaths: 16);
+                for (var p = 0; p < _airPathsScratch.Count; p++)
+                {
+                    var poly = _airPathsScratch[p];
+                    for (var i = 0; i < poly.Count - 1; i++)
+                    {
+                        var a = poly[i];
+                        var b = poly[i + 1];
+                        var seg = b - a;
+                        var segLen = seg.magnitude;
+                        if (segLen <= 0.1f)
+                        {
+                            continue;
+                        }
+
+                        var dir = seg / segLen;
+                        var steps = Mathf.Clamp(Mathf.CeilToInt(segLen / (cellSize * 2.5f)), 1, 16);
+                        for (var s = 0; s < steps; s++)
+                        {
+                            var pos = Vector3.Lerp(a, b, (s + 0.5f) / steps);
+                            _unifiedSamples.Add((pos, dir, Vector3.up, segLen));
+                        }
+                    }
+                }
+
+                AppendAirElevationGridSamples(activeGoalPosition);
             }
 
-            if (view.Mode == LocomotionMode.Surface && !view.SurfaceNormals.IsCreated)
-            {
-                return;
-            }
+            RebuildFromSamples(_unifiedSamples, mode, cellSize, baseColor, maxArrowCount);
+        }
 
-            var bounds = view.Bounds;
-            var dims = bounds.Dimensions;
-            if (dims.x <= 0 || dims.y <= 0 || dims.z <= 0)
-            {
-                return;
-            }
+        public void RebuildFromSamples(
+            IReadOnlyList<(Vector3 Position, Vector3 Direction, Vector3 Normal, float Cost)> samples,
+            LocomotionMode mode,
+            float cellSize,
+            Color baseColor,
+            int maxArrowCount = MaxArrowCount
+        )
+        {
+            EnsureMesh();
+            ClearBuffersAndMesh();
 
-            EnsureLayerBuffers(dims.y);
-            CollectCandidatesByLayer(in view, dims);
-
-            var totalCandidates = _candidateCells.Count;
-            if (totalCandidates == 0)
+            if (samples == null || samples.Count == 0 || maxArrowCount <= 0)
             {
                 return;
             }
 
             var effectiveMaxArrows = math.min(maxArrowCount, MaxArrowCount);
-            var arrowLength = bounds.CellSize * ArrowLengthScale;
-            var shaftHalfWidth = bounds.CellSize * ArrowShaftWidthScale * 0.5f;
-            var headHalfWidth = bounds.CellSize * ArrowHeadWidthScale * 0.5f;
+            var safeCell = Mathf.Max(0.25f, cellSize);
+            var arrowLength = safeCell * ArrowLengthScale;
+            var shaftHalfWidth = safeCell * ArrowShaftWidthScale * 0.5f;
+            var headHalfWidth = safeCell * ArrowHeadWidthScale * 0.5f;
             var headLength = arrowLength * ArrowHeadLengthRatio;
             var tailColor = new Color(baseColor.r, baseColor.g, baseColor.b, TailAlpha);
             var headColor = new Color(baseColor.r, baseColor.g, baseColor.b, HeadAlpha);
             var midColor = Color.Lerp(tailColor, headColor, MidColorLerp);
 
-            if (totalCandidates <= effectiveMaxArrows)
+            if (samples.Count <= effectiveMaxArrows)
             {
-                for (var i = 0; i < totalCandidates; i++)
+                for (var i = 0; i < samples.Count; i++)
                 {
+                    var s = samples[i];
                     AppendArrow(
-                        in view,
-                        _candidateCells[i],
+                        s.Position,
+                        s.Direction,
+                        s.Normal,
+                        mode,
                         arrowLength,
                         shaftHalfWidth,
                         headHalfWidth,
@@ -145,23 +222,100 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
             else
             {
-                AllocateLayerQuotas(dims.y, totalCandidates, effectiveMaxArrows);
-                for (var y = 0; y < dims.y; y++)
+                // Layer-preserving stratified sampling so upper and lower elevation bands both survive under tight caps
+                foreach (var kvp in _layerBuckets)
                 {
-                    var quota = _layerQuotas[y];
-                    if (quota <= 0)
+                    kvp.Value.Clear();
+                }
+
+                _sortedLayerKeys.Clear();
+                for (var i = 0; i < samples.Count; i++)
+                {
+                    var bin = Mathf.RoundToInt(samples[i].Position.y / LayerBinMeters);
+                    if (!_layerBuckets.TryGetValue(bin, out var list))
+                    {
+                        list = new List<int>(64);
+                        _layerBuckets[bin] = list;
+                    }
+
+                    if (list.Count == 0)
+                    {
+                        _sortedLayerKeys.Add(bin);
+                    }
+
+                    list.Add(i);
+                }
+
+                _sortedLayerKeys.Sort();
+                var layerCount = _sortedLayerKeys.Count;
+                var quotas = new int[layerCount];
+                var assigned = 0;
+
+                if (effectiveMaxArrows >= layerCount)
+                {
+                    for (var l = 0; l < layerCount; l++)
+                    {
+                        quotas[l] = 1;
+                        assigned++;
+                    }
+
+                    var remaining = effectiveMaxArrows - assigned;
+                    var totalSamples = samples.Count;
+                    for (var l = 0; l < layerCount && remaining > 0; l++)
+                    {
+                        var layerSize = _layerBuckets[_sortedLayerKeys[l]].Count;
+                        var extra = Mathf.Min(
+                            layerSize - 1,
+                            Mathf.FloorToInt((float)remaining * layerSize / Mathf.Max(1, totalSamples))
+                        );
+                        if (extra > 0)
+                        {
+                            quotas[l] += extra;
+                            assigned += extra;
+                        }
+                    }
+
+                    for (var l = 0; l < layerCount && assigned < effectiveMaxArrows; l++)
+                    {
+                        var layerSize = _layerBuckets[_sortedLayerKeys[l]].Count;
+                        if (quotas[l] < layerSize)
+                        {
+                            quotas[l]++;
+                            assigned++;
+                        }
+                    }
+                }
+                else
+                {
+                    // Even under ultra-tight caps (< layerCount), preserve lowest and highest layers first
+                    for (var k = 0; k < effectiveMaxArrows; k++)
+                    {
+                        var pick =
+                            effectiveMaxArrows == 1
+                                ? 0
+                                : Mathf.RoundToInt(k * (layerCount - 1f) / (effectiveMaxArrows - 1f));
+                        quotas[Mathf.Clamp(pick, 0, layerCount - 1)]++;
+                    }
+                }
+
+                for (var l = 0; l < layerCount; l++)
+                {
+                    var q = quotas[l];
+                    if (q <= 0)
                     {
                         continue;
                     }
 
-                    var layerStart = _layerStarts[y];
-                    var layerCount = _layerCounts[y];
-                    for (var k = 0; k < quota; k++)
+                    var bucket = _layerBuckets[_sortedLayerKeys[l]];
+                    for (var k = 0; k < q; k++)
                     {
-                        var sampleOffset = (int)((long)k * layerCount / quota);
+                        var sampleIdx = bucket[(int)((long)k * bucket.Count / q)];
+                        var s = samples[sampleIdx];
                         AppendArrow(
-                            in view,
-                            _candidateCells[layerStart + sampleOffset],
+                            s.Position,
+                            s.Direction,
+                            s.Normal,
+                            mode,
                             arrowLength,
                             shaftHalfWidth,
                             headHalfWidth,
@@ -188,12 +342,114 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
         }
 
+        private void AppendAirElevationGridSamples(Vector3 goalPos)
+        {
+            var bounds = PathfindingDemoConstants.VolumeBounds;
+            var minX = bounds.min.x + 6f;
+            var maxX = bounds.max.x - 6f;
+            var minZ = bounds.min.z + 6f;
+            var maxZ = bounds.max.z - 6f;
+
+            for (var ly = 0; ly < _airOverlayLayersY.Length; ly++)
+            {
+                var y = _airOverlayLayersY[ly];
+                for (var z = minZ; z <= maxZ; z += AirOverlayStrideZ)
+                {
+                    for (var x = minX; x <= maxX; x += AirOverlayStrideX)
+                    {
+                        var pos = new Vector3(x, y, z);
+                        var delta = goalPos - pos;
+                        var dist = delta.magnitude;
+                        if (dist < 1.5f)
+                        {
+                            continue;
+                        }
+
+                        _unifiedSamples.Add((pos, delta / dist, Vector3.up, dist));
+                    }
+                }
+            }
+        }
+
+        private void AppendArrow(
+            Vector3 center,
+            Vector3 direction,
+            Vector3 surfaceNormal,
+            LocomotionMode mode,
+            float arrowLength,
+            float shaftHalfWidth,
+            float headHalfWidth,
+            float headLength,
+            Color tailColor,
+            Color midColor,
+            Color headColor
+        )
+        {
+            var dirSq = direction.sqrMagnitude;
+            if (dirSq <= MinDirectionLengthSq)
+            {
+                return;
+            }
+
+            var fwd = direction / Mathf.Sqrt(dirSq);
+            var up =
+                mode == LocomotionMode.Surface && surfaceNormal.sqrMagnitude > MinDirectionLengthSq
+                    ? surfaceNormal.normalized
+                    : Vector3.up;
+
+            if (Mathf.Abs(Vector3.Dot(fwd, up)) > ParallelAxisThreshold)
+            {
+                up = Mathf.Abs(fwd.y) < ParallelAxisThreshold ? Vector3.up : Vector3.right;
+            }
+
+            var right = Vector3.Cross(up, fwd).normalized;
+            if (right.sqrMagnitude <= MinDirectionLengthSq)
+            {
+                right = Vector3.right;
+            }
+
+            var lift = mode == LocomotionMode.Air ? Vector3.zero : up * SurfaceLiftOffset;
+            var baseCenter = center + lift;
+            var halfLen = arrowLength * 0.5f;
+            var tailCenter = baseCenter - fwd * halfLen;
+            var tipPos = baseCenter + fwd * halfLen;
+            var headBase = tipPos - fwd * headLength;
+
+            var vBase = _vertices.Count;
+            _vertices.Add(tailCenter - right * shaftHalfWidth);
+            _vertices.Add(tailCenter + right * shaftHalfWidth);
+            _vertices.Add(headBase - right * shaftHalfWidth);
+            _vertices.Add(headBase + right * shaftHalfWidth);
+            _vertices.Add(headBase - right * headHalfWidth);
+            _vertices.Add(headBase + right * headHalfWidth);
+            _vertices.Add(tipPos);
+
+            _colors.Add(tailColor);
+            _colors.Add(tailColor);
+            _colors.Add(midColor);
+            _colors.Add(midColor);
+            _colors.Add(midColor);
+            _colors.Add(midColor);
+            _colors.Add(headColor);
+
+            _indices.Add(vBase + 0);
+            _indices.Add(vBase + 2);
+            _indices.Add(vBase + 1);
+            _indices.Add(vBase + 1);
+            _indices.Add(vBase + 2);
+            _indices.Add(vBase + 3);
+            _indices.Add(vBase + 4);
+            _indices.Add(vBase + 6);
+            _indices.Add(vBase + 5);
+
+            _renderedArrowCount++;
+        }
+
         private void ClearBuffersAndMesh()
         {
             _vertices.Clear();
             _colors.Clear();
             _indices.Clear();
-            _candidateCells.Clear();
             _renderedArrowCount = 0;
             if (_mesh != null)
             {
@@ -204,511 +460,6 @@ namespace UnityKits.Sandbox.PathfindingDemo
             {
                 _meshRenderer.enabled = false;
             }
-        }
-
-        private void EnsureLayerBuffers(int layerCount)
-        {
-            if (_layerStarts.Length < layerCount)
-            {
-                _layerStarts = new int[layerCount];
-                _layerCounts = new int[layerCount];
-                _layerQuotas = new int[layerCount];
-            }
-        }
-
-        private void CollectCandidatesByLayer(in FlowFieldReadOnly view, int3 dims)
-        {
-            var bounds = view.Bounds;
-            var mode = view.Mode;
-            var yStep = mode == LocomotionMode.Air ? AirStride : 1;
-            var xzStep = mode == LocomotionMode.Air ? AirStride : 1;
-
-            for (var y = 0; y < dims.y; y++)
-            {
-                _layerStarts[y] = _candidateCells.Count;
-                _layerCounts[y] = 0;
-                if ((y % yStep) != 0)
-                {
-                    continue;
-                }
-
-                for (var z = 0; z < dims.z; z += xzStep)
-                {
-                    for (var x = 0; x < dims.x; x += xzStep)
-                    {
-                        var idx = bounds.CellToIndex(new int3(x, y, z));
-                        if (!IsActiveCellAtIndex(in view, idx))
-                        {
-                            continue;
-                        }
-
-                        if (mode == LocomotionMode.Ground)
-                        {
-                            // 単純な2刻み間引きは奇数座標の1セル幅通路を全欠落させるため採らない。
-                            if (
-                                !ShouldSampleAdaptivePlanarCell(
-                                    in view,
-                                    dims,
-                                    x,
-                                    y,
-                                    z,
-                                    AxisX,
-                                    AxisZ,
-                                    matchNormalAxis: false,
-                                    AxisY
-                                )
-                            )
-                            {
-                                continue;
-                            }
-                        }
-                        else if (mode == LocomotionMode.Surface)
-                        {
-                            var normal = view.SurfaceNormals[idx];
-                            var dominantAxis = GetDominantNormalAxis(in normal);
-                            GetTangentAxes(dominantAxis, out var axisU, out var axisV);
-                            if (
-                                !ShouldSampleAdaptivePlanarCell(
-                                    in view,
-                                    dims,
-                                    x,
-                                    y,
-                                    z,
-                                    axisU,
-                                    axisV,
-                                    matchNormalAxis: true,
-                                    dominantAxis
-                                )
-                            )
-                            {
-                                continue;
-                            }
-                        }
-
-                        _candidateCells.Add(idx);
-                    }
-                }
-
-                _layerCounts[y] = _candidateCells.Count - _layerStarts[y];
-            }
-        }
-
-        private static bool ShouldSampleAdaptivePlanarCell(
-            in FlowFieldReadOnly view,
-            int3 dims,
-            int x,
-            int y,
-            int z,
-            int axisU,
-            int axisV,
-            bool matchNormalAxis,
-            int expectedNormalAxis
-        )
-        {
-            var u = GetAxisValue(x, y, z, axisU);
-            var v = GetAxisValue(x, y, z, axisV);
-            var uEven = (u % PlanarStride) == 0;
-            var vEven = (v % PlanarStride) == 0;
-
-            if (uEven && vEven)
-            {
-                return true;
-            }
-
-            if (!uEven && vEven)
-            {
-                return !HasActiveNeighbor(
-                        in view,
-                        dims,
-                        x,
-                        y,
-                        z,
-                        axisU,
-                        -1,
-                        axisV,
-                        0,
-                        matchNormalAxis,
-                        expectedNormalAxis
-                    )
-                    && !HasActiveNeighbor(
-                        in view,
-                        dims,
-                        x,
-                        y,
-                        z,
-                        axisU,
-                        1,
-                        axisV,
-                        0,
-                        matchNormalAxis,
-                        expectedNormalAxis
-                    );
-            }
-
-            if (uEven && !vEven)
-            {
-                return !HasActiveNeighbor(
-                        in view,
-                        dims,
-                        x,
-                        y,
-                        z,
-                        axisU,
-                        0,
-                        axisV,
-                        -1,
-                        matchNormalAxis,
-                        expectedNormalAxis
-                    )
-                    && !HasActiveNeighbor(
-                        in view,
-                        dims,
-                        x,
-                        y,
-                        z,
-                        axisU,
-                        0,
-                        axisV,
-                        1,
-                        matchNormalAxis,
-                        expectedNormalAxis
-                    );
-            }
-
-            for (var du = -1; du <= 1; du++)
-            {
-                for (var dv = -1; dv <= 1; dv++)
-                {
-                    if (du == 0 && dv == 0)
-                    {
-                        continue;
-                    }
-
-                    if (
-                        HasActiveNeighbor(
-                            in view,
-                            dims,
-                            x,
-                            y,
-                            z,
-                            axisU,
-                            du,
-                            axisV,
-                            dv,
-                            matchNormalAxis,
-                            expectedNormalAxis
-                        )
-                    )
-                    {
-                        return false;
-                    }
-                }
-            }
-
-            return true;
-        }
-
-        private static bool HasActiveNeighbor(
-            in FlowFieldReadOnly view,
-            int3 dims,
-            int x,
-            int y,
-            int z,
-            int axisU,
-            int deltaU,
-            int axisV,
-            int deltaV,
-            bool matchNormalAxis,
-            int expectedNormalAxis
-        )
-        {
-            var nx = x;
-            var ny = y;
-            var nz = z;
-            ApplyAxisDelta(ref nx, ref ny, ref nz, axisU, deltaU);
-            ApplyAxisDelta(ref nx, ref ny, ref nz, axisV, deltaV);
-
-            if (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y || nz < 0 || nz >= dims.z)
-            {
-                return false;
-            }
-
-            var idx = view.Bounds.CellToIndex(new int3(nx, ny, nz));
-            if (!IsActiveCellAtIndex(in view, idx))
-            {
-                return false;
-            }
-
-            if (!matchNormalAxis)
-            {
-                return true;
-            }
-
-            var neighborNormal = view.SurfaceNormals[idx];
-            return GetDominantNormalAxis(in neighborNormal) == expectedNormalAxis;
-        }
-
-        private static bool IsActiveCellAtIndex(in FlowFieldReadOnly view, int idx)
-        {
-            var cost = view.IntegrationField[idx];
-            if (cost == 0u || cost == FlowFieldConstants.UnreachableCost)
-            {
-                return false;
-            }
-
-            var dir = view.FlowVectors[idx];
-            return math.all(math.isfinite(dir)) && math.lengthsq(dir) >= MinDirectionLengthSq;
-        }
-
-        private static int GetDominantNormalAxis(in float3 normal)
-        {
-            if (!math.all(math.isfinite(normal)) || math.lengthsq(normal) < MinDirectionLengthSq)
-            {
-                return AxisY;
-            }
-
-            var absNormal = math.abs(normal);
-            if (absNormal.y >= absNormal.x && absNormal.y >= absNormal.z)
-            {
-                return AxisY;
-            }
-
-            if (absNormal.x >= absNormal.y && absNormal.x >= absNormal.z)
-            {
-                return AxisX;
-            }
-
-            return AxisZ;
-        }
-
-        private static void GetTangentAxes(int dominantAxis, out int axisU, out int axisV)
-        {
-            if (dominantAxis == AxisY)
-            {
-                axisU = AxisX;
-                axisV = AxisZ;
-            }
-            else if (dominantAxis == AxisX)
-            {
-                axisU = AxisY;
-                axisV = AxisZ;
-            }
-            else
-            {
-                axisU = AxisX;
-                axisV = AxisY;
-            }
-        }
-
-        private static int GetAxisValue(int x, int y, int z, int axis)
-        {
-            if (axis == AxisX)
-            {
-                return x;
-            }
-
-            if (axis == AxisY)
-            {
-                return y;
-            }
-
-            return z;
-        }
-
-        private static void ApplyAxisDelta(ref int x, ref int y, ref int z, int axis, int delta)
-        {
-            if (axis == AxisX)
-            {
-                x += delta;
-            }
-            else if (axis == AxisY)
-            {
-                y += delta;
-            }
-            else
-            {
-                z += delta;
-            }
-        }
-
-        private void AllocateLayerQuotas(int layerCount, int totalCandidates, int maxArrows)
-        {
-            var nonEmptyLayers = 0;
-            for (var y = 0; y < layerCount; y++)
-            {
-                _layerQuotas[y] = 0;
-                if (_layerCounts[y] > 0)
-                {
-                    nonEmptyLayers++;
-                }
-            }
-
-            if (nonEmptyLayers == 0)
-            {
-                return;
-            }
-
-            if (maxArrows <= nonEmptyLayers)
-            {
-                var seen = 0;
-                var nextPick = 0;
-                for (var y = 0; y < layerCount && nextPick < maxArrows; y++)
-                {
-                    if (_layerCounts[y] <= 0)
-                    {
-                        continue;
-                    }
-
-                    // 先頭からの等間隔抽出は最上層を落とすため、その抽出は採らない。
-                    var targetSeen =
-                        maxArrows == 1
-                            ? 0
-                            : (int)(((long)nextPick * (nonEmptyLayers - 1) + (maxArrows - 1) / 2) / (maxArrows - 1));
-                    if (seen == targetSeen)
-                    {
-                        _layerQuotas[y] = 1;
-                        nextPick++;
-                    }
-
-                    seen++;
-                }
-
-                return;
-            }
-
-            var assigned = 0;
-            for (var y = 0; y < layerCount; y++)
-            {
-                if (_layerCounts[y] > 0)
-                {
-                    _layerQuotas[y] = 1;
-                    assigned++;
-                }
-            }
-
-            var remainingBudget = maxArrows - assigned;
-            var totalExcess = totalCandidates - nonEmptyLayers;
-            if (remainingBudget > 0 && totalExcess > 0)
-            {
-                for (var y = 0; y < layerCount; y++)
-                {
-                    var excess = _layerCounts[y] - 1;
-                    if (excess <= 0)
-                    {
-                        continue;
-                    }
-
-                    var extra = (int)((long)excess * remainingBudget / totalExcess);
-                    if (extra > excess)
-                    {
-                        extra = excess;
-                    }
-
-                    _layerQuotas[y] += extra;
-                    assigned += extra;
-                }
-            }
-
-            var leftover = maxArrows - assigned;
-            while (leftover > 0)
-            {
-                var progressed = false;
-                for (var y = 0; y < layerCount && leftover > 0; y++)
-                {
-                    if (_layerQuotas[y] < _layerCounts[y])
-                    {
-                        _layerQuotas[y]++;
-                        leftover--;
-                        progressed = true;
-                    }
-                }
-
-                if (!progressed)
-                {
-                    break;
-                }
-            }
-        }
-
-        private void AppendArrow(
-            in FlowFieldReadOnly view,
-            int cellIndex,
-            float arrowLength,
-            float shaftHalfWidth,
-            float headHalfWidth,
-            float headLength,
-            Color tailColor,
-            Color midColor,
-            Color headColor
-        )
-        {
-            var bounds = view.Bounds;
-            var cell = bounds.IndexToCell(cellIndex);
-            var center = bounds.CellToWorldCenter(cell);
-            var dir = math.normalize(view.FlowVectors[cellIndex]);
-            var up = new float3(0f, 1f, 0f);
-
-            if (view.Mode == LocomotionMode.Surface)
-            {
-                var normal = view.SurfaceNormals[cellIndex];
-                if (math.all(math.isfinite(normal)) && math.lengthsq(normal) >= MinDirectionLengthSq)
-                {
-                    up = math.normalize(normal);
-                    center += up * SurfaceLiftOffset;
-                }
-            }
-            else if (view.Mode == LocomotionMode.Ground)
-            {
-                center.y += SurfaceLiftOffset;
-            }
-
-            if (math.abs(math.dot(dir, up)) > ParallelAxisThreshold)
-            {
-                up = math.abs(dir.y) > ParallelAxisThreshold ? new float3(0f, 0f, 1f) : new float3(0f, 1f, 0f);
-            }
-
-            var side = math.normalize(math.cross(up, dir));
-            var halfLength = arrowLength * 0.5f;
-            var tail = center - dir * halfLength;
-            var tip = center + dir * halfLength;
-            var neck = tip - dir * headLength;
-
-            var shaftSide = side * shaftHalfWidth;
-            var headSide = side * headHalfWidth;
-
-            var baseVertex = _vertices.Count;
-            _vertices.Add(ToVector3(tail - shaftSide));
-            _vertices.Add(ToVector3(tail + shaftSide));
-            _vertices.Add(ToVector3(neck + shaftSide));
-            _vertices.Add(ToVector3(neck - shaftSide));
-            _vertices.Add(ToVector3(neck - headSide));
-            _vertices.Add(ToVector3(neck + headSide));
-            _vertices.Add(ToVector3(tip));
-
-            _colors.Add(tailColor);
-            _colors.Add(tailColor);
-            _colors.Add(midColor);
-            _colors.Add(midColor);
-            _colors.Add(headColor);
-            _colors.Add(headColor);
-            _colors.Add(headColor);
-
-            _indices.Add(baseVertex);
-            _indices.Add(baseVertex + 1);
-            _indices.Add(baseVertex + 2);
-            _indices.Add(baseVertex);
-            _indices.Add(baseVertex + 2);
-            _indices.Add(baseVertex + 3);
-            _indices.Add(baseVertex + 4);
-            _indices.Add(baseVertex + 5);
-            _indices.Add(baseVertex + 6);
-
-            _renderedArrowCount++;
-        }
-
-        private static Vector3 ToVector3(float3 value)
-        {
-            return new Vector3(value.x, value.y, value.z);
         }
 
         private void EnsureMesh()
@@ -725,12 +476,13 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
             if (_mesh == null)
             {
-                _mesh = new Mesh { name = "PathfindingFieldOverlay" };
+                _mesh = new Mesh { name = "PathfindingCrowdFieldOverlayMesh" };
                 _mesh.MarkDynamic();
-                if (_meshFilter != null)
-                {
-                    _meshFilter.sharedMesh = _mesh;
-                }
+            }
+
+            if (_meshFilter != null && _meshFilter.sharedMesh != _mesh)
+            {
+                _meshFilter.sharedMesh = _mesh;
             }
         }
     }

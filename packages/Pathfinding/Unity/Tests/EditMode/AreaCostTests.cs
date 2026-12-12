@@ -127,7 +127,7 @@ namespace UnityKits.Pathfinding.Tests
         }
 
         [Test]
-        public void FlowField_Dijkstra_GuidesAroundHighCostRegion()
+        public void CrowdGroundFlow_GuidesAroundHighCostRegion()
         {
             const byte mudArea = 5;
             using var volume = new VoxelVolumeData(0.5f, float3.zero, int3.zero, new int3(1, 0, 0));
@@ -139,13 +139,24 @@ namespace UnityKits.Pathfinding.Tests
             var goal = ro.VoxelCenterToWorld(new int3(17, 1, 7));
             var profile = AgentProfile.Ground(radius: 0.2f, height: 1.0f).WithAreaCost(mudArea, 30f);
 
-            using var flow = new UnityKits.Pathfinding.FlowField.FlowFieldWorld(volume, in profile);
-            flow.SetGoal(goal);
-            flow.Rebuild();
+            var settings = new CrowdWorldSettings().WithPhysicsFootholdRaycast(false).WithVelocitySmoothing(0f);
+            using var crowd = new UnityKits.Pathfinding.Crowd.CrowdNavigationWorld(
+                volume,
+                ownsVolume: false,
+                settings,
+                groundProfile: profile
+            );
+            crowd.SetGoals(new[] { CrowdGoalDescriptor.Create(1, goal.ToNavVec3()).WithPriority(200) });
 
             var beforeMud = ro.VoxelCenterToWorld(new int3(7, 1, 7));
-            var ok = flow.TrySampleDirection(beforeMud, out var dir);
-            Assert.That(ok, Is.True);
+            var agent = crowd.AddAgent(
+                CrowdAgentDescriptor.Create(in profile, beforeMud.ToNavVec3()).WithGoalId(1).WithAvoidance(false)
+            );
+            crowd.Step(1f / 60f);
+
+            Assert.That(crowd.TryGetAgentState(agent, out var state), Is.True);
+            var vel = state.Velocity.ToFloat3();
+            var dir = math.normalizesafe(new float3(vel.x, 0f, vel.z), float3.zero);
             // Should steer laterally (|z| > 0) to detour around the mud rather than straight +X into it
             Assert.That(math.abs(dir.z), Is.GreaterThan(0.1f));
         }

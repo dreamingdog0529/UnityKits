@@ -3,7 +3,7 @@ using System.Linq;
 using System.Reflection;
 using NUnit.Framework;
 using UnityKits.Pathfinding.AStar;
-using UnityKits.Pathfinding.FlowField;
+using UnityKits.Pathfinding.Crowd;
 
 namespace UnityKits.Pathfinding.Tests
 {
@@ -43,6 +43,15 @@ namespace UnityKits.Pathfinding.Tests
                 "IAreaCostModifier",
                 "NavigationVolumeBaker",
                 "PathfindingStateSystem",
+                "IFlowField",
+                "FlowFieldWorld",
+                "FlowFieldGoalResolution",
+                "FlowFieldGoalResolutionKind",
+                "FlowFieldCrowdSimulation",
+                "FlowFieldCrowdSystem",
+                "FlowFieldWorldRegistry",
+                "FlowFieldSettings",
+                "FlowFieldReadOnly",
             };
 
             var existingTypeNames = PathfindingAssembly
@@ -70,14 +79,8 @@ namespace UnityKits.Pathfinding.Tests
                 typeof(PathfindingWorldBuilder),
                 typeof(IPathfindingWorld),
                 typeof(InMemoryPathfindingWorld),
-                typeof(FlowFieldWorld),
-                typeof(FlowFieldGoalResolution),
-                typeof(FlowFieldGoalResolutionKind),
-                typeof(FlowFieldCrowdSimulation),
-                typeof(FlowFieldCrowdSystem),
-                typeof(FlowFieldWorldRegistry),
-                typeof(FlowFieldSettings),
-                typeof(FlowFieldReadOnly),
+                typeof(CrowdNavigationWorld),
+                typeof(CrowdTransformSyncUtility),
                 typeof(LocalAvoidanceSimulation),
                 typeof(ILocalAvoidanceSimulation),
                 typeof(AgentProfile),
@@ -88,6 +91,16 @@ namespace UnityKits.Pathfinding.Tests
                 typeof(AreaVolumeDescriptor),
                 typeof(NavigationVolumeSnapshot),
                 typeof(NavigationVolumeCodec),
+                typeof(ICrowdNavigationWorld),
+                typeof(CrowdAgentHandle),
+                typeof(CrowdGoalDescriptor),
+                typeof(CrowdAgentDescriptor),
+                typeof(CrowdAgentStateSnapshot),
+                typeof(CrowdStepMetrics),
+                typeof(CrowdWorldSettings),
+                typeof(CrowdAgentStatus),
+                typeof(CrowdMemoryTier),
+                typeof(CrowdSurfaceAvoidanceTier),
             };
 
             foreach (var type in requiredPublicTypes)
@@ -125,20 +138,20 @@ namespace UnityKits.Pathfinding.Tests
         }
 
         [Test]
-        public void FlowFieldWorld_ExposesNearestReachableGoalResolutionApi()
+        public void CrowdNavigationWorld_ExposesNearestReachableGoalResolutionApi()
         {
-            var resolveMethod = typeof(FlowFieldWorld).GetMethod(
-                nameof(FlowFieldWorld.SetGoalOrNearestReachable),
+            var resolveMethod = typeof(CrowdNavigationWorld).GetMethod(
+                nameof(CrowdNavigationWorld.TryResolveGoalForMode),
                 BindingFlags.Public | BindingFlags.Instance
             );
-            var getGoalMethod = typeof(FlowFieldWorld).GetMethod(
-                nameof(FlowFieldWorld.GetGoalWorld),
+            var setGoalsMethod = typeof(CrowdNavigationWorld).GetMethod(
+                nameof(CrowdNavigationWorld.SetGoals),
                 BindingFlags.Public | BindingFlags.Instance
             );
 
             Assert.That(resolveMethod, Is.Not.Null);
-            Assert.That(resolveMethod.ReturnType, Is.EqualTo(typeof(FlowFieldGoalResolution)));
-            Assert.That(getGoalMethod, Is.Not.Null);
+            Assert.That(resolveMethod.ReturnType, Is.EqualTo(typeof(bool)));
+            Assert.That(setGoalsMethod, Is.Not.Null);
         }
     }
 }

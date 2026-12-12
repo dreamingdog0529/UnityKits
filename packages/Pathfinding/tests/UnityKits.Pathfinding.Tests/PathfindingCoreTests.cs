@@ -334,5 +334,59 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(world.Avoidance.TryGetSafeVelocity(agent, out var safeVel), Is.True);
             Assert.That(safeVel.Length, Is.EqualTo(3f).Within(0.01f));
         }
+
+        [Test]
+        public void CrowdApiContracts_SettingsValidationAndDescriptors_EnforceBoundsAndInvariants()
+        {
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier3BandABudget128MiB)
+                .WithInitialAgentCapacity(999999)
+                .WithLowAltitudeGroundSurfaceAvoidance(true)
+                .WithVelocitySmoothing(float.NaN)
+                .WithStaticBoundaryConstraints(false)
+                .WithPhysicsFootholdRaycast(false)
+                .WithGround32x32TileFallback(true)
+                .Validate();
+
+            Assert.That(settings.InitialAgentCapacity, Is.EqualTo(CrowdWorldSettings.MaxInitialCapacity));
+            Assert.That(settings.VelocitySmoothing, Is.EqualTo(CrowdWorldSettings.DefaultVelocitySmoothing));
+            Assert.That(settings.EnableLowAltitudeGroundSurfaceAvoidance, Is.True);
+            Assert.That(settings.EnableStaticBoundaryConstraints, Is.False);
+            Assert.That(settings.EnablePhysicsFootholdRaycast, Is.False);
+            Assert.That(settings.EnableGround32x32TileFallback, Is.True);
+
+            var clone = settings.Clone();
+            Assert.That(clone.MemoryTier, Is.EqualTo(CrowdMemoryTier.Tier3BandABudget128MiB));
+            Assert.That(clone.InitialAgentCapacity, Is.EqualTo(settings.InitialAgentCapacity));
+
+            var goal = CrowdGoalDescriptor
+                .Create(2, new NavVec3(10f, 1f, 20f))
+                .WithPriority(200)
+                .WithRadius(2.5f)
+                .WithDecoy(true);
+            Assert.That(goal.GoalId, Is.EqualTo(2));
+            Assert.That(goal.Priority, Is.EqualTo(200));
+            Assert.That(goal.Radius, Is.EqualTo(2.5f));
+            Assert.That(goal.IsDecoy, Is.True);
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrowdGoalDescriptor(-1, NavVec3.Zero));
+            Assert.Throws<ArgumentException>(() => new CrowdGoalDescriptor(0, new NavVec3(float.NaN, 0f, 0f)));
+
+            var profile = AgentProfile.Surface(radius: 0.35f);
+            var agent = CrowdAgentDescriptor
+                .Create(in profile, new NavVec3(1f, 2f, 3f))
+                .WithSurfaceNormal(new NavVec3(0f, 0f, 5f))
+                .WithMaxSpeed(8f)
+                .WithStoppingDistance(1.5f)
+                .WithGoalId(2)
+                .WithAvoidance(true, lowAltitudeGroundAvoidance: true)
+                .WithPriority(90);
+
+            Assert.That(agent.Mode, Is.EqualTo(LocomotionMode.Surface));
+            Assert.That(agent.SurfaceNormal.Z, Is.EqualTo(1f).Within(1e-4f));
+            Assert.That(agent.GoalId, Is.EqualTo(2));
+            Assert.That(agent.LowAltitudeGroundAvoidance, Is.True);
+            Assert.That(CrowdAgentHandle.Invalid.IsValid, Is.False);
+        }
     }
 }
