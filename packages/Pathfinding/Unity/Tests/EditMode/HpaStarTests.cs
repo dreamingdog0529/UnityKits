@@ -284,7 +284,6 @@ namespace UnityKits.Pathfinding.Tests
             var solveExpanded = new int[BenchmarkSolveIterations];
             var solveWaypointCounts = new int[BenchmarkSolveIterations];
 
-            // Warmup (5 iterations)
             for (var i = 0; i < BenchmarkWarmupIterations; i++)
             {
                 var warmupStatus = HpaAStarSolver.SolveWithChannel(
@@ -300,7 +299,6 @@ namespace UnityKits.Pathfinding.Tests
                 Assert.That(warmupStatus, Is.EqualTo(PathStatus.Complete), $"Warmup iteration {i} failed");
             }
 
-            // Prime timestamp and allocation APIs outside measured sections.
             _ = Stopwatch.GetTimestamp();
             _ = GC.GetTotalMemory(false);
 
@@ -317,11 +315,9 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(gcAllocBytesRecorder.Valid, Is.True, "GC Allocated In Frame recorder must be valid");
             Assert.That(gcAllocCountRecorder.Valid, Is.True, "GC Allocation In Frame Count recorder must be valid");
 
-            // Prime recorder getters outside measured sections.
             _ = gcAllocBytesRecorder.CurrentValue;
             _ = gcAllocCountRecorder.CurrentValue;
 
-            // Empty-loop control for SolveWithChannel (take minimum across 3 runs to isolate background thread ticks)
             var emptySolveBytes = long.MaxValue;
             var emptySolveCount = long.MaxValue;
             var emptySolveElapsedMs = 0.0;
@@ -350,7 +346,6 @@ namespace UnityKits.Pathfinding.Tests
                 }
             }
 
-            // Measured SolveWithChannel loop (20 iterations, zero NUnit/Stopwatch allocations inside)
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
@@ -380,7 +375,6 @@ namespace UnityKits.Pathfinding.Tests
             var solveAllocPerCall = solveBytes / (double)BenchmarkSolveIterations;
             var solveElapsedMs = (solveEndTicks - solveStartTicks) * 1000.0 / Stopwatch.Frequency;
 
-            // TryFindChannel setup and warmup
             var startVoxel = ro.WorldToVoxel(start);
             var goalVoxel = ro.WorldToVoxel(goal);
             var channel = new HashSet<int3>(BenchmarkInitialChannelCapacity);
@@ -390,7 +384,6 @@ namespace UnityKits.Pathfinding.Tests
             var warmupChannelFound = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
             var warmupChannelCount = channel.Count;
 
-            // Empty-loop control for TryFindChannel
             var emptyChannelBytes = long.MaxValue;
             var emptyChannelCount = long.MaxValue;
             for (var attempt = 0; attempt < EmptyLoopControlAttempts; attempt++)
@@ -414,7 +407,6 @@ namespace UnityKits.Pathfinding.Tests
                 }
             }
 
-            // Measured TryFindChannel loop (1,000 iterations, all return values captured and verified outside)
             GC.Collect();
             GC.WaitForPendingFinalizers();
             GC.Collect();
