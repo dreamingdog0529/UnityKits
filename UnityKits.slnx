@@ -6,6 +6,7 @@
     <Project Path="packages/AssetLoading/tests/UnityKits.AssetLoading.R3.Tests/UnityKits.AssetLoading.R3.Tests.csproj" />
   </Folder>
   <Folder Name="/Audio/">
+    <Project Path="packages/Audio/Godot/UnityKits.Audio.Godot.csproj" />
     <Project Path="packages/Audio/src/UnityKits.Audio/UnityKits.Audio.csproj" />
     <Project Path="packages/Audio/src/UnityKits.Audio.R3/UnityKits.Audio.R3.csproj" />
     <Project Path="packages/Audio/src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj" />

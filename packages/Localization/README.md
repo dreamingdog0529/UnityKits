@@ -28,7 +28,7 @@ ICU MessageFormat・フォールバック解決・参照カウント付きテー
 
 ### Godot 4 .NET
 
-Godot プロジェクトの `.csproj` から `UnityKits.Localization.Godot.csproj` を参照する。
+Godot プロジェクトの `.csproj` から `UnityKits.Localization.Godot.csproj` を参照する。ビルド時にリポジトリ直下の `.local-feed` へ NuGet パッケージも生成されるため、ローカルフィード経由でも導入できる。
 
 ```xml
 <ItemGroup>

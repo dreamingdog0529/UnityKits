@@ -24,7 +24,7 @@ UnityKits の共通基盤層パッケージ。汎用プリミティブ、アプ�
 
 ### Godot 4 .NET
 
-Godot プロジェクトの `.csproj` から `UnityKits.Core.Godot.csproj` を参照する。`[TimeChannels]` を使う場合は `UnityKits.Time.SourceGenerator.csproj` を Analyzer として追加する。
+Godot プロジェクトの `.csproj` から `UnityKits.Core.Godot.csproj` を参照する。`[TimeChannels]` を使う場合は `UnityKits.Time.SourceGenerator.csproj` を Analyzer として追加する。ビルド時にリポジトリ直下の `.local-feed` へ NuGet パッケージも生成されるため、ローカルフィード経由でも導入できる。
 
 ```xml
 <ItemGroup>

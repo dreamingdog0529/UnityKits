@@ -1,4 +1,7 @@
 <Solution>
+  <Folder Name="/Godot/">
+    <Project Path="Godot/UnityKits.Audio.Godot.csproj" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/UnityKits.Audio/UnityKits.Audio.csproj" />
     <Project Path="src/UnityKits.Audio.R3/UnityKits.Audio.R3.csproj" />
