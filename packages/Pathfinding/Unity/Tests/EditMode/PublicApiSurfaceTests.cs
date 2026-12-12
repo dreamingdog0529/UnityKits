@@ -101,6 +101,7 @@ namespace UnityKits.Pathfinding.Tests
                 typeof(CrowdAgentStatus),
                 typeof(CrowdMemoryTier),
                 typeof(CrowdSurfaceAvoidanceTier),
+                typeof(CrowdSurfaceTierSwitchReason),
             };
 
             foreach (var type in requiredPublicTypes)
@@ -152,6 +153,39 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(resolveMethod, Is.Not.Null);
             Assert.That(resolveMethod.ReturnType, Is.EqualTo(typeof(bool)));
             Assert.That(setGoalsMethod, Is.Not.Null);
+        }
+
+        [Test]
+        public void CrowdNavigationWorld_FrozenPhaseFContractMembersExist()
+        {
+            var completePhysics = typeof(ICrowdNavigationWorld).GetMethod(
+                nameof(ICrowdNavigationWorld.CompletePendingPhysicsQueries),
+                BindingFlags.Public | BindingFlags.Instance
+            );
+            var airLos = typeof(CrowdNavigationWorld).GetMethod(
+                nameof(CrowdNavigationWorld.TryGetAgentAirLosSegment),
+                BindingFlags.Public | BindingFlags.Instance
+            );
+
+            Assert.That(completePhysics, Is.Not.Null);
+            Assert.That(airLos, Is.Not.Null);
+            Assert.That(typeof(CrowdStepMetrics).GetProperty(nameof(CrowdStepMetrics.StepId)), Is.Not.Null);
+            Assert.That(
+                typeof(CrowdStepMetrics).GetProperty(nameof(CrowdStepMetrics.ExecutedSurfaceAvoidanceTier)),
+                Is.Not.Null
+            );
+            Assert.That(
+                typeof(CrowdStepMetrics).GetProperty(nameof(CrowdStepMetrics.NextSurfaceAvoidanceTier)),
+                Is.Not.Null
+            );
+            Assert.That(
+                typeof(CrowdStepMetrics).GetProperty(nameof(CrowdStepMetrics.SurfaceTierSwitchReason)),
+                Is.Not.Null
+            );
+            Assert.That(
+                typeof(CrowdStepMetrics).GetProperty(nameof(CrowdStepMetrics.TotalPeakMemoryBytes)),
+                Is.Not.Null
+            );
         }
     }
 }

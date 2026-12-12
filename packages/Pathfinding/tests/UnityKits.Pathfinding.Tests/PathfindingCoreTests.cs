@@ -338,11 +338,14 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void CrowdApiContracts_SettingsValidationAndDescriptors_EnforceBoundsAndInvariants()
         {
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrowdWorldSettings().WithInitialAgentCapacity(999999));
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrowdWorldSettings().WithVelocitySmoothing(float.NaN));
+
             var settings = new CrowdWorldSettings()
                 .WithMemoryTier(CrowdMemoryTier.Tier3BandABudget128MiB)
-                .WithInitialAgentCapacity(999999)
+                .WithInitialAgentCapacity(CrowdWorldSettings.MaxInitialCapacity)
                 .WithLowAltitudeGroundSurfaceAvoidance(true)
-                .WithVelocitySmoothing(float.NaN)
+                .WithVelocitySmoothing(CrowdWorldSettings.DefaultVelocitySmoothing)
                 .WithStaticBoundaryConstraints(false)
                 .WithPhysicsFootholdRaycast(false)
                 .WithGround32x32TileFallback(true)
@@ -387,6 +390,65 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(agent.GoalId, Is.EqualTo(2));
             Assert.That(agent.LowAltitudeGroundAvoidance, Is.True);
             Assert.That(CrowdAgentHandle.Invalid.IsValid, Is.False);
+        }
+
+        [Test]
+        public void CrowdContract_DefaultsAndStrictValidationRejectInvalidInputs()
+        {
+            var defaults = new CrowdWorldSettings();
+            Assert.That(defaults.MaxDestructionChunksPerFrame, Is.EqualTo(4));
+            Assert.That(defaults.MaxAirQueriesPerFrame, Is.EqualTo(14));
+            Assert.That(defaults.AirMaxExpandedNodes, Is.EqualTo(2048));
+            Assert.That(defaults.SurfaceAutoSwitchAgentThreshold, Is.EqualTo(750));
+            Assert.That(defaults.SurfaceAutoSwitchRecoveryAgentThreshold, Is.EqualTo(600));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => defaults.MaxDestructionChunksPerFrame = 0);
+            Assert.Throws<ArgumentOutOfRangeException>(() => defaults.AirMaxExpandedNodes = 64);
+            Assert.Throws<ArgumentOutOfRangeException>(() => defaults.VelocitySmoothing = float.NaN);
+            Assert.Throws<ArgumentOutOfRangeException>(() => defaults.MemoryTier = (CrowdMemoryTier)99);
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+            {
+                var bad = new CrowdWorldSettings
+                {
+                    SurfaceAutoSwitchAgentThreshold = 200,
+                    SurfaceAutoSwitchRecoveryAgentThreshold = 200,
+                };
+                bad.Validate();
+            });
+
+            Assert.Throws<ArgumentOutOfRangeException>(() => new CrowdGoalDescriptor(0, NavVec3.Zero, radius: 0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new CrowdGoalDescriptor(0, NavVec3.Zero, radius: float.NaN)
+            );
+            CrowdGoalDescriptor uninitGoal = default;
+            Assert.Throws<ArgumentException>(() => uninitGoal.WithPriority(10));
+
+            var profile = AgentProfile.Ground(radius: 0.45f);
+            var inherited = new CrowdAgentDescriptor(in profile, NavVec3.Zero);
+            Assert.That(inherited.HasExplicitAvoidanceRadius, Is.False);
+            Assert.That(inherited.Radius, Is.EqualTo(0.45f));
+
+            var explicitRadius = new CrowdAgentDescriptor(in profile, NavVec3.Zero, avoidanceRadius: 0.6f);
+            Assert.That(explicitRadius.HasExplicitAvoidanceRadius, Is.True);
+            Assert.That(explicitRadius.Radius, Is.EqualTo(0.6f));
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new CrowdAgentDescriptor(in profile, NavVec3.Zero, avoidanceRadius: 0f)
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new CrowdAgentDescriptor(in profile, NavVec3.Zero, maxSpeed: 0f)
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new CrowdAgentDescriptor(in profile, NavVec3.Zero, stoppingDistance: -0.1f)
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                new CrowdAgentDescriptor(in profile, NavVec3.Zero, goalId: -2)
+            );
+
+            var h1 = new CrowdAgentHandle(1, 0, 1u);
+            var h2 = new CrowdAgentHandle(2, 0, 1u);
+            Assert.That(h1.IsValid, Is.True);
+            Assert.That(h1, Is.Not.EqualTo(h2));
         }
     }
 }

@@ -23,13 +23,25 @@
   "autoReferenced": false,
   "defineConstraints": [
     "UNITY_INCLUDE_TESTS",
-    "UNITYKITS_PATHFINDING_MOVEMENT"
+    "UNITYKITS_PATHFINDING_MOVEMENT",
+    "UNITYKITS_PATHFINDING_ENTITIES",
+    "UNITYKITS_PATHFINDING_PHYSICS"
   ],
   "versionDefines": [
     {
       "name": "com.dreamingdog0529.movement",
       "expression": "",
       "define": "UNITYKITS_PATHFINDING_MOVEMENT"
+    },
+    {
+      "name": "com.unity.entities",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_ENTITIES"
+    },
+    {
+      "name": "com.unity.physics",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_PHYSICS"
     }
   ],
   "noEngineReferences": false

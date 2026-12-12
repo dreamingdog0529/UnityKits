@@ -4,6 +4,7 @@ using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.AStar.Internal;
+using UnityKits.Pathfinding.Crowd;
 using UnityKits.Pathfinding.Crowd.Internal;
 using UnityKits.Pathfinding.Internal;
 
@@ -270,6 +271,80 @@ namespace UnityKits.Pathfinding.Tests
             {
                 all4.Dispose();
             }
+        }
+
+        [Test]
+        public void CrowdNavigationWorld_FrozenPhaseFContract_ValidatesHandlesGoalsDeltaTimeAndDisposal()
+        {
+            var settingsA = new CrowdWorldSettings();
+            var volA = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(1, 0, 1));
+            var volB = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(1, 0, 1));
+            using var worldA = new CrowdNavigationWorld(volA, ownsVolume: true, settings: settingsA);
+            using var worldB = new CrowdNavigationWorld(volB, ownsVolume: true);
+
+            // External mutation of Settings clone must not mutate internal world settings
+            var returnedSettings = worldA.Settings;
+            returnedSettings.AirMaxExpandedNodes = 128;
+            Assert.That(worldA.Settings.AirMaxExpandedNodes, Is.EqualTo(CrowdWorldSettings.DefaultAirMaxExpandedNodes));
+
+            // Default descriptor rejected
+            CrowdAgentDescriptor defaultAgent = default;
+            Assert.Throws<ArgumentException>(() => worldA.AddAgent(in defaultAgent));
+
+            // Cross-world handle rejected
+            var profile = AgentProfile.Ground();
+            var desc = CrowdAgentDescriptor.Create(in profile, new NavVec3(4f, 1f, 4f));
+            var handleA = worldA.AddAgent(in desc);
+            Assert.That(worldB.TryGetAgentState(handleA, out _), Is.False);
+            Assert.That(worldB.RemoveAgent(handleA), Is.False);
+            Assert.That(worldB.SetAgentGoal(handleA, 1), Is.False);
+            Assert.That(worldB.SetAgentPosition(handleA, new NavVec3(5f, 1f, 5f)), Is.False);
+
+            // Invalid GoalId & non-finite position rejected
+            Assert.Throws<ArgumentOutOfRangeException>(() => worldA.SetAgentGoal(handleA, -2));
+            Assert.Throws<ArgumentException>(() => worldA.SetAgentPosition(handleA, new NavVec3(float.NaN, 0f, 0f)));
+
+            // SetGoals: duplicate GoalId / uninitialized / overflow keep previous goals unchanged
+            worldA.SetGoals(new[] { CrowdGoalDescriptor.Create(1, new NavVec3(8f, 1f, 8f)) });
+            Assert.That(worldA.ActiveGoalCount, Is.EqualTo(1));
+
+            Assert.Throws<ArgumentException>(() =>
+                worldA.SetGoals(
+                    new[]
+                    {
+                        CrowdGoalDescriptor.Create(2, new NavVec3(6f, 1f, 6f)),
+                        CrowdGoalDescriptor.Create(2, new NavVec3(7f, 1f, 7f)),
+                    }
+                )
+            );
+            Assert.That(worldA.ActiveGoalCount, Is.EqualTo(1));
+
+            Assert.Throws<ArgumentException>(() => worldA.SetGoals(new CrowdGoalDescriptor[] { default }));
+            Assert.That(worldA.ActiveGoalCount, Is.EqualTo(1));
+
+            // Empty SetGoals equals ClearGoals
+            worldA.SetGoals(ReadOnlySpan<CrowdGoalDescriptor>.Empty);
+            Assert.That(worldA.ActiveGoalCount, Is.EqualTo(0));
+
+            // DeltaTime validation
+            Assert.Throws<ArgumentOutOfRangeException>(() => worldA.Step(0f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => worldA.Step(-0.01f));
+            Assert.Throws<ArgumentOutOfRangeException>(() => worldA.Step(float.NaN));
+            Assert.Throws<ArgumentOutOfRangeException>(() => worldA.Step(0.2f));
+
+            // Valid step + CompletePendingPhysicsQueries + metrics StepId
+            worldA.CompletePendingPhysicsQueries();
+            worldA.Step(1f / 60f);
+            Assert.That(worldA.LastMetrics.StepId, Is.EqualTo(1L));
+            Assert.That(
+                worldA.LastMetrics.TotalPeakMemoryBytes,
+                Is.GreaterThanOrEqualTo(worldA.LastMetrics.TotalMemoryBytes)
+            );
+
+            // Double dispose safe; post-dispose throws ObjectDisposedException
+            worldA.Dispose();
+            worldA.Dispose();
+            Assert.Throws<ObjectDisposedException>(() => worldA.Step(1f / 60f));
         }
     }
 }
