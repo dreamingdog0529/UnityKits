@@ -17,6 +17,9 @@ namespace UnityKits.Firebase.Core.Tests
     [NonParallelizable]
     public sealed class FirebaseAppBackendTests
     {
+        private const int DetachedTaskCollectMaxAttempts = 500;
+        private const int DetachedTaskCollectIntervalMilliseconds = 10;
+
         [SetUp]
         public void SetUp()
         {
@@ -137,9 +140,7 @@ namespace UnityKits.Firebase.Core.Tests
             try
             {
                 var weakTask = StartCancelAndFaultDetachedCheck();
-                GC.Collect();
-                GC.WaitForPendingFinalizers();
-                GC.Collect();
+                CollectUntilDead(weakTask);
 
                 Assert.That(weakTask.IsAlive, Is.False);
             }
@@ -149,6 +150,20 @@ namespace UnityKits.Firebase.Core.Tests
             }
 
             Assert.That(unobserved, Is.Empty);
+        }
+
+        private static void CollectUntilDead(WeakReference weak)
+        {
+            for (var i = 0; i < DetachedTaskCollectMaxAttempts && weak.IsAlive; i++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                if (weak.IsAlive)
+                {
+                    Thread.Sleep(DetachedTaskCollectIntervalMilliseconds);
+                }
+            }
         }
 
         [MethodImpl(MethodImplOptions.NoInlining)]
