@@ -315,7 +315,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
     [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
     internal unsafe struct BurstAirSvoAStarJob : IJobParallelFor
     {
-        private const float HeuristicWeight = 1.40f;
+        private const float HeuristicWeight = 1.50f;
         private const float WallClearancePenaltyScale = 0.5f;
 
         [ReadOnly]
@@ -423,7 +423,8 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     || cur.Equals(goalNode)
                     || (
                         cur.w >= 4
-                        && (expanded & 7) == 0
+                        && (expanded & 31) == 0
+                        && math.cmax(math.abs((int3)math.floor(curPos) - q.GoalVoxel)) <= 96
                         && HasUniformSafeLos((int3)math.floor(curPos), q.GoalVoxel, in profile, reqClear, prefVoxels)
                     )
                 )
@@ -485,6 +486,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     var next = anchor - 1;
                     if (
                         anchor >= 2
+                        && anchor <= 24
                         && HasUniformSafeLos(revVoxels[anchor], revVoxels[0], in profile, reqClear, prefVoxels)
                     )
                     {
@@ -492,7 +494,8 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     }
                     else
                     {
-                        for (var cand = anchor - 2; cand >= 0; cand--)
+                        var minCand = math.max(0, anchor - 12);
+                        for (var cand = anchor - 2; cand >= minCand; cand--)
                         {
                             if (HasUniformSafeLos(revVoxels[anchor], revVoxels[cand], in profile, reqClear, prefVoxels))
                             {
@@ -639,7 +642,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     }
 
                     var subHalf = half >> 1;
-                    if (subHalf == 0)
+                    if (subHalf == 0 || curSize >= 8)
                     {
                         if (qNb.w > 0 && !qNb.Equals(primaryNb))
                         {
@@ -920,6 +923,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
         private bool HasUniformSafeLos(int3 a, int3 b, in AgentProfile profile, byte reqClear, int prefVoxels)
         {
             var refArea = FastGetCell(a).AreaId;
+            var refAreaMult = profile.GetAreaCostMultiplier(refArea);
             var reqMin = (byte)math.max(reqClear, prefVoxels);
             var diff = b - a;
             var steps = math.max(math.abs(diff.x), math.max(math.abs(diff.y), math.abs(diff.z)));
@@ -936,8 +940,13 @@ namespace UnityKits.Pathfinding.Crowd.Air
             {
                 var p = fa + stepVec * s;
                 var v = (int3)math.floor(p);
-                var node = ResolveSvoNode(v, reqMin, out var nodeArea);
-                if (node.w <= 0 || nodeArea != refArea || !profile.AllowsArea(nodeArea))
+                var needClear = s < steps ? reqMin : reqClear;
+                var node = ResolveSvoNode(v, needClear, out var nodeArea);
+                if (
+                    node.w <= 0
+                    || !profile.AllowsArea(nodeArea)
+                    || (nodeArea != refArea && math.abs(profile.GetAreaCostMultiplier(nodeArea) - refAreaMult) > 0.01f)
+                )
                 {
                     return false;
                 }
@@ -1070,7 +1079,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
             math.length(pos - goalPos) * Volume.VoxelSize * profile.MinAreaCostMultiplier;
     }
 
-    // 2-stage Air confinement escape: Stage 1 = 26-neighbor local BFS (128 cells, expandable to 256);
+    // 2-stage Air confinement escape: Stage 1 uses 26-neighbor local BFS up to 256 cells;
     // Stage 2 = 18-ray (6 cardinal + 12 face-diagonal) scan up to 16 cells to avoid diagonal exit false-negatives.
     [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
     internal struct BurstAirConfinementEscapeJob : IJobParallelFor
@@ -1290,6 +1299,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
     internal struct BurstAirPreStepJob : IJobParallelFor
     {
         private const float DefaultArrivalRadiusMargin = 0.25f;
+        private const float TerminalAlwaysLosDistanceMeters = 24.0f;
 
         [ReadOnly]
         public VoxelVolumeReadOnly Volume;
@@ -1315,8 +1325,12 @@ namespace UnityKits.Pathfinding.Crowd.Air
         [ReadOnly]
         public NativeArray<float> StoppingDistances;
 
+        [ReadOnly]
+        public NativeArray<AirAgentPathState> PathStates;
+
         public AgentProfile Profile;
         public byte HasGoals;
+        public int FrameIndex;
 
         [WriteOnly]
         public NativeArray<byte> OutIsConfined;
@@ -1395,6 +1409,17 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 return;
             }
 
+            // Beyond terminal range, amortize direct-LOS checks for agents already following a cached sector path
+            if (
+                dist > TerminalAlwaysLosDistanceMeters
+                && PathStates[index].HasSector != 0
+                && ((index + FrameIndex) & 3) != 0
+            )
+            {
+                OutHasDirectLos[index] = 0;
+                return;
+            }
+
             var goalV = Volume.WorldToVoxel(g.Position);
             var prefVoxels = (int)math.ceil(Profile.PreferredWallClearance * Volume.InvVoxelSize);
             if (HasDirectSafeLos(startV, goalV, reqClear, prefVoxels))
@@ -1439,6 +1464,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
 
         private bool HasDirectSafeLos(int3 a, int3 b, byte reqClear, int prefVoxels)
         {
+            const int MaxDirectLosSteps = 96;
             var delta = b - a;
             var steps = math.max(math.abs(delta.x), math.max(math.abs(delta.y), math.abs(delta.z)));
             if (steps == 0)
@@ -1446,35 +1472,73 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 return true;
             }
 
+            if (steps > MaxDirectLosSteps)
+            {
+                return false;
+            }
+
             var startCell = Volume.GetCell(a);
             var refArea = startCell.AreaId;
-            var invSteps = 1f / steps;
-            var startF = (float3)a;
-            var deltaF = (float3)delta;
+            var refAreaMult = Profile.GetAreaCostMultiplier(refArea);
+            var reqMin = (byte)math.max(reqClear, prefVoxels);
+            var fa = (float3)a + 0.5f;
+            var fb = (float3)b + 0.5f;
+            var stepVec = (fb - fa) / steps;
+            var s = 1;
 
-            for (var s = 1; s <= steps; s++)
+            while (s <= steps)
             {
-                var v = (int3)math.round(startF + deltaF * (s * invSteps));
-                if (!Volume.IsVoxelInBounds(v))
+                var p = fa + stepVec * s;
+                var v = (int3)math.floor(p);
+                var c = VoxelMathUnity.VoxelToChunk(v);
+                if (!Volume.IsChunkInBounds(c))
                 {
                     return false;
                 }
 
-                var c = Volume.GetCell(v);
-                if (!c.IsEmpty || c.Clearance < reqClear || !Profile.AllowsArea(c.AreaId))
+                // Skip entire 16x16x16 uniform-air chunks in O(1) instead of marching voxel-by-voxel
+                if (
+                    math.abs(refAreaMult - 1.0f) <= 0.01f
+                    && (
+                        !Volume.ChunkMap.TryGetValue(c, out var slot)
+                        || slot.DynamicDataIndex == ChunkSlot.UniformAirIndex
+                    )
+                )
+                {
+                    var bMin = (float3)(c * VoxelGridCoord.ChunkSize);
+                    var bMax = bMin + new float3(VoxelGridCoord.ChunkSize);
+                    var tx =
+                        stepVec.x > 1e-5f
+                            ? (bMax.x - p.x) / stepVec.x
+                            : (stepVec.x < -1e-5f ? (bMin.x - p.x) / stepVec.x : 1e6f);
+                    var ty =
+                        stepVec.y > 1e-5f
+                            ? (bMax.y - p.y) / stepVec.y
+                            : (stepVec.y < -1e-5f ? (bMin.y - p.y) / stepVec.y : 1e6f);
+                    var tz =
+                        stepVec.z > 1e-5f
+                            ? (bMax.z - p.z) / stepVec.z
+                            : (stepVec.z < -1e-5f ? (bMin.z - p.z) / stepVec.z : 1e6f);
+                    s += math.max(1, (int)math.floor(math.min(tx, math.min(ty, tz))));
+                    continue;
+                }
+
+                var cell = Volume.GetCell(v);
+                var needClear = s < steps ? reqMin : reqClear;
+                if (
+                    !cell.IsEmpty
+                    || cell.Clearance < needClear
+                    || !Profile.AllowsArea(cell.AreaId)
+                    || (
+                        cell.AreaId != refArea
+                        && math.abs(Profile.GetAreaCostMultiplier(cell.AreaId) - refAreaMult) > 0.01f
+                    )
+                )
                 {
                     return false;
                 }
 
-                if (c.AreaId != refArea)
-                {
-                    return false;
-                }
-
-                if (prefVoxels > reqClear && c.Clearance < prefVoxels && s < steps)
-                {
-                    return false;
-                }
+                s++;
             }
 
             return true;

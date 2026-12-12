@@ -150,7 +150,8 @@ namespace UnityKits.Pathfinding
             int goalId = SharedAllGoalsSlot,
             bool avoidanceEnabled = true,
             bool lowAltitudeGroundAvoidance = false,
-            byte priority = DefaultPriority
+            byte priority = DefaultPriority,
+            float avoidanceRadius = 0f
         )
         {
             if (!IsFinite(position))
@@ -169,7 +170,10 @@ namespace UnityKits.Pathfinding
             SurfaceNormal =
                 surfaceNormal.LengthSquared > 1e-6f ? NavVec3.NormalizeSafe(surfaceNormal, NavVec3.Up) : NavVec3.Up;
             MaxSpeed = float.IsFinite(maxSpeed) ? Math.Clamp(maxSpeed, MinMaxSpeed, MaxAllowedSpeed) : DefaultMaxSpeed;
-            Radius = profile.Radius;
+            Radius =
+                float.IsFinite(avoidanceRadius) && avoidanceRadius > 0.01f
+                    ? Math.Clamp(avoidanceRadius, 0.05f, 16.0f)
+                    : profile.Radius;
             StoppingDistance = float.IsFinite(stoppingDistance)
                 ? Math.Clamp(stoppingDistance, 0f, MaxStoppingDistance)
                 : DefaultStoppingDistance;
@@ -194,7 +198,8 @@ namespace UnityKits.Pathfinding
                 GoalId,
                 AvoidanceEnabled,
                 LowAltitudeGroundAvoidance,
-                Priority
+                Priority,
+                Radius
             );
         }
 
@@ -210,7 +215,25 @@ namespace UnityKits.Pathfinding
                 GoalId,
                 AvoidanceEnabled,
                 LowAltitudeGroundAvoidance,
-                Priority
+                Priority,
+                Radius
+            );
+        }
+
+        public CrowdAgentDescriptor WithAvoidanceRadius(float radius)
+        {
+            var profile = Profile;
+            return new(
+                in profile,
+                Position,
+                SurfaceNormal,
+                MaxSpeed,
+                StoppingDistance,
+                GoalId,
+                AvoidanceEnabled,
+                LowAltitudeGroundAvoidance,
+                Priority,
+                radius
             );
         }
 
@@ -226,7 +249,8 @@ namespace UnityKits.Pathfinding
                 GoalId,
                 AvoidanceEnabled,
                 LowAltitudeGroundAvoidance,
-                Priority
+                Priority,
+                Radius
             );
         }
 
@@ -242,7 +266,8 @@ namespace UnityKits.Pathfinding
                 goalId,
                 AvoidanceEnabled,
                 LowAltitudeGroundAvoidance,
-                Priority
+                Priority,
+                Radius
             );
         }
 
@@ -258,7 +283,8 @@ namespace UnityKits.Pathfinding
                 GoalId,
                 enabled,
                 lowAltitudeGroundAvoidance,
-                Priority
+                Priority,
+                Radius
             );
         }
 
@@ -274,7 +300,8 @@ namespace UnityKits.Pathfinding
                 GoalId,
                 AvoidanceEnabled,
                 LowAltitudeGroundAvoidance,
-                priority
+                priority,
+                Radius
             );
         }
 
@@ -416,13 +443,15 @@ namespace UnityKits.Pathfinding
         public const float DefaultSurfaceSwitchCpuMs = 0.95f;
         public const int DefaultSurfaceSwitchWindowFrames = 30;
         public const int DefaultSurfaceSwitchCooldownFrames = 300;
-        public const int DefaultMaxDestructionChunksPerFrame = 4;
-        public const int DefaultMaxGroundTileRebuildsPerFrame = 8;
-        public const int DefaultMaxSurfaceChunkRebuildsPerFrame = 6;
-        public const int DefaultMaxAirQueriesPerFrame = 12;
-        public const int DefaultAirMaxExpandedNodes = 2048;
+        public const int DefaultMaxDestructionChunksPerFrame = 2;
+        public const int DefaultMaxGroundTileRebuildsPerFrame = 4;
+        public const int DefaultMaxSurfaceChunkRebuildsPerFrame = 4;
+        public const int DefaultMaxAirQueriesPerFrame = 6;
+        public const int DefaultAirMaxExpandedNodes = 384;
         public const float DefaultVelocitySmoothing = 0.25f;
         public const float DefaultAvoidanceCellSize = 2.0f;
+        public const float DefaultOpenSpacePersonalSpaceScale = 1.0f;
+        public const float MaxOpenSpacePersonalSpaceScale = 2.5f;
 
         private CrowdMemoryTier _memoryTier = CrowdMemoryTier.Tier1Budget64MiB;
         private int _initialAgentCapacity = DefaultInitialCapacity;
@@ -444,6 +473,7 @@ namespace UnityKits.Pathfinding
         private bool _enablePhysicsFootholdRaycast = true;
         private int _surfacePhysicsLayerMask = ~0;
         private bool _enableGround32x32TileFallback;
+        private float _openSpacePersonalSpaceScale = DefaultOpenSpacePersonalSpaceScale;
 
         public CrowdMemoryTier MemoryTier
         {
@@ -607,6 +637,24 @@ namespace UnityKits.Pathfinding
             return this;
         }
 
+        public float OpenSpacePersonalSpaceScale
+        {
+            get => _openSpacePersonalSpaceScale;
+            set =>
+                _openSpacePersonalSpaceScale = SanitizeRange(
+                    value,
+                    DefaultOpenSpacePersonalSpaceScale,
+                    MaxOpenSpacePersonalSpaceScale,
+                    DefaultOpenSpacePersonalSpaceScale
+                );
+        }
+
+        public CrowdWorldSettings WithOpenSpacePersonalSpaceScale(float scale)
+        {
+            OpenSpacePersonalSpaceScale = scale;
+            return this;
+        }
+
         public CrowdWorldSettings WithGround32x32TileFallback(bool enabled)
         {
             EnableGround32x32TileFallback = enabled;
@@ -629,6 +677,7 @@ namespace UnityKits.Pathfinding
             AirMaxExpandedNodes = _airMaxExpandedNodes;
             VelocitySmoothing = _velocitySmoothing;
             AvoidanceCellSize = _avoidanceCellSize;
+            OpenSpacePersonalSpaceScale = _openSpacePersonalSpaceScale;
             return this;
         }
 
@@ -655,6 +704,7 @@ namespace UnityKits.Pathfinding
                 EnablePhysicsFootholdRaycast = EnablePhysicsFootholdRaycast,
                 SurfacePhysicsLayerMask = SurfacePhysicsLayerMask,
                 EnableGround32x32TileFallback = EnableGround32x32TileFallback,
+                OpenSpacePersonalSpaceScale = OpenSpacePersonalSpaceScale,
             };
 
         private static float SanitizeRange(float value, float min, float max, float fallback) =>

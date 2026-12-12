@@ -246,7 +246,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             {
                 var idx = start + k;
                 var dy = OutSpans[spanBase + idx].Y - fromY;
-                if (dy > MaxStepVoxels || dy < -MaxDropVoxels)
+                // Require symmetric step height so one-way cliff dropoffs never merge elevated decks into lower-floor islands
+                if (math.abs(dy) > MaxStepVoxels)
                 {
                     continue;
                 }
@@ -291,13 +292,19 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public NativeArray<int> AssignedGoalSlots;
 
         public NativeList<int2> OutUniqueTiles;
+        public NativeList<byte> OutUniqueTileSlotMasks;
         public NativeList<int2> OutMissingTiles;
+
+        [WriteOnly]
+        public NativeArray<int> OutActiveSlotMask;
 
         public void Execute()
         {
             OutUniqueTiles.Clear();
+            OutUniqueTileSlotMasks.Clear();
             OutMissingTiles.Clear();
-            var seenSet = new NativeParallelHashSet<int2>(64, Allocator.Temp);
+            var slotMask = 0;
+            var seenMap = new NativeParallelHashMap<int2, int>(64, Allocator.Temp);
             try
             {
                 for (var i = 0; i < AgentCount; i++)
@@ -323,17 +330,27 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     }
 
                     AssignedGoalSlots[i] = slot;
+                    var clampedSlot = math.clamp(slot, 0, CrowdGoalSlotManager.SlotCount - 1);
+                    var slotBit = (byte)(1 << clampedSlot);
+                    slotMask |= slotBit;
 
                     var pos = Positions[i];
                     var voxel = (int3)math.floor((pos - VolumeOrigin) * InvVoxelSize);
                     var tile = new int2(FloorDiv(voxel.x, TileDim), FloorDiv(voxel.z, TileDim));
-                    if (seenSet.Add(tile))
+                    if (!seenMap.TryGetValue(tile, out var listIdx))
                     {
+                        listIdx = OutUniqueTiles.Length;
+                        seenMap.Add(tile, listIdx);
                         OutUniqueTiles.Add(tile);
+                        OutUniqueTileSlotMasks.Add(slotBit);
                         if (!TileViews.TryGetValue(tile, out var tvCheck) || tvCheck.HasDynamic == 0)
                         {
                             OutMissingTiles.Add(tile);
                         }
+                    }
+                    else
+                    {
+                        OutUniqueTileSlotMasks[listIdx] = (byte)(OutUniqueTileSlotMasks[listIdx] | slotBit);
                     }
 
                     if (TileViews.TryGetValue(tile, out var view) && view.HasDynamic != 0 && view.SpanCount > 0)
@@ -352,7 +369,12 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
             finally
             {
-                seenSet.Dispose();
+                seenMap.Dispose();
+            }
+
+            if (OutActiveSlotMask.Length > 0)
+            {
+                OutActiveSlotMask[0] = slotMask;
             }
         }
 
@@ -484,7 +506,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
 
             var span = view.Spans[spanIdx];
-            var snappedY = VolumeOrigin.y + span.Y * VoxelSize;
+            var snappedY = VolumeOrigin.y + (span.Y + 0.05f) * VoxelSize;
             if (math.abs(pos.y - snappedY) > 0.02f)
             {
                 Positions[index] = new float3(pos.x, math.lerp(pos.y, snappedY, 0.5f), pos.z);
@@ -523,15 +545,26 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 var tx = fx - x0;
                 var tz = fz - z0;
 
+                var raw2 = new float2(cell.FlowX, cell.FlowZ);
+                var selfDir = math.normalizesafe(raw2, float2.zero);
                 var dirSum = float2.zero;
                 var weightSum = 0f;
-                SampleCorner(in view, slotBase, x0, z0, span.Y, (1f - tx) * (1f - tz), ref dirSum, ref weightSum);
-                SampleCorner(in view, slotBase, x0 + 1, z0, span.Y, tx * (1f - tz), ref dirSum, ref weightSum);
-                SampleCorner(in view, slotBase, x0, z0 + 1, span.Y, (1f - tx) * tz, ref dirSum, ref weightSum);
-                SampleCorner(in view, slotBase, x0 + 1, z0 + 1, span.Y, tx * tz, ref dirSum, ref weightSum);
+                SampleCorner(
+                    in view,
+                    slotBase,
+                    x0,
+                    z0,
+                    span.Y,
+                    (1f - tx) * (1f - tz),
+                    selfDir,
+                    ref dirSum,
+                    ref weightSum
+                );
+                SampleCorner(in view, slotBase, x0 + 1, z0, span.Y, tx * (1f - tz), selfDir, ref dirSum, ref weightSum);
+                SampleCorner(in view, slotBase, x0, z0 + 1, span.Y, (1f - tx) * tz, selfDir, ref dirSum, ref weightSum);
+                SampleCorner(in view, slotBase, x0 + 1, z0 + 1, span.Y, tx * tz, selfDir, ref dirSum, ref weightSum);
 
-                var raw2 = new float2(cell.FlowX, cell.FlowZ);
-                var dir2 = weightSum > 1e-4f ? math.normalizesafe(dirSum, raw2) : math.normalizesafe(raw2, float2.zero);
+                var dir2 = weightSum > 1e-4f ? math.normalizesafe(dirSum, selfDir) : selfDir;
                 flowDir = new float3(dir2.x, 0f, dir2.y);
                 estDist = cell.IntegrationCost * 0.1f * VoxelSize;
             }
@@ -544,9 +577,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 return;
             }
 
+            var actualDistToGoal = math.distance(pos, targetGoalPos);
             var stopRadius = math.max(StoppingDistances[index], targetGoalRadius + DefaultArrivalRadiusMargin);
-            DistancesToGoal[index] = estDist;
-            if (estDist <= stopRadius)
+            DistancesToGoal[index] = math.max(estDist, actualDistToGoal);
+            if (actualDistToGoal <= stopRadius)
             {
                 DesiredVelocities[index] = float3.zero;
                 Statuses[index] = (byte)CrowdAgentStatus.Arrived;
@@ -554,8 +588,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             else
             {
                 var speed = MaxSpeeds[index];
-                var slowScale = math.saturate((estDist - stopRadius) / math.max(0.5f, stopRadius));
-                var targetSpeed = math.max(speed * 0.35f, speed * slowScale);
+                var slowScale = math.saturate((actualDistToGoal - stopRadius) / math.max(0.5f, stopRadius * 2.5f));
+                var targetSpeed = math.max(speed * 0.18f, speed * slowScale);
                 DesiredVelocities[index] = flowDir * targetSpeed;
                 Statuses[index] = (byte)CrowdAgentStatus.Moving;
             }
@@ -637,6 +671,12 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 curY = view.Spans[nb].Y;
             }
 
+            // Ensure the LOS endpoint stays on the goal's vertical layer rather than a bridge/overpass deck above or below it
+            if (math.abs(curY - goalVoxel.y) > MaxStepVoxels)
+            {
+                return false;
+            }
+
             var delta = new float3(goalPos.x - worldPos.x, 0f, goalPos.z - worldPos.z);
             distMeters = math.length(delta);
             dir = distMeters > 1e-4f ? delta / distMeters : float3.zero;
@@ -651,6 +691,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             int cz,
             short refY,
             float weight,
+            float2 selfDir,
             ref float2 dirSum,
             ref float weightSum
         )
@@ -672,7 +713,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 return;
             }
 
-            dirSum += math.normalizesafe(new float2(c.FlowX, c.FlowZ), float2.zero) * weight;
+            var cDir = math.normalizesafe(new float2(c.FlowX, c.FlowZ), float2.zero);
+            // Skip opposing flow directions across pillar/wall watersheds so bilinear blending never cancels into a solid wall
+            if (math.lengthsq(selfDir) > 1e-4f && math.dot(cDir, selfDir) < 0.25f)
+            {
+                return;
+            }
+
+            dirSum += cDir * weight;
             weightSum += weight;
         }
 
@@ -711,6 +759,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
     {
         public float DeltaTime;
         public int TileDim;
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
         public float3 VolumeOrigin;
         public float VoxelSize;
         public float InvVoxelSize;
@@ -746,32 +796,556 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             var nextV = Volume.WorldToVoxel(nextPos);
             if (nextV.x != oldV.x || nextV.z != oldV.z)
             {
-                var nextTile = new int2(
-                    BurstGroundPreStepAndStampJob.FloorDiv(nextV.x, TileDim),
-                    BurstGroundPreStepAndStampJob.FloorDiv(nextV.z, TileDim)
-                );
-                if (TileViews.TryGetValue(nextTile, out var view) && view.SpanCount > 0)
+                if (TryResolveStepTargetY(nextV, oldV.y, out var steppedY))
                 {
-                    var sIdx = BurstGroundPreStepAndStampJob.FindSpanInView(in view, nextTile, nextV);
-                    if (sIdx >= 0)
+                    nextPos.y = steppedY;
+                }
+                else
+                {
+                    // Slide along single cardinal axis if diagonal step clips a wall or cliff edge
+                    var tryX = new float3(nextPos.x, oldPos.y, oldPos.z);
+                    var vx = Volume.WorldToVoxel(tryX);
+                    var stepYx = oldPos.y;
+                    var canSlideX =
+                        math.abs(vel.x) > 1e-4f && (vx.x == oldV.x || TryResolveStepTargetY(vx, oldV.y, out stepYx));
+
+                    var tryZ = new float3(oldPos.x, oldPos.y, nextPos.z);
+                    var vz = Volume.WorldToVoxel(tryZ);
+                    var stepZz = oldPos.y;
+                    var canSlideZ =
+                        math.abs(vel.z) > 1e-4f && (vz.z == oldV.z || TryResolveStepTargetY(vz, oldV.y, out stepZz));
+
+                    if (canSlideX && (!canSlideZ || math.abs(vel.x) >= math.abs(vel.z)))
                     {
-                        nextPos.y = VolumeOrigin.y + view.Spans[sIdx].Y * VoxelSize;
+                        nextPos = new float3(tryX.x, stepYx, tryX.z);
+                        vel.z = 0f;
                     }
-                    else if (!Volume.IsVoxelInBounds(nextV) || Volume.GetCell(nextV).IsSolid)
+                    else if (canSlideZ)
+                    {
+                        nextPos = new float3(tryZ.x, stepZz, tryZ.z);
+                        vel.x = 0f;
+                    }
+                    else
                     {
                         nextPos = oldPos;
                         vel = float3.zero;
                     }
                 }
-                else if (!Volume.IsVoxelInBounds(nextV) || Volume.GetCell(nextV).IsSolid)
-                {
-                    nextPos = oldPos;
-                    vel = float3.zero;
-                }
             }
 
             Positions[index] = nextPos;
             Velocities[index] = vel;
+        }
+
+        private bool TryResolveStepTargetY(int3 targetVoxel, int fromY, out float targetY)
+        {
+            var nextTile = new int2(
+                BurstGroundPreStepAndStampJob.FloorDiv(targetVoxel.x, TileDim),
+                BurstGroundPreStepAndStampJob.FloorDiv(targetVoxel.z, TileDim)
+            );
+            if (TileViews.TryGetValue(nextTile, out var view) && view.SpanCount > 0)
+            {
+                var lx = targetVoxel.x - nextTile.x * view.TileDim;
+                var lz = targetVoxel.z - nextTile.y * view.TileDim;
+                if ((uint)lx < (uint)view.TileDim && (uint)lz < (uint)view.TileDim)
+                {
+                    var col = lz * view.TileDim + lx;
+                    var start = view.ColumnStart[col];
+                    var count = view.ColumnCount[col];
+                    var bestIdx = -1;
+                    var bestAbsDy = int.MaxValue;
+                    for (var k = 0; k < count; k++)
+                    {
+                        var idx = start + k;
+                        var dy = view.Spans[idx].Y - fromY;
+                        if (dy > MaxStepVoxels || dy < -MaxDropVoxels)
+                        {
+                            continue;
+                        }
+
+                        var absDy = math.abs(dy);
+                        if (absDy < bestAbsDy)
+                        {
+                            bestAbsDy = absDy;
+                            bestIdx = idx;
+                        }
+                    }
+
+                    if (bestIdx >= 0)
+                    {
+                        targetY = VolumeOrigin.y + (view.Spans[bestIdx].Y + 0.05f) * VoxelSize;
+                        return true;
+                    }
+                }
+            }
+
+            targetY = VolumeOrigin.y + (fromY + 0.05f) * VoxelSize;
+            return false;
+        }
+    }
+
+    // Burst job updating Ground portal congestion EMA from live border-span densities in a single cache-friendly pass.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstGroundPortalEmaJob : IJob
+    {
+        private const float MultiplierChangeThreshold = 0.05f;
+
+        public NativeArray<GroundPortal> Portals;
+
+        [ReadOnly]
+        public NativeParallelHashMap<int2, GroundTileBurstView>.ReadOnly TileViews;
+
+        public float EmaAlpha;
+        public float ThresholdRho0;
+        public float SlopeK;
+        public float MaxMultiplier;
+
+        [WriteOnly]
+        public NativeArray<byte> OutAnyChanged;
+
+        public void Execute()
+        {
+            byte anyChanged = 0;
+            for (var i = 0; i < Portals.Length; i++)
+            {
+                var p = Portals[i];
+                if (p.CanCrossAtoB == 0 && p.CanCrossBtoA == 0)
+                {
+                    continue;
+                }
+
+                var traffic = p.AgentCountThisFrame;
+                if (
+                    TileViews.TryGetValue(p.TileA, out var viewA)
+                    && viewA.HasDynamic != 0
+                    && viewA.Density != null
+                    && (uint)p.SpanIndexA < (uint)viewA.SpanCount
+                )
+                {
+                    traffic += viewA.Density[p.SpanIndexA] >> 2;
+                }
+
+                if (
+                    TileViews.TryGetValue(p.TileB, out var viewB)
+                    && viewB.HasDynamic != 0
+                    && viewB.Density != null
+                    && (uint)p.SpanIndexB < (uint)viewB.SpanCount
+                )
+                {
+                    traffic += viewB.Density[p.SpanIndexB] >> 2;
+                }
+
+                var oldMult = p.CostMultiplier;
+                var instDensity = traffic / math.max(1.0f, p.WidthMeters);
+                p.CongestionEma = (1f - EmaAlpha) * p.CongestionEma + EmaAlpha * instDensity;
+                var excess = math.max(0f, p.CongestionEma - ThresholdRho0);
+                p.CostMultiplier = math.min(MaxMultiplier, 1f + SlopeK * excess * excess);
+                if (math.abs(p.CostMultiplier - oldMult) > MultiplierChangeThreshold)
+                {
+                    anyChanged = 1;
+                }
+
+                p.AgentCountThisFrame = 0;
+                Portals[i] = p;
+            }
+
+            if (OutAnyChanged.Length > 0)
+            {
+                OutAnyChanged[0] = anyChanged;
+            }
+        }
+    }
+
+    // Burst parallel density halving across only active stamped Ground tiles.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstGroundDecayDensityJob : IJobParallelFor
+    {
+        [ReadOnly]
+        public NativeArray<int2> TargetTiles;
+
+        [ReadOnly]
+        public NativeParallelHashMap<int2, GroundTileBurstView>.ReadOnly TileViews;
+
+        [WriteOnly]
+        public NativeArray<byte> OutMaxDensity;
+
+        public void Execute(int index)
+        {
+            var tile = TargetTiles[index];
+            if (!TileViews.TryGetValue(tile, out var view) || view.HasDynamic == 0 || view.Density == null)
+            {
+                OutMaxDensity[index] = 0;
+                return;
+            }
+
+            byte maxD = 0;
+            var count = view.SpanCount;
+            var density = view.Density;
+            for (var i = 0; i < count; i++)
+            {
+                var d = (byte)(density[i] >> 1);
+                density[i] = d;
+                if (d > maxD)
+                {
+                    maxD = d;
+                }
+            }
+
+            OutMaxDensity[index] = maxD;
+        }
+    }
+
+    internal struct GroundTileIntegrateTask
+    {
+        public GroundTileBurstView TileView;
+        public int SlotIndex;
+        public int SeedStart;
+        public int SeedCount;
+        public int ScratchSlotIndex;
+        public byte IsClearTile;
+    }
+
+    // Parallel multi-slot Ground tile Dial integration sharing CrowdScratchPool across all CPU cores.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstGroundTileIntegrateBatchJob : IJobParallelFor
+    {
+        public int TileDim;
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
+
+        [ReadOnly]
+        public NativeArray<GroundTileIntegrateTask> Tasks;
+
+        [ReadOnly]
+        public NativeArray<GroundTileSeed> AllSeeds;
+
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> ScratchPoolRaw;
+
+        public void Execute(int taskIndex)
+        {
+            var task = Tasks[taskIndex];
+            var view = task.TileView;
+            var spanCount = view.SpanCount;
+            if (spanCount <= 0 || view.SlotCells == null)
+            {
+                return;
+            }
+
+            var slotCells = view.SlotCells + task.SlotIndex * spanCount;
+            for (var i = 0; i < spanCount; i++)
+            {
+                slotCells[i] = new GroundFlowSlotCell
+                {
+                    IntegrationCost = BurstGroundTileIntegrateJob.UnreachableCost,
+                    FlowX = 0,
+                    FlowZ = 0,
+                };
+            }
+
+            if (task.SeedCount <= 0)
+            {
+                return;
+            }
+
+            var rawPtr = (byte*)ScratchPoolRaw.GetUnsafePtr();
+            var scratchPtr = rawPtr + task.ScratchSlotIndex * CrowdScratchPool.BytesPerSlot;
+            var queue = CrowdDialQueuePtr.Initialize(scratchPtr, spanCount);
+            var minSeedCost = int.MaxValue;
+            var seedEnd = task.SeedStart + task.SeedCount;
+            for (var i = task.SeedStart; i < seedEnd; i++)
+            {
+                var seed = AllSeeds[i];
+                if ((uint)seed.LocalSpanIndex >= (uint)spanCount)
+                {
+                    continue;
+                }
+
+                if (seed.InitialCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                {
+                    slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
+                    {
+                        IntegrationCost = seed.InitialCost,
+                        FlowX = 0,
+                        FlowZ = 0,
+                    };
+                    queue.PushOrDecrease(seed.LocalSpanIndex, seed.InitialCost);
+                    if (seed.InitialCost < minSeedCost)
+                    {
+                        minSeedCost = seed.InitialCost;
+                    }
+                }
+            }
+
+            if (minSeedCost < int.MaxValue)
+            {
+                queue.Cursor = minSeedCost & CrowdDialQueuePtr.BucketMask;
+            }
+
+            var spans = view.Spans;
+            var colStart = view.ColumnStart;
+            var colCount = view.ColumnCount;
+            var density = view.Density;
+            var isClear = task.IsClearTile != 0;
+
+            while (queue.Count > 0)
+            {
+                var curIdx = queue.PopMin();
+                if (curIdx < 0)
+                {
+                    break;
+                }
+
+                var curCost = (int)slotCells[curIdx].IntegrationCost;
+                if (curCost >= BurstGroundTileIntegrateJob.UnreachableCost)
+                {
+                    continue;
+                }
+
+                var curSpan = spans[curIdx];
+                var cx = curSpan.ColumnIndex % TileDim;
+                var cz = curSpan.ColumnIndex / TileDim;
+
+                for (var dz = -1; dz <= 1; dz++)
+                {
+                    var nz = cz + dz;
+                    if ((uint)nz >= (uint)TileDim)
+                    {
+                        continue;
+                    }
+
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0)
+                        {
+                            continue;
+                        }
+
+                        var nx = cx + dx;
+                        if ((uint)nx >= (uint)TileDim)
+                        {
+                            continue;
+                        }
+
+                        var isDiag = dx != 0 && dz != 0;
+                        if (isDiag)
+                        {
+                            if (
+                                FindReverseCompatibleSpan(spans, colStart, colCount, cx + dx, cz, curSpan.Y) < 0
+                                || FindReverseCompatibleSpan(spans, colStart, colCount, cx, cz + dz, curSpan.Y) < 0
+                            )
+                            {
+                                continue;
+                            }
+                        }
+
+                        var nbIdx = FindReverseCompatibleSpan(spans, colStart, colCount, nx, nz, curSpan.Y);
+                        if (nbIdx < 0)
+                        {
+                            continue;
+                        }
+
+                        var nbSpan = spans[nbIdx];
+                        if (nbSpan.BaseCost >= 255)
+                        {
+                            continue;
+                        }
+
+                        var stepBase = isDiag
+                            ? BurstGroundTileIntegrateJob.DiagonalCostBase
+                            : BurstGroundTileIntegrateJob.CardinalCostBase;
+                        var moveCost = isClear
+                            ? stepBase
+                            : math.max(1, (stepBase * nbSpan.BaseCost + 5) / 10)
+                                + density[nbIdx] * BurstGroundTileIntegrateJob.DensityPenaltyScale;
+                        var cand = curCost + moveCost;
+                        if (
+                            cand < slotCells[nbIdx].IntegrationCost
+                            && cand < BurstGroundTileIntegrateJob.UnreachableCost
+                        )
+                        {
+                            var cell = slotCells[nbIdx];
+                            cell.IntegrationCost = (ushort)cand;
+                            slotCells[nbIdx] = cell;
+                            queue.PushOrDecrease(nbIdx, cand);
+                        }
+                    }
+                }
+            }
+
+            for (var i = 0; i < spanCount; i++)
+            {
+                var curCell = slotCells[i];
+                if (curCell.IntegrationCost >= BurstGroundTileIntegrateJob.UnreachableCost)
+                {
+                    continue;
+                }
+
+                var curSpan = spans[i];
+                var cx = curSpan.ColumnIndex % TileDim;
+                var cz = curSpan.ColumnIndex / TileDim;
+                var bestSlope = 0f;
+                var bestDirSum = float2.zero;
+
+                for (var dz = -1; dz <= 1; dz++)
+                {
+                    var nz = cz + dz;
+                    if ((uint)nz >= (uint)TileDim)
+                    {
+                        continue;
+                    }
+
+                    for (var dx = -1; dx <= 1; dx++)
+                    {
+                        if (dx == 0 && dz == 0)
+                        {
+                            continue;
+                        }
+
+                        var nx = cx + dx;
+                        if ((uint)nx >= (uint)TileDim)
+                        {
+                            continue;
+                        }
+
+                        var isDiag = dx != 0 && dz != 0;
+                        if (isDiag)
+                        {
+                            if (
+                                FindCompatibleSpan(spans, colStart, colCount, cx + dx, cz, curSpan.Y) < 0
+                                || FindCompatibleSpan(spans, colStart, colCount, cx, cz + dz, curSpan.Y) < 0
+                            )
+                            {
+                                continue;
+                            }
+                        }
+
+                        var nbIdx = FindCompatibleSpan(spans, colStart, colCount, nx, nz, curSpan.Y);
+                        if (nbIdx < 0)
+                        {
+                            continue;
+                        }
+
+                        var nbCost = (int)slotCells[nbIdx].IntegrationCost;
+                        if (nbCost >= BurstGroundTileIntegrateJob.UnreachableCost)
+                        {
+                            continue;
+                        }
+
+                        var diff = curCell.IntegrationCost - nbCost;
+                        if (diff <= 0)
+                        {
+                            continue;
+                        }
+
+                        var invLen = isDiag ? 0.70710678f : 1.0f;
+                        var slope = diff * invLen;
+                        var dir = new float2(dx * invLen, dz * invLen);
+                        if (slope > bestSlope * 1.02f)
+                        {
+                            bestSlope = slope;
+                            bestDirSum = dir;
+                        }
+                        else if (slope >= bestSlope * 0.98f)
+                        {
+                            bestDirSum += dir;
+                        }
+                    }
+                }
+
+                var finalDir = math.normalizesafe(bestDirSum, float2.zero);
+                curCell.FlowX = (sbyte)math.clamp((int)math.round(finalDir.x * 127f), -127, 127);
+                curCell.FlowZ = (sbyte)math.clamp((int)math.round(finalDir.y * 127f), -127, 127);
+                slotCells[i] = curCell;
+            }
+
+            for (var i = task.SeedStart; i < seedEnd; i++)
+            {
+                var seed = AllSeeds[i];
+                if ((uint)seed.LocalSpanIndex >= (uint)spanCount || (seed.OutwardDirX == 0 && seed.OutwardDirZ == 0))
+                {
+                    continue;
+                }
+
+                var cell = slotCells[seed.LocalSpanIndex];
+                if (cell.IntegrationCost == seed.InitialCost)
+                {
+                    var outDir = math.normalizesafe(new float2(seed.OutwardDirX, seed.OutwardDirZ), float2.zero);
+                    cell.FlowX = (sbyte)math.clamp((int)math.round(outDir.x * 127f), -127, 127);
+                    cell.FlowZ = (sbyte)math.clamp((int)math.round(outDir.y * 127f), -127, 127);
+                    slotCells[seed.LocalSpanIndex] = cell;
+                }
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int FindReverseCompatibleSpan(
+            GroundSpanStatic* spans,
+            int* colStart,
+            byte* colCount,
+            int colX,
+            int colZ,
+            short targetY
+        )
+        {
+            var col = colZ * TileDim + colX;
+            var start = colStart[col];
+            var count = colCount[col];
+            var bestIdx = -1;
+            var bestAbsDy = int.MaxValue;
+            for (var k = 0; k < count; k++)
+            {
+                var idx = start + k;
+                var agentDy = targetY - spans[idx].Y;
+                if (agentDy > MaxStepVoxels || agentDy < -MaxDropVoxels)
+                {
+                    continue;
+                }
+
+                var absDy = math.abs(agentDy);
+                if (absDy < bestAbsDy)
+                {
+                    bestAbsDy = absDy;
+                    bestIdx = idx;
+                }
+            }
+
+            return bestIdx;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private int FindCompatibleSpan(
+            GroundSpanStatic* spans,
+            int* colStart,
+            byte* colCount,
+            int colX,
+            int colZ,
+            short fromY
+        )
+        {
+            var col = colZ * TileDim + colX;
+            var start = colStart[col];
+            var count = colCount[col];
+            var bestIdx = -1;
+            var bestAbsDy = int.MaxValue;
+            for (var k = 0; k < count; k++)
+            {
+                var idx = start + k;
+                var dy = spans[idx].Y - fromY;
+                if (dy > MaxStepVoxels || dy < -MaxDropVoxels)
+                {
+                    continue;
+                }
+
+                var absDy = math.abs(dy);
+                if (absDy < bestAbsDy)
+                {
+                    bestAbsDy = absDy;
+                    bestIdx = idx;
+                }
+            }
+
+            return bestIdx;
         }
     }
 }

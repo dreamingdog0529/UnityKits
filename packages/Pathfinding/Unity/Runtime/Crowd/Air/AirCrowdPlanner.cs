@@ -21,7 +21,9 @@ namespace UnityKits.Pathfinding.Crowd.Air
         public const float GoalMoveInvalidateMeters = 4.0f;
         public const float WaypointReachRadiusMeters = 1.5f;
 
-        private sealed class SectorPathCacheEntry
+        private const int MaxTtlOnlyQueriesPerFrame = 4;
+
+        private struct SectorPathCacheEntry
         {
             public FixedList512Bytes<float3> Waypoints;
             public float ExpireTime;
@@ -52,7 +54,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
         private NativeList<AirConfinementEscapeRequest> _escapeRequests;
         private NativeList<AirConfinementEscapeResult> _escapeResults;
 
-        private readonly Dictionary<AirSectorKey, SectorPathCacheEntry> _sectorCache = new(128);
+        private readonly Dictionary<AirSectorKey, SectorPathCacheEntry> _sectorCache = new(1024);
         private readonly HashSet<AirSectorKey> _queuedSectorKeys = new();
 
         private float _elapsedTime;
@@ -333,20 +335,28 @@ namespace UnityKits.Pathfinding.Crowd.Air
             var terrainDirty = state.LastWorldVersion != _volume.WorldVersion;
 
             var hasCache = _sectorCache.TryGetValue(sectorKey, out var cached) && cached.Valid != 0;
+            var isTtlOnlyExpiry =
+                hasCache
+                && _elapsedTime >= cached.ExpireTime
+                && cached.WorldVersion == _volume.WorldVersion
+                && math.distancesq(cached.GoalWorld, goalWorld) <= GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
             var cacheExpired =
                 !hasCache
-                || _elapsedTime >= cached!.ExpireTime
+                || _elapsedTime >= cached.ExpireTime
                 || cached.WorldVersion != _volume.WorldVersion
                 || math.distancesq(cached.GoalWorld, goalWorld) > GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
 
             if (cacheExpired && (state.ReplanCooldown <= 0f || goalMoved || terrainDirty))
             {
-                TryQueueSectorQuery(sectorKey, startVoxel, goalVoxel, goalWorld, reqClearance, maxQueriesThisFrame);
+                var effectiveBudget = isTtlOnlyExpiry
+                    ? math.min(maxQueriesThisFrame, MaxTtlOnlyQueriesPerFrame)
+                    : maxQueriesThisFrame;
+                TryQueueSectorQuery(sectorKey, startVoxel, goalVoxel, goalWorld, reqClearance, effectiveBudget);
                 state.LastPlannedGoalPos = goalWorld;
                 state.LastWorldVersion = _volume.WorldVersion;
             }
 
-            if (hasCache && cached!.Waypoints.Length > 0)
+            if (hasCache && cached.Waypoints.Length > 0)
             {
                 if (state.WaypointIndex >= cached.Waypoints.Length)
                 {
@@ -434,18 +444,25 @@ namespace UnityKits.Pathfinding.Crowd.Air
             {
                 var (key, goalWorld) = _pendingQueryKeys[i];
                 var res = _queryResults[i];
-                if (!_sectorCache.TryGetValue(key, out var entry))
+                // Stagger complete-path TTL deterministically by sector hash so cached paths never expire in a synchronized spike
+                var ttlSeconds = SectorCacheTtlSeconds;
+                if (res.IsPartial == 0)
                 {
-                    entry = new SectorPathCacheEntry();
-                    _sectorCache[key] = entry;
+                    var h = (uint)(
+                        key.SectorCoord.x * 73856093 ^ key.SectorCoord.y * 19349663 ^ key.SectorCoord.z * 83492791
+                    );
+                    ttlSeconds = SectorCacheTtlSeconds * 2.0f + (h % 300u) * 0.01f;
                 }
 
-                entry.Waypoints = res.Waypoints;
-                entry.ExpireTime = _elapsedTime + SectorCacheTtlSeconds;
-                entry.GoalWorld = goalWorld;
-                entry.WorldVersion = _volume.WorldVersion;
-                entry.IsPartial = res.IsPartial;
-                entry.Valid = (byte)(res.Waypoints.Length > 0 ? 1 : 0);
+                _sectorCache[key] = new SectorPathCacheEntry
+                {
+                    Waypoints = res.Waypoints,
+                    ExpireTime = _elapsedTime + ttlSeconds,
+                    GoalWorld = goalWorld,
+                    WorldVersion = _volume.WorldVersion,
+                    IsPartial = res.IsPartial,
+                    Valid = (byte)(res.Waypoints.Length > 0 ? 1 : 0),
+                };
             }
         }
 

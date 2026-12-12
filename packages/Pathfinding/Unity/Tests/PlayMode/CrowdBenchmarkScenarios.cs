@@ -169,8 +169,8 @@ namespace UnityKits.Pathfinding.Tests
                             var job = new FillDemoChunkJob
                             {
                                 ChunkCoord = coord,
-                                StaticVoxels = volume.StaticVoxels.AsArray().GetSubArray(statBase, VoxelsPerChunk),
-                                DynamicVoxels = volume.DynamicVoxels.AsArray().GetSubArray(dynBase, VoxelsPerChunk),
+                                StaticVoxels = volume.StaticVoxels.GetSubArray(statBase, VoxelsPerChunk),
+                                DynamicVoxels = volume.DynamicVoxels.GetSubArray(dynBase, VoxelsPerChunk),
                             };
                             job.Run();
                             chunkCoords.Add(coord);
@@ -227,8 +227,8 @@ namespace UnityKits.Pathfinding.Tests
                             {
                                 ChunkCoord = coord,
                                 AddHazardAreas = (byte)(addHazardAreas ? 1 : 0),
-                                StaticVoxels = volume.StaticVoxels.AsArray().GetSubArray(statBase, VoxelsPerChunk),
-                                DynamicVoxels = volume.DynamicVoxels.AsArray().GetSubArray(dynBase, VoxelsPerChunk),
+                                StaticVoxels = volume.StaticVoxels.GetSubArray(statBase, VoxelsPerChunk),
+                                DynamicVoxels = volume.DynamicVoxels.GetSubArray(dynBase, VoxelsPerChunk),
                             };
                             job.Run();
                             nonUniformCoords.Add(coord);
@@ -275,8 +275,8 @@ namespace UnityKits.Pathfinding.Tests
                             {
                                 ChunkCoord = coord,
                                 HasTower = (byte)(hasTower ? 1 : 0),
-                                StaticVoxels = volume.StaticVoxels.AsArray().GetSubArray(statBase, VoxelsPerChunk),
-                                DynamicVoxels = volume.DynamicVoxels.AsArray().GetSubArray(dynBase, VoxelsPerChunk),
+                                StaticVoxels = volume.StaticVoxels.GetSubArray(statBase, VoxelsPerChunk),
+                                DynamicVoxels = volume.DynamicVoxels.GetSubArray(dynBase, VoxelsPerChunk),
                             };
                             job.Run();
                             nonUniformCoords.Add(coord);
@@ -310,8 +310,8 @@ namespace UnityKits.Pathfinding.Tests
                             var job = new FillNarrowMazeChunkJob
                             {
                                 ChunkCoord = coord,
-                                StaticVoxels = volume.StaticVoxels.AsArray().GetSubArray(statBase, VoxelsPerChunk),
-                                DynamicVoxels = volume.DynamicVoxels.AsArray().GetSubArray(dynBase, VoxelsPerChunk),
+                                StaticVoxels = volume.StaticVoxels.GetSubArray(statBase, VoxelsPerChunk),
+                                DynamicVoxels = volume.DynamicVoxels.GetSubArray(dynBase, VoxelsPerChunk),
                             };
                             job.Run();
                             nonUniformCoords.Add(coord);
@@ -329,10 +329,8 @@ namespace UnityKits.Pathfinding.Tests
 
         private static ChunkSlot AllocateChunkPair(VoxelVolumeData volume, int3 coord)
         {
-            var statIdx = volume.StaticVoxels.Length / VoxelsPerChunk;
-            var dynIdx = volume.DynamicVoxels.Length / VoxelsPerChunk;
-            volume.StaticVoxels.ResizeUninitialized(volume.StaticVoxels.Length + VoxelsPerChunk);
-            volume.DynamicVoxels.ResizeUninitialized(volume.DynamicVoxels.Length + VoxelsPerChunk);
+            var statIdx = volume.AllocateStaticChunkSlotRaw();
+            var dynIdx = volume.AllocateDynamicChunkSlotRaw();
 
             var slot = new ChunkSlot
             {
@@ -401,27 +399,19 @@ namespace UnityKits.Pathfinding.Tests
 
                     var srcBase = i * VoxelsPerChunk;
                     var dynBase = slot.DynamicDataIndex * VoxelsPerChunk;
-                    NativeArray<VoxelCell>.Copy(
-                        outCells,
-                        srcBase,
-                        volume.DynamicVoxels.AsArray(),
-                        dynBase,
-                        VoxelsPerChunk
-                    );
+                    NativeArray<VoxelCell>.Copy(outCells, srcBase, volume.DynamicVoxels, dynBase, VoxelsPerChunk);
                     if (syncToStatic && slot.StaticDataIndex >= 0)
                     {
                         var statBase = slot.StaticDataIndex * VoxelsPerChunk;
-                        NativeArray<VoxelCell>.Copy(
-                            outCells,
-                            srcBase,
-                            volume.StaticVoxels.AsArray(),
-                            statBase,
-                            VoxelsPerChunk
-                        );
+                        NativeArray<VoxelCell>.Copy(outCells, srcBase, volume.StaticVoxels, statBase, VoxelsPerChunk);
                     }
 
                     slot.Version = slot.Version == uint.MaxValue ? 1u : slot.Version + 1u;
                     volume.ChunkMap[coord] = slot;
+                }
+                if (syncToStatic)
+                {
+                    volume.CompactStorage();
                 }
             }
             finally

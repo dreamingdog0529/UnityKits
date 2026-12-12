@@ -152,6 +152,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
     internal struct SurfaceBorderLink
     {
         public int3 TargetChunk;
+        public ushort SourceLocalFace;
         public ushort TargetLocalFace;
         public byte TargetFaceDir;
         public byte IsInnerCorner;

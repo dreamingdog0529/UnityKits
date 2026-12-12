@@ -27,6 +27,22 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public int NodeCount;
         public int BorderLinkCount;
         public byte HasDynamic;
+        public ushort SlotChunkDist0;
+        public ushort SlotChunkDist1;
+        public ushort SlotChunkDist2;
+        public ushort SlotChunkDist3;
+        public ushort SlotChunkDist4;
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        public readonly ushort GetSlotChunkDist(int slot) =>
+            slot switch
+            {
+                0 => SlotChunkDist0,
+                1 => SlotChunkDist1,
+                2 => SlotChunkDist2,
+                3 => SlotChunkDist3,
+                _ => SlotChunkDist4,
+            };
     }
 
     // Burst parallel 6-face directed Surface chunk extractor (replaces slow managed 16x16x16x6 extraction on destruction).
@@ -61,6 +77,20 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var nodeBase = batchIdx * MaxFacesPerChunk;
             var keyBase = batchIdx * LocalKeyTableSize;
 
+            var centerUniformAir = false;
+            if (
+                !Volume.ChunkMap.TryGetValue(chunkCoord, out var centerSlot)
+                || centerSlot.DynamicDataIndex == ChunkSlot.UniformAirIndex
+            )
+            {
+                centerUniformAir = true;
+            }
+            else if (centerSlot.DynamicDataIndex == ChunkSlot.UniformSolidIndex)
+            {
+                OutNodeCounts[batchIdx] = 0;
+                return;
+            }
+
             for (var k = 0; k < LocalKeyTableSize; k++)
             {
                 KeyScratch[keyBase + k] = SurfaceFaceMath.InvalidNeighbor;
@@ -69,12 +99,20 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var count = 0;
             for (var lz = 0; lz < VoxelGridCoord.ChunkSize; lz++)
             {
+                var zShell = lz == 0 || lz == VoxelGridCoord.ChunkSize - 1;
                 for (var ly = 0; ly < VoxelGridCoord.ChunkSize; ly++)
                 {
+                    var yzShell = zShell || ly == 0 || ly == VoxelGridCoord.ChunkSize - 1;
                     for (var lx = 0; lx < VoxelGridCoord.ChunkSize; lx++)
                     {
+                        // Interior voxels of a uniform-air chunk cannot touch any solid neighbor
+                        if (centerUniformAir && !yzShell && lx > 0 && lx < VoxelGridCoord.ChunkSize - 1)
+                        {
+                            continue;
+                        }
+
                         var air = origin + new int3(lx, ly, lz);
-                        var cell = Volume.GetCell(air);
+                        var cell = centerUniformAir ? VoxelCell.EmptyAir : Volume.GetCell(air);
                         if (!cell.IsEmpty || !Profile.AllowsArea(cell.AreaId))
                         {
                             continue;
@@ -121,7 +159,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
-            // Connect intra-chunk 3 edge types (planar, inner 90-degree, outer 90-degree) and build NonConnectedEdgeMask
+            // Connect intra-chunk planar plus inner and outer 90-degree edges and build NonConnectedEdgeMask
             for (var i = 0; i < count; i++)
             {
                 var node = OutNodes[nodeBase + i];
@@ -342,12 +380,13 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 return;
             }
 
-            // 2. Sample W0-4c 2D Hinge Unfolding direction directly in Burst
+            // 2. Sample W0-4c 2D Hinge Unfolding direction directly in Burst (with seamless 90-degree inner/outer corner wrap)
+            var currentPos = fh.Position;
             if (
                 !TrySample2DHingeInBurst(
                     in view,
                     cc,
-                    fh.Position,
+                    ref currentPos,
                     fh.Normal,
                     slot,
                     out var tangentDir,
@@ -363,25 +402,51 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 return;
             }
 
+            Positions[index] = currentPos;
             Normals[index] = faceNorm;
             NonConnectedMasks[index] = edgeMask;
-            DistancesToGoal[index] = estDist;
+            if (math.dot(fh.Normal, faceNorm) < 0.5f)
+            {
+                Velocities[index] = tangentDir * math.length(vel);
+            }
 
-            var goalRadius = ResolveGoalRadius(goalId, fh.Position);
+            ResolveTargetGoal(goalId, currentPos, out var targetGoalPos, out var goalRadius);
+            var actualDist = math.distance(currentPos, targetGoalPos);
             var stopRadius = math.max(StoppingDistances[index], goalRadius + DefaultArrivalRadiusMargin);
-            if (estDist <= stopRadius || math.lengthsq(tangentDir) <= 1e-4f)
+            var samePlanarNearGoal =
+                actualDist <= stopRadius * 3.0f
+                && math.abs(math.dot(targetGoalPos - currentPos, faceNorm)) <= Volume.VoxelSize * 1.25f;
+            DistancesToGoal[index] = samePlanarNearGoal ? actualDist : math.max(estDist, actualDist);
+
+            if (actualDist <= stopRadius || math.lengthsq(tangentDir) <= 1e-4f)
             {
                 DesiredVelocities[index] = float3.zero;
                 Statuses[index] = (byte)CrowdAgentStatus.Arrived;
             }
             else
             {
-                DesiredVelocities[index] = tangentDir * MaxSpeeds[index];
+                // On the same planar surface near the goal, steer smoothly along direct radial projection to avoid discrete voxel orbiting
+                if (samePlanarNearGoal)
+                {
+                    var toGoal = targetGoalPos - currentPos;
+                    var planar = toGoal - faceNorm * math.dot(toGoal, faceNorm);
+                    var midPt = (currentPos + targetGoalPos) * 0.5f + faceNorm * (Volume.VoxelSize * 0.25f);
+                    var midV = Volume.WorldToVoxel(midPt);
+                    if (math.lengthsq(planar) > 1e-4f && Volume.IsVoxelInBounds(midV) && Volume.GetCell(midV).IsEmpty)
+                    {
+                        tangentDir = math.normalize(planar);
+                    }
+                }
+
+                var speed = MaxSpeeds[index];
+                var slowScale = math.saturate((actualDist - stopRadius) / math.max(0.5f, stopRadius * 2.5f));
+                var targetSpeed = math.max(speed * 0.18f, speed * slowScale);
+                DesiredVelocities[index] = tangentDir * targetSpeed;
                 Statuses[index] = (byte)CrowdAgentStatus.Moving;
             }
         }
 
-        private float ResolveGoalRadius(int goalId, float3 pos)
+        private void ResolveTargetGoal(int goalId, float3 pos, out float3 goalPos, out float goalRadius)
         {
             if (goalId >= 0)
             {
@@ -389,7 +454,9 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 {
                     if (ActiveGoals[g].GoalId == goalId)
                     {
-                        return ActiveGoals[g].Radius;
+                        goalPos = ActiveGoals[g].Position;
+                        goalRadius = ActiveGoals[g].Radius;
+                        return;
                     }
                 }
             }
@@ -406,7 +473,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
-            return ActiveGoals[bestIdx].Radius;
+            goalPos = ActiveGoals[bestIdx].Position;
+            goalRadius = ActiveGoals[bestIdx].Radius;
         }
 
         private SurfaceFootholdResult ValidateFootholdLive(
@@ -576,12 +644,18 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                                 Volume.Origin,
                                 Volume.VoxelSize
                             );
-                            var dSq = math.distancesq(worldPos, center);
+                            var nFloat = (float3)nInt;
+                            var offset = worldPos - center;
+                            var tangentOffset = offset - nFloat * math.dot(offset, nFloat);
+                            var halfSpan = Volume.VoxelSize * 0.45f;
+                            var clampedTangent = math.clamp(tangentOffset, -halfSpan, halfSpan);
+                            var closestOnFace = center + clampedTangent + nFloat * (Volume.VoxelSize * 0.02f);
+                            var dSq = math.distancesq(worldPos, closestOnFace);
                             if (dSq < bestDistSq)
                             {
                                 bestDistSq = dSq;
-                                snappedPos = center;
-                                snappedNormal = (float3)nInt;
+                                snappedPos = closestOnFace;
+                                snappedNormal = nFloat;
                                 found = true;
                             }
                         }
@@ -595,7 +669,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private bool TrySample2DHingeInBurst(
             in SurfaceChunkBurstView view,
             int3 chunkCoord,
-            float3 worldPos,
+            ref float3 worldPos,
             float3 preferredNormal,
             int goalSlot,
             out float3 tangentDirection,
@@ -641,8 +715,17 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var bestNbCenter = curCenter;
             var bestNbNormal = faceNormal;
             var bestNbAir = curAir;
+            var bestNbEdgeMask = nonConnectedEdgeMask;
             var bestTotalCost = int.MaxValue;
             var foundLower = false;
+
+            var hasForwardSeamFallback = false;
+            var seamNbCenter = curCenter;
+            var seamNbNormal = faceNormal;
+            var seamNbAir = curAir;
+            var seamNbEdgeMask = nonConnectedEdgeMask;
+            var seamBestChunkDist = ushort.MaxValue;
+            var myChunkDist = view.GetSlotChunkDist(clampedSlot);
 
             for (var e = 0; e < 4; e++)
             {
@@ -656,6 +739,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 int3 nbAir;
                 byte nbFaceDir;
                 int nbBaseCost;
+                byte nbEdgeMask;
 
                 if ((nbRef & SurfaceFaceMath.CrossChunkNeighborFlag) == 0)
                 {
@@ -671,6 +755,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         + SurfaceFaceMath.UnpackLocalCoord(nbNode.PackedLocalCoord);
                     nbFaceDir = nbNode.FaceDir;
                     nbBaseCost = nbNode.BaseCost;
+                    nbEdgeMask = nbNode.NonConnectedEdgeMask;
                 }
                 else
                 {
@@ -683,20 +768,72 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     var link = view.BorderLinks[linkIdx];
                     if (
                         !ChunkViews.TryGetValue(link.TargetChunk, out var nbView)
-                        || nbView.HasDynamic == 0
                         || link.TargetLocalFace >= nbView.NodeCount
                     )
                     {
                         continue;
                     }
 
-                    nbDist = nbView.SlotDistances[clampedSlot * nbView.NodeCount + link.TargetLocalFace];
+                    var nbChunkDist = nbView.GetSlotChunkDist(clampedSlot);
+                    // Enforce strict inter-chunk monotonicity: never bounce backwards into a farther upstream chunk
+                    if (nbChunkDist > myChunkDist)
+                    {
+                        continue;
+                    }
+
                     var nbNode = nbView.Nodes[link.TargetLocalFace];
                     nbAir =
                         link.TargetChunk * VoxelGridCoord.ChunkSize
                         + SurfaceFaceMath.UnpackLocalCoord(nbNode.PackedLocalCoord);
                     nbFaceDir = nbNode.FaceDir;
                     nbBaseCost = nbNode.BaseCost;
+                    nbEdgeMask = nbNode.NonConnectedEdgeMask;
+
+                    if (nbView.HasDynamic == 0)
+                    {
+                        if (nbChunkDist < myChunkDist && nbChunkDist < seamBestChunkDist)
+                        {
+                            seamBestChunkDist = nbChunkDist;
+                            seamNbAir = nbAir;
+                            seamNbNormal = (float3)SurfaceFaceMath.FaceNormalInt(nbFaceDir);
+                            seamNbCenter = SurfaceFaceMath.ComputeFaceWorldCenter(
+                                nbAir,
+                                nbFaceDir,
+                                Volume.Origin,
+                                Volume.VoxelSize
+                            );
+                            seamNbEdgeMask = nbEdgeMask;
+                            hasForwardSeamFallback = true;
+                        }
+
+                        continue;
+                    }
+
+                    nbDist = nbView.SlotDistances[clampedSlot * nbView.NodeCount + link.TargetLocalFace];
+                    if (nbDist >= curDist)
+                    {
+                        // Allow crossing forward into a strictly closer downstream chunk even during coarse-to-exact refresh
+                        if (
+                            nbChunkDist < myChunkDist
+                            && nbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist
+                            && nbChunkDist < seamBestChunkDist
+                        )
+                        {
+                            seamBestChunkDist = nbChunkDist;
+                            seamNbAir = nbAir;
+                            seamNbNormal = (float3)SurfaceFaceMath.FaceNormalInt(nbFaceDir);
+                            seamNbCenter = SurfaceFaceMath.ComputeFaceWorldCenter(
+                                nbAir,
+                                nbFaceDir,
+                                Volume.Origin,
+                                Volume.VoxelSize
+                            );
+                            seamNbEdgeMask = nbEdgeMask;
+                            hasForwardSeamFallback = true;
+                        }
+
+                        continue;
+                    }
                 }
 
                 if (nbDist >= curDist)
@@ -716,23 +853,54 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         Volume.Origin,
                         Volume.VoxelSize
                     );
+                    bestNbEdgeMask = nbEdgeMask;
                     foundLower = true;
                 }
             }
 
             if (!foundLower)
             {
-                return true;
+                if (!hasForwardSeamFallback)
+                {
+                    return true;
+                }
+
+                bestNbAir = seamNbAir;
+                bestNbNormal = seamNbNormal;
+                bestNbCenter = seamNbCenter;
+                bestNbEdgeMask = seamNbEdgeMask;
             }
 
             float3 desiredRaw;
-            if (math.dot(faceNormal, bestNbNormal) < 0.5f)
+            var isCornerWrap = math.dot(faceNormal, bestNbNormal) < 0.5f;
+            if (isCornerWrap)
             {
                 var isInner = math.all(curAir == bestNbAir);
                 var sign = isInner ? -0.25f : 0.25f;
                 var sharedEdgeMid =
                     (curCenter + bestNbCenter) * 0.5f + (faceNormal + bestNbNormal) * (sign * Volume.VoxelSize);
                 desiredRaw = sharedEdgeMid - curCenter;
+                var projectedCorner = desiredRaw - faceNormal * math.dot(desiredRaw, faceNormal);
+                tangentDirection = math.normalizesafe(projectedCorner, float3.zero);
+
+                // Seamlessly wrap onto the perpendicular wall/ceiling/terrace face once reaching the shared hinge edge
+                var distToHinge = math.dot(sharedEdgeMid - worldPos, tangentDirection);
+                if (distToHinge <= Volume.VoxelSize * 0.45f)
+                {
+                    var lateralAxis = math.cross(faceNormal, bestNbNormal);
+                    var lateralClamp = Volume.VoxelSize * 0.45f;
+                    var lateralOffset =
+                        lateralAxis
+                        * math.clamp(math.dot(worldPos - bestNbCenter, lateralAxis), -lateralClamp, lateralClamp);
+                    var oldNormal = faceNormal;
+                    faceNormal = bestNbNormal;
+                    nonConnectedEdgeMask = bestNbEdgeMask;
+                    worldPos = bestNbCenter + lateralOffset + bestNbNormal * (Volume.VoxelSize * 0.05f);
+                    tangentDirection = isInner ? oldNormal : -oldNormal;
+                    return true;
+                }
+
+                return math.lengthsq(tangentDirection) > 1e-4f;
             }
             else
             {
@@ -879,13 +1047,46 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             var vel = SolvedVelocities[index];
-            Velocities[index] = vel;
-            var nextPos = Positions[index] + vel * DeltaTime;
-            var nextV = Volume.WorldToVoxel(nextPos + Normals[index] * (Volume.VoxelSize * 0.25f));
+            var curPos = Positions[index];
+            var normalOffset = Normals[index] * (Volume.VoxelSize * 0.25f);
+            var nextPos = curPos + vel * DeltaTime;
+            var nextV = Volume.WorldToVoxel(nextPos + normalOffset);
             if (Volume.IsVoxelInBounds(nextV) && Volume.GetCell(nextV).IsEmpty)
             {
                 Positions[index] = nextPos;
+                Velocities[index] = vel;
+                return;
             }
+
+            // Slide along non-blocked axes when diagonal velocity clips a perpendicular wall corner
+            var slidePos = curPos;
+            var slideVel = float3.zero;
+            var tryX = new float3(nextPos.x, slidePos.y, slidePos.z);
+            var vx = Volume.WorldToVoxel(tryX + normalOffset);
+            if (Volume.IsVoxelInBounds(vx) && Volume.GetCell(vx).IsEmpty)
+            {
+                slidePos.x = tryX.x;
+                slideVel.x = vel.x;
+            }
+
+            var tryY = new float3(slidePos.x, nextPos.y, slidePos.z);
+            var vy = Volume.WorldToVoxel(tryY + normalOffset);
+            if (Volume.IsVoxelInBounds(vy) && Volume.GetCell(vy).IsEmpty)
+            {
+                slidePos.y = tryY.y;
+                slideVel.y = vel.y;
+            }
+
+            var tryZ = new float3(slidePos.x, slidePos.y, nextPos.z);
+            var vz = Volume.WorldToVoxel(tryZ + normalOffset);
+            if (Volume.IsVoxelInBounds(vz) && Volume.GetCell(vz).IsEmpty)
+            {
+                slidePos.z = tryZ.z;
+                slideVel.z = vel.z;
+            }
+
+            Positions[index] = slidePos;
+            Velocities[index] = slideVel;
         }
     }
 
@@ -979,6 +1180,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                                 OutBorderLinks[linkBase + linkCount] = new SurfaceBorderLink
                                 {
                                     TargetChunk = targetChunk,
+                                    SourceLocalFace = (ushort)i,
                                     TargetLocalFace = (ushort)nbLocalFace,
                                     TargetFaceDir = targetDir,
                                     IsInnerCorner = (byte)(isInner ? 1 : 0),
@@ -1005,6 +1207,120 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             OutBorderCounts[batchIdx] = linkCount;
+        }
+    }
+
+    internal struct SurfaceChunkIntegrateTask
+    {
+        public SurfaceChunkBurstView ChunkView;
+        public int SlotIndex;
+        public int SeedStart;
+        public int SeedCount;
+        public int ScratchSlotIndex;
+    }
+
+    // Parallel multi-slot Surface chunk Dial integration sharing CrowdScratchPool across all CPU cores.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstSurfaceChunkIntegrateBatchJob : IJobParallelFor
+    {
+        [ReadOnly]
+        public NativeArray<SurfaceChunkIntegrateTask> Tasks;
+
+        [ReadOnly]
+        public NativeArray<SurfaceChunkSeed> AllSeeds;
+
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> ScratchPoolRaw;
+
+        public void Execute(int taskIndex)
+        {
+            var task = Tasks[taskIndex];
+            var view = task.ChunkView;
+            var faceCount = view.NodeCount;
+            if (faceCount <= 0 || view.SlotDistances == null)
+            {
+                return;
+            }
+
+            var slotDistances = view.SlotDistances + task.SlotIndex * faceCount;
+            UnsafeUtility.MemSet(slotDistances, 0xFF, (long)faceCount * sizeof(ushort));
+
+            if (task.SeedCount <= 0)
+            {
+                return;
+            }
+
+            var rawPtr = (byte*)ScratchPoolRaw.GetUnsafePtr();
+            var scratchPtr = rawPtr + task.ScratchSlotIndex * CrowdScratchPool.BytesPerSlot;
+            var queue = CrowdDialQueuePtr.Initialize(scratchPtr, faceCount);
+            var minSeed = int.MaxValue;
+            var seedEnd = task.SeedStart + task.SeedCount;
+            for (var i = task.SeedStart; i < seedEnd; i++)
+            {
+                var s = AllSeeds[i];
+                if ((uint)s.LocalFaceIndex >= (uint)faceCount)
+                {
+                    continue;
+                }
+
+                if (s.InitialDistance < slotDistances[s.LocalFaceIndex])
+                {
+                    slotDistances[s.LocalFaceIndex] = s.InitialDistance;
+                    queue.PushOrDecrease(s.LocalFaceIndex, s.InitialDistance);
+                    if (s.InitialDistance < minSeed)
+                    {
+                        minSeed = s.InitialDistance;
+                    }
+                }
+            }
+
+            if (minSeed < int.MaxValue)
+            {
+                queue.Cursor = minSeed & CrowdDialQueuePtr.BucketMask;
+            }
+
+            var nodes = view.Nodes;
+            var density = view.Density;
+            while (queue.Count > 0)
+            {
+                var cur = queue.PopMin();
+                if (cur < 0)
+                {
+                    break;
+                }
+
+                var curDist = (int)slotDistances[cur];
+                if (curDist >= BurstSurfaceChunkIntegrateJob.UnreachableDist)
+                {
+                    continue;
+                }
+
+                var node = nodes[cur];
+                for (var e = 0; e < 4; e++)
+                {
+                    var nb = node.GetNeighbor(e);
+                    if (nb == SurfaceFaceMath.InvalidNeighbor || (nb & SurfaceFaceMath.CrossChunkNeighborFlag) != 0)
+                    {
+                        continue;
+                    }
+
+                    var nbNode = nodes[nb];
+                    if (nbNode.BaseCost >= 255)
+                    {
+                        continue;
+                    }
+
+                    var stepCost =
+                        math.max(1, (int)nbNode.BaseCost)
+                        + (density != null ? density[nb] * BurstSurfaceChunkIntegrateJob.DensityCostScale : 0);
+                    var cand = curDist + stepCost;
+                    if (cand < slotDistances[nb] && cand < BurstSurfaceChunkIntegrateJob.UnreachableDist)
+                    {
+                        slotDistances[nb] = (ushort)cand;
+                        queue.PushOrDecrease(nb, cand);
+                    }
+                }
+            }
         }
     }
 }

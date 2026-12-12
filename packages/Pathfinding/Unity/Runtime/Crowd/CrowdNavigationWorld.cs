@@ -202,6 +202,46 @@ namespace UnityKits.Pathfinding.Crowd
                 ActiveCount--;
             }
 
+            public void Clear()
+            {
+                Positions.Clear();
+                Velocities.Clear();
+                DesiredVelocities.Clear();
+                SolvedVelocities.Clear();
+                Normals.Clear();
+                Radii.Clear();
+                Heights.Clear();
+                MaxSpeeds.Clear();
+                StoppingDistances.Clear();
+                Priorities.Clear();
+                GoalIds.Clear();
+                AssignedGoalSlots.Clear();
+                ActiveFlags.Clear();
+                AvoidanceEnabled.Clear();
+                LowAltitudeFlags.Clear();
+                Statuses.Clear();
+                DistancesToGoal.Clear();
+                NonConnectedMasks.Clear();
+                ReqClearances.Clear();
+                if (GroundPortalHolds.IsCreated)
+                {
+                    GroundPortalHolds.Clear();
+                }
+
+                if (SurfaceFallingFlags.IsCreated)
+                {
+                    SurfaceFallingFlags.Clear();
+                }
+
+                if (AirPathStates.IsCreated)
+                {
+                    AirPathStates.Clear();
+                }
+
+                FreeLocalSlots.Clear();
+                ActiveCount = 0;
+            }
+
             public long EstimateNativeMemoryBytes()
             {
                 if (!Positions.IsCreated)
@@ -296,7 +336,9 @@ namespace UnityKits.Pathfinding.Crowd
 
         // Persistent zero-GC Burst scratch arrays for Ground, Surface, and Air pre-step jobs
         private NativeList<int2> _groundUniqueTilesScratch;
+        private NativeList<byte> _groundUniqueTileSlotMasksScratch;
         private NativeList<int2> _groundMissingTilesScratch;
+        private NativeArray<int> _groundActiveSlotMaskScratch;
         private NativeList<int3> _surfaceAgentChunksScratch;
         private NativeList<byte> _surfaceAgentMissingScratch;
         private NativeList<byte> _airConfinedScratch;
@@ -417,7 +459,9 @@ namespace UnityKits.Pathfinding.Crowd
             _freeHandleIndices = new Queue<int>(initCap);
 
             _groundUniqueTilesScratch = new NativeList<int2>(64, Allocator.Persistent);
+            _groundUniqueTileSlotMasksScratch = new NativeList<byte>(64, Allocator.Persistent);
             _groundMissingTilesScratch = new NativeList<int2>(32, Allocator.Persistent);
+            _groundActiveSlotMaskScratch = new NativeArray<int>(1, Allocator.Persistent);
             _surfaceAgentChunksScratch = new NativeList<int3>(math.max(64, initCap / 2), Allocator.Persistent);
             _surfaceAgentMissingScratch = new NativeList<byte>(math.max(64, initCap / 2), Allocator.Persistent);
             _airConfinedScratch = new NativeList<byte>(math.max(64, initCap / 3), Allocator.Persistent);
@@ -476,6 +520,28 @@ namespace UnityKits.Pathfinding.Crowd
             _handles[handle._index] = rec;
             _freeHandleIndices.Enqueue(handle._index);
             return true;
+        }
+
+        public void ClearModeAgents(LocomotionMode mode)
+        {
+            ThrowIfDisposed();
+            if (mode == LocomotionMode.Surface)
+            {
+                _surfaceField.CancelPendingRaycasts();
+            }
+
+            GetPool(mode).Clear();
+            for (var i = 0; i < _handles.Count; i++)
+            {
+                var rec = _handles[i];
+                if (rec.Active != 0 && rec.Mode == mode)
+                {
+                    rec.Active = 0;
+                    rec.Generation = 0u;
+                    _handles[i] = rec;
+                    _freeHandleIndices.Enqueue(i);
+                }
+            }
         }
 
         public bool TryGetAgentState(CrowdAgentHandle handle, out CrowdAgentStateSnapshot state)
@@ -666,6 +732,199 @@ namespace UnityKits.Pathfinding.Crowd
             }
         }
 
+        public void WarmOverlayFields(LocomotionMode mode, int maxRegions = 256)
+        {
+            ThrowIfDisposed();
+            if (mode == LocomotionMode.Ground)
+            {
+                _groundField.WarmAllStaticTilesForOverlay(_goalManager, maxRegions);
+            }
+            else if (mode == LocomotionMode.Surface)
+            {
+                _surfaceField.WarmAllStaticChunksForOverlay(_goalManager, maxRegions);
+            }
+        }
+
+        public bool TryResolveGoalForMode(
+            LocomotionMode mode,
+            NavVec3 requestedGoal,
+            NavVec3 referenceOrigin,
+            out NavVec3 resolvedGoal,
+            out bool isNearestReachableFallback,
+            int snapRadiusCells = 3,
+            int maxVerticalSnapCells = 2
+        )
+        {
+            ThrowIfDisposed();
+            var req = requestedGoal.ToFloat3();
+            var origin = referenceOrigin.ToFloat3();
+
+            if (mode == LocomotionMode.Ground)
+            {
+                var ok = _groundField.TryResolveGoal(
+                    req,
+                    origin,
+                    snapRadiusCells,
+                    maxVerticalSnapCells,
+                    out var res,
+                    out isNearestReachableFallback
+                );
+                resolvedGoal = res.ToNavVec3();
+                return ok;
+            }
+
+            if (mode == LocomotionMode.Surface)
+            {
+                var ok = _surfaceField.TryResolveGoal(
+                    req,
+                    snapRadiusCells,
+                    maxVerticalSnapCells,
+                    out var res,
+                    out isNearestReachableFallback
+                );
+                resolvedGoal = res.ToNavVec3();
+                return ok;
+            }
+
+            // Air mode: exact/snap empty clear voxel inside volume bounds, otherwise clamp to nearest safe empty voxel
+            var ro = _volume.AsReadOnly();
+            var reqClear = (byte)math.clamp((int)math.ceil(_airPlanner.Profile.Radius * _volume.InvVoxelSize), 1, 4);
+            var reqVoxel = ro.WorldToVoxel(req);
+            var r = math.max(0, snapRadiusCells);
+            var rv = math.max(0, maxVerticalSnapCells);
+
+            if (ro.IsVoxelInBounds(reqVoxel))
+            {
+                if (IsSafeAirVoxel(in ro, reqVoxel, reqClear))
+                {
+                    resolvedGoal = ro.VoxelCenterToWorld(reqVoxel).ToNavVec3();
+                    isNearestReachableFallback = false;
+                    return true;
+                }
+
+                var bestDistSq = float.MaxValue;
+                var bestPos = float3.zero;
+                var found = false;
+                for (var dy = -rv; dy <= rv; dy++)
+                {
+                    for (var dz = -r; dz <= r; dz++)
+                    {
+                        for (var dx = -r; dx <= r; dx++)
+                        {
+                            var cand = reqVoxel + new int3(dx, dy, dz);
+                            if (!ro.IsVoxelInBounds(cand) || !IsSafeAirVoxel(in ro, cand, reqClear))
+                            {
+                                continue;
+                            }
+
+                            var wp = ro.VoxelCenterToWorld(cand);
+                            var dSq = math.distancesq(wp, req);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                bestPos = wp;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+
+                if (found)
+                {
+                    resolvedGoal = bestPos.ToNavVec3();
+                    isNearestReachableFallback = false;
+                    return true;
+                }
+            }
+
+            var minV = _volume.MinChunk * VoxelGridCoord.ChunkSize;
+            var maxV = (_volume.MaxChunk + new int3(1, 1, 1)) * VoxelGridCoord.ChunkSize - new int3(1, 1, 1);
+            var clamped = math.clamp(reqVoxel, minV, maxV);
+            for (var rad = 0; rad <= 16; rad++)
+            {
+                var bestDistSq = float.MaxValue;
+                var bestPos = float3.zero;
+                var found = false;
+                for (var dy = -rad; dy <= rad; dy++)
+                {
+                    for (var dz = -rad; dz <= rad; dz++)
+                    {
+                        for (var dx = -rad; dx <= rad; dx++)
+                        {
+                            if (math.max(math.abs(dx), math.max(math.abs(dy), math.abs(dz))) != rad)
+                            {
+                                continue;
+                            }
+
+                            var cand = clamped + new int3(dx, dy, dz);
+                            if (!ro.IsVoxelInBounds(cand) || !IsSafeAirVoxel(in ro, cand, reqClear))
+                            {
+                                continue;
+                            }
+
+                            var wp = ro.VoxelCenterToWorld(cand);
+                            var dSq = math.distancesq(wp, req);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                bestPos = wp;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+
+                if (found)
+                {
+                    resolvedGoal = bestPos.ToNavVec3();
+                    isNearestReachableFallback = true;
+                    return true;
+                }
+            }
+
+            resolvedGoal = requestedGoal;
+            isNearestReachableFallback = true;
+            return false;
+        }
+
+        public void CopyModeAgentPositions(LocomotionMode mode, List<Vector3> destination)
+        {
+            ThrowIfDisposed();
+            destination.Clear();
+            var pool = GetPool(mode);
+            var len = pool.Length;
+            for (var i = 0; i < len; i++)
+            {
+                if (pool.ActiveFlags[i] != 0)
+                {
+                    var p = pool.Positions[i];
+                    destination.Add(new Vector3(p.x, p.y, p.z));
+                }
+            }
+        }
+
+        public void CopyModeAgentNormals(LocomotionMode mode, List<Vector3> destination)
+        {
+            ThrowIfDisposed();
+            destination.Clear();
+            var pool = GetPool(mode);
+            var len = pool.Length;
+            for (var i = 0; i < len; i++)
+            {
+                if (pool.ActiveFlags[i] != 0)
+                {
+                    var n = pool.Normals[i];
+                    destination.Add(new Vector3(n.x, n.y, n.z));
+                }
+            }
+        }
+
+        private static bool IsSafeAirVoxel(in VoxelVolumeReadOnly ro, int3 voxel, byte reqClearance)
+        {
+            var cell = ro.GetCell(voxel);
+            return cell.IsEmpty && cell.Clearance >= reqClearance;
+        }
+
         public void Step(float deltaTime)
         {
             ThrowIfDisposed();
@@ -850,12 +1109,16 @@ namespace UnityKits.Pathfinding.Crowd
                 TileViews = _groundField.BurstTileViewsReadOnly,
                 AssignedGoalSlots = _groundPool.AssignedGoalSlots.AsArray(),
                 OutUniqueTiles = _groundUniqueTilesScratch,
+                OutUniqueTileSlotMasks = _groundUniqueTileSlotMasksScratch,
                 OutMissingTiles = _groundMissingTilesScratch,
+                OutActiveSlotMask = _groundActiveSlotMaskScratch,
             }.Run();
 
             for (var i = 0; i < _groundUniqueTilesScratch.Length; i++)
             {
-                _groundField.RequestTileActive(_groundUniqueTilesScratch[i]);
+                var tileCoord = _groundUniqueTilesScratch[i];
+                _groundField.RequestTileActive(tileCoord, _groundUniqueTileSlotMasksScratch[i]);
+                _groundField.MarkTileDensityStamped(tileCoord);
             }
 
             if (hasGoals)
@@ -863,7 +1126,8 @@ namespace UnityKits.Pathfinding.Crowd
                 _groundField.UpdateFields(
                     _goalManager,
                     budget.GroundTileRebuildBudget,
-                    allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction
+                    allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
+                    activeSlotMask: _groundActiveSlotMaskScratch[0]
                 );
             }
 
@@ -900,6 +1164,8 @@ namespace UnityKits.Pathfinding.Crowd
                 Radii = _groundPool.Radii.AsArray(),
                 Heights = _groundPool.Heights.AsArray(),
                 MaxSpeeds = _groundPool.MaxSpeeds.AsArray(),
+                DistancesToGoal = _groundPool.DistancesToGoal.AsArray(),
+                StoppingDistances = _groundPool.StoppingDistances.AsArray(),
                 Priorities = _groundPool.Priorities.AsArray(),
                 ActiveFlags = _groundPool.ActiveFlags.AsArray(),
                 AvoidanceEnabled = _groundPool.AvoidanceEnabled.AsArray(),
@@ -908,9 +1174,12 @@ namespace UnityKits.Pathfinding.Crowd
                 Volume = ro,
                 HasVolume = 1,
                 EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
+                MaxStepVoxels = _groundField.MaxStepVoxels,
+                MaxDropVoxels = _groundField.MaxDropVoxels,
                 InvCellSize = invCellSize,
                 DeltaTime = dt,
                 VelocitySmoothing = _settings.VelocitySmoothing,
+                OpenSpacePersonalSpaceScale = _settings.OpenSpacePersonalSpaceScale,
                 FrameIndex = _frameIndex,
                 OutVelocities = _groundPool.SolvedVelocities.AsArray(),
             }.Schedule(count, 32, sampleHandle);
@@ -919,6 +1188,8 @@ namespace UnityKits.Pathfinding.Crowd
             {
                 DeltaTime = dt,
                 TileDim = _groundField.TileDim,
+                MaxStepVoxels = _groundField.MaxStepVoxels,
+                MaxDropVoxels = _groundField.MaxDropVoxels,
                 VolumeOrigin = _volume.Origin,
                 VoxelSize = _volume.VoxelSize,
                 InvVoxelSize = _volume.InvVoxelSize,
@@ -983,8 +1254,10 @@ namespace UnityKits.Pathfinding.Crowd
             };
             fhJob.Schedule(count, 32).Complete();
 
-            // Activate any missing chunks or refresh dirty Surface chunks
+            // Activate any missing chunks or refresh dirty Surface chunks (pre-warm seam neighbors only in compact arenas)
             var hadMissingChunk = false;
+            var surfaceSlotMask = 0;
+            var allowSeamPrewarm = _surfaceField.StaticChunkCount <= 96;
             for (var i = 0; i < count; i++)
             {
                 if (_surfacePool.ActiveFlags[i] == 0)
@@ -992,7 +1265,43 @@ namespace UnityKits.Pathfinding.Crowd
                     continue;
                 }
 
-                _surfaceField.RequestChunkActive(_surfaceAgentChunksScratch[i]);
+                var slotBit = (byte)(
+                    1 << math.clamp(_surfacePool.AssignedGoalSlots[i], 0, CrowdGoalSlotManager.SlotCount - 1)
+                );
+                surfaceSlotMask |= slotBit;
+                var cc = _surfaceAgentChunksScratch[i];
+                _surfaceField.RequestChunkActive(cc, slotBit);
+                if (allowSeamPrewarm)
+                {
+                    var localV = VoxelMathUnity.VoxelToLocal(ro.WorldToVoxel(_surfacePool.Positions[i]));
+                    if (localV.x <= 1)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(-1, 0, 0), slotBit);
+                    }
+                    else if (localV.x >= VoxelGridCoord.ChunkSize - 2)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(1, 0, 0), slotBit);
+                    }
+
+                    if (localV.y <= 1)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(0, -1, 0), slotBit);
+                    }
+                    else if (localV.y >= VoxelGridCoord.ChunkSize - 2)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(0, 1, 0), slotBit);
+                    }
+
+                    if (localV.z <= 1)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(0, 0, -1), slotBit);
+                    }
+                    else if (localV.z >= VoxelGridCoord.ChunkSize - 2)
+                    {
+                        _surfaceField.RequestChunkActive(cc + new int3(0, 0, 1), slotBit);
+                    }
+                }
+
                 if (_surfaceAgentMissingScratch[i] != 0)
                 {
                     hadMissingChunk = true;
@@ -1004,9 +1313,10 @@ namespace UnityKits.Pathfinding.Crowd
                 _surfaceField.UpdateFields(
                     _goalManager,
                     budget.SurfaceChunkRebuildBudget,
-                    allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction
+                    allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
+                    activeSlotMask: surfaceSlotMask
                 );
-                if (hadMissingChunk)
+                if (hadMissingChunk && _surfaceField.LastUpdatedChunkCount > 0)
                 {
                     // Re-sample newly activated chunks so agents get immediate flow on their first frame
                     fhJob.ChunkViews = _surfaceField.BurstChunkViewsReadOnly;
@@ -1027,6 +1337,8 @@ namespace UnityKits.Pathfinding.Crowd
                     DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
                     Radii = _surfacePool.Radii.AsArray(),
                     MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
+                    DistancesToGoal = _surfacePool.DistancesToGoal.AsArray(),
+                    StoppingDistances = _surfacePool.StoppingDistances.AsArray(),
                     NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
                     ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
                     AvoidanceEnabled = _surfacePool.AvoidanceEnabled.AsArray(),
@@ -1038,6 +1350,8 @@ namespace UnityKits.Pathfinding.Crowd
                     GroundRadii = _groundPool.Radii.AsArray(),
                     GroundSortedEntries = _groundHash2D.SortedEntries,
                     GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 1,
                     EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
                     EnableLowAltitudeGroundAvoidance = (byte)(
                         _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
@@ -1047,6 +1361,7 @@ namespace UnityKits.Pathfinding.Crowd
                     GroundInvCellSize = invCellSize,
                     DeltaTime = dt,
                     VelocitySmoothing = _settings.VelocitySmoothing,
+                    OpenSpacePersonalSpaceScale = _settings.OpenSpacePersonalSpaceScale,
                     FrameIndex = _frameIndex,
                     OutVelocities = _surfacePool.SolvedVelocities.AsArray(),
                 }.Schedule(count, 32);
@@ -1071,6 +1386,8 @@ namespace UnityKits.Pathfinding.Crowd
                     GroundRadii = _groundPool.Radii.AsArray(),
                     GroundSortedEntries = _groundHash2D.SortedEntries,
                     GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 1,
                     EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
                     EnableLowAltitudeGroundAvoidance = (byte)(
                         _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
@@ -1142,8 +1459,10 @@ namespace UnityKits.Pathfinding.Crowd
                 GoalIds = _airPool.GoalIds.AsArray(),
                 MaxSpeeds = _airPool.MaxSpeeds.AsArray(),
                 StoppingDistances = _airPool.StoppingDistances.AsArray(),
+                PathStates = _airPool.AirPathStates.AsArray(),
                 Profile = _airPlanner.Profile,
                 HasGoals = (byte)(hasGoals ? 1 : 0),
+                FrameIndex = _frameIndex,
                 OutIsConfined = _airConfinedScratch.AsArray().GetSubArray(0, count),
                 OutHasDirectLos = _airDirectLosScratch.AsArray().GetSubArray(0, count),
                 OutAssignedSlots = _airPool.AssignedGoalSlots.AsArray(),
@@ -1256,6 +1575,8 @@ namespace UnityKits.Pathfinding.Crowd
                 DesiredVelocities = _airPool.DesiredVelocities.AsArray(),
                 Radii = _airPool.Radii.AsArray(),
                 MaxSpeeds = _airPool.MaxSpeeds.AsArray(),
+                DistancesToGoal = _airPool.DistancesToGoal.AsArray(),
+                StoppingDistances = _airPool.StoppingDistances.AsArray(),
                 Priorities = _airPool.Priorities.AsArray(),
                 ActiveFlags = _airPool.ActiveFlags.AsArray(),
                 AvoidanceEnabled = _airPool.AvoidanceEnabled.AsArray(),
@@ -1269,6 +1590,7 @@ namespace UnityKits.Pathfinding.Crowd
                 InvCellSize = invCellSize,
                 DeltaTime = dt,
                 VelocitySmoothing = _settings.VelocitySmoothing,
+                OpenSpacePersonalSpaceScale = _settings.OpenSpacePersonalSpaceScale,
                 FrameIndex = _frameIndex,
                 OutVelocities = _airPool.SolvedVelocities.AsArray(),
             }.Schedule(count, 32);
@@ -1396,9 +1718,19 @@ namespace UnityKits.Pathfinding.Crowd
                 _groundUniqueTilesScratch.Dispose();
             }
 
+            if (_groundUniqueTileSlotMasksScratch.IsCreated)
+            {
+                _groundUniqueTileSlotMasksScratch.Dispose();
+            }
+
             if (_groundMissingTilesScratch.IsCreated)
             {
                 _groundMissingTilesScratch.Dispose();
+            }
+
+            if (_groundActiveSlotMaskScratch.IsCreated)
+            {
+                _groundActiveSlotMaskScratch.Dispose();
             }
 
             if (_surfaceAgentChunksScratch.IsCreated)

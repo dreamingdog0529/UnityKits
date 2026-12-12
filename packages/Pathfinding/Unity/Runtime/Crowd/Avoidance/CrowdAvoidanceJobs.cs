@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Crowd.Internal;
+using UnityKits.Pathfinding.Crowd.Surface;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Crowd.Avoidance
@@ -29,7 +30,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
     }
 
     // Ground 2D XZ ORCA job using the dedicated Ground 2D spatial hash table and strict vertical height-band filtering
-    // so multi-layer overpasses (e.g., 4m clearance) have zero cross-layer ORCA interference.
+    // so multi-layer overpasses with 4m clearance have zero cross-layer ORCA interference.
     [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
     internal struct BurstGroundCrowdAvoidanceJob : IJobParallelFor
     {
@@ -52,6 +53,12 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         public NativeArray<float> MaxSpeeds;
 
         [ReadOnly]
+        public NativeArray<float> DistancesToGoal;
+
+        [ReadOnly]
+        public NativeArray<float> StoppingDistances;
+
+        [ReadOnly]
         public NativeArray<byte> Priorities;
 
         [ReadOnly]
@@ -71,9 +78,12 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
 
         public byte HasVolume;
         public byte EnableStaticBoundaryConstraints;
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
         public float InvCellSize;
         public float DeltaTime;
         public float VelocitySmoothing;
+        public float OpenSpacePersonalSpaceScale;
         public int FrameIndex;
 
         [WriteOnly]
@@ -183,6 +193,47 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
+            var selfGoalDist = DistancesToGoal[index];
+            var stopDist = StoppingDistances[index];
+            var personalScale =
+                OpenSpacePersonalSpaceScale > 1.0f
+                    ? math.lerp(
+                        1.0f,
+                        OpenSpacePersonalSpaceScale,
+                        math.saturate((selfGoalDist - stopDist - 3.5f) / 3.0f)
+                    )
+                    : 1.0f;
+
+            if (closeIdx.Length > 0 && math.lengthsq(pref2) > 1e-4f)
+            {
+                // Yield and settle peacefully when already inside the goal cluster behind a closer settled neighbor
+                if (selfGoalDist <= stopDist + selfR * 5.8f)
+                {
+                    var prefDir2 = math.normalize(pref2);
+                    var yieldFactor = math.lengthsq(selfVel) < 0.16f ? 1.40f : 1.25f;
+                    for (var n = 0; n < closeIdx.Length; n++)
+                    {
+                        var o = closeIdx[n];
+                        if (math.lengthsq(Velocities[o]) > 0.04f || DistancesToGoal[o] > selfGoalDist + 0.05f)
+                        {
+                            continue;
+                        }
+
+                        var oPos = Positions[o];
+                        var rel2 = new float2(oPos.x - selfPos.x, oPos.z - selfPos.z);
+                        var yieldDist = (selfR + Radii[o]) * yieldFactor;
+                        if (
+                            math.dot(rel2, prefDir2) > -0.15f * yieldDist
+                            && math.lengthsq(rel2) <= yieldDist * yieldDist
+                        )
+                        {
+                            pref2 = float2.zero;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (closeIdx.Length > 0 && math.lengthsq(pref2) > 1e-4f)
             {
                 var h = (uint)index * 2654435761u ^ ((uint)FrameIndex * 2246822519u);
@@ -213,7 +264,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                         relPos2,
                         velA2 - velB2,
                         velA2,
-                        selfR + Radii[otherIdx],
+                        (selfR + Radii[otherIdx]) * personalScale,
                         invHorizon,
                         invDt,
                         resp,
@@ -313,22 +364,63 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
+            var maxStep = MaxStepVoxels > 0 ? MaxStepVoxels : 1;
+            var maxDrop = MaxDropVoxels > 0 ? MaxDropVoxels : 1;
             var neighbor = voxel + dir;
             var isBlocked = !Volume.IsVoxelInBounds(neighbor);
             if (!isBlocked)
             {
                 var nCell = Volume.GetCell(neighbor);
-                var noFloor = nCell.IsEmpty && (nCell.SurfaceMask & VoxelCell.SurfaceNegY) == 0;
-                if (noFloor)
+                if (nCell.IsSolid)
                 {
-                    var below = Volume.GetCell(neighbor + new int3(0, -1, 0));
-                    if (below.IsEmpty && (below.SurfaceMask & VoxelCell.SurfaceNegY) != 0)
+                    var canStepUp = false;
+                    for (var up = 1; up <= maxStep; up++)
                     {
-                        noFloor = false;
-                    }
-                }
+                        var stepV = neighbor + new int3(0, up, 0);
+                        if (!Volume.IsVoxelInBounds(stepV))
+                        {
+                            break;
+                        }
 
-                isBlocked = nCell.IsSolid || noFloor;
+                        var stepCell = Volume.GetCell(stepV);
+                        if (stepCell.IsEmpty && (stepCell.SurfaceMask & VoxelCell.SurfaceNegY) != 0)
+                        {
+                            canStepUp = true;
+                            break;
+                        }
+                    }
+
+                    isBlocked = !canStepUp;
+                }
+                else
+                {
+                    var hasFloor = (nCell.SurfaceMask & VoxelCell.SurfaceNegY) != 0;
+                    if (!hasFloor)
+                    {
+                        for (var dn = 1; dn <= maxDrop; dn++)
+                        {
+                            var belowV = neighbor + new int3(0, -dn, 0);
+                            if (!Volume.IsVoxelInBounds(belowV))
+                            {
+                                break;
+                            }
+
+                            var belowCell = Volume.GetCell(belowV);
+                            if (belowCell.IsSolid)
+                            {
+                                break;
+                            }
+
+                            if (belowCell.IsEmpty && (belowCell.SurfaceMask & VoxelCell.SurfaceNegY) != 0)
+                            {
+                                hasFloor = true;
+                                break;
+                            }
+                        }
+                    }
+
+                    isBlocked = !hasFloor;
+                }
             }
 
             if (!isBlocked)
@@ -339,7 +431,8 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             var faceCoord = dir.x != 0 ? voxelCenter.x + dir.x * halfVoxel : voxelCenter.z + dir.z * halfVoxel;
             var agentCoord = dir.x != 0 ? selfPos.x : selfPos.z;
             var distToWall = dir.x != 0 ? (faceCoord - agentCoord) * dir.x : (faceCoord - agentCoord) * dir.z;
-            var clearance = distToWall - selfRadius;
+            var wallRadius = math.min(selfRadius, halfVoxel * 0.72f);
+            var clearance = distToWall - wallRadius;
             if (clearance > maxSpeed * CrowdAvoidanceConstants.DefaultStaticObstacleTimeHorizon + 0.25f)
             {
                 return;
@@ -447,6 +540,12 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         public NativeArray<float> MaxSpeeds;
 
         [ReadOnly]
+        public NativeArray<float> DistancesToGoal;
+
+        [ReadOnly]
+        public NativeArray<float> StoppingDistances;
+
+        [ReadOnly]
         public NativeArray<byte> NonConnectedMasks;
 
         [ReadOnly]
@@ -480,6 +579,10 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         [ReadOnly]
         public NativeParallelHashMap<ulong, int2>.ReadOnly GroundCellRanges;
 
+        [ReadOnly]
+        public VoxelVolumeReadOnly Volume;
+
+        public byte HasVolume;
         public byte EnableStaticBoundaryConstraints;
         public byte EnableLowAltitudeGroundAvoidance;
         public byte HasGroundAgents;
@@ -487,6 +590,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         public float GroundInvCellSize;
         public float DeltaTime;
         public float VelocitySmoothing;
+        public float OpenSpacePersonalSpaceScale;
         public int FrameIndex;
 
         [WriteOnly]
@@ -514,8 +618,9 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             }
 
             var selfPos = Positions[index];
-            var selfVel = Velocities[index];
             var selfNormal = math.normalizesafe(Normals[index], new float3(0f, 1f, 0f));
+            var rawSelfVel = Velocities[index];
+            var selfVel = rawSelfVel - selfNormal * math.dot(rawSelfVel, selfNormal);
             var selfRadius = Radii[index];
 
             OrcaMath.ComputeTangentBasis(selfNormal, out var tangentU, out var tangentV);
@@ -526,24 +631,61 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             if (EnableStaticBoundaryConstraints != 0)
             {
                 var edgeMask = NonConnectedMasks[index];
-                if ((edgeMask & 1) != 0)
+                if (edgeMask != 0)
                 {
-                    lines.Add(new OrcaLine2D { Point = float2.zero, Direction = new float2(0f, -1f) });
-                }
+                    var faceDir = SurfaceFaceMath.DirToFaceDir((int3)math.round(selfNormal));
+                    SurfaceFaceMath.GetFaceTangents(faceDir, out var t0, out var t1, out var t2, out var t3);
+                    var invStaticHorizon = 1f / CrowdAvoidanceConstants.DefaultStaticObstacleTimeHorizon;
+                    var hasValidVoxel = false;
+                    var voxelCenter = float3.zero;
+                    var halfVoxel = 0.5f;
+                    if (HasVolume != 0)
+                    {
+                        var airVoxel = Volume.WorldToVoxel(selfPos + selfNormal * (Volume.VoxelSize * 0.25f));
+                        if (Volume.IsVoxelInBounds(airVoxel))
+                        {
+                            voxelCenter = Volume.VoxelCenterToWorld(airVoxel);
+                            halfVoxel = Volume.VoxelSize * 0.5f;
+                            hasValidVoxel = true;
+                        }
+                    }
 
-                if ((edgeMask & 2) != 0)
-                {
-                    lines.Add(new OrcaLine2D { Point = float2.zero, Direction = new float2(0f, 1f) });
-                }
+                    for (var e = 0; e < 4; e++)
+                    {
+                        if ((edgeMask & (1 << e)) == 0 || lines.Length >= lines.Capacity)
+                        {
+                            continue;
+                        }
 
-                if ((edgeMask & 4) != 0)
-                {
-                    lines.Add(new OrcaLine2D { Point = float2.zero, Direction = new float2(1f, 0f) });
-                }
+                        var tVec = (float3)(e == 0 ? t0 : (e == 1 ? t1 : (e == 2 ? t2 : t3)));
+                        var inNormal3 = -tVec;
+                        var outNormal2D = math.normalizesafe(
+                            new float2(math.dot(inNormal3, tangentU), math.dot(inNormal3, tangentV)),
+                            float2.zero
+                        );
+                        if (math.lengthsq(outNormal2D) < 1e-4f)
+                        {
+                            continue;
+                        }
 
-                if ((edgeMask & 8) != 0)
-                {
-                    lines.Add(new OrcaLine2D { Point = float2.zero, Direction = new float2(-1f, 0f) });
+                        var linePoint = float2.zero;
+                        if (hasValidVoxel)
+                        {
+                            var distToEdge = halfVoxel - math.dot(selfPos - voxelCenter, tVec);
+                            var edgeRadius = math.min(selfRadius, halfVoxel * 0.72f);
+                            var clearance = distToEdge - edgeRadius;
+                            if (clearance > maxSpeed * CrowdAvoidanceConstants.DefaultStaticObstacleTimeHorizon + 0.25f)
+                            {
+                                continue;
+                            }
+
+                            linePoint = outNormal2D * (-clearance * invStaticHorizon);
+                        }
+
+                        lines.Add(
+                            new OrcaLine2D { Point = linePoint, Direction = new float2(outNormal2D.y, -outNormal2D.x) }
+                        );
+                    }
                 }
             }
 
@@ -602,6 +744,17 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 }
             }
 
+            var selfGoalDist = DistancesToGoal[index];
+            var stopDist = StoppingDistances[index];
+            var personalScale =
+                OpenSpacePersonalSpaceScale > 1.0f
+                    ? math.lerp(
+                        1.0f,
+                        OpenSpacePersonalSpaceScale,
+                        math.saturate((selfGoalDist - stopDist - 3.5f) / 3.0f)
+                    )
+                    : 1.0f;
+
             for (var n = 0; n < closeIdx.Length && lines.Length < CrowdAvoidanceConstants.MaxOrcaLines + numObst; n++)
             {
                 var otherIdx = closeIdx[n];
@@ -627,7 +780,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                         relPos2,
                         velA2 - velB2,
                         velA2,
-                        selfRadius + Radii[otherIdx],
+                        (selfRadius + Radii[otherIdx]) * personalScale,
                         invHorizon,
                         invDt,
                         resp,
@@ -710,6 +863,35 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
+            if (closeIdx.Length > 0 && math.lengthsq(pref2) > 1e-4f)
+            {
+                if (selfGoalDist <= stopDist + selfRadius * 5.8f)
+                {
+                    var prefDir2 = math.normalize(pref2);
+                    var yieldFactor = math.lengthsq(selfVel) < 0.16f ? 1.40f : 1.25f;
+                    for (var n = 0; n < closeIdx.Length; n++)
+                    {
+                        var o = closeIdx[n];
+                        if (math.lengthsq(Velocities[o]) > 0.04f || DistancesToGoal[o] > selfGoalDist + 0.05f)
+                        {
+                            continue;
+                        }
+
+                        var diff = Positions[o] - selfPos;
+                        var rel2 = new float2(math.dot(diff, tangentU), math.dot(diff, tangentV));
+                        var yieldDist = (selfRadius + Radii[o]) * yieldFactor;
+                        if (
+                            math.dot(rel2, prefDir2) > -0.15f * yieldDist
+                            && math.lengthsq(rel2) <= yieldDist * yieldDist
+                        )
+                        {
+                            pref2 = float2.zero;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (lines.Length > numObst && math.lengthsq(pref2) > 1e-4f)
             {
                 var h = (uint)index * 2654435761u ^ ((uint)FrameIndex * 2246822519u);
@@ -784,6 +966,10 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         [ReadOnly]
         public NativeParallelHashMap<ulong, int2>.ReadOnly GroundCellRanges;
 
+        [ReadOnly]
+        public VoxelVolumeReadOnly Volume;
+
+        public byte HasVolume;
         public byte EnableStaticBoundaryConstraints;
         public byte EnableLowAltitudeGroundAvoidance;
         public byte HasGroundAgents;
@@ -903,7 +1089,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                                 tangentU,
                                 tangentV,
                                 index,
-                                weightScale: 1.5f,
+                                weightScale: 1.0f,
                                 ref push2
                             );
                         }
@@ -915,24 +1101,51 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             if (EnableStaticBoundaryConstraints != 0)
             {
                 var edgeMask = NonConnectedMasks[index];
-                if ((edgeMask & 1) != 0 && pref2.x < 0f)
+                if (edgeMask != 0)
                 {
-                    pref2.x = 0f;
-                }
+                    var faceDir = SurfaceFaceMath.DirToFaceDir((int3)math.round(selfNormal));
+                    SurfaceFaceMath.GetFaceTangents(faceDir, out var t0, out var t1, out var t2, out var t3);
+                    var hasValidVoxel = false;
+                    var voxelCenter = float3.zero;
+                    var halfVoxel = 0.5f;
+                    if (HasVolume != 0)
+                    {
+                        var airVoxel = Volume.WorldToVoxel(selfPos + selfNormal * (Volume.VoxelSize * 0.25f));
+                        if (Volume.IsVoxelInBounds(airVoxel))
+                        {
+                            voxelCenter = Volume.VoxelCenterToWorld(airVoxel);
+                            halfVoxel = Volume.VoxelSize * 0.5f;
+                            hasValidVoxel = true;
+                        }
+                    }
 
-                if ((edgeMask & 2) != 0 && pref2.x > 0f)
-                {
-                    pref2.x = 0f;
-                }
+                    for (var e = 0; e < 4; e++)
+                    {
+                        if ((edgeMask & (1 << e)) == 0)
+                        {
+                            continue;
+                        }
 
-                if ((edgeMask & 4) != 0 && pref2.y < 0f)
-                {
-                    pref2.y = 0f;
-                }
+                        var tVec = (float3)(e == 0 ? t0 : (e == 1 ? t1 : (e == 2 ? t2 : t3)));
+                        if (hasValidVoxel)
+                        {
+                            var distToEdge = halfVoxel - math.dot(selfPos - voxelCenter, tVec);
+                            if (distToEdge - selfRadius > selfRadius * 0.5f)
+                            {
+                                continue;
+                            }
+                        }
 
-                if ((edgeMask & 8) != 0 && pref2.y > 0f)
-                {
-                    pref2.y = 0f;
+                        var outDir2 = math.normalizesafe(
+                            new float2(math.dot(tVec, tangentU), math.dot(tVec, tangentV)),
+                            float2.zero
+                        );
+                        var towardEdge = math.dot(pref2, outDir2);
+                        if (towardEdge > 0f)
+                        {
+                            pref2 -= outDir2 * towardEdge;
+                        }
+                    }
                 }
             }
 
@@ -943,8 +1156,10 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             }
 
             var solved3 = tangentU * pref2.x + tangentV * pref2.y;
+            var rawSelfVel = Velocities[index];
+            var tangentSelfVel = rawSelfVel - selfNormal * math.dot(rawSelfVel, selfNormal);
             OutVelocities[index] = BurstGroundCrowdAvoidanceJob.ApplySinglePassSmoothing(
-                Velocities[index],
+                tangentSelfVel,
                 solved3,
                 VelocitySmoothing,
                 maxSpeed
@@ -983,9 +1198,10 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                     : new float2((selfIdx & 1) == 0 ? 1f : -1f, (selfIdx & 2) == 0 ? 0.5f : -0.5f);
             var lateral = new float2(-dir2.y, dir2.x);
             var overlap = (rangeDist - dist) / math.max(0.1f, combR);
+            var penBoost = dist < combR ? 1.0f + ((combR - dist) / math.max(0.1f, combR)) * 2.5f : 1.0f;
             push2 +=
                 (dir2 + lateral * CrowdAvoidanceConstants.SurfaceSoftRepulsionLateralRatio)
-                * (overlap * CrowdAvoidanceConstants.SurfaceSoftRepulsionStiffness * weightScale * maxSpeed);
+                * (overlap * penBoost * CrowdAvoidanceConstants.SurfaceSoftRepulsionStiffness * weightScale * maxSpeed);
         }
     }
 
@@ -1007,6 +1223,12 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
 
         [ReadOnly]
         public NativeArray<float> MaxSpeeds;
+
+        [ReadOnly]
+        public NativeArray<float> DistancesToGoal;
+
+        [ReadOnly]
+        public NativeArray<float> StoppingDistances;
 
         [ReadOnly]
         public NativeArray<byte> Priorities;
@@ -1033,6 +1255,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
         public float InvCellSize;
         public float DeltaTime;
         public float VelocitySmoothing;
+        public float OpenSpacePersonalSpaceScale;
         public int FrameIndex;
 
         [NativeDisableParallelForRestriction]
@@ -1159,10 +1382,47 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
+            var selfGoalDist = DistancesToGoal[index];
+            var stopDist = StoppingDistances[index];
+            var personalScale =
+                OpenSpacePersonalSpaceScale > 1.0f
+                    ? math.lerp(
+                        1.0f,
+                        OpenSpacePersonalSpaceScale,
+                        math.saturate((selfGoalDist - stopDist - 3.5f) / 3.0f)
+                    )
+                    : 1.0f;
+
             var invHorizon = 1f / CrowdAvoidanceConstants.DefaultTimeHorizon;
             var invDt = 1f / math.max(0.01f, DeltaTime);
             var result = prefVel;
             var prefLenSq = math.lengthsq(result);
+            if (closeIdx.Length > 0 && prefLenSq > 1e-4f)
+            {
+                if (selfGoalDist <= stopDist + selfR * 5.8f)
+                {
+                    var prefDir = math.normalize(result);
+                    var yieldFactor = math.lengthsq(selfVel) < 0.16f ? 1.40f : 1.25f;
+                    for (var n = 0; n < closeIdx.Length; n++)
+                    {
+                        var o = closeIdx[n];
+                        if (math.lengthsq(Velocities[o]) > 0.04f || DistancesToGoal[o] > selfGoalDist + 0.05f)
+                        {
+                            continue;
+                        }
+
+                        var rel = Positions[o] - selfPos;
+                        var yieldDist = (selfR + Radii[o]) * yieldFactor;
+                        if (math.dot(rel, prefDir) > -0.15f * yieldDist && math.lengthsq(rel) <= yieldDist * yieldDist)
+                        {
+                            result = float3.zero;
+                            prefLenSq = 0f;
+                            break;
+                        }
+                    }
+                }
+            }
+
             if (closeIdx.Length > 0 && prefLenSq > 1e-4f)
             {
                 var sideAxis =
@@ -1184,7 +1444,7 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                     var relPos = Positions[otherIdx] - selfPos;
                     var relVel = selfVel - Velocities[otherIdx];
                     var distSq = math.lengthsq(relPos);
-                    var combR = selfR + Radii[otherIdx];
+                    var combR = (selfR + Radii[otherIdx]) * personalScale;
                     var combRSq = combR * combR;
 
                     float3 planeNormal;

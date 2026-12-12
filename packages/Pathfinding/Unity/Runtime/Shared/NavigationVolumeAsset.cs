@@ -148,12 +148,8 @@ namespace UnityKits.Pathfinding
                 }
                 else if (chunk.RawVoxels is not null)
                 {
-                    var staticSlotIdx = volume.StaticVoxels.Length / VoxelGridCoord.VoxelsPerChunk;
-                    var dynSlotIdx = volume.DynamicVoxels.Length / VoxelGridCoord.VoxelsPerChunk;
-                    volume.StaticVoxels.ResizeUninitialized(volume.StaticVoxels.Length + VoxelGridCoord.VoxelsPerChunk);
-                    volume.DynamicVoxels.ResizeUninitialized(
-                        volume.DynamicVoxels.Length + VoxelGridCoord.VoxelsPerChunk
-                    );
+                    var staticSlotIdx = volume.AllocateStaticChunkSlotRaw();
+                    var dynSlotIdx = volume.AllocateDynamicChunkSlotRaw();
 
                     var statBase = staticSlotIdx * VoxelGridCoord.VoxelsPerChunk;
                     var dynBase = dynSlotIdx * VoxelGridCoord.VoxelsPerChunk;
@@ -173,6 +169,7 @@ namespace UnityKits.Pathfinding
                 }
             }
 
+            volume.CompactStorage();
             return volume;
         }
     }

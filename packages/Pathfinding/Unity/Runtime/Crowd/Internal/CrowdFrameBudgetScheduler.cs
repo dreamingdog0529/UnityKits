@@ -28,9 +28,9 @@ namespace UnityKits.Pathfinding.Crowd.Internal
     // so non-destruction global refreshes never stack on top of a destruction spike.
     internal sealed class CrowdFrameBudgetScheduler
     {
-        private const int MinActiveDestructionGroundTiles = 2;
-        private const int MinActiveDestructionSurfaceChunks = 2;
-        private const int MinActiveDestructionAirQueries = 4;
+        private const int MinActiveDestructionGroundTiles = 1;
+        private const int MinActiveDestructionSurfaceChunks = 1;
+        private const int MinActiveDestructionAirQueries = 1;
 
         private readonly CrowdWorldSettings _settings;
 

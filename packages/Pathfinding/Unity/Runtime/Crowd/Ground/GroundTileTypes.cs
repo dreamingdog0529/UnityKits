@@ -40,6 +40,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public int GlobalIslandId;
         public float3 WorldMidpoint;
         public int AgentCountThisFrame;
+        public byte CanCrossAtoB;
+        public byte CanCrossBtoA;
     }
 
     internal struct GroundAgentPortalHold
