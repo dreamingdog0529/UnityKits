@@ -75,7 +75,7 @@ using var presentation = new PanelScreenPresentation(panelRenderer, hideWithDisp
 
 `com.dreamingdog0529.debug` 導入時に自動有効化される。
 
-- `UiToolkitSignalBinder` — `SignalHost` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`ToggleButtonGroup` をノードとして登録するバインダ
+- `UiToolkitSignalBinder` — `SignalHost` に対して `Button`、`Toggle`、`Slider`、`SliderInt`、`RadioButtonGroup`、`DropdownField`、`TextField`、`ToggleButtonGroup` をノードとして登録するバインダ
 
 ```csharp
 using UnityKits.Debug.Signals;

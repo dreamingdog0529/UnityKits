@@ -11,7 +11,7 @@ Unity 向け UPM の Git URL は `https://github.com/dreamingdog0529/UnityKits.g
 | パッケージ | Godot アダプタ | 説明 | README |
 | --- | --- | --- | --- |
 | UnityKits.AssetLoading | - | アセット読み込み基盤パッケージ | [README](packages/AssetLoading/README.md) |
-| UnityKits.Audio | - | 音源定義による再生とチャンネル音量管理パッケージ | [README](packages/Audio/README.md) |
+| UnityKits.Audio | 対応 | 音源定義による再生とチャンネル音量管理パッケージ | [README](packages/Audio/README.md) |
 | UnityKits.Core | 対応 | 汎用プリミティブ・ライフサイクル・時間管理・ログ・プール統合の共通基盤パッケージ | [README](packages/Core/README.md) |
 | UnityKits.Debug | - | SignalHost ベースの観測と遠隔制御を担うデバッグ基盤パッケージ | [README](packages/Debug/README.md) |
 | UnityKits.Destruction | - | DOTS ベースの事前破砕・クラスタ分離型メッシュ破壊パッケージ | [README](packages/Destruction/README.md) |
@@ -72,7 +72,7 @@ clone 後に一度だけコミット時フックを有効化する。テスト�
 | `tools/restore-unity-packages.sh` | `NuGetForUnity.Cli` で `sandbox` の NuGet パッケージを `Assets/Packages/` へ復元。`sh tools/restore-unity-packages.sh` |
 | `tools/check-unity-tests.sh` | `sandbox` で Unity EditMode / PlayMode テストを実行しコンパイルエラー・終了コード・NUnit XML を検証。既定は EditMode。`tools/check-unity-tests.sh [--platform <EditMode\|PlayMode>] [--assembly <name>] [--filter <expr>]` |
 | `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し実行時・エディタ向けアセンブリのコンパイルを検証。`bash tools/check-player-build.sh` |
-| `tools/build-android-apk.sh` | `sandbox` デモの Android 署名済み APK をビルドし `apksigner` で署名を検証。署名情報はリポジトリ外のプロパティファイルで渡す。`bash tools/build-android-apk.sh [--output <path>] [--signing-properties <path>]` |
+| `tools/build-android-apk.sh` | `sandbox` デモの Android 署名済み APK をビルドし `apksigner` で署名を検証。署名情報はリポジトリ外のプロパティファイルで渡す。`--app-id` で applicationId を上書きでき、`--skip-verify` で署名検証を省略できる。`bash tools/build-android-apk.sh [--output <path>] [--signing-properties <path>] [--app-id <id>] [--skip-verify]` |
 | `tools/setup-godot.sh` | ピン留めされた Godot .NET バイナリの取得・ハッシュ検証・キャッシュ展開・`sandbox-godot` ビルド確認を実行。`bash tools/setup-godot.sh [--check \| --no-build]` |
 | `tools/check-godot-tests.sh` | `sandbox-godot` の警告ゼロビルドと `Godot --headless` 結合テストを実行し結果 JSON・ランタイムエラー・0 件実行を検証。`bash tools/check-godot-tests.sh [--filter <expr>] [--timeout <sec>] [--quit-after <frames>]` |
 | `tools/godot-version.txt` | Godot .NET のピン留めバージョン・ダウンロード URL・SHA256 / SHA512 チェックサム定義 |
@@ -111,7 +111,7 @@ tools/check-unity-tests.sh --platform PlayMode
 
 ### Godot 側のテストとサンドボックス
 
-Godot 側のテストと動作確認はリポジトリ直下の `sandbox-godot/` プロジェクトに集約している。`SandboxGodot.csproj` から Godot アダプタ対応の 6 キットをローカル参照し、`Godot --headless` 上でフレームループ結合テストを実行できる。
+Godot 側のテストと動作確認はリポジトリ直下の `sandbox-godot/` プロジェクトに集約している。`SandboxGodot.csproj` から Godot アダプタ対応の 7 キットをローカル参照し、`Godot --headless` 上でフレームループ結合テストを実行できる。
 
 初回セットアップや環境診断は `tools/setup-godot.sh` を使う。ピン留めバージョンは `tools/godot-version.txt` で管理する。
 
