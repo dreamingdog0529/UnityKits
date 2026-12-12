@@ -74,21 +74,21 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private static readonly CandidateDefinition[] _definitions =
         {
             new CandidateDefinition(
-                "Bridge Over (Stairs)",
-                PathfindingDemoConstants.CandidateOverViaArch,
-                PathfindingDemoConstants.CandidateOverViaBridge,
+                "Skybridge Over (High)",
+                PathfindingDemoConstants.CandidateSkybridgeViaWestDeck,
+                PathfindingDemoConstants.CandidateSkybridgeViaHighBridge,
                 PathfindingDemoConstants.CandidateOverpassOverColor
             ),
             new CandidateDefinition(
-                "Bridge Under (N.Ramp)",
-                PathfindingDemoConstants.CandidateUnderViaBridge,
-                PathfindingDemoConstants.CandidateUnderViaNorthRamp,
+                "Underpass & N.Ramp",
+                PathfindingDemoConstants.CandidateUnderpassViaWestArch,
+                PathfindingDemoConstants.CandidateUnderpassViaHighBridgeUnder,
                 PathfindingDemoConstants.CandidateOverpassUnderColor
             ),
             new CandidateDefinition(
-                "East Arch & Ramp",
-                PathfindingDemoConstants.CandidateEastViaArch,
-                PathfindingDemoConstants.CandidateEastViaRampTop,
+                "East Arch & Viaduct",
+                PathfindingDemoConstants.CandidateEastViaArchDeck,
+                PathfindingDemoConstants.CandidateEastViaViaduct,
                 PathfindingDemoConstants.CandidateEastRampColor
             ),
         };

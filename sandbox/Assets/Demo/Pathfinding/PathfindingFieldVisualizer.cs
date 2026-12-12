@@ -14,9 +14,11 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float SurfaceLiftOffset = 0.18f;
         public const int VerticesPerArrow = 7;
 
-        private const int GroundHorizontalStride = 2;
-        private const int SurfacePlanarStride = 2;
+        private const int PlanarStride = 2;
         private const int AirStride = 3;
+        private const int AxisX = 0;
+        private const int AxisY = 1;
+        private const int AxisZ = 2;
         private const int IndicesPerArrow = 9;
         private const float ArrowLengthScale = 1.15f;
         private const float ArrowShaftWidthScale = 0.22f;
@@ -219,10 +221,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             var bounds = view.Bounds;
             var mode = view.Mode;
             var yStep = mode == LocomotionMode.Air ? AirStride : 1;
-            var xzStep =
-                mode == LocomotionMode.Air ? AirStride
-                : mode == LocomotionMode.Ground ? GroundHorizontalStride
-                : 1;
+            var xzStep = mode == LocomotionMode.Air ? AirStride : 1;
 
             for (var y = 0; y < dims.y; y++)
             {
@@ -238,22 +237,49 @@ namespace UnityKits.Sandbox.PathfindingDemo
                     for (var x = 0; x < dims.x; x += xzStep)
                     {
                         var idx = bounds.CellToIndex(new int3(x, y, z));
-                        var cost = view.IntegrationField[idx];
-                        if (cost == 0u || cost == FlowFieldConstants.UnreachableCost)
+                        if (!IsActiveCellAtIndex(in view, idx))
                         {
                             continue;
                         }
 
-                        var dir = view.FlowVectors[idx];
-                        if (!math.all(math.isfinite(dir)) || math.lengthsq(dir) < MinDirectionLengthSq)
+                        if (mode == LocomotionMode.Ground)
                         {
-                            continue;
+                            // 単純な2刻み間引きは奇数座標の1セル幅通路を全欠落させるため採らない。
+                            if (
+                                !ShouldSampleAdaptivePlanarCell(
+                                    in view,
+                                    dims,
+                                    x,
+                                    y,
+                                    z,
+                                    AxisX,
+                                    AxisZ,
+                                    matchNormalAxis: false,
+                                    AxisY
+                                )
+                            )
+                            {
+                                continue;
+                            }
                         }
-
-                        if (mode == LocomotionMode.Surface)
+                        else if (mode == LocomotionMode.Surface)
                         {
                             var normal = view.SurfaceNormals[idx];
-                            if (!ShouldSampleSurfaceCell(x, y, z, in normal))
+                            var dominantAxis = GetDominantNormalAxis(in normal);
+                            GetTangentAxes(dominantAxis, out var axisU, out var axisV);
+                            if (
+                                !ShouldSampleAdaptivePlanarCell(
+                                    in view,
+                                    dims,
+                                    x,
+                                    y,
+                                    z,
+                                    axisU,
+                                    axisV,
+                                    matchNormalAxis: true,
+                                    dominantAxis
+                                )
+                            )
                             {
                                 continue;
                             }
@@ -267,25 +293,242 @@ namespace UnityKits.Sandbox.PathfindingDemo
             }
         }
 
-        private static bool ShouldSampleSurfaceCell(int x, int y, int z, in float3 normal)
+        private static bool ShouldSampleAdaptivePlanarCell(
+            in FlowFieldReadOnly view,
+            int3 dims,
+            int x,
+            int y,
+            int z,
+            int axisU,
+            int axisV,
+            bool matchNormalAxis,
+            int expectedNormalAxis
+        )
+        {
+            var u = GetAxisValue(x, y, z, axisU);
+            var v = GetAxisValue(x, y, z, axisV);
+            var uEven = (u % PlanarStride) == 0;
+            var vEven = (v % PlanarStride) == 0;
+
+            if (uEven && vEven)
+            {
+                return true;
+            }
+
+            if (!uEven && vEven)
+            {
+                return !HasActiveNeighbor(
+                        in view,
+                        dims,
+                        x,
+                        y,
+                        z,
+                        axisU,
+                        -1,
+                        axisV,
+                        0,
+                        matchNormalAxis,
+                        expectedNormalAxis
+                    )
+                    && !HasActiveNeighbor(
+                        in view,
+                        dims,
+                        x,
+                        y,
+                        z,
+                        axisU,
+                        1,
+                        axisV,
+                        0,
+                        matchNormalAxis,
+                        expectedNormalAxis
+                    );
+            }
+
+            if (uEven && !vEven)
+            {
+                return !HasActiveNeighbor(
+                        in view,
+                        dims,
+                        x,
+                        y,
+                        z,
+                        axisU,
+                        0,
+                        axisV,
+                        -1,
+                        matchNormalAxis,
+                        expectedNormalAxis
+                    )
+                    && !HasActiveNeighbor(
+                        in view,
+                        dims,
+                        x,
+                        y,
+                        z,
+                        axisU,
+                        0,
+                        axisV,
+                        1,
+                        matchNormalAxis,
+                        expectedNormalAxis
+                    );
+            }
+
+            for (var du = -1; du <= 1; du++)
+            {
+                for (var dv = -1; dv <= 1; dv++)
+                {
+                    if (du == 0 && dv == 0)
+                    {
+                        continue;
+                    }
+
+                    if (
+                        HasActiveNeighbor(
+                            in view,
+                            dims,
+                            x,
+                            y,
+                            z,
+                            axisU,
+                            du,
+                            axisV,
+                            dv,
+                            matchNormalAxis,
+                            expectedNormalAxis
+                        )
+                    )
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        private static bool HasActiveNeighbor(
+            in FlowFieldReadOnly view,
+            int3 dims,
+            int x,
+            int y,
+            int z,
+            int axisU,
+            int deltaU,
+            int axisV,
+            int deltaV,
+            bool matchNormalAxis,
+            int expectedNormalAxis
+        )
+        {
+            var nx = x;
+            var ny = y;
+            var nz = z;
+            ApplyAxisDelta(ref nx, ref ny, ref nz, axisU, deltaU);
+            ApplyAxisDelta(ref nx, ref ny, ref nz, axisV, deltaV);
+
+            if (nx < 0 || nx >= dims.x || ny < 0 || ny >= dims.y || nz < 0 || nz >= dims.z)
+            {
+                return false;
+            }
+
+            var idx = view.Bounds.CellToIndex(new int3(nx, ny, nz));
+            if (!IsActiveCellAtIndex(in view, idx))
+            {
+                return false;
+            }
+
+            if (!matchNormalAxis)
+            {
+                return true;
+            }
+
+            var neighborNormal = view.SurfaceNormals[idx];
+            return GetDominantNormalAxis(in neighborNormal) == expectedNormalAxis;
+        }
+
+        private static bool IsActiveCellAtIndex(in FlowFieldReadOnly view, int idx)
+        {
+            var cost = view.IntegrationField[idx];
+            if (cost == 0u || cost == FlowFieldConstants.UnreachableCost)
+            {
+                return false;
+            }
+
+            var dir = view.FlowVectors[idx];
+            return math.all(math.isfinite(dir)) && math.lengthsq(dir) >= MinDirectionLengthSq;
+        }
+
+        private static int GetDominantNormalAxis(in float3 normal)
         {
             if (!math.all(math.isfinite(normal)) || math.lengthsq(normal) < MinDirectionLengthSq)
             {
-                return (x % SurfacePlanarStride) == 0 && (z % SurfacePlanarStride) == 0;
+                return AxisY;
             }
 
             var absNormal = math.abs(normal);
             if (absNormal.y >= absNormal.x && absNormal.y >= absNormal.z)
             {
-                return (x % SurfacePlanarStride) == 0 && (z % SurfacePlanarStride) == 0;
+                return AxisY;
             }
 
             if (absNormal.x >= absNormal.y && absNormal.x >= absNormal.z)
             {
-                return (y % SurfacePlanarStride) == 0 && (z % SurfacePlanarStride) == 0;
+                return AxisX;
             }
 
-            return (x % SurfacePlanarStride) == 0 && (y % SurfacePlanarStride) == 0;
+            return AxisZ;
+        }
+
+        private static void GetTangentAxes(int dominantAxis, out int axisU, out int axisV)
+        {
+            if (dominantAxis == AxisY)
+            {
+                axisU = AxisX;
+                axisV = AxisZ;
+            }
+            else if (dominantAxis == AxisX)
+            {
+                axisU = AxisY;
+                axisV = AxisZ;
+            }
+            else
+            {
+                axisU = AxisX;
+                axisV = AxisY;
+            }
+        }
+
+        private static int GetAxisValue(int x, int y, int z, int axis)
+        {
+            if (axis == AxisX)
+            {
+                return x;
+            }
+
+            if (axis == AxisY)
+            {
+                return y;
+            }
+
+            return z;
+        }
+
+        private static void ApplyAxisDelta(ref int x, ref int y, ref int z, int axis, int delta)
+        {
+            if (axis == AxisX)
+            {
+                x += delta;
+            }
+            else if (axis == AxisY)
+            {
+                y += delta;
+            }
+            else
+            {
+                z += delta;
+            }
         }
 
         private void AllocateLayerQuotas(int layerCount, int totalCandidates, int maxArrows)
@@ -408,7 +651,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             if (view.Mode == LocomotionMode.Surface)
             {
                 var normal = view.SurfaceNormals[cellIndex];
-                if (math.all(math.isfinite(normal)) && math.lengthsq(normal) > MinDirectionLengthSq)
+                if (math.all(math.isfinite(normal)) && math.lengthsq(normal) >= MinDirectionLengthSq)
                 {
                     up = math.normalize(normal);
                     center += up * SurfaceLiftOffset;

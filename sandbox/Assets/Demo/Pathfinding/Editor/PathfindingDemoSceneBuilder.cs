@@ -308,7 +308,6 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         {
             var root = new GameObject("TerrainRoot").transform;
 
-            // 1. LowerFloor (68m x 60m, top y = 0.0)
             CreateProBuilderCube(
                 "LowerFloor",
                 root,
@@ -317,75 +316,165 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 floorMat
             );
 
-            // 2. UpperTerrace (x in [-9, 21], z in [12, 27], y in [0, 4.5])
             CreateProBuilderCube(
                 "UpperTerrace",
                 root,
-                new Vector3(6f, 2.25f, 19.5f),
-                new Vector3(30f, 4.5f, 15f),
+                new Vector3(6f, 2.25f, 20.25f),
+                new Vector3(30f, 4.5f, 13.5f),
                 upperMat
             );
 
-            // 3. WestArch (x in [-28.5, -19.5], z in [-12, -9], opening width 6m, height 3.75m)
-            var westArchRoot = new GameObject("WestArch").transform;
-            westArchRoot.SetParent(root, false);
-            CreateProBuilderCube(
-                "ArchPillarLeft",
-                westArchRoot,
-                new Vector3(-27.75f, 1.875f, -10.5f),
-                new Vector3(1.5f, 3.75f, 3.0f),
-                bridgeMat
-            );
-            CreateProBuilderCube(
-                "ArchPillarRight",
-                westArchRoot,
-                new Vector3(-20.25f, 1.875f, -10.5f),
-                new Vector3(1.5f, 3.75f, 3.0f),
-                bridgeMat
-            );
-            CreateProBuilderCube(
-                "ArchBeam",
-                westArchRoot,
-                new Vector3(-24.0f, 4.125f, -10.5f),
-                new Vector3(9.0f, 0.75f, 3.0f),
-                bridgeMat
-            );
-
-            // 4. WestStairs (6 steps, x in [-27, -21], z in [-4.5, 4.5], depth=1.5m, rise=0.75m)
-            var stairsRoot = new GameObject("WestStairs").transform;
-            stairsRoot.SetParent(root, false);
+            var westApproachStairsRoot = new GameObject("WestApproachStairs").transform;
+            westApproachStairsRoot.SetParent(root, false);
             for (var i = 0; i < 6; i++)
             {
                 var stepHeight = (i + 1) * 0.75f;
-                var z = -3.75f + i * 1.5f;
+                var z = -20.25f + i * 1.5f;
                 CreateProBuilderCube(
-                    $"StairStep_{i + 1}",
-                    stairsRoot,
-                    new Vector3(-24.0f, stepHeight * 0.5f, z),
+                    $"WestApproachStep_{i + 1}",
+                    westApproachStairsRoot,
+                    new Vector3(-28.5f, stepHeight * 0.5f, z),
                     new Vector3(6.0f, stepHeight, 1.5f),
                     stairsMat
                 );
             }
 
-            // 5. WestUpperLanding (x in [-28.5, -21], z in [4.5, 19.5], y in [0, 4.5])
             CreateProBuilderCube(
-                "WestUpperLanding",
+                "WestArchWestLanding",
                 root,
-                new Vector3(-24.75f, 2.25f, 12.0f),
-                new Vector3(7.5f, 4.5f, 15.0f),
+                new Vector3(-28.5f, 2.25f, -9.0f),
+                new Vector3(6.0f, 4.5f, 6.0f),
                 upperMat
             );
 
-            // 6. OverpassBridge (x in [-21, -9], z in [13.5, 18.0], y in [3.75, 4.5], underpass clearance 3.75m)
+            var westArchRoot = new GameObject("WestArchOverpass").transform;
+            westArchRoot.SetParent(root, false);
             CreateProBuilderCube(
-                "OverpassBridge",
-                root,
-                PathfindingDemoConstants.OverpassBridgeCenter,
-                PathfindingDemoConstants.OverpassBridgeSize,
+                "WestArchPillarWest",
+                westArchRoot,
+                new Vector3(-24.75f, 1.875f, -9.75f),
+                new Vector3(1.5f, 3.75f, 4.5f),
+                bridgeMat
+            );
+            CreateProBuilderCube(
+                "WestArchPillarEast",
+                westArchRoot,
+                new Vector3(-17.25f, 1.875f, -9.75f),
+                new Vector3(1.5f, 3.75f, 4.5f),
+                bridgeMat
+            );
+            CreateProBuilderCube(
+                "WestArchBeam",
+                westArchRoot,
+                PathfindingDemoConstants.WestArchBeamCenter,
+                PathfindingDemoConstants.WestArchBeamSize,
                 bridgeMat
             );
 
-            // 7. NorthUnderpassRamp (x in [-21, -9] rising east y: 0 -> 4.5, z in [22.5, 27.0])
+            CreateProBuilderCube(
+                "WestArchEastLanding",
+                root,
+                new Vector3(-13.5f, 2.25f, -9.0f),
+                new Vector3(6.0f, 4.5f, 6.0f),
+                upperMat
+            );
+
+            var westArchEastRampRoot = new GameObject("WestArchEastRamp").transform;
+            westArchEastRampRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "WestArchEastRampSurface",
+                westArchEastRampRoot,
+                new Vector3(-4.5f, 1.90f, -9.75f),
+                new Vector3(12.85f, 0.75f, 4.5f),
+                stairsMat,
+                Quaternion.Euler(0f, 0f, -20.556f)
+            );
+            CreateProBuilderCube(
+                "WestArchEastRampBase_1",
+                westArchEastRampRoot,
+                new Vector3(-9.0f, 1.55f, -9.75f),
+                new Vector3(3.0f, 3.1f, 4.5f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "WestArchEastRampBase_2",
+                westArchEastRampRoot,
+                new Vector3(-6.0f, 1.0f, -9.75f),
+                new Vector3(3.0f, 2.0f, 4.5f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "WestArchEastRampBase_3",
+                westArchEastRampRoot,
+                new Vector3(-3.0f, 0.45f, -9.75f),
+                new Vector3(3.0f, 0.9f, 4.5f),
+                stairsMat
+            );
+
+            CreateProBuilderCube(
+                "WestMidGallery",
+                root,
+                new Vector3(-28.5f, 2.25f, 0.375f),
+                new Vector3(6.0f, 4.5f, 12.75f),
+                upperMat
+            );
+
+            var westHighStairsRoot = new GameObject("WestHighStairs").transform;
+            westHighStairsRoot.SetParent(root, false);
+            for (var i = 0; i < 3; i++)
+            {
+                var stepTop = 4.5f + (i + 1) * 0.75f;
+                var z = 7.5f + i * 1.5f;
+                CreateProBuilderCube(
+                    $"WestHighStep_{i + 1}",
+                    westHighStairsRoot,
+                    new Vector3(-28.5f, stepTop * 0.5f, z),
+                    new Vector3(6.0f, stepTop, 1.5f),
+                    stairsMat
+                );
+            }
+
+            CreateProBuilderCube(
+                "WestHighLanding",
+                root,
+                new Vector3(-26.25f, 3.375f, 14.25f),
+                new Vector3(10.5f, 6.75f, 6.0f),
+                upperMat
+            );
+
+            CreateProBuilderCube(
+                "HighSkybridge",
+                root,
+                PathfindingDemoConstants.HighSkybridgeCenter,
+                PathfindingDemoConstants.HighSkybridgeSize,
+                bridgeMat
+            );
+
+            CreateProBuilderCube(
+                "HighOutlookDeck",
+                root,
+                new Vector3(-6.0f, 3.375f, 14.25f),
+                new Vector3(6.0f, 6.75f, 6.0f),
+                upperMat
+            );
+
+            var highOutlookStairsRoot = new GameObject("HighOutlookStairs").transform;
+            highOutlookStairsRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "HighOutlookStep_1",
+                highOutlookStairsRoot,
+                new Vector3(-6.0f, 5.25f, 18.0f),
+                new Vector3(6.0f, 1.5f, 1.5f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "HighOutlookStep_2",
+                highOutlookStairsRoot,
+                new Vector3(-6.0f, 4.875f, 19.5f),
+                new Vector3(6.0f, 0.75f, 1.5f),
+                stairsMat
+            );
+
             var northRampRoot = new GameObject("NorthUnderpassRamp").transform;
             northRampRoot.SetParent(root, false);
             CreateProBuilderCube(
@@ -418,85 +507,135 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 stairsMat
             );
 
-            // 8. EastArch (x in [21.0, 30.0], z in [-12, -9], opening width 6m, height 3.75m)
-            var eastArchRoot = new GameObject("EastArch").transform;
+            var southEastRampRoot = new GameObject("SouthEastRamp").transform;
+            southEastRampRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "SouthEastRampSurface",
+                southEastRampRoot,
+                new Vector3(13.5f, 1.90f, -18.0f),
+                new Vector3(6.0f, 0.75f, 12.85f),
+                stairsMat,
+                Quaternion.Euler(-20.556f, 0f, 0f)
+            );
+            CreateProBuilderCube(
+                "SouthEastRampBase_1",
+                southEastRampRoot,
+                new Vector3(13.5f, 0.45f, -19.5f),
+                new Vector3(6.0f, 0.9f, 3.0f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "SouthEastRampBase_2",
+                southEastRampRoot,
+                new Vector3(13.5f, 1.0f, -16.5f),
+                new Vector3(6.0f, 2.0f, 3.0f),
+                stairsMat
+            );
+            CreateProBuilderCube(
+                "SouthEastRampBase_3",
+                southEastRampRoot,
+                new Vector3(13.5f, 1.55f, -13.5f),
+                new Vector3(6.0f, 3.1f, 3.0f),
+                stairsMat
+            );
+
+            CreateProBuilderCube(
+                "EastArchWestLanding",
+                root,
+                new Vector3(13.5f, 2.25f, -9.0f),
+                new Vector3(6.0f, 4.5f, 6.0f),
+                upperMat
+            );
+
+            var eastArchRoot = new GameObject("EastArchOverpass").transform;
             eastArchRoot.SetParent(root, false);
             CreateProBuilderCube(
-                "EastArchPillarLeft",
+                "EastArchPillarWest",
                 eastArchRoot,
-                new Vector3(21.75f, 1.875f, -10.5f),
-                new Vector3(1.5f, 3.75f, 3.0f),
+                new Vector3(17.25f, 1.875f, -9.75f),
+                new Vector3(1.5f, 3.75f, 4.5f),
                 bridgeMat
             );
             CreateProBuilderCube(
-                "EastArchPillarRight",
+                "EastArchPillarEast",
                 eastArchRoot,
-                new Vector3(29.25f, 1.875f, -10.5f),
-                new Vector3(1.5f, 3.75f, 3.0f),
+                new Vector3(24.75f, 1.875f, -9.75f),
+                new Vector3(1.5f, 3.75f, 4.5f),
                 bridgeMat
             );
             CreateProBuilderCube(
                 "EastArchBeam",
                 eastArchRoot,
-                new Vector3(25.5f, 4.125f, -10.5f),
-                new Vector3(9.0f, 0.75f, 3.0f),
+                PathfindingDemoConstants.EastArchBeamCenter,
+                PathfindingDemoConstants.EastArchBeamSize,
                 bridgeMat
             );
 
-            // 9. EastRamp (x in [22.5, 28.5], z in [-3.0, 12.0] rising north y: 0 -> 4.5)
-            var eastRampRoot = new GameObject("EastRamp").transform;
-            eastRampRoot.SetParent(root, false);
             CreateProBuilderCube(
-                "EastRampSurface",
-                eastRampRoot,
-                new Vector3(25.5f, 1.89f, 4.5f),
+                "EastArchEastLanding",
+                root,
+                new Vector3(28.5f, 2.25f, -9.0f),
+                new Vector3(6.0f, 4.5f, 6.0f),
+                upperMat
+            );
+
+            CreateProBuilderCube(
+                "EastViaduct",
+                root,
+                new Vector3(28.5f, 2.25f, 9.0f),
+                new Vector3(6.0f, 4.5f, 30.0f),
+                upperMat
+            );
+
+            CreateProBuilderCube(
+                "EastNorthConnector",
+                root,
+                new Vector3(23.25f, 2.25f, 19.5f),
+                new Vector3(4.5f, 4.5f, 12.0f),
+                upperMat
+            );
+
+            var eastInnerRampRoot = new GameObject("EastInnerRamp").transform;
+            eastInnerRampRoot.SetParent(root, false);
+            CreateProBuilderCube(
+                "EastInnerRampSurface",
+                eastInnerRampRoot,
+                new Vector3(21.0f, 1.89f, 6.0f),
                 new Vector3(6.0f, 0.75f, 15.66f),
                 stairsMat,
                 Quaternion.Euler(-16.699f, 0f, 0f)
             );
             CreateProBuilderCube(
-                "EastRampBase_1",
-                eastRampRoot,
-                new Vector3(25.5f, 0.35f, 2.0f),
+                "EastInnerRampBase_1",
+                eastInnerRampRoot,
+                new Vector3(21.0f, 0.35f, 3.5f),
                 new Vector3(6.0f, 0.7f, 4.0f),
                 stairsMat
             );
             CreateProBuilderCube(
-                "EastRampBase_2",
-                eastRampRoot,
-                new Vector3(25.5f, 0.95f, 6.0f),
+                "EastInnerRampBase_2",
+                eastInnerRampRoot,
+                new Vector3(21.0f, 0.95f, 7.5f),
                 new Vector3(6.0f, 1.9f, 4.0f),
                 stairsMat
             );
             CreateProBuilderCube(
-                "EastRampBase_3",
-                eastRampRoot,
-                new Vector3(25.5f, 1.55f, 10.0f),
+                "EastInnerRampBase_3",
+                eastInnerRampRoot,
+                new Vector3(21.0f, 1.55f, 11.5f),
                 new Vector3(6.0f, 3.1f, 4.0f),
                 stairsMat
             );
 
-            // 10. EastUpperLanding (x in [21, 28.5], z in [12, 24], y in [0, 4.5])
-            CreateProBuilderCube(
-                "EastUpperLanding",
-                root,
-                new Vector3(24.75f, 2.25f, 18.0f),
-                new Vector3(7.5f, 4.5f, 12.0f),
-                upperMat
-            );
-
-            // 11. CylinderObstacles (7 ProBuilder cylinders on lower floor)
             var cylindersRoot = new GameObject("CylinderObstacles").transform;
             cylindersRoot.SetParent(root, false);
-            CreateProBuilderCylinder("Cylinder_01", cylindersRoot, new Vector3(-7.5f, 1.875f, -12.0f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_02", cylindersRoot, new Vector3(-3.0f, 1.875f, -6.0f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_03", cylindersRoot, new Vector3(3.0f, 1.875f, -9.0f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_04", cylindersRoot, new Vector3(-6.0f, 1.875f, 1.5f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_05", cylindersRoot, new Vector3(1.5f, 1.875f, 4.5f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_06", cylindersRoot, new Vector3(12.0f, 1.875f, -12.0f), obstacleMat);
-            CreateProBuilderCylinder("Cylinder_07", cylindersRoot, new Vector3(15.0f, 1.875f, 3.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_01", cylindersRoot, new Vector3(-7.5f, 1.875f, -18.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_02", cylindersRoot, new Vector3(-3.0f, 1.875f, -3.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_03", cylindersRoot, new Vector3(3.0f, 1.875f, -15.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_04", cylindersRoot, new Vector3(-4.5f, 1.875f, 3.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_05", cylindersRoot, new Vector3(1.5f, 1.875f, 6.0f), obstacleMat);
+            CreateProBuilderCylinder("Cylinder_06", cylindersRoot, new Vector3(10.5f, 1.875f, 3.0f), obstacleMat);
 
-            // 12. AirTower
             CreateProBuilderCube(
                 "AirTower",
                 root,

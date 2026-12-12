@@ -22,13 +22,48 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
         private const string DemoScenePath = DemoSceneCatalog.PathfindingScenePath;
         private const float FixedSimStep = 0.05f;
         private const int MaxSimulationSteps = 700;
+        private const int MinGradeSeparatedInterchangeCount = 3;
         private const float WallClimbMinY = 1.0f;
         private const float WallClimbMaxY = 4.0f;
         private const float WallClimbZBand = 2.0f;
         private const float WallMaxHorizontalNormalY = 0.5f;
-        private const float BridgeDeckMinY = 4.2f;
-        private const float BridgeDeckMaxY = 5.6f;
-        private const float BridgeUnderpassMaxY = 3.0f;
+        private const float DeckLowerElevationTolerance = 0.35f;
+        private const float DeckUpperElevationTolerance = 1.05f;
+        private const float WestArchDeckMinY = PathfindingDemoConstants.WestArchDeckTopY - DeckLowerElevationTolerance;
+        private const float WestArchDeckMaxY = PathfindingDemoConstants.WestArchDeckTopY + DeckUpperElevationTolerance;
+        private const float EastArchDeckMinY = PathfindingDemoConstants.EastArchDeckTopY - DeckLowerElevationTolerance;
+        private const float EastArchDeckMaxY = PathfindingDemoConstants.EastArchDeckTopY + DeckUpperElevationTolerance;
+        private const float HighBridgeDeckMinY =
+            PathfindingDemoConstants.HighSkybridgeDeckTopY - DeckLowerElevationTolerance;
+        private const float HighBridgeDeckMaxY =
+            PathfindingDemoConstants.HighSkybridgeDeckTopY + DeckUpperElevationTolerance;
+        private const float BridgeUnderpassMaxY = PathfindingDemoConstants.HighSkybridgeUnderpassClearanceY * 0.5f;
+        private const float LowerFloorGoalY =
+            PathfindingDemoConstants.LowerFloorTopY + PathfindingDemoConstants.RaycastGoalOffset;
+        private const float WestArchGoalY =
+            PathfindingDemoConstants.WestArchDeckTopY + PathfindingDemoConstants.RaycastGoalOffset;
+        private const float EastArchGoalY =
+            PathfindingDemoConstants.EastArchDeckTopY + PathfindingDemoConstants.RaycastGoalOffset;
+        private const float HighBridgeGoalY =
+            PathfindingDemoConstants.HighSkybridgeDeckTopY + PathfindingDemoConstants.RaycastGoalOffset;
+        private const float ArchDeckApproachOffsetX = 7.5f;
+        private const float ArchUnderpassSouthOffsetZ = 8.25f;
+        private const float EastArchUnderpassNorthOffsetZ = 6.75f;
+        private const float HighBridgeWestApproachOffsetX = 10.5f;
+        private const float HighBridgeEastApproachOffsetX = 9.0f;
+        private const float EastViaductMinX = 26.0f;
+        private const float EastInnerRampMidY = 2.625f;
+        private const float EastInnerRampZ = 6.0f;
+        private const float FrontWallMidY = 2.25f;
+        private const float MidAirGoalY = 9.5f;
+        private const float PathSampleStepMeters = 0.5f;
+
+        private static readonly Vector3 _eastInnerRampGoal = new Vector3(
+            PathfindingDemoConstants.EastArchBeamCenter.x,
+            EastInnerRampMidY,
+            EastInnerRampZ
+        );
+        private static readonly Vector3 _midAirGoal = new Vector3(0.0f, MidAirGoalY, 0.0f);
 
         [Test]
         public void DemoSceneCatalog_RegistersPathfindingDemoAndBuildScene()
@@ -79,7 +114,9 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var combinedBounds = new Bounds();
             foreach (var pb in pbMeshes)
             {
+#if UNITY_EDITOR
                 Assert.That(pb.gameObject.isStatic, Is.True, $"Terrain '{pb.name}' must be marked static.");
+#endif
                 var col = pb.GetComponent<Collider>();
                 Assert.That(col, Is.Not.Null, $"Terrain '{pb.name}' must have a Collider.");
                 Assert.That(
@@ -134,64 +171,125 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
             Assert.That(controller, Is.Not.Null);
+            Assert.That(
+                PathfindingDemoConstants.GradeSeparatedInterchangeCount,
+                Is.GreaterThanOrEqualTo(3),
+                "Stage must define at least 3 grade-separated interchanges."
+            );
+
             var groundProfile = PathfindingDemoConstants.CreateGroundProfile();
+            var verifiedInterchangeCount = 0;
+
+            AssertInterchangeOverAndUnderPassable(
+                controller,
+                in groundProfile,
+                "WestArchOverpass",
+                PathfindingDemoConstants.WestArchBeamCenter,
+                PathfindingDemoConstants.WestArchBeamSize,
+                new Vector3(
+                    PathfindingDemoConstants.CandidateSkybridgeViaWestDeck.x,
+                    WestArchGoalY,
+                    PathfindingDemoConstants.WestArchBeamCenter.z
+                ),
+                new Vector3(
+                    PathfindingDemoConstants.WestArchBeamCenter.x + ArchDeckApproachOffsetX,
+                    WestArchGoalY,
+                    PathfindingDemoConstants.WestArchBeamCenter.z
+                ),
+                WestArchDeckMinY,
+                WestArchDeckMaxY,
+                new Vector3(
+                    PathfindingDemoConstants.WestArchBeamCenter.x,
+                    LowerFloorGoalY,
+                    PathfindingDemoConstants.WestArchBeamCenter.z - ArchUnderpassSouthOffsetZ
+                ),
+                new Vector3(PathfindingDemoConstants.WestArchBeamCenter.x, LowerFloorGoalY, 0.0f)
+            );
+            verifiedInterchangeCount++;
+
+            AssertInterchangeOverAndUnderPassable(
+                controller,
+                in groundProfile,
+                "HighSkybridge",
+                PathfindingDemoConstants.HighSkybridgeCenter,
+                PathfindingDemoConstants.HighSkybridgeSize,
+                new Vector3(
+                    PathfindingDemoConstants.HighSkybridgeCenter.x - HighBridgeWestApproachOffsetX,
+                    HighBridgeGoalY,
+                    PathfindingDemoConstants.HighSkybridgeCenter.z
+                ),
+                new Vector3(
+                    PathfindingDemoConstants.HighSkybridgeCenter.x + HighBridgeEastApproachOffsetX,
+                    HighBridgeGoalY,
+                    PathfindingDemoConstants.HighSkybridgeCenter.z
+                ),
+                HighBridgeDeckMinY,
+                HighBridgeDeckMaxY,
+                new Vector3(PathfindingDemoConstants.HighSkybridgeCenter.x, LowerFloorGoalY, 0.0f),
+                new Vector3(
+                    PathfindingDemoConstants.HighSkybridgeCenter.x,
+                    LowerFloorGoalY,
+                    PathfindingDemoConstants.DefaultGoalPosition.z
+                )
+            );
+            verifiedInterchangeCount++;
+
+            AssertInterchangeOverAndUnderPassable(
+                controller,
+                in groundProfile,
+                "EastArchOverpass",
+                PathfindingDemoConstants.EastArchBeamCenter,
+                PathfindingDemoConstants.EastArchBeamSize,
+                new Vector3(
+                    PathfindingDemoConstants.EastArchBeamCenter.x - ArchDeckApproachOffsetX,
+                    EastArchGoalY,
+                    PathfindingDemoConstants.EastArchBeamCenter.z
+                ),
+                new Vector3(
+                    PathfindingDemoConstants.CandidateEastViaViaduct.x,
+                    EastArchGoalY,
+                    PathfindingDemoConstants.EastArchBeamCenter.z
+                ),
+                EastArchDeckMinY,
+                EastArchDeckMaxY,
+                new Vector3(
+                    PathfindingDemoConstants.EastArchBeamCenter.x,
+                    LowerFloorGoalY,
+                    PathfindingDemoConstants.EastArchBeamCenter.z - ArchUnderpassSouthOffsetZ
+                ),
+                new Vector3(
+                    PathfindingDemoConstants.EastArchBeamCenter.x,
+                    LowerFloorGoalY,
+                    PathfindingDemoConstants.EastArchBeamCenter.z + EastArchUnderpassNorthOffsetZ
+                )
+            );
+            verifiedInterchangeCount++;
+
+            Assert.That(
+                verifiedInterchangeCount,
+                Is.GreaterThanOrEqualTo(MinGradeSeparatedInterchangeCount),
+                "At least 3 grade-separated interchanges must be verified on the live scene."
+            );
+            Assert.That(
+                verifiedInterchangeCount,
+                Is.EqualTo(PathfindingDemoConstants.GradeSeparatedInterchangeCount),
+                "Verified grade-separated interchange count must match PathfindingDemoConstants.GradeSeparatedInterchangeCount."
+            );
+
             var bridgeMinX =
-                PathfindingDemoConstants.OverpassBridgeCenter.x - PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.x - PathfindingDemoConstants.HighSkybridgeSize.x * 0.5f;
             var bridgeMaxX =
-                PathfindingDemoConstants.OverpassBridgeCenter.x + PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.x + PathfindingDemoConstants.HighSkybridgeSize.x * 0.5f;
             var bridgeMinZ =
-                PathfindingDemoConstants.OverpassBridgeCenter.z - PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.z - PathfindingDemoConstants.HighSkybridgeSize.z * 0.5f;
             var bridgeMaxZ =
-                PathfindingDemoConstants.OverpassBridgeCenter.z + PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.z + PathfindingDemoConstants.HighSkybridgeSize.z * 0.5f;
 
-            // 1. Overpass OVER route (WestUpperLanding -> UpperTerrace across OverpassBridge)
-            var overPath = new List<Vector3>(64);
-            var overStatus = controller.TryFindPathImmediate(
-                new Vector3(-24.0f, 4.875f, 15.75f),
-                new Vector3(-3.0f, 4.875f, 15.75f),
-                in groundProfile,
-                overPath
+            var underGoal = new Vector3(
+                PathfindingDemoConstants.HighSkybridgeCenter.x,
+                LowerFloorGoalY,
+                PathfindingDemoConstants.DefaultGoalPosition.z
             );
-            Assert.That(overStatus, Is.EqualTo(PathStatus.Complete), "Overpass OVER path must be complete.");
-            Assert.That(
-                PathContainsSampleInBox(
-                    overPath,
-                    bridgeMinX,
-                    bridgeMaxX,
-                    BridgeDeckMinY,
-                    BridgeDeckMaxY,
-                    bridgeMinZ,
-                    bridgeMaxZ
-                ),
-                Is.True,
-                "Overpass OVER path must cross OverpassBridge at deck top elevation."
-            );
-
-            // 2. Overpass UNDER route (South of bridge -> North of bridge under OverpassBridge)
-            var underPath = new List<Vector3>(64);
-            var underStatus = controller.TryFindPathImmediate(
-                new Vector3(-15.0f, 0.375f, 4.0f),
-                new Vector3(-15.0f, 0.375f, 22.0f),
-                in groundProfile,
-                underPath
-            );
-            Assert.That(underStatus, Is.EqualTo(PathStatus.Complete), "Overpass UNDER path must be complete.");
-            Assert.That(
-                PathContainsSampleInBox(
-                    underPath,
-                    bridgeMinX,
-                    bridgeMaxX,
-                    PathfindingDemoConstants.LowerFloorTopY,
-                    BridgeUnderpassMaxY,
-                    bridgeMinZ,
-                    bridgeMaxZ
-                ),
-                Is.True,
-                "Overpass UNDER path must pass beneath OverpassBridge within underpass clearance height."
-            );
-
-            // 3. Verify Ground crowd traverses underpass to reach north-west lower goal
-            var underGoal = new Vector3(-15.0f, 0.375f, 22.0f);
             Assert.That(controller.SetGoalWorld(underGoal), Is.True, "Underpass goal must be reachable by all modes.");
             var groundPassedUnderBridge = false;
             var requiredArrivals = PathfindingDemoConstants.AgentsPerMode / 2;
@@ -224,17 +322,16 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 }
             }
 
-            Assert.That(groundPassedUnderBridge, Is.True, "Ground crowd must actually pass underneath OverpassBridge.");
+            Assert.That(groundPassedUnderBridge, Is.True, "Ground crowd must actually pass underneath HighSkybridge.");
             Assert.That(
                 controller.CountArrived(LocomotionMode.Ground),
                 Is.GreaterThanOrEqualTo(requiredArrivals),
                 "Ground crowd must reach the underpass destination."
             );
 
-            // 4. Verify Ground crowd traverses OVER OverpassBridge deck and arrives
             controller.RestartMode(LocomotionMode.Ground);
-            var overDeckGoal = new Vector3(-15.0f, 4.875f, 15.75f);
-            Assert.That(controller.SetGoalWorld(overDeckGoal), Is.True, "Overpass deck goal must be reachable.");
+            var overDeckGoal = PathfindingDemoConstants.CandidateSkybridgeViaHighBridge;
+            Assert.That(controller.SetGoalWorld(overDeckGoal), Is.True, "HighSkybridge deck goal must be reachable.");
             var groundCrossedOverBridge = false;
             for (var step = 0; step < MaxSimulationSteps; step++)
             {
@@ -250,8 +347,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                             && p.x <= bridgeMaxX
                             && p.z >= bridgeMinZ
                             && p.z <= bridgeMaxZ
-                            && p.y >= BridgeDeckMinY
-                            && p.y <= BridgeDeckMaxY
+                            && p.y >= HighBridgeDeckMinY
+                            && p.y <= HighBridgeDeckMaxY
                         )
                         {
                             groundCrossedOverBridge = true;
@@ -269,15 +366,65 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(
                 groundCrossedOverBridge,
                 Is.True,
-                "Ground crowd must actually traverse OVER OverpassBridge deck."
+                "Ground crowd must actually traverse OVER HighSkybridge deck."
             );
             Assert.That(
                 controller.CountArrived(LocomotionMode.Ground),
                 Is.GreaterThanOrEqualTo(requiredArrivals),
-                "Ground crowd must reach the overpass deck destination."
+                "Ground crowd must reach the HighSkybridge deck destination."
             );
 
             LogAssert.NoUnexpectedReceived();
+        }
+
+        private static void AssertInterchangeOverAndUnderPassable(
+            PathfindingDemoController controller,
+            in AgentProfile groundProfile,
+            string interchangeName,
+            Vector3 deckCenter,
+            Vector3 deckSize,
+            Vector3 overStart,
+            Vector3 overGoal,
+            float overMinY,
+            float overMaxY,
+            Vector3 underStart,
+            Vector3 underGoal
+        )
+        {
+            var minX = deckCenter.x - deckSize.x * 0.5f;
+            var maxX = deckCenter.x + deckSize.x * 0.5f;
+            var minZ = deckCenter.z - deckSize.z * 0.5f;
+            var maxZ = deckCenter.z + deckSize.z * 0.5f;
+
+            var overPath = new List<Vector3>(64);
+            var overStatus = controller.TryFindPathImmediate(overStart, overGoal, in groundProfile, overPath);
+            Assert.That(overStatus, Is.EqualTo(PathStatus.Complete), $"{interchangeName} OVER path must be complete.");
+            Assert.That(
+                PathContainsSampleInBox(overPath, minX, maxX, overMinY, overMaxY, minZ, maxZ),
+                Is.True,
+                $"{interchangeName} OVER path must cross deck at upper elevation [{overMinY:F2}, {overMaxY:F2}]."
+            );
+
+            var underPath = new List<Vector3>(64);
+            var underStatus = controller.TryFindPathImmediate(underStart, underGoal, in groundProfile, underPath);
+            Assert.That(
+                underStatus,
+                Is.EqualTo(PathStatus.Complete),
+                $"{interchangeName} UNDER path must be complete."
+            );
+            Assert.That(
+                PathContainsSampleInBox(
+                    underPath,
+                    minX,
+                    maxX,
+                    PathfindingDemoConstants.LowerFloorTopY,
+                    BridgeUnderpassMaxY,
+                    minZ,
+                    maxZ
+                ),
+                Is.True,
+                $"{interchangeName} UNDER path must pass beneath deck within underpass clearance."
+            );
         }
 
         [UnityTest]
@@ -321,7 +468,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                     shortestCount++;
                 }
 
-                TestContext.WriteLine(
+                TestContext.Out.WriteLine(
                     $"[PathfindingDemoMetrics] Candidate[{i}] '{candidate.Name}': {candidate.LengthMeters:F2}m (Shortest={candidate.IsShortest})"
                 );
             }
@@ -338,15 +485,22 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Minimum-length candidate must carry IsShortest=true."
             );
 
-            // Structural distinctness verification on candidate waypoint sequences
             var bridgeMinX =
-                PathfindingDemoConstants.OverpassBridgeCenter.x - PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.x - PathfindingDemoConstants.HighSkybridgeSize.x * 0.5f;
             var bridgeMaxX =
-                PathfindingDemoConstants.OverpassBridgeCenter.x + PathfindingDemoConstants.OverpassBridgeSize.x * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.x + PathfindingDemoConstants.HighSkybridgeSize.x * 0.5f;
             var bridgeMinZ =
-                PathfindingDemoConstants.OverpassBridgeCenter.z - PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.z - PathfindingDemoConstants.HighSkybridgeSize.z * 0.5f;
             var bridgeMaxZ =
-                PathfindingDemoConstants.OverpassBridgeCenter.z + PathfindingDemoConstants.OverpassBridgeSize.z * 0.5f;
+                PathfindingDemoConstants.HighSkybridgeCenter.z + PathfindingDemoConstants.HighSkybridgeSize.z * 0.5f;
+            var eastArchMinX =
+                PathfindingDemoConstants.EastArchBeamCenter.x - PathfindingDemoConstants.EastArchBeamSize.x * 0.5f;
+            var eastArchMaxX =
+                PathfindingDemoConstants.EastArchBeamCenter.x + PathfindingDemoConstants.EastArchBeamSize.x * 0.5f;
+            var eastArchMinZ =
+                PathfindingDemoConstants.EastArchBeamCenter.z - PathfindingDemoConstants.EastArchBeamSize.z * 0.5f;
+            var eastArchMaxZ =
+                PathfindingDemoConstants.EastArchBeamCenter.z + PathfindingDemoConstants.EastArchBeamSize.z * 0.5f;
 
             Assert.That(
                 controller
@@ -356,10 +510,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                         && p.x <= bridgeMaxX
                         && p.z >= bridgeMinZ
                         && p.z <= bridgeMaxZ
-                        && p.y >= BridgeDeckMinY
+                        && p.y >= HighBridgeDeckMinY
                     ),
                 Is.True,
-                "Candidate 0 must cross OVER OverpassBridge."
+                "Candidate 0 must cross OVER HighSkybridge."
             );
             Assert.That(
                 controller
@@ -372,12 +526,20 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                         && p.y <= BridgeUnderpassMaxY
                     ),
                 Is.True,
-                "Candidate 1 must pass UNDER OverpassBridge."
+                "Candidate 1 must pass UNDER HighSkybridge."
             );
             Assert.That(
-                controller.CandidatePaths[2].Any(p => p.x >= 20.0f),
+                controller
+                    .CandidatePaths[2]
+                    .Any(p =>
+                        p.x >= eastArchMinX
+                        && p.x <= eastArchMaxX
+                        && p.z >= eastArchMinZ
+                        && p.z <= eastArchMaxZ
+                        && p.y >= EastArchDeckMinY
+                    ) && controller.CandidatePaths[2].Any(p => p.x >= EastViaductMinX),
                 Is.True,
-                "Candidate 2 must route via East corridor."
+                "Candidate 2 must cross OVER EastArchBeam and route via EastViaduct."
             );
 
             var selectedGroundLength = displayModel.GroundLengthMeters;
@@ -392,7 +554,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 $"At least one candidate ({maxCandidateLength:F2}m) must be clearly longer than selected ({selectedGroundLength:F2}m)."
             );
 
-            TestContext.WriteLine(
+            TestContext.Out.WriteLine(
                 $"[PathfindingDemoMetrics] SelectedLengths: Ground={displayModel.GroundLengthMeters:F2}m, Surface={displayModel.SurfaceLengthMeters:F2}m, Air={displayModel.AirLengthMeters:F2}m"
             );
 
@@ -429,7 +591,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var tapScreenPos = camera.WorldToScreenPoint(targetWorld);
             Assert.That(tapScreenPos.z, Is.GreaterThan(0f));
             Assert.That(
-                controller.IsScreenPointInsideActiveGui(new Vector2(tapScreenPos.x, tapScreenPos.y)),
+                controller.IsScreenPointInsideActiveGui((Vector2)tapScreenPos),
                 Is.False,
                 "Target screen point must be outside GUI panel."
             );
@@ -437,7 +599,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var groundLenBefore = controller.RouteDisplayModel.GroundLengthMeters;
             var surfaceLenBefore = controller.RouteDisplayModel.SurfaceLengthMeters;
             var airLenBefore = controller.RouteDisplayModel.AirLengthMeters;
-            var tapResult = controller.TryTapScreenPoint(new Vector2(tapScreenPos.x, tapScreenPos.y), camera);
+            var tapResult = controller.TryTapScreenPoint((Vector2)tapScreenPos, camera);
             Assert.That(tapResult, Is.True, "Screen tap on UpperTerrace must succeed for all 3 modes.");
             Assert.That(
                 Vector3.Distance(
@@ -513,30 +675,43 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Air crowd must move toward tapped goal without pressing restart."
             );
 
-            // 3. Layer-preserving snapping across bridge top, underpass floor, ramp, and vertical wall
-            Assert.That(controller.SetGoalWorld(new Vector3(-15.0f, 4.875f, 15.75f)), Is.True);
+            Assert.That(controller.SetGoalWorld(PathfindingDemoConstants.CandidateSkybridgeViaHighBridge), Is.True);
             Assert.That(
                 controller.GroundResolvedGoal.y,
-                Is.GreaterThanOrEqualTo(BridgeDeckMinY),
-                "Bridge top goal must stay on upper deck and never snap to lower floor."
+                Is.GreaterThanOrEqualTo(HighBridgeDeckMinY),
+                "HighSkybridge top goal must stay on high deck and never snap to lower floor."
             );
 
-            Assert.That(controller.SetGoalWorld(new Vector3(-15.0f, 0.375f, 15.75f)), Is.True);
+            Assert.That(
+                controller.SetGoalWorld(PathfindingDemoConstants.CandidateUnderpassViaHighBridgeUnder),
+                Is.True
+            );
             Assert.That(
                 controller.GroundResolvedGoal.y,
                 Is.LessThanOrEqualTo(1.5f),
-                "Bridge underpass goal must stay on lower floor and never snap to bridge deck."
+                "HighSkybridge underpass goal must stay on lower floor and never snap to bridge deck."
             );
 
-            Assert.That(controller.SetGoalWorld(new Vector3(25.5f, 2.625f, 4.5f)), Is.True);
+            Assert.That(controller.SetGoalWorld(PathfindingDemoConstants.CandidateEastViaArchDeck), Is.True);
+            Assert.That(
+                controller.GroundResolvedGoal.y,
+                Is.GreaterThanOrEqualTo(EastArchDeckMinY),
+                "EastArch deck goal must stay on arch beam elevation."
+            );
+
+            Assert.That(controller.SetGoalWorld(_eastInnerRampGoal), Is.True);
             Assert.That(
                 controller.GroundResolvedGoal.y,
                 Is.InRange(1.2f, 4.0f),
-                "East ramp goal must stay on ramp elevation."
+                "East inner ramp goal must stay on ramp elevation."
             );
 
             var groundGoalBeforeWall = controller.GroundResolvedGoal;
-            var wallGoal = new Vector3(0.0f, 2.25f, PathfindingDemoConstants.UpperWallZ - 0.375f);
+            var wallGoal = new Vector3(
+                0.0f,
+                FrontWallMidY,
+                PathfindingDemoConstants.UpperWallZ - PathfindingDemoConstants.RaycastGoalOffset
+            );
             controller.SetGoalWorld(wallGoal);
             Assert.That(
                 controller.SurfaceResolvedGoal.y,
@@ -546,7 +721,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(
                 Mathf.Abs(controller.SurfaceResolvedGoal.x),
                 Is.LessThan(2.0f),
-                "Surface goal must actually move to front wall X=0 (not stay at previous EastRamp X=25.5)."
+                "Surface goal must actually move to front wall X=0 (not stay at previous EastInnerRamp)."
             );
             Assert.That(
                 Mathf.Abs(controller.SurfaceResolvedGoal.z - PathfindingDemoConstants.UpperWallZ),
@@ -756,27 +931,23 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
             Assert.That(rig.YawDegrees, Is.EqualTo(yawBeforeGui));
 
-            // 6. Raycast after rotation accurately hits terrain
-            var postRotateTarget = new Vector3(-15.0f, PathfindingDemoConstants.OverpassBridgeDeckTopY, 15.75f);
+            var postRotateTarget = new Vector3(
+                PathfindingDemoConstants.HighSkybridgeCenter.x,
+                PathfindingDemoConstants.HighSkybridgeDeckTopY,
+                PathfindingDemoConstants.HighSkybridgeCenter.z
+            );
             controller.SetCameraPose(postRotateTarget, 125f, 40f, 45f);
             var rotatedScreen = camera.WorldToScreenPoint(postRotateTarget);
             Assert.That(rotatedScreen.z, Is.GreaterThan(0f));
             Assert.That(
-                controller.TryTapScreenPoint(new Vector2(rotatedScreen.x, rotatedScreen.y), camera),
+                controller.TryTapScreenPoint((Vector2)rotatedScreen, camera),
                 Is.True,
                 "Tap after camera rotation must raycast and set goal on visible terrain."
             );
             Assert.That(
-                Vector3.Distance(
-                    controller.CurrentGoal,
-                    new Vector3(
-                        -15.0f,
-                        PathfindingDemoConstants.OverpassBridgeDeckTopY + PathfindingDemoConstants.RaycastGoalOffset,
-                        15.75f
-                    )
-                ),
+                Vector3.Distance(controller.CurrentGoal, PathfindingDemoConstants.CandidateSkybridgeViaHighBridge),
                 Is.LessThan(1.5f),
-                "Post-rotation tap must land on OverpassBridge deck."
+                "Post-rotation tap must land on HighSkybridge deck."
             );
 
             LogAssert.NoUnexpectedReceived();
@@ -801,6 +972,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var surfaceLength = PathfindingDemoRouteComparison.ComputePathLength(controller.SurfacePath);
             var airLength = PathfindingDemoRouteComparison.ComputePathLength(controller.AirPath);
 
+            TestContext.Out.WriteLine(
+                $"[PathfindingDemoMetrics] ThreeModeLengths: Ground={groundLength:F2}m, Surface={surfaceLength:F2}m, Air={airLength:F2}m"
+            );
+
             Assert.That(
                 groundLength,
                 Is.GreaterThan(airLength * 1.15f),
@@ -816,7 +991,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var sw = Stopwatch.StartNew();
             controller.SetGoalWorld(PathfindingDemoConstants.DefaultGoalPosition);
             sw.Stop();
-            TestContext.WriteLine(
+            TestContext.Out.WriteLine(
                 $"[PathfindingDemoMetrics] SetGoalWorldRebuildMs={sw.Elapsed.TotalMilliseconds:F2}ms"
             );
 
@@ -962,8 +1137,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             // Mid-air goal: Air reaches directly, Ground resolves to nearest reachable cell
             var groundGoalBeforeMidAir = controller.GroundResolvedGoal;
-            var midAirGoal = new Vector3(0.0f, 9.5f, 0.0f);
-            var midAirResult = controller.SetGoalWorld(midAirGoal);
+            var midAirResult = controller.SetGoalWorld(_midAirGoal);
             Assert.That(midAirResult, Is.False, "Mid-air goal must report partial unreachability.");
             Assert.That(
                 controller.IsGroundUsingNearestGoal,
@@ -976,7 +1150,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Ground must update goal toward nearest reachable point below mid-air target."
             );
             Assert.That(controller.GroundNote, Does.Contain("nearest"));
-            Assert.That(Vector3.Distance(controller.AirResolvedGoal, midAirGoal), Is.LessThan(1.5f));
+            Assert.That(Vector3.Distance(controller.AirResolvedGoal, _midAirGoal), Is.LessThan(1.5f));
             Assert.That(controller.GroundPath.Count, Is.GreaterThan(1));
             Assert.That(
                 Vector3.Distance(controller.GroundPath[controller.GroundPath.Count - 1], controller.GroundResolvedGoal),
@@ -1042,17 +1216,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             var routeGoals = new[]
             {
-                // 1. Default upper terrace goal (via west stairs / bridge or ramp)
                 PathfindingDemoConstants.DefaultGoalPosition,
-                // 2. East ramp mid-slope goal
-                new Vector3(25.5f, 2.625f, 4.5f),
-                // 3. Lower floor goal near west stairs descent
-                new Vector3(-18.0f, 0.375f, -6.0f),
-                // 4. Bridge deck goal (climbing west stairs again)
-                new Vector3(-15.0f, 4.875f, 15.75f),
-                // 5. Unreachable mid-air goal (nearest reachable fallback)
-                new Vector3(0.0f, 9.5f, 0.0f),
-                // 6. Unreachable thick structure interior goal (AirTower interior -> nearest reachable fallback)
+                _eastInnerRampGoal,
+                PathfindingDemoConstants.CandidateUnderpassViaWestArch,
+                PathfindingDemoConstants.CandidateSkybridgeViaHighBridge,
+                _midAirGoal,
                 PathfindingDemoConstants.AirTowerCenter,
             };
 
@@ -1169,11 +1337,13 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var elevationBandTolerance = voxelSize * 0.6f;
             var expectedLowerGroundY = PathfindingDemoConstants.LowerFloorTopY + voxelSize * 0.5f + lift;
             var expectedUpperGroundY = PathfindingDemoConstants.UpperTerraceTopY + voxelSize * 0.5f + lift;
+            var expectedHighBridgeY = PathfindingDemoConstants.HighSkybridgeDeckTopY + voxelSize * 0.5f + lift;
             var wallMidMinY = PathfindingDemoConstants.LowerFloorTopY + voxelSize;
             var wallMidMaxY = PathfindingDemoConstants.UpperTerraceTopY - voxelSize;
             var frontWallZTolerance = voxelSize * 2.0f;
             var airHighMinY = PathfindingDemoConstants.UpperTerraceTopY + voxelSize;
             const int minArrowsPerElevationBand = 20;
+            const int minHighBridgeArrows = 10;
             const int minFrontWallArrows = 4;
             const int forcedCapArrows = 128;
             const int ultraTightCapArrows = 4;
@@ -1195,6 +1365,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var groundColors = groundMesh.colors;
             var groundLowerCount = CountArrowsInYBand(groundVertices, expectedLowerGroundY, elevationBandTolerance);
             var groundUpperCount = CountArrowsInYBand(groundVertices, expectedUpperGroundY, elevationBandTolerance);
+            var groundHighCount = CountArrowsInYBand(groundVertices, expectedHighBridgeY, elevationBandTolerance);
             Assert.That(
                 groundLowerCount,
                 Is.GreaterThanOrEqualTo(minArrowsPerElevationBand),
@@ -1204,6 +1375,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 groundUpperCount,
                 Is.GreaterThanOrEqualTo(minArrowsPerElevationBand),
                 $"Ground FieldOverlay must include upper walkable layer arrows near Y={expectedUpperGroundY:F2}m."
+            );
+            Assert.That(
+                groundHighCount,
+                Is.GreaterThanOrEqualTo(minHighBridgeArrows),
+                $"Ground FieldOverlay must include high skybridge layer arrows near Y={expectedHighBridgeY:F2}m."
             );
             AssertVertexRgbMatches(groundColors, PathfindingDemoConstants.GroundColor, colorChannelTolerance);
 
@@ -1372,6 +1548,256 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(meshRenderer.enabled, Is.False);
 
             LogAssert.NoUnexpectedReceived();
+        }
+
+        [Test]
+        public void FieldOverlay_AdaptiveSampling_PreservesOddSingleCellCorridorAndNarrowConnector()
+        {
+            const float cellSize = 1.0f;
+            const float cellCenterOffset = cellSize * 0.5f;
+            const float axisMatchTolerance = 0.35f;
+            const float branchOffsetFromCorridor = 0.5f;
+            const int oddCorridorX = 3;
+            const int oddConnectorZ = 5;
+            const int gridX = 7;
+            const int gridY = 1;
+            const int gridZ = 9;
+            const int minGroundTotalArrows = 4;
+            const int minCorridorArrows = 3;
+            const int minBranchArrows = 1;
+
+            const int wallGridX = 7;
+            const int wallGridY = 7;
+            const int wallGridZ = 7;
+            const int oddAxisXWallX = 3;
+            const int oddAxisXWallStripZ = 1;
+            const int oddAxisZWallZ = 5;
+            const int oddAxisZWallStripX = 1;
+            const int wallMinY = 1;
+            const int wallMaxY = 5;
+            const int wallFloorY = 0;
+            const int wallGoalX = 2;
+            const int wallGoalZ = 3;
+            const int minVerticalWallArrows = 2;
+            const float minVerticalWallCenterY = 1.0f;
+
+            var host = new GameObject("FieldOverlayNarrowPassageTestHost");
+            try
+            {
+                var visualizer = host.AddComponent<PathfindingFieldVisualizer>();
+                var meshFilter = host.GetComponent<MeshFilter>();
+                var groundProfile = PathfindingDemoConstants.CreateGroundProfile();
+
+                using (
+                    var groundField = new FlowFieldWorld(
+                        float3.zero,
+                        new int3(gridX, gridY, gridZ),
+                        cellSize,
+                        in groundProfile
+                    )
+                )
+                {
+                    groundField.SetCostBox(
+                        int3.zero,
+                        new int3(gridX - 1, 0, gridZ - 1),
+                        FlowFieldConstants.ImpassableCost
+                    );
+                    for (var z = 0; z < gridZ; z++)
+                    {
+                        groundField.SetCellCost(new int3(oddCorridorX, 0, z), FlowFieldConstants.BaseCost);
+                    }
+
+                    for (var x = 1; x <= 5; x++)
+                    {
+                        groundField.SetCellCost(new int3(x, 0, oddConnectorZ), FlowFieldConstants.BaseCost);
+                    }
+
+                    groundField.SetGoal(
+                        new float3(oddCorridorX + cellCenterOffset, cellCenterOffset, gridZ - cellCenterOffset)
+                    );
+                    groundField.ScheduleRebuild().Complete();
+
+                    visualizer.RebuildFromField(groundField, PathfindingDemoConstants.GroundColor);
+                    Assert.That(
+                        visualizer.RenderedArrowCount,
+                        Is.GreaterThanOrEqualTo(minGroundTotalArrows),
+                        "1-cell-wide corridor on odd X and connector on odd Z must not disappear under adaptive sampling."
+                    );
+
+                    var vertices = meshFilter.sharedMesh.vertices;
+                    var oddXCount = 0;
+                    var oddZBranchCount = 0;
+                    var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+                    for (var i = 0; i + stride <= vertices.Length; i += stride)
+                    {
+                        var center = ComputeArrowCenter(vertices, i);
+                        if (Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) < axisMatchTolerance)
+                        {
+                            oddXCount++;
+                        }
+
+                        if (
+                            Mathf.Abs(center.z - (oddConnectorZ + cellCenterOffset)) < axisMatchTolerance
+                            && Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) > branchOffsetFromCorridor
+                        )
+                        {
+                            oddZBranchCount++;
+                        }
+                    }
+
+                    Assert.That(
+                        oddXCount,
+                        Is.GreaterThanOrEqualTo(minCorridorArrows),
+                        "Odd X 1-cell corridor must retain arrows."
+                    );
+                    Assert.That(
+                        oddZBranchCount,
+                        Is.GreaterThanOrEqualTo(minBranchArrows),
+                        "Odd Z 1-cell branch must retain arrows."
+                    );
+                }
+
+                var surfaceProfile = PathfindingDemoConstants.CreateSurfaceProfile();
+                using (
+                    var surfaceField = new FlowFieldWorld(
+                        float3.zero,
+                        new int3(gridX, gridY, gridZ),
+                        cellSize,
+                        in surfaceProfile
+                    )
+                )
+                {
+                    surfaceField.SetCostBox(
+                        int3.zero,
+                        new int3(gridX - 1, 0, gridZ - 1),
+                        FlowFieldConstants.ImpassableCost
+                    );
+                    for (var z = 0; z < gridZ; z++)
+                    {
+                        surfaceField.SetCellCost(new int3(oddCorridorX, 0, z), FlowFieldConstants.BaseCost);
+                    }
+
+                    surfaceField.SetGoal(
+                        new float3(oddCorridorX + cellCenterOffset, cellCenterOffset, gridZ - cellCenterOffset)
+                    );
+                    surfaceField.ScheduleRebuild().Complete();
+
+                    visualizer.RebuildFromField(surfaceField, PathfindingDemoConstants.SurfaceColor);
+                    Assert.That(
+                        visualizer.RenderedArrowCount,
+                        Is.GreaterThanOrEqualTo(minCorridorArrows),
+                        "Surface 1-cell-wide odd corridor must retain arrows."
+                    );
+                }
+
+                using (
+                    var surfaceWallField = new FlowFieldWorld(
+                        float3.zero,
+                        new int3(wallGridX, wallGridY, wallGridZ),
+                        cellSize,
+                        in surfaceProfile
+                    )
+                )
+                {
+                    surfaceWallField.SetCostBox(
+                        int3.zero,
+                        new int3(wallGridX - 1, wallGridY - 1, wallGridZ - 1),
+                        FlowFieldConstants.ImpassableCost
+                    );
+
+                    var normals = surfaceWallField.AsReadOnly().SurfaceNormals;
+                    var bounds = surfaceWallField.Bounds;
+                    var floorNormal = new float3(0f, 1f, 0f);
+                    var axisXWallNormal = new float3(1f, 0f, 0f);
+                    var axisZWallNormal = new float3(0f, 0f, 1f);
+
+                    for (var x = oddAxisZWallStripX; x <= oddAxisXWallX; x++)
+                    {
+                        for (var z = oddAxisXWallStripZ; z <= oddAxisZWallZ; z++)
+                        {
+                            var floorCell = new int3(x, wallFloorY, z);
+                            surfaceWallField.SetCellCost(floorCell, FlowFieldConstants.BaseCost);
+                            normals[bounds.CellToIndex(floorCell)] = floorNormal;
+                        }
+                    }
+
+                    for (var y = wallMinY; y <= wallMaxY; y++)
+                    {
+                        var axisXWallCell = new int3(oddAxisXWallX, y, oddAxisXWallStripZ);
+                        surfaceWallField.SetCellCost(axisXWallCell, FlowFieldConstants.BaseCost);
+                        normals[bounds.CellToIndex(axisXWallCell)] = axisXWallNormal;
+
+                        var axisZWallCell = new int3(oddAxisZWallStripX, y, oddAxisZWallZ);
+                        surfaceWallField.SetCellCost(axisZWallCell, FlowFieldConstants.BaseCost);
+                        normals[bounds.CellToIndex(axisZWallCell)] = axisZWallNormal;
+                    }
+
+                    surfaceWallField.SetGoal(
+                        new float3(wallGoalX + cellCenterOffset, cellCenterOffset, wallGoalZ + cellCenterOffset)
+                    );
+                    surfaceWallField.ScheduleRebuild().Complete();
+
+                    visualizer.RebuildFromField(surfaceWallField, PathfindingDemoConstants.SurfaceColor);
+
+                    var wallVertices = meshFilter.sharedMesh.vertices;
+                    var axisXWallArrowCount = 0;
+                    var axisZWallArrowCount = 0;
+                    var floorArrowCount = 0;
+                    var expectedAxisXWallX =
+                        oddAxisXWallX + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+                    var expectedAxisXWallZ = oddAxisXWallStripZ + cellCenterOffset;
+                    var expectedAxisZWallX = oddAxisZWallStripX + cellCenterOffset;
+                    var expectedAxisZWallZ =
+                        oddAxisZWallZ + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+                    var expectedFloorY = wallFloorY + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+                    var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+
+                    for (var i = 0; i + stride <= wallVertices.Length; i += stride)
+                    {
+                        var center = ComputeArrowCenter(wallVertices, i);
+                        if (
+                            center.y >= minVerticalWallCenterY
+                            && Mathf.Abs(center.x - expectedAxisXWallX) < axisMatchTolerance
+                            && Mathf.Abs(center.z - expectedAxisXWallZ) < axisMatchTolerance
+                        )
+                        {
+                            axisXWallArrowCount++;
+                        }
+                        else if (
+                            center.y >= minVerticalWallCenterY
+                            && Mathf.Abs(center.x - expectedAxisZWallX) < axisMatchTolerance
+                            && Mathf.Abs(center.z - expectedAxisZWallZ) < axisMatchTolerance
+                        )
+                        {
+                            axisZWallArrowCount++;
+                        }
+                        else if (Mathf.Abs(center.y - expectedFloorY) < axisMatchTolerance)
+                        {
+                            floorArrowCount++;
+                        }
+                    }
+
+                    Assert.That(
+                        axisXWallArrowCount,
+                        Is.GreaterThanOrEqualTo(minVerticalWallArrows),
+                        "Odd-coordinate 1-cell-thick AxisX vertical wall adjacent to floor must retain arrows."
+                    );
+                    Assert.That(
+                        axisZWallArrowCount,
+                        Is.GreaterThanOrEqualTo(minVerticalWallArrows),
+                        "Odd-coordinate 1-cell-thick AxisZ vertical wall adjacent to floor must retain arrows."
+                    );
+                    Assert.That(
+                        floorArrowCount,
+                        Is.GreaterThanOrEqualTo(1),
+                        "Floor adjacent to vertical walls must retain arrows."
+                    );
+                }
+            }
+            finally
+            {
+                Object.DestroyImmediate(host);
+            }
         }
 
         private static Vector3 ComputeArrowCenter(Vector3[] vertices, int baseIndex)
@@ -1916,7 +2342,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 var a = path[i];
                 var b = path[i + 1];
                 var dist = Vector3.Distance(a, b);
-                var steps = Mathf.Max(1, Mathf.CeilToInt(dist / 0.5f));
+                var steps = Mathf.Max(1, Mathf.CeilToInt(dist / PathSampleStepMeters));
                 for (var s = 1; s < steps; s++)
                 {
                     var sample = Vector3.Lerp(a, b, (float)s / steps);
