@@ -1604,10 +1604,22 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         private static Material CreateRuntimeMarkerMaterial(Color color)
         {
-            var shader = Shader.Find("Universal Render Pipeline/Lit")
-                ?? Shader.Find("Universal Render Pipeline/Simple Lit")
-                ?? Shader.Find("Standard")
-                ?? Shader.Find("Sprites/Default");
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null)
+            {
+                shader = Shader.Find("Universal Render Pipeline/Simple Lit");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Standard");
+            }
+
+            if (shader == null)
+            {
+                shader = Shader.Find("Sprites/Default");
+            }
+
             var mat = new Material(shader);
             if (mat.HasProperty("_BaseColor"))
             {

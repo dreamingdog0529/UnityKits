@@ -19,8 +19,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
     [Category("CrowdIntegratedGates")]
     public sealed class CrowdIntegratedGateTests
     {
-        private const string DefaultArtifactSubdir =
-            "/home/user/work/_runs/active/20261212-UnityKits-monorepo-pathfinding-crowd-optimal-impl/artifacts/integrated";
+        private const string OutputDirEnvVar = "CROWD_INTEGRATED_OUTPUT_DIR";
+        private const string UnspecifiedOutputDirectoryPrefix = "unitykits-pathfinding-crowd-integrated-";
         private const double BytesPerMiB = 1024.0 * 1024.0;
         private const float FixedDt = 1f / 60f;
         private const int Tier3WideDispersionFrames = 300;
@@ -45,13 +45,21 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             BurstCompiler.Options.EnableBurstCompileSynchronously = _prevSyncBurst;
         }
 
-        private static string OutputDirectory
+        private static string ResolveOutputDirectory()
         {
-            get
+            var env = Environment.GetEnvironmentVariable(OutputDirEnvVar);
+            if (!string.IsNullOrWhiteSpace(env))
             {
-                var env = Environment.GetEnvironmentVariable("CROWD_INTEGRATED_OUTPUT_DIR");
-                return string.IsNullOrWhiteSpace(env) ? DefaultArtifactSubdir : env;
+                Directory.CreateDirectory(env);
+                return env;
             }
+
+            var unspecified = Path.Combine(
+                Path.GetTempPath(),
+                UnspecifiedOutputDirectoryPrefix + Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(unspecified);
+            return unspecified;
         }
 
         [Test]
@@ -1097,9 +1105,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 denseCluster: denseClusterSpawn
             );
 
-            GameObject[]? goG = null;
-            GameObject[]? goS = null;
-            GameObject[]? goA = null;
+            var goG = Array.Empty<GameObject>();
+            var goS = Array.Empty<GameObject>();
+            var goA = Array.Empty<GameObject>();
             var xfG = default(TransformAccessArray);
             var xfS = default(TransformAccessArray);
             var xfA = default(TransformAccessArray);
@@ -1418,13 +1426,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             return new TransformAccessArray(transforms);
         }
 
-        private static void DestroyGameObjects(GameObject[]? objects)
+        private static void DestroyGameObjects(GameObject[] objects)
         {
-            if (objects == null)
-            {
-                return;
-            }
-
             for (var i = 0; i < objects.Length; i++)
             {
                 if (objects[i] != null)
@@ -1508,8 +1511,12 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
         private static void WriteArtifact(string fileName, string content)
         {
-            Directory.CreateDirectory(OutputDirectory);
-            File.WriteAllText(Path.Combine(OutputDirectory, fileName), content, new UTF8Encoding(false));
+            var path = Path.Combine(ResolveOutputDirectory(), fileName);
+
+            // File.WriteAllText is not used because it would silently replace evidence from an earlier run.
+            using var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None);
+            using var writer = new StreamWriter(stream, new UTF8Encoding(false));
+            writer.Write(content);
         }
     }
 }

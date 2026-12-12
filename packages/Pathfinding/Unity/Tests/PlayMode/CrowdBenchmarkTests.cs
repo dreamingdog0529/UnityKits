@@ -25,6 +25,13 @@ namespace UnityKits.Pathfinding.Tests
         private const int ScratchPoolSlotCount = 16;
         private const int ScratchPoolBytesPerSlot = 192 * 1024;
         private const string OutputDirEnvVar = "PATHFINDING_BENCHMARK_OUTPUT_DIR";
+        private const string UnspecifiedOutputDirectoryPrefix = "unitykits-pathfinding-benchmarks-";
+        private const float StageBeamThicknessMeters = 0.75f;
+        private const float SyntheticWallMediumThicknessMeters = 0.50f;
+        private const float SyntheticWallThinThicknessMeters = 0.30f;
+        private const float ThinWallFineVoxelSizeMeters = 0.75f;
+        private const float ThinWallStandardVoxelSizeMeters = 1.00f;
+        private const string ThinWallGridBoundaryPhase = "grid_boundary";
         private bool _prevSyncBurst;
 
         [OneTimeSetUp]
@@ -52,15 +59,25 @@ namespace UnityKits.Pathfinding.Tests
                 return env;
             }
 
-            var fallback = Path.Combine(Path.GetTempPath(), "unitykits-pathfinding-benchmarks");
-            Directory.CreateDirectory(fallback);
-            return fallback;
+            var unspecified = Path.Combine(
+                Path.GetTempPath(),
+                UnspecifiedOutputDirectoryPrefix + Guid.NewGuid().ToString("N")
+            );
+            Directory.CreateDirectory(unspecified);
+            return unspecified;
         }
 
         private static void WriteArtifactJson(string fileName, string json)
         {
             var path = Path.Combine(ResolveOutputDir(), fileName);
-            File.WriteAllText(path, json, new UTF8Encoding(false));
+
+            // File.WriteAllText is not used because it would silently replace evidence from an earlier run.
+            using (var stream = new FileStream(path, FileMode.CreateNew, FileAccess.Write, FileShare.None))
+            using (var writer = new StreamWriter(stream, new UTF8Encoding(false)))
+            {
+                writer.Write(json);
+            }
+
             TestContext.Out.WriteLine($"[BenchmarkArtifact] Wrote {path}");
         }
 
@@ -79,6 +96,34 @@ namespace UnityKits.Pathfinding.Tests
         private static double TicksToMs(long ticks) => ticks * 1000.0 / Stopwatch.Frequency;
 
         private static string F(double value) => value.ToString("F4", CultureInfo.InvariantCulture);
+
+        private static string FormatThinWallTestRow(
+            string shape,
+            float thicknessMeters,
+            float voxelSizeMeters,
+            string phase,
+            bool ok,
+            int gaps,
+            int cross,
+            bool trailingComma
+        ) =>
+            "    { \"shape\": \""
+            + shape
+            + "\", \"thickness_m\": "
+            + F(thicknessMeters)
+            + ", \"voxel_size_m\": "
+            + F(voxelSizeMeters)
+            + ", \"phase\": \""
+            + phase
+            + "\", \"ok\": "
+            + (ok ? "true" : "false")
+            + ", \"gaps\": "
+            + gaps.ToString(CultureInfo.InvariantCulture)
+            + ", \"cross\": "
+            + cross.ToString(CultureInfo.InvariantCulture)
+            + " }"
+            + (trailingComma ? "," : string.Empty)
+            + "\n";
 
         [Test]
         public void W0_0_BaselineAndSharedVoxelKernel()
@@ -407,10 +452,30 @@ namespace UnityKits.Pathfinding.Tests
                 && reachableFromFloor.Contains(graph.FaceToIndex[pillarOppositeKey]);
 
             // 3. Real Physics VolumeBaker thin-wall (< 1.0m) stage beams test
-            var stageBeam075At075 = TestThinWallVolumeBaker(0.75f, 0.75f, out var b075Gaps, out var b075Cross);
-            var stageBeam075At100 = TestThinWallVolumeBaker(0.75f, 1.00f, out var b100Gaps, out var b100Cross);
-            var thinWall050At100 = TestThinWallVolumeBaker(0.50f, 1.00f, out var w050Gaps, out var w050Cross);
-            var thinWall030At100 = TestThinWallVolumeBaker(0.30f, 1.00f, out var w030Gaps, out var w030Cross);
+            var stageBeam075At075 = TestThinWallVolumeBaker(
+                StageBeamThicknessMeters,
+                ThinWallFineVoxelSizeMeters,
+                out var b075Gaps,
+                out var b075Cross
+            );
+            var stageBeam075At100 = TestThinWallVolumeBaker(
+                StageBeamThicknessMeters,
+                ThinWallStandardVoxelSizeMeters,
+                out var b100Gaps,
+                out var b100Cross
+            );
+            var thinWall050At100 = TestThinWallVolumeBaker(
+                SyntheticWallMediumThicknessMeters,
+                ThinWallStandardVoxelSizeMeters,
+                out var w050Gaps,
+                out var w050Cross
+            );
+            var thinWall030At100 = TestThinWallVolumeBaker(
+                SyntheticWallThinThicknessMeters,
+                ThinWallStandardVoxelSizeMeters,
+                out var w030Gaps,
+                out var w030Cross
+            );
 
             var stageMajorFailures = (stageBeam075At075 ? 0 : 1) + (stageBeam075At100 ? 0 : 1);
 
@@ -423,14 +488,50 @@ namespace UnityKits.Pathfinding.Tests
                 + $"  \"directed_6face_normal_cancellations\": {normalCancellationCount},\n"
                 + $"  \"thin_wall_direct_misconnections\": {directMisconnects},\n"
                 + $"  \"corner_90_inner_outer_wrap_success_pct\": {(cornerWrapAllReached ? 100.0 : 0.0)},\n"
-                + "  \"volume_baker_thin_wall_tests\": {\n"
-                + $"    \"stage_beam_0_75m_at_0_75m_voxel_ok\": {(stageBeam075At075 ? "true" : "false")}, \"gaps\": {b075Gaps}, \"cross\": {b075Cross},\n"
-                + $"    \"stage_beam_0_75m_at_1_0m_voxel_ok\": {(stageBeam075At100 ? "true" : "false")}, \"gaps\": {b100Gaps}, \"cross\": {b100Cross},\n"
-                + $"    \"synthetic_wall_0_50m_at_1_0m_voxel_ok\": {(thinWall050At100 ? "true" : "false")}, \"gaps\": {w050Gaps}, \"cross\": {w050Cross},\n"
-                + $"    \"synthetic_wall_0_30m_at_1_0m_voxel_ok\": {(thinWall030At100 ? "true" : "false")}, \"gaps\": {w030Gaps}, \"cross\": {w030Cross},\n"
-                + $"    \"stage_major_wall_beam_failures\": {stageMajorFailures},\n"
-                + $"    \"thin_film_separator_needed\": {(stageMajorFailures > 0 ? "true" : "false")}\n"
-                + "  }\n"
+                + "  \"volume_baker_thin_wall_tests\": [\n"
+                + FormatThinWallTestRow(
+                    "stage_beam",
+                    StageBeamThicknessMeters,
+                    ThinWallFineVoxelSizeMeters,
+                    ThinWallGridBoundaryPhase,
+                    stageBeam075At075,
+                    b075Gaps,
+                    b075Cross,
+                    trailingComma: true
+                )
+                + FormatThinWallTestRow(
+                    "stage_beam",
+                    StageBeamThicknessMeters,
+                    ThinWallStandardVoxelSizeMeters,
+                    ThinWallGridBoundaryPhase,
+                    stageBeam075At100,
+                    b100Gaps,
+                    b100Cross,
+                    trailingComma: true
+                )
+                + FormatThinWallTestRow(
+                    "synthetic_wall",
+                    SyntheticWallMediumThicknessMeters,
+                    ThinWallStandardVoxelSizeMeters,
+                    ThinWallGridBoundaryPhase,
+                    thinWall050At100,
+                    w050Gaps,
+                    w050Cross,
+                    trailingComma: true
+                )
+                + FormatThinWallTestRow(
+                    "synthetic_wall",
+                    SyntheticWallThinThicknessMeters,
+                    ThinWallStandardVoxelSizeMeters,
+                    ThinWallGridBoundaryPhase,
+                    thinWall030At100,
+                    w030Gaps,
+                    w030Cross,
+                    trailingComma: false
+                )
+                + "  ],\n"
+                + $"  \"stage_major_wall_beam_failures\": {stageMajorFailures},\n"
+                + $"  \"thin_film_separator_needed\": {(stageMajorFailures > 0 ? "true" : "false")}\n"
                 + "}\n";
             WriteArtifactJson("w0-4a-surface-topology.json", json);
 
