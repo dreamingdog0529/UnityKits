@@ -384,6 +384,10 @@ namespace UnityKits.Pathfinding.Movement.Entities
                 MaxChunk = int3.zero,
             };
 
+            const float defaultStaticObstacleTimeHorizon = 0.6f;
+            const float defaultPriorityWeightScale = 0.5f;
+            const float defaultVelocitySmoothing = 0.25f;
+
             var solveJob = new SolveAvoidanceJob
             {
                 Agents = _states.AsArray(),
@@ -392,10 +396,12 @@ namespace UnityKits.Pathfinding.Movement.Entities
                 CellRanges = _cellRanges.AsReadOnly(),
                 Volume = dummyVolume,
                 HasVolume = 0,
+                EnableStaticBoundaryConstraints = 1,
                 DeltaTime = dt,
                 InvCellSize = invCellSize,
-                StaticObstacleTimeHorizon = 0.6f,
-                PriorityWeightScale = 0.02f,
+                StaticObstacleTimeHorizon = defaultStaticObstacleTimeHorizon,
+                PriorityWeightScale = defaultPriorityWeightScale,
+                VelocitySmoothing = defaultVelocitySmoothing,
                 HasFocusPosition = 0,
                 FocusPosition = float3.zero,
                 LodTimeSliceDistSq = 0f,

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
@@ -139,13 +140,42 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         {
             public int3 ChunkCoord;
             public NativeArray<SurfaceFaceNodeStatic> Nodes;
-            public Dictionary<int, ushort> LocalKeyToFaceIndex = new();
-            public List<SurfaceBorderLink> BorderLinks = new();
+            public NativeList<SurfaceBorderLink> BorderLinks;
             public uint Version;
 
             // Exact 16 B/node static accounting
             public long StaticBytes =>
-                (Nodes.IsCreated ? (long)Nodes.Length * 16L : 0L) + (long)BorderLinks.Count * 20L;
+                (Nodes.IsCreated ? (long)Nodes.Length * 16L : 0L)
+                + (BorderLinks.IsCreated ? (long)BorderLinks.Length * 20L : 0L);
+
+            public bool TryFindFaceIndex(int localFaceKey, out ushort faceIdx)
+            {
+                var lo = 0;
+                var hi = Nodes.Length - 1;
+                while (lo <= hi)
+                {
+                    var mid = (lo + hi) >> 1;
+                    var n = Nodes[mid];
+                    var key = (n.PackedLocalCoord << 3) | n.FaceDir;
+                    if (key == localFaceKey)
+                    {
+                        faceIdx = (ushort)mid;
+                        return true;
+                    }
+
+                    if (key < localFaceKey)
+                    {
+                        lo = mid + 1;
+                    }
+                    else
+                    {
+                        hi = mid - 1;
+                    }
+                }
+
+                faceIdx = 0;
+                return false;
+            }
 
             public void Dispose()
             {
@@ -154,8 +184,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     Nodes.Dispose();
                 }
 
-                LocalKeyToFaceIndex.Clear();
-                BorderLinks.Clear();
+                if (BorderLinks.IsCreated)
+                {
+                    BorderLinks.Dispose();
+                }
             }
         }
 
@@ -200,8 +232,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private readonly CrowdLruPool<int3> _lruPool;
         private readonly List<(int3 Key, int PayloadIndex)> _evictedScratch = new(16);
         private readonly Dictionary<int3, ushort>[] _slotChunkDistances = new Dictionary<int3, ushort>[SlotCount];
+        private readonly uint[] _slotInterChunkVersions = new uint[SlotCount];
         private readonly HashSet<int3> _requestedChunksThisFrame = new();
         private readonly List<int3> _rebuildCandidates = new(32);
+        private bool _newChunkSeenThisFrame;
 
         // 1-frame delayed batched physics raycast buffers (non-Burst thin layer)
         private NativeArray<RaycastCommand> _rayCommands;
@@ -212,6 +246,13 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private int _frameCounter;
 
         private NativeList<SurfaceChunkSeed> _seedScratch;
+        private NativeParallelHashMap<int3, SurfaceChunkBurstView> _burstChunkViews;
+        private NativeList<int3> _extractTargetsScratch;
+        private NativeList<SurfaceFaceNodeStatic> _extractNodesScratch;
+        private NativeList<ushort> _extractKeyScratch;
+        private NativeList<int> _extractCountsScratch;
+        private NativeList<SurfaceBorderLink> _linkBordersScratch;
+        private NativeList<int> _linkCountsScratch;
         private long _totalStaticBytes;
         private uint _topologyVersion = 1u;
         private bool _disposed;
@@ -222,6 +263,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public long StaticMemoryBytes => _totalStaticBytes;
         public long DynamicMemoryBytes => _lruPool.ActiveBytes;
         public long TotalMemoryBytes => StaticMemoryBytes + DynamicMemoryBytes;
+        public NativeParallelHashMap<int3, SurfaceChunkBurstView>.ReadOnly BurstChunkViewsReadOnly =>
+            _burstChunkViews.AsReadOnly();
 
         public SurfaceSparseFlowField(
             VoxelVolumeData volume,
@@ -242,6 +285,22 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var maxLruChunks = math.max(16, (int)(_caps.SurfaceLruMaxBytes / (24L * 1024L)));
             _lruPool = new CrowdLruPool<int3>(maxLruChunks, _caps.SurfaceLruMaxBytes);
             _seedScratch = new NativeList<SurfaceChunkSeed>(64, Allocator.Persistent);
+            _burstChunkViews = new NativeParallelHashMap<int3, SurfaceChunkBurstView>(256, Allocator.Persistent);
+            _extractTargetsScratch = new NativeList<int3>(32, Allocator.Persistent);
+            _extractNodesScratch = new NativeList<SurfaceFaceNodeStatic>(
+                BurstExtractSurfaceChunksBatchJob.MaxFacesPerChunk * 4,
+                Allocator.Persistent
+            );
+            _extractKeyScratch = new NativeList<ushort>(
+                BurstExtractSurfaceChunksBatchJob.LocalKeyTableSize * 4,
+                Allocator.Persistent
+            );
+            _extractCountsScratch = new NativeList<int>(32, Allocator.Persistent);
+            _linkBordersScratch = new NativeList<SurfaceBorderLink>(
+                BurstLinkSurfaceBordersJob.MaxBordersPerChunk * 4,
+                Allocator.Persistent
+            );
+            _linkCountsScratch = new NativeList<int>(32, Allocator.Persistent);
             for (var s = 0; s < SlotCount; s++)
             {
                 _slotChunkDistances[s] = new Dictionary<int3, ushort>(128);
@@ -257,15 +316,18 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var keys = _volume.ChunkMap.GetKeyArray(Allocator.Temp);
             try
             {
+                _extractTargetsScratch.Clear();
                 for (var i = 0; i < keys.Length; i++)
                 {
                     var coord = keys[i];
                     var slot = _volume.ChunkMap[coord];
                     if (slot.DynamicDataIndex >= 0)
                     {
-                        ExtractStaticChunk(coord);
+                        _extractTargetsScratch.Add(coord);
                     }
                 }
+
+                ExtractStaticChunksBatchBurst(_extractTargetsScratch.AsArray());
             }
             finally
             {
@@ -282,15 +344,21 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 return;
             }
 
+            _extractTargetsScratch.Clear();
             for (var i = 0; i < oneRingChunks.Length; i++)
             {
                 var c = oneRingChunks[i];
-                if (!_volume.IsChunkInBounds(c))
+                if (_volume.IsChunkInBounds(c))
                 {
-                    continue;
+                    _extractTargetsScratch.Add(c);
                 }
+            }
 
-                ExtractStaticChunk(c);
+            ExtractStaticChunksBatchBurst(_extractTargetsScratch.AsArray());
+
+            for (var i = 0; i < _extractTargetsScratch.Length; i++)
+            {
+                var c = _extractTargetsScratch[i];
                 if (_dynamicChunks.TryGetValue(c, out var dyn))
                 {
                     _lruPool.Remove(c, out _);
@@ -299,14 +367,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
-            // Re-link cross-chunk border edges for rebuilt one-ring chunks
-            for (var i = 0; i < oneRingChunks.Length; i++)
-            {
-                if (_staticChunks.TryGetValue(oneRingChunks[i], out var st))
-                {
-                    LinkBorderEdgesForChunk(st);
-                }
-            }
+            // Re-link cross-chunk border edges for rebuilt one-ring chunks in parallel Burst and refresh views
+            LinkBorderEdgesBatchBurst(_extractTargetsScratch.AsArray());
 
             _topologyVersion++;
         }
@@ -314,6 +376,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public void BeginFrame()
         {
             _frameCounter++;
+            _newChunkSeenThisFrame = false;
             _lruPool.ResetFrameEvictions();
             _requestedChunksThisFrame.Clear();
         }
@@ -331,13 +394,20 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 if (_staticChunks.TryGetValue(chunkCoord, out var st))
                 {
                     LinkBorderEdgesForChunk(st);
+                    UpdateBurstChunkView(chunkCoord, st, null);
                 }
+
+                _newChunkSeenThisFrame = true;
             }
 
             _requestedChunksThisFrame.Add(chunkCoord);
             if (_dynamicChunks.ContainsKey(chunkCoord))
             {
                 _lruPool.TryGetAndTouch(chunkCoord, out _);
+            }
+            else
+            {
+                _newChunkSeenThisFrame = true;
             }
         }
 
@@ -383,7 +453,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
         }
 
-        public void UpdateFields(CrowdGoalSlotManager goalManager, int chunkRebuildBudget)
+        public void UpdateFields(
+            CrowdGoalSlotManager goalManager,
+            int chunkRebuildBudget,
+            bool allowAmortizedDensityRefresh = true
+        )
         {
             if (goalManager.ActiveGoalCount == 0)
             {
@@ -398,14 +472,21 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 RequestChunkActive(gc);
             }
 
-            // Recompute inter-chunk surface distances per active slot
+            // Recompute inter-chunk surface distances only when goal/topology/chunk set changed (zero steady-state GC)
             for (var s = 0; s < SlotCount; s++)
             {
                 if (s == CrowdGoalSlotManager.AllGoalsSlot || goalManager.TryGetSlotGoal(s, out _))
                 {
-                    ComputeInterChunkDistancesForSlot(s, goalManager);
+                    var interVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, 1u);
+                    if (_newChunkSeenThisFrame || _slotInterChunkVersions[s] != interVer)
+                    {
+                        ComputeInterChunkDistancesForSlot(s, goalManager);
+                        _slotInterChunkVersions[s] = interVer;
+                    }
                 }
             }
+
+            var densityRefreshTick = allowAmortizedDensityRefresh && ((_frameCounter & 7) == 0);
 
             _rebuildCandidates.Clear();
             foreach (var coord in _requestedChunksThisFrame)
@@ -425,7 +506,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     }
 
                     var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
-                    if (dyn.IntegratedSlotVersions[s] != targetVer || dyn.HasNonZeroDensity != 0)
+                    if (
+                        dyn.IntegratedSlotVersions[s] != targetVer
+                        || (densityRefreshTick && dyn.HasNonZeroDensity != 0)
+                    )
                     {
                         needsAny = true;
                         break;
@@ -436,6 +520,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 {
                     _rebuildCandidates.Add(coord);
                 }
+            }
+
+            if (_rebuildCandidates.Count == 0)
+            {
+                return;
             }
 
             var rebuilt = 0;
@@ -456,7 +545,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     }
 
                     var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
-                    if (dyn.IntegratedSlotVersions[s] == targetVer && dyn.HasNonZeroDensity == 0)
+                    if (
+                        dyn.IntegratedSlotVersions[s] == targetVer
+                        && (!densityRefreshTick || dyn.HasNonZeroDensity == 0)
+                    )
                     {
                         continue;
                     }
@@ -626,7 +718,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     var cc = VoxelMathUnity.VoxelToChunk(airVoxel);
                     if (
                         _staticChunks.TryGetValue(cc, out var st)
-                        && st.LocalKeyToFaceIndex.TryGetValue(
+                        && st.TryFindFaceIndex(
                             SurfaceFaceMath.PackLocalFaceKey(VoxelMathUnity.VoxelToLocal(airVoxel), faceDir),
                             out var fIdx
                         )
@@ -892,140 +984,231 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         private void ExtractStaticChunk(int3 chunkCoord)
         {
-            var ro = _volume.AsReadOnly();
-            var origin = chunkCoord * VoxelGridCoord.ChunkSize;
-            var nodesList = new List<SurfaceFaceNodeStatic>(512);
-            var keyMap = new Dictionary<int, ushort>(512);
+            _extractTargetsScratch.Clear();
+            _extractTargetsScratch.Add(chunkCoord);
+            ExtractStaticChunksBatchBurst(_extractTargetsScratch.AsArray());
+        }
 
-            for (var lz = 0; lz < VoxelGridCoord.ChunkSize; lz++)
+        private void ExtractStaticChunksBatchBurst(NativeArray<int3> targetChunks)
+        {
+            var count = targetChunks.Length;
+            if (count == 0)
             {
-                for (var ly = 0; ly < VoxelGridCoord.ChunkSize; ly++)
+                return;
+            }
+
+            const int maxFaces = BurstExtractSurfaceChunksBatchJob.MaxFacesPerChunk;
+            const int keyTableSize = BurstExtractSurfaceChunksBatchJob.LocalKeyTableSize;
+
+            // Process in capped chunks of 24 so scratch stays bounded in memory while keeping 4-core parallelism saturated
+            const int maxBatch = 24;
+            var batchTargets = new NativeArray<int3>(math.min(count, maxBatch), Allocator.TempJob);
+            try
+            {
+                var offset = 0;
+                while (offset < count)
                 {
-                    for (var lx = 0; lx < VoxelGridCoord.ChunkSize; lx++)
+                    var batchLen = math.min(maxBatch, count - offset);
+                    for (var b = 0; b < batchLen; b++)
                     {
-                        var air = origin + new int3(lx, ly, lz);
-                        var cell = ro.GetCell(air);
-                        if (!cell.IsEmpty || !_profile.AllowsArea(cell.AreaId))
+                        batchTargets[b] = targetChunks[offset + b];
+                    }
+
+                    var neededNodes = batchLen * maxFaces;
+                    var neededKeys = batchLen * keyTableSize;
+                    if (_extractNodesScratch.Length < neededNodes)
+                    {
+                        _extractNodesScratch.ResizeUninitialized(neededNodes);
+                    }
+
+                    if (_extractKeyScratch.Length < neededKeys)
+                    {
+                        _extractKeyScratch.ResizeUninitialized(neededKeys);
+                    }
+
+                    if (_extractCountsScratch.Length < batchLen)
+                    {
+                        _extractCountsScratch.ResizeUninitialized(batchLen);
+                    }
+
+                    var job = new BurstExtractSurfaceChunksBatchJob
+                    {
+                        Volume = _volume.AsReadOnly(),
+                        TargetChunks = batchTargets.GetSubArray(0, batchLen),
+                        Profile = _profile,
+                        WallNormalYThreshold = SurfaceWallNormalYThreshold,
+                        OutNodes = _extractNodesScratch.AsArray().GetSubArray(0, neededNodes),
+                        KeyScratch = _extractKeyScratch.AsArray().GetSubArray(0, neededKeys),
+                        OutNodeCounts = _extractCountsScratch.AsArray().GetSubArray(0, batchLen),
+                    };
+                    job.Schedule(batchLen, 1).Complete();
+
+                    for (var b = 0; b < batchLen; b++)
+                    {
+                        var coord = batchTargets[b];
+                        var nodeCount = _extractCountsScratch[b];
+                        var nodesArr = new NativeArray<SurfaceFaceNodeStatic>(nodeCount, Allocator.Persistent);
+                        if (nodeCount > 0)
                         {
-                            continue;
-                        }
-
-                        var local = new int3(lx, ly, lz);
-                        var packedLocal = SurfaceFaceMath.PackLocalCoord(local);
-                        var areaMult = _profile.GetAreaCostMultiplier(cell.AreaId);
-
-                        for (byte f = 0; f < SurfaceFaceMath.FaceDirCount; f++)
-                        {
-                            var n = SurfaceFaceMath.FaceNormalInt(f);
-                            var solid = air - n;
-                            if (!ro.IsVoxelInBounds(solid) || !ro.GetCell(solid).IsSolid)
-                            {
-                                continue;
-                            }
-
-                            var mult = areaMult;
-                            if (n.y < SurfaceWallNormalYThreshold)
-                            {
-                                mult *= _profile.WallCostMultiplier;
-                            }
-
-                            var quantizedCost = (byte)math.clamp((int)math.round(mult * 10f), 1, 254);
-                            var idx = (ushort)nodesList.Count;
-                            if (idx >= SurfaceFaceMath.CrossChunkNeighborFlag)
-                            {
-                                break;
-                            }
-
-                            nodesList.Add(
-                                new SurfaceFaceNodeStatic
-                                {
-                                    PackedLocalCoord = packedLocal,
-                                    FaceDir = f,
-                                    NonConnectedEdgeMask = 0,
-                                    AreaId = cell.AreaId,
-                                    BaseCost = quantizedCost,
-                                    Pad = 0,
-                                    Neighbor0 = SurfaceFaceMath.InvalidNeighbor,
-                                    Neighbor1 = SurfaceFaceMath.InvalidNeighbor,
-                                    Neighbor2 = SurfaceFaceMath.InvalidNeighbor,
-                                    Neighbor3 = SurfaceFaceMath.InvalidNeighbor,
-                                }
+                            NativeArray<SurfaceFaceNodeStatic>.Copy(
+                                _extractNodesScratch.AsArray(),
+                                b * maxFaces,
+                                nodesArr,
+                                0,
+                                nodeCount
                             );
-                            keyMap[SurfaceFaceMath.PackLocalFaceKey(local, f)] = idx;
                         }
-                    }
-                }
-            }
 
-            var nodesArr = new NativeArray<SurfaceFaceNodeStatic>(nodesList.Count, Allocator.Persistent);
-            for (var i = 0; i < nodesList.Count; i++)
-            {
-                nodesArr[i] = nodesList[i];
-            }
-
-            // Connect intra-chunk 3 edge types (planar, inner 90-degree, outer 90-degree)
-            for (var i = 0; i < nodesArr.Length; i++)
-            {
-                var node = nodesArr[i];
-                var local = SurfaceFaceMath.UnpackLocalCoord(node.PackedLocalCoord);
-                var air = origin + local;
-                var n = SurfaceFaceMath.FaceNormalInt(node.FaceDir);
-                SurfaceFaceMath.GetFaceTangents(node.FaceDir, out var t0, out var t1, out var t2, out var t3);
-
-                for (var e = 0; e < 4; e++)
-                {
-                    var t = e == 0 ? t0 : (e == 1 ? t1 : (e == 2 ? t2 : t3));
-                    if (TryFindEdgeTarget(in ro, air, n, node.FaceDir, t, out var targetAir, out var targetDir, out _))
-                    {
-                        var targetChunk = VoxelMathUnity.VoxelToChunk(targetAir);
-                        if (math.all(targetChunk == chunkCoord))
+                        uint nextVer = 1u;
+                        if (_staticChunks.TryGetValue(coord, out var oldChunk))
                         {
-                            var tLocal = VoxelMathUnity.VoxelToLocal(targetAir);
-                            if (keyMap.TryGetValue(SurfaceFaceMath.PackLocalFaceKey(tLocal, targetDir), out var nbIdx))
-                            {
-                                node.SetNeighbor(e, nbIdx);
-                            }
+                            _totalStaticBytes -= oldChunk.StaticBytes;
+                            nextVer = oldChunk.Version + 1u;
+                            oldChunk.Dispose();
                         }
+
+                        var entry = new StaticSurfaceChunk
+                        {
+                            ChunkCoord = coord,
+                            Nodes = nodesArr,
+                            BorderLinks = new NativeList<SurfaceBorderLink>(16, Allocator.Persistent),
+                            Version = nextVer,
+                        };
+                        _staticChunks[coord] = entry;
+                        _totalStaticBytes += entry.StaticBytes;
+                        _dynamicChunks.TryGetValue(coord, out var curDyn);
+                        UpdateBurstChunkView(coord, entry, curDyn);
                     }
-                    else
-                    {
-                        node.NonConnectedEdgeMask |= (byte)(1 << e);
-                    }
+
+                    offset += batchLen;
                 }
+            }
+            finally
+            {
+                batchTargets.Dispose();
+            }
+        }
 
-                nodesArr[i] = node;
+        private unsafe void UpdateBurstChunkView(int3 chunkCoord, StaticSurfaceChunk st, DynamicSurfaceChunk? dyn)
+        {
+            if (_burstChunkViews.Count() + 1 >= (int)(_burstChunkViews.Capacity * 0.75f))
+            {
+                _burstChunkViews.Capacity = math.max(64, _burstChunkViews.Capacity * 2);
             }
 
-            uint nextVer = 1u;
-            if (_staticChunks.TryGetValue(chunkCoord, out var oldChunk))
+            var view = new SurfaceChunkBurstView
             {
-                _totalStaticBytes -= oldChunk.StaticBytes;
-                nextVer = oldChunk.Version + 1u;
-                oldChunk.Dispose();
-            }
-
-            var entry = new StaticSurfaceChunk
-            {
-                ChunkCoord = chunkCoord,
-                Nodes = nodesArr,
-                LocalKeyToFaceIndex = keyMap,
-                Version = nextVer,
+                Nodes = st.Nodes.Length > 0 ? (SurfaceFaceNodeStatic*)st.Nodes.GetUnsafeReadOnlyPtr() : null,
+                SlotDistances =
+                    dyn != null && dyn.SlotDistances.Length > 0
+                        ? (ushort*)dyn.SlotDistances.GetUnsafeReadOnlyPtr()
+                        : null,
+                Density = dyn != null && dyn.Density.Length > 0 ? (byte*)dyn.Density.GetUnsafePtr() : null,
+                BorderLinks =
+                    st.BorderLinks.IsCreated && st.BorderLinks.Length > 0
+                        ? (SurfaceBorderLink*)st.BorderLinks.GetUnsafeReadOnlyPtr()
+                        : null,
+                NodeCount = st.Nodes.Length,
+                BorderLinkCount = st.BorderLinks.IsCreated ? st.BorderLinks.Length : 0,
+                HasDynamic = (byte)(dyn != null ? 1 : 0),
             };
-            _staticChunks[chunkCoord] = entry;
-            _totalStaticBytes += entry.StaticBytes;
+            _burstChunkViews[chunkCoord] = view;
         }
 
         private void LinkAllBorderEdges()
         {
+            _extractTargetsScratch.Clear();
             foreach (var kvp in _staticChunks)
             {
-                LinkBorderEdgesForChunk(kvp.Value);
+                _extractTargetsScratch.Add(kvp.Key);
+            }
+
+            LinkBorderEdgesBatchBurst(_extractTargetsScratch.AsArray());
+        }
+
+        private void LinkBorderEdgesBatchBurst(NativeArray<int3> targetChunks)
+        {
+            var count = targetChunks.Length;
+            if (count == 0)
+            {
+                return;
+            }
+
+            const int maxBorders = BurstLinkSurfaceBordersJob.MaxBordersPerChunk;
+            const int maxBatch = 24;
+            var batchTargets = new NativeArray<int3>(math.min(count, maxBatch), Allocator.TempJob);
+            try
+            {
+                var offset = 0;
+                while (offset < count)
+                {
+                    var batchLen = math.min(maxBatch, count - offset);
+                    for (var b = 0; b < batchLen; b++)
+                    {
+                        batchTargets[b] = targetChunks[offset + b];
+                    }
+
+                    var neededLinks = batchLen * maxBorders;
+                    if (_linkBordersScratch.Length < neededLinks)
+                    {
+                        _linkBordersScratch.ResizeUninitialized(neededLinks);
+                    }
+
+                    if (_linkCountsScratch.Length < batchLen)
+                    {
+                        _linkCountsScratch.ResizeUninitialized(batchLen);
+                    }
+
+                    new BurstLinkSurfaceBordersJob
+                    {
+                        Volume = _volume.AsReadOnly(),
+                        TargetChunks = batchTargets.GetSubArray(0, batchLen),
+                        ChunkViews = _burstChunkViews.AsReadOnly(),
+                        OutBorderLinks = _linkBordersScratch.AsArray().GetSubArray(0, neededLinks),
+                        OutBorderCounts = _linkCountsScratch.AsArray().GetSubArray(0, batchLen),
+                    }
+                        .Schedule(batchLen, 1)
+                        .Complete();
+
+                    for (var b = 0; b < batchLen; b++)
+                    {
+                        var coord = batchTargets[b];
+                        if (!_staticChunks.TryGetValue(coord, out var st))
+                        {
+                            continue;
+                        }
+
+                        var linkCount = _linkCountsScratch[b];
+                        _totalStaticBytes -= (long)st.BorderLinks.Length * 20L;
+                        st.BorderLinks.ResizeUninitialized(linkCount);
+                        if (linkCount > 0)
+                        {
+                            NativeArray<SurfaceBorderLink>.Copy(
+                                _linkBordersScratch.AsArray(),
+                                b * maxBorders,
+                                st.BorderLinks.AsArray(),
+                                0,
+                                linkCount
+                            );
+                        }
+
+                        _totalStaticBytes += (long)linkCount * 20L;
+                        _dynamicChunks.TryGetValue(coord, out var dyn);
+                        UpdateBurstChunkView(coord, st, dyn);
+                    }
+
+                    offset += batchLen;
+                }
+            }
+            finally
+            {
+                batchTargets.Dispose();
             }
         }
 
         private void LinkBorderEdgesForChunk(StaticSurfaceChunk st)
         {
-            _totalStaticBytes -= (long)st.BorderLinks.Count * 20L;
+            _totalStaticBytes -= (long)st.BorderLinks.Length * 20L;
             st.BorderLinks.Clear();
 
             var ro = _volume.AsReadOnly();
@@ -1079,13 +1262,13 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         {
                             var tLocal = VoxelMathUnity.VoxelToLocal(targetAir);
                             if (
-                                nbSt.LocalKeyToFaceIndex.TryGetValue(
+                                nbSt.TryFindFaceIndex(
                                     SurfaceFaceMath.PackLocalFaceKey(tLocal, targetDir),
                                     out var nbLocalFace
                                 )
                             )
                             {
-                                var borderIdx = st.BorderLinks.Count;
+                                var borderIdx = st.BorderLinks.Length;
                                 if (borderIdx <= SurfaceFaceMath.CrossChunkIndexMask)
                                 {
                                     st.BorderLinks.Add(
@@ -1118,7 +1301,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
-            _totalStaticBytes += (long)st.BorderLinks.Count * 20L;
+            _totalStaticBytes += (long)st.BorderLinks.Length * 20L;
         }
 
         private static bool TryFindEdgeTarget(
@@ -1213,7 +1396,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     continue;
                 }
 
-                for (var i = 0; i < st.BorderLinks.Count; i++)
+                for (var i = 0; i < st.BorderLinks.Length; i++)
                 {
                     var nbChunk = st.BorderLinks[i].TargetChunk;
                     var cand = curDist + chunkStep;
@@ -1257,10 +1440,15 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 {
                     evicted.Dispose();
                     _dynamicChunks.Remove(evKey);
+                    if (_staticChunks.TryGetValue(evKey, out var evSt))
+                    {
+                        UpdateBurstChunkView(evKey, evSt, null);
+                    }
                 }
             }
 
             _dynamicChunks[chunkCoord] = dyn;
+            UpdateBurstChunkView(chunkCoord, st, dyn);
             return dyn;
         }
 
@@ -1433,7 +1621,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             {
                 var local = VoxelMathUnity.VoxelToLocal(voxel);
                 var prefDir = SurfaceFaceMath.DirToFaceDir((int3)math.round(preferredNormal));
-                if (st.LocalKeyToFaceIndex.TryGetValue(SurfaceFaceMath.PackLocalFaceKey(local, prefDir), out var exact))
+                if (st.TryFindFaceIndex(SurfaceFaceMath.PackLocalFaceKey(local, prefDir), out var exact))
                 {
                     faceIdx = exact;
                     staticChunk = st;
@@ -1485,12 +1673,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
                         for (byte f = 0; f < SurfaceFaceMath.FaceDirCount; f++)
                         {
-                            if (
-                                !st.LocalKeyToFaceIndex.TryGetValue(
-                                    SurfaceFaceMath.PackLocalFaceKey(local, f),
-                                    out var idx
-                                )
-                            )
+                            if (!st.TryFindFaceIndex(SurfaceFaceMath.PackLocalFaceKey(local, f), out var idx))
                             {
                                 continue;
                             }
@@ -1695,6 +1878,41 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             if (_rayAgentIndices.IsCreated)
             {
                 _rayAgentIndices.Dispose();
+            }
+
+            if (_burstChunkViews.IsCreated)
+            {
+                _burstChunkViews.Dispose();
+            }
+
+            if (_extractTargetsScratch.IsCreated)
+            {
+                _extractTargetsScratch.Dispose();
+            }
+
+            if (_extractNodesScratch.IsCreated)
+            {
+                _extractNodesScratch.Dispose();
+            }
+
+            if (_extractKeyScratch.IsCreated)
+            {
+                _extractKeyScratch.Dispose();
+            }
+
+            if (_extractCountsScratch.IsCreated)
+            {
+                _extractCountsScratch.Dispose();
+            }
+
+            if (_linkBordersScratch.IsCreated)
+            {
+                _linkBordersScratch.Dispose();
+            }
+
+            if (_linkCountsScratch.IsCreated)
+            {
+                _linkCountsScratch.Dispose();
             }
         }
     }

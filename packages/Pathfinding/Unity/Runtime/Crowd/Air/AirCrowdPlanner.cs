@@ -64,6 +64,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
         public int QueriesExecutedThisFrame => _queriesExecutedThisFrame;
         public int EscapesExecutedThisFrame => _escapesExecutedThisFrame;
         public int CachedSectorPathCount => _sectorCache.Count;
+        public AgentProfile Profile => _profile;
 
         public long TotalMemoryBytes
         {
@@ -278,7 +279,8 @@ namespace UnityKits.Pathfinding.Crowd.Air
             int maxQueriesThisFrame,
             out float3 desiredDir,
             out float distanceToGoal,
-            out bool waitingForPath
+            out bool waitingForPath,
+            bool skipDirectLosCheck = false
         )
         {
             desiredDir = float3.zero;
@@ -297,7 +299,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
             var prefVoxels = (int)math.ceil(_profile.PreferredWallClearance * _volume.InvVoxelSize);
 
             // Terminal direct-LOS tracking layer: bypasses cached polyline whenever safe uniform LOS exists
-            if (CheckQuickDirectSafeLos(in ro, startVoxel, goalVoxel, reqClearance, prefVoxels))
+            if (!skipDirectLosCheck && CheckQuickDirectSafeLos(in ro, startVoxel, goalVoxel, reqClearance, prefVoxels))
             {
                 desiredDir = toGoal / distanceToGoal;
                 state.PartialStallCount = 0;

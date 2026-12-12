@@ -242,7 +242,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             // Sort indices by descending Priority, then ascending GoalId for deterministic slot assignment
-            var sortedIndices = new FixedList64Bytes<int>();
+            var sortedIndices = new FixedList128Bytes<int>();
             for (var i = 0; i < _activeGoals.Length; i++)
             {
                 sortedIndices.Add(i);

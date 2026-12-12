@@ -1,0 +1,29 @@
+{
+  "name": "UnityKits.Pathfinding.Crowd.Entities",
+  "rootNamespace": "UnityKits.Pathfinding.Crowd.Entities",
+  "references": [
+    "UnityKits.Pathfinding",
+    "Unity.Burst",
+    "Unity.Collections",
+    "Unity.Entities",
+    "Unity.Mathematics",
+    "Unity.Transforms"
+  ],
+  "includePlatforms": [],
+  "excludePlatforms": [],
+  "allowUnsafeCode": false,
+  "overrideReferences": false,
+  "precompiledReferences": [],
+  "autoReferenced": true,
+  "defineConstraints": [
+    "UNITYKITS_PATHFINDING_ENTITIES"
+  ],
+  "versionDefines": [
+    {
+      "name": "com.unity.entities",
+      "expression": "",
+      "define": "UNITYKITS_PATHFINDING_ENTITIES"
+    }
+  ],
+  "noEngineReferences": false
+}

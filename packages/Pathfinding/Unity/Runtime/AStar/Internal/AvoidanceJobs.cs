@@ -152,10 +152,12 @@ namespace UnityKits.Pathfinding.AStar.Internal
         public VoxelVolumeReadOnly Volume;
 
         public byte HasVolume;
+        public byte EnableStaticBoundaryConstraints;
         public float DeltaTime;
         public float InvCellSize;
         public float StaticObstacleTimeHorizon;
         public float PriorityWeightScale;
+        public float VelocitySmoothing;
         public byte HasFocusPosition;
         public float3 FocusPosition;
         public float LodTimeSliceDistSq;
@@ -188,7 +190,8 @@ namespace UnityKits.Pathfinding.AStar.Internal
                 if (((index + FrameIndex) % TimeSliceInterval) != 0)
                 {
                     var prev = OutputVelocities[index];
-                    OutputVelocities[index] = ClampSpeed(math.lerp(prev, prefVel, 0.25f), agent.MaxSpeed);
+                    var alpha = VelocitySmoothing > 0f ? math.saturate(VelocitySmoothing) : 1f;
+                    OutputVelocities[index] = ClampSpeed(math.lerp(prev, prefVel, alpha), agent.MaxSpeed);
                     return;
                 }
             }
@@ -366,7 +369,7 @@ namespace UnityKits.Pathfinding.AStar.Internal
             var lines = new FixedList512Bytes<OrcaLine2D>();
 
             // 1. Static boundary constraints from VoxelVolumeReadOnly (walls, cliffs, forbidden areas)
-            if (HasVolume != 0 && self.Mode == LocomotionMode.Ground)
+            if (HasVolume != 0 && EnableStaticBoundaryConstraints != 0 && self.Mode == LocomotionMode.Ground)
             {
                 AddGroundStaticBoundaryLines(in self, ref lines);
             }
@@ -650,8 +653,8 @@ namespace UnityKits.Pathfinding.AStar.Internal
                     }
                 }
 
-                // Static solid wall repulsion for Air when volume is present
-                if (HasVolume != 0)
+                // Static solid wall repulsion for Air when volume and static boundary constraints are enabled
+                if (HasVolume != 0 && EnableStaticBoundaryConstraints != 0)
                 {
                     var v = Volume.WorldToVoxel(self.Position);
                     if (Volume.IsVoxelInBounds(v))

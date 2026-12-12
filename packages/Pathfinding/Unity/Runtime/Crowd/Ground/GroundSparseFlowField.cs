@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Runtime.CompilerServices;
 using Unity.Burst;
 using Unity.Collections;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Jobs;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.Crowd.Internal;
@@ -185,7 +186,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
-            // Generate smooth per-span flow directions using steepest descent with tie-breaking gradient
+            // Generate per-span flow directions using steepest-descent slope (diff / stepLen) so tile/wall borders never skew diagonally
             for (var i = 0; i < SpanCount; i++)
             {
                 var curCell = SlotCells[i];
@@ -197,10 +198,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 var curSpan = Spans[i];
                 var cx = curSpan.ColumnIndex % TileDim;
                 var cz = curSpan.ColumnIndex / TileDim;
-                var bestDx = 0f;
-                var bestDz = 0f;
-                var bestCost = (int)curCell.IntegrationCost;
-                var grad = float2.zero;
+                var bestSlope = 0f;
+                var bestDirSum = float2.zero;
 
                 for (var dz = -1; dz <= 1; dz++)
                 {
@@ -223,7 +222,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                             continue;
                         }
 
-                        if (dx != 0 && dz != 0)
+                        var isDiag = dx != 0 && dz != 0;
+                        if (isDiag)
                         {
                             if (
                                 FindCompatibleSpan(cx + dx, cz, curSpan.Y) < 0
@@ -247,25 +247,27 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                         }
 
                         var diff = curCell.IntegrationCost - nbCost;
-                        if (diff > 0)
+                        if (diff <= 0)
                         {
-                            var dir = math.normalize(new float2(dx, dz));
-                            grad += dir * diff;
+                            continue;
                         }
 
-                        if (nbCost < bestCost)
+                        var invLen = isDiag ? 0.70710678f : 1.0f;
+                        var slope = diff * invLen;
+                        var dir = new float2(dx * invLen, dz * invLen);
+                        if (slope > bestSlope * 1.02f)
                         {
-                            bestCost = nbCost;
-                            bestDx = dx;
-                            bestDz = dz;
+                            bestSlope = slope;
+                            bestDirSum = dir;
+                        }
+                        else if (slope >= bestSlope * 0.98f)
+                        {
+                            bestDirSum += dir;
                         }
                     }
                 }
 
-                var finalDir =
-                    math.lengthsq(grad) > 1e-4f
-                        ? math.normalize(grad)
-                        : math.normalizesafe(new float2(bestDx, bestDz), float2.zero);
+                var finalDir = math.normalizesafe(bestDirSum, float2.zero);
                 curCell.FlowX = (sbyte)math.clamp((int)math.round(finalDir.x * 127f), -127, 127);
                 curCell.FlowZ = (sbyte)math.clamp((int)math.round(finalDir.y * 127f), -127, 127);
                 SlotCells[i] = curCell;
@@ -410,6 +412,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private readonly List<(int2 Key, int PayloadIndex)> _evictedScratch = new(16);
         private readonly List<GroundPortal> _portals = new(256);
         private readonly Dictionary<(int2 Tile, byte LocalIsland), List<int>> _islandToPortals = new();
+        private readonly uint[] _slotInterDijkstraVersions = new uint[SlotCount];
+        private NativeParallelHashMap<int2, GroundTileBurstView> _burstTileViews;
+        private NativeList<int2> _extractTargetsScratch;
+        private NativeList<GroundSpanStatic> _extractSpansScratch;
+        private NativeList<int> _extractColStartScratch;
+        private NativeList<byte> _extractColCountScratch;
+        private NativeList<int> _extractBfsScratch;
+        private NativeList<GroundTileExtractionResult> _extractResultsScratch;
+        private int _frameCounter;
+        private bool _newTileSeenThisFrame;
         private readonly Dictionary<(int2 Tile, byte LocalIsland), int> _globalIslandIds = new();
         private readonly Dictionary<(int2 Tile, byte LocalIsland), ushort>[] _slotIslandDistances = new Dictionary<
             (int2 Tile, byte LocalIsland),
@@ -429,10 +441,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private bool _disposed;
 
         public int TileDim => _tileDim;
+        public int MaxStepVoxels => _maxStepVoxels;
+        public int MaxDropVoxels => _maxDropVoxels;
         public int StaticTileCount => _staticTiles.Count;
         public int ActiveDynamicTileCount => _lruPool.ActiveCount;
         public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
         public int PortalCount => _portals.Count;
+        public NativeParallelHashMap<int2, GroundTileBurstView>.ReadOnly BurstTileViewsReadOnly =>
+            _burstTileViews.AsReadOnly();
         public long StaticMemoryBytes => _totalStaticBytes + (long)_portals.Count * 64L;
         public long DynamicMemoryBytes => _lruPool.ActiveBytes;
         public long TotalMemoryBytes => StaticMemoryBytes + DynamicMemoryBytes;
@@ -455,6 +471,19 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             _maxDropVoxels = TraversalRules.ComputeMaxDropVoxels(in _profile, _volume.VoxelSize);
             _lruPool = new CrowdLruPool<int2>(_caps.GroundMaxLruTiles, _caps.GroundLruMaxBytes);
             _seedScratch = new NativeList<GroundTileSeed>(64, Allocator.Persistent);
+            _burstTileViews = new NativeParallelHashMap<int2, GroundTileBurstView>(256, Allocator.Persistent);
+            _extractTargetsScratch = new NativeList<int2>(16, Allocator.Persistent);
+            _extractSpansScratch = new NativeList<GroundSpanStatic>(
+                BurstExtractGroundTilesBatchJob.MaxSpansPerTile * 4,
+                Allocator.Persistent
+            );
+            _extractColStartScratch = new NativeList<int>(_tileColumns * 4, Allocator.Persistent);
+            _extractColCountScratch = new NativeList<byte>(_tileColumns * 4, Allocator.Persistent);
+            _extractBfsScratch = new NativeList<int>(
+                BurstExtractGroundTilesBatchJob.MaxSpansPerTile * 4,
+                Allocator.Persistent
+            );
+            _extractResultsScratch = new NativeList<GroundTileExtractionResult>(16, Allocator.Persistent);
             for (var s = 0; s < SlotCount; s++)
             {
                 _slotIslandDistances[s] = new Dictionary<(int2, byte), ushort>(128);
@@ -477,14 +506,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             var maxV = (_volume.MaxChunk + new int3(1)) * VoxelGridCoord.ChunkSize - new int3(1);
             var minT = VoxelToTile(minV);
             var maxT = VoxelToTile(maxV);
+            _extractTargetsScratch.Clear();
             for (var tz = minT.y; tz <= maxT.y; tz++)
             {
                 for (var tx = minT.x; tx <= maxT.x; tx++)
                 {
-                    ExtractStaticTile(new int2(tx, tz));
+                    _extractTargetsScratch.Add(new int2(tx, tz));
                 }
             }
 
+            ExtractStaticTilesBatchBurst(_extractTargetsScratch.AsArray());
             RebuildPortalGraph();
         }
 
@@ -495,7 +526,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 return;
             }
 
-            var touchedTiles = new HashSet<int2>();
+            _extractTargetsScratch.Clear();
             for (var i = 0; i < dirtyChunks.Length; i++)
             {
                 var c = dirtyChunks[i];
@@ -507,20 +538,40 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 {
                     for (var tx = minT.x; tx <= maxT.x; tx++)
                     {
-                        touchedTiles.Add(new int2(tx, tz));
+                        var tc = new int2(tx, tz);
+                        var dup = false;
+                        for (var k = 0; k < _extractTargetsScratch.Length; k++)
+                        {
+                            if (math.all(_extractTargetsScratch[k] == tc))
+                            {
+                                dup = true;
+                                break;
+                            }
+                        }
+
+                        if (!dup)
+                        {
+                            _extractTargetsScratch.Add(tc);
+                        }
                     }
                 }
             }
 
-            foreach (var tileCoord in touchedTiles)
+            ExtractStaticTilesBatchBurst(_extractTargetsScratch.AsArray());
+            for (var i = 0; i < _extractTargetsScratch.Length; i++)
             {
-                ExtractStaticTile(tileCoord);
+                var tileCoord = _extractTargetsScratch[i];
                 if (_dynamicTiles.TryGetValue(tileCoord, out var dyn))
                 {
                     // Invalidate cached dynamic flow for rebuilt tile
                     _lruPool.Remove(tileCoord, out _);
                     dyn.Dispose();
                     _dynamicTiles.Remove(tileCoord);
+                }
+
+                if (_staticTiles.TryGetValue(tileCoord, out var st))
+                {
+                    UpdateBurstTileView(tileCoord, st, null);
                 }
             }
 
@@ -530,6 +581,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
         public void BeginFrame()
         {
+            _frameCounter++;
+            _newTileSeenThisFrame = false;
             _lruPool.ResetFrameEvictions();
             _requestedTilesThisFrame.Clear();
             for (var i = 0; i < _portals.Count; i++)
@@ -545,12 +598,17 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             if (!_staticTiles.ContainsKey(tileCoord))
             {
                 ExtractStaticTile(tileCoord);
+                _newTileSeenThisFrame = true;
             }
 
             _requestedTilesThisFrame.Add(tileCoord);
             if (_dynamicTiles.ContainsKey(tileCoord))
             {
                 _lruPool.TryGetAndTouch(tileCoord, out _);
+            }
+            else
+            {
+                _newTileSeenThisFrame = true;
             }
         }
 
@@ -650,11 +708,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
         }
 
-        public void UpdateFields(CrowdGoalSlotManager goalManager, int tileRebuildBudget)
+        public void UpdateFields(
+            CrowdGoalSlotManager goalManager,
+            int tileRebuildBudget,
+            bool allowAmortizedDensityRefresh = true
+        )
         {
             if (_portalsDirty)
             {
                 RebuildPortalGraph();
+                Array.Clear(_slotInterDijkstraVersions, 0, _slotInterDijkstraVersions.Length);
             }
 
             if (goalManager.ActiveGoalCount == 0)
@@ -670,14 +733,22 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 RequestTileActive(gTile);
             }
 
-            // Recompute inter-tile portal Dijkstra for every active slot
+            // Recompute inter-tile portal Dijkstra only when slot goals, portal EMA/topology, or requested tile set changed (zero steady-state GC)
             for (var slot = 0; slot < SlotCount; slot++)
             {
                 if (slot == CrowdGoalSlotManager.AllGoalsSlot || goalManager.TryGetSlotGoal(slot, out _))
                 {
-                    ComputeInterTilePortalFieldForSlot(slot, goalManager);
+                    var interVer = HashVersion(goalManager.GetSlotVersion(slot), _portalGraphVersion, 1u);
+                    if (_newTileSeenThisFrame || _slotInterDijkstraVersions[slot] != interVer)
+                    {
+                        ComputeInterTilePortalFieldForSlot(slot, goalManager);
+                        _slotInterDijkstraVersions[slot] = interVer;
+                    }
                 }
             }
+
+            // Amortize density-only refreshes every 8 frames (and freeze them during active destruction frames)
+            var densityRefreshTick = allowAmortizedDensityRefresh && ((_frameCounter & 7) == 0);
 
             // Allocate LRU slots and integrate up to tileRebuildBudget dirty tiles
             _rebuildCandidates.Clear();
@@ -698,7 +769,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     }
 
                     var targetVer = HashVersion(goalManager.GetSlotVersion(s), _portalGraphVersion, st.Version);
-                    if (dyn.IntegratedSlotVersions[s] != targetVer || dyn.HasNonZeroDensity != 0)
+                    if (
+                        dyn.IntegratedSlotVersions[s] != targetVer
+                        || (densityRefreshTick && dyn.HasNonZeroDensity != 0)
+                    )
                     {
                         needsAny = true;
                         break;
@@ -709,6 +783,11 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 {
                     _rebuildCandidates.Add(tileCoord);
                 }
+            }
+
+            if (_rebuildCandidates.Count == 0)
+            {
+                return;
             }
 
             // Sort candidates closest-to-goal first so goal tiles integrate before downstream neighbors
@@ -735,7 +814,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     }
 
                     var targetVer = HashVersion(goalManager.GetSlotVersion(s), _portalGraphVersion, st.Version);
-                    if (dyn.IntegratedSlotVersions[s] == targetVer && dyn.HasNonZeroDensity == 0)
+                    if (
+                        dyn.IntegratedSlotVersions[s] == targetVer
+                        && (!densityRefreshTick || dyn.HasNonZeroDensity == 0)
+                    )
                     {
                         continue;
                     }
@@ -1119,7 +1201,136 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             };
             _staticTiles[tileCoord] = entry;
             _totalStaticBytes += entry.StaticBytes;
+            _dynamicTiles.TryGetValue(tileCoord, out var curDyn);
+            UpdateBurstTileView(tileCoord, entry, curDyn);
             _portalsDirty = true;
+        }
+
+        private void ExtractStaticTilesBatchBurst(NativeArray<int2> targetTiles)
+        {
+            var count = targetTiles.Length;
+            if (count == 0)
+            {
+                return;
+            }
+
+            const int maxSpans = BurstExtractGroundTilesBatchJob.MaxSpansPerTile;
+            var neededSpans = count * maxSpans;
+            var neededCols = count * _tileColumns;
+            if (_extractSpansScratch.Length < neededSpans)
+            {
+                _extractSpansScratch.ResizeUninitialized(neededSpans);
+            }
+
+            if (_extractColStartScratch.Length < neededCols)
+            {
+                _extractColStartScratch.ResizeUninitialized(neededCols);
+            }
+
+            if (_extractColCountScratch.Length < neededCols)
+            {
+                _extractColCountScratch.ResizeUninitialized(neededCols);
+            }
+
+            if (_extractBfsScratch.Length < neededSpans)
+            {
+                _extractBfsScratch.ResizeUninitialized(neededSpans);
+            }
+
+            if (_extractResultsScratch.Length < count)
+            {
+                _extractResultsScratch.ResizeUninitialized(count);
+            }
+
+            var job = new BurstExtractGroundTilesBatchJob
+            {
+                Volume = _volume.AsReadOnly(),
+                TargetTiles = targetTiles,
+                Profile = _profile,
+                TileDim = _tileDim,
+                MinY = _volume.MinChunk.y * VoxelGridCoord.ChunkSize,
+                MaxY = (_volume.MaxChunk.y + 1) * VoxelGridCoord.ChunkSize - 1,
+                MaxStepVoxels = _maxStepVoxels,
+                MaxDropVoxels = _maxDropVoxels,
+                OutSpans = _extractSpansScratch.AsArray().GetSubArray(0, neededSpans),
+                OutColumnStart = _extractColStartScratch.AsArray().GetSubArray(0, neededCols),
+                OutColumnCount = _extractColCountScratch.AsArray().GetSubArray(0, neededCols),
+                BfsScratchQueue = _extractBfsScratch.AsArray().GetSubArray(0, neededSpans),
+                OutResults = _extractResultsScratch.AsArray().GetSubArray(0, count),
+            };
+            job.Schedule(count, 1).Complete();
+
+            for (var i = 0; i < count; i++)
+            {
+                var tileCoord = targetTiles[i];
+                var res = _extractResultsScratch[i];
+                var spansArr = new NativeArray<GroundSpanStatic>(res.SpanCount, Allocator.Persistent);
+                if (res.SpanCount > 0)
+                {
+                    NativeArray<GroundSpanStatic>.Copy(
+                        _extractSpansScratch.AsArray(),
+                        i * maxSpans,
+                        spansArr,
+                        0,
+                        res.SpanCount
+                    );
+                }
+
+                var colStart = new NativeArray<int>(_tileColumns, Allocator.Persistent);
+                var colCount = new NativeArray<byte>(_tileColumns, Allocator.Persistent);
+                NativeArray<int>.Copy(_extractColStartScratch.AsArray(), i * _tileColumns, colStart, 0, _tileColumns);
+                NativeArray<byte>.Copy(_extractColCountScratch.AsArray(), i * _tileColumns, colCount, 0, _tileColumns);
+
+                uint nextVersion = 1u;
+                if (_staticTiles.TryGetValue(tileCoord, out var oldTile))
+                {
+                    _totalStaticBytes -= oldTile.StaticBytes;
+                    nextVersion = oldTile.Version + 1u;
+                    oldTile.Dispose();
+                }
+
+                var entry = new StaticTileEntry
+                {
+                    TileCoord = tileCoord,
+                    Spans = spansArr,
+                    ColumnStart = colStart,
+                    ColumnCount = colCount,
+                    MaxLayers = res.MaxLayers,
+                    IsClearTile = res.IsClearTile,
+                    LocalIslandCount = res.LocalIslandCount,
+                    Version = nextVersion,
+                };
+                _staticTiles[tileCoord] = entry;
+                _totalStaticBytes += entry.StaticBytes;
+                _dynamicTiles.TryGetValue(tileCoord, out var curDyn);
+                UpdateBurstTileView(tileCoord, entry, curDyn);
+            }
+
+            _portalsDirty = true;
+        }
+
+        private unsafe void UpdateBurstTileView(int2 tileCoord, StaticTileEntry st, DynamicTileEntry? dyn)
+        {
+            if (_burstTileViews.Count() + 1 >= (int)(_burstTileViews.Capacity * 0.75f))
+            {
+                _burstTileViews.Capacity = math.max(64, _burstTileViews.Capacity * 2);
+            }
+
+            var view = new GroundTileBurstView
+            {
+                Spans = st.Spans.Length > 0 ? (GroundSpanStatic*)st.Spans.GetUnsafeReadOnlyPtr() : null,
+                ColumnStart = (int*)st.ColumnStart.GetUnsafeReadOnlyPtr(),
+                ColumnCount = (byte*)st.ColumnCount.GetUnsafeReadOnlyPtr(),
+                SlotCells =
+                    dyn != null && dyn.SlotCells.Length > 0
+                        ? (GroundFlowSlotCell*)dyn.SlotCells.GetUnsafeReadOnlyPtr()
+                        : null,
+                Density = dyn != null && dyn.Density.Length > 0 ? (byte*)dyn.Density.GetUnsafePtr() : null,
+                SpanCount = st.Spans.Length,
+                TileDim = (byte)_tileDim,
+                HasDynamic = (byte)(dyn != null ? 1 : 0),
+            };
+            _burstTileViews[tileCoord] = view;
         }
 
         private void RebuildPortalGraph()
@@ -1485,10 +1696,15 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 {
                     evicted.Dispose();
                     _dynamicTiles.Remove(evKey);
+                    if (_staticTiles.TryGetValue(evKey, out var evSt))
+                    {
+                        UpdateBurstTileView(evKey, evSt, null);
+                    }
                 }
             }
 
             _dynamicTiles[tileCoord] = dyn;
+            UpdateBurstTileView(tileCoord, st, dyn);
             return dyn;
         }
 
@@ -2235,6 +2451,41 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             if (_seedScratch.IsCreated)
             {
                 _seedScratch.Dispose();
+            }
+
+            if (_burstTileViews.IsCreated)
+            {
+                _burstTileViews.Dispose();
+            }
+
+            if (_extractTargetsScratch.IsCreated)
+            {
+                _extractTargetsScratch.Dispose();
+            }
+
+            if (_extractSpansScratch.IsCreated)
+            {
+                _extractSpansScratch.Dispose();
+            }
+
+            if (_extractColStartScratch.IsCreated)
+            {
+                _extractColStartScratch.Dispose();
+            }
+
+            if (_extractColCountScratch.IsCreated)
+            {
+                _extractColCountScratch.Dispose();
+            }
+
+            if (_extractBfsScratch.IsCreated)
+            {
+                _extractBfsScratch.Dispose();
+            }
+
+            if (_extractResultsScratch.IsCreated)
+            {
+                _extractResultsScratch.Dispose();
             }
         }
     }

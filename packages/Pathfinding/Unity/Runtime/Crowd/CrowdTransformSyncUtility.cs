@@ -1,0 +1,118 @@
+using System.Diagnostics;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Jobs;
+
+namespace UnityKits.Pathfinding.Crowd
+{
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal struct BurstCrowdTransformSyncJob : IJobParallelForTransform
+    {
+        private const float MinVelocitySq = 1e-4f;
+        private const float ParallelDotLimit = 0.99f;
+
+        [ReadOnly]
+        public NativeArray<float3> Positions;
+
+        [ReadOnly]
+        public NativeArray<float3> Velocities;
+
+        [ReadOnly]
+        public NativeArray<float3> Normals;
+
+        [ReadOnly]
+        public NativeArray<byte> ActiveFlags;
+
+        public byte AlignToSurfaceNormal;
+        public float RotationLerpAlpha;
+
+        public void Execute(int index, TransformAccess transform)
+        {
+            if (index >= Positions.Length || ActiveFlags[index] == 0)
+            {
+                return;
+            }
+
+            transform.position = Positions[index];
+            var vel = Velocities[index];
+            if (math.lengthsq(vel) <= MinVelocitySq)
+            {
+                return;
+            }
+
+            var up =
+                AlignToSurfaceNormal != 0
+                    ? math.normalizesafe(Normals[index], new float3(0f, 1f, 0f))
+                    : new float3(0f, 1f, 0f);
+            var forward =
+                AlignToSurfaceNormal != 0
+                    ? math.normalizesafe(vel - up * math.dot(vel, up), math.normalize(vel))
+                    : math.normalizesafe(new float3(vel.x, 0f, vel.z), math.normalize(vel));
+            if (math.lengthsq(forward) <= MinVelocitySq)
+            {
+                return;
+            }
+
+            if (math.abs(math.dot(forward, up)) > ParallelDotLimit)
+            {
+                up = math.abs(forward.y) < 0.9f ? new float3(0f, 1f, 0f) : new float3(1f, 0f, 0f);
+            }
+
+            var targetRot = quaternion.LookRotationSafe(forward, up);
+            if (RotationLerpAlpha >= 0.999f)
+            {
+                transform.rotation = targetRot;
+            }
+            else
+            {
+                quaternion currentRot = transform.rotation;
+                transform.rotation = math.slerp(currentRot, targetRot, RotationLerpAlpha);
+            }
+        }
+    }
+
+    // Non-Entities parallel visual Transform synchronization via TransformAccessArray + ScheduleByRef (Unity 6.3).
+    public static class CrowdTransformSyncUtility
+    {
+        public const float DefaultRotationLerpSpeed = 12.0f;
+
+        public static double SyncModeTransforms(
+            CrowdNavigationWorld world,
+            LocomotionMode mode,
+            TransformAccessArray transforms,
+            float deltaTime,
+            float rotationLerpSpeed = DefaultRotationLerpSpeed
+        )
+        {
+            if (world == null || !transforms.isCreated || transforms.length == 0)
+            {
+                return 0.0;
+            }
+
+            var sw = Stopwatch.StartNew();
+            world.GetModeSoaReadOnly(mode, out var pos, out var vel, out var norm, out var act, out var count);
+            if (count > 0 && transforms.length > 0)
+            {
+                var job = new BurstCrowdTransformSyncJob
+                {
+                    Positions = pos,
+                    Velocities = vel,
+                    Normals = norm,
+                    ActiveFlags = act,
+                    AlignToSurfaceNormal = (byte)(mode == LocomotionMode.Surface ? 1 : 0),
+                    RotationLerpAlpha = math.saturate(math.max(0f, deltaTime) * math.max(0f, rotationLerpSpeed)),
+                };
+                var handle = IJobParallelForTransformExtensions.ScheduleByRef(ref job, transforms);
+                handle.Complete();
+            }
+
+            sw.Stop();
+            var ms = sw.Elapsed.TotalMilliseconds;
+            world.RecordExternalTransformSyncMs(ms);
+            return ms;
+        }
+    }
+}

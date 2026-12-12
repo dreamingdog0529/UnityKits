@@ -1284,4 +1284,246 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 _ => new int3(0, -1, -1),
             };
     }
+
+    // Burst parallel Air pre-step: confinement check + target goal resolution + Terminal Direct-LOS check across all Air agents.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal struct BurstAirPreStepJob : IJobParallelFor
+    {
+        private const float DefaultArrivalRadiusMargin = 0.25f;
+
+        [ReadOnly]
+        public VoxelVolumeReadOnly Volume;
+
+        [ReadOnly]
+        public NativeArray<CrowdGoalRuntime> ActiveGoals;
+
+        [ReadOnly]
+        public NativeArray<float3> Positions;
+
+        [ReadOnly]
+        public NativeArray<byte> ActiveFlags;
+
+        [ReadOnly]
+        public NativeArray<byte> ReqClearances;
+
+        [ReadOnly]
+        public NativeArray<int> GoalIds;
+
+        [ReadOnly]
+        public NativeArray<float> MaxSpeeds;
+
+        [ReadOnly]
+        public NativeArray<float> StoppingDistances;
+
+        public AgentProfile Profile;
+        public byte HasGoals;
+
+        [WriteOnly]
+        public NativeArray<byte> OutIsConfined;
+
+        [WriteOnly]
+        public NativeArray<byte> OutHasDirectLos;
+
+        [WriteOnly]
+        public NativeArray<int> OutAssignedSlots;
+
+        [WriteOnly]
+        public NativeArray<int> OutTargetGoalIds;
+
+        [WriteOnly]
+        public NativeArray<float3> OutTargetGoalPos;
+
+        [WriteOnly]
+        public NativeArray<float> OutTargetGoalRadius;
+
+        [WriteOnly]
+        public NativeArray<float3> OutDesiredVelocities;
+
+        [WriteOnly]
+        public NativeArray<float> OutDistancesToGoal;
+
+        [WriteOnly]
+        public NativeArray<byte> OutStatuses;
+
+        public void Execute(int index)
+        {
+            if (ActiveFlags[index] == 0)
+            {
+                OutIsConfined[index] = 0;
+                OutHasDirectLos[index] = 0;
+                return;
+            }
+
+            var pos = Positions[index];
+            var reqClear = ReqClearances[index];
+            var startV = Volume.WorldToVoxel(pos);
+            var confined = !Volume.IsVoxelInBounds(startV) || !IsSafeAirCell(Volume.GetCell(startV), reqClear);
+            OutIsConfined[index] = (byte)(confined ? 1 : 0);
+            if (confined)
+            {
+                OutHasDirectLos[index] = 0;
+                OutDesiredVelocities[index] = float3.zero;
+                return;
+            }
+
+            if (HasGoals == 0 || ActiveGoals.Length == 0)
+            {
+                OutHasDirectLos[index] = 1;
+                OutDesiredVelocities[index] = float3.zero;
+                OutStatuses[index] = (byte)CrowdAgentStatus.Arrived;
+                return;
+            }
+
+            var goalId = GoalIds[index];
+            var goalIdx = ResolveGoalIndex(goalId, pos);
+            var g = ActiveGoals[goalIdx];
+            OutAssignedSlots[index] = goalId >= 0 ? g.AssignedSlot : CrowdGoalSlotManager.AllGoalsSlot;
+            OutTargetGoalIds[index] = g.GoalId;
+            OutTargetGoalPos[index] = g.Position;
+            OutTargetGoalRadius[index] = g.Radius;
+
+            var toGoal = g.Position - pos;
+            var dist = math.length(toGoal);
+            OutDistancesToGoal[index] = dist;
+
+            var stopRadius = math.max(StoppingDistances[index], g.Radius + DefaultArrivalRadiusMargin);
+            if (dist <= stopRadius)
+            {
+                OutHasDirectLos[index] = 1;
+                OutDesiredVelocities[index] = float3.zero;
+                OutStatuses[index] = (byte)CrowdAgentStatus.Arrived;
+                return;
+            }
+
+            var goalV = Volume.WorldToVoxel(g.Position);
+            var prefVoxels = (int)math.ceil(Profile.PreferredWallClearance * Volume.InvVoxelSize);
+            if (HasDirectSafeLos(startV, goalV, reqClear, prefVoxels))
+            {
+                OutHasDirectLos[index] = 1;
+                OutDesiredVelocities[index] = (toGoal / dist) * MaxSpeeds[index];
+                OutStatuses[index] = (byte)CrowdAgentStatus.Moving;
+            }
+            else
+            {
+                OutHasDirectLos[index] = 0;
+            }
+        }
+
+        private int ResolveGoalIndex(int goalId, float3 pos)
+        {
+            if (goalId >= 0)
+            {
+                for (var i = 0; i < ActiveGoals.Length; i++)
+                {
+                    if (ActiveGoals[i].GoalId == goalId)
+                    {
+                        return i;
+                    }
+                }
+            }
+
+            var best = 0;
+            var bestSq = math.distancesq(pos, ActiveGoals[0].Position);
+            for (var i = 1; i < ActiveGoals.Length; i++)
+            {
+                var dSq = math.distancesq(pos, ActiveGoals[i].Position);
+                if (dSq < bestSq)
+                {
+                    bestSq = dSq;
+                    best = i;
+                }
+            }
+
+            return best;
+        }
+
+        private bool HasDirectSafeLos(int3 a, int3 b, byte reqClear, int prefVoxels)
+        {
+            var delta = b - a;
+            var steps = math.max(math.abs(delta.x), math.max(math.abs(delta.y), math.abs(delta.z)));
+            if (steps == 0)
+            {
+                return true;
+            }
+
+            var startCell = Volume.GetCell(a);
+            var refArea = startCell.AreaId;
+            var invSteps = 1f / steps;
+            var startF = (float3)a;
+            var deltaF = (float3)delta;
+
+            for (var s = 1; s <= steps; s++)
+            {
+                var v = (int3)math.round(startF + deltaF * (s * invSteps));
+                if (!Volume.IsVoxelInBounds(v))
+                {
+                    return false;
+                }
+
+                var c = Volume.GetCell(v);
+                if (!c.IsEmpty || c.Clearance < reqClear || !Profile.AllowsArea(c.AreaId))
+                {
+                    return false;
+                }
+
+                if (c.AreaId != refArea)
+                {
+                    return false;
+                }
+
+                if (prefVoxels > reqClear && c.Clearance < prefVoxels && s < steps)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private bool IsSafeAirCell(VoxelCell c, byte reqClear) =>
+            c.IsEmpty && c.Clearance >= reqClear && Profile.AllowsArea(c.AreaId);
+    }
+
+    // Burst parallel Air position integrator.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal struct BurstAirIntegrateJob : IJobParallelFor
+    {
+        public float DeltaTime;
+
+        [ReadOnly]
+        public VoxelVolumeReadOnly Volume;
+
+        [ReadOnly]
+        public NativeArray<byte> ActiveFlags;
+
+        [ReadOnly]
+        public NativeArray<float3> SolvedVelocities;
+
+        public NativeArray<float3> Positions;
+
+        [WriteOnly]
+        public NativeArray<float3> Velocities;
+
+        public void Execute(int index)
+        {
+            if (ActiveFlags[index] == 0)
+            {
+                return;
+            }
+
+            var vel = SolvedVelocities[index];
+            var nextPos = Positions[index] + vel * DeltaTime;
+            var nextV = Volume.WorldToVoxel(nextPos);
+            if (Volume.IsVoxelInBounds(nextV) && Volume.GetCell(nextV).IsEmpty)
+            {
+                Positions[index] = nextPos;
+                Velocities[index] = vel;
+            }
+            else
+            {
+                Velocities[index] = float3.zero;
+            }
+        }
+    }
 }
