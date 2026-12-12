@@ -52,11 +52,10 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const int AirGoalSnapMaxVerticalCells = 2;
         public const float RaycastGoalOffset = VoxelSize * 0.5f;
 
-        public const float GuiPanelWidth = 344f;
-        public const float GuiPanelExpandedHeight = 472f;
-        public const float GuiPanelCollapsedHeight = 112f;
-        public const float GuiPanelMargin = 14f;
         public const float GuiHitPadding = 8f;
+        public const float HudReferenceWidth = 1920f;
+        public const float HudReferenceHeight = 1080f;
+        public const float HudScreenMatch = 0.5f;
 
         public const float PathLineWidth = 0.28f;
         public const float CandidatePathLineWidth = 0.12f;

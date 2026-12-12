@@ -4,6 +4,7 @@ using UnityEditor;
 using UnityEditor.SceneManagement;
 using UnityEngine;
 using UnityEngine.ProBuilder;
+using UnityEngine.UIElements;
 using UnityKits.Pathfinding;
 using UnityKits.Pathfinding.Editor;
 using UnityKits.Sandbox.DemoCommon;
@@ -15,6 +16,21 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         public const string DefaultScenePath = DemoSceneCatalog.PathfindingScenePath;
         public const string GeneratedRootFolder = "Assets/Demo/Pathfinding/Generated";
         public const string VolumeAssetPath = GeneratedRootFolder + "/PathfindingDemoVolume.asset";
+        public const string UiRootFolder = "Assets/Demo/Pathfinding/UI";
+        public const string HudUxmlPath = UiRootFolder + "/PathfindingDemoHud.uxml";
+        public const string HudThemePath = UiRootFolder + "/PathfindingDemoTheme.tss";
+        public const string HudPanelSettingsPath = UiRootFolder + "/PathfindingDemoPanelSettings.asset";
+
+        private const string PrototypeTexturesRoot = "Assets/ThirdParty/Kenney/PrototypeTextures/PNG";
+        private const string LowerFloorTexturePath = PrototypeTexturesRoot + "/Light/texture_07.png";
+        private const string UpperTerraceTexturePath = PrototypeTexturesRoot + "/Light/texture_08.png";
+        private const string StairsRampTexturePath = PrototypeTexturesRoot + "/Orange/texture_09.png";
+        private const string BridgeArchTexturePath = PrototypeTexturesRoot + "/Dark/texture_08.png";
+        private const string ObstacleTexturePath = PrototypeTexturesRoot + "/Red/texture_09.png";
+        private const string TowerTexturePath = PrototypeTexturesRoot + "/Purple/texture_09.png";
+
+        private const float HudSortingOrder = 10f;
+        private const float TerrainTextureScale = 0.5f;
 
         private const int TerrainLayer = 0;
         private const int CylinderAxisDivisions = 16;
@@ -31,12 +47,12 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         private static readonly Vector3 _fillLightEulerAngles = new Vector3(35f, 145f, 0f);
         private static readonly Color _cameraBackgroundColor = new Color(0.14f, 0.16f, 0.20f, 1f);
 
-        private static readonly Color _lowerFloorColor = new Color(0.76f, 0.78f, 0.80f, 1f);
-        private static readonly Color _upperTerraceColor = new Color(0.64f, 0.67f, 0.71f, 1f);
-        private static readonly Color _stairsRampColor = new Color(0.56f, 0.60f, 0.65f, 1f);
-        private static readonly Color _bridgeArchColor = new Color(0.49f, 0.53f, 0.59f, 1f);
-        private static readonly Color _obstacleColor = new Color(0.42f, 0.45f, 0.50f, 1f);
-        private static readonly Color _towerColor = new Color(0.34f, 0.37f, 0.42f, 1f);
+        private static readonly Color _lowerFloorColor = new Color(0.86f, 0.88f, 0.90f, 1f);
+        private static readonly Color _upperTerraceColor = new Color(0.76f, 0.79f, 0.84f, 1f);
+        private static readonly Color _stairsRampColor = new Color(0.88f, 0.84f, 0.80f, 1f);
+        private static readonly Color _bridgeArchColor = new Color(0.84f, 0.88f, 0.94f, 1f);
+        private static readonly Color _obstacleColor = new Color(0.84f, 0.78f, 0.80f, 1f);
+        private static readonly Color _towerColor = new Color(0.82f, 0.82f, 0.90f, 1f);
 
         [MenuItem("UnityKits/Demo/Build Pathfinding Demo Scene")]
         public static void BuildDemoSceneMenu()
@@ -103,22 +119,45 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         public static void BuildDemoScene()
         {
             EnsureFolderPath(GeneratedRootFolder);
+            EnsureFolderPath(UiRootFolder);
 
-            var floorMat = CreateOrUpdateLitMaterial(GeneratedRootFolder + "/Mat_TerrainLower.mat", _lowerFloorColor);
-            var upperMat = CreateOrUpdateLitMaterial(GeneratedRootFolder + "/Mat_TerrainUpper.mat", _upperTerraceColor);
+            var terrainTiling = new Vector2(TerrainTextureScale, TerrainTextureScale);
+            var floorMat = CreateOrUpdateLitMaterial(
+                GeneratedRootFolder + "/Mat_TerrainLower.mat",
+                _lowerFloorColor,
+                LoadRequiredTexture(LowerFloorTexturePath),
+                terrainTiling
+            );
+            var upperMat = CreateOrUpdateLitMaterial(
+                GeneratedRootFolder + "/Mat_TerrainUpper.mat",
+                _upperTerraceColor,
+                LoadRequiredTexture(UpperTerraceTexturePath),
+                terrainTiling
+            );
             var stairsMat = CreateOrUpdateLitMaterial(
                 GeneratedRootFolder + "/Mat_TerrainStairsRamp.mat",
-                _stairsRampColor
+                _stairsRampColor,
+                LoadRequiredTexture(StairsRampTexturePath),
+                terrainTiling
             );
             var bridgeMat = CreateOrUpdateLitMaterial(
                 GeneratedRootFolder + "/Mat_TerrainBridgeArch.mat",
-                _bridgeArchColor
+                _bridgeArchColor,
+                LoadRequiredTexture(BridgeArchTexturePath),
+                terrainTiling
             );
             var obstacleMat = CreateOrUpdateLitMaterial(
                 GeneratedRootFolder + "/Mat_TerrainObstacle.mat",
-                _obstacleColor
+                _obstacleColor,
+                LoadRequiredTexture(ObstacleTexturePath),
+                terrainTiling
             );
-            var towerMat = CreateOrUpdateLitMaterial(GeneratedRootFolder + "/Mat_TerrainTower.mat", _towerColor);
+            var towerMat = CreateOrUpdateLitMaterial(
+                GeneratedRootFolder + "/Mat_TerrainTower.mat",
+                _towerColor,
+                LoadRequiredTexture(TowerTexturePath),
+                terrainTiling
+            );
 
             var groundMat = CreateOrUpdateLitMaterial(
                 GeneratedRootFolder + "/Mat_AgentGround.mat",
@@ -241,6 +280,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             overlayRenderer.receiveShadows = false;
             var fieldVisualizer = fieldOverlayGo.AddComponent<PathfindingFieldVisualizer>();
 
+            var hudDocument = CreateHudDocument(demoRoot.transform);
+
             controller.ConfigureSceneReferences(
                 volumeAsset,
                 groundAnchor,
@@ -255,7 +296,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 surfaceLine,
                 airLine,
                 fieldVisualizer,
-                candidateLines
+                candidateLines,
+                hudDocument
             );
 
             EditorUtility.SetDirty(controller);
@@ -818,7 +860,66 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             }
         }
 
-        private static Material CreateOrUpdateLitMaterial(string assetPath, Color color)
+        private static UIDocument CreateHudDocument(Transform parent)
+        {
+            var uxml = AssetDatabase.LoadAssetAtPath<VisualTreeAsset>(HudUxmlPath);
+            if (uxml == null)
+            {
+                throw new InvalidOperationException($"Missing Pathfinding HUD UXML at '{HudUxmlPath}'.");
+            }
+
+            var theme = AssetDatabase.LoadAssetAtPath<ThemeStyleSheet>(HudThemePath);
+            if (theme == null)
+            {
+                throw new InvalidOperationException($"Missing Pathfinding HUD ThemeStyleSheet at '{HudThemePath}'.");
+            }
+
+            var panelSettings = AssetDatabase.LoadAssetAtPath<PanelSettings>(HudPanelSettingsPath);
+            if (panelSettings == null)
+            {
+                panelSettings = ScriptableObject.CreateInstance<PanelSettings>();
+                AssetDatabase.CreateAsset(panelSettings, HudPanelSettingsPath);
+            }
+
+            panelSettings.themeStyleSheet = theme;
+            panelSettings.scaleMode = PanelScaleMode.ScaleWithScreenSize;
+            panelSettings.referenceResolution = new Vector2Int(
+                Mathf.RoundToInt(PathfindingDemoConstants.HudReferenceWidth),
+                Mathf.RoundToInt(PathfindingDemoConstants.HudReferenceHeight)
+            );
+            panelSettings.screenMatchMode = PanelScreenMatchMode.MatchWidthOrHeight;
+            panelSettings.match = PathfindingDemoConstants.HudScreenMatch;
+            panelSettings.sortingOrder = HudSortingOrder;
+            panelSettings.clearColor = false;
+            panelSettings.clearDepthStencil = true;
+            EditorUtility.SetDirty(panelSettings);
+
+            var hudGo = new GameObject("HudDocument");
+            hudGo.transform.SetParent(parent, false);
+            var document = hudGo.AddComponent<UIDocument>();
+            document.panelSettings = panelSettings;
+            document.visualTreeAsset = uxml;
+            document.sortingOrder = HudSortingOrder;
+            return document;
+        }
+
+        private static Texture2D LoadRequiredTexture(string assetPath)
+        {
+            var texture = AssetDatabase.LoadAssetAtPath<Texture2D>(assetPath);
+            if (texture == null)
+            {
+                throw new InvalidOperationException($"Required Kenney texture not found at '{assetPath}'.");
+            }
+
+            return texture;
+        }
+
+        private static Material CreateOrUpdateLitMaterial(
+            string assetPath,
+            Color color,
+            Texture2D baseMap = null,
+            Vector2? textureScale = null
+        )
         {
             var shader = Shader.Find("Universal Render Pipeline/Lit");
             if (shader == null)
@@ -855,6 +956,24 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
             if (mat.HasProperty("_Color"))
             {
                 mat.SetColor("_Color", color);
+            }
+
+            if (mat.HasProperty("_BaseMap"))
+            {
+                mat.SetTexture("_BaseMap", baseMap);
+                if (textureScale.HasValue)
+                {
+                    mat.SetTextureScale("_BaseMap", textureScale.Value);
+                }
+            }
+
+            if (mat.HasProperty("_MainTex"))
+            {
+                mat.SetTexture("_MainTex", baseMap);
+                if (textureScale.HasValue)
+                {
+                    mat.SetTextureScale("_MainTex", textureScale.Value);
+                }
             }
 
             mat.enableInstancing = true;

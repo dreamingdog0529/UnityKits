@@ -4,6 +4,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
 using UnityKits.Pathfinding;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.FlowField;
@@ -66,6 +67,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private PathfindingFieldVisualizer _fieldVisualizer;
 
         [SerializeField]
+        private UIDocument _hudDocument;
+
+        [SerializeField]
         private LayerMask _terrainLayerMask = ~0;
 
         private readonly List<PathWaypoint> _waypointScratch = new List<PathWaypoint>(128);
@@ -117,6 +121,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
         private float _lastAppliedAspect = -1f;
         private Camera _cachedMainCamera;
         private Func<Vector2, bool> _isPointInsideGuiDelegate;
+        private PathfindingDemoHudPresenter _hudPresenter;
         private bool _isInitialized;
 
         public NavigationVolumeAsset VolumeAsset => _volumeAsset;
@@ -164,7 +169,8 @@ namespace UnityKits.Sandbox.PathfindingDemo
             LineRenderer surfacePathLine,
             LineRenderer airPathLine,
             PathfindingFieldVisualizer fieldVisualizer,
-            LineRenderer[] candidatePathLines = null
+            LineRenderer[] candidatePathLines = null,
+            UIDocument hudDocument = null
         )
         {
             _volumeAsset = volumeAsset;
@@ -181,6 +187,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             _airPathLine = airPathLine;
             _fieldVisualizer = fieldVisualizer;
             _candidatePathLines = candidatePathLines;
+            _hudDocument = hudDocument;
         }
 
         private void Start()
@@ -208,16 +215,23 @@ namespace UnityKits.Sandbox.PathfindingDemo
             {
                 StepSimulation(dt);
             }
+
+            RefreshHud();
         }
 
-        private void OnGUI()
+        private void OnDestroy()
         {
-            if (!_isInitialized)
+            DisposeResources();
+        }
+
+        private void RefreshHud()
+        {
+            if (_hudPresenter == null || !_isInitialized)
             {
                 return;
             }
 
-            var state = new PathfindingDemoGuiState(
+            var state = new PathfindingDemoHudState(
                 _currentGoal,
                 _fieldMode,
                 _groundArrived,
@@ -232,43 +246,44 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 _routeDisplayModel,
                 _isGuiCollapsed
             );
-
-            var command = PathfindingDemoGui.Draw(in state);
-            switch (command)
-            {
-                case PathfindingDemoGuiCommand.RestartAll:
-                    RestartAll();
-                    break;
-                case PathfindingDemoGuiCommand.RestartGround:
-                    RestartMode(LocomotionMode.Ground);
-                    break;
-                case PathfindingDemoGuiCommand.RestartSurface:
-                    RestartMode(LocomotionMode.Surface);
-                    break;
-                case PathfindingDemoGuiCommand.RestartAir:
-                    RestartMode(LocomotionMode.Air);
-                    break;
-                case PathfindingDemoGuiCommand.CycleFieldVisualization:
-                    CycleFieldVisualization();
-                    break;
-                case PathfindingDemoGuiCommand.ResetGoal:
-                    ResetGoal();
-                    break;
-                case PathfindingDemoGuiCommand.ResetView:
-                    ResetCameraView();
-                    break;
-                case PathfindingDemoGuiCommand.ToggleCandidateRoutes:
-                    SetCandidateRoutesVisible(!_showCandidateRoutes);
-                    break;
-                case PathfindingDemoGuiCommand.ToggleCollapsed:
-                    SetGuiCollapsed(!_isGuiCollapsed);
-                    break;
-            }
+            _hudPresenter.Render(in state);
         }
 
-        private void OnDestroy()
+        private void HandleHudCommand(PathfindingDemoHudCommand command)
         {
-            DisposeResources();
+            switch (command)
+            {
+                case PathfindingDemoHudCommand.RestartAll:
+                    RestartAll();
+                    break;
+                case PathfindingDemoHudCommand.RestartGround:
+                    RestartMode(LocomotionMode.Ground);
+                    break;
+                case PathfindingDemoHudCommand.RestartSurface:
+                    RestartMode(LocomotionMode.Surface);
+                    break;
+                case PathfindingDemoHudCommand.RestartAir:
+                    RestartMode(LocomotionMode.Air);
+                    break;
+                case PathfindingDemoHudCommand.CycleFieldVisualization:
+                    CycleFieldVisualization();
+                    break;
+                case PathfindingDemoHudCommand.ResetGoal:
+                    ResetGoal();
+                    break;
+                case PathfindingDemoHudCommand.ResetView:
+                    ResetCameraView();
+                    break;
+                case PathfindingDemoHudCommand.ToggleCandidateRoutes:
+                    SetCandidateRoutesVisible(!_showCandidateRoutes);
+                    break;
+                case PathfindingDemoHudCommand.ToggleCollapsed:
+                    SetGuiCollapsed(!_isGuiCollapsed);
+                    break;
+                case PathfindingDemoHudCommand.BackToMenu:
+                    DemoSceneCatalog.LoadMenu();
+                    break;
+            }
         }
 
         public void ApplyCameraFraming(Camera targetCamera, float? explicitAspect = null)
@@ -369,6 +384,17 @@ namespace UnityKits.Sandbox.PathfindingDemo
                 ApplyGoalInternal(initialGoal);
                 SyncAllVisuals(0f);
                 _isInitialized = true;
+
+                if (_hudDocument == null)
+                {
+                    _hudDocument = GetComponentInChildren<UIDocument>(includeInactive: true);
+                }
+
+                if (_hudDocument != null)
+                {
+                    _hudPresenter = new PathfindingDemoHudPresenter(_hudDocument, HandleHudCommand);
+                    RefreshHud();
+                }
             }
             catch
             {
@@ -406,6 +432,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             PopulateCrowd(LocomotionMode.Surface);
             PopulateCrowd(LocomotionMode.Air);
             SyncAllVisuals(0f);
+            RefreshHud();
         }
 
         public void RestartMode(LocomotionMode mode)
@@ -417,6 +444,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
             PopulateCrowd(mode);
             SyncAllVisuals(0f);
+            RefreshHud();
         }
 
         public void ResetGoal()
@@ -443,6 +471,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             if (_isInitialized)
             {
                 RefreshFieldVisualizer();
+                RefreshHud();
             }
         }
 
@@ -451,11 +480,13 @@ namespace UnityKits.Sandbox.PathfindingDemo
             _showCandidateRoutes = visible;
             _routeComparison.SyncLineRenderers(_candidatePathLines, _showCandidateRoutes);
             RebuildRouteDisplayModel();
+            RefreshHud();
         }
 
         public void SetGuiCollapsed(bool collapsed)
         {
             _isGuiCollapsed = collapsed;
+            RefreshHud();
         }
 
         public void ResetCameraView()
@@ -472,20 +503,12 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         public bool IsScreenPointInsideActiveGui(Vector2 screenPos)
         {
-            var panelHeight = _isGuiCollapsed
-                ? PathfindingDemoConstants.GuiPanelCollapsedHeight
-                : PathfindingDemoConstants.GuiPanelExpandedHeight;
-            var layout = DemoGuiLayout.ComputeCurrentPanelLayout(
-                PathfindingDemoConstants.GuiPanelWidth,
-                panelHeight,
-                PathfindingDemoConstants.GuiPanelMargin
-            );
-            return DemoGuiLayout.IsScreenPointInsidePanel(
-                screenPos,
-                Screen.height,
-                layout,
-                PathfindingDemoConstants.GuiHitPadding
-            );
+            if (_hudPresenter != null)
+            {
+                return _hudPresenter.IsScreenPointInsideHud(screenPos, _isGuiCollapsed);
+            }
+
+            return PathfindingDemoHudPresenter.IsScreenPointInsideFallbackRect(screenPos, _isGuiCollapsed);
         }
 
         public bool TryTapScreenPoint(Vector2 screenPos, Camera cameraOverride = null)
@@ -567,6 +590,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         private void DisposeResources()
         {
+            _hudPresenter?.Dispose();
+            _hudPresenter = null;
+
             _groundCrowd?.Dispose();
             _surfaceCrowd?.Dispose();
             _airCrowd?.Dispose();
@@ -681,6 +707,7 @@ namespace UnityKits.Sandbox.PathfindingDemo
             RefreshArrivedCounts();
 
             RefreshFieldVisualizer();
+            RefreshHud();
             return groundExact && surfaceExact && airExact;
         }
 

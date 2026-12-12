@@ -2,12 +2,14 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Linq;
+using System.Reflection;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.ProBuilder;
 using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
+using UnityEngine.UIElements;
 using UnityKits.Pathfinding;
 using UnityKits.Pathfinding.FlowField;
 using UnityKits.Sandbox.DemoCommon;
@@ -2159,6 +2161,356 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
 
             LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_TerrainMaterials_UseKenneyPrototypeTextures()
+        {
+            yield return LoadDemoScene();
+
+            var terrainRoot = GameObject.Find("TerrainRoot");
+            Assert.That(terrainRoot, Is.Not.Null, "TerrainRoot must exist in demo scene.");
+
+            var renderers = terrainRoot.GetComponentsInChildren<MeshRenderer>(includeInactive: false);
+            Assert.That(renderers.Length, Is.GreaterThanOrEqualTo(15));
+
+            var uniqueMaterials = new HashSet<Material>();
+            foreach (var r in renderers)
+            {
+                Assert.That(r.sharedMaterial, Is.Not.Null, $"Terrain '{r.name}' must have a material.");
+                uniqueMaterials.Add(r.sharedMaterial);
+            }
+
+            Assert.That(uniqueMaterials.Count, Is.GreaterThanOrEqualTo(6), "All 6 terrain materials must be used.");
+            foreach (var mat in uniqueMaterials)
+            {
+                var baseMap = mat.HasProperty("_BaseMap") ? mat.GetTexture("_BaseMap") : mat.mainTexture;
+                Assert.That(
+                    baseMap,
+                    Is.Not.Null,
+                    $"Terrain material '{mat.name}' must have a Prototype Textures _BaseMap assigned."
+                );
+                Assert.That(
+                    baseMap.name,
+                    Does.StartWith("texture_"),
+                    $"Terrain material '{mat.name}' texture '{baseMap.name}' must come from Kenney Prototype Textures."
+                );
+            }
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        [UnityTest]
+        public IEnumerator DemoScene_UiToolkitHud_WiresControlsAndBlocksPointerHits()
+        {
+            yield return LoadDemoScene();
+
+            var controller = Object.FindAnyObjectByType<PathfindingDemoController>();
+            Assert.That(controller, Is.Not.Null);
+
+            var onGuiMethod = typeof(PathfindingDemoController).GetMethod(
+                "OnGUI",
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic
+            );
+            Assert.That(onGuiMethod, Is.Null, "PathfindingDemoController must not retain legacy IMGUI OnGUI.");
+
+            var uiDocument = Object.FindAnyObjectByType<UIDocument>();
+            Assert.That(uiDocument, Is.Not.Null, "PathfindingDemoScene must contain a UI Toolkit UIDocument.");
+            Assert.That(uiDocument.panelSettings, Is.Not.Null, "UIDocument must reference PanelSettings.");
+            Assert.That(uiDocument.visualTreeAsset, Is.Not.Null, "UIDocument must reference UXML.");
+
+            var root = uiDocument.rootVisualElement;
+            Assert.That(root, Is.Not.Null);
+            var panel = root.Q<VisualElement>("hud-panel");
+            var collapsedSection = root.Q<VisualElement>("collapsed-section");
+            var expandedSection = root.Q<VisualElement>("expanded-section");
+            Assert.That(panel, Is.Not.Null, "UXML must define hud-panel.");
+            Assert.That(collapsedSection, Is.Not.Null);
+            Assert.That(expandedSection, Is.Not.Null);
+
+            var expectedButtons = new[]
+            {
+                "toggle-collapsed-button",
+                "expand-button",
+                "collapsed-reset-view-button",
+                "restart-all-button",
+                "reset-goal-button",
+                "reset-view-button",
+                "restart-ground-button",
+                "restart-surface-button",
+                "restart-air-button",
+                "field-overlay-button",
+                "candidates-toggle-button",
+                "back-to-menu-button",
+            };
+            foreach (var buttonName in expectedButtons)
+            {
+                Assert.That(panel.Q<Button>(buttonName), Is.Not.Null, $"UXML HUD must contain button '{buttonName}'.");
+            }
+
+            yield return null;
+
+            var expandedBound = panel.worldBound;
+            Assert.That(
+                expandedBound.width > 0f && expandedBound.height > 0f,
+                Is.True,
+                $"HUD panel worldBound must have non-zero size (actual: {expandedBound})."
+            );
+
+            var panelBg = panel.resolvedStyle.backgroundImage;
+            Assert.That(
+                panelBg.texture != null || panelBg.sprite != null,
+                Is.True,
+                "hud-panel backgroundImage must resolve to a Texture2D or Sprite."
+            );
+
+            var styledButtonNames = new[]
+            {
+                "restart-all-button",
+                "restart-ground-button",
+                "restart-surface-button",
+                "restart-air-button",
+                "back-to-menu-button",
+            };
+            foreach (var buttonName in styledButtonNames)
+            {
+                var btn = panel.Q<Button>(buttonName);
+                var btnBg = btn.resolvedStyle.backgroundImage;
+                Assert.That(
+                    btnBg.texture != null || btnBg.sprite != null,
+                    Is.True,
+                    $"Button '{buttonName}' backgroundImage must resolve to a Texture2D or Sprite."
+                );
+            }
+
+            var titleLabel = panel.Q<Label>("hud-title");
+            var goalLabel = panel.Q<Label>("goal-label");
+            var groundStatusLabel = panel.Q<Label>("ground-status-label");
+            var surfaceStatusLabel = panel.Q<Label>("surface-status-label");
+            var airStatusLabel = panel.Q<Label>("air-status-label");
+            Assert.That(titleLabel, Is.Not.Null);
+            Assert.That(titleLabel.text, Is.EqualTo("Pathfinding Demo"));
+            Assert.That(goalLabel, Is.Not.Null);
+            Assert.That(goalLabel.text, Does.StartWith("Goal:"));
+            Assert.That(groundStatusLabel, Is.Not.Null);
+            Assert.That(groundStatusLabel.text, Does.Contain($"/{PathfindingDemoConstants.AgentsPerMode}"));
+            Assert.That(surfaceStatusLabel, Is.Not.Null);
+            Assert.That(surfaceStatusLabel.text, Does.Contain($"/{PathfindingDemoConstants.AgentsPerMode}"));
+            Assert.That(airStatusLabel, Is.Not.Null);
+            Assert.That(airStatusLabel.text, Does.Contain($"/{PathfindingDemoConstants.AgentsPerMode}"));
+
+            var topLeftInsideHud = new Vector2(40f, Screen.height - 40f);
+            var bottomRightOutsideHud = new Vector2(Screen.width - 20f, 20f);
+            var visualTreeBound = panel.panel.visualTree.worldBound;
+            var scaleX = Screen.width / Mathf.Max(1f, visualTreeBound.width);
+            var scaleY = Screen.height / Mathf.Max(1f, visualTreeBound.height);
+            var lowerPanelScreenPos = new Vector2(
+                (expandedBound.xMin + expandedBound.xMax) * 0.5f * scaleX,
+                Screen.height - (expandedBound.yMax - 24f) * scaleY
+            );
+
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(topLeftInsideHud),
+                Is.True,
+                "Point inside UI Toolkit HUD panel must be blocked from terrain/camera input."
+            );
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(lowerPanelScreenPos),
+                Is.True,
+                "Lower region of expanded HUD panel must be blocked from terrain/camera input."
+            );
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(bottomRightOutsideHud),
+                Is.False,
+                "Point outside UI Toolkit HUD panel must remain free for terrain/camera input."
+            );
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(new Vector2(-10f, Screen.height - 40f)),
+                Is.False,
+                "Out-of-screen point must never be treated as inside HUD."
+            );
+
+            var initialCandidates = controller.ShowCandidateRoutes;
+            var candidatesButton = panel.Q<Button>("candidates-toggle-button");
+            Assert.That(candidatesButton.ClassListContains("uk-pf-btn-blue"), Is.EqualTo(initialCandidates));
+            Assert.That(candidatesButton.ClassListContains("uk-pf-btn-grey"), Is.EqualTo(!initialCandidates));
+            SubmitButton(candidatesButton);
+
+            yield return null;
+            Assert.That(
+                controller.ShowCandidateRoutes,
+                Is.EqualTo(!initialCandidates),
+                "Candidates toggle button must toggle candidate route visibility."
+            );
+            Assert.That(candidatesButton.ClassListContains("uk-pf-btn-blue"), Is.EqualTo(!initialCandidates));
+            Assert.That(candidatesButton.ClassListContains("uk-pf-btn-grey"), Is.EqualTo(initialCandidates));
+
+            var initialFieldMode = controller.FieldMode;
+            var fieldButton = panel.Q<Button>("field-overlay-button");
+            Assert.That(fieldButton.ClassListContains("uk-pf-btn-grey"), Is.True);
+            Assert.That(fieldButton.ClassListContains("uk-pf-btn-blue"), Is.False);
+            SubmitButton(fieldButton);
+
+            yield return null;
+            Assert.That(
+                controller.FieldMode,
+                Is.Not.EqualTo(initialFieldMode),
+                "Field overlay button must cycle FieldVisualizationMode."
+            );
+            Assert.That(fieldButton.ClassListContains("uk-pf-btn-blue"), Is.True);
+            Assert.That(fieldButton.ClassListContains("uk-pf-btn-grey"), Is.False);
+
+            // Reset Goal button wiring & goal label sync
+            var customGoal = new Vector3(12f, PathfindingDemoConstants.UpperTerraceTopY + 0.375f, 21f);
+            Assert.That(controller.SetGoalWorld(customGoal), Is.True);
+            Assert.That(goalLabel.text, Does.Contain("12.0"));
+            SubmitButton(panel.Q<Button>("reset-goal-button"));
+
+            yield return null;
+            Assert.That(
+                Vector3.Distance(controller.CurrentGoal, PathfindingDemoConstants.DefaultGoalPosition),
+                Is.LessThan(0.05f),
+                "Reset Goal button must restore default goal position."
+            );
+            Assert.That(goalLabel.text, Does.Contain($"{PathfindingDemoConstants.DefaultGoalPosition.x:F1}"));
+
+            // Reset View button wiring
+            controller.SetCameraPose(new Vector3(10f, 2f, 5f), 90f, 35f, 40f);
+            SubmitButton(panel.Q<Button>("reset-view-button"));
+
+            yield return null;
+            Assert.That(
+                controller.CameraRig.YawDegrees,
+                Is.EqualTo(PathfindingDemoConstants.CameraDefaultYawDegrees).Within(0.05f),
+                "Reset View button must restore default camera yaw."
+            );
+            Assert.That(
+                controller.CameraRig.Distance,
+                Is.EqualTo(PathfindingDemoConstants.CameraDefaultDistance).Within(0.05f),
+                "Reset View button must restore default camera distance."
+            );
+
+            // Restart All button wiring
+            controller.RestartAll();
+            var spawnGroundPos = ToVector3(controller.GroundCrowd.GetPosition(0));
+            var spawnSurfacePos = ToVector3(controller.SurfaceCrowd.GetPosition(0));
+            var spawnAirPos = ToVector3(controller.AirCrowd.GetPosition(0));
+            for (var i = 0; i < 40; i++)
+            {
+                controller.StepSimulation(FixedSimStep);
+            }
+
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Is.GreaterThan(3f)
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Is.GreaterThan(3f)
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Is.GreaterThan(3f)
+            );
+
+            SubmitButton(panel.Q<Button>("restart-all-button"));
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Is.LessThan(0.05f),
+                "Restart All button must reset Ground agents."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Is.LessThan(0.05f),
+                "Restart All button must reset Surface agents."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Is.LessThan(0.05f),
+                "Restart All button must reset Air agents."
+            );
+
+            // Per-mode restart buttons wiring
+            for (var i = 0; i < 40; i++)
+            {
+                controller.StepSimulation(FixedSimStep);
+            }
+
+            SubmitButton(panel.Q<Button>("restart-ground-button"));
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Is.LessThan(0.05f),
+                "Restart Ground button must reset Ground agents."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Is.GreaterThan(3f),
+                "Restart Ground button must not reset Surface agents."
+            );
+
+            SubmitButton(panel.Q<Button>("restart-surface-button"));
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Is.LessThan(0.05f),
+                "Restart Surface button must reset Surface agents."
+            );
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Is.GreaterThan(3f),
+                "Restart Surface button must not reset Air agents."
+            );
+
+            SubmitButton(panel.Q<Button>("restart-air-button"));
+            Assert.That(
+                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Is.LessThan(0.05f),
+                "Restart Air button must reset Air agents."
+            );
+
+            // Collapse -> lower region unblocks -> collapsed Reset View -> Expand
+            Assert.That(controller.IsGuiCollapsed, Is.False);
+            var collapseButton = panel.Q<Button>("toggle-collapsed-button");
+            Assert.That(collapseButton.text, Is.EqualTo("[-]"));
+            SubmitButton(collapseButton);
+
+            yield return null;
+            Assert.That(controller.IsGuiCollapsed, Is.True, "Collapse button must collapse HUD.");
+            Assert.That(collapseButton.text, Is.EqualTo("[+]"));
+            Assert.That(expandedSection.ClassListContains("uk-pf-hidden"), Is.True);
+            Assert.That(collapsedSection.ClassListContains("uk-pf-hidden"), Is.False);
+            Assert.That(
+                controller.IsScreenPointInsideActiveGui(lowerPanelScreenPos),
+                Is.False,
+                "Former lower expanded panel region must no longer block pointer hits after collapsing."
+            );
+
+            controller.SetCameraPose(new Vector3(-8f, 2f, -4f), -75f, 30f, 36f);
+            SubmitButton(panel.Q<Button>("collapsed-reset-view-button"));
+
+            yield return null;
+            Assert.That(
+                controller.CameraRig.YawDegrees,
+                Is.EqualTo(PathfindingDemoConstants.CameraDefaultYawDegrees).Within(0.05f),
+                "Collapsed Reset View button must restore default camera yaw."
+            );
+
+            SubmitButton(panel.Q<Button>("expand-button"));
+
+            yield return null;
+            Assert.That(controller.IsGuiCollapsed, Is.False, "Expand button must expand HUD.");
+            Assert.That(collapseButton.text, Is.EqualTo("[-]"));
+            Assert.That(expandedSection.ClassListContains("uk-pf-hidden"), Is.False);
+            Assert.That(collapsedSection.ClassListContains("uk-pf-hidden"), Is.True);
+
+            LogAssert.NoUnexpectedReceived();
+        }
+
+        private static void SubmitButton(Button button)
+        {
+            Assert.That(button, Is.Not.Null);
+            using var submitEvent = NavigationSubmitEvent.GetPooled();
+            submitEvent.target = button;
+            button.SendEvent(submitEvent);
         }
 
         private static void ComputeCrowdSpreadMetrics(
