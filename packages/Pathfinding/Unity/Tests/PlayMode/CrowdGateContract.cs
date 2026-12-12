@@ -88,15 +88,21 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly string ControlKind;
         public readonly string WindowId;
         public readonly string DeadlineId;
+        public readonly string[] DeadlineIds;
         public readonly GateClockKind ClockKind;
         public readonly string MemoryTierRef;
         public readonly string QualityProfile;
         public readonly string TestFullName;
+        public readonly string InitialStateSha256;
+        public readonly string OfficialCounterpartCaseId;
+        public readonly int[] FireFrames;
+        public readonly string[] AliasRefs;
         public readonly GateComparisonEdge[] ComparisonEdges;
         public readonly string[] RequiredRawStreams;
         public readonly string[] EvidenceTypes;
         public readonly string[] Stages;
         public readonly string[] MandatoryInvariants;
+        public readonly string[] KnownNegativeIds;
 
         public GateCaseContract(
             string caseId,
@@ -116,15 +122,21 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             string controlKind,
             string windowId,
             string deadlineId,
+            string[] deadlineIds,
             GateClockKind clockKind,
             string memoryTierRef,
             string qualityProfile,
             string testFullName,
+            string initialStateSha256,
+            string officialCounterpartCaseId,
+            int[] fireFrames,
+            string[] aliasRefs,
             GateComparisonEdge[] comparisonEdges,
             string[] requiredRawStreams,
             string[] evidenceTypes,
             string[] stages,
-            string[] mandatoryInvariants
+            string[] mandatoryInvariants,
+            string[] knownNegativeIds
         )
         {
             CaseId = caseId;
@@ -145,15 +157,21 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             ControlKind = controlKind;
             WindowId = windowId;
             DeadlineId = deadlineId;
+            DeadlineIds = deadlineIds ?? Array.Empty<string>();
             ClockKind = clockKind;
             MemoryTierRef = memoryTierRef;
             QualityProfile = qualityProfile;
             TestFullName = testFullName;
+            InitialStateSha256 = initialStateSha256 ?? string.Empty;
+            OfficialCounterpartCaseId = officialCounterpartCaseId ?? string.Empty;
+            FireFrames = fireFrames ?? Array.Empty<int>();
+            AliasRefs = aliasRefs ?? Array.Empty<string>();
             ComparisonEdges = comparisonEdges ?? Array.Empty<GateComparisonEdge>();
             RequiredRawStreams = requiredRawStreams ?? Array.Empty<string>();
             EvidenceTypes = evidenceTypes ?? Array.Empty<string>();
             Stages = stages ?? Array.Empty<string>();
             MandatoryInvariants = mandatoryInvariants ?? Array.Empty<string>();
+            KnownNegativeIds = knownNegativeIds ?? Array.Empty<string>();
         }
     }
 
@@ -236,6 +254,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly Dictionary<string, GateCaseContract> CasesById;
         public readonly Dictionary<string, string[]> StageCaseIds;
         public readonly Dictionary<string, string[]> TestEntrypointCaseIds;
+        public readonly Dictionary<string, string> GroupCReferences;
         public readonly HashSet<string> ViolationIds;
 
         public CrowdFrozenContract(
@@ -248,6 +267,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             Dictionary<string, GateCaseContract> casesById,
             Dictionary<string, string[]> stageCaseIds,
             Dictionary<string, string[]> testEntrypointCaseIds,
+            Dictionary<string, string> groupCReferences,
             HashSet<string> violationIds
         )
         {
@@ -260,6 +280,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             CasesById = casesById;
             StageCaseIds = stageCaseIds;
             TestEntrypointCaseIds = testEntrypointCaseIds;
+            GroupCReferences = groupCReferences;
             ViolationIds = violationIds;
         }
 
@@ -528,13 +549,45 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 violationSet.Add(RequireStringElement(violationList[i], "violation_ids"));
             }
 
+            // Require deterministic hash, PRNG, and legacy H policy sections.
+            RequireObject(root, "initial_state_hash_spec");
+            RequireObject(root, "prng_spec");
+            RequireObject(root, "f_reopen_legacy_h_policy");
+
+            var negCatalogArr = RequireArray(root, "negative_catalog");
+            var negCatalogMap = new Dictionary<string, string>(negCatalogArr.Count, StringComparer.Ordinal);
+            for (var i = 0; i < negCatalogArr.Count; i++)
+            {
+                var nObj = RequireObjectElement(negCatalogArr[i], "negative_catalog");
+                var nid = RequireString(nObj, "id");
+                var nviol = RequireString(nObj, "expected_violation");
+                if (!violationSet.Contains(nviol))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"negative_catalog entry '{nid}' references unknown violation '{nviol}'."
+                    );
+                }
+
+                if (negCatalogMap.ContainsKey(nid))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Duplicate negative_catalog id '{nid}'."
+                    );
+                }
+
+                negCatalogMap.Add(nid, nviol);
+            }
+
             var rawCases = RequireArray(root, "cases");
             var parsedCases = new GateCaseContract[rawCases.Count];
             var casesById = new Dictionary<string, GateCaseContract>(rawCases.Count, StringComparer.Ordinal);
+            var referencedNegIds = new HashSet<string>(StringComparer.Ordinal);
             for (var i = 0; i < rawCases.Count; i++)
             {
                 var cObj = RequireObjectElement(rawCases[i], "cases");
-                var parsed = ParseCase(cObj);
+                var parsed = ParseCase(cObj, negCatalogMap, referencedNegIds);
                 if (casesById.ContainsKey(parsed.CaseId))
                 {
                     throw new CrowdContractException(
@@ -547,7 +600,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 casesById.Add(parsed.CaseId, parsed);
             }
 
-            // Verify every comparison edge targets an existing case_id in the frozen contract.
+            if (referencedNegIds.Count != negCatalogMap.Count)
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"negative_catalog ({negCatalogMap.Count}) does not match referenced case known_negatives ({referencedNegIds.Count})."
+                );
+            }
+
+            // Verify every comparison edge and official counterpart targets an existing case_id.
             for (var i = 0; i < parsedCases.Length; i++)
             {
                 var edges = parsedCases[i].ComparisonEdges;
@@ -561,6 +622,69 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                         );
                     }
                 }
+
+                if (
+                    !string.IsNullOrEmpty(parsedCases[i].OfficialCounterpartCaseId)
+                    && !casesById.ContainsKey(parsedCases[i].OfficialCounterpartCaseId)
+                )
+                {
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"Case '{parsedCases[i].CaseId}' references missing counterpart '{parsedCases[i].OfficialCounterpartCaseId}'."
+                    );
+                }
+            }
+
+            var groupCRefArr = RequireArray(root, "group_c_references");
+            var groupCReferences = new Dictionary<string, string>(groupCRefArr.Count, StringComparer.Ordinal);
+            for (var i = 0; i < groupCRefArr.Count; i++)
+            {
+                var rObj = RequireObjectElement(groupCRefArr[i], "group_c_references");
+                var aliasId = RequireString(rObj, "c_alias_id");
+                var targetId = RequireString(rObj, "target_case_id");
+                if (!casesById.ContainsKey(targetId))
+                {
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"Group C alias '{aliasId}' targets unknown case_id '{targetId}'."
+                    );
+                }
+
+                groupCReferences.Add(aliasId, targetId);
+            }
+
+            var soMatrixArr = RequireArray(root, "so_load_control_matrix");
+            for (var i = 0; i < soMatrixArr.Count; i++)
+            {
+                var mObj = RequireObjectElement(soMatrixArr[i], "so_load_control_matrix");
+                var fwd = RequireObject(mObj, "forward_pair");
+                var rev = RequireObject(mObj, "reverse_pair");
+                var pairIds = new[]
+                {
+                    RequireString(fwd, "first_enabled_case_id"),
+                    RequireString(fwd, "second_disabled_case_id"),
+                    RequireString(rev, "first_disabled_case_id"),
+                    RequireString(rev, "second_enabled_case_id"),
+                };
+                for (var p = 0; p < pairIds.Length; p++)
+                {
+                    if (!casesById.ContainsKey(pairIds[p]))
+                    {
+                        throw new CrowdContractException(
+                            ViolationCaseSet,
+                            $"so_load_control_matrix references missing case_id '{pairIds[p]}'."
+                        );
+                    }
+                }
+
+                var unloadedId = OptionalString(mObj, "isolated_unloaded_case_id");
+                if (!string.IsNullOrEmpty(unloadedId) && !casesById.ContainsKey(unloadedId))
+                {
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"so_load_control_matrix references missing unloaded case_id '{unloadedId}'."
+                    );
+                }
             }
 
             var stagesObj = RequireObject(root, "stages");
@@ -569,6 +693,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 var arr = RequireArrayElement(kv.Value, kv.Key);
                 var ids = ToStringArray(arr, kv.Key);
+                var stageSet = new HashSet<string>(ids, StringComparer.Ordinal);
                 for (var i = 0; i < ids.Length; i++)
                 {
                     if (!casesById.ContainsKey(ids[i]))
@@ -576,6 +701,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                         throw new CrowdContractException(
                             ViolationCaseSet,
                             $"Stage '{kv.Key}' references unknown case_id '{ids[i]}'."
+                        );
+                    }
+                }
+
+                for (var i = 0; i < parsedCases.Length; i++)
+                {
+                    var hasStage = Array.IndexOf(parsedCases[i].Stages, kv.Key) >= 0;
+                    if (hasStage != stageSet.Contains(parsedCases[i].CaseId))
+                    {
+                        throw new CrowdContractException(
+                            ViolationCaseSet,
+                            $"Stage '{kv.Key}' bidirectional mismatch on case '{parsedCases[i].CaseId}'."
                         );
                     }
                 }
@@ -602,11 +739,16 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 casesById,
                 stageCaseIds,
                 testEntrypointCaseIds,
+                groupCReferences,
                 violationSet
             );
         }
 
-        private static GateCaseContract ParseCase(Dictionary<string, object> obj)
+        private static GateCaseContract ParseCase(
+            Dictionary<string, object> obj,
+            Dictionary<string, string> negCatalogMap,
+            HashSet<string> referencedNegIds
+        )
         {
             var caseId = RequireString(obj, "case_id");
             var tokens = caseId.Split('.');
@@ -615,6 +757,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 throw new CrowdContractException(
                     ViolationCaseSet,
                     $"case_id '{caseId}' must have exactly {CaseIdTokenCount} tokens."
+                );
+            }
+
+            var initialSha = RequireString(obj, "initial_state_sha256");
+            if (!IsLowercaseHex64(initialSha))
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"case_id '{caseId}' has invalid initial_state_sha256 '{initialSha}'."
                 );
             }
 
@@ -637,6 +788,52 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 );
             }
 
+            var scenarioObj = RequireObject(obj, "scenario_spec");
+            var fireFramesArr = RequireArray(scenarioObj, "fire_frames");
+            var fireFrames = new int[fireFramesArr.Count];
+            for (var i = 0; i < fireFramesArr.Count; i++)
+            {
+                if (fireFramesArr[i] is not long fNum)
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"case_id '{caseId}' fire_frames must contain integers."
+                    );
+                }
+
+                fireFrames[i] = (int)fNum;
+            }
+
+            var knArr = RequireArray(obj, "known_negatives");
+            if (knArr.Count == 0)
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"case_id '{caseId}' must define at least one known_negatives entry."
+                );
+            }
+
+            var knIds = new string[knArr.Count];
+            for (var i = 0; i < knArr.Count; i++)
+            {
+                var knObj = RequireObjectElement(knArr[i], "known_negatives");
+                var knId = RequireString(knObj, "id");
+                var knViol = RequireString(knObj, "expected_violation");
+                if (
+                    !negCatalogMap.TryGetValue(knId, out var catViol)
+                    || !string.Equals(catViol, knViol, StringComparison.Ordinal)
+                )
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"case_id '{caseId}' known_negative '{knId}' does not match negative_catalog."
+                    );
+                }
+
+                knIds[i] = knId;
+                referencedNegIds.Add(knId);
+            }
+
             return new GateCaseContract(
                 caseId,
                 RequireString(obj, "group"),
@@ -655,16 +852,43 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 RequireString(obj, "control_kind"),
                 RequireString(obj, "window_id"),
                 OptionalString(obj, "deadline_id"),
+                ToStringArray(RequireArray(obj, "deadline_ids"), "deadline_ids"),
                 ParseClockKind(RequireString(obj, "clock_kind")),
                 OptionalString(obj, "memory_tier_ref"),
                 RequireString(obj, "quality_profile"),
                 RequireString(obj, "test_full_name"),
+                initialSha,
+                OptionalString(obj, "official_counterpart_case_id"),
+                fireFrames,
+                ToStringArray(RequireArray(obj, "alias_refs"), "alias_refs"),
                 edges,
                 ToStringArray(RequireArray(obj, "required_raw_streams"), "required_raw_streams"),
                 ToStringArray(RequireArray(obj, "evidence_types"), "evidence_types"),
                 ToStringArray(RequireArray(obj, "stages"), "stages"),
-                ToStringArray(RequireArray(obj, "mandatory_invariants"), "mandatory_invariants")
+                ToStringArray(RequireArray(obj, "mandatory_invariants"), "mandatory_invariants"),
+                knIds
             );
+        }
+
+        private static bool IsLowercaseHex64(string value)
+        {
+            if (string.IsNullOrEmpty(value) || value.Length != 64)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < 64; i++)
+            {
+                var ch = value[i];
+                var isDigit = ch >= '0' && ch <= '9';
+                var isHex = ch >= 'a' && ch <= 'f';
+                if (!isDigit && !isHex)
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         private static GateComparisonOperator ParseOperator(string op) =>

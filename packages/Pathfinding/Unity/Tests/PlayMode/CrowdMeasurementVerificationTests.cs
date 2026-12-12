@@ -32,10 +32,24 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.gc_zero_and_single_controls.calibration";
         public const string GcMutationAndRayCaseId =
             "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.mutation_and_ray_collect.calibration";
-        public const string GcSoDisabledCaseId =
-            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.gc_so_disabled.load_control";
-        public const string GcSoUnloadedCaseId =
-            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.gc_so_unloaded.load_control";
+        public const string GcSoSmallNormalEnFwdCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_normal_en_fwd.load_control";
+        public const string GcSoSmallNormalDisFwdCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_normal_dis_fwd.load_control";
+        public const string GcSoSmallNormalDisRevCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_normal_dis_rev.load_control";
+        public const string GcSoSmallNormalEnRevCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_normal_en_rev.load_control";
+        public const string GcSoSmallNormalUnloadedCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_normal_unloaded.load_control";
+        public const string GcSoSmallMutEnFwdCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_mut_en_fwd.load_control";
+        public const string GcSoSmallMutDisFwdCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_mut_dis_fwd.load_control";
+        public const string GcSoSmallMutDisRevCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_mut_dis_rev.load_control";
+        public const string GcSoSmallMutEnRevCaseId =
+            "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.so_load_small_mut_en_rev.load_control";
         public const string InjectWarmupCaseId =
             "M.cal_small.64x32x64m.1p00m.T1.32-32-32.4g.normal.off.auto.inject_warmup.negative_probe";
         public const string InjectDestructionApplyCaseId =
@@ -93,9 +107,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             },
             [nameof(GcProbe_ZeroAllocAndIntentionalSingleAllocNegatives_DetectEveryPhase)] = new[]
             {
-                GcMutationAndRayCaseId,
-                GcSoDisabledCaseId,
-                GcSoUnloadedCaseId,
                 GcZeroAndSingleCaseId,
                 InjectAirStepCaseId,
                 InjectDestructionApplyCaseId,
@@ -104,6 +115,16 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 InjectSurfaceStepCaseId,
                 InjectTransformSyncCaseId,
                 InjectWarmupCaseId,
+                GcMutationAndRayCaseId,
+                GcSoSmallMutDisFwdCaseId,
+                GcSoSmallMutDisRevCaseId,
+                GcSoSmallMutEnFwdCaseId,
+                GcSoSmallMutEnRevCaseId,
+                GcSoSmallNormalDisFwdCaseId,
+                GcSoSmallNormalDisRevCaseId,
+                GcSoSmallNormalEnFwdCaseId,
+                GcSoSmallNormalEnRevCaseId,
+                GcSoSmallNormalUnloadedCaseId,
             },
             [nameof(PenetrationAndDeadlockOracle_PositiveAndNegativeControls_MatchExactContract)] = new[]
             {

@@ -53,15 +53,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             StringComparer.Ordinal
         )
         {
-            [nameof(G1_MemoryTiersAndLruStability_StayWithinCapsAndLowEvictionRate)] = 10,
-            [nameof(G2_DynamicDestruction_MeetsFrame0SpikeCeilingReflectionDelayAndRecovery)] = 24,
-            [nameof(G2_FootholdDropAndAirBlockage_MeetBoundaryAndSafetyControls)] = 48,
-            [nameof(G3_GroundCongestionOverpassAndBudgets_Meet600And1800Targets)] = 14,
+            [nameof(G1_MemoryTiersAndLruStability_StayWithinCapsAndLowEvictionRate)] = 16,
+            [nameof(G2_DynamicDestruction_MeetsFrame0SpikeCeilingReflectionDelayAndRecovery)] = 44,
+            [nameof(G2_FootholdDropAndAirBlockage_MeetBoundaryAndSafetyControls)] = 54,
+            [nameof(G3_GroundCongestionOverpassAndBudgets_Meet600And1800Targets)] = 16,
             [nameof(G4_ThreeModeParallelMultiGoalOptInAndTransformSync_MeetAllBudgets)] = 30,
-            [nameof(G4_Tier1_1000Agents_MultiGoalAndOptInPairs)] = 48,
-            [nameof(G4_Tier2_1000Agents_MultiGoalAndOptInPairs)] = 48,
-            [nameof(G4_Tier1_3000Agents_MultiGoalAndOptInPairs)] = 24,
-            [nameof(G4_Tier2_3000Agents_MultiGoalAndOptInPairs)] = 24,
+            [nameof(G4_Tier1_1000Agents_MultiGoalAndOptInPairs)] = 58,
+            [nameof(G4_Tier2_1000Agents_MultiGoalAndOptInPairs)] = 50,
+            [nameof(G4_Tier1_3000Agents_MultiGoalAndOptInPairs)] = 31,
+            [nameof(G4_Tier2_3000Agents_MultiGoalAndOptInPairs)] = 26,
             [nameof(G4_Air450_Aperture_FourAndSixteenMovingGoals)] = 4,
         };
 
