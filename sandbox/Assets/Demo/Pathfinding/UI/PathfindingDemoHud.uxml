@@ -42,6 +42,7 @@
                         <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-air" />
                         <ui:Label name="air-status-label" text="Air: 0/12 (--)" class="uk-pf-status-text" />
                     </ui:VisualElement>
+                    <ui:Label name="telemetry-label" text="Step: 0.00ms | G:0.00 S:0.00 A:0.00 | Tier: Orca" class="uk-pf-meta-text" />
                 </ui:VisualElement>
 
                 <ui:VisualElement class="uk-pf-divider" />
@@ -73,19 +74,33 @@
 
                 <ui:VisualElement class="uk-pf-actions">
                     <ui:VisualElement class="uk-pf-row">
+                        <ui:Button name="preset-36-button" text="36 Agents" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="preset-300-button" text="300 Agents" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="preset-1000-button" text="1000 Agents" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="uk-pf-row">
+                        <ui:Button name="multi-goal-toggle-button" text="Goals: Single [M]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="drop-decoy-button" text="Drop Decoy [D]" class="uk-pf-btn uk-pf-btn-yellow uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="uk-pf-row">
                         <ui:Button name="restart-all-button" text="Restart All [R]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
                         <ui:Button name="reset-goal-button" text="Reset Goal" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
                         <ui:Button name="reset-view-button" text="Reset View [V]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
                     </ui:VisualElement>
 
                     <ui:VisualElement class="uk-pf-row">
-                        <ui:Button name="restart-ground-button" text="Ground" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex" />
-                        <ui:Button name="restart-surface-button" text="Surface" class="uk-pf-btn uk-pf-btn-yellow uk-pf-btn-flex" />
-                        <ui:Button name="restart-air-button" text="Air" class="uk-pf-btn uk-pf-btn-green uk-pf-btn-flex uk-pf-btn-last" />
+                        <ui:Button name="restart-ground-button" text="Ground" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="restart-surface-button" text="Surface" class="uk-pf-btn uk-pf-btn-yellow uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="restart-air-button" text="Air" class="uk-pf-btn uk-pf-btn-green uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
                     </ui:VisualElement>
 
-                    <ui:Button name="field-overlay-button" text="Field Overlay: Off [F]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-full" />
-                    <ui:Button name="candidates-toggle-button" text="Candidates: ON [C]" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-full" />
+                    <ui:VisualElement class="uk-pf-row">
+                        <ui:Button name="field-overlay-button" text="Field Overlay: Off [F]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="candidates-toggle-button" text="Candidates: ON [C]" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
+                    </ui:VisualElement>
+
                     <ui:Button name="back-to-menu-button" text="Back to Menu" class="uk-pf-btn uk-pf-btn-red uk-pf-btn-full uk-pf-btn-back" />
                 </ui:VisualElement>
             </ui:VisualElement>

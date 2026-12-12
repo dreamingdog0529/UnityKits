@@ -40,7 +40,7 @@
 .uk-pf-panel {
     width: 504px;
     max-width: 94%;
-    padding: 16px 18px 18px 18px;
+    padding: 12px 16px 14px 16px;
     background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Grey/Default/button_rectangle_depth_border.png");
     -unity-slice-left: 16;
     -unity-slice-top: 16;
@@ -55,7 +55,7 @@
     flex-direction: row;
     align-items: center;
     justify-content: space-between;
-    margin-bottom: 10px;
+    margin-bottom: 8px;
 }
 
 .uk-pf-title {
@@ -186,7 +186,7 @@
 .uk-pf-divider {
     height: 4px;
     width: 100%;
-    margin: 6px 0 8px 0;
+    margin: 4px 0 6px 0;
     background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Extra/Default/divider.png");
     -unity-background-image-tint-color: var(--pf-divider-tint);
     background-color: var(--pf-transparent);
@@ -200,7 +200,7 @@
     flex-direction: row;
     align-items: stretch;
     justify-content: space-between;
-    margin-bottom: 6px;
+    margin-bottom: 5px;
 }
 
 .uk-pf-btn {
@@ -208,8 +208,8 @@
     font-size: var(--pf-font-size-btn);
     -unity-font-style: bold;
     -unity-text-align: middle-center;
-    height: 36px;
-    padding: 4px 8px 6px 8px;
+    height: 32px;
+    padding: 3px 8px 5px 8px;
     margin: 0;
     border-width: 0;
     border-color: var(--pf-transparent);

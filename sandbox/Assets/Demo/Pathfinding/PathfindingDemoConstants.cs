@@ -23,6 +23,29 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float VoxelSize = 0.75f;
         public const int AgentsPerMode = 12;
 
+        public const int PresetSmallTotal = 36;
+        public const int PresetMediumTotal = 300;
+        public const int PresetLargeTotal = 1000;
+
+        public const int PresetMediumGround = 180;
+        public const int PresetMediumSurface = 75;
+        public const int PresetMediumAir = 45;
+
+        public const int PresetLargeGround = 600;
+        public const int PresetLargeSurface = 250;
+        public const int PresetLargeAir = 150;
+
+        public const int PrimaryGoalId = 1;
+        public const int PatrolGoalAId = 2;
+        public const int PatrolGoalBId = 3;
+        public const int DecoyGoalId = 99;
+        public const byte PrimaryGoalPriority = 200;
+        public const byte PatrolGoalPriority = 180;
+        public const byte DecoyGoalPriority = 250;
+        public const float DecoyDurationSeconds = 8.0f;
+        public const float PatrolRadiusMeters = 8.0f;
+        public const float PatrolAngularSpeedRadPerSec = 0.65f;
+
         public const float GroundSpeed = 6.2f;
         public const float SurfaceSpeed = 5.6f;
         public const float AirSpeed = 7.2f;
@@ -120,11 +143,16 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public static readonly Vector3 SurfaceStartCenter = new Vector3(0.0f, 0.375f, -22.5f);
         public static readonly Vector3 AirStartCenter = new Vector3(12.0f, 3.0f, -22.5f);
         public static readonly Vector3 DefaultGoalPosition = new Vector3(0.0f, 4.875f, 21.0f);
+        public static readonly Vector3 PatrolCenterA = new Vector3(-16.0f, 0.375f, 0.0f);
+        public static readonly Vector3 PatrolCenterB = new Vector3(16.0f, 4.875f, 16.0f);
+        public static readonly Vector3 DefaultDecoyPosition = new Vector3(0.0f, 0.375f, -4.0f);
 
         public static readonly Color GroundColor = new Color(0.18f, 0.53f, 0.87f, 1f);
         public static readonly Color SurfaceColor = new Color(0.95f, 0.61f, 0.07f, 1f);
         public static readonly Color AirColor = new Color(0.10f, 0.74f, 0.61f, 1f);
         public static readonly Color GoalColor = new Color(0.91f, 0.30f, 0.24f, 1f);
+        public static readonly Color PatrolGoalColor = new Color(0.95f, 0.80f, 0.20f, 1f);
+        public static readonly Color DecoyGoalColor = new Color(0.92f, 0.25f, 0.85f, 1f);
 
         public static readonly Color CandidateOverpassOverColor = new Color(0.45f, 0.78f, 0.96f, 0.82f);
         public static readonly Color CandidateOverpassUnderColor = new Color(0.69f, 0.55f, 0.92f, 0.82f);

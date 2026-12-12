@@ -11,7 +11,7 @@ using UnityEngine.SceneManagement;
 using UnityEngine.TestTools;
 using UnityEngine.UIElements;
 using UnityKits.Pathfinding;
-using UnityKits.Pathfinding.FlowField;
+using UnityKits.Pathfinding.Crowd;
 using UnityKits.Sandbox.DemoCommon;
 #if UNITY_EDITOR
 using UnityEditor.SceneManagement;
@@ -295,15 +295,16 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(controller.SetGoalWorld(underGoal), Is.True, "Underpass goal must be reachable by all modes.");
             var groundPassedUnderBridge = false;
             var requiredArrivals = PathfindingDemoConstants.AgentsPerMode / 2;
+            var groundPosScratch = new List<Vector3>(PathfindingDemoConstants.AgentsPerMode);
             for (var step = 0; step < MaxSimulationSteps; step++)
             {
                 controller.StepSimulation(FixedSimStep);
                 if (!groundPassedUnderBridge)
                 {
-                    var positions = controller.GroundCrowd.Positions;
-                    for (var i = 0; i < positions.Length; i++)
+                    controller.CopyAgentPositions(LocomotionMode.Ground, groundPosScratch);
+                    for (var i = 0; i < groundPosScratch.Count; i++)
                     {
-                        var p = positions[i];
+                        var p = groundPosScratch[i];
                         if (
                             p.x >= bridgeMinX
                             && p.x <= bridgeMaxX
@@ -340,10 +341,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 controller.StepSimulation(FixedSimStep);
                 if (!groundCrossedOverBridge)
                 {
-                    var positions = controller.GroundCrowd.Positions;
-                    for (var i = 0; i < positions.Length; i++)
+                    controller.CopyAgentPositions(LocomotionMode.Ground, groundPosScratch);
+                    for (var i = 0; i < groundPosScratch.Count; i++)
                     {
-                        var p = positions[i];
+                        var p = groundPosScratch[i];
                         if (
                             p.x >= bridgeMinX
                             && p.x <= bridgeMaxX
@@ -644,15 +645,15 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
 
             var initialGroundDist = Vector3.Distance(
-                ToVector3(controller.GroundCrowd.GetPosition(0)),
+                controller.GetAgentPosition(LocomotionMode.Ground, 0),
                 controller.GroundResolvedGoal
             );
             var initialSurfaceDist = Vector3.Distance(
-                ToVector3(controller.SurfaceCrowd.GetPosition(0)),
+                controller.GetAgentPosition(LocomotionMode.Surface, 0),
                 controller.SurfaceResolvedGoal
             );
             var initialAirDist = Vector3.Distance(
-                ToVector3(controller.AirCrowd.GetPosition(0)),
+                controller.GetAgentPosition(LocomotionMode.Air, 0),
                 controller.AirResolvedGoal
             );
 
@@ -662,17 +663,20 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             }
 
             Assert.That(
-                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), controller.GroundResolvedGoal),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Ground, 0), controller.GroundResolvedGoal),
                 Is.LessThan(initialGroundDist - 1.0f),
                 "Ground crowd must move toward tapped goal without pressing restart."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), controller.SurfaceResolvedGoal),
+                Vector3.Distance(
+                    controller.GetAgentPosition(LocomotionMode.Surface, 0),
+                    controller.SurfaceResolvedGoal
+                ),
                 Is.LessThan(initialSurfaceDist - 1.0f),
                 "Surface crowd must move toward tapped goal without pressing restart."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), controller.AirResolvedGoal),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), controller.AirResolvedGoal),
                 Is.LessThan(initialAirDist - 1.0f),
                 "Air crowd must move toward tapped goal without pressing restart."
             );
@@ -1007,6 +1011,9 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var groundArrivalStep = -1;
             var airArrivalStep = -1;
             var requiredArrivals = PathfindingDemoConstants.AgentsPerMode / 2;
+            var surfacePosScratch = new List<Vector3>(PathfindingDemoConstants.AgentsPerMode);
+            var surfaceNormScratch = new List<Vector3>(PathfindingDemoConstants.AgentsPerMode);
+            var airPosScratch = new List<Vector3>(PathfindingDemoConstants.AgentsPerMode);
 
             for (var step = 0; step < MaxSimulationSteps; step++)
             {
@@ -1014,12 +1021,13 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
                 if (!surfaceClimbedFrontWall)
                 {
-                    var positions = controller.SurfaceCrowd.Positions;
-                    var normals = controller.SurfaceCrowd.SurfaceNormals;
-                    for (var i = 0; i < positions.Length; i++)
+                    controller.CopyAgentPositions(LocomotionMode.Surface, surfacePosScratch);
+                    controller.CopyAgentNormals(LocomotionMode.Surface, surfaceNormScratch);
+                    var nCount = Mathf.Min(surfacePosScratch.Count, surfaceNormScratch.Count);
+                    for (var i = 0; i < nCount; i++)
                     {
-                        var pos = positions[i];
-                        var normal = normals[i];
+                        var pos = surfacePosScratch[i];
+                        var normal = surfaceNormScratch[i];
                         if (
                             pos.y >= WallClimbMinY
                             && pos.y <= WallClimbMaxY
@@ -1035,11 +1043,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
                 if (!airEnteredTower)
                 {
-                    var airPositions = controller.AirCrowd.Positions;
-                    for (var i = 0; i < airPositions.Length; i++)
+                    controller.CopyAgentPositions(LocomotionMode.Air, airPosScratch);
+                    for (var i = 0; i < airPosScratch.Count; i++)
                     {
-                        var p = airPositions[i];
-                        if (towerBounds.Contains(new Vector3(p.x, p.y, p.z)))
+                        if (towerBounds.Contains(airPosScratch[i]))
                         {
                             airEnteredTower = true;
                             break;
@@ -1110,24 +1117,24 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 controller.StepSimulation(FixedSimStep);
             }
 
-            var airBeforeGroundRestart = controller.AirCrowd.GetPosition(0);
+            var airBeforeGroundRestart = controller.GetAgentPosition(LocomotionMode.Air, 0);
             controller.RestartMode(LocomotionMode.Ground);
-            var groundAfterReset = controller.GroundCrowd.GetPosition(0);
+            var groundAfterReset = controller.GetAgentPosition(LocomotionMode.Ground, 0);
             Assert.That(
-                Vector3.Distance(ToVector3(groundAfterReset), PathfindingDemoConstants.GroundStartCenter),
+                Vector3.Distance(groundAfterReset, PathfindingDemoConstants.GroundStartCenter),
                 Is.LessThan(3.5f),
                 "RestartMode(Ground) must reset Ground agents near start anchor."
             );
             Assert.That(
-                math.distance(controller.AirCrowd.GetPosition(0), airBeforeGroundRestart),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), airBeforeGroundRestart),
                 Is.LessThan(0.01f),
                 "RestartMode(Ground) must not reset Air agents."
             );
 
             controller.RestartAll();
-            var airAfterReset = controller.AirCrowd.GetPosition(0);
+            var airAfterReset = controller.GetAgentPosition(LocomotionMode.Air, 0);
             Assert.That(
-                Vector3.Distance(ToVector3(airAfterReset), PathfindingDemoConstants.AirStartCenter),
+                Vector3.Distance(airAfterReset, PathfindingDemoConstants.AirStartCenter),
                 Is.LessThan(3.5f),
                 "RestartAll must reset Air agents near start anchor."
             );
@@ -1273,7 +1280,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                     }
                 }
 
-                var prevMaxDist = ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal);
+                var prevMaxDist = ComputeMaxAgentDistance(controller, LocomotionMode.Ground, resolvedGoal);
                 var consecutiveStalls = 0;
 
                 for (var step = 1; step <= maxStepsPerRoute; step++)
@@ -1286,7 +1293,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
                     if (step % stallCheckWindowSteps == 0)
                     {
-                        var currentMaxDist = ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal);
+                        var currentMaxDist = ComputeMaxAgentDistance(controller, LocomotionMode.Ground, resolvedGoal);
                         if (
                             currentMaxDist > PathfindingDemoConstants.ArrivalDistance
                             && prevMaxDist - currentMaxDist < minWindowProgressMeters
@@ -1311,7 +1318,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 Assert.That(
                     controller.CountArrived(LocomotionMode.Ground),
                     Is.EqualTo(PathfindingDemoConstants.AgentsPerMode),
-                    $"All Ground agents must arrive on route {r} (requested={requestedGoal}, resolved={resolvedGoal}, maxDist={ComputeMaxAgentDistance(controller.GroundCrowd, resolvedGoal):F2}m)."
+                    $"All Ground agents must arrive on route {r} (requested={requestedGoal}, resolved={resolvedGoal}, maxDist={ComputeMaxAgentDistance(controller, LocomotionMode.Ground, resolvedGoal):F2}m)."
                 );
             }
 
@@ -1446,7 +1453,13 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 Is.GreaterThanOrEqualTo(forcedCapArrows)
             );
 
-            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, forcedCapArrows);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Ground,
+                controller.GroundResolvedGoal,
+                PathfindingDemoConstants.GroundColor,
+                forcedCapArrows
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(forcedCapArrows));
             var cappedGroundVertices = meshFilter.sharedMesh.vertices;
             Assert.That(
@@ -1460,8 +1473,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Capped Ground overlay must retain upper elevation layer."
             );
 
-            visualizer.RebuildFromField(
-                controller.SurfaceField,
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Surface,
+                controller.SurfaceResolvedGoal,
                 PathfindingDemoConstants.SurfaceColor,
                 forcedCapArrows
             );
@@ -1486,7 +1501,13 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 Is.GreaterThan(0)
             );
 
-            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, forcedCapArrows);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Air,
+                controller.AirResolvedGoal,
+                PathfindingDemoConstants.AirColor,
+                forcedCapArrows
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(forcedCapArrows));
             var cappedAirVertices = meshFilter.sharedMesh.vertices;
             Assert.That(
@@ -1499,8 +1520,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             );
             Assert.That(CountArrowsInYRange(cappedAirVertices, airHighMinY, float.MaxValue), Is.GreaterThan(0));
 
-            visualizer.RebuildFromField(
-                controller.GroundField,
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Ground,
+                controller.GroundResolvedGoal,
                 PathfindingDemoConstants.GroundColor,
                 ultraTightCapArrows
             );
@@ -1519,7 +1542,13 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Tight cap must retain the highest Ground layer."
             );
 
-            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, ultraTightCapArrows);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Air,
+                controller.AirResolvedGoal,
+                PathfindingDemoConstants.AirColor,
+                ultraTightCapArrows
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(ultraTightCapArrows));
             ComputeArrowCenterYRange(airVertices, out var airMinY, out var airMaxY);
             ComputeArrowCenterYRange(meshFilter.sharedMesh.vertices, out var tightAirMinY, out var tightAirMaxY);
@@ -1534,14 +1563,32 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "Tight cap must retain the highest Air layer."
             );
 
-            visualizer.RebuildFromField(controller.AirField, PathfindingDemoConstants.AirColor, overMaxCapArrows);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Air,
+                controller.AirResolvedGoal,
+                PathfindingDemoConstants.AirColor,
+                overMaxCapArrows
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.InRange(1, PathfindingFieldVisualizer.MaxArrowCount));
 
-            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, 0);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Ground,
+                controller.GroundResolvedGoal,
+                PathfindingDemoConstants.GroundColor,
+                0
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(0));
             Assert.That(meshRenderer.enabled, Is.False);
 
-            visualizer.RebuildFromField(controller.GroundField, PathfindingDemoConstants.GroundColor, -1);
+            visualizer.RebuildFromCrowdWorld(
+                controller.CrowdWorld,
+                LocomotionMode.Ground,
+                controller.GroundResolvedGoal,
+                PathfindingDemoConstants.GroundColor,
+                -1
+            );
             Assert.That(visualizer.RenderedArrowCount, Is.EqualTo(0));
             Assert.That(meshRenderer.enabled, Is.False);
 
@@ -1561,16 +1608,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             const float branchOffsetFromCorridor = 0.5f;
             const int oddCorridorX = 3;
             const int oddConnectorZ = 5;
-            const int gridX = 7;
-            const int gridY = 1;
             const int gridZ = 9;
             const int minGroundTotalArrows = 4;
             const int minCorridorArrows = 3;
             const int minBranchArrows = 1;
 
-            const int wallGridX = 7;
-            const int wallGridY = 7;
-            const int wallGridZ = 7;
             const int oddAxisXWallX = 3;
             const int oddAxisXWallStripZ = 1;
             const int oddAxisZWallZ = 5;
@@ -1588,213 +1630,199 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             {
                 var visualizer = host.AddComponent<PathfindingFieldVisualizer>();
                 var meshFilter = host.GetComponent<MeshFilter>();
-                var groundProfile = PathfindingDemoConstants.CreateGroundProfile();
 
-                using (
-                    var groundField = new FlowFieldWorld(
-                        float3.zero,
-                        new int3(gridX, gridY, gridZ),
-                        cellSize,
-                        in groundProfile
-                    )
-                )
+                var groundSamples = new List<(Vector3 Position, Vector3 Direction, Vector3 Normal, float Cost)>();
+                for (var z = 0; z < gridZ - 1; z++)
                 {
-                    groundField.SetCostBox(
-                        int3.zero,
-                        new int3(gridX - 1, 0, gridZ - 1),
-                        FlowFieldConstants.ImpassableCost
-                    );
-                    for (var z = 0; z < gridZ; z++)
-                    {
-                        groundField.SetCellCost(new int3(oddCorridorX, 0, z), FlowFieldConstants.BaseCost);
-                    }
-
-                    for (var x = 1; x <= 5; x++)
-                    {
-                        groundField.SetCellCost(new int3(x, 0, oddConnectorZ), FlowFieldConstants.BaseCost);
-                    }
-
-                    groundField.SetGoal(
-                        new float3(oddCorridorX + cellCenterOffset, cellCenterOffset, gridZ - cellCenterOffset)
-                    );
-                    groundField.ScheduleRebuild().Complete();
-
-                    visualizer.RebuildFromField(groundField, PathfindingDemoConstants.GroundColor);
-                    Assert.That(
-                        visualizer.RenderedArrowCount,
-                        Is.GreaterThanOrEqualTo(minGroundTotalArrows),
-                        "1-cell-wide corridor on odd X and connector on odd Z must not disappear under adaptive sampling."
-                    );
-
-                    var vertices = meshFilter.sharedMesh.vertices;
-                    var oddXCount = 0;
-                    var oddZBranchCount = 0;
-                    var stride = PathfindingFieldVisualizer.VerticesPerArrow;
-                    for (var i = 0; i + stride <= vertices.Length; i += stride)
-                    {
-                        var center = ComputeArrowCenter(vertices, i);
-                        if (Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) < axisMatchTolerance)
-                        {
-                            oddXCount++;
-                        }
-
-                        if (
-                            Mathf.Abs(center.z - (oddConnectorZ + cellCenterOffset)) < axisMatchTolerance
-                            && Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) > branchOffsetFromCorridor
+                    groundSamples.Add(
+                        (
+                            new Vector3(oddCorridorX + cellCenterOffset, cellCenterOffset, z + cellCenterOffset),
+                            Vector3.forward,
+                            Vector3.up,
+                            gridZ - z
                         )
-                        {
-                            oddZBranchCount++;
-                        }
-                    }
-
-                    Assert.That(
-                        oddXCount,
-                        Is.GreaterThanOrEqualTo(minCorridorArrows),
-                        "Odd X 1-cell corridor must retain arrows."
-                    );
-                    Assert.That(
-                        oddZBranchCount,
-                        Is.GreaterThanOrEqualTo(minBranchArrows),
-                        "Odd Z 1-cell branch must retain arrows."
                     );
                 }
 
-                var surfaceProfile = PathfindingDemoConstants.CreateSurfaceProfile();
-                using (
-                    var surfaceField = new FlowFieldWorld(
-                        float3.zero,
-                        new int3(gridX, gridY, gridZ),
-                        cellSize,
-                        in surfaceProfile
-                    )
-                )
+                for (var x = 1; x <= 5; x++)
                 {
-                    surfaceField.SetCostBox(
-                        int3.zero,
-                        new int3(gridX - 1, 0, gridZ - 1),
-                        FlowFieldConstants.ImpassableCost
-                    );
-                    for (var z = 0; z < gridZ; z++)
+                    if (x == oddCorridorX)
                     {
-                        surfaceField.SetCellCost(new int3(oddCorridorX, 0, z), FlowFieldConstants.BaseCost);
+                        continue;
                     }
 
-                    surfaceField.SetGoal(
-                        new float3(oddCorridorX + cellCenterOffset, cellCenterOffset, gridZ - cellCenterOffset)
-                    );
-                    surfaceField.ScheduleRebuild().Complete();
-
-                    visualizer.RebuildFromField(surfaceField, PathfindingDemoConstants.SurfaceColor);
-                    Assert.That(
-                        visualizer.RenderedArrowCount,
-                        Is.GreaterThanOrEqualTo(minCorridorArrows),
-                        "Surface 1-cell-wide odd corridor must retain arrows."
+                    var dir = x < oddCorridorX ? Vector3.right : Vector3.left;
+                    groundSamples.Add(
+                        (
+                            new Vector3(x + cellCenterOffset, cellCenterOffset, oddConnectorZ + cellCenterOffset),
+                            dir,
+                            Vector3.up,
+                            Mathf.Abs(oddCorridorX - x) + 2f
+                        )
                     );
                 }
 
-                using (
-                    var surfaceWallField = new FlowFieldWorld(
-                        float3.zero,
-                        new int3(wallGridX, wallGridY, wallGridZ),
-                        cellSize,
-                        in surfaceProfile
-                    )
-                )
+                visualizer.RebuildFromSamples(
+                    groundSamples,
+                    LocomotionMode.Ground,
+                    cellSize,
+                    PathfindingDemoConstants.GroundColor
+                );
+                Assert.That(
+                    visualizer.RenderedArrowCount,
+                    Is.GreaterThanOrEqualTo(minGroundTotalArrows),
+                    "1-cell-wide corridor on odd X and connector on odd Z must not disappear under adaptive sampling."
+                );
+
+                var vertices = meshFilter.sharedMesh.vertices;
+                var oddXCount = 0;
+                var oddZBranchCount = 0;
+                var stride = PathfindingFieldVisualizer.VerticesPerArrow;
+                for (var i = 0; i + stride <= vertices.Length; i += stride)
                 {
-                    surfaceWallField.SetCostBox(
-                        int3.zero,
-                        new int3(wallGridX - 1, wallGridY - 1, wallGridZ - 1),
-                        FlowFieldConstants.ImpassableCost
-                    );
-
-                    var normals = surfaceWallField.AsReadOnly().SurfaceNormals;
-                    var bounds = surfaceWallField.Bounds;
-                    var floorNormal = new float3(0f, 1f, 0f);
-                    var axisXWallNormal = new float3(1f, 0f, 0f);
-                    var axisZWallNormal = new float3(0f, 0f, 1f);
-
-                    for (var x = oddAxisZWallStripX; x <= oddAxisXWallX; x++)
+                    var center = ComputeArrowCenter(vertices, i);
+                    if (Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) < axisMatchTolerance)
                     {
-                        for (var z = oddAxisXWallStripZ; z <= oddAxisZWallZ; z++)
+                        oddXCount++;
+                    }
+
+                    if (
+                        Mathf.Abs(center.z - (oddConnectorZ + cellCenterOffset)) < axisMatchTolerance
+                        && Mathf.Abs(center.x - (oddCorridorX + cellCenterOffset)) > branchOffsetFromCorridor
+                    )
+                    {
+                        oddZBranchCount++;
+                    }
+                }
+
+                Assert.That(
+                    oddXCount,
+                    Is.GreaterThanOrEqualTo(minCorridorArrows),
+                    "Odd X 1-cell corridor must retain arrows."
+                );
+                Assert.That(
+                    oddZBranchCount,
+                    Is.GreaterThanOrEqualTo(minBranchArrows),
+                    "Odd Z 1-cell branch must retain arrows."
+                );
+
+                var surfaceWallSamples = new List<(Vector3 Position, Vector3 Direction, Vector3 Normal, float Cost)>();
+                var floorNormal = Vector3.up;
+                var axisXWallNormal = Vector3.right;
+                var axisZWallNormal = Vector3.forward;
+
+                for (var x = oddAxisZWallStripX; x <= oddAxisXWallX; x++)
+                {
+                    for (var z = oddAxisXWallStripZ; z <= oddAxisZWallZ; z++)
+                    {
+                        if (x == wallGoalX && z == wallGoalZ)
                         {
-                            var floorCell = new int3(x, wallFloorY, z);
-                            surfaceWallField.SetCellCost(floorCell, FlowFieldConstants.BaseCost);
-                            normals[bounds.CellToIndex(floorCell)] = floorNormal;
+                            continue;
                         }
+
+                        var pos = new Vector3(
+                            x + cellCenterOffset,
+                            wallFloorY + cellCenterOffset,
+                            z + cellCenterOffset
+                        );
+                        var dir = (
+                            new Vector3(
+                                wallGoalX + cellCenterOffset,
+                                wallFloorY + cellCenterOffset,
+                                wallGoalZ + cellCenterOffset
+                            ) - pos
+                        ).normalized;
+                        surfaceWallSamples.Add((pos, dir, floorNormal, 1f));
                     }
+                }
 
-                    for (var y = wallMinY; y <= wallMaxY; y++)
-                    {
-                        var axisXWallCell = new int3(oddAxisXWallX, y, oddAxisXWallStripZ);
-                        surfaceWallField.SetCellCost(axisXWallCell, FlowFieldConstants.BaseCost);
-                        normals[bounds.CellToIndex(axisXWallCell)] = axisXWallNormal;
-
-                        var axisZWallCell = new int3(oddAxisZWallStripX, y, oddAxisZWallZ);
-                        surfaceWallField.SetCellCost(axisZWallCell, FlowFieldConstants.BaseCost);
-                        normals[bounds.CellToIndex(axisZWallCell)] = axisZWallNormal;
-                    }
-
-                    surfaceWallField.SetGoal(
-                        new float3(wallGoalX + cellCenterOffset, cellCenterOffset, wallGoalZ + cellCenterOffset)
-                    );
-                    surfaceWallField.ScheduleRebuild().Complete();
-
-                    visualizer.RebuildFromField(surfaceWallField, PathfindingDemoConstants.SurfaceColor);
-
-                    var wallVertices = meshFilter.sharedMesh.vertices;
-                    var axisXWallArrowCount = 0;
-                    var axisZWallArrowCount = 0;
-                    var floorArrowCount = 0;
-                    var expectedAxisXWallX =
-                        oddAxisXWallX + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
-                    var expectedAxisXWallZ = oddAxisXWallStripZ + cellCenterOffset;
-                    var expectedAxisZWallX = oddAxisZWallStripX + cellCenterOffset;
-                    var expectedAxisZWallZ =
-                        oddAxisZWallZ + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
-                    var expectedFloorY = wallFloorY + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
-                    var stride = PathfindingFieldVisualizer.VerticesPerArrow;
-
-                    for (var i = 0; i + stride <= wallVertices.Length; i += stride)
-                    {
-                        var center = ComputeArrowCenter(wallVertices, i);
-                        if (
-                            center.y >= minVerticalWallCenterY
-                            && Mathf.Abs(center.x - expectedAxisXWallX) < axisMatchTolerance
-                            && Mathf.Abs(center.z - expectedAxisXWallZ) < axisMatchTolerance
+                for (var y = wallMinY; y <= wallMaxY; y++)
+                {
+                    surfaceWallSamples.Add(
+                        (
+                            new Vector3(
+                                oddAxisXWallX + cellCenterOffset,
+                                y + cellCenterOffset,
+                                oddAxisXWallStripZ + cellCenterOffset
+                            ),
+                            Vector3.down,
+                            axisXWallNormal,
+                            y
                         )
-                        {
-                            axisXWallArrowCount++;
-                        }
-                        else if (
-                            center.y >= minVerticalWallCenterY
-                            && Mathf.Abs(center.x - expectedAxisZWallX) < axisMatchTolerance
-                            && Mathf.Abs(center.z - expectedAxisZWallZ) < axisMatchTolerance
+                    );
+                    surfaceWallSamples.Add(
+                        (
+                            new Vector3(
+                                oddAxisZWallStripX + cellCenterOffset,
+                                y + cellCenterOffset,
+                                oddAxisZWallZ + cellCenterOffset
+                            ),
+                            Vector3.down,
+                            axisZWallNormal,
+                            y
                         )
-                        {
-                            axisZWallArrowCount++;
-                        }
-                        else if (Mathf.Abs(center.y - expectedFloorY) < axisMatchTolerance)
-                        {
-                            floorArrowCount++;
-                        }
-                    }
-
-                    Assert.That(
-                        axisXWallArrowCount,
-                        Is.GreaterThanOrEqualTo(minVerticalWallArrows),
-                        "Odd-coordinate 1-cell-thick AxisX vertical wall adjacent to floor must retain arrows."
-                    );
-                    Assert.That(
-                        axisZWallArrowCount,
-                        Is.GreaterThanOrEqualTo(minVerticalWallArrows),
-                        "Odd-coordinate 1-cell-thick AxisZ vertical wall adjacent to floor must retain arrows."
-                    );
-                    Assert.That(
-                        floorArrowCount,
-                        Is.GreaterThanOrEqualTo(1),
-                        "Floor adjacent to vertical walls must retain arrows."
                     );
                 }
+
+                visualizer.RebuildFromSamples(
+                    surfaceWallSamples,
+                    LocomotionMode.Surface,
+                    cellSize,
+                    PathfindingDemoConstants.SurfaceColor
+                );
+
+                var wallVertices = meshFilter.sharedMesh.vertices;
+                var axisXWallArrowCount = 0;
+                var axisZWallArrowCount = 0;
+                var floorArrowCount = 0;
+                var expectedAxisXWallX =
+                    oddAxisXWallX + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+                var expectedAxisXWallZ = oddAxisXWallStripZ + cellCenterOffset;
+                var expectedAxisZWallX = oddAxisZWallStripX + cellCenterOffset;
+                var expectedAxisZWallZ =
+                    oddAxisZWallZ + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+                var expectedFloorY = wallFloorY + cellCenterOffset + PathfindingFieldVisualizer.SurfaceLiftOffset;
+
+                for (var i = 0; i + stride <= wallVertices.Length; i += stride)
+                {
+                    var center = ComputeArrowCenter(wallVertices, i);
+                    if (
+                        center.y >= minVerticalWallCenterY
+                        && Mathf.Abs(center.x - expectedAxisXWallX) < axisMatchTolerance
+                        && Mathf.Abs(center.z - expectedAxisXWallZ) < axisMatchTolerance
+                    )
+                    {
+                        axisXWallArrowCount++;
+                    }
+                    else if (
+                        center.y >= minVerticalWallCenterY
+                        && Mathf.Abs(center.x - expectedAxisZWallX) < axisMatchTolerance
+                        && Mathf.Abs(center.z - expectedAxisZWallZ) < axisMatchTolerance
+                    )
+                    {
+                        axisZWallArrowCount++;
+                    }
+                    else if (Mathf.Abs(center.y - expectedFloorY) < axisMatchTolerance)
+                    {
+                        floorArrowCount++;
+                    }
+                }
+
+                Assert.That(
+                    axisXWallArrowCount,
+                    Is.GreaterThanOrEqualTo(minVerticalWallArrows),
+                    "Odd-coordinate 1-cell-thick AxisX vertical wall adjacent to floor must retain arrows."
+                );
+                Assert.That(
+                    axisZWallArrowCount,
+                    Is.GreaterThanOrEqualTo(minVerticalWallArrows),
+                    "Odd-coordinate 1-cell-thick AxisZ vertical wall adjacent to floor must retain arrows."
+                );
+                Assert.That(
+                    floorArrowCount,
+                    Is.GreaterThanOrEqualTo(1),
+                    "Floor adjacent to vertical walls must retain arrows."
+                );
             }
             finally
             {
@@ -1887,14 +1915,18 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             }
         }
 
-        private static float ComputeMaxAgentDistance(FlowFieldCrowdSimulation crowd, Vector3 goal)
+        private static float ComputeMaxAgentDistance(
+            PathfindingDemoController controller,
+            LocomotionMode mode,
+            Vector3 goal
+        )
         {
-            var positions = crowd.Positions;
-            var goalF3 = (float3)goal;
+            var positions = new List<Vector3>(controller.ActivePresetTotal);
+            controller.CopyAgentPositions(mode, positions);
             var maxDist = 0f;
-            for (var i = 0; i < positions.Length; i++)
+            for (var i = 0; i < positions.Count; i++)
             {
-                var d = math.distance(positions[i], goalF3);
+                var d = Vector3.Distance(positions[i], goal);
                 if (d > maxDist)
                 {
                     maxDist = d;
@@ -1950,9 +1982,27 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 if (sampleCursor < sampleSteps.Length && step == sampleSteps[sampleCursor])
                 {
                     sampleCursor++;
-                    ComputeCrowdSpreadMetrics(controller.GroundCrowd, out var gMin, out var gNearest, out var gSpread);
-                    ComputeCrowdSpreadMetrics(controller.SurfaceCrowd, out var sMin, out var sNearest, out var sSpread);
-                    ComputeCrowdSpreadMetrics(controller.AirCrowd, out var aMin, out var aNearest, out var aSpread);
+                    ComputeCrowdSpreadMetrics(
+                        controller,
+                        LocomotionMode.Ground,
+                        out var gMin,
+                        out var gNearest,
+                        out var gSpread
+                    );
+                    ComputeCrowdSpreadMetrics(
+                        controller,
+                        LocomotionMode.Surface,
+                        out var sMin,
+                        out var sNearest,
+                        out var sSpread
+                    );
+                    ComputeCrowdSpreadMetrics(
+                        controller,
+                        LocomotionMode.Air,
+                        out var aMin,
+                        out var aNearest,
+                        out var aSpread
+                    );
 
                     groundWorstMinPair = Mathf.Min(groundWorstMinPair, gMin);
                     groundWorstMeanNearest = Mathf.Min(groundWorstMeanNearest, gNearest);
@@ -1966,17 +2016,17 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
                     if (sampleCursor == sampleSteps.Length)
                     {
-                        groundFinalSampleProgress = math.distance(
-                            ComputeCrowdCentroid(controller.GroundCrowd),
-                            (float3)PathfindingDemoConstants.GroundStartCenter
+                        groundFinalSampleProgress = Vector3.Distance(
+                            ComputeCrowdCentroid(controller, LocomotionMode.Ground),
+                            PathfindingDemoConstants.GroundStartCenter
                         );
-                        surfaceFinalSampleProgress = math.distance(
-                            ComputeCrowdCentroid(controller.SurfaceCrowd),
-                            (float3)PathfindingDemoConstants.SurfaceStartCenter
+                        surfaceFinalSampleProgress = Vector3.Distance(
+                            ComputeCrowdCentroid(controller, LocomotionMode.Surface),
+                            PathfindingDemoConstants.SurfaceStartCenter
                         );
-                        airFinalSampleProgress = math.distance(
-                            ComputeCrowdCentroid(controller.AirCrowd),
-                            (float3)PathfindingDemoConstants.AirStartCenter
+                        airFinalSampleProgress = Vector3.Distance(
+                            ComputeCrowdCentroid(controller, LocomotionMode.Air),
+                            PathfindingDemoConstants.AirStartCenter
                         );
                     }
 
@@ -2030,9 +2080,9 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 controller.StepSimulation(FixedSimStep);
             }
 
-            var prevGround = SnapshotPositions(controller.GroundCrowd);
-            var prevSurface = SnapshotPositions(controller.SurfaceCrowd);
-            var prevAir = SnapshotPositions(controller.AirCrowd);
+            var prevGround = SnapshotPositions(controller, LocomotionMode.Ground);
+            var prevSurface = SnapshotPositions(controller, LocomotionMode.Surface);
+            var prevAir = SnapshotPositions(controller, LocomotionMode.Air);
             var cumGround = new float[prevGround.Length];
             var cumSurface = new float[prevSurface.Length];
             var cumAir = new float[prevAir.Length];
@@ -2045,15 +2095,15 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 controller.StepSimulation(FixedSimStep);
                 maxStepDispGround = Mathf.Max(
                     maxStepDispGround,
-                    ComputeMaxStepDisplacementAndUpdate(controller.GroundCrowd, prevGround, cumGround)
+                    ComputeMaxStepDisplacementAndUpdate(controller, LocomotionMode.Ground, prevGround, cumGround)
                 );
                 maxStepDispSurface = Mathf.Max(
                     maxStepDispSurface,
-                    ComputeMaxStepDisplacementAndUpdate(controller.SurfaceCrowd, prevSurface, cumSurface)
+                    ComputeMaxStepDisplacementAndUpdate(controller, LocomotionMode.Surface, prevSurface, cumSurface)
                 );
                 maxStepDispAir = Mathf.Max(
                     maxStepDispAir,
-                    ComputeMaxStepDisplacementAndUpdate(controller.AirCrowd, prevAir, cumAir)
+                    ComputeMaxStepDisplacementAndUpdate(controller, LocomotionMode.Air, prevAir, cumAir)
                 );
             }
 
@@ -2061,14 +2111,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             var maxCumDispSurface = cumSurface.Max();
             var maxCumDispAir = cumAir.Max();
 
-            ComputeCrowdSpreadMetrics(controller.GroundCrowd, out var gSettledMin, out _, out _);
-            ComputeCrowdSpreadMetrics(controller.SurfaceCrowd, out var sSettledMin, out _, out _);
-            ComputeCrowdSpreadMetrics(controller.AirCrowd, out var aSettledMin, out _, out _);
-            var crossModeMinSettled = ComputeMinCrossModePairDistance(
-                controller.GroundCrowd,
-                controller.SurfaceCrowd,
-                controller.AirCrowd
-            );
+            ComputeCrowdSpreadMetrics(controller, LocomotionMode.Ground, out var gSettledMin, out _, out _);
+            ComputeCrowdSpreadMetrics(controller, LocomotionMode.Surface, out var sSettledMin, out _, out _);
+            ComputeCrowdSpreadMetrics(controller, LocomotionMode.Air, out var aSettledMin, out _, out _);
+            var crossModeMinSettled = ComputeMinCrossModePairDistance(controller);
 
             TestContext.WriteLine(
                 $"[CrowdSeparation] arrivalStep={arrivalStep} "
@@ -2233,6 +2279,11 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 "toggle-collapsed-button",
                 "expand-button",
                 "collapsed-reset-view-button",
+                "preset-36-button",
+                "preset-300-button",
+                "preset-1000-button",
+                "multi-goal-toggle-button",
+                "drop-decoy-button",
                 "restart-all-button",
                 "reset-goal-button",
                 "reset-view-button",
@@ -2285,6 +2336,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             var titleLabel = panel.Q<Label>("hud-title");
             var goalLabel = panel.Q<Label>("goal-label");
+            var telemetryLabel = panel.Q<Label>("telemetry-label");
             var groundStatusLabel = panel.Q<Label>("ground-status-label");
             var surfaceStatusLabel = panel.Q<Label>("surface-status-label");
             var airStatusLabel = panel.Q<Label>("air-status-label");
@@ -2292,6 +2344,8 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(titleLabel.text, Is.EqualTo("Pathfinding Demo"));
             Assert.That(goalLabel, Is.Not.Null);
             Assert.That(goalLabel.text, Does.StartWith("Goal:"));
+            Assert.That(telemetryLabel, Is.Not.Null);
+            Assert.That(telemetryLabel.text, Does.Contain("Step:"));
             Assert.That(groundStatusLabel, Is.Not.Null);
             Assert.That(groundStatusLabel.text, Does.Contain($"/{PathfindingDemoConstants.AgentsPerMode}"));
             Assert.That(surfaceStatusLabel, Is.Not.Null);
@@ -2392,40 +2446,40 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             // Restart All button wiring
             controller.RestartAll();
-            var spawnGroundPos = ToVector3(controller.GroundCrowd.GetPosition(0));
-            var spawnSurfacePos = ToVector3(controller.SurfaceCrowd.GetPosition(0));
-            var spawnAirPos = ToVector3(controller.AirCrowd.GetPosition(0));
+            var spawnGroundPos = controller.GetAgentPosition(LocomotionMode.Ground, 0);
+            var spawnSurfacePos = controller.GetAgentPosition(LocomotionMode.Surface, 0);
+            var spawnAirPos = controller.GetAgentPosition(LocomotionMode.Air, 0);
             for (var i = 0; i < 40; i++)
             {
                 controller.StepSimulation(FixedSimStep);
             }
 
             Assert.That(
-                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Ground, 0), spawnGroundPos),
                 Is.GreaterThan(3f)
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Surface, 0), spawnSurfacePos),
                 Is.GreaterThan(3f)
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), spawnAirPos),
                 Is.GreaterThan(3f)
             );
 
             SubmitButton(panel.Q<Button>("restart-all-button"));
             Assert.That(
-                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Ground, 0), spawnGroundPos),
                 Is.LessThan(0.05f),
                 "Restart All button must reset Ground agents."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Surface, 0), spawnSurfacePos),
                 Is.LessThan(0.05f),
                 "Restart All button must reset Surface agents."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), spawnAirPos),
                 Is.LessThan(0.05f),
                 "Restart All button must reset Air agents."
             );
@@ -2438,31 +2492,31 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 
             SubmitButton(panel.Q<Button>("restart-ground-button"));
             Assert.That(
-                Vector3.Distance(ToVector3(controller.GroundCrowd.GetPosition(0)), spawnGroundPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Ground, 0), spawnGroundPos),
                 Is.LessThan(0.05f),
                 "Restart Ground button must reset Ground agents."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Surface, 0), spawnSurfacePos),
                 Is.GreaterThan(3f),
                 "Restart Ground button must not reset Surface agents."
             );
 
             SubmitButton(panel.Q<Button>("restart-surface-button"));
             Assert.That(
-                Vector3.Distance(ToVector3(controller.SurfaceCrowd.GetPosition(0)), spawnSurfacePos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Surface, 0), spawnSurfacePos),
                 Is.LessThan(0.05f),
                 "Restart Surface button must reset Surface agents."
             );
             Assert.That(
-                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), spawnAirPos),
                 Is.GreaterThan(3f),
                 "Restart Surface button must not reset Air agents."
             );
 
             SubmitButton(panel.Q<Button>("restart-air-button"));
             Assert.That(
-                Vector3.Distance(ToVector3(controller.AirCrowd.GetPosition(0)), spawnAirPos),
+                Vector3.Distance(controller.GetAgentPosition(LocomotionMode.Air, 0), spawnAirPos),
                 Is.LessThan(0.05f),
                 "Restart Air button must reset Air agents."
             );
@@ -2502,6 +2556,48 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             Assert.That(expandedSection.ClassListContains("uk-pf-hidden"), Is.False);
             Assert.That(collapsedSection.ClassListContains("uk-pf-hidden"), Is.True);
 
+            // Crowd preset buttons, multi-goal toggle, and decoy button wiring
+            SubmitButton(panel.Q<Button>("preset-300-button"));
+            yield return null;
+            Assert.That(controller.ActivePresetTotal, Is.EqualTo(PathfindingDemoConstants.PresetMediumTotal));
+            Assert.That(controller.GroundAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetMediumGround));
+            Assert.That(controller.SurfaceAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetMediumSurface));
+            Assert.That(controller.AirAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetMediumAir));
+            Assert.That(groundStatusLabel.text, Does.Contain($"/{PathfindingDemoConstants.PresetMediumGround}"));
+
+            SubmitButton(panel.Q<Button>("preset-1000-button"));
+            yield return null;
+            Assert.That(controller.ActivePresetTotal, Is.EqualTo(PathfindingDemoConstants.PresetLargeTotal));
+            Assert.That(controller.GroundAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetLargeGround));
+            Assert.That(controller.SurfaceAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetLargeSurface));
+            Assert.That(controller.AirAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetLargeAir));
+            controller.StepSimulation(FixedSimStep);
+            Assert.That(controller.CrowdWorld.ActiveAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetLargeTotal));
+
+            SubmitButton(panel.Q<Button>("preset-36-button"));
+            yield return null;
+            Assert.That(controller.ActivePresetTotal, Is.EqualTo(PathfindingDemoConstants.PresetSmallTotal));
+            Assert.That(controller.CrowdWorld.ActiveAgentCount, Is.EqualTo(PathfindingDemoConstants.PresetSmallTotal));
+
+            SubmitButton(panel.Q<Button>("multi-goal-toggle-button"));
+            yield return null;
+            Assert.That(controller.MultiGoalEnabled, Is.True);
+            Assert.That(controller.CrowdWorld.ActiveGoalCount, Is.EqualTo(3));
+
+            SubmitButton(panel.Q<Button>("drop-decoy-button"));
+            yield return null;
+            Assert.That(controller.IsDecoyActive, Is.True);
+            Assert.That(controller.CrowdWorld.ActiveGoalCount, Is.EqualTo(4));
+            Assert.That(goalLabel.text, Does.Contain("Decoy"));
+
+            for (var i = 0; i < 180; i++)
+            {
+                controller.StepSimulation(FixedSimStep);
+            }
+
+            Assert.That(controller.IsDecoyActive, Is.False, "Decoy must expire automatically after duration.");
+            Assert.That(controller.CrowdWorld.ActiveGoalCount, Is.EqualTo(3));
+
             LogAssert.NoUnexpectedReceived();
         }
 
@@ -2514,29 +2610,31 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
         }
 
         private static void ComputeCrowdSpreadMetrics(
-            FlowFieldCrowdSimulation crowd,
+            PathfindingDemoController controller,
+            LocomotionMode mode,
             out float minPairDistance,
             out float meanNearestNeighborDistance,
             out float meanSpreadFromCentroid
         )
         {
-            var positions = crowd.Positions;
-            var count = positions.Length;
+            var positions = new List<Vector3>(controller.ActivePresetTotal);
+            controller.CopyAgentPositions(mode, positions);
+            var count = positions.Count;
             minPairDistance = float.MaxValue;
-            var centroid = float3.zero;
+            var centroid = Vector3.zero;
             for (var i = 0; i < count; i++)
             {
                 centroid += positions[i];
             }
 
-            centroid /= math.max(1, count);
+            centroid /= Mathf.Max(1, count);
 
             var nearestSum = 0f;
             var spreadSum = 0f;
             for (var i = 0; i < count; i++)
             {
                 var p = positions[i];
-                spreadSum += math.distance(p, centroid);
+                spreadSum += Vector3.Distance(p, centroid);
                 var nearest = float.MaxValue;
                 for (var j = 0; j < count; j++)
                 {
@@ -2545,7 +2643,7 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                         continue;
                     }
 
-                    var d = math.distance(p, positions[j]);
+                    var d = Vector3.Distance(p, positions[j]);
                     if (d < nearest)
                     {
                         nearest = d;
@@ -2560,45 +2658,44 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
                 nearestSum += nearest;
             }
 
-            meanNearestNeighborDistance = nearestSum / math.max(1, count);
-            meanSpreadFromCentroid = spreadSum / math.max(1, count);
+            meanNearestNeighborDistance = nearestSum / Mathf.Max(1, count);
+            meanSpreadFromCentroid = spreadSum / Mathf.Max(1, count);
         }
 
-        private static float3[] SnapshotPositions(FlowFieldCrowdSimulation crowd)
+        private static Vector3[] SnapshotPositions(PathfindingDemoController controller, LocomotionMode mode)
         {
-            var positions = crowd.Positions;
-            var result = new float3[positions.Length];
-            for (var i = 0; i < positions.Length; i++)
-            {
-                result[i] = positions[i];
-            }
-
-            return result;
+            var positions = new List<Vector3>(controller.ActivePresetTotal);
+            controller.CopyAgentPositions(mode, positions);
+            return positions.ToArray();
         }
 
-        private static float3 ComputeCrowdCentroid(FlowFieldCrowdSimulation crowd)
+        private static Vector3 ComputeCrowdCentroid(PathfindingDemoController controller, LocomotionMode mode)
         {
-            var positions = crowd.Positions;
-            var centroid = float3.zero;
-            for (var i = 0; i < positions.Length; i++)
+            var positions = new List<Vector3>(controller.ActivePresetTotal);
+            controller.CopyAgentPositions(mode, positions);
+            var centroid = Vector3.zero;
+            for (var i = 0; i < positions.Count; i++)
             {
                 centroid += positions[i];
             }
 
-            return centroid / math.max(1, positions.Length);
+            return centroid / Mathf.Max(1, positions.Count);
         }
 
         private static float ComputeMaxStepDisplacementAndUpdate(
-            FlowFieldCrowdSimulation crowd,
-            float3[] previous,
+            PathfindingDemoController controller,
+            LocomotionMode mode,
+            Vector3[] previous,
             float[] cumulative
         )
         {
-            var positions = crowd.Positions;
+            var positions = new List<Vector3>(previous.Length);
+            controller.CopyAgentPositions(mode, positions);
             var maxDisp = 0f;
-            for (var i = 0; i < positions.Length; i++)
+            var count = Mathf.Min(positions.Count, previous.Length);
+            for (var i = 0; i < count; i++)
             {
-                var d = math.distance(positions[i], previous[i]);
+                var d = Vector3.Distance(positions[i], previous[i]);
                 if (d > maxDisp)
                 {
                     maxDisp = d;
@@ -2611,29 +2708,30 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
             return maxDisp;
         }
 
-        private static float ComputeMinCrossModePairDistance(
-            FlowFieldCrowdSimulation a,
-            FlowFieldCrowdSimulation b,
-            FlowFieldCrowdSimulation c
-        )
+        private static float ComputeMinCrossModePairDistance(PathfindingDemoController controller)
         {
+            var posG = new List<Vector3>(controller.GroundAgentCount);
+            var posS = new List<Vector3>(controller.SurfaceAgentCount);
+            var posA = new List<Vector3>(controller.AirAgentCount);
+            controller.CopyAgentPositions(LocomotionMode.Ground, posG);
+            controller.CopyAgentPositions(LocomotionMode.Surface, posS);
+            controller.CopyAgentPositions(LocomotionMode.Air, posA);
+
             var minDist = float.MaxValue;
-            minDist = Mathf.Min(minDist, ComputeMinPairBetween(a, b));
-            minDist = Mathf.Min(minDist, ComputeMinPairBetween(b, c));
-            minDist = Mathf.Min(minDist, ComputeMinPairBetween(a, c));
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(posG, posS));
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(posS, posA));
+            minDist = Mathf.Min(minDist, ComputeMinPairBetween(posG, posA));
             return minDist;
         }
 
-        private static float ComputeMinPairBetween(FlowFieldCrowdSimulation first, FlowFieldCrowdSimulation second)
+        private static float ComputeMinPairBetween(List<Vector3> posA, List<Vector3> posB)
         {
-            var posA = first.Positions;
-            var posB = second.Positions;
             var minDist = float.MaxValue;
-            for (var i = 0; i < posA.Length; i++)
+            for (var i = 0; i < posA.Count; i++)
             {
-                for (var j = 0; j < posB.Length; j++)
+                for (var j = 0; j < posB.Count; j++)
                 {
-                    var d = math.distance(posA[i], posB[j]);
+                    var d = Vector3.Distance(posA[i], posB[j]);
                     if (d < minDist)
                     {
                         minDist = d;
@@ -2662,11 +2760,6 @@ namespace UnityKits.Sandbox.PathfindingDemo.Tests.PlayMode
 #endif
             yield return null;
             yield return new WaitForFixedUpdate();
-        }
-
-        private static Vector3 ToVector3(float3 v)
-        {
-            return new Vector3(v.x, v.y, v.z);
         }
 
         private static bool PathContainsSampleInBox(
