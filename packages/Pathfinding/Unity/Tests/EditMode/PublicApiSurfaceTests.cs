@@ -88,6 +88,16 @@ namespace UnityKits.Pathfinding.Tests
                 typeof(AreaVolumeDescriptor),
                 typeof(NavigationVolumeSnapshot),
                 typeof(NavigationVolumeCodec),
+                typeof(ICrowdNavigationWorld),
+                typeof(CrowdAgentHandle),
+                typeof(CrowdGoalDescriptor),
+                typeof(CrowdAgentDescriptor),
+                typeof(CrowdAgentStateSnapshot),
+                typeof(CrowdStepMetrics),
+                typeof(CrowdWorldSettings),
+                typeof(CrowdAgentStatus),
+                typeof(CrowdMemoryTier),
+                typeof(CrowdSurfaceAvoidanceTier),
             };
 
             foreach (var type in requiredPublicTypes)

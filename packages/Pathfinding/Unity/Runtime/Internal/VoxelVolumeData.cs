@@ -1,6 +1,7 @@
 using System;
 using System.Runtime.CompilerServices;
 using Unity.Collections;
+using Unity.Jobs;
 using Unity.Mathematics;
 
 namespace UnityKits.Pathfinding.Internal
@@ -92,6 +93,10 @@ namespace UnityKits.Pathfinding.Internal
         private NativeList<VoxelCell> _staticVoxels;
         private NativeList<VoxelCell> _dynamicVoxels;
         private NativeList<int> _freeDynamicSlots;
+        private NativeList<byte> _burstChamferScratch;
+        private NativeList<VoxelCell> _burstOutputCells;
+        private NativeList<byte> _burstUniformFlags;
+        private NativeList<VoxelBoxChunkWrite> _burstBoxWrites;
         private bool _disposed;
 
         public float VoxelSize { get; }
@@ -122,6 +127,13 @@ namespace UnityKits.Pathfinding.Internal
                 _staticVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
                 _dynamicVoxels = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
                 _freeDynamicSlots = new NativeList<int>(16, Allocator.Persistent);
+                _burstChamferScratch = new NativeList<byte>(
+                    BurstVoxelChunkChamferJob.PaddedVolume * 4,
+                    Allocator.Persistent
+                );
+                _burstOutputCells = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
+                _burstUniformFlags = new NativeList<byte>(16, Allocator.Persistent);
+                _burstBoxWrites = new NativeList<VoxelBoxChunkWrite>(16, Allocator.Persistent);
             }
             catch
             {
@@ -697,6 +709,200 @@ namespace UnityKits.Pathfinding.Internal
 
         public void IncrementWorldVersion() => WorldVersion++;
 
+        public long EstimateNativeMemoryBytes()
+        {
+            long bytes = 0L;
+            if (_chunkMap.IsCreated)
+            {
+                bytes += (long)_chunkMap.Capacity * 32L;
+            }
+
+            if (_staticVoxels.IsCreated)
+            {
+                bytes += (long)_staticVoxels.Capacity * 4L;
+            }
+
+            if (_dynamicVoxels.IsCreated)
+            {
+                bytes += (long)_dynamicVoxels.Capacity * 4L;
+            }
+
+            if (_burstChamferScratch.IsCreated)
+            {
+                bytes += _burstChamferScratch.Capacity;
+            }
+
+            if (_burstOutputCells.IsCreated)
+            {
+                bytes += (long)_burstOutputCells.Capacity * 4L;
+            }
+
+            return bytes;
+        }
+
+        // Stage 1 of the 2-stage destruction contract: overwrites dynamic occupancy immediately across all touched chunks in frame 0.
+        public void ApplyOccupancyBoxImmediate(
+            int3 minVoxel,
+            int3 maxVoxelInclusive,
+            VoxelOccupancy occupancy,
+            byte areaId,
+            NativeList<int3> touchedChunksOut,
+            byte flags = 0
+        )
+        {
+            var clampedMinChunk = math.max(MinChunk, VoxelMathUnity.VoxelToChunk(minVoxel));
+            var clampedMaxChunk = math.min(MaxChunk, VoxelMathUnity.VoxelToChunk(maxVoxelInclusive));
+            if (math.any(clampedMinChunk > clampedMaxChunk))
+            {
+                return;
+            }
+
+            _burstBoxWrites.Clear();
+            for (var cz = clampedMinChunk.z; cz <= clampedMaxChunk.z; cz++)
+            {
+                for (var cy = clampedMinChunk.y; cy <= clampedMaxChunk.y; cy++)
+                {
+                    for (var cx = clampedMinChunk.x; cx <= clampedMaxChunk.x; cx++)
+                    {
+                        var coord = new int3(cx, cy, cz);
+                        var chunkOrigin = coord * VoxelGridCoord.ChunkSize;
+                        var localMin = math.clamp(
+                            minVoxel - chunkOrigin,
+                            int3.zero,
+                            new int3(VoxelGridCoord.ChunkSize - 1)
+                        );
+                        var localMax = math.clamp(
+                            maxVoxelInclusive - chunkOrigin,
+                            int3.zero,
+                            new int3(VoxelGridCoord.ChunkSize - 1)
+                        );
+                        var dynIdx = EnsureDynamicAllocated(coord);
+                        _burstBoxWrites.Add(
+                            new VoxelBoxChunkWrite
+                            {
+                                ChunkCoord = coord,
+                                DynamicBase = dynIdx * VoxelGridCoord.VoxelsPerChunk,
+                                LocalMin = localMin,
+                                LocalMax = localMax,
+                            }
+                        );
+                        touchedChunksOut.Add(coord);
+                    }
+                }
+            }
+
+            if (_burstBoxWrites.Length == 0)
+            {
+                return;
+            }
+
+            var job = new BurstVoxelOccupancyBoxWriteJob
+            {
+                Writes = _burstBoxWrites.AsArray(),
+                Occupancy = (byte)occupancy,
+                AreaId = areaId,
+                Flags = flags,
+                DynamicVoxels = _dynamicVoxels.AsArray(),
+            };
+            job.Schedule(_burstBoxWrites.Length, 1).Complete();
+
+            for (var i = 0; i < _burstBoxWrites.Length; i++)
+            {
+                BumpChunkVersionOnly(_burstBoxWrites[i].ChunkCoord);
+            }
+
+            WorldVersion++;
+        }
+
+        // Stage 2 of the 2-stage destruction contract: Burst L1 Chamfer + surface mask rebuild for budgeted chunk batches.
+        public void RebuildDerivedChunksBurst(NativeArray<int3> targetChunks, bool syncToStatic)
+        {
+            var count = targetChunks.Length;
+            if (count == 0)
+            {
+                return;
+            }
+
+            var neededDist = count * BurstVoxelChunkChamferJob.PaddedVolume;
+            var neededOut = count * VoxelGridCoord.VoxelsPerChunk;
+            if (_burstChamferScratch.Length < neededDist)
+            {
+                _burstChamferScratch.ResizeUninitialized(neededDist);
+            }
+
+            if (_burstOutputCells.Length < neededOut)
+            {
+                _burstOutputCells.ResizeUninitialized(neededOut);
+            }
+
+            if (_burstUniformFlags.Length < count)
+            {
+                _burstUniformFlags.ResizeUninitialized(count);
+            }
+
+            var ro = AsReadOnly();
+            var job = new BurstVoxelChunkChamferJob
+            {
+                Volume = ro,
+                TargetChunks = targetChunks,
+                SyncToStatic = (byte)(syncToStatic ? 1 : 0),
+                ScratchDist = _burstChamferScratch.AsArray().GetSubArray(0, neededDist),
+                OutputCells = _burstOutputCells.AsArray().GetSubArray(0, neededOut),
+                UniformResults = _burstUniformFlags.AsArray().GetSubArray(0, count),
+            };
+            job.Schedule(count, 1).Complete();
+
+            for (var i = 0; i < count; i++)
+            {
+                var coord = targetChunks[i];
+                if (!IsChunkInBounds(coord))
+                {
+                    continue;
+                }
+
+                var uFlag = _burstUniformFlags[i];
+                if (uFlag == BurstVoxelChunkChamferJob.UniformEmptyDefault)
+                {
+                    CompressChunk(coord, ChunkSlot.UniformAirIndex, syncToStatic);
+                    continue;
+                }
+
+                if (uFlag == BurstVoxelChunkChamferJob.UniformSolidStatic)
+                {
+                    CompressChunk(coord, ChunkSlot.UniformSolidIndex, syncToStatic);
+                    continue;
+                }
+
+                var dynIdx = EnsureDynamicAllocated(coord);
+                var dynBase = dynIdx * VoxelGridCoord.VoxelsPerChunk;
+                var srcBase = i * VoxelGridCoord.VoxelsPerChunk;
+                NativeArray<VoxelCell>.Copy(
+                    _burstOutputCells.AsArray(),
+                    srcBase,
+                    _dynamicVoxels.AsArray(),
+                    dynBase,
+                    VoxelGridCoord.VoxelsPerChunk
+                );
+
+                if (syncToStatic)
+                {
+                    var slotStat = EnsureStaticAllocated(coord);
+                    var statBase = slotStat.StaticDataIndex * VoxelGridCoord.VoxelsPerChunk;
+                    NativeArray<VoxelCell>.Copy(
+                        _burstOutputCells.AsArray(),
+                        srcBase,
+                        _staticVoxels.AsArray(),
+                        statBase,
+                        VoxelGridCoord.VoxelsPerChunk
+                    );
+                }
+
+                BumpChunkVersionOnly(coord);
+            }
+
+            WorldVersion++;
+        }
+
         private byte ComputeInBoundsSurfaceMask(int3 v, out float3 normalSum)
         {
             byte mask = 0;
@@ -891,6 +1097,26 @@ namespace UnityKits.Pathfinding.Internal
             if (_freeDynamicSlots.IsCreated)
             {
                 _freeDynamicSlots.Dispose();
+            }
+
+            if (_burstChamferScratch.IsCreated)
+            {
+                _burstChamferScratch.Dispose();
+            }
+
+            if (_burstOutputCells.IsCreated)
+            {
+                _burstOutputCells.Dispose();
+            }
+
+            if (_burstUniformFlags.IsCreated)
+            {
+                _burstUniformFlags.Dispose();
+            }
+
+            if (_burstBoxWrites.IsCreated)
+            {
+                _burstBoxWrites.Dispose();
             }
         }
     }

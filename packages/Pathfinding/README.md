@@ -16,7 +16,8 @@
 - **アルゴリズム別構成と単一コアアセンブリ**: Unity 向けでは共通基盤 `UnityKits.Pathfinding` の上に、個別経路探索向けの `UnityKits.Pathfinding.AStar` と大規模群衆向けの `UnityKits.Pathfinding.FlowField` を並列に配置する。`com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics` を標準前提として単一コアアセンブリへ統合する。
 - **Flow Field パスファインディング**: `UnityKits.Pathfinding.FlowField` は Cost Field・Integration Field・Flow Field の 3 段階 Burst + Jobs パイプラインを持つ。地形・目標・方向のダーティ状態を独立管理して変更のない段階を自動スキップし、到達不能時は `SetGoalOrNearestReachable` で現在位置から到達可能な最近点を連結成分ごとの多源ゴールとして解決する。`FlowFieldCrowdSimulation` の SoA レイアウトと空間ハッシング分離、Entities 6.6 連携の `FlowFieldCrowdSystem` を備える。
 - **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
-- **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。
+- **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。なお Godot アダプタは `NavigationServer3D` 上の 3D 経路探索および RVO2 回避に対応しており、Unity 側のボクセルベース `Surface` 壁・天井歩行や 3 形態群衆ソルバーは非対応である。
+- **Editor 可視化スコープ**: `UnityKits.Pathfinding.Editor` は `NavigationVolumeAsset` のベイクウィンドウおよび Scene ビューギズモ可視化を担当し、ランタイムの群衆フィールドオーバーレイ描画はデモまたは利用側シーンで制御する。
 
 ## ボクセルサイズとエージェント半径
 
