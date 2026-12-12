@@ -15,9 +15,9 @@ namespace UnityKits.Sandbox.PathfindingDemo
     {
         public const float LegacyTerrainWidthX = 30.0f;
         public const float LegacyTerrainDepthZ = 26.0f;
-        public const float MinRequiredTerrainWidthX = 64.0f;
-        public const float MinRequiredTerrainDepthZ = 56.0f;
-        public const float TerrainWidthX = 68.0f;
+        public const float MinRequiredTerrainWidthX = 68.0f;
+        public const float MinRequiredTerrainDepthZ = 60.0f;
+        public const float TerrainWidthX = 72.0f;
         public const float TerrainDepthZ = 60.0f;
 
         public const float VoxelSize = 0.75f;
@@ -27,7 +27,6 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public const float SurfaceSpeed = 5.6f;
         public const float AirSpeed = 7.2f;
 
-        // VoxelSize 0.75m に対して reqClearance=1 (<=0.375m) / reqHeight=3 (2.25m) / maxStep=1 (0.75m) / maxDrop=2 (1.5m)
         public const float GroundAgentRadius = 0.35f;
         public const float GroundAgentHeight = 1.6f;
         public const float GroundMaxSlopeDegrees = 45f;
@@ -72,13 +71,13 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         public const float CameraDefaultYawDegrees = 0f;
         public const float CameraDefaultPitchDegrees = 48f;
-        public const float CameraDefaultDistance = 68f;
+        public const float CameraDefaultDistance = 72f;
         public const float CameraMinDistance = 14f;
-        public const float CameraMaxDistance = 95f;
+        public const float CameraMaxDistance = 100f;
         public const float CameraMinPitchDegrees = 15f;
         public const float CameraMaxPitchDegrees = 80f;
-        public const float CameraTargetMinX = -32f;
-        public const float CameraTargetMaxX = 32f;
+        public const float CameraTargetMinX = -34f;
+        public const float CameraTargetMaxX = 34f;
         public const float CameraTargetMinZ = -28f;
         public const float CameraTargetMaxZ = 28f;
         public const float CameraOrbitSensitivityDegPerPixel = 0.28f;
@@ -106,18 +105,22 @@ namespace UnityKits.Sandbox.PathfindingDemo
 
         public const int CandidateRouteCount = 3;
 
-        // 経由点分割によるボクセル離散化と接続点折り返しの許容差
         public const float CandidateShortestToleranceMeters = VoxelSize * 4.0f;
         public const float CandidateMinExtraLengthMeters = 10.0f;
 
-        public static readonly Bounds VolumeBounds = new Bounds(new Vector3(0f, 6.75f, 0f), new Vector3(72f, 15f, 63f));
+        public const int GradeSeparatedInterchangeCount = 3;
 
-        public static readonly Vector3 CameraDefaultTarget = new Vector3(0f, 1.5f, 0f);
+        public static readonly Bounds VolumeBounds = new Bounds(
+            new Vector3(0f, 8.25f, 0f),
+            new Vector3(76.5f, 18.0f, 64.5f)
+        );
 
-        public static readonly Vector3 GroundStartCenter = new Vector3(-14.0f, 0.375f, -21.0f);
-        public static readonly Vector3 SurfaceStartCenter = new Vector3(0.0f, 0.375f, -21.0f);
-        public static readonly Vector3 AirStartCenter = new Vector3(12.0f, 3.0f, -21.0f);
-        public static readonly Vector3 DefaultGoalPosition = new Vector3(0.0f, 4.875f, 19.5f);
+        public static readonly Vector3 CameraDefaultTarget = new Vector3(0f, 2.0f, 0f);
+
+        public static readonly Vector3 GroundStartCenter = new Vector3(-15.0f, 0.375f, -22.5f);
+        public static readonly Vector3 SurfaceStartCenter = new Vector3(0.0f, 0.375f, -22.5f);
+        public static readonly Vector3 AirStartCenter = new Vector3(12.0f, 3.0f, -22.5f);
+        public static readonly Vector3 DefaultGoalPosition = new Vector3(0.0f, 4.875f, 21.0f);
 
         public static readonly Color GroundColor = new Color(0.18f, 0.53f, 0.87f, 1f);
         public static readonly Color SurfaceColor = new Color(0.95f, 0.61f, 0.07f, 1f);
@@ -128,27 +131,34 @@ namespace UnityKits.Sandbox.PathfindingDemo
         public static readonly Color CandidateOverpassUnderColor = new Color(0.69f, 0.55f, 0.92f, 0.82f);
         public static readonly Color CandidateEastRampColor = new Color(0.88f, 0.56f, 0.52f, 0.82f);
 
-        public static readonly Vector3 AirTowerCenter = new Vector3(6.0f, 6.75f, -1.5f);
-        public static readonly Vector3 AirTowerSize = new Vector3(4.5f, 13.5f, 4.5f);
+        public static readonly Vector3 AirTowerCenter = new Vector3(4.5f, 7.125f, -1.5f);
+        public static readonly Vector3 AirTowerSize = new Vector3(4.5f, 14.25f, 4.5f);
 
-        public static readonly Vector3 OverpassBridgeCenter = new Vector3(-15.0f, 4.125f, 15.75f);
-        public static readonly Vector3 OverpassBridgeSize = new Vector3(12.0f, 0.75f, 4.5f);
-        public const float OverpassBridgeDeckTopY = 4.5f;
-        public const float OverpassUnderpassClearanceY = 3.75f;
+        public static readonly Vector3 WestArchBeamCenter = new Vector3(-21.0f, 4.125f, -9.75f);
+        public static readonly Vector3 WestArchBeamSize = new Vector3(9.0f, 0.75f, 4.5f);
+        public const float WestArchDeckTopY = 4.5f;
 
-        public const float UpperWallZ = 12.0f;
+        public static readonly Vector3 HighSkybridgeCenter = new Vector3(-15.0f, 6.375f, 14.25f);
+        public static readonly Vector3 HighSkybridgeSize = new Vector3(12.0f, 0.75f, 6.0f);
+        public const float HighSkybridgeDeckTopY = 6.75f;
+        public const float HighSkybridgeUnderpassClearanceY = 6.0f;
+
+        public static readonly Vector3 EastArchBeamCenter = new Vector3(21.0f, 4.125f, -9.75f);
+        public static readonly Vector3 EastArchBeamSize = new Vector3(9.0f, 0.75f, 4.5f);
+        public const float EastArchDeckTopY = 4.5f;
+
+        public const float UpperWallZ = 13.5f;
         public const float UpperTerraceTopY = 4.5f;
         public const float LowerFloorTopY = 0.0f;
 
-        // 候補ルート経由点（3つの構造的に別な Ground ルート）
-        public static readonly Vector3 CandidateOverViaArch = new Vector3(-24.0f, 0.375f, -10.5f);
-        public static readonly Vector3 CandidateOverViaBridge = new Vector3(-15.0f, 4.875f, 15.75f);
+        public static readonly Vector3 CandidateSkybridgeViaWestDeck = new Vector3(-28.5f, 4.875f, -9.0f);
+        public static readonly Vector3 CandidateSkybridgeViaHighBridge = new Vector3(-15.0f, 7.125f, 14.25f);
 
-        public static readonly Vector3 CandidateUnderViaBridge = new Vector3(-15.0f, 0.375f, 15.75f);
-        public static readonly Vector3 CandidateUnderViaNorthRamp = new Vector3(-15.0f, 2.25f, 24.75f);
+        public static readonly Vector3 CandidateUnderpassViaWestArch = new Vector3(-21.0f, 0.375f, -9.75f);
+        public static readonly Vector3 CandidateUnderpassViaHighBridgeUnder = new Vector3(-15.0f, 0.375f, 14.25f);
 
-        public static readonly Vector3 CandidateEastViaArch = new Vector3(25.5f, 0.375f, -10.5f);
-        public static readonly Vector3 CandidateEastViaRampTop = new Vector3(25.5f, 4.875f, 13.5f);
+        public static readonly Vector3 CandidateEastViaArchDeck = new Vector3(21.0f, 4.875f, -9.75f);
+        public static readonly Vector3 CandidateEastViaViaduct = new Vector3(28.5f, 4.875f, 15.0f);
 
         public static AgentProfile CreateGroundProfile()
         {

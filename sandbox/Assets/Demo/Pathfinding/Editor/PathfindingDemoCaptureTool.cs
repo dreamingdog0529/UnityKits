@@ -21,15 +21,25 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
         private const int WarmupSteps = 120;
         private const int FramesToWaitAfterResize = 6;
         private const int FramesToWaitBeforeCapture = 3;
-        private const float FieldCloseupCameraYaw = 32f;
-        private const float FieldCloseupCameraPitch = 32f;
-        private const float FieldCloseupCameraDistance = 24f;
+        private const float OverpassCloseupCameraYaw = 34f;
+        private const float OverpassCloseupCameraPitch = 24f;
+        private const float OverpassCloseupCameraDistance = 26f;
+        private const float RotatedCameraYaw = 140f;
+        private const float RotatedCameraPitch = 36f;
+        private const float RotatedCameraDistance = 64f;
+        private const float CandidatesCameraYaw = -16f;
+        private const float CandidatesCameraPitch = 52f;
+        private const float CandidatesCameraDistance = 68f;
+        private const float FieldCloseupCameraYaw = 34f;
+        private const float FieldCloseupCameraPitch = 30f;
+        private const float FieldCloseupCameraDistance = 28f;
 
         private static readonly Vector3 _overpassCloseupTarget = new Vector3(
-            PathfindingDemoConstants.OverpassBridgeCenter.x,
-            (PathfindingDemoConstants.LowerFloorTopY + PathfindingDemoConstants.OverpassBridgeDeckTopY) * 0.5f,
-            PathfindingDemoConstants.OverpassBridgeCenter.z
+            PathfindingDemoConstants.HighSkybridgeCenter.x,
+            (PathfindingDemoConstants.LowerFloorTopY + PathfindingDemoConstants.HighSkybridgeDeckTopY) * 0.5f,
+            PathfindingDemoConstants.HighSkybridgeCenter.z
         );
+        private static readonly Vector3 _candidatesCameraTarget = new Vector3(0f, 2.0f, 1.0f);
 
         private readonly struct CaptureShot
         {
@@ -110,9 +120,9 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 1920,
                 1080,
                 _overpassCloseupTarget,
-                cameraYaw: 32f,
-                cameraPitch: 26f,
-                cameraDistance: 22f,
+                cameraYaw: OverpassCloseupCameraYaw,
+                cameraPitch: OverpassCloseupCameraPitch,
+                cameraDistance: OverpassCloseupCameraDistance,
                 uiExpanded: false,
                 showCandidateRoutes: true
             ),
@@ -121,9 +131,9 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 1920,
                 1080,
                 PathfindingDemoConstants.CameraDefaultTarget,
-                cameraYaw: 135f,
-                cameraPitch: 38f,
-                cameraDistance: 58f,
+                cameraYaw: RotatedCameraYaw,
+                cameraPitch: RotatedCameraPitch,
+                cameraDistance: RotatedCameraDistance,
                 uiExpanded: true,
                 showCandidateRoutes: true
             ),
@@ -131,10 +141,10 @@ namespace UnityKits.Sandbox.PathfindingDemo.Editor
                 "pathfinding-1920x1080-candidates.png",
                 1920,
                 1080,
-                new Vector3(0f, 1.5f, 3.0f),
-                cameraYaw: -18f,
-                cameraPitch: 52f,
-                cameraDistance: 64f,
+                _candidatesCameraTarget,
+                cameraYaw: CandidatesCameraYaw,
+                cameraPitch: CandidatesCameraPitch,
+                cameraDistance: CandidatesCameraDistance,
                 uiExpanded: true,
                 showCandidateRoutes: true
             ),
