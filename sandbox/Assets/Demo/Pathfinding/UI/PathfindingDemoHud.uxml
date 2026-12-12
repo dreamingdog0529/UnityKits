@@ -1,0 +1,94 @@
+<ui:UXML xmlns:ui="UnityEngine.UIElements" editor-extension-mode="False">
+    <Style src="PathfindingDemoHud.uss" />
+    <ui:VisualElement name="hud-root" class="uk-pf-root" picking-mode="Ignore">
+        <ui:VisualElement name="hud-panel" class="uk-pf-panel">
+            <ui:VisualElement class="uk-pf-header">
+                <ui:Label name="hud-title" text="Pathfinding Demo" class="uk-pf-title" />
+                <ui:Button name="toggle-collapsed-button" text="[-]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-compact" />
+            </ui:VisualElement>
+
+            <ui:VisualElement name="collapsed-section" class="uk-pf-section uk-pf-hidden">
+                <ui:VisualElement class="uk-pf-collapsed-legend">
+                    <ui:VisualElement class="uk-pf-chip">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-ground" />
+                        <ui:Label name="collapsed-ground-label" text="G:--" class="uk-pf-legend-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="uk-pf-chip">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-surface" />
+                        <ui:Label name="collapsed-surface-label" text="S:--" class="uk-pf-legend-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="uk-pf-chip">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-air" />
+                        <ui:Label name="collapsed-air-label" text="A:--" class="uk-pf-legend-text" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+                <ui:VisualElement class="uk-pf-row">
+                    <ui:Button name="expand-button" text="[+] Expand" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex" />
+                    <ui:Button name="collapsed-reset-view-button" text="Reset View" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-last" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+
+            <ui:VisualElement name="expanded-section" class="uk-pf-section">
+                <ui:VisualElement class="uk-pf-block">
+                    <ui:VisualElement class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-ground" />
+                        <ui:Label name="ground-status-label" text="Ground: 0/12 (--)" class="uk-pf-status-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-surface" />
+                        <ui:Label name="surface-status-label" text="Surface: 0/12 (--)" class="uk-pf-status-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-air" />
+                        <ui:Label name="air-status-label" text="Air: 0/12 (--)" class="uk-pf-status-text" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="uk-pf-divider" />
+
+                <ui:VisualElement class="uk-pf-block">
+                    <ui:Label name="candidates-heading" text="Ground Candidates" class="uk-pf-section-title" />
+                    <ui:VisualElement name="candidate-row-0" class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-cand-0" />
+                        <ui:Label name="candidate-label-0" text="" class="uk-pf-candidate-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="candidate-row-1" class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-cand-1" />
+                        <ui:Label name="candidate-label-1" text="" class="uk-pf-candidate-text" />
+                    </ui:VisualElement>
+                    <ui:VisualElement name="candidate-row-2" class="uk-pf-status-row">
+                        <ui:VisualElement class="uk-pf-swatch uk-pf-swatch-cand-2" />
+                        <ui:Label name="candidate-label-2" text="" class="uk-pf-candidate-text" />
+                    </ui:VisualElement>
+                </ui:VisualElement>
+
+                <ui:VisualElement class="uk-pf-divider" />
+
+                <ui:VisualElement class="uk-pf-block">
+                    <ui:Label name="goal-label" text="Goal: (0.0, 0.0, 0.0)" class="uk-pf-meta-text" />
+                    <ui:Label name="help-label" text="Tap: Goal | Drag: Rotate | R-Drag/2F: Pan | Wheel/Pinch: Zoom" class="uk-pf-help-text" />
+                </ui:VisualElement>
+
+                <ui:VisualElement class="uk-pf-divider" />
+
+                <ui:VisualElement class="uk-pf-actions">
+                    <ui:VisualElement class="uk-pf-row">
+                        <ui:Button name="restart-all-button" text="Restart All [R]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="reset-goal-button" text="Reset Goal" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm" />
+                        <ui:Button name="reset-view-button" text="Reset View [V]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-flex uk-pf-btn-sm uk-pf-btn-last" />
+                    </ui:VisualElement>
+
+                    <ui:VisualElement class="uk-pf-row">
+                        <ui:Button name="restart-ground-button" text="Ground" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-flex" />
+                        <ui:Button name="restart-surface-button" text="Surface" class="uk-pf-btn uk-pf-btn-yellow uk-pf-btn-flex" />
+                        <ui:Button name="restart-air-button" text="Air" class="uk-pf-btn uk-pf-btn-green uk-pf-btn-flex uk-pf-btn-last" />
+                    </ui:VisualElement>
+
+                    <ui:Button name="field-overlay-button" text="Field Overlay: Off [F]" class="uk-pf-btn uk-pf-btn-grey uk-pf-btn-full" />
+                    <ui:Button name="candidates-toggle-button" text="Candidates: ON [C]" class="uk-pf-btn uk-pf-btn-blue uk-pf-btn-full" />
+                    <ui:Button name="back-to-menu-button" text="Back to Menu" class="uk-pf-btn uk-pf-btn-red uk-pf-btn-full uk-pf-btn-back" />
+                </ui:VisualElement>
+            </ui:VisualElement>
+        </ui:VisualElement>
+    </ui:VisualElement>
+</ui:UXML>

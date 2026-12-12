@@ -1,0 +1,288 @@
+:root {
+    --pf-panel-tint: rgba(24, 30, 42, 0.92);
+    --pf-text-primary: #f2f5fa;
+    --pf-text-secondary: #cfd7e6;
+    --pf-text-muted: #aeb9cc;
+    --pf-text-dark: #161d29;
+    --pf-text-light: #ffffff;
+    --pf-transparent: rgba(0, 0, 0, 0);
+    --pf-divider-tint: rgba(180, 196, 224, 0.45);
+    --pf-btn-tint-normal: #ffffff;
+    --pf-btn-tint-hover: #e6eefc;
+    --pf-btn-tint-active: #cddbf2;
+    --pf-color-ground: #2e87de;
+    --pf-color-surface: #f29c12;
+    --pf-color-air: #1abd9c;
+    --pf-color-cand-0: #73c7f5;
+    --pf-color-cand-1: #b08ceb;
+    --pf-color-cand-2: #e08f85;
+    --pf-font-size-title: 20px;
+    --pf-font-size-section: 14px;
+    --pf-font-size-body: 15px;
+    --pf-font-size-meta: 14px;
+    --pf-font-size-help: 13px;
+    --pf-font-size-btn: 13px;
+    --pf-font-size-btn-sm: 11px;
+}
+
+.uk-pf-root {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    padding: 18px;
+    align-items: flex-start;
+    justify-content: flex-start;
+    background-color: var(--pf-transparent);
+}
+
+.uk-pf-panel {
+    width: 504px;
+    max-width: 94%;
+    padding: 16px 18px 18px 18px;
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Grey/Default/button_rectangle_depth_border.png");
+    -unity-slice-left: 16;
+    -unity-slice-top: 16;
+    -unity-slice-right: 16;
+    -unity-slice-bottom: 18;
+    -unity-background-image-tint-color: var(--pf-panel-tint);
+    background-color: var(--pf-transparent);
+    flex-direction: column;
+}
+
+.uk-pf-header {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+}
+
+.uk-pf-title {
+    -unity-font: url("project://database/Assets/ThirdParty/Kenney/UIPack/Font/Kenney Future Narrow.ttf");
+    font-size: var(--pf-font-size-title);
+    color: var(--pf-text-primary);
+    -unity-font-style: bold;
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+.uk-pf-section {
+    flex-direction: column;
+}
+
+.uk-pf-hidden {
+    display: none;
+}
+
+.uk-pf-block {
+    flex-direction: column;
+    margin-bottom: 4px;
+}
+
+.uk-pf-section-title {
+    -unity-font: url("project://database/Assets/ThirdParty/Kenney/UIPack/Font/Kenney Future Narrow.ttf");
+    font-size: var(--pf-font-size-section);
+    color: var(--pf-text-secondary);
+    margin: 0 0 4px 0;
+    padding: 0;
+}
+
+.uk-pf-status-row {
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4px;
+}
+
+.uk-pf-collapsed-legend {
+    flex-direction: row;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 8px;
+}
+
+.uk-pf-chip {
+    flex-direction: row;
+    align-items: center;
+    margin-right: 8px;
+}
+
+.uk-pf-swatch {
+    width: 14px;
+    height: 14px;
+    flex-shrink: 0;
+    margin-right: 8px;
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Grey/Default/icon_square.png");
+    background-color: var(--pf-transparent);
+}
+
+.uk-pf-swatch-ground {
+    -unity-background-image-tint-color: var(--pf-color-ground);
+}
+
+.uk-pf-swatch-surface {
+    -unity-background-image-tint-color: var(--pf-color-surface);
+}
+
+.uk-pf-swatch-air {
+    -unity-background-image-tint-color: var(--pf-color-air);
+}
+
+.uk-pf-swatch-cand-0 {
+    -unity-background-image-tint-color: var(--pf-color-cand-0);
+}
+
+.uk-pf-swatch-cand-1 {
+    -unity-background-image-tint-color: var(--pf-color-cand-1);
+}
+
+.uk-pf-swatch-cand-2 {
+    -unity-background-image-tint-color: var(--pf-color-cand-2);
+}
+
+.uk-pf-legend-text {
+    font-size: var(--pf-font-size-body);
+    color: var(--pf-text-primary);
+    white-space: nowrap;
+    margin: 0;
+    padding: 0;
+}
+
+.uk-pf-status-text {
+    font-size: var(--pf-font-size-body);
+    color: var(--pf-text-primary);
+    white-space: normal;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.uk-pf-candidate-text {
+    font-size: var(--pf-font-size-meta);
+    color: var(--pf-text-secondary);
+    white-space: normal;
+    flex-shrink: 1;
+    margin: 0;
+    padding: 0;
+}
+
+.uk-pf-meta-text {
+    font-size: var(--pf-font-size-meta);
+    color: var(--pf-text-primary);
+    white-space: normal;
+    margin: 0 0 4px 0;
+    padding: 0;
+}
+
+.uk-pf-help-text {
+    font-size: var(--pf-font-size-help);
+    color: var(--pf-text-muted);
+    white-space: normal;
+    margin: 0;
+    padding: 0;
+}
+
+.uk-pf-divider {
+    height: 4px;
+    width: 100%;
+    margin: 6px 0 8px 0;
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Extra/Default/divider.png");
+    -unity-background-image-tint-color: var(--pf-divider-tint);
+    background-color: var(--pf-transparent);
+}
+
+.uk-pf-actions {
+    flex-direction: column;
+}
+
+.uk-pf-row {
+    flex-direction: row;
+    align-items: stretch;
+    justify-content: space-between;
+    margin-bottom: 6px;
+}
+
+.uk-pf-btn {
+    -unity-font: url("project://database/Assets/ThirdParty/Kenney/UIPack/Font/Kenney Future Narrow.ttf");
+    font-size: var(--pf-font-size-btn);
+    -unity-font-style: bold;
+    -unity-text-align: middle-center;
+    height: 36px;
+    padding: 4px 8px 6px 8px;
+    margin: 0;
+    border-width: 0;
+    border-color: var(--pf-transparent);
+    background-color: var(--pf-transparent);
+    -unity-slice-left: 14;
+    -unity-slice-top: 12;
+    -unity-slice-right: 14;
+    -unity-slice-bottom: 16;
+    -unity-background-image-tint-color: var(--pf-btn-tint-normal);
+    white-space: nowrap;
+}
+
+.uk-pf-btn:hover {
+    -unity-background-image-tint-color: var(--pf-btn-tint-hover);
+}
+
+.uk-pf-btn:active {
+    -unity-background-image-tint-color: var(--pf-btn-tint-active);
+    padding: 6px 8px 4px 8px;
+}
+
+.uk-pf-btn-compact {
+    height: 30px;
+    min-width: 52px;
+    padding: 2px 10px 4px 10px;
+}
+
+.uk-pf-btn-flex {
+    flex-grow: 1;
+    flex-basis: 0;
+    margin-right: 6px;
+}
+
+.uk-pf-btn-last {
+    margin-right: 0;
+}
+
+.uk-pf-btn-sm {
+    font-size: var(--pf-font-size-btn-sm);
+    padding: 4px 4px 6px 4px;
+}
+
+.uk-pf-btn-full {
+    width: 100%;
+    margin-bottom: 6px;
+}
+
+.uk-pf-btn-back {
+    margin-top: 2px;
+    margin-bottom: 0;
+}
+
+.uk-pf-btn-grey {
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Grey/Default/button_rectangle_depth_flat.png");
+    color: var(--pf-text-dark);
+}
+
+.uk-pf-btn-blue {
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Blue/Default/button_rectangle_depth_flat.png");
+    color: var(--pf-text-light);
+}
+
+.uk-pf-btn-yellow {
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Yellow/Default/button_rectangle_depth_flat.png");
+    color: var(--pf-text-dark);
+}
+
+.uk-pf-btn-green {
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Green/Default/button_rectangle_depth_flat.png");
+    color: var(--pf-text-dark);
+}
+
+.uk-pf-btn-red {
+    background-image: url("project://database/Assets/ThirdParty/Kenney/UIPack/PNG/Red/Default/button_rectangle_depth_flat.png");
+    color: var(--pf-text-light);
+}
