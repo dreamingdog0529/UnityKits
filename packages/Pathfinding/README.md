@@ -1,22 +1,22 @@
 # UnityKits.Pathfinding
 
-地面 `Ground`・サーフェス `Surface`・飛行 `Air` の 3 移動種別を共通モデルで扱う 3D 経路探索パッケージ。Pure C# コア、Unity 6000.6 / DOTS 最適化アダプタ、Godot 4 .NET アダプタで構成する。バージョンは `0.4.0`。
+地面 `Ground`・サーフェス `Surface`・飛行 `Air` の 3 移動種別を共通モデルで扱う 3D 経路探索パッケージ。Pure C# コア、Unity 6000.6 / Burst・Jobs 最適化アダプタ、Godot 4 .NET アダプタで構成する。バージョンは `0.4.0`。
 
 ## パッケージ構成
 
 | レイヤ | プロジェクト / パッケージ | 役割 |
 | --- | --- | --- |
-| Pure C# コア | `packages/Pathfinding/src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj` | `netstandard2.1` 向けのエンジン非依存コア。`IPathfindingWorld`・`AgentProfile`・`NavVec3` 等の共通型とボクセルプリミティブを提供 |
+| Pure C# コア | `packages/Pathfinding/src/UnityKits.Pathfinding/UnityKits.Pathfinding.csproj` | `netstandard2.1` 向けのエンジン非依存コア。`IPathfindingWorld`・`ICrowdNavigationWorld`・`AgentProfile`・`NavVec3` 等の共通型とボクセルプリミティブを提供 |
 | Pure C# R3 アダプタ | `packages/Pathfinding/src/UnityKits.Pathfinding.R3/UnityKits.Pathfinding.R3.csproj` | Pure C# 向けの R3 拡張 |
-| Unity アダプタ | `packages/Pathfinding/Unity/` | Unity 6000.6 / DOTS 向け UPM パッケージ。`AStar`・`FlowField`・Entities 連携と任意アダプタ群を収録 |
+| Unity アダプタ | `packages/Pathfinding/Unity/` | Unity 6000.6 向け UPM パッケージ。`AStar`・`Crowd` コアおよび任意 Entities・外部連携アダプタ群を収録 |
 | Godot アダプタ | `packages/Pathfinding/Godot/UnityKits.Pathfinding.Godot.csproj` | Godot 4 .NET 向けアダプタ。`NavigationServer3D` 連携の `GodotPathfindingWorld`・`GodotLocalAvoidanceSimulation`・`GodotPathfindingHostNode`・`GodotPathfindingObstacleNode`・数学型変換を提供 |
 
 ## 概要
 
-- **アルゴリズム別構成と単一コアアセンブリ**: Unity 向けでは共通基盤 `UnityKits.Pathfinding` の上に、個別経路探索向けの `UnityKits.Pathfinding.AStar` と大規模群衆向けの `UnityKits.Pathfinding.FlowField` を並列に配置する。`com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics` を標準前提として単一コアアセンブリへ統合する。
-- **Flow Field パスファインディング**: `UnityKits.Pathfinding.FlowField` は Cost Field・Integration Field・Flow Field の 3 段階 Burst + Jobs パイプラインを持つ。地形・目標・方向のダーティ状態を独立管理して変更のない段階を自動スキップし、到達不能時は `SetGoalOrNearestReachable` で現在位置から到達可能な最近点を連結成分ごとの多源ゴールとして解決する。`FlowFieldCrowdSimulation` の SoA レイアウトと空間ハッシング分離、Entities 6.6 連携の `FlowFieldCrowdSystem` を備える。
+- **アルゴリズム別構成とコアアセンブリからの Entities 分離**: Unity コアアセンブリ `UnityKits.Pathfinding` は `com.unity.burst`・`com.unity.collections`・`com.unity.mathematics` のみに依存し、個別経路探索向けの `UnityKits.Pathfinding.AStar` と 3 形態大規模群衆向けの `UnityKits.Pathfinding.Crowd` を提供する。Entities 連携は独立した任意アセンブリ `UnityKits.Pathfinding.Crowd.Entities` へ分離した。
+- **3 形態最適化群衆ナビゲーション**: `CrowdNavigationWorld` は単一インスタンスで地面・サーフェス・飛行の 3 形態を統合制御する。地面は Compact Heightfield 2.5D 疎タイルと N-way ポータル混雑 EMA・孤島代替探索を用い、サーフェスは 16 バイト有向 6 面グラフ・2D ヒンジ展開・2 層自動切替回避と Frame-0 足場検証・落下復帰を備え、飛行は 4 階層 SVO・Sector Path Sharing・Terminal Direct-LOS・2 段階閉じ込め脱出を実行する。非 Entities 環境では `CrowdTransformSyncUtility` により `TransformAccessArray` 並列同期を行える。
 - **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
-- **Godot NavigationServer3D 連携**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。なお Godot アダプタは `NavigationServer3D` 上の 3D 経路探索および RVO2 回避に対応しており、Unity 側のボクセルベース `Surface` 壁・天井歩行や 3 形態群衆ソルバーは非対応である。
+- **Godot NavigationServer3D 連携と非対応範囲**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。なお Godot アダプタは `NavigationServer3D` 上の 3D 経路探索および RVO2 回避に対応しており、Unity 側のボクセルベース `Surface` 壁・天井歩行および 3 形態群衆ソルバーは非対応である。
 - **Editor 可視化スコープ**: `UnityKits.Pathfinding.Editor` は `NavigationVolumeAsset` のベイクウィンドウおよび Scene ビューギズモ可視化を担当し、ランタイムの群衆フィールドオーバーレイ描画はデモまたは利用側シーンで制御する。
 
 ## ボクセルサイズとエージェント半径
@@ -33,7 +33,7 @@
 "com.dreamingdog0529.pathfinding": "https://github.com/dreamingdog0529/UnityKits.git?path=/packages/Pathfinding/Unity"
 ```
 
-必須 UPM 依存は `com.unity.burst`・`com.unity.collections`・`com.unity.entities`・`com.unity.mathematics`。任意アダプタは対応パッケージ導入時に `versionDefines` で自動有効化する。
+コア実行の必須依存は `com.unity.burst`・`com.unity.collections`・`com.unity.mathematics`。`com.unity.entities` をはじめとする任意アダプタは対応パッケージ導入時に `versionDefines` で自動有効化する。
 
 ### Godot 4 .NET
 
@@ -47,7 +47,8 @@ Godot プロジェクトの `.csproj` から `UnityKits.Pathfinding.Godot.csproj
 
 ### Unity アセンブリ構成
 
-- `UnityKits.Pathfinding`: `Unity/Runtime/` 配置。共通基盤・`AStar`・`FlowField`・Entities 連携を統合したコアアセンブリ
+- `UnityKits.Pathfinding`: `Unity/Runtime/` 配置。共通基盤・`AStar`・`Crowd` を収めたコアアセンブリ。`Unity.Entities` へは依存しない
+- `UnityKits.Pathfinding.Crowd.Entities`: `Unity/Runtime/Crowd/Entities/` 配置。`com.unity.entities` 導入時に有効化する `CrowdEntitySyncSystem` 連携アダプタ
 - `UnityKits.Pathfinding.Editor`: `Unity/Editor/` 配置。シーンベイクウィンドウと Scene ビューギズモ可視化
 - `UnityKits.Pathfinding.R3`: `Unity/Runtime/R3/` 配置。`com.cysharp.r3` 向け任意アダプタ
 - `UnityKits.Pathfinding.VContainer`: `Unity/Runtime/VContainer/` 配置。`jp.hadashikick.vcontainer` 向け任意アダプタ
@@ -57,34 +58,43 @@ Godot プロジェクトの `.csproj` から `UnityKits.Pathfinding.Godot.csproj
 
 ## 使い方
 
-### Unity Flow Field
+### Unity 3 形態群衆ナビゲーション
 
 ```csharp
-using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Jobs;
 using UnityKits.Pathfinding;
-using UnityKits.Pathfinding.FlowField;
+using UnityKits.Pathfinding.Crowd;
 
-// 1. 共通 NavigationVolumeAsset から移動種別ごとの FlowFieldWorld を構築
-var surfaceProfile = AgentProfile.Surface(radius: 0.3f, maxSurfaceAngleDeltaDegrees: 100f);
-var settings = FlowFieldSettings.Default
-    .WithSeparation(cellSize: 2.0f, radius: 0.9f, weight: 1.8f)
-    .WithInitialAgentCapacity(2048);
+// 1. 共通 NavigationVolumeAsset から 3 形態統合の CrowdNavigationWorld を構築
+var settings = new CrowdWorldSettings()
+    .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+    .WithInitialAgentCapacity(1024);
 
-using var field = new FlowFieldWorld(volumeAsset, in surfaceProfile, settings);
-field.SetGoals(new float3[] { playerPos, allyPos });
+using var crowd = new CrowdNavigationWorld(volumeAsset, settings);
+crowd.SetGoals(
+    new[]
+    {
+        CrowdGoalDescriptor.Create(1, playerPos.ToNavVec3()).WithPriority(200),
+        CrowdGoalDescriptor.Create(2, decoyPos.ToNavVec3()).WithPriority(250).WithDecoy(true),
+    }
+);
 
-// 到達不能な目標を現在位置から到達可能な最近点へ解決する場合
-var resolution = field.SetGoalOrNearestReachable(requestedGoal, currentAgentPositions);
+// 2. Ground・Surface・Air の各エージェントを登録
+var groundAgent = crowd.AddAgent(
+    CrowdAgentDescriptor.Create(AgentProfile.Ground(), spawnGround.ToNavVec3()).WithGoalId(1)
+);
+var surfaceAgent = crowd.AddAgent(
+    CrowdAgentDescriptor.Create(AgentProfile.Surface(), spawnSurface.ToNavVec3()).WithSurfaceNormal(NavVec3.Up)
+);
+var airAgent = crowd.AddAgent(
+    CrowdAgentDescriptor.Create(AgentProfile.Air(), spawnAir.ToNavVec3())
+);
 
-// 2. SoA + Burst SortJob + 空間ハッシング分離による群衆シミュレーション
-using var crowd = new FlowFieldCrowdSimulation(settings);
-crowd.AddAgent(spawnPos, maxSpeed: 6f, radius: 0.4f, stoppingDistance: 2.5f, flankWeight: 0.5f);
-
-// 毎フレーム更新（変更がない場合 Flow Field 再計算は 0ms でスキップ）
-crowd.Step(field, deltaTime);
+// 3. 毎フレーム更新および TransformAccessArray による並列ビジュアル同期
+crowd.Step(Time.deltaTime);
+CrowdTransformSyncUtility.SyncModeTransforms(crowd, LocomotionMode.Ground, groundTransforms, Time.deltaTime);
 ```
-
-`SetGoalOrNearestReachable` は単一の共有 Flow Field に対して連結成分ごとの多源ゴールを設定する。段差からの一方通行降下のように上段成分から下段成分へ到達可能な場合、両成分のゴールはいずれもコスト 0 となるため、上段のエージェントは歩行コストが小さい側のゴールへ向かう。
 
 ### Unity A\* / HPA\*
 

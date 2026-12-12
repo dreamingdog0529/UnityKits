@@ -12,7 +12,6 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityKits.Pathfinding.AStar.Internal;
-using UnityKits.Pathfinding.FlowField;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Tests
@@ -23,7 +22,6 @@ namespace UnityKits.Pathfinding.Tests
         private const double BytesPerKiB = 1024.0;
         private const int WarmupIterations = 10;
         private const int MeasureIterations = 60;
-        private const int SafeMaxDenseCells = 4_500_000;
         private const int ScratchPoolSlotCount = 16;
         private const int ScratchPoolBytesPerSlot = 192 * 1024;
         private const string OutputDirEnvVar = "PATHFINDING_BENCHMARK_OUTPUT_DIR";
@@ -85,97 +83,11 @@ namespace UnityKits.Pathfinding.Tests
         [Test]
         public void W0_0_BaselineAndSharedVoxelKernel()
         {
-            // 1. Legacy FlowFieldWorld Scenario A baseline (96x32x96 @ 0.75m, 300 agents = 100/mode, 4 moving goals)
-            double legacyScenarioAP50Ms;
-            double legacyScenarioAP95Ms;
-            double legacyScenarioAMaxMs;
-            long legacyScenarioAGcBytes;
-            long legacyScenarioADenseBytes;
-
-            using (var volA = CrowdBenchmarkScenarios.BuildDemoOverpassScenarioA())
-            {
-                var gProf = AgentProfile.Ground(0.35f, 1.6f);
-                var sProf = AgentProfile.Surface(0.35f);
-                var aProf = AgentProfile.Air(0.35f);
-                var ffSettings = FlowFieldSettings.Default.WithInitialAgentCapacity(256);
-
-                using var gField = new FlowFieldWorld(volA, in gProf, ffSettings);
-                using var sField = new FlowFieldWorld(volA, in sProf, ffSettings);
-                using var aField = new FlowFieldWorld(volA, in aProf, ffSettings);
-                using var gCrowd = new FlowFieldCrowdSimulation(ffSettings);
-                using var sCrowd = new FlowFieldCrowdSimulation(ffSettings);
-                using var aCrowd = new FlowFieldCrowdSimulation(ffSettings);
-
-                legacyScenarioADenseBytes = (long)gField.Bounds.CellCount * 47L * 3L;
-                for (var i = 0; i < 100; i++)
-                {
-                    var x = 4f + (i % 10) * 1.5f;
-                    var z = 4f + (i / 10) * 1.5f;
-                    gCrowd.AddAgent(new float3(x, 1.0f, z), 5f, 0.35f, 1f);
-                    sCrowd.AddAgent(new float3(x, 1.0f, z), 5f, 0.35f, 1f);
-                    aCrowd.AddAgent(new float3(x, 6.0f, z), 6f, 0.35f, 1f);
-                }
-
-                var goals = new float3[4];
-                var samples = new List<double>(30);
-                long gcTotal = 0;
-                for (var frame = 0; frame < 35; frame++)
-                {
-                    var angle = frame * 0.25f;
-                    goals[0] = new float3(36f + math.cos(angle) * 14f, 1.0f, 36f + math.sin(angle) * 14f);
-                    goals[1] = new float3(50f + math.sin(angle) * 10f, 1.0f, 20f + math.cos(angle) * 10f);
-                    goals[2] = new float3(20f + math.cos(angle) * 10f, 5.0f, 50f + math.sin(angle) * 10f);
-                    goals[3] = new float3(45f + math.sin(angle) * 8f, 8.0f, 45f + math.cos(angle) * 8f);
-
-                    var gcBefore = GC.GetAllocatedBytesForCurrentThread();
-                    var sw = Stopwatch.StartNew();
-                    gField.SetGoals(goals);
-                    sField.SetGoals(goals);
-                    aField.SetGoals(goals);
-                    var h1 = gCrowd.ScheduleStep(gField, 1f / 60f);
-                    var h2 = sCrowd.ScheduleStep(sField, 1f / 60f);
-                    var h3 = aCrowd.ScheduleStep(aField, 1f / 60f);
-                    JobHandle.CompleteAll(ref h1, ref h2, ref h3);
-                    gCrowd.CompletePending();
-                    sCrowd.CompletePending();
-                    aCrowd.CompletePending();
-                    sw.Stop();
-                    var gcDelta = GC.GetAllocatedBytesForCurrentThread() - gcBefore;
-
-                    if (frame >= 5)
-                    {
-                        samples.Add(TicksToMs(sw.ElapsedTicks));
-                        gcTotal += gcDelta;
-                    }
-                }
-
-                samples.Sort();
-                legacyScenarioAP50Ms = Percentile(samples, 0.50);
-                legacyScenarioAP95Ms = Percentile(samples, 0.95);
-                legacyScenarioAMaxMs = samples[samples.Count - 1];
-                legacyScenarioAGcBytes = gcTotal / Math.Max(1, samples.Count);
-            }
-
-            // 2. Legacy FlowFieldWorld Tier 1/2/3 dense memory analysis with safety cap
-            const long tier1Cells = 256L * 64L * 256L;
-            const long tier2Cells = (22L * 16L) * (6L * 16L) * (22L * 16L);
-            const long tier3Cells = 512L * 96L * 512L;
-            const long legacyTier1SingleModeBytes = tier1Cells * 47L;
-            const long legacyTier1ThreeModeBytes = legacyTier1SingleModeBytes * 3L;
-            const long legacyTier2ThreeModeBytes = tier2Cells * 47L * 3L;
-            const long legacyTier3ThreeModeBytes = tier3Cells * 47L * 3L;
-
-            long legacyTier1MeasuredSingleModeCells = 0;
+            // Legacy FlowFieldWorld was removed in Wave 4 after archiving the Wave 0 baseline in artifacts/wave0/w0-0-baseline.json.
+            // This regression test continues validating the shared VoxelVolumeData Burst kernels and 3-table spatial hash preprocess.
             using (var volB = CrowdBenchmarkScenarios.BuildUrbanCity(256, 64, 256, 1.0f))
             {
-                if (tier1Cells <= SafeMaxDenseCells)
-                {
-                    var gProf = AgentProfile.Ground(0.4f, 1.8f);
-                    using var singleDense = new FlowFieldWorld(volB, in gProf);
-                    legacyTier1MeasuredSingleModeCells = singleDense.Bounds.CellCount;
-                }
-
-                // 3. Shared VoxelVolumeData kernels (managed baseline vs Burst 2-stage destruction + 3-table spatial hash)
+                // Shared VoxelVolumeData kernels (managed baseline vs Burst 2-stage destruction + 3-table spatial hash)
                 var dirty4 = new NativeArray<int3>(4, Allocator.TempJob);
                 var dirty8 = new NativeArray<int3>(8, Allocator.TempJob);
                 var dirty16 = new NativeArray<int3>(16, Allocator.TempJob);
@@ -280,22 +192,6 @@ namespace UnityKits.Pathfinding.Tests
                 var json =
                     "{\n"
                     + "  \"gate\": \"W0-0\",\n"
-                    + "  \"legacy_scenario_a\": {\n"
-                    + $"    \"p50_ms\": {F(legacyScenarioAP50Ms)},\n"
-                    + $"    \"p95_ms\": {F(legacyScenarioAP95Ms)},\n"
-                    + $"    \"max_ms\": {F(legacyScenarioAMaxMs)},\n"
-                    + $"    \"gc_bytes_per_frame\": {legacyScenarioAGcBytes},\n"
-                    + $"    \"dense_3mode_mib\": {F(legacyScenarioADenseBytes / BytesPerMiB)}\n"
-                    + "  },\n"
-                    + "  \"legacy_dense_memory_caps\": {\n"
-                    + $"    \"safe_max_dense_cells\": {SafeMaxDenseCells},\n"
-                    + $"    \"tier1_single_mode_cells_measured\": {legacyTier1MeasuredSingleModeCells},\n"
-                    + $"    \"tier1_single_mode_mib\": {F(legacyTier1SingleModeBytes / BytesPerMiB)},\n"
-                    + $"    \"tier1_3mode_mib\": {F(legacyTier1ThreeModeBytes / BytesPerMiB)},\n"
-                    + $"    \"tier2_3mode_mib\": {F(legacyTier2ThreeModeBytes / BytesPerMiB)},\n"
-                    + $"    \"tier3_3mode_mib\": {F(legacyTier3ThreeModeBytes / BytesPerMiB)},\n"
-                    + "    \"capped_reason\": \"Dense 3D 47 B/cell x 3 modes exceeds 64/128 MiB budget by 8.8x to 26.4x\"\n"
-                    + "  },\n"
                     + "  \"shared_voxel_kernel\": {\n"
                     + $"    \"managed_chamfer_4chunk_p95_ms\": {F(managedChamfer4P95Ms)},\n"
                     + $"    \"burst_occupancy_4chunk_p95_ms\": {F(occ4P95Ms)},\n"
@@ -309,16 +205,14 @@ namespace UnityKits.Pathfinding.Tests
                     + $"    \"shared_preprocess_3000_gc_bytes\": {pre3000Gc}\n"
                     + "  }\n"
                     + "}\n";
-                WriteArtifactJson("w0-0-baseline.json", json);
+                WriteArtifactJson("w0-0-shared-voxel-kernel.json", json);
 
                 TestContext.Out.WriteLine(
-                    $"[W0-0] LegacyScenA p95={legacyScenarioAP95Ms:F3}ms dense={legacyScenarioADenseBytes / BytesPerMiB:F2}MiB | "
-                        + $"ManagedChamfer4={managedChamfer4P95Ms:F3}ms -> BurstChamfer4={burstChamfer4P95Ms:F3}ms | "
+                    $"[W0-0] ManagedChamfer4={managedChamfer4P95Ms:F3}ms -> BurstChamfer4={burstChamfer4P95Ms:F3}ms | "
                         + $"Occ(4/8/16)={occ4P95Ms:F3}/{occ8P95Ms:F3}/{occ16P95Ms:F3}ms | "
                         + $"Pre(1000/3000)={pre1000P95Ms:F3}/{pre3000P95Ms:F3}ms"
                 );
 
-                Assert.That(legacyTier1MeasuredSingleModeCells, Is.EqualTo(tier1Cells));
                 Assert.That(
                     occ16P95Ms,
                     Is.LessThanOrEqualTo(0.30),
@@ -798,7 +692,7 @@ namespace UnityKits.Pathfinding.Tests
                 {
                     ChunkDynamicBases = dynBases,
                     TargetOccupancy = (byte)((i & 1) == 0 ? VoxelOccupancy.Empty : VoxelOccupancy.SolidStatic),
-                    DynamicVoxels = vol.DynamicVoxels.AsArray(),
+                    DynamicVoxels = vol.DynamicVoxels.GetSubArray(0, vol.DynamicVoxelLength),
                 };
                 job.Schedule(dynBases.Length, 1).Complete();
                 sw.Stop();
