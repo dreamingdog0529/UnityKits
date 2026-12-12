@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Threading;
 using Unity.Collections;
 using Unity.Jobs;
 using Unity.Mathematics;
@@ -347,15 +348,29 @@ namespace UnityKits.Pathfinding.Crowd
         private NativeList<float3> _airTargetGoalPosScratch;
         private NativeList<float> _airTargetGoalRadiusScratch;
 
+        private static int _nextWorldInstanceId;
+
+        private readonly int _worldId;
         private uint _nextGeneration = 1u;
         private int _frameIndex;
+        private long _stepId;
         private float3 _focusPosition;
         private bool _hasFocusPosition;
+        private long _transformSyncStepId = -1;
+        private long _transformSyncWindowStartTicks;
+        private long _transformSyncWindowEndTicks;
         private double _lastTransformSyncMs;
+        private long _peakSharedMemoryBytes;
+        private long _peakGroundMemoryBytes;
+        private long _peakSurfaceMemoryBytes;
+        private long _peakAirMemoryBytes;
+        private long _peakTotalMemoryBytes;
         private CrowdStepMetrics _lastMetrics;
         private bool _disposed;
 
-        public CrowdWorldSettings Settings => _settings;
+        public CrowdWorldSettings Settings => _settings.Clone();
+        internal int WorldInstanceId => _worldId;
+        internal long CurrentStepId => _stepId;
         public uint WorldVersion => _volume.WorldVersion;
         public int ActiveAgentCount => _groundPool.ActiveCount + _surfacePool.ActiveCount + _airPool.ActiveCount;
         public int ActiveGoalCount => _goalManager.ActiveGoalCount;
@@ -417,6 +432,13 @@ namespace UnityKits.Pathfinding.Crowd
             _volume = volume ?? throw new ArgumentNullException(nameof(volume));
             _ownsVolume = ownsVolume;
             _settings = (settings?.Clone() ?? new CrowdWorldSettings()).Validate();
+            var wid = Interlocked.Increment(ref _nextWorldInstanceId);
+            if (wid == 0)
+            {
+                wid = Interlocked.Increment(ref _nextWorldInstanceId);
+            }
+
+            _worldId = wid;
 
             var gProfile = groundProfile ?? AgentProfile.Ground();
             var sProfile = surfaceProfile ?? AgentProfile.Surface();
@@ -483,6 +505,19 @@ namespace UnityKits.Pathfinding.Crowd
         public CrowdAgentHandle AddAgent(in CrowdAgentDescriptor descriptor)
         {
             ThrowIfDisposed();
+            if (!descriptor.IsInitialized)
+            {
+                throw new ArgumentException(
+                    "CrowdAgentDescriptor must be constructed via a valid constructor.",
+                    nameof(descriptor)
+                );
+            }
+
+            if (!Enum.IsDefined(typeof(LocomotionMode), descriptor.Mode))
+            {
+                throw new ArgumentOutOfRangeException(nameof(descriptor), descriptor.Mode, "Invalid LocomotionMode.");
+            }
+
             var pool = GetPool(descriptor.Mode);
             var localIdx = pool.Allocate(in descriptor, _volume.InvVoxelSize);
             var gen = NextGeneration();
@@ -498,12 +533,12 @@ namespace UnityKits.Pathfinding.Crowd
             {
                 var handleIdx = _freeHandleIndices.Dequeue();
                 _handles[handleIdx] = rec;
-                return new CrowdAgentHandle(handleIdx, gen);
+                return new CrowdAgentHandle(_worldId, handleIdx, gen);
             }
 
             var newHandleIdx = _handles.Count;
             _handles.Add(rec);
-            return new CrowdAgentHandle(newHandleIdx, gen);
+            return new CrowdAgentHandle(_worldId, newHandleIdx, gen);
         }
 
         public bool RemoveAgent(CrowdAgentHandle handle)
@@ -572,6 +607,16 @@ namespace UnityKits.Pathfinding.Crowd
         public bool SetAgentPosition(CrowdAgentHandle handle, NavVec3 position, NavVec3 surfaceNormal = default)
         {
             ThrowIfDisposed();
+            if (!IsFinite(position))
+            {
+                throw new ArgumentException("Agent position must have finite coordinates.", nameof(position));
+            }
+
+            if (!IsFinite(surfaceNormal))
+            {
+                throw new ArgumentException("Surface normal must have finite coordinates.", nameof(surfaceNormal));
+            }
+
             if (!TryResolveHandle(handle, out var rec))
             {
                 return false;
@@ -602,19 +647,60 @@ namespace UnityKits.Pathfinding.Crowd
         public bool SetAgentGoal(CrowdAgentHandle handle, int goalId)
         {
             ThrowIfDisposed();
+            if (goalId < CrowdAgentDescriptor.SharedAllGoalsSlot)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(goalId),
+                    goalId,
+                    $"GoalId must be non-negative or SharedAllGoalsSlot ({CrowdAgentDescriptor.SharedAllGoalsSlot})."
+                );
+            }
+
             if (!TryResolveHandle(handle, out var rec))
             {
                 return false;
             }
 
             var pool = GetPool(rec.Mode);
-            pool.GoalIds[rec.LocalIndex] = goalId < 0 ? CrowdAgentDescriptor.SharedAllGoalsSlot : goalId;
+            pool.GoalIds[rec.LocalIndex] = goalId;
             return true;
         }
 
         public void SetGoals(ReadOnlySpan<CrowdGoalDescriptor> goals)
         {
             ThrowIfDisposed();
+            if (goals.Length > _settings.MaxGoals)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(goals),
+                    goals.Length,
+                    $"Goal count exceeds configured MaxGoals ({_settings.MaxGoals})."
+                );
+            }
+
+            for (var i = 0; i < goals.Length; i++)
+            {
+                var g = goals[i];
+                if (!g.IsInitialized)
+                {
+                    throw new ArgumentException($"Goal descriptor at index {i} is uninitialized.", nameof(goals));
+                }
+
+                for (var j = 0; j < i; j++)
+                {
+                    if (goals[j].GoalId == g.GoalId)
+                    {
+                        throw new ArgumentException($"Duplicate GoalId {g.GoalId} in goals list.", nameof(goals));
+                    }
+                }
+            }
+
+            if (goals.Length == 0)
+            {
+                _goalManager.ClearGoals();
+                return;
+            }
+
             _goalManager.SetGoals(goals);
         }
 
@@ -627,6 +713,11 @@ namespace UnityKits.Pathfinding.Crowd
         public void SetFocusPosition(NavVec3 worldPosition)
         {
             ThrowIfDisposed();
+            if (!IsFinite(worldPosition))
+            {
+                throw new ArgumentException("Focus position must have finite coordinates.", nameof(worldPosition));
+            }
+
             _focusPosition = worldPosition.ToFloat3();
             _hasFocusPosition = true;
         }
@@ -640,7 +731,57 @@ namespace UnityKits.Pathfinding.Crowd
         public void NotifyTerrainChanged(NavBounds worldBounds)
         {
             ThrowIfDisposed();
+            if (!IsFinite(worldBounds.Min) || !IsFinite(worldBounds.Max))
+            {
+                throw new ArgumentException("Terrain bounds must have finite coordinates.", nameof(worldBounds));
+            }
+
             _destructionQueue.EnqueueWorldBounds(_volume, worldBounds);
+        }
+
+        public void CompletePendingPhysicsQueries()
+        {
+            ThrowIfDisposed();
+            if (_surfacePool.Length > 0 && _surfacePool.ActiveCount > 0)
+            {
+                _surfaceField.HarvestDelayedPhysicsRaycasts(
+                    _surfacePool.Positions.AsArray(),
+                    _surfacePool.Normals.AsArray(),
+                    _surfacePool.ActiveFlags.AsArray()
+                );
+            }
+            else
+            {
+                _surfaceField.CancelPendingRaycasts();
+            }
+        }
+
+        public bool TryGetAgentAirLosSegment(
+            CrowdAgentHandle handle,
+            out NavVec3 start,
+            out NavVec3 end,
+            out uint terrainVersion
+        )
+        {
+            ThrowIfDisposed();
+            if (
+                TryResolveHandle(handle, out var rec)
+                && rec.Mode == LocomotionMode.Air
+                && (uint)rec.LocalIndex < (uint)_airDirectLosScratch.Length
+                && _airDirectLosScratch[rec.LocalIndex] != 0
+                && (uint)rec.LocalIndex < (uint)_airTargetGoalPosScratch.Length
+            )
+            {
+                start = _airPool.Positions[rec.LocalIndex].ToNavVec3();
+                end = _airTargetGoalPosScratch[rec.LocalIndex].ToNavVec3();
+                terrainVersion = _volume.WorldVersion;
+                return true;
+            }
+
+            start = default;
+            end = default;
+            terrainVersion = 0u;
+            return false;
         }
 
         // 2-stage dynamic destruction entry point: Frame-0 immediate Occupancy overwrite + budgeted Stage 2 rebuild.
@@ -928,12 +1069,21 @@ namespace UnityKits.Pathfinding.Crowd
         public void Step(float deltaTime)
         {
             ThrowIfDisposed();
-            if (!float.IsFinite(deltaTime) || deltaTime <= 0f)
+            if (!float.IsFinite(deltaTime) || deltaTime <= 0f || deltaTime > CrowdWorldSettings.MaxStepDeltaTimeSeconds)
             {
-                return;
+                throw new ArgumentOutOfRangeException(
+                    nameof(deltaTime),
+                    deltaTime,
+                    $"DeltaTime must be finite and within (0, {CrowdWorldSettings.MaxStepDeltaTimeSeconds}]."
+                );
             }
 
-            var dt = math.min(MaxSafeDeltaTime, deltaTime);
+            var dt = deltaTime;
+            _stepId++;
+            _transformSyncStepId = _stepId;
+            _transformSyncWindowStartTicks = 0L;
+            _transformSyncWindowEndTicks = 0L;
+            _lastTransformSyncMs = 0.0;
             var stepT0 = Stopwatch.GetTimestamp();
 
             // Phase 1: Shared preprocess (parallel 3-table spatial hash rebuild + density/EMA decay + budget allocation)
@@ -1001,10 +1151,19 @@ namespace UnityKits.Pathfinding.Crowd
 
             // Phase 4: Surface mode (Frame-0 foothold + 2D hinge flow + 2-tier auto-switch avoidance + delayed raycasts)
             var sT0 = gT1;
+            var tierBeforeStep = _surfaceTierController.ActiveTier;
+            var executedSurfaceTier = _surfaceTierController.EvaluateBeforeStep(_surfacePool.ActiveCount);
             StepSurfaceMode(dt, invCellSize, budget);
             var sT1 = Stopwatch.GetTimestamp();
             var surfaceMs = (sT1 - sT0) * TicksToMs;
             _surfaceTierController.RecordFrameAndEvaluate(_surfacePool.ActiveCount, surfaceMs);
+            var nextSurfaceTier = _surfaceTierController.ActiveTier;
+            var switchReason = ClassifySurfaceTierSwitchReason(
+                tierBeforeStep,
+                executedSurfaceTier,
+                nextSurfaceTier,
+                _surfacePool.ActiveCount
+            );
 
             // Phase 5: Air mode (Frame-0 confinement escape + Plan A SVO Sector Path Sharing + 3D ORCA LOD)
             var aT0 = sT1;
@@ -1039,12 +1198,21 @@ namespace UnityKits.Pathfinding.Crowd
                 groundLruEvictions: _groundField.LruEvictionsThisFrame,
                 surfaceLruEvictions: _surfaceField.LruEvictionsThisFrame,
                 pendingDestructionChunks: _destructionQueue.PendingChunkCount,
-                surfaceAvoidanceTier: _surfaceTierController.ActiveTier,
+                executedSurfaceAvoidanceTier: executedSurfaceTier,
                 surfaceTierSwitchCount: _surfaceTierController.SwitchCount,
                 sharedMemoryBytes: _memoryTracker.SharedBytes,
                 groundMemoryBytes: _memoryTracker.GroundBytes,
                 surfaceMemoryBytes: _memoryTracker.SurfaceBytes,
-                airMemoryBytes: _memoryTracker.AirBytes
+                airMemoryBytes: _memoryTracker.AirBytes,
+                stepId: _stepId,
+                nextSurfaceAvoidanceTier: nextSurfaceTier,
+                surfaceTierSwitchReason: switchReason,
+                syncDispatchAndWaitMs: syncMs,
+                sharedPeakMemoryBytes: _peakSharedMemoryBytes,
+                groundPeakMemoryBytes: _peakGroundMemoryBytes,
+                surfacePeakMemoryBytes: _peakSurfaceMemoryBytes,
+                airPeakMemoryBytes: _peakAirMemoryBytes,
+                totalPeakMemoryBytes: _peakTotalMemoryBytes
             );
         }
 
@@ -1079,10 +1247,94 @@ namespace UnityKits.Pathfinding.Crowd
             return false;
         }
 
-        internal void RecordExternalTransformSyncMs(double ms)
+        internal void RecordExternalTransformSyncWindow(long stepId, long startTicks, long endTicks)
         {
-            _lastTransformSyncMs = ms;
+            if (stepId != _transformSyncStepId || endTicks < startTicks)
+            {
+                return;
+            }
+
+            if (_transformSyncWindowStartTicks == 0L || startTicks < _transformSyncWindowStartTicks)
+            {
+                _transformSyncWindowStartTicks = startTicks;
+            }
+
+            if (endTicks > _transformSyncWindowEndTicks)
+            {
+                _transformSyncWindowEndTicks = endTicks;
+            }
+
+            _lastTransformSyncMs = (_transformSyncWindowEndTicks - _transformSyncWindowStartTicks) * TicksToMs;
+            if (_lastMetrics.StepId == stepId)
+            {
+                _lastMetrics = new CrowdStepMetrics(
+                    totalStepMs: _lastMetrics.TotalStepMs,
+                    sharedPreprocessMs: _lastMetrics.SharedPreprocessMs,
+                    destructionMs: _lastMetrics.DestructionMs,
+                    groundMs: _lastMetrics.GroundMs,
+                    surfaceMs: _lastMetrics.SurfaceMs,
+                    airMs: _lastMetrics.AirMs,
+                    syncMs: _lastMetrics.SyncMs,
+                    transformSyncMs: _lastTransformSyncMs,
+                    groundAgentCount: _lastMetrics.GroundAgentCount,
+                    surfaceAgentCount: _lastMetrics.SurfaceAgentCount,
+                    airAgentCount: _lastMetrics.AirAgentCount,
+                    groundActiveTileCount: _lastMetrics.GroundActiveTileCount,
+                    surfaceActiveChunkCount: _lastMetrics.SurfaceActiveChunkCount,
+                    airQueriesExecuted: _lastMetrics.AirQueriesExecuted,
+                    airConfinementEscapes: _lastMetrics.AirConfinementEscapes,
+                    groundLruEvictions: _lastMetrics.GroundLruEvictions,
+                    surfaceLruEvictions: _lastMetrics.SurfaceLruEvictions,
+                    pendingDestructionChunks: _lastMetrics.PendingDestructionChunks,
+                    executedSurfaceAvoidanceTier: _lastMetrics.ExecutedSurfaceAvoidanceTier,
+                    surfaceTierSwitchCount: _lastMetrics.SurfaceTierSwitchCount,
+                    sharedMemoryBytes: _lastMetrics.SharedMemoryBytes,
+                    groundMemoryBytes: _lastMetrics.GroundMemoryBytes,
+                    surfaceMemoryBytes: _lastMetrics.SurfaceMemoryBytes,
+                    airMemoryBytes: _lastMetrics.AirMemoryBytes,
+                    stepId: _lastMetrics.StepId,
+                    nextSurfaceAvoidanceTier: _lastMetrics.NextSurfaceAvoidanceTier,
+                    surfaceTierSwitchReason: _lastMetrics.SurfaceTierSwitchReason,
+                    syncDispatchAndWaitMs: _lastMetrics.SyncDispatchAndWaitMs,
+                    sharedPeakMemoryBytes: _lastMetrics.SharedPeakMemoryBytes,
+                    groundPeakMemoryBytes: _lastMetrics.GroundPeakMemoryBytes,
+                    surfacePeakMemoryBytes: _lastMetrics.SurfacePeakMemoryBytes,
+                    airPeakMemoryBytes: _lastMetrics.AirPeakMemoryBytes,
+                    totalPeakMemoryBytes: _lastMetrics.TotalPeakMemoryBytes
+                );
+            }
         }
+
+        private CrowdSurfaceTierSwitchReason ClassifySurfaceTierSwitchReason(
+            CrowdSurfaceAvoidanceTier beforeStep,
+            CrowdSurfaceAvoidanceTier executed,
+            CrowdSurfaceAvoidanceTier next,
+            int surfaceAgentCount
+        )
+        {
+            if (executed == CrowdSurfaceAvoidanceTier.SoftRepulsion && beforeStep == CrowdSurfaceAvoidanceTier.Orca)
+            {
+                return surfaceAgentCount >= _settings.SurfaceAutoSwitchAgentThreshold
+                    ? CrowdSurfaceTierSwitchReason.AgentCountThreshold
+                    : CrowdSurfaceTierSwitchReason.CpuBudgetExceeded;
+            }
+
+            if (next == CrowdSurfaceAvoidanceTier.SoftRepulsion && executed == CrowdSurfaceAvoidanceTier.Orca)
+            {
+                return CrowdSurfaceTierSwitchReason.CpuBudgetExceeded;
+            }
+
+            if (next == CrowdSurfaceAvoidanceTier.Orca && executed == CrowdSurfaceAvoidanceTier.SoftRepulsion)
+            {
+                return CrowdSurfaceTierSwitchReason.RecoveredToOrca;
+            }
+
+            return _stepId == 1 && executed == CrowdSurfaceAvoidanceTier.Orca
+                ? CrowdSurfaceTierSwitchReason.InitialOrca
+                : CrowdSurfaceTierSwitchReason.None;
+        }
+
+        private static bool IsFinite(NavVec3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
         private void StepGroundMode(float dt, float invCellSize, CrowdFrameBudgetAllocation budget)
         {
@@ -1648,6 +1900,36 @@ namespace UnityKits.Pathfinding.Crowd
                 _surfaceField.TotalMemoryBytes,
                 _airPlanner.TotalMemoryBytes
             );
+
+            if (_memoryTracker.SharedBytes > _peakSharedMemoryBytes)
+            {
+                _peakSharedMemoryBytes = _memoryTracker.SharedBytes;
+            }
+
+            if (_memoryTracker.GroundBytes > _peakGroundMemoryBytes)
+            {
+                _peakGroundMemoryBytes = _memoryTracker.GroundBytes;
+            }
+
+            if (_memoryTracker.SurfaceBytes > _peakSurfaceMemoryBytes)
+            {
+                _peakSurfaceMemoryBytes = _memoryTracker.SurfaceBytes;
+            }
+
+            if (_memoryTracker.AirBytes > _peakAirMemoryBytes)
+            {
+                _peakAirMemoryBytes = _memoryTracker.AirBytes;
+            }
+
+            var simultaneousTotal =
+                _memoryTracker.SharedBytes
+                + _memoryTracker.GroundBytes
+                + _memoryTracker.SurfaceBytes
+                + _memoryTracker.AirBytes;
+            if (simultaneousTotal > _peakTotalMemoryBytes)
+            {
+                _peakTotalMemoryBytes = simultaneousTotal;
+            }
         }
 
         private ModeAgentPool GetPool(LocomotionMode mode) =>
@@ -1660,7 +1942,7 @@ namespace UnityKits.Pathfinding.Crowd
 
         private bool TryResolveHandle(CrowdAgentHandle handle, out HandleSlotRecord record)
         {
-            if (handle.IsValid && (uint)handle._index < (uint)_handles.Count)
+            if (handle.IsValid && handle._worldId == _worldId && (uint)handle._index < (uint)_handles.Count)
             {
                 var r = _handles[handle._index];
                 if (r.Active != 0 && r.Generation == handle._generation)

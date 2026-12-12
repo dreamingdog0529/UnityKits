@@ -10,6 +10,7 @@ namespace UnityKits.Pathfinding.Crowd.Entities
         public int WorldId;
         public LocomotionMode Mode;
         public int LocalAgentIndex;
+        public uint AgentGeneration;
         public byte AlignToSurfaceNormal;
     }
 
@@ -73,6 +74,7 @@ namespace UnityKits.Pathfinding.Crowd.Entities
                     WorldId = worldId,
                     Mode = mode,
                     LocalAgentIndex = localIndex,
+                    AgentGeneration = handle._generation,
                     AlignToSurfaceNormal = (byte)(mode == LocomotionMode.Surface ? 1 : 0),
                 };
                 return true;

@@ -79,6 +79,8 @@ namespace UnityKits.Pathfinding.Crowd
     {
         public const float DefaultRotationLerpSpeed = 12.0f;
 
+        private static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
+
         public static double SyncModeTransforms(
             CrowdNavigationWorld world,
             LocomotionMode mode,
@@ -92,7 +94,7 @@ namespace UnityKits.Pathfinding.Crowd
                 return 0.0;
             }
 
-            var sw = Stopwatch.StartNew();
+            var startTicks = Stopwatch.GetTimestamp();
             world.GetModeSoaReadOnly(mode, out var pos, out var vel, out var norm, out var act, out var count);
             if (count > 0 && transforms.length > 0)
             {
@@ -109,9 +111,9 @@ namespace UnityKits.Pathfinding.Crowd
                 handle.Complete();
             }
 
-            sw.Stop();
-            var ms = sw.Elapsed.TotalMilliseconds;
-            world.RecordExternalTransformSyncMs(ms);
+            var endTicks = Stopwatch.GetTimestamp();
+            var ms = (endTicks - startTicks) * TicksToMs;
+            world.RecordExternalTransformSyncWindow(world.CurrentStepId, startTicks, endTicks);
             return ms;
         }
     }
