@@ -1,0 +1,1701 @@
+using System;
+using System.Collections.Generic;
+using System.Runtime.CompilerServices;
+using Unity.Burst;
+using Unity.Collections;
+using Unity.Jobs;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityKits.Pathfinding.Crowd.Internal;
+using UnityKits.Pathfinding.Internal;
+
+namespace UnityKits.Pathfinding.Crowd.Surface
+{
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal struct BurstSurfaceChunkIntegrateJob : IJob
+    {
+        public const int CardinalStepCost = 10;
+        public const int DensityCostScale = 2;
+        public const ushort UnreachableDist = ushort.MaxValue;
+
+        public int FaceCount;
+
+        [ReadOnly]
+        public NativeArray<SurfaceFaceNodeStatic> Nodes;
+
+        [ReadOnly]
+        public NativeArray<byte> Density;
+
+        [ReadOnly]
+        public NativeArray<SurfaceChunkSeed> Seeds;
+
+        // W0-4c winner: scalar ushort distance only (2 B/face/slot); 2D hinge unfolding computes smooth direction on query.
+        public NativeArray<ushort> SlotDistances;
+        public NativeArray<byte> ScratchSlot;
+
+        public void Execute()
+        {
+            if (FaceCount <= 0)
+            {
+                return;
+            }
+
+            for (var i = 0; i < FaceCount; i++)
+            {
+                SlotDistances[i] = UnreachableDist;
+            }
+
+            if (Seeds.Length == 0)
+            {
+                return;
+            }
+
+            var headsBytes = CrowdDialQueue.BucketCount * 4;
+            var faceBytes = FaceCount * 4;
+            var bucketHeads = ScratchSlot.GetSubArray(0, headsBytes).Reinterpret<int>(1);
+            var dialPrev = ScratchSlot.GetSubArray(headsBytes, faceBytes).Reinterpret<int>(1);
+            var dialNext = ScratchSlot.GetSubArray(headsBytes + faceBytes, faceBytes).Reinterpret<int>(1);
+            var dialBucket = ScratchSlot.GetSubArray(headsBytes + faceBytes * 2, faceBytes).Reinterpret<int>(1);
+            var queue = CrowdDialQueue.Initialize(bucketHeads, dialPrev, dialNext, dialBucket, FaceCount);
+            var minSeed = int.MaxValue;
+            for (var i = 0; i < Seeds.Length; i++)
+            {
+                var s = Seeds[i];
+                if ((uint)s.LocalFaceIndex >= (uint)FaceCount)
+                {
+                    continue;
+                }
+
+                if (s.InitialDistance < SlotDistances[s.LocalFaceIndex])
+                {
+                    SlotDistances[s.LocalFaceIndex] = s.InitialDistance;
+                    queue.PushOrDecrease(s.LocalFaceIndex, s.InitialDistance);
+                    if (s.InitialDistance < minSeed)
+                    {
+                        minSeed = s.InitialDistance;
+                    }
+                }
+            }
+
+            if (minSeed < int.MaxValue)
+            {
+                queue.Cursor = minSeed & CrowdDialQueue.BucketMask;
+            }
+
+            while (queue.Count > 0)
+            {
+                var cur = queue.PopMin();
+                if (cur < 0)
+                {
+                    break;
+                }
+
+                var curDist = (int)SlotDistances[cur];
+                if (curDist >= UnreachableDist)
+                {
+                    continue;
+                }
+
+                var node = Nodes[cur];
+                for (var e = 0; e < 4; e++)
+                {
+                    var nb = node.GetNeighbor(e);
+                    if (nb == SurfaceFaceMath.InvalidNeighbor || (nb & SurfaceFaceMath.CrossChunkNeighborFlag) != 0)
+                    {
+                        continue;
+                    }
+
+                    var nbNode = Nodes[nb];
+                    if (nbNode.BaseCost >= 255)
+                    {
+                        continue;
+                    }
+
+                    var stepCost = math.max(1, (int)nbNode.BaseCost) + Density[nb] * DensityCostScale;
+                    var cand = curDist + stepCost;
+                    if (cand < SlotDistances[nb] && cand < UnreachableDist)
+                    {
+                        SlotDistances[nb] = (ushort)cand;
+                        queue.PushOrDecrease(nb, cand);
+                    }
+                }
+            }
+        }
+    }
+
+    internal sealed class SurfaceSparseFlowField : IDisposable
+    {
+        public const float GravityMetersPerSecondSq = 9.81f;
+        public const float TerminalFallSpeedMetersPerSecond = 20.0f;
+        public const float MaxFallLandingScanMeters = 32.0f;
+        public const float FootholdResnapRadiusVoxels = 1.5f;
+        public const float RaycastNearDistanceMeters = 25.0f;
+        public const float RaycastMidDistanceMeters = 60.0f;
+        public const int RaycastMidIntervalFrames = 3;
+        public const float SurfaceWallNormalYThreshold = 0.7f;
+        private const int SlotCount = CrowdGoalSlotManager.SlotCount;
+
+        private sealed class StaticSurfaceChunk
+        {
+            public int3 ChunkCoord;
+            public NativeArray<SurfaceFaceNodeStatic> Nodes;
+            public Dictionary<int, ushort> LocalKeyToFaceIndex = new();
+            public List<SurfaceBorderLink> BorderLinks = new();
+            public uint Version;
+
+            // Exact 16 B/node static accounting
+            public long StaticBytes =>
+                (Nodes.IsCreated ? (long)Nodes.Length * 16L : 0L) + (long)BorderLinks.Count * 20L;
+
+            public void Dispose()
+            {
+                if (Nodes.IsCreated)
+                {
+                    Nodes.Dispose();
+                }
+
+                LocalKeyToFaceIndex.Clear();
+                BorderLinks.Clear();
+            }
+        }
+
+        private sealed class DynamicSurfaceChunk
+        {
+            public int3 ChunkCoord;
+            public int FaceCount;
+
+            // 2 B/face/slot x 5 slots = 10 B/face (W0-4c ScalarDistanceAnd2DHingeUnfolding)
+            public NativeArray<ushort> SlotDistances;
+            public NativeArray<byte> Density;
+            public uint[] IntegratedSlotVersions = new uint[SlotCount];
+            public byte HasNonZeroDensity;
+
+            public long DynamicBytes =>
+                (SlotDistances.IsCreated ? (long)SlotDistances.Length * 2L : 0L)
+                + (Density.IsCreated ? Density.Length : 0L);
+
+            public void Dispose()
+            {
+                if (SlotDistances.IsCreated)
+                {
+                    SlotDistances.Dispose();
+                }
+
+                if (Density.IsCreated)
+                {
+                    Density.Dispose();
+                }
+            }
+        }
+
+        private readonly VoxelVolumeData _volume;
+        private readonly AgentProfile _profile;
+        private readonly CrowdScratchPool _scratchPool;
+        private readonly CrowdTierCaps _caps;
+        private readonly bool _enablePhysicsRaycast;
+        private readonly int _physicsLayerMask;
+
+        private readonly Dictionary<int3, StaticSurfaceChunk> _staticChunks = new();
+        private readonly Dictionary<int3, DynamicSurfaceChunk> _dynamicChunks = new();
+        private readonly CrowdLruPool<int3> _lruPool;
+        private readonly List<(int3 Key, int PayloadIndex)> _evictedScratch = new(16);
+        private readonly Dictionary<int3, ushort>[] _slotChunkDistances = new Dictionary<int3, ushort>[SlotCount];
+        private readonly HashSet<int3> _requestedChunksThisFrame = new();
+        private readonly List<int3> _rebuildCandidates = new(32);
+
+        // 1-frame delayed batched physics raycast buffers (non-Burst thin layer)
+        private NativeArray<RaycastCommand> _rayCommands;
+        private NativeArray<RaycastHit> _rayHits;
+        private NativeArray<int> _rayAgentIndices;
+        private JobHandle _pendingRaycastHandle;
+        private int _pendingRaycastCount;
+        private int _frameCounter;
+
+        private NativeList<SurfaceChunkSeed> _seedScratch;
+        private long _totalStaticBytes;
+        private uint _topologyVersion = 1u;
+        private bool _disposed;
+
+        public int StaticChunkCount => _staticChunks.Count;
+        public int ActiveDynamicChunkCount => _lruPool.ActiveCount;
+        public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
+        public long StaticMemoryBytes => _totalStaticBytes;
+        public long DynamicMemoryBytes => _lruPool.ActiveBytes;
+        public long TotalMemoryBytes => StaticMemoryBytes + DynamicMemoryBytes;
+
+        public SurfaceSparseFlowField(
+            VoxelVolumeData volume,
+            in AgentProfile profile,
+            CrowdScratchPool scratchPool,
+            CrowdTierCaps caps,
+            bool enablePhysicsRaycast,
+            int physicsLayerMask
+        )
+        {
+            _volume = volume ?? throw new ArgumentNullException(nameof(volume));
+            _profile = profile;
+            _scratchPool = scratchPool ?? throw new ArgumentNullException(nameof(scratchPool));
+            _caps = caps;
+            _enablePhysicsRaycast = enablePhysicsRaycast;
+            _physicsLayerMask = physicsLayerMask;
+
+            var maxLruChunks = math.max(16, (int)(_caps.SurfaceLruMaxBytes / (24L * 1024L)));
+            _lruPool = new CrowdLruPool<int3>(maxLruChunks, _caps.SurfaceLruMaxBytes);
+            _seedScratch = new NativeList<SurfaceChunkSeed>(64, Allocator.Persistent);
+            for (var s = 0; s < SlotCount; s++)
+            {
+                _slotChunkDistances[s] = new Dictionary<int3, ushort>(128);
+            }
+
+            _rayCommands = new NativeArray<RaycastCommand>(256, Allocator.Persistent);
+            _rayHits = new NativeArray<RaycastHit>(256, Allocator.Persistent);
+            _rayAgentIndices = new NativeArray<int>(256, Allocator.Persistent);
+        }
+
+        public void BuildInitialAllStaticChunks()
+        {
+            var keys = _volume.ChunkMap.GetKeyArray(Allocator.Temp);
+            try
+            {
+                for (var i = 0; i < keys.Length; i++)
+                {
+                    var coord = keys[i];
+                    var slot = _volume.ChunkMap[coord];
+                    if (slot.DynamicDataIndex >= 0)
+                    {
+                        ExtractStaticChunk(coord);
+                    }
+                }
+            }
+            finally
+            {
+                keys.Dispose();
+            }
+
+            LinkAllBorderEdges();
+        }
+
+        public void RebuildForChunksWithOneRing(NativeArray<int3> oneRingChunks)
+        {
+            if (oneRingChunks.Length == 0)
+            {
+                return;
+            }
+
+            for (var i = 0; i < oneRingChunks.Length; i++)
+            {
+                var c = oneRingChunks[i];
+                if (!_volume.IsChunkInBounds(c))
+                {
+                    continue;
+                }
+
+                ExtractStaticChunk(c);
+                if (_dynamicChunks.TryGetValue(c, out var dyn))
+                {
+                    _lruPool.Remove(c, out _);
+                    dyn.Dispose();
+                    _dynamicChunks.Remove(c);
+                }
+            }
+
+            // Re-link cross-chunk border edges for rebuilt one-ring chunks
+            for (var i = 0; i < oneRingChunks.Length; i++)
+            {
+                if (_staticChunks.TryGetValue(oneRingChunks[i], out var st))
+                {
+                    LinkBorderEdgesForChunk(st);
+                }
+            }
+
+            _topologyVersion++;
+        }
+
+        public void BeginFrame()
+        {
+            _frameCounter++;
+            _lruPool.ResetFrameEvictions();
+            _requestedChunksThisFrame.Clear();
+        }
+
+        public void RequestChunkActive(int3 chunkCoord)
+        {
+            if (!_volume.IsChunkInBounds(chunkCoord))
+            {
+                return;
+            }
+
+            if (!_staticChunks.ContainsKey(chunkCoord))
+            {
+                ExtractStaticChunk(chunkCoord);
+                if (_staticChunks.TryGetValue(chunkCoord, out var st))
+                {
+                    LinkBorderEdgesForChunk(st);
+                }
+            }
+
+            _requestedChunksThisFrame.Add(chunkCoord);
+            if (_dynamicChunks.ContainsKey(chunkCoord))
+            {
+                _lruPool.TryGetAndTouch(chunkCoord, out _);
+            }
+        }
+
+        public void StampAgentDensity(float3 worldPos, float3 surfaceNormal)
+        {
+            if (!TryFindClosestFace(worldPos, surfaceNormal, out var chunkCoord, out var faceIdx, out _))
+            {
+                return;
+            }
+
+            if (!_dynamicChunks.TryGetValue(chunkCoord, out var dyn) || (uint)faceIdx >= (uint)dyn.Density.Length)
+            {
+                return;
+            }
+
+            var cur = dyn.Density[faceIdx];
+            if (cur < 250)
+            {
+                dyn.Density[faceIdx] = (byte)(cur + 4);
+                dyn.HasNonZeroDensity = 1;
+            }
+        }
+
+        public void DecayDensities()
+        {
+            foreach (var kvp in _dynamicChunks)
+            {
+                var dyn = kvp.Value;
+                if (dyn.HasNonZeroDensity == 0)
+                {
+                    continue;
+                }
+
+                byte any = 0;
+                for (var i = 0; i < dyn.Density.Length; i++)
+                {
+                    var d = (byte)(dyn.Density[i] >> 1);
+                    dyn.Density[i] = d;
+                    any |= d;
+                }
+
+                dyn.HasNonZeroDensity = any != 0 ? (byte)1 : (byte)0;
+            }
+        }
+
+        public void UpdateFields(CrowdGoalSlotManager goalManager, int chunkRebuildBudget)
+        {
+            if (goalManager.ActiveGoalCount == 0)
+            {
+                return;
+            }
+
+            var activeGoals = goalManager.ActiveGoalsArray;
+            var ro = _volume.AsReadOnly();
+            for (var i = 0; i < activeGoals.Length; i++)
+            {
+                var gc = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(activeGoals[i].Position));
+                RequestChunkActive(gc);
+            }
+
+            // Recompute inter-chunk surface distances per active slot
+            for (var s = 0; s < SlotCount; s++)
+            {
+                if (s == CrowdGoalSlotManager.AllGoalsSlot || goalManager.TryGetSlotGoal(s, out _))
+                {
+                    ComputeInterChunkDistancesForSlot(s, goalManager);
+                }
+            }
+
+            _rebuildCandidates.Clear();
+            foreach (var coord in _requestedChunksThisFrame)
+            {
+                if (!_staticChunks.TryGetValue(coord, out var st) || st.Nodes.Length == 0)
+                {
+                    continue;
+                }
+
+                var dyn = EnsureDynamicChunk(coord, st);
+                var needsAny = false;
+                for (var s = 0; s < SlotCount; s++)
+                {
+                    if (s > 0 && !goalManager.TryGetSlotGoal(s, out _))
+                    {
+                        continue;
+                    }
+
+                    var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
+                    if (dyn.IntegratedSlotVersions[s] != targetVer || dyn.HasNonZeroDensity != 0)
+                    {
+                        needsAny = true;
+                        break;
+                    }
+                }
+
+                if (needsAny)
+                {
+                    _rebuildCandidates.Add(coord);
+                }
+            }
+
+            var rebuilt = 0;
+            var budget = math.max(1, chunkRebuildBudget);
+            for (var i = 0; i < _rebuildCandidates.Count && rebuilt < budget; i++)
+            {
+                var coord = _rebuildCandidates[i];
+                if (!_staticChunks.TryGetValue(coord, out var st) || !_dynamicChunks.TryGetValue(coord, out var dyn))
+                {
+                    continue;
+                }
+
+                for (var s = 0; s < SlotCount; s++)
+                {
+                    if (s > 0 && !goalManager.TryGetSlotGoal(s, out _))
+                    {
+                        continue;
+                    }
+
+                    var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
+                    if (dyn.IntegratedSlotVersions[s] == targetVer && dyn.HasNonZeroDensity == 0)
+                    {
+                        continue;
+                    }
+
+                    IntegrateChunkSlot(st, dyn, s, goalManager);
+                    dyn.IntegratedSlotVersions[s] = targetVer;
+                }
+
+                rebuilt++;
+            }
+        }
+
+        // Samples smooth tangent steering direction via W0-4c winning 2D Hinge Unfolding over scalar ushort distances.
+        public bool TrySampleFlowWith2DHinge(
+            float3 worldPos,
+            float3 currentNormal,
+            int goalSlot,
+            out float3 tangentDirection,
+            out float3 faceNormal,
+            out float estimatedDistanceMeters,
+            out byte nonConnectedEdgeMask
+        )
+        {
+            tangentDirection = float3.zero;
+            faceNormal = math.normalizesafe(currentNormal, new float3(0f, 1f, 0f));
+            estimatedDistanceMeters = float.MaxValue;
+            nonConnectedEdgeMask = 0;
+
+            if (!TryFindClosestFace(worldPos, faceNormal, out var chunkCoord, out var faceIdx, out var st))
+            {
+                return false;
+            }
+
+            var node = st.Nodes[faceIdx];
+            faceNormal = (float3)SurfaceFaceMath.FaceNormalInt(node.FaceDir);
+            nonConnectedEdgeMask = node.NonConnectedEdgeMask;
+
+            if (!_dynamicChunks.TryGetValue(chunkCoord, out var dyn))
+            {
+                return false;
+            }
+
+            _lruPool.TryGetAndTouch(chunkCoord, out _);
+            var clampedSlot = math.clamp(goalSlot, 0, SlotCount - 1);
+            var slotBase = clampedSlot * st.Nodes.Length;
+            var curDist = dyn.SlotDistances[slotBase + faceIdx];
+            if (curDist >= BurstSurfaceChunkIntegrateJob.UnreachableDist)
+            {
+                return false;
+            }
+
+            estimatedDistanceMeters = curDist * 0.1f * _volume.VoxelSize;
+
+            var curAir =
+                chunkCoord * VoxelGridCoord.ChunkSize + SurfaceFaceMath.UnpackLocalCoord(node.PackedLocalCoord);
+            var curCenter = SurfaceFaceMath.ComputeFaceWorldCenter(
+                curAir,
+                node.FaceDir,
+                _volume.Origin,
+                _volume.VoxelSize
+            );
+
+            // Evaluate 4 connected edges (local or cross-chunk) using 2D hinge unfolding across 90-degree edges
+            var bestNbCenter = curCenter;
+            var bestNbNormal = faceNormal;
+            var bestNbAir = curAir;
+            var bestTotalCost = int.MaxValue;
+            var foundLower = false;
+
+            for (var e = 0; e < 4; e++)
+            {
+                var nbRef = node.GetNeighbor(e);
+                if (nbRef == SurfaceFaceMath.InvalidNeighbor)
+                {
+                    continue;
+                }
+
+                if (
+                    !TryResolveNeighborInfo(
+                        st,
+                        dyn,
+                        slotBase,
+                        clampedSlot,
+                        nbRef,
+                        out var nbDist,
+                        out var nbAir,
+                        out var nbFaceDir,
+                        out var nbBaseCost
+                    )
+                )
+                {
+                    continue;
+                }
+
+                if (nbDist >= curDist)
+                {
+                    continue;
+                }
+
+                var totalCost = nbBaseCost + nbDist;
+                if (totalCost < bestTotalCost)
+                {
+                    bestTotalCost = totalCost;
+                    bestNbAir = nbAir;
+                    bestNbNormal = (float3)SurfaceFaceMath.FaceNormalInt(nbFaceDir);
+                    bestNbCenter = SurfaceFaceMath.ComputeFaceWorldCenter(
+                        nbAir,
+                        nbFaceDir,
+                        _volume.Origin,
+                        _volume.VoxelSize
+                    );
+                    foundLower = true;
+                }
+            }
+
+            if (!foundLower)
+            {
+                return true;
+            }
+
+            // 2D Hinge Unfolding: across a 90-degree corner, aim directly at the shared hinge edge midpoint in current face's tangent plane
+            float3 desiredRaw;
+            if (math.dot(faceNormal, bestNbNormal) < 0.5f)
+            {
+                var isInner = math.all(curAir == bestNbAir);
+                var sign = isInner ? -0.25f : 0.25f;
+                var sharedEdgeMid =
+                    (curCenter + bestNbCenter) * 0.5f + (faceNormal + bestNbNormal) * (sign * _volume.VoxelSize);
+                desiredRaw = sharedEdgeMid - curCenter;
+            }
+            else
+            {
+                desiredRaw = bestNbCenter - curCenter;
+            }
+
+            // Project strictly into the current face's tangent plane so corner overshoots never occur
+            var projected = desiredRaw - faceNormal * math.dot(desiredRaw, faceNormal);
+            tangentDirection = math.normalizesafe(projected, float3.zero);
+            return math.lengthsq(tangentDirection) > 1e-4f;
+        }
+
+        // Frame-0 foothold validation directly against live VoxelVolumeData (works immediately even before Chamfer completes).
+        public SurfaceFootholdResult ValidateFootholdAndResolve(
+            float3 position,
+            float3 currentNormal,
+            ref float3 velocity,
+            bool currentlyFalling,
+            float deltaTime
+        )
+        {
+            var ro = _volume.AsReadOnly();
+            var norm = math.normalizesafe(currentNormal, new float3(0f, 1f, 0f));
+
+            if (!currentlyFalling)
+            {
+                var airVoxel = ro.WorldToVoxel(position + norm * (_volume.VoxelSize * 0.25f));
+                var faceDir = SurfaceFaceMath.DirToFaceDir((int3)math.round(norm));
+                var solidVoxel = airVoxel - SurfaceFaceMath.FaceNormalInt(faceDir);
+                if (
+                    ro.IsVoxelInBounds(airVoxel)
+                    && ro.GetCell(airVoxel).IsEmpty
+                    && ro.IsVoxelInBounds(solidVoxel)
+                    && ro.GetCell(solidVoxel).IsSolid
+                )
+                {
+                    byte edgeMask = 0;
+                    var cc = VoxelMathUnity.VoxelToChunk(airVoxel);
+                    if (
+                        _staticChunks.TryGetValue(cc, out var st)
+                        && st.LocalKeyToFaceIndex.TryGetValue(
+                            SurfaceFaceMath.PackLocalFaceKey(VoxelMathUnity.VoxelToLocal(airVoxel), faceDir),
+                            out var fIdx
+                        )
+                    )
+                    {
+                        edgeMask = st.Nodes[fIdx].NonConnectedEdgeMask;
+                    }
+
+                    return new SurfaceFootholdResult
+                    {
+                        Position = position,
+                        Normal = (float3)SurfaceFaceMath.FaceNormalInt(faceDir),
+                        HasFoothold = 1,
+                        IsFalling = 0,
+                        IsUnreachable = 0,
+                        NonConnectedEdgeMask = edgeMask,
+                    };
+                }
+
+                // Foothold lost (destruction or wrap): attempt 1.5-voxel re-snap to nearest valid live surface face
+                if (TryResnapLiveVoxelFace(in ro, position, out var snappedPos, out var snappedNormal))
+                {
+                    return new SurfaceFootholdResult
+                    {
+                        Position = snappedPos,
+                        Normal = snappedNormal,
+                        HasFoothold = 1,
+                        IsFalling = 0,
+                        IsUnreachable = 0,
+                        NonConnectedEdgeMask = 0,
+                    };
+                }
+            }
+
+            // Gravity fall up to 32m downward scan for a +Y floor or valid face
+            var fallSpeed = math.min(
+                TerminalFallSpeedMetersPerSecond,
+                math.max(0f, -velocity.y) + GravityMetersPerSecondSq * deltaTime
+            );
+            velocity = new float3(velocity.x * 0.85f, -fallSpeed, velocity.z * 0.85f);
+            var nextPos = position + velocity * deltaTime;
+
+            var maxScanVoxels = (int)math.ceil(MaxFallLandingScanMeters * _volume.InvVoxelSize);
+            var probeVoxel = ro.WorldToVoxel(nextPos);
+            var foundLanding = false;
+            var landingY = probeVoxel.y;
+            for (var dy = 0; dy <= maxScanVoxels; dy++)
+            {
+                var v = new int3(probeVoxel.x, probeVoxel.y - dy, probeVoxel.z);
+                if (!ro.IsVoxelInBounds(v))
+                {
+                    break;
+                }
+
+                var below = v + new int3(0, -1, 0);
+                if (ro.GetCell(v).IsEmpty && ro.IsVoxelInBounds(below) && ro.GetCell(below).IsSolid)
+                {
+                    foundLanding = true;
+                    landingY = v.y;
+                    break;
+                }
+            }
+
+            if (!foundLanding)
+            {
+                velocity = float3.zero;
+                return new SurfaceFootholdResult
+                {
+                    Position = position,
+                    Normal = new float3(0f, 1f, 0f),
+                    HasFoothold = 0,
+                    IsFalling = 0,
+                    IsUnreachable = 1,
+                    NonConnectedEdgeMask = 0,
+                };
+            }
+
+            var floorWorldY = _volume.Origin.y + landingY * _volume.VoxelSize;
+            if (nextPos.y <= floorWorldY + _volume.VoxelSize * 0.15f)
+            {
+                velocity = new float3(velocity.x, 0f, velocity.z);
+                return new SurfaceFootholdResult
+                {
+                    Position = new float3(nextPos.x, floorWorldY, nextPos.z),
+                    Normal = new float3(0f, 1f, 0f),
+                    HasFoothold = 1,
+                    IsFalling = 0,
+                    IsUnreachable = 0,
+                    NonConnectedEdgeMask = 0,
+                };
+            }
+
+            return new SurfaceFootholdResult
+            {
+                Position = nextPos,
+                Normal = new float3(0f, 1f, 0f),
+                HasFoothold = 0,
+                IsFalling = 1,
+                IsUnreachable = 0,
+                NonConnectedEdgeMask = 0,
+            };
+        }
+
+        // 1-frame delayed harvest of batched physics raycast foothold refinements (non-Burst thin layer).
+        public void HarvestDelayedPhysicsRaycasts(
+            NativeArray<float3> surfacePositions,
+            NativeArray<float3> surfaceNormals,
+            NativeArray<byte> surfaceActive
+        )
+        {
+            if (!_enablePhysicsRaycast || _pendingRaycastCount <= 0)
+            {
+                return;
+            }
+
+            _pendingRaycastHandle.Complete();
+            for (var i = 0; i < _pendingRaycastCount; i++)
+            {
+                var agentIdx = _rayAgentIndices[i];
+                if ((uint)agentIdx >= (uint)surfacePositions.Length || surfaceActive[agentIdx] == 0)
+                {
+                    continue;
+                }
+
+                var hit = _rayHits[i];
+                if (hit.distance > 0f)
+                {
+                    var n = new float3(hit.normal.x, hit.normal.y, hit.normal.z);
+                    if (math.lengthsq(n) > 0.25f)
+                    {
+                        surfaceNormals[agentIdx] = math.normalize(n);
+                        surfacePositions[agentIdx] = new float3(hit.point.x, hit.point.y, hit.point.z);
+                    }
+                }
+            }
+
+            _pendingRaycastCount = 0;
+        }
+
+        // Schedules batched physics raycasts with 3-stage distance LOD (Near <=25m every frame, Mid 25..60m every 3 frames, Far >60m skipped).
+        public void ScheduleDelayedPhysicsRaycasts(
+            NativeArray<float3> surfacePositions,
+            NativeArray<float3> surfaceNormals,
+            NativeArray<byte> surfaceActive,
+            int count,
+            bool hasFocus,
+            float3 focusPos
+        )
+        {
+            if (!_enablePhysicsRaycast || count <= 0)
+            {
+                _pendingRaycastCount = 0;
+                return;
+            }
+
+            EnsureRaycastCapacity(count);
+            var nearSq = RaycastNearDistanceMeters * RaycastNearDistanceMeters;
+            var midSq = RaycastMidDistanceMeters * RaycastMidDistanceMeters;
+            var queryParams = new QueryParameters(_physicsLayerMask, false, QueryTriggerInteraction.Ignore, false);
+            var probeDist = _volume.VoxelSize * 1.5f;
+            var offset = _volume.VoxelSize * 0.35f;
+
+            var queued = 0;
+            for (var i = 0; i < count; i++)
+            {
+                if (surfaceActive[i] == 0)
+                {
+                    continue;
+                }
+
+                var pos = surfacePositions[i];
+                if (hasFocus)
+                {
+                    var dSq = math.distancesq(pos, focusPos);
+                    if (dSq > midSq)
+                    {
+                        continue;
+                    }
+
+                    if (dSq > nearSq && ((i + _frameCounter) % RaycastMidIntervalFrames) != 0)
+                    {
+                        continue;
+                    }
+                }
+
+                var n = math.normalizesafe(surfaceNormals[i], new float3(0f, 1f, 0f));
+                var origin = pos + n * offset;
+                _rayCommands[queued] = new RaycastCommand(
+                    new Vector3(origin.x, origin.y, origin.z),
+                    new Vector3(-n.x, -n.y, -n.z),
+                    queryParams,
+                    probeDist
+                );
+                _rayAgentIndices[queued] = i;
+                queued++;
+            }
+
+            _pendingRaycastCount = queued;
+            if (queued > 0)
+            {
+                _pendingRaycastHandle = RaycastCommand.ScheduleBatch(
+                    _rayCommands.GetSubArray(0, queued),
+                    _rayHits.GetSubArray(0, queued),
+                    32
+                );
+            }
+        }
+
+        public void CopySampleFlowVectorsForOverlay(
+            int goalSlot,
+            List<(float3 Position, float3 Direction, float3 Normal, float Cost)> destination,
+            int stride = 3
+        )
+        {
+            var clampedSlot = math.clamp(goalSlot, 0, SlotCount - 1);
+            var step = math.max(1, stride);
+            foreach (var kvp in _dynamicChunks)
+            {
+                var coord = kvp.Key;
+                var dyn = kvp.Value;
+                if (!_staticChunks.TryGetValue(coord, out var st) || st.Nodes.Length == 0)
+                {
+                    continue;
+                }
+
+                var slotBase = clampedSlot * st.Nodes.Length;
+                for (var i = 0; i < st.Nodes.Length; i += step)
+                {
+                    var dist = dyn.SlotDistances[slotBase + i];
+                    if (dist >= BurstSurfaceChunkIntegrateJob.UnreachableDist)
+                    {
+                        continue;
+                    }
+
+                    var node = st.Nodes[i];
+                    var air =
+                        coord * VoxelGridCoord.ChunkSize + SurfaceFaceMath.UnpackLocalCoord(node.PackedLocalCoord);
+                    var n = (float3)SurfaceFaceMath.FaceNormalInt(node.FaceDir);
+                    var center = SurfaceFaceMath.ComputeFaceWorldCenter(
+                        air,
+                        node.FaceDir,
+                        _volume.Origin,
+                        _volume.VoxelSize
+                    );
+                    if (
+                        TrySampleFlowWith2DHinge(
+                            center + n * (_volume.VoxelSize * 0.1f),
+                            n,
+                            clampedSlot,
+                            out var dir,
+                            out _,
+                            out var estDist,
+                            out _
+                        )
+                        && math.lengthsq(dir) > 1e-4f
+                    )
+                    {
+                        destination.Add((center + n * 0.08f, dir, n, estDist));
+                    }
+                }
+            }
+        }
+
+        private void ExtractStaticChunk(int3 chunkCoord)
+        {
+            var ro = _volume.AsReadOnly();
+            var origin = chunkCoord * VoxelGridCoord.ChunkSize;
+            var nodesList = new List<SurfaceFaceNodeStatic>(512);
+            var keyMap = new Dictionary<int, ushort>(512);
+
+            for (var lz = 0; lz < VoxelGridCoord.ChunkSize; lz++)
+            {
+                for (var ly = 0; ly < VoxelGridCoord.ChunkSize; ly++)
+                {
+                    for (var lx = 0; lx < VoxelGridCoord.ChunkSize; lx++)
+                    {
+                        var air = origin + new int3(lx, ly, lz);
+                        var cell = ro.GetCell(air);
+                        if (!cell.IsEmpty || !_profile.AllowsArea(cell.AreaId))
+                        {
+                            continue;
+                        }
+
+                        var local = new int3(lx, ly, lz);
+                        var packedLocal = SurfaceFaceMath.PackLocalCoord(local);
+                        var areaMult = _profile.GetAreaCostMultiplier(cell.AreaId);
+
+                        for (byte f = 0; f < SurfaceFaceMath.FaceDirCount; f++)
+                        {
+                            var n = SurfaceFaceMath.FaceNormalInt(f);
+                            var solid = air - n;
+                            if (!ro.IsVoxelInBounds(solid) || !ro.GetCell(solid).IsSolid)
+                            {
+                                continue;
+                            }
+
+                            var mult = areaMult;
+                            if (n.y < SurfaceWallNormalYThreshold)
+                            {
+                                mult *= _profile.WallCostMultiplier;
+                            }
+
+                            var quantizedCost = (byte)math.clamp((int)math.round(mult * 10f), 1, 254);
+                            var idx = (ushort)nodesList.Count;
+                            if (idx >= SurfaceFaceMath.CrossChunkNeighborFlag)
+                            {
+                                break;
+                            }
+
+                            nodesList.Add(
+                                new SurfaceFaceNodeStatic
+                                {
+                                    PackedLocalCoord = packedLocal,
+                                    FaceDir = f,
+                                    NonConnectedEdgeMask = 0,
+                                    AreaId = cell.AreaId,
+                                    BaseCost = quantizedCost,
+                                    Pad = 0,
+                                    Neighbor0 = SurfaceFaceMath.InvalidNeighbor,
+                                    Neighbor1 = SurfaceFaceMath.InvalidNeighbor,
+                                    Neighbor2 = SurfaceFaceMath.InvalidNeighbor,
+                                    Neighbor3 = SurfaceFaceMath.InvalidNeighbor,
+                                }
+                            );
+                            keyMap[SurfaceFaceMath.PackLocalFaceKey(local, f)] = idx;
+                        }
+                    }
+                }
+            }
+
+            var nodesArr = new NativeArray<SurfaceFaceNodeStatic>(nodesList.Count, Allocator.Persistent);
+            for (var i = 0; i < nodesList.Count; i++)
+            {
+                nodesArr[i] = nodesList[i];
+            }
+
+            // Connect intra-chunk 3 edge types (planar, inner 90-degree, outer 90-degree)
+            for (var i = 0; i < nodesArr.Length; i++)
+            {
+                var node = nodesArr[i];
+                var local = SurfaceFaceMath.UnpackLocalCoord(node.PackedLocalCoord);
+                var air = origin + local;
+                var n = SurfaceFaceMath.FaceNormalInt(node.FaceDir);
+                SurfaceFaceMath.GetFaceTangents(node.FaceDir, out var t0, out var t1, out var t2, out var t3);
+
+                for (var e = 0; e < 4; e++)
+                {
+                    var t = e == 0 ? t0 : (e == 1 ? t1 : (e == 2 ? t2 : t3));
+                    if (TryFindEdgeTarget(in ro, air, n, node.FaceDir, t, out var targetAir, out var targetDir, out _))
+                    {
+                        var targetChunk = VoxelMathUnity.VoxelToChunk(targetAir);
+                        if (math.all(targetChunk == chunkCoord))
+                        {
+                            var tLocal = VoxelMathUnity.VoxelToLocal(targetAir);
+                            if (keyMap.TryGetValue(SurfaceFaceMath.PackLocalFaceKey(tLocal, targetDir), out var nbIdx))
+                            {
+                                node.SetNeighbor(e, nbIdx);
+                            }
+                        }
+                    }
+                    else
+                    {
+                        node.NonConnectedEdgeMask |= (byte)(1 << e);
+                    }
+                }
+
+                nodesArr[i] = node;
+            }
+
+            uint nextVer = 1u;
+            if (_staticChunks.TryGetValue(chunkCoord, out var oldChunk))
+            {
+                _totalStaticBytes -= oldChunk.StaticBytes;
+                nextVer = oldChunk.Version + 1u;
+                oldChunk.Dispose();
+            }
+
+            var entry = new StaticSurfaceChunk
+            {
+                ChunkCoord = chunkCoord,
+                Nodes = nodesArr,
+                LocalKeyToFaceIndex = keyMap,
+                Version = nextVer,
+            };
+            _staticChunks[chunkCoord] = entry;
+            _totalStaticBytes += entry.StaticBytes;
+        }
+
+        private void LinkAllBorderEdges()
+        {
+            foreach (var kvp in _staticChunks)
+            {
+                LinkBorderEdgesForChunk(kvp.Value);
+            }
+        }
+
+        private void LinkBorderEdgesForChunk(StaticSurfaceChunk st)
+        {
+            _totalStaticBytes -= (long)st.BorderLinks.Count * 20L;
+            st.BorderLinks.Clear();
+
+            var ro = _volume.AsReadOnly();
+            var origin = st.ChunkCoord * VoxelGridCoord.ChunkSize;
+
+            for (var i = 0; i < st.Nodes.Length; i++)
+            {
+                var node = st.Nodes[i];
+                var local = SurfaceFaceMath.UnpackLocalCoord(node.PackedLocalCoord);
+                // Only faces on the chunk shell can cross into neighbor chunks
+                if (local.x > 0 && local.x < 15 && local.y > 0 && local.y < 15 && local.z > 0 && local.z < 15)
+                {
+                    continue;
+                }
+
+                var air = origin + local;
+                var n = SurfaceFaceMath.FaceNormalInt(node.FaceDir);
+                SurfaceFaceMath.GetFaceTangents(node.FaceDir, out var t0, out var t1, out var t2, out var t3);
+                var modified = false;
+
+                for (var e = 0; e < 4; e++)
+                {
+                    var curNb = node.GetNeighbor(e);
+                    if (
+                        curNb != SurfaceFaceMath.InvalidNeighbor
+                        && (curNb & SurfaceFaceMath.CrossChunkNeighborFlag) == 0
+                    )
+                    {
+                        continue;
+                    }
+
+                    var t = e == 0 ? t0 : (e == 1 ? t1 : (e == 2 ? t2 : t3));
+                    if (
+                        TryFindEdgeTarget(
+                            in ro,
+                            air,
+                            n,
+                            node.FaceDir,
+                            t,
+                            out var targetAir,
+                            out var targetDir,
+                            out var isInner
+                        )
+                    )
+                    {
+                        var targetChunk = VoxelMathUnity.VoxelToChunk(targetAir);
+                        if (
+                            !math.all(targetChunk == st.ChunkCoord)
+                            && _staticChunks.TryGetValue(targetChunk, out var nbSt)
+                        )
+                        {
+                            var tLocal = VoxelMathUnity.VoxelToLocal(targetAir);
+                            if (
+                                nbSt.LocalKeyToFaceIndex.TryGetValue(
+                                    SurfaceFaceMath.PackLocalFaceKey(tLocal, targetDir),
+                                    out var nbLocalFace
+                                )
+                            )
+                            {
+                                var borderIdx = st.BorderLinks.Count;
+                                if (borderIdx <= SurfaceFaceMath.CrossChunkIndexMask)
+                                {
+                                    st.BorderLinks.Add(
+                                        new SurfaceBorderLink
+                                        {
+                                            TargetChunk = targetChunk,
+                                            TargetLocalFace = nbLocalFace,
+                                            TargetFaceDir = targetDir,
+                                            IsInnerCorner = (byte)(isInner ? 1 : 0),
+                                        }
+                                    );
+                                    node.SetNeighbor(e, (ushort)(SurfaceFaceMath.CrossChunkNeighborFlag | borderIdx));
+                                    node.NonConnectedEdgeMask &= (byte)~(1 << e);
+                                    modified = true;
+                                }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        node.SetNeighbor(e, SurfaceFaceMath.InvalidNeighbor);
+                        node.NonConnectedEdgeMask |= (byte)(1 << e);
+                        modified = true;
+                    }
+                }
+
+                if (modified)
+                {
+                    st.Nodes[i] = node;
+                }
+            }
+
+            _totalStaticBytes += (long)st.BorderLinks.Count * 20L;
+        }
+
+        private static bool TryFindEdgeTarget(
+            in VoxelVolumeReadOnly ro,
+            int3 air,
+            int3 n,
+            byte faceDir,
+            int3 t,
+            out int3 targetAir,
+            out byte targetDir,
+            out bool isInnerCorner
+        )
+        {
+            var sideAir = air + t;
+            if (!ro.IsVoxelInBounds(sideAir))
+            {
+                targetAir = default;
+                targetDir = 0;
+                isInnerCorner = false;
+                return false;
+            }
+
+            // 1. Inner 90-degree corner: neighbor along tangent is solid, turn onto face facing -t in same air voxel
+            if (ro.GetCell(sideAir).IsSolid)
+            {
+                targetAir = air;
+                targetDir = SurfaceFaceMath.DirToFaceDir(-t);
+                isInnerCorner = true;
+                return true;
+            }
+
+            // 2. Planar step: sideAir is empty and has solid underneath (sideAir - n)
+            var sideSolid = sideAir - n;
+            if (ro.IsVoxelInBounds(sideSolid) && ro.GetCell(sideSolid).IsSolid)
+            {
+                targetAir = sideAir;
+                targetDir = faceDir;
+                isInnerCorner = false;
+                return true;
+            }
+
+            // 3. Outer 90-degree wrap: wrap around the supporting solid block (air - n) onto sideAir - n facing +t
+            if (ro.IsVoxelInBounds(sideSolid) && ro.GetCell(sideSolid).IsEmpty)
+            {
+                targetAir = sideSolid;
+                targetDir = SurfaceFaceMath.DirToFaceDir(t);
+                isInnerCorner = false;
+                return true;
+            }
+
+            targetAir = default;
+            targetDir = 0;
+            isInnerCorner = false;
+            return false;
+        }
+
+        private void ComputeInterChunkDistancesForSlot(int slot, CrowdGoalSlotManager goalManager)
+        {
+            var distMap = _slotChunkDistances[slot];
+            distMap.Clear();
+            var pq = new List<(int3 Chunk, ushort Dist)>(64);
+            var ro = _volume.AsReadOnly();
+
+            if (slot == CrowdGoalSlotManager.AllGoalsSlot)
+            {
+                var goals = goalManager.ActiveGoalsArray;
+                for (var i = 0; i < goals.Length; i++)
+                {
+                    var gc = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(goals[i].Position));
+                    distMap[gc] = 0;
+                    PushChunkHeap(pq, (gc, 0));
+                }
+            }
+            else if (goalManager.TryGetSlotGoal(slot, out var g))
+            {
+                var gc = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(g.Position));
+                distMap[gc] = 0;
+                PushChunkHeap(pq, (gc, 0));
+            }
+
+            const int chunkStep = VoxelGridCoord.ChunkSize * BurstSurfaceChunkIntegrateJob.CardinalStepCost;
+            while (pq.Count > 0)
+            {
+                var (cur, curDist) = PopChunkHeap(pq);
+                if (distMap.TryGetValue(cur, out var known) && curDist > known)
+                {
+                    continue;
+                }
+
+                if (!_staticChunks.TryGetValue(cur, out var st))
+                {
+                    continue;
+                }
+
+                for (var i = 0; i < st.BorderLinks.Count; i++)
+                {
+                    var nbChunk = st.BorderLinks[i].TargetChunk;
+                    var cand = curDist + chunkStep;
+                    if (cand >= BurstSurfaceChunkIntegrateJob.UnreachableDist)
+                    {
+                        continue;
+                    }
+
+                    if (!distMap.TryGetValue(nbChunk, out var old) || cand < old)
+                    {
+                        distMap[nbChunk] = (ushort)cand;
+                        PushChunkHeap(pq, (nbChunk, (ushort)cand));
+                    }
+                }
+            }
+        }
+
+        private DynamicSurfaceChunk EnsureDynamicChunk(int3 chunkCoord, StaticSurfaceChunk st)
+        {
+            if (_dynamicChunks.TryGetValue(chunkCoord, out var existing))
+            {
+                _lruPool.TryGetAndTouch(chunkCoord, out _);
+                return existing;
+            }
+
+            var faceCount = st.Nodes.Length;
+            var dyn = new DynamicSurfaceChunk
+            {
+                ChunkCoord = chunkCoord,
+                FaceCount = faceCount,
+                SlotDistances = new NativeArray<ushort>(faceCount * SlotCount, Allocator.Persistent),
+                Density = new NativeArray<byte>(faceCount, Allocator.Persistent),
+            };
+
+            _evictedScratch.Clear();
+            _lruPool.TouchOrInsert(chunkCoord, payloadIndex: 0, dyn.DynamicBytes, _evictedScratch);
+            for (var i = 0; i < _evictedScratch.Count; i++)
+            {
+                var evKey = _evictedScratch[i].Key;
+                if (_dynamicChunks.TryGetValue(evKey, out var evicted))
+                {
+                    evicted.Dispose();
+                    _dynamicChunks.Remove(evKey);
+                }
+            }
+
+            _dynamicChunks[chunkCoord] = dyn;
+            return dyn;
+        }
+
+        private void IntegrateChunkSlot(
+            StaticSurfaceChunk st,
+            DynamicSurfaceChunk dyn,
+            int slot,
+            CrowdGoalSlotManager goalManager
+        )
+        {
+            _seedScratch.Clear();
+
+            // 1. Direct goal seeds in this chunk
+            if (slot == CrowdGoalSlotManager.AllGoalsSlot)
+            {
+                var goals = goalManager.ActiveGoalsArray;
+                for (var i = 0; i < goals.Length; i++)
+                {
+                    TryAddGoalSeedToChunk(st, goals[i].Position);
+                }
+            }
+            else if (goalManager.TryGetSlotGoal(slot, out var g))
+            {
+                TryAddGoalSeedToChunk(st, g.Position);
+            }
+
+            // 2. Border seeds imported from lower-distance neighbor chunks
+            var chunkDistMap = _slotChunkDistances[slot];
+            if (chunkDistMap.TryGetValue(st.ChunkCoord, out var myChunkDist))
+            {
+                for (var i = 0; i < st.Nodes.Length; i++)
+                {
+                    var node = st.Nodes[i];
+                    for (var e = 0; e < 4; e++)
+                    {
+                        var nbRef = node.GetNeighbor(e);
+                        if (
+                            nbRef == SurfaceFaceMath.InvalidNeighbor
+                            || (nbRef & SurfaceFaceMath.CrossChunkNeighborFlag) == 0
+                        )
+                        {
+                            continue;
+                        }
+
+                        var link = st.BorderLinks[nbRef & SurfaceFaceMath.CrossChunkIndexMask];
+                        if (
+                            chunkDistMap.TryGetValue(link.TargetChunk, out var nbChunkDist)
+                            && nbChunkDist < myChunkDist
+                        )
+                        {
+                            var seedDist = (ushort)
+                                math.min(
+                                    BurstSurfaceChunkIntegrateJob.UnreachableDist - 1,
+                                    nbChunkDist + node.BaseCost
+                                );
+                            if (
+                                _dynamicChunks.TryGetValue(link.TargetChunk, out var nbDyn)
+                                && _staticChunks.TryGetValue(link.TargetChunk, out var nbSt)
+                                && link.TargetLocalFace < nbSt.Nodes.Length
+                            )
+                            {
+                                var exactNbDist = nbDyn.SlotDistances[slot * nbSt.Nodes.Length + link.TargetLocalFace];
+                                if (exactNbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist - node.BaseCost)
+                                {
+                                    seedDist = (ushort)(exactNbDist + node.BaseCost);
+                                }
+                            }
+
+                            _seedScratch.Add(new SurfaceChunkSeed { LocalFaceIndex = i, InitialDistance = seedDist });
+                        }
+                    }
+                }
+            }
+
+            var faceCount = st.Nodes.Length;
+            var slotSlice = dyn.SlotDistances.GetSubArray(slot * faceCount, faceCount);
+
+            // Pass single slot slice from slot 1 to avoid NativeArray container aliasing across Dial sub-views
+            var scratchSlot = _scratchPool.GetSlotSlice<byte>(1, 0, CrowdScratchPool.BytesPerSlot);
+
+            var job = new BurstSurfaceChunkIntegrateJob
+            {
+                FaceCount = faceCount,
+                Nodes = st.Nodes,
+                Density = dyn.Density,
+                Seeds = _seedScratch.AsArray(),
+                SlotDistances = slotSlice,
+                ScratchSlot = scratchSlot,
+            };
+            job.Run();
+        }
+
+        private void TryAddGoalSeedToChunk(StaticSurfaceChunk st, float3 goalWorld)
+        {
+            if (TryFindClosestFaceInChunk(st, goalWorld, new float3(0f, 1f, 0f), out var faceIdx) && faceIdx >= 0)
+            {
+                _seedScratch.Add(new SurfaceChunkSeed { LocalFaceIndex = faceIdx, InitialDistance = 0 });
+            }
+        }
+
+        private bool TryResolveNeighborInfo(
+            StaticSurfaceChunk curSt,
+            DynamicSurfaceChunk curDyn,
+            int curSlotBase,
+            int slot,
+            ushort nbRef,
+            out ushort nbDist,
+            out int3 nbAir,
+            out byte nbFaceDir,
+            out int nbBaseCost
+        )
+        {
+            if ((nbRef & SurfaceFaceMath.CrossChunkNeighborFlag) == 0)
+            {
+                var nbNode = curSt.Nodes[nbRef];
+                nbDist = curDyn.SlotDistances[curSlotBase + nbRef];
+                nbAir =
+                    curSt.ChunkCoord * VoxelGridCoord.ChunkSize
+                    + SurfaceFaceMath.UnpackLocalCoord(nbNode.PackedLocalCoord);
+                nbFaceDir = nbNode.FaceDir;
+                nbBaseCost = nbNode.BaseCost;
+                return nbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist;
+            }
+
+            var link = curSt.BorderLinks[nbRef & SurfaceFaceMath.CrossChunkIndexMask];
+            if (!_staticChunks.TryGetValue(link.TargetChunk, out var nbSt) || link.TargetLocalFace >= nbSt.Nodes.Length)
+            {
+                nbDist = BurstSurfaceChunkIntegrateJob.UnreachableDist;
+                nbAir = default;
+                nbFaceDir = 0;
+                nbBaseCost = 10;
+                return false;
+            }
+
+            var targetNode = nbSt.Nodes[link.TargetLocalFace];
+            nbAir =
+                nbSt.ChunkCoord * VoxelGridCoord.ChunkSize
+                + SurfaceFaceMath.UnpackLocalCoord(targetNode.PackedLocalCoord);
+            nbFaceDir = targetNode.FaceDir;
+            nbBaseCost = targetNode.BaseCost;
+
+            if (_dynamicChunks.TryGetValue(link.TargetChunk, out var nbDyn))
+            {
+                nbDist = nbDyn.SlotDistances[slot * nbSt.Nodes.Length + link.TargetLocalFace];
+                return nbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist;
+            }
+
+            if (_slotChunkDistances[slot].TryGetValue(link.TargetChunk, out var coarseDist))
+            {
+                nbDist = coarseDist;
+                return nbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist;
+            }
+
+            nbDist = BurstSurfaceChunkIntegrateJob.UnreachableDist;
+            return false;
+        }
+
+        private bool TryFindClosestFace(
+            float3 worldPos,
+            float3 preferredNormal,
+            out int3 chunkCoord,
+            out int faceIdx,
+            out StaticSurfaceChunk staticChunk
+        )
+        {
+            var ro = _volume.AsReadOnly();
+            var voxel = ro.WorldToVoxel(worldPos + preferredNormal * (_volume.VoxelSize * 0.2f));
+            chunkCoord = VoxelMathUnity.VoxelToChunk(voxel);
+            if (_staticChunks.TryGetValue(chunkCoord, out var st) && st.Nodes.Length > 0)
+            {
+                var local = VoxelMathUnity.VoxelToLocal(voxel);
+                var prefDir = SurfaceFaceMath.DirToFaceDir((int3)math.round(preferredNormal));
+                if (st.LocalKeyToFaceIndex.TryGetValue(SurfaceFaceMath.PackLocalFaceKey(local, prefDir), out var exact))
+                {
+                    faceIdx = exact;
+                    staticChunk = st;
+                    return true;
+                }
+
+                if (TryFindClosestFaceInChunk(st, worldPos, preferredNormal, out var nearest))
+                {
+                    faceIdx = nearest;
+                    staticChunk = st;
+                    return true;
+                }
+            }
+
+            faceIdx = -1;
+            staticChunk = null!;
+            return false;
+        }
+
+        private bool TryFindClosestFaceInChunk(
+            StaticSurfaceChunk st,
+            float3 worldPos,
+            float3 preferredNormal,
+            out int faceIdx
+        )
+        {
+            var ro = _volume.AsReadOnly();
+            var baseVoxel = ro.WorldToVoxel(worldPos);
+            var origin = st.ChunkCoord * VoxelGridCoord.ChunkSize;
+            var bestIdx = -1;
+            var bestScore = float.MaxValue;
+
+            for (var dz = -2; dz <= 2; dz++)
+            {
+                for (var dy = -2; dy <= 2; dy++)
+                {
+                    for (var dx = -2; dx <= 2; dx++)
+                    {
+                        var v = baseVoxel + new int3(dx, dy, dz);
+                        var local = v - origin;
+                        if (
+                            (uint)local.x >= VoxelGridCoord.ChunkSize
+                            || (uint)local.y >= VoxelGridCoord.ChunkSize
+                            || (uint)local.z >= VoxelGridCoord.ChunkSize
+                        )
+                        {
+                            continue;
+                        }
+
+                        for (byte f = 0; f < SurfaceFaceMath.FaceDirCount; f++)
+                        {
+                            if (
+                                !st.LocalKeyToFaceIndex.TryGetValue(
+                                    SurfaceFaceMath.PackLocalFaceKey(local, f),
+                                    out var idx
+                                )
+                            )
+                            {
+                                continue;
+                            }
+
+                            var center = SurfaceFaceMath.ComputeFaceWorldCenter(
+                                v,
+                                f,
+                                _volume.Origin,
+                                _volume.VoxelSize
+                            );
+                            var dSq = math.distancesq(worldPos, center);
+                            var nDot = math.dot((float3)SurfaceFaceMath.FaceNormalInt(f), preferredNormal);
+                            var score = dSq + (1f - nDot) * 0.25f;
+                            if (score < bestScore)
+                            {
+                                bestScore = score;
+                                bestIdx = idx;
+                            }
+                        }
+                    }
+                }
+            }
+
+            faceIdx = bestIdx;
+            return bestIdx >= 0;
+        }
+
+        private bool TryResnapLiveVoxelFace(
+            in VoxelVolumeReadOnly ro,
+            float3 worldPos,
+            out float3 snappedPos,
+            out float3 snappedNormal
+        )
+        {
+            var seedVoxel = ro.WorldToVoxel(worldPos);
+            var maxDistSq =
+                FootholdResnapRadiusVoxels * FootholdResnapRadiusVoxels * _volume.VoxelSize * _volume.VoxelSize;
+            var bestDistSq = maxDistSq;
+            var found = false;
+            snappedPos = worldPos;
+            snappedNormal = new float3(0f, 1f, 0f);
+
+            for (var dz = -2; dz <= 2; dz++)
+            {
+                for (var dy = -2; dy <= 2; dy++)
+                {
+                    for (var dx = -2; dx <= 2; dx++)
+                    {
+                        var air = seedVoxel + new int3(dx, dy, dz);
+                        if (!ro.IsVoxelInBounds(air) || !ro.GetCell(air).IsEmpty)
+                        {
+                            continue;
+                        }
+
+                        for (byte f = 0; f < SurfaceFaceMath.FaceDirCount; f++)
+                        {
+                            var nInt = SurfaceFaceMath.FaceNormalInt(f);
+                            var solid = air - nInt;
+                            if (!ro.IsVoxelInBounds(solid) || !ro.GetCell(solid).IsSolid)
+                            {
+                                continue;
+                            }
+
+                            var center = SurfaceFaceMath.ComputeFaceWorldCenter(
+                                air,
+                                f,
+                                _volume.Origin,
+                                _volume.VoxelSize
+                            );
+                            var dSq = math.distancesq(worldPos, center);
+                            if (dSq < bestDistSq)
+                            {
+                                bestDistSq = dSq;
+                                snappedPos = center;
+                                snappedNormal = (float3)nInt;
+                                found = true;
+                            }
+                        }
+                    }
+                }
+            }
+
+            return found;
+        }
+
+        private void EnsureRaycastCapacity(int required)
+        {
+            if (required <= _rayCommands.Length)
+            {
+                return;
+            }
+
+            _pendingRaycastHandle.Complete();
+            var newCap = math.max(required, _rayCommands.Length * 2);
+            _rayCommands.Dispose();
+            _rayHits.Dispose();
+            _rayAgentIndices.Dispose();
+            _rayCommands = new NativeArray<RaycastCommand>(newCap, Allocator.Persistent);
+            _rayHits = new NativeArray<RaycastHit>(newCap, Allocator.Persistent);
+            _rayAgentIndices = new NativeArray<int>(newCap, Allocator.Persistent);
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static uint HashVersion(uint a, uint b, uint c) => a * 73856093u ^ b * 19349663u ^ c * 83492791u;
+
+        private static void PushChunkHeap(List<(int3 Chunk, ushort Dist)> heap, (int3 Chunk, ushort Dist) item)
+        {
+            var idx = heap.Count;
+            heap.Add(item);
+            while (idx > 0)
+            {
+                var p = (idx - 1) >> 1;
+                if (heap[p].Dist <= item.Dist)
+                {
+                    break;
+                }
+
+                heap[idx] = heap[p];
+                idx = p;
+            }
+
+            heap[idx] = item;
+        }
+
+        private static (int3 Chunk, ushort Dist) PopChunkHeap(List<(int3 Chunk, ushort Dist)> heap)
+        {
+            var root = heap[0];
+            var lastIdx = heap.Count - 1;
+            var last = heap[lastIdx];
+            heap.RemoveAt(lastIdx);
+            if (lastIdx > 0)
+            {
+                var idx = 0;
+                var count = heap.Count;
+                while (true)
+                {
+                    var left = (idx << 1) + 1;
+                    if (left >= count)
+                    {
+                        break;
+                    }
+
+                    var right = left + 1;
+                    var smallest = right < count && heap[right].Dist < heap[left].Dist ? right : left;
+                    if (last.Dist <= heap[smallest].Dist)
+                    {
+                        break;
+                    }
+
+                    heap[idx] = heap[smallest];
+                    idx = smallest;
+                }
+
+                heap[idx] = last;
+            }
+
+            return root;
+        }
+
+        public void Dispose()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            _disposed = true;
+            if (_pendingRaycastCount > 0)
+            {
+                _pendingRaycastHandle.Complete();
+                _pendingRaycastCount = 0;
+            }
+
+            foreach (var kvp in _staticChunks)
+            {
+                kvp.Value.Dispose();
+            }
+
+            _staticChunks.Clear();
+            foreach (var kvp in _dynamicChunks)
+            {
+                kvp.Value.Dispose();
+            }
+
+            _dynamicChunks.Clear();
+            _lruPool.Clear();
+            if (_seedScratch.IsCreated)
+            {
+                _seedScratch.Dispose();
+            }
+
+            if (_rayCommands.IsCreated)
+            {
+                _rayCommands.Dispose();
+            }
+
+            if (_rayHits.IsCreated)
+            {
+                _rayHits.Dispose();
+            }
+
+            if (_rayAgentIndices.IsCreated)
+            {
+                _rayAgentIndices.Dispose();
+            }
+        }
+    }
+}

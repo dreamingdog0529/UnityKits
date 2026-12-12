@@ -97,6 +97,7 @@ namespace UnityKits.Pathfinding.Internal
         private NativeList<VoxelCell> _burstOutputCells;
         private NativeList<byte> _burstUniformFlags;
         private NativeList<VoxelBoxChunkWrite> _burstBoxWrites;
+        private NativeList<int3> _burstTargetChunks;
         private bool _disposed;
 
         public float VoxelSize { get; }
@@ -134,6 +135,7 @@ namespace UnityKits.Pathfinding.Internal
                 _burstOutputCells = new NativeList<VoxelCell>(VoxelGridCoord.VoxelsPerChunk * 4, Allocator.Persistent);
                 _burstUniformFlags = new NativeList<byte>(16, Allocator.Persistent);
                 _burstBoxWrites = new NativeList<VoxelBoxChunkWrite>(16, Allocator.Persistent);
+                _burstTargetChunks = new NativeList<int3>(16, Allocator.Persistent);
             }
             catch
             {
@@ -840,11 +842,15 @@ namespace UnityKits.Pathfinding.Internal
                 _burstUniformFlags.ResizeUninitialized(count);
             }
 
+            // Copy caller-supplied chunk coordinates into persistent scratch so Allocator.Temp inputs are job-safe
+            _burstTargetChunks.ResizeUninitialized(count);
+            NativeArray<int3>.Copy(targetChunks, _burstTargetChunks.AsArray(), count);
+
             var ro = AsReadOnly();
             var job = new BurstVoxelChunkChamferJob
             {
                 Volume = ro,
-                TargetChunks = targetChunks,
+                TargetChunks = _burstTargetChunks.AsArray(),
                 SyncToStatic = (byte)(syncToStatic ? 1 : 0),
                 ScratchDist = _burstChamferScratch.AsArray().GetSubArray(0, neededDist),
                 OutputCells = _burstOutputCells.AsArray().GetSubArray(0, neededOut),
@@ -1117,6 +1123,11 @@ namespace UnityKits.Pathfinding.Internal
             if (_burstBoxWrites.IsCreated)
             {
                 _burstBoxWrites.Dispose();
+            }
+
+            if (_burstTargetChunks.IsCreated)
+            {
+                _burstTargetChunks.Dispose();
             }
         }
     }

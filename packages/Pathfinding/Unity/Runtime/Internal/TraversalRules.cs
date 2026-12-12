@@ -5,6 +5,9 @@ namespace UnityKits.Pathfinding.Internal
 {
     internal static class TraversalRules
     {
+        private const float AirWallClearancePenaltyScale = 0.5f;
+        private const float SurfaceWallNormalYThreshold = 0.7f;
+
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
         public static byte ComputeRequiredClearance(in AgentProfile profile, float voxelSize)
         {
@@ -253,7 +256,7 @@ namespace UnityKits.Pathfinding.Internal
             if (prefVoxels > 0f && toCell.Clearance < prefVoxels)
             {
                 var deficit = (prefVoxels - toCell.Clearance) / math.max(1f, prefVoxels);
-                cost *= 1f + deficit * 0.5f;
+                cost *= 1f + deficit * AirWallClearancePenaltyScale;
             }
 
             stepCost = cost;
@@ -320,7 +323,7 @@ namespace UnityKits.Pathfinding.Internal
 
             var dist = math.length((float3)delta) * volume.VoxelSize;
             var cost = dist * profile.GetAreaCostMultiplier(toCell.AreaId);
-            if (nTo.y < 0.7f)
+            if (nTo.y < SurfaceWallNormalYThreshold)
             {
                 cost *= profile.WallCostMultiplier;
             }
