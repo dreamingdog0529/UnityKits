@@ -4,7 +4,7 @@ using System.Diagnostics;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
-using UnityEngine;
+using Unity.Profiling;
 using UnityEngine.Profiling;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.AStar.Internal;
@@ -14,6 +14,19 @@ namespace UnityKits.Pathfinding.Tests
 {
     public sealed class HpaStarTests
     {
+        private const int BenchmarkWarmupIterations = 5;
+        private const int BenchmarkSolveIterations = 20;
+        private const int BenchmarkChannelIterations = 1000;
+        private const int BenchmarkMaxNodeExpansions = 65536;
+        private const int BenchmarkInitialWaypointCapacity = 64;
+        private const int BenchmarkInitialChannelCapacity = 32;
+        private const int BenchmarkMinWaypointCount = 3;
+        private const double SolveMaxAllocBytesPerCall = 2048.0;
+        private const double ChannelMaxAllocBytesPerCall = 1.0;
+        private const long EmptyLoopMaxAllocBytes = 0L;
+        private const int EmptyLoopControlAttempts = 3;
+        private const int AllocationProbeByteLength = 4096;
+
         [Test]
         public void HpaStar_LongMultiChunkMap_ExpandsFarFewerNodesThanDirectAStar()
         {
@@ -265,57 +278,305 @@ namespace UnityKits.Pathfinding.Tests
             var start = ro.VoxelCenterToWorld(new int3(4, 1, 8));
             var goal = ro.VoxelCenterToWorld(new int3(90, 1, 8));
             var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
-            var hpaWaypoints = new List<PathWaypoint>(64);
+            var hpaWaypoints = new List<PathWaypoint>(BenchmarkInitialWaypointCapacity);
 
-            // Warmup
-            for (var i = 0; i < 5; i++)
-            {
-                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
-            }
+            var solveStatuses = new PathStatus[BenchmarkSolveIterations];
+            var solveExpanded = new int[BenchmarkSolveIterations];
+            var solveWaypointCounts = new int[BenchmarkSolveIterations];
 
-            const int iterations = 20;
-            GC.Collect();
-            var monoBefore = Profiler.GetMonoUsedSizeLong();
-            var sw = Stopwatch.StartNew();
-            for (var i = 0; i < iterations; i++)
+            // Warmup (5 iterations)
+            for (var i = 0; i < BenchmarkWarmupIterations; i++)
             {
-                var st = HpaAStarSolver.SolveWithChannel(
+                var warmupStatus = HpaAStarSolver.SolveWithChannel(
                     in ro,
                     portalGraph,
                     start,
                     goal,
                     in ground,
-                    65536,
+                    BenchmarkMaxNodeExpansions,
                     hpaWaypoints,
                     out _
                 );
-                Assert.That(st, Is.EqualTo(PathStatus.Complete));
+                Assert.That(warmupStatus, Is.EqualTo(PathStatus.Complete), $"Warmup iteration {i} failed");
             }
-            sw.Stop();
-            var monoAfter = Profiler.GetMonoUsedSizeLong();
-            var allocPerCall = (monoAfter - monoBefore) / (double)iterations;
-            Assert.That(allocPerCall, Is.LessThan(2048.0), $"SolveWithChannel managed alloc: {allocPerCall:F1} B/call");
 
+            // Prime timestamp and allocation APIs outside measured sections.
+            _ = Stopwatch.GetTimestamp();
+            _ = GC.GetTotalMemory(false);
+
+            using var gcAllocBytesRecorder = ProfilerRecorder.StartNew(
+                ProfilerCategory.Memory,
+                "GC Allocated In Frame",
+                1
+            );
+            using var gcAllocCountRecorder = ProfilerRecorder.StartNew(
+                ProfilerCategory.Memory,
+                "GC Allocation In Frame Count",
+                1
+            );
+            Assert.That(gcAllocBytesRecorder.Valid, Is.True, "GC Allocated In Frame recorder must be valid");
+            Assert.That(gcAllocCountRecorder.Valid, Is.True, "GC Allocation In Frame Count recorder must be valid");
+
+            // Prime recorder getters outside measured sections.
+            _ = gcAllocBytesRecorder.CurrentValue;
+            _ = gcAllocCountRecorder.CurrentValue;
+
+            // Empty-loop control for SolveWithChannel (take minimum across 3 runs to isolate background thread ticks)
+            var emptySolveBytes = long.MaxValue;
+            var emptySolveCount = long.MaxValue;
+            var emptySolveElapsedMs = 0.0;
+            for (var attempt = 0; attempt < EmptyLoopControlAttempts; attempt++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                var beforeBytes = gcAllocBytesRecorder.CurrentValue;
+                var beforeCount = gcAllocCountRecorder.CurrentValue;
+                var startTicks = Stopwatch.GetTimestamp();
+                for (var i = 0; i < BenchmarkSolveIterations; i++)
+                {
+                    solveStatuses[i] = PathStatus.Unreachable;
+                    solveExpanded[i] = 0;
+                    solveWaypointCounts[i] = 0;
+                }
+                var endTicks = Stopwatch.GetTimestamp();
+                var deltaBytes = gcAllocBytesRecorder.CurrentValue - beforeBytes;
+                var deltaCount = gcAllocCountRecorder.CurrentValue - beforeCount;
+                if (deltaBytes < emptySolveBytes)
+                {
+                    emptySolveBytes = deltaBytes;
+                    emptySolveCount = deltaCount;
+                    emptySolveElapsedMs = (endTicks - startTicks) * 1000.0 / Stopwatch.Frequency;
+                }
+            }
+
+            // Measured SolveWithChannel loop (20 iterations, zero NUnit/Stopwatch allocations inside)
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var solveMonoBefore = Profiler.GetMonoUsedSizeLong();
+            var solveBytesBefore = gcAllocBytesRecorder.CurrentValue;
+            var solveCountBefore = gcAllocCountRecorder.CurrentValue;
+            var solveStartTicks = Stopwatch.GetTimestamp();
+            for (var i = 0; i < BenchmarkSolveIterations; i++)
+            {
+                solveStatuses[i] = HpaAStarSolver.SolveWithChannel(
+                    in ro,
+                    portalGraph,
+                    start,
+                    goal,
+                    in ground,
+                    BenchmarkMaxNodeExpansions,
+                    hpaWaypoints,
+                    out var expanded
+                );
+                solveExpanded[i] = expanded;
+                solveWaypointCounts[i] = hpaWaypoints.Count;
+            }
+            var solveEndTicks = Stopwatch.GetTimestamp();
+            var solveBytes = gcAllocBytesRecorder.CurrentValue - solveBytesBefore;
+            var solveAllocCount = gcAllocCountRecorder.CurrentValue - solveCountBefore;
+            var solveMonoDelta = Profiler.GetMonoUsedSizeLong() - solveMonoBefore;
+            var solveAllocPerCall = solveBytes / (double)BenchmarkSolveIterations;
+            var solveElapsedMs = (solveEndTicks - solveStartTicks) * 1000.0 / Stopwatch.Frequency;
+
+            // TryFindChannel setup and warmup
             var startVoxel = ro.WorldToVoxel(start);
             var goalVoxel = ro.WorldToVoxel(goal);
-            var channel = new HashSet<int3>(32);
-            portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
-            const int chIters = 1000;
-            GC.Collect();
-            var chBefore = Profiler.GetMonoUsedSizeLong();
-            var chSw = Stopwatch.StartNew();
-            for (var i = 0; i < chIters; i++)
+            var channel = new HashSet<int3>(BenchmarkInitialChannelCapacity);
+            var channelResults = new bool[BenchmarkChannelIterations];
+            var channelCounts = new int[BenchmarkChannelIterations];
+
+            var warmupChannelFound = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+            var warmupChannelCount = channel.Count;
+
+            // Empty-loop control for TryFindChannel
+            var emptyChannelBytes = long.MaxValue;
+            var emptyChannelCount = long.MaxValue;
+            for (var attempt = 0; attempt < EmptyLoopControlAttempts; attempt++)
             {
-                portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                var beforeBytes = gcAllocBytesRecorder.CurrentValue;
+                var beforeCount = gcAllocCountRecorder.CurrentValue;
+                for (var i = 0; i < BenchmarkChannelIterations; i++)
+                {
+                    channelResults[i] = false;
+                    channelCounts[i] = 0;
+                }
+                var deltaBytes = gcAllocBytesRecorder.CurrentValue - beforeBytes;
+                var deltaCount = gcAllocCountRecorder.CurrentValue - beforeCount;
+                if (deltaBytes < emptyChannelBytes)
+                {
+                    emptyChannelBytes = deltaBytes;
+                    emptyChannelCount = deltaCount;
+                }
             }
-            chSw.Stop();
-            var chAfter = Profiler.GetMonoUsedSizeLong();
-            var chAllocPerCall = (chAfter - chBefore) / (double)chIters;
-            Assert.That(
-                chAllocPerCall,
-                Is.LessThan(1.0),
-                $"TryFindChannel should not allocate: {chAllocPerCall:F2} B/call"
+
+            // Measured TryFindChannel loop (1,000 iterations, all return values captured and verified outside)
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+            var channelMonoBefore = Profiler.GetMonoUsedSizeLong();
+            var channelBytesBefore = gcAllocBytesRecorder.CurrentValue;
+            var channelCountBefore = gcAllocCountRecorder.CurrentValue;
+            var channelStartTicks = Stopwatch.GetTimestamp();
+            for (var i = 0; i < BenchmarkChannelIterations; i++)
+            {
+                channelResults[i] = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+                channelCounts[i] = channel.Count;
+            }
+            var channelEndTicks = Stopwatch.GetTimestamp();
+            var channelBytes = gcAllocBytesRecorder.CurrentValue - channelBytesBefore;
+            var channelAllocCount = gcAllocCountRecorder.CurrentValue - channelCountBefore;
+            var channelMonoDelta = Profiler.GetMonoUsedSizeLong() - channelMonoBefore;
+            var channelAllocPerCall = channelBytes / (double)BenchmarkChannelIterations;
+            var channelElapsedMs = (channelEndTicks - channelStartTicks) * 1000.0 / Stopwatch.Frequency;
+
+            TestContext.Out.WriteLine(
+                $"[HpaStarBenchmark] emptySolve={emptySolveBytes}B/{emptySolveCount} ({emptySolveElapsedMs:F4}ms) "
+                    + $"solve={solveBytes}B/{solveAllocCount} ({solveAllocPerCall:F2}B/call, monoDelta={solveMonoDelta}B, {solveElapsedMs:F3}ms) "
+                    + $"emptyChannel={emptyChannelBytes}B/{emptyChannelCount} "
+                    + $"channel={channelBytes}B/{channelAllocCount} ({channelAllocPerCall:F4}B/call, monoDelta={channelMonoDelta}B, {channelElapsedMs:F3}ms)"
             );
+
+            Assert.That(
+                emptySolveBytes,
+                Is.EqualTo(EmptyLoopMaxAllocBytes),
+                $"Empty SolveWithChannel control loop must allocate 0 B, got {emptySolveBytes} B ({emptySolveCount} allocs)"
+            );
+            Assert.That(
+                emptySolveCount,
+                Is.EqualTo(0L),
+                $"Empty SolveWithChannel control loop must have 0 GC.Alloc calls, got {emptySolveCount}"
+            );
+            Assert.That(
+                solveBytes,
+                Is.GreaterThanOrEqualTo(0L),
+                $"SolveWithChannel allocation delta must be non-negative, got {solveBytes} B"
+            );
+            for (var i = 0; i < BenchmarkSolveIterations; i++)
+            {
+                Assert.That(
+                    solveStatuses[i],
+                    Is.EqualTo(PathStatus.Complete),
+                    $"SolveWithChannel iteration {i} returned {solveStatuses[i]}"
+                );
+                Assert.That(
+                    solveWaypointCounts[i],
+                    Is.GreaterThanOrEqualTo(BenchmarkMinWaypointCount),
+                    $"SolveWithChannel iteration {i} returned too few waypoints: {solveWaypointCounts[i]}"
+                );
+                Assert.That(solveExpanded[i], Is.GreaterThan(0), $"SolveWithChannel iteration {i} expanded 0 nodes");
+            }
+            Assert.That(
+                solveAllocPerCall,
+                Is.LessThan(SolveMaxAllocBytesPerCall),
+                $"SolveWithChannel managed alloc: {solveAllocPerCall:F2} B/call (total {solveBytes} B, {solveAllocCount} allocs / {BenchmarkSolveIterations}, monoDelta={solveMonoDelta} B)"
+            );
+
+            Assert.That(warmupChannelFound, Is.True, "Warmup TryFindChannel must succeed");
+            Assert.That(warmupChannelCount, Is.GreaterThan(0), "Warmup TryFindChannel must return non-empty channel");
+
+            Assert.That(
+                emptyChannelBytes,
+                Is.EqualTo(EmptyLoopMaxAllocBytes),
+                $"Empty TryFindChannel control loop must allocate 0 B, got {emptyChannelBytes} B ({emptyChannelCount} allocs)"
+            );
+            Assert.That(
+                emptyChannelCount,
+                Is.EqualTo(0L),
+                $"Empty TryFindChannel control loop must have 0 GC.Alloc calls, got {emptyChannelCount}"
+            );
+            Assert.That(
+                channelBytes,
+                Is.GreaterThanOrEqualTo(0L),
+                $"TryFindChannel allocation delta must be non-negative, got {channelBytes} B"
+            );
+            for (var i = 0; i < BenchmarkChannelIterations; i++)
+            {
+                Assert.That(channelResults[i], Is.True, $"TryFindChannel iteration {i} returned false");
+                Assert.That(
+                    channelCounts[i],
+                    Is.GreaterThan(0),
+                    $"TryFindChannel iteration {i} returned empty channel"
+                );
+            }
+            Assert.That(
+                channelAllocPerCall,
+                Is.LessThan(ChannelMaxAllocBytesPerCall),
+                $"TryFindChannel should not allocate: {channelAllocPerCall:F4} B/call (total {channelBytes} B, {channelAllocCount} allocs / {BenchmarkChannelIterations}, monoDelta={channelMonoDelta} B)"
+            );
+        }
+
+        [Test]
+        public void HpaStar_AllocationMeasurement_DetectsIntentionalAllocationAndZeroEmptyLoop()
+        {
+            var sink = new int[BenchmarkSolveIterations];
+            using var gcAllocBytesRecorder = ProfilerRecorder.StartNew(
+                ProfilerCategory.Memory,
+                "GC Allocated In Frame",
+                1
+            );
+            using var gcAllocCountRecorder = ProfilerRecorder.StartNew(
+                ProfilerCategory.Memory,
+                "GC Allocation In Frame Count",
+                1
+            );
+            Assert.That(gcAllocBytesRecorder.Valid, Is.True, "GC Allocated In Frame recorder must be valid");
+            Assert.That(gcAllocCountRecorder.Valid, Is.True, "GC Allocation In Frame Count recorder must be valid");
+            _ = gcAllocBytesRecorder.CurrentValue;
+            _ = gcAllocCountRecorder.CurrentValue;
+
+            var emptyBytesDelta = long.MaxValue;
+            var emptyCountDelta = long.MaxValue;
+            for (var attempt = 0; attempt < EmptyLoopControlAttempts; attempt++)
+            {
+                GC.Collect();
+                GC.WaitForPendingFinalizers();
+                GC.Collect();
+                var emptyBytesBefore = gcAllocBytesRecorder.CurrentValue;
+                var emptyCountBefore = gcAllocCountRecorder.CurrentValue;
+                for (var i = 0; i < BenchmarkSolveIterations; i++)
+                {
+                    sink[i] = i;
+                }
+                var deltaBytes = gcAllocBytesRecorder.CurrentValue - emptyBytesBefore;
+                var deltaCount = gcAllocCountRecorder.CurrentValue - emptyCountBefore;
+                if (deltaBytes < emptyBytesDelta)
+                {
+                    emptyBytesDelta = deltaBytes;
+                    emptyCountDelta = deltaCount;
+                }
+            }
+
+            GC.Collect();
+            var allocBytesBefore = gcAllocBytesRecorder.CurrentValue;
+            var allocCountBefore = gcAllocCountRecorder.CurrentValue;
+            var probe = new byte[AllocationProbeByteLength];
+            probe[0] = 1;
+            var allocBytesDelta = gcAllocBytesRecorder.CurrentValue - allocBytesBefore;
+            var allocCountDelta = gcAllocCountRecorder.CurrentValue - allocCountBefore;
+
+            Assert.That(
+                emptyBytesDelta,
+                Is.EqualTo(EmptyLoopMaxAllocBytes),
+                $"Empty loop allocated {emptyBytesDelta} B ({emptyCountDelta} allocs)"
+            );
+            Assert.That(emptyCountDelta, Is.EqualTo(0L), $"Empty loop triggered {emptyCountDelta} GC.Alloc calls");
+            Assert.That(
+                allocBytesDelta,
+                Is.GreaterThanOrEqualTo(AllocationProbeByteLength),
+                $"Intentional {AllocationProbeByteLength} B allocation was not detected: {allocBytesDelta} B"
+            );
+            Assert.That(
+                allocCountDelta,
+                Is.GreaterThanOrEqualTo(1L),
+                $"Intentional allocation was not counted: {allocCountDelta}"
+            );
+            Assert.That(sink[BenchmarkSolveIterations - 1], Is.EqualTo(BenchmarkSolveIterations - 1));
+            Assert.That(probe[0], Is.EqualTo(1));
         }
     }
 }
