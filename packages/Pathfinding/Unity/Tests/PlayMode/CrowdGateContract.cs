@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 
@@ -11,6 +13,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         LessThanOrEqual = 1,
         Equal = 2,
         GreaterThanOrEqual = 3,
+        GreaterThan = 4,
     }
 
     internal enum GateDensityProfile : byte
@@ -18,6 +21,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         Normal = 0,
         Dense = 1,
         WideDispersion = 2,
+        LegacyDense = 3,
+        NotApplicable = 4,
     }
 
     internal enum GateClockKind : byte
@@ -25,88 +30,130 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         OuterWallClock = 0,
         FixedStepClock = 1,
         DualClock = 2,
+        EditModeProfiler = 3,
+    }
+
+    internal readonly struct GateRational
+    {
+        public readonly long Num;
+        public readonly long Den;
+
+        public GateRational(long num, long den)
+        {
+            if (den <= 0L)
+            {
+                throw new ArgumentOutOfRangeException(nameof(den), "Denominator must be positive.");
+            }
+
+            Num = num;
+            Den = den;
+        }
+
+        public double ToDouble() => (double)Num / Den;
+    }
+
+    internal readonly struct GateComparisonEdge
+    {
+        public readonly string BaselineCaseId;
+        public readonly string Kind;
+        public readonly GateComparisonOperator Operator;
+        public readonly GateRational Ratio;
+
+        public GateComparisonEdge(string baselineCaseId, string kind, GateComparisonOperator op, GateRational ratio)
+        {
+            BaselineCaseId = baselineCaseId ?? string.Empty;
+            Kind = kind ?? string.Empty;
+            Operator = op;
+            Ratio = ratio;
+        }
     }
 
     internal readonly struct GateCaseContract
     {
         public readonly string CaseId;
-        public readonly string ScenarioGroup;
-        public readonly CrowdMemoryTier Tier;
-        public readonly int TotalAgents;
+        public readonly string Group;
+        public readonly string Terrain;
+        public readonly string ExtentToken;
+        public readonly string CellToken;
+        public readonly string TierToken;
         public readonly int GroundAgents;
         public readonly int SurfaceAgents;
         public readonly int AirAgents;
+        public readonly int TotalAgents;
         public readonly int GoalCount;
         public readonly GateDensityProfile Density;
-        public readonly bool LowAltitudeOptIn;
+        public readonly string SwitchLowAltitude;
+        public readonly string AvoidanceMode;
+        public readonly string EventName;
+        public readonly string ControlKind;
+        public readonly string WindowId;
+        public readonly string DeadlineId;
         public readonly GateClockKind ClockKind;
-        public readonly string ComparisonBaselineCaseId;
-        public readonly double TotalP95LimitMs;
-        public readonly GateComparisonOperator TotalP95Op;
-        public readonly double TotalMaxLimitMs;
-        public readonly GateComparisonOperator TotalMaxOp;
-        public readonly double SharedP95LimitMs;
-        public readonly double SyncP95LimitMs;
-        public readonly double GroundP95LimitMs;
-        public readonly GateComparisonOperator GroundP95Op;
-        public readonly double SurfaceP95LimitMs;
-        public readonly double AirP95LimitMs;
-        public readonly double AirMaxLimitMs;
-        public readonly GateComparisonOperator AirMaxOp;
-        public readonly bool UseStressUnitLimitsForSurfaceAndAir;
+        public readonly string MemoryTierRef;
+        public readonly string QualityProfile;
+        public readonly string TestFullName;
+        public readonly GateComparisonEdge[] ComparisonEdges;
+        public readonly string[] RequiredRawStreams;
+        public readonly string[] EvidenceTypes;
+        public readonly string[] Stages;
+        public readonly string[] MandatoryInvariants;
 
         public GateCaseContract(
             string caseId,
-            string scenarioGroup,
-            CrowdMemoryTier tier,
+            string group,
+            string terrain,
+            string extentToken,
+            string cellToken,
+            string tierToken,
             int groundAgents,
             int surfaceAgents,
             int airAgents,
             int goalCount,
             GateDensityProfile density,
-            bool lowAltitudeOptIn,
+            string switchLowAltitude,
+            string avoidanceMode,
+            string eventName,
+            string controlKind,
+            string windowId,
+            string deadlineId,
             GateClockKind clockKind,
-            string comparisonBaselineCaseId,
-            double totalP95LimitMs,
-            GateComparisonOperator totalP95Op,
-            double totalMaxLimitMs,
-            GateComparisonOperator totalMaxOp,
-            double sharedP95LimitMs,
-            double syncP95LimitMs,
-            double groundP95LimitMs,
-            GateComparisonOperator groundP95Op,
-            double surfaceP95LimitMs,
-            double airP95LimitMs,
-            double airMaxLimitMs,
-            GateComparisonOperator airMaxOp,
-            bool useStressUnitLimitsForSurfaceAndAir = false
+            string memoryTierRef,
+            string qualityProfile,
+            string testFullName,
+            GateComparisonEdge[] comparisonEdges,
+            string[] requiredRawStreams,
+            string[] evidenceTypes,
+            string[] stages,
+            string[] mandatoryInvariants
         )
         {
             CaseId = caseId;
-            ScenarioGroup = scenarioGroup;
-            Tier = tier;
-            TotalAgents = groundAgents + surfaceAgents + airAgents;
+            Group = group;
+            Terrain = terrain;
+            ExtentToken = extentToken;
+            CellToken = cellToken;
+            TierToken = tierToken;
             GroundAgents = groundAgents;
             SurfaceAgents = surfaceAgents;
             AirAgents = airAgents;
+            TotalAgents = groundAgents + surfaceAgents + airAgents;
             GoalCount = goalCount;
             Density = density;
-            LowAltitudeOptIn = lowAltitudeOptIn;
+            SwitchLowAltitude = switchLowAltitude;
+            AvoidanceMode = avoidanceMode;
+            EventName = eventName;
+            ControlKind = controlKind;
+            WindowId = windowId;
+            DeadlineId = deadlineId;
             ClockKind = clockKind;
-            ComparisonBaselineCaseId = comparisonBaselineCaseId;
-            TotalP95LimitMs = totalP95LimitMs;
-            TotalP95Op = totalP95Op;
-            TotalMaxLimitMs = totalMaxLimitMs;
-            TotalMaxOp = totalMaxOp;
-            SharedP95LimitMs = sharedP95LimitMs;
-            SyncP95LimitMs = syncP95LimitMs;
-            GroundP95LimitMs = groundP95LimitMs;
-            GroundP95Op = groundP95Op;
-            SurfaceP95LimitMs = surfaceP95LimitMs;
-            AirP95LimitMs = airP95LimitMs;
-            AirMaxLimitMs = airMaxLimitMs;
-            AirMaxOp = airMaxOp;
-            UseStressUnitLimitsForSurfaceAndAir = useStressUnitLimitsForSurfaceAndAir;
+            MemoryTierRef = memoryTierRef;
+            QualityProfile = qualityProfile;
+            TestFullName = testFullName;
+            ComparisonEdges = comparisonEdges ?? Array.Empty<GateComparisonEdge>();
+            RequiredRawStreams = requiredRawStreams ?? Array.Empty<string>();
+            EvidenceTypes = evidenceTypes ?? Array.Empty<string>();
+            Stages = stages ?? Array.Empty<string>();
+            MandatoryInvariants = mandatoryInvariants ?? Array.Empty<string>();
         }
     }
 
@@ -122,7 +169,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly long AirMaxBytes;
         public readonly long GroundStaticMaxBytes;
         public readonly int GroundLruMaxTiles;
+        public readonly int GroundLru32x32MaxTiles;
         public readonly long GroundLruMaxBytes;
+        public readonly long SurfaceStaticMaxBytes;
+        public readonly long SurfaceLruMaxBytes;
+        public readonly int SurfaceLruMaxChunks;
         public readonly long SharedOtherMaxBytes;
 
         public GateMemoryTierBudget(
@@ -136,7 +187,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             long airMaxBytes,
             long groundStaticMaxBytes,
             int groundLruMaxTiles,
+            int groundLru32x32MaxTiles,
             long groundLruMaxBytes,
+            long surfaceStaticMaxBytes,
+            long surfaceLruMaxBytes,
+            int surfaceLruMaxChunks,
             long sharedOtherMaxBytes
         )
         {
@@ -150,52 +205,122 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             AirMaxBytes = airMaxBytes;
             GroundStaticMaxBytes = groundStaticMaxBytes;
             GroundLruMaxTiles = groundLruMaxTiles;
+            GroundLru32x32MaxTiles = groundLru32x32MaxTiles;
             GroundLruMaxBytes = groundLruMaxBytes;
+            SurfaceStaticMaxBytes = surfaceStaticMaxBytes;
+            SurfaceLruMaxBytes = surfaceLruMaxBytes;
+            SurfaceLruMaxChunks = surfaceLruMaxChunks;
             SharedOtherMaxBytes = sharedOtherMaxBytes;
         }
     }
 
-    // Single source of truth for Phase F frozen gate thresholds, case matrix, and contract hash.
+    internal sealed class CrowdContractException : Exception
+    {
+        public readonly string ViolationId;
+
+        public CrowdContractException(string violationId, string message)
+            : base($"[{violationId}] {message}")
+        {
+            ViolationId = violationId;
+        }
+    }
+
+    internal sealed class CrowdFrozenContract
+    {
+        public readonly int SchemaVersion;
+        public readonly string ContractSha256;
+        public readonly long ContractByteLength;
+        public readonly string PlanSha256;
+        public readonly string DesignReviewRSha256;
+        public readonly GateCaseContract[] Cases;
+        public readonly Dictionary<string, GateCaseContract> CasesById;
+        public readonly Dictionary<string, string[]> StageCaseIds;
+        public readonly Dictionary<string, string[]> TestEntrypointCaseIds;
+        public readonly HashSet<string> ViolationIds;
+
+        public CrowdFrozenContract(
+            int schemaVersion,
+            string contractSha256,
+            long contractByteLength,
+            string planSha256,
+            string designReviewRSha256,
+            GateCaseContract[] cases,
+            Dictionary<string, GateCaseContract> casesById,
+            Dictionary<string, string[]> stageCaseIds,
+            Dictionary<string, string[]> testEntrypointCaseIds,
+            HashSet<string> violationIds
+        )
+        {
+            SchemaVersion = schemaVersion;
+            ContractSha256 = contractSha256;
+            ContractByteLength = contractByteLength;
+            PlanSha256 = planSha256;
+            DesignReviewRSha256 = designReviewRSha256;
+            Cases = cases;
+            CasesById = casesById;
+            StageCaseIds = stageCaseIds;
+            TestEntrypointCaseIds = testEntrypointCaseIds;
+            ViolationIds = violationIds;
+        }
+
+        public bool TryGetCase(string caseId, out GateCaseContract gateCase) =>
+            CasesById.TryGetValue(caseId, out gateCase);
+
+        public string[] GetPlannedCaseIdsForStage(string stage)
+        {
+            if (string.IsNullOrWhiteSpace(stage) || !StageCaseIds.TryGetValue(stage, out var ids))
+            {
+                throw new CrowdContractException("CASE_SET", $"Unknown stage '{stage}' in frozen contract.");
+            }
+
+            return ids;
+        }
+
+        public string[] GetPlannedCaseIdsForTest(string testFullName)
+        {
+            if (
+                string.IsNullOrWhiteSpace(testFullName) || !TestEntrypointCaseIds.TryGetValue(testFullName, out var ids)
+            )
+            {
+                throw new CrowdContractException(
+                    "CASE_SET",
+                    $"Test entrypoint '{testFullName}' is not registered in frozen contract."
+                );
+            }
+
+            return ids;
+        }
+    }
+
+    // Frozen contract loader and constants shared across PlayMode verification and gate tests.
+    // Authority for the canonical contract digest belongs solely to the external launcher freeze record.
     internal static class CrowdGateContract
     {
-        public const int ContractVersion = 1;
+        public const string FrozenContractPathEnvVar = "CROWD_GATES_CONTRACT_PATH";
+        public const string FrozenContractSha256EnvVar = "CROWD_GATES_CONTRACT_SHA256";
+
+        public const string ExpectedPlanSha256 = "d1e61d19b119587db2c4bc3b80259d634e3353c98644de2f08747c45ad9faa9a";
+        public const string ExpectedDesignReviewRSha256 =
+            "e01c80365877ac3f2952476fb9377b294e767ff4b71d68405b6acd56a65448d8";
+        public const string ExpectedDemoVolumeAssetSha256 =
+            "06acabeb8c21c71e8856e8b22b65ccb8dba032ef3c71ba3ba7aae3ca4a901d2e";
+        public const string ExpectedDemoVolumeAssetGuid = "f9819ec2151b0d3efa12d5823e146b54";
+
+        public const int ExpectedSchemaVersion = 2;
+        public const int CaseIdTokenCount = 12;
         public const long BytesPerMiB = 1048576L;
+        public const long BytesPerKiB = 1024L;
         public const int FixedFps = 60;
         public const float FixedDeltaTimeSeconds = 1.0f / FixedFps;
         public const int WarmupFrames = 60;
         public const int SteadyFrames = 300;
         public const int TailTrackingFrames = 61;
+        public const int AperturePassFrames = 600;
+        public const int CompletionWaitMaxFrames = 30;
 
         public const int SeedPrimary = 41;
         public const int SeedSecondary = 42;
         public const int SeedTertiary = 43;
-
-        // CPU thresholds (ms)
-        public const double Total1000P95MaxExclusiveMs = 3.50;
-        public const double Total1000MaxExclusiveMs = 6.00;
-        public const double Total3000P95MaxExclusiveMs = 8.00;
-        public const double Total3000MaxExclusiveMs = 12.00;
-        public const double Air450MaxExclusiveMs = 1.80;
-        public const double MultiGoalRatioMaxInclusive = 1.35;
-        public const double OptInP50IncreaseRatioMaxInclusive = 1.30;
-        public const double TransformSyncGate2TriggerMs = 1.00;
-
-        // Destruction thresholds (ms)
-        public const double DestructionDeltaMaxInclusiveMs = 4.40;
-        public const double DestructionFrame0TotalMaxInclusiveMs = 7.90;
-        public const double DestructionFrame0TotalMaxExclusiveMs = 8.00;
-        public const double DestructionFollowupTotalMaxInclusiveMs = 7.60;
-        public const double DestructionFollowupDeltaMaxInclusiveMs = 4.10;
-        public const double DestructionNormalPortionMaxInclusiveMs = 3.50;
-        public const double DestructionOccupancyMaxInclusiveMs = 0.30;
-        public const double DestructionSyncMaxInclusiveMs = 0.10;
-        public const double DestructionChamferMaxInclusiveMs = 1.45;
-        public const double DestructionGroundMaxInclusiveMs = 0.90;
-        public const double DestructionSurfaceMaxInclusiveMs = 0.95;
-        public const double DestructionAirMaxInclusiveMs = 0.70;
-        public const double Destruction16ReflectionMaxExclusiveMs = 500.0;
-        public const int Destruction16ReflectionMaxSteps = 29;
-        public const int NormalGoalTrackingMaxSteps = 30;
 
         // Quality / penetration / deadlock thresholds
         public const double OrcaEtaP99MaxInclusive = 0.10;
@@ -205,14 +330,21 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public const double SoftEtaMaxInclusive = 0.50;
         public const double DeadlockSpeedThresholdMetersPerSecond = 0.05;
         public const int DeadlockMaxSteps = 60;
-        public const double AirApertureUnpassedRateMaxExclusive = 0.02;
-        public const double OverpassLateralDeviationMaxExclusiveMeters = 0.35;
-        public const int LruMissRateDenominator = 20; // 20 * misses <= requests (<= 5%)
+        public const int AirApertureTotalAgents = 450;
+        public const int AirApertureMaxUnpassed = 8;
+        public const int LruMissRateDenominator = 20;
 
         // Non-uniform chunk tier classification boundaries
         public const int Tier3BandAMaxNonUniformChunks = 3712;
         public const int Tier3BandBMaxNonUniformChunks = 4223;
         public const int Tier3StopMinNonUniformChunks = 4224;
+
+        // Violation IDs
+        public const string ViolationAnchorMissing = "ANCHOR_MISSING";
+        public const string ViolationAnchorDigest = "ANCHOR_DIGEST";
+        public const string ViolationContractDiverged = "CONTRACT_DIVERGED";
+        public const string ViolationToolDiverged = "TOOL_DIVERGED";
+        public const string ViolationCaseSet = "CASE_SET";
 
         public static readonly GateMemoryTierBudget[] MemoryBudgets =
         {
@@ -227,7 +359,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 airMaxBytes: 6L * BytesPerMiB,
                 groundStaticMaxBytes: 6L * BytesPerMiB,
                 groundLruMaxTiles: 512,
+                groundLru32x32MaxTiles: 128,
                 groundLruMaxBytes: 8L * BytesPerMiB,
+                surfaceStaticMaxBytes: 8L * BytesPerMiB,
+                surfaceLruMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxChunks: 426,
                 sharedOtherMaxBytes: 6L * BytesPerMiB
             ),
             new GateMemoryTierBudget(
@@ -241,8 +377,12 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 airMaxBytes: 12L * BytesPerMiB,
                 groundStaticMaxBytes: 12L * BytesPerMiB,
                 groundLruMaxTiles: 1024,
+                groundLru32x32MaxTiles: 256,
                 groundLruMaxBytes: 16L * BytesPerMiB,
-                sharedOtherMaxBytes: 6784L * 1024L // 6.625 MiB
+                surfaceStaticMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxChunks: 426,
+                sharedOtherMaxBytes: 6784L * BytesPerKiB
             ),
             new GateMemoryTierBudget(
                 CrowdMemoryTier.Tier3BandABudget128MiB,
@@ -255,7 +395,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 airMaxBytes: 12L * BytesPerMiB,
                 groundStaticMaxBytes: 10L * BytesPerMiB,
                 groundLruMaxTiles: 1024,
+                groundLru32x32MaxTiles: 256,
                 groundLruMaxBytes: 14L * BytesPerMiB,
+                surfaceStaticMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxChunks: 426,
                 sharedOtherMaxBytes: 6L * BytesPerMiB
             ),
             new GateMemoryTierBudget(
@@ -269,460 +413,660 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 airMaxBytes: 12L * BytesPerMiB,
                 groundStaticMaxBytes: 10L * BytesPerMiB,
                 groundLruMaxTiles: 896,
+                groundLru32x32MaxTiles: 224,
                 groundLruMaxBytes: 12L * BytesPerMiB,
+                surfaceStaticMaxBytes: 8L * BytesPerMiB,
+                surfaceLruMaxBytes: 10L * BytesPerMiB,
+                surfaceLruMaxChunks: 426,
                 sharedOtherMaxBytes: 6L * BytesPerMiB
             ),
         };
 
-        public static readonly GateCaseContract[] RequiredCases = BuildRequiredCases();
-
-        public static string ComputeContractHashSha256()
+        public static string ComputeSha256Hex(byte[] bytes)
         {
-            var sb = new StringBuilder(4096);
-            sb.Append("v=").Append(ContractVersion).Append('\n');
-            for (var i = 0; i < MemoryBudgets.Length; i++)
+            if (bytes == null)
             {
-                var m = MemoryBudgets[i];
-                sb.Append("mem:")
-                    .Append(m.Tier)
-                    .Append('|')
-                    .Append(m.StoredChunks)
-                    .Append('|')
-                    .Append(m.TotalMaxExclusiveBytes)
-                    .Append('|')
-                    .Append(m.SharedMaxBytes)
-                    .Append('|')
-                    .Append(m.SharedOp)
-                    .Append('|')
-                    .Append(m.GroundMaxBytes)
-                    .Append('|')
-                    .Append(m.SurfaceMaxBytes)
-                    .Append('|')
-                    .Append(m.AirMaxBytes)
-                    .Append('\n');
-            }
-
-            for (var i = 0; i < RequiredCases.Length; i++)
-            {
-                var c = RequiredCases[i];
-                sb.Append("case:")
-                    .Append(c.CaseId)
-                    .Append('|')
-                    .Append(c.Tier)
-                    .Append('|')
-                    .Append(c.GroundAgents)
-                    .Append('/')
-                    .Append(c.SurfaceAgents)
-                    .Append('/')
-                    .Append(c.AirAgents)
-                    .Append('|')
-                    .Append(c.GoalCount)
-                    .Append('|')
-                    .Append(c.Density)
-                    .Append('|')
-                    .Append(c.LowAltitudeOptIn ? '1' : '0')
-                    .Append('|')
-                    .Append(c.TotalP95LimitMs.ToString("R"))
-                    .Append('|')
-                    .Append(c.TotalMaxLimitMs.ToString("R"))
-                    .Append('|')
-                    .Append(c.ComparisonBaselineCaseId)
-                    .Append('\n');
+                throw new ArgumentNullException(nameof(bytes));
             }
 
             using var sha = SHA256.Create();
-            var bytes = sha.ComputeHash(Encoding.UTF8.GetBytes(sb.ToString()));
-            var hex = new StringBuilder(bytes.Length * 2);
-            for (var i = 0; i < bytes.Length; i++)
+            var hash = sha.ComputeHash(bytes);
+            var sb = new StringBuilder(hash.Length * 2);
+            for (var i = 0; i < hash.Length; i++)
             {
-                hex.Append(bytes[i].ToString("x2"));
+                sb.Append(hash[i].ToString("x2", CultureInfo.InvariantCulture));
             }
 
-            return hex.ToString();
+            return sb.ToString();
         }
 
-        private static GateCaseContract[] BuildRequiredCases()
+        public static CrowdFrozenContract LoadFromEnvironment()
         {
-            var list = new List<GateCaseContract>(32)
+            var path = Environment.GetEnvironmentVariable(FrozenContractPathEnvVar);
+            if (string.IsNullOrWhiteSpace(path))
             {
-                // Scenario A: 96x32x96 @0.75m equal distribution 300 & 900
-                CreateStandard1000Case(
-                    "A_300_4g_off",
-                    "A",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    100,
-                    100,
-                    100,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty
-                ),
-                new GateCaseContract(
-                    "A_900_4g_off",
-                    "A",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    300,
-                    300,
-                    300,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    GateClockKind.OuterWallClock,
-                    string.Empty,
-                    Total1000P95MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    Total1000MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    0.35,
-                    0.20,
-                    1.65,
-                    GateComparisonOperator.LessThanOrEqual,
-                    2.15,
-                    1.15,
-                    Air450MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    useStressUnitLimitsForSurfaceAndAir: true
-                ),
-                // Scenario D: G-1 wide dispersion 1,000 agents, 4 goals
-                CreateStandard1000Case(
-                    "G1_D_T3_1000_4g_off",
-                    "G-1",
-                    CrowdMemoryTier.Tier3BandABudget128MiB,
-                    600,
-                    250,
-                    150,
-                    4,
-                    GateDensityProfile.WideDispersion,
-                    false,
-                    string.Empty
-                ),
-                // Scenario G-2: Destruction 1/4/8/16 chunks (Tier 1, 1,000 agents, 4 goals)
-                CreateStandard1000Case(
-                    "G2_T1_1000_4g_dest1",
-                    "G-2",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    600,
-                    250,
-                    150,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty,
-                    GateClockKind.DualClock
-                ),
-                CreateStandard1000Case(
-                    "G2_T1_1000_4g_dest4",
-                    "G-2",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    600,
-                    250,
-                    150,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty,
-                    GateClockKind.DualClock
-                ),
-                CreateStandard1000Case(
-                    "G2_T1_1000_4g_dest8",
-                    "G-2",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    600,
-                    250,
-                    150,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty,
-                    GateClockKind.DualClock
-                ),
-                CreateStandard1000Case(
-                    "G2_T1_1000_4g_dest16",
-                    "G-2",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    600,
-                    250,
-                    150,
-                    4,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty,
-                    GateClockKind.DualClock
-                ),
-                // Scenario G-3: Ground congestion & overpass (strict < 1.65 and < 3.65)
-                new GateCaseContract(
-                    "G3_Ground_600",
-                    "G-3",
-                    CrowdMemoryTier.Tier1Budget64MiB,
-                    600,
-                    0,
-                    0,
-                    1,
-                    GateDensityProfile.Normal,
-                    false,
-                    GateClockKind.OuterWallClock,
-                    string.Empty,
-                    Total1000P95MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    Total1000MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    0.35,
-                    0.20,
-                    1.65,
-                    GateComparisonOperator.LessThan,
-                    0.95,
-                    0.50,
-                    1.10,
-                    GateComparisonOperator.LessThanOrEqual
-                ),
-                new GateCaseContract(
-                    "G3_Ground_1800",
-                    "G-3",
-                    CrowdMemoryTier.Tier2Budget128MiB,
-                    1800,
-                    0,
-                    0,
-                    1,
-                    GateDensityProfile.Normal,
-                    false,
-                    GateClockKind.OuterWallClock,
-                    string.Empty,
-                    Total3000P95MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    Total3000MaxExclusiveMs,
-                    GateComparisonOperator.LessThan,
-                    0.60,
-                    0.25,
-                    3.65,
-                    GateComparisonOperator.LessThan,
-                    2.15,
-                    1.15,
-                    Air450MaxExclusiveMs,
-                    GateComparisonOperator.LessThan
-                ),
-            };
+                throw new CrowdContractException(
+                    ViolationAnchorMissing,
+                    $"Environment variable '{FrozenContractPathEnvVar}' is not set."
+                );
+            }
 
-            // Scenario B/C/G-4: 1,000 agents on Tier 1 & Tier 2 with 1/4/8/16 goals
-            var tiers = new[] { CrowdMemoryTier.Tier1Budget64MiB, CrowdMemoryTier.Tier2Budget128MiB };
-            var tierTags = new[] { "T1", "T2" };
-            var goalCounts1000 = new[] { 1, 4, 8, 16 };
-            for (var t = 0; t < tiers.Length; t++)
+            var expectedSha = Environment.GetEnvironmentVariable(FrozenContractSha256EnvVar);
+            if (string.IsNullOrWhiteSpace(expectedSha))
             {
-                var base4g = $"G4_{tierTags[t]}_1000_4g_norm_off";
-                for (var g = 0; g < goalCounts1000.Length; g++)
+                throw new CrowdContractException(
+                    ViolationAnchorDigest,
+                    $"Environment variable '{FrozenContractSha256EnvVar}' is not set."
+                );
+            }
+
+            if (!File.Exists(path))
+            {
+                throw new CrowdContractException(
+                    ViolationAnchorMissing,
+                    $"Frozen contract file not found at '{path}'."
+                );
+            }
+
+            var bytes = File.ReadAllBytes(path);
+            return LoadFromFrozenBytes(bytes, expectedSha.Trim());
+        }
+
+        public static CrowdFrozenContract LoadFromFrozenBytes(byte[] contractUtf8Bytes, string expectedSha256Hex)
+        {
+            if (contractUtf8Bytes == null || contractUtf8Bytes.Length == 0)
+            {
+                throw new CrowdContractException(ViolationAnchorMissing, "Frozen contract byte payload is empty.");
+            }
+
+            if (string.IsNullOrWhiteSpace(expectedSha256Hex))
+            {
+                throw new CrowdContractException(ViolationAnchorDigest, "Expected contract SHA-256 must be provided.");
+            }
+
+            var actualSha = ComputeSha256Hex(contractUtf8Bytes);
+            if (!string.Equals(actualSha, expectedSha256Hex, StringComparison.OrdinalIgnoreCase))
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"Frozen contract digest mismatch: expected '{expectedSha256Hex}', actual '{actualSha}'."
+                );
+            }
+
+            var text = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false, throwOnInvalidBytes: true).GetString(
+                contractUtf8Bytes
+            );
+            var root = StrictJsonReader.ParseObject(text);
+
+            var schemaVersion = (int)RequireInt64(root, "contract_schema_version");
+            if (schemaVersion != ExpectedSchemaVersion)
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"Unexpected contract_schema_version: {schemaVersion}."
+                );
+            }
+
+            var provenance = RequireObject(root, "normative_provenance");
+            var planSha = RequireString(provenance, "plan_sha256");
+            var reviewSha = RequireString(provenance, "design_review_r_sha256");
+            if (
+                !string.Equals(planSha, ExpectedPlanSha256, StringComparison.Ordinal)
+                || !string.Equals(reviewSha, ExpectedDesignReviewRSha256, StringComparison.Ordinal)
+            )
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    "Normative provenance hashes do not match Plan/Review R."
+                );
+            }
+
+            var violationList = RequireArray(root, "violation_ids");
+            var violationSet = new HashSet<string>(StringComparer.Ordinal);
+            for (var i = 0; i < violationList.Count; i++)
+            {
+                violationSet.Add(RequireStringElement(violationList[i], "violation_ids"));
+            }
+
+            var rawCases = RequireArray(root, "cases");
+            var parsedCases = new GateCaseContract[rawCases.Count];
+            var casesById = new Dictionary<string, GateCaseContract>(rawCases.Count, StringComparer.Ordinal);
+            for (var i = 0; i < rawCases.Count; i++)
+            {
+                var cObj = RequireObjectElement(rawCases[i], "cases");
+                var parsed = ParseCase(cObj);
+                if (casesById.ContainsKey(parsed.CaseId))
                 {
-                    var gc = goalCounts1000[g];
-                    var cmp = gc == 8 || gc == 16 ? base4g : string.Empty;
-                    list.Add(
-                        CreateStandard1000Case(
-                            $"G4_{tierTags[t]}_1000_{gc}g_norm_off",
-                            "G-4",
-                            tiers[t],
-                            600,
-                            250,
-                            150,
-                            gc,
-                            GateDensityProfile.Normal,
-                            false,
-                            cmp
-                        )
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"Duplicate case_id '{parsed.CaseId}' in frozen contract."
                     );
                 }
 
-                // Normal opt-in & Dense off/on pairs
-                list.Add(
-                    CreateStandard1000Case(
-                        $"G4_{tierTags[t]}_1000_4g_norm_on",
-                        "G-4",
-                        tiers[t],
-                        600,
-                        250,
-                        150,
-                        4,
-                        GateDensityProfile.Normal,
-                        true,
-                        base4g
-                    )
-                );
-                var denseOff = $"G4_{tierTags[t]}_1000_4g_dense_off";
-                list.Add(
-                    CreateStandard1000Case(
-                        denseOff,
-                        "G-4",
-                        tiers[t],
-                        600,
-                        250,
-                        150,
-                        4,
-                        GateDensityProfile.Dense,
-                        false,
-                        string.Empty
-                    )
-                );
-                list.Add(
-                    CreateStandard1000Case(
-                        $"G4_{tierTags[t]}_1000_4g_dense_on",
-                        "G-4",
-                        tiers[t],
-                        600,
-                        250,
-                        150,
-                        4,
-                        GateDensityProfile.Dense,
-                        true,
-                        denseOff
-                    )
-                );
+                parsedCases[i] = parsed;
+                casesById.Add(parsed.CaseId, parsed);
+            }
 
-                // 3,000 agents: 4/8 goals + opt-in pairs (normal & dense)
-                var base3000Off = $"G4_{tierTags[t]}_3000_4g_norm_off";
-                list.Add(
-                    CreateStress3000Case(
-                        base3000Off,
-                        "G-4",
-                        tiers[t],
-                        4,
-                        GateDensityProfile.Normal,
-                        false,
-                        string.Empty
-                    )
-                );
-                list.Add(
-                    CreateStress3000Case(
-                        $"G4_{tierTags[t]}_3000_8g_norm_off",
-                        "G-4",
-                        tiers[t],
-                        8,
-                        GateDensityProfile.Normal,
-                        false,
-                        base3000Off
-                    )
-                );
-                list.Add(
-                    CreateStress3000Case(
-                        $"G4_{tierTags[t]}_3000_4g_norm_on",
-                        "G-4",
-                        tiers[t],
-                        4,
-                        GateDensityProfile.Normal,
-                        true,
-                        base3000Off
-                    )
-                );
-                var dense3000Off = $"G4_{tierTags[t]}_3000_4g_dense_off";
-                list.Add(
-                    CreateStress3000Case(
-                        dense3000Off,
-                        "G-4",
-                        tiers[t],
-                        4,
-                        GateDensityProfile.Dense,
-                        false,
-                        string.Empty
-                    )
-                );
-                list.Add(
-                    CreateStress3000Case(
-                        $"G4_{tierTags[t]}_3000_4g_dense_on",
-                        "G-4",
-                        tiers[t],
-                        4,
-                        GateDensityProfile.Dense,
-                        true,
-                        dense3000Off
-                    )
+            // Verify every comparison edge targets an existing case_id in the frozen contract.
+            for (var i = 0; i < parsedCases.Length; i++)
+            {
+                var edges = parsedCases[i].ComparisonEdges;
+                for (var e = 0; e < edges.Length; e++)
+                {
+                    if (!casesById.ContainsKey(edges[e].BaselineCaseId))
+                    {
+                        throw new CrowdContractException(
+                            ViolationCaseSet,
+                            $"Case '{parsedCases[i].CaseId}' references missing baseline '{edges[e].BaselineCaseId}'."
+                        );
+                    }
+                }
+            }
+
+            var stagesObj = RequireObject(root, "stages");
+            var stageCaseIds = new Dictionary<string, string[]>(stagesObj.Count, StringComparer.Ordinal);
+            foreach (var kv in stagesObj)
+            {
+                var arr = RequireArrayElement(kv.Value, kv.Key);
+                var ids = ToStringArray(arr, kv.Key);
+                for (var i = 0; i < ids.Length; i++)
+                {
+                    if (!casesById.ContainsKey(ids[i]))
+                    {
+                        throw new CrowdContractException(
+                            ViolationCaseSet,
+                            $"Stage '{kv.Key}' references unknown case_id '{ids[i]}'."
+                        );
+                    }
+                }
+
+                stageCaseIds.Add(kv.Key, ids);
+            }
+
+            var teObj = RequireObject(root, "test_entrypoints");
+            var testEntrypointCaseIds = new Dictionary<string, string[]>(teObj.Count, StringComparer.Ordinal);
+            foreach (var kv in teObj)
+            {
+                var arr = RequireArrayElement(kv.Value, kv.Key);
+                var ids = ToStringArray(arr, kv.Key);
+                testEntrypointCaseIds.Add(kv.Key, ids);
+            }
+
+            return new CrowdFrozenContract(
+                schemaVersion,
+                actualSha,
+                contractUtf8Bytes.LongLength,
+                planSha,
+                reviewSha,
+                parsedCases,
+                casesById,
+                stageCaseIds,
+                testEntrypointCaseIds,
+                violationSet
+            );
+        }
+
+        private static GateCaseContract ParseCase(Dictionary<string, object> obj)
+        {
+            var caseId = RequireString(obj, "case_id");
+            var tokens = caseId.Split('.');
+            if (tokens.Length != CaseIdTokenCount)
+            {
+                throw new CrowdContractException(
+                    ViolationCaseSet,
+                    $"case_id '{caseId}' must have exactly {CaseIdTokenCount} tokens."
                 );
             }
 
-            // Air 450 aperture with 16 moving goals
-            list.Add(
-                CreateStress3000Case(
-                    "G4_Air450_Aperture_16g",
-                    "G-4",
-                    CrowdMemoryTier.Tier2Budget128MiB,
-                    16,
-                    GateDensityProfile.Normal,
-                    false,
-                    string.Empty
-                )
-            );
+            var agentsObj = RequireObject(obj, "agents");
+            var g = (int)RequireInt64(agentsObj, "ground");
+            var s = (int)RequireInt64(agentsObj, "surface");
+            var a = (int)RequireInt64(agentsObj, "air");
 
-            return list.ToArray();
-        }
+            var cmpArr = RequireArray(obj, "comparisons");
+            var edges = new GateComparisonEdge[cmpArr.Count];
+            for (var i = 0; i < cmpArr.Count; i++)
+            {
+                var cObj = RequireObjectElement(cmpArr[i], "comparisons");
+                var ratObj = RequireObject(cObj, "ratio");
+                edges[i] = new GateComparisonEdge(
+                    RequireString(cObj, "baseline_case_id"),
+                    RequireString(cObj, "kind"),
+                    ParseOperator(RequireString(cObj, "op")),
+                    new GateRational(RequireInt64(ratObj, "num"), RequireInt64(ratObj, "den"))
+                );
+            }
 
-        private static GateCaseContract CreateStandard1000Case(
-            string id,
-            string group,
-            CrowdMemoryTier tier,
-            int g,
-            int s,
-            int a,
-            int goals,
-            GateDensityProfile density,
-            bool optIn,
-            string baselineId,
-            GateClockKind clock = GateClockKind.OuterWallClock
-        ) =>
-            new GateCaseContract(
-                id,
-                group,
-                tier,
+            return new GateCaseContract(
+                caseId,
+                RequireString(obj, "group"),
+                RequireString(obj, "terrain"),
+                RequireString(obj, "extent_token"),
+                RequireString(obj, "cell_token"),
+                RequireString(obj, "tier_token"),
                 g,
                 s,
                 a,
-                goals,
-                density,
-                optIn,
-                clock,
-                baselineId,
-                Total1000P95MaxExclusiveMs,
-                GateComparisonOperator.LessThan,
-                Total1000MaxExclusiveMs,
-                GateComparisonOperator.LessThan,
-                0.35,
-                0.20,
-                1.65,
-                GateComparisonOperator.LessThanOrEqual,
-                0.95,
-                0.50,
-                1.10,
-                GateComparisonOperator.LessThanOrEqual
+                (int)RequireInt64(obj, "goals"),
+                ParseDensity(RequireString(obj, "density")),
+                RequireString(obj, "switch_low_altitude"),
+                RequireString(obj, "avoidance_mode"),
+                RequireString(obj, "event"),
+                RequireString(obj, "control_kind"),
+                RequireString(obj, "window_id"),
+                OptionalString(obj, "deadline_id"),
+                ParseClockKind(RequireString(obj, "clock_kind")),
+                OptionalString(obj, "memory_tier_ref"),
+                RequireString(obj, "quality_profile"),
+                RequireString(obj, "test_full_name"),
+                edges,
+                ToStringArray(RequireArray(obj, "required_raw_streams"), "required_raw_streams"),
+                ToStringArray(RequireArray(obj, "evidence_types"), "evidence_types"),
+                ToStringArray(RequireArray(obj, "stages"), "stages"),
+                ToStringArray(RequireArray(obj, "mandatory_invariants"), "mandatory_invariants")
             );
+        }
 
-        private static GateCaseContract CreateStress3000Case(
-            string id,
-            string group,
-            CrowdMemoryTier tier,
-            int goals,
-            GateDensityProfile density,
-            bool optIn,
-            string baselineId
-        ) =>
-            new GateCaseContract(
-                id,
-                group,
-                tier,
-                1800,
-                750,
-                450,
-                goals,
-                density,
-                optIn,
-                GateClockKind.OuterWallClock,
-                baselineId,
-                Total3000P95MaxExclusiveMs,
-                GateComparisonOperator.LessThan,
-                Total3000MaxExclusiveMs,
-                GateComparisonOperator.LessThan,
-                0.60,
-                0.25,
-                3.65,
-                GateComparisonOperator.LessThanOrEqual,
-                2.15,
-                1.15,
-                Air450MaxExclusiveMs,
-                GateComparisonOperator.LessThan
-            );
+        private static GateComparisonOperator ParseOperator(string op) =>
+            op switch
+            {
+                "<" => GateComparisonOperator.LessThan,
+                "<=" => GateComparisonOperator.LessThanOrEqual,
+                "==" => GateComparisonOperator.Equal,
+                ">=" => GateComparisonOperator.GreaterThanOrEqual,
+                ">" => GateComparisonOperator.GreaterThan,
+                _ => throw new CrowdContractException(ViolationContractDiverged, $"Unknown operator '{op}'."),
+            };
+
+        private static GateDensityProfile ParseDensity(string density) =>
+            density switch
+            {
+                "normal" => GateDensityProfile.Normal,
+                "dense" => GateDensityProfile.Dense,
+                "wide" => GateDensityProfile.WideDispersion,
+                "legacy_dense" => GateDensityProfile.LegacyDense,
+                "na" => GateDensityProfile.NotApplicable,
+                _ => throw new CrowdContractException(ViolationContractDiverged, $"Unknown density '{density}'."),
+            };
+
+        private static GateClockKind ParseClockKind(string clockKind) =>
+            clockKind switch
+            {
+                "outer_wall" => GateClockKind.OuterWallClock,
+                "fixed_step" => GateClockKind.FixedStepClock,
+                "dual_clock" => GateClockKind.DualClock,
+                "editmode_profiler" => GateClockKind.EditModeProfiler,
+                _ => throw new CrowdContractException(ViolationContractDiverged, $"Unknown clock_kind '{clockKind}'."),
+            };
+
+        private static Dictionary<string, object> RequireObject(Dictionary<string, object> parent, string key)
+        {
+            if (!parent.TryGetValue(key, out var val) || val is not Dictionary<string, object> dict)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Missing object key '{key}'.");
+            }
+
+            return dict;
+        }
+
+        private static Dictionary<string, object> RequireObjectElement(object val, string context)
+        {
+            if (val is not Dictionary<string, object> dict)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Expected object element in '{context}'.");
+            }
+
+            return dict;
+        }
+
+        private static List<object> RequireArray(Dictionary<string, object> parent, string key)
+        {
+            if (!parent.TryGetValue(key, out var val) || val is not List<object> list)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Missing array key '{key}'.");
+            }
+
+            return list;
+        }
+
+        private static List<object> RequireArrayElement(object val, string context)
+        {
+            if (val is not List<object> list)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Expected array element in '{context}'.");
+            }
+
+            return list;
+        }
+
+        private static string RequireString(Dictionary<string, object> parent, string key)
+        {
+            if (!parent.TryGetValue(key, out var val) || val is not string s)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Missing string key '{key}'.");
+            }
+
+            return s;
+        }
+
+        private static string OptionalString(Dictionary<string, object> parent, string key)
+        {
+            if (!parent.TryGetValue(key, out var val) || val == null)
+            {
+                return string.Empty;
+            }
+
+            if (val is not string s)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Key '{key}' must be string or null.");
+            }
+
+            return s;
+        }
+
+        private static string RequireStringElement(object val, string context)
+        {
+            if (val is not string s)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Expected string element in '{context}'.");
+            }
+
+            return s;
+        }
+
+        private static long RequireInt64(Dictionary<string, object> parent, string key)
+        {
+            if (!parent.TryGetValue(key, out var val) || val is not long num)
+            {
+                throw new CrowdContractException(ViolationContractDiverged, $"Missing exact integer key '{key}'.");
+            }
+
+            return num;
+        }
+
+        private static string[] ToStringArray(List<object> arr, string context)
+        {
+            var result = new string[arr.Count];
+            for (var i = 0; i < arr.Count; i++)
+            {
+                result[i] = RequireStringElement(arr[i], context);
+            }
+
+            return result;
+        }
+
+        // Strict recursive-descent JSON reader that rejects duplicate keys, floats, and trailing tokens.
+        private sealed class StrictJsonReader
+        {
+            private readonly string _text;
+            private int _pos;
+
+            private StrictJsonReader(string text)
+            {
+                _text = text;
+                _pos = 0;
+            }
+
+            public static Dictionary<string, object> ParseObject(string text)
+            {
+                var reader = new StrictJsonReader(text);
+                reader.SkipWhitespace();
+                var obj = reader.ReadObject();
+                reader.SkipWhitespace();
+                if (reader._pos != reader._text.Length)
+                {
+                    throw new CrowdContractException(ViolationContractDiverged, "Trailing tokens after JSON root.");
+                }
+
+                return obj;
+            }
+
+            private object ReadValue()
+            {
+                SkipWhitespace();
+                if (_pos >= _text.Length)
+                {
+                    throw new CrowdContractException(ViolationContractDiverged, "Unexpected end of JSON input.");
+                }
+
+                var ch = _text[_pos];
+                return ch switch
+                {
+                    '{' => ReadObject(),
+                    '[' => ReadArray(),
+                    '"' => ReadString(),
+                    't' => ReadLiteral("true", true),
+                    'f' => ReadLiteral("false", false),
+                    'n' => ReadLiteral("null", null),
+                    '-' or >= '0' and <= '9' => ReadInt64(),
+                    _ => throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Unexpected JSON character '{ch}' at offset {_pos}."
+                    ),
+                };
+            }
+
+            private Dictionary<string, object> ReadObject()
+            {
+                Expect('{');
+                SkipWhitespace();
+                var dict = new Dictionary<string, object>(StringComparer.Ordinal);
+                if (Peek('}'))
+                {
+                    _pos++;
+                    return dict;
+                }
+
+                while (true)
+                {
+                    SkipWhitespace();
+                    var key = ReadString();
+                    if (dict.ContainsKey(key))
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Duplicate JSON key '{key}' detected."
+                        );
+                    }
+
+                    SkipWhitespace();
+                    Expect(':');
+                    var value = ReadValue();
+                    dict.Add(key, value);
+                    SkipWhitespace();
+                    if (Peek(','))
+                    {
+                        _pos++;
+                        continue;
+                    }
+
+                    Expect('}');
+                    return dict;
+                }
+            }
+
+            private List<object> ReadArray()
+            {
+                Expect('[');
+                SkipWhitespace();
+                var list = new List<object>();
+                if (Peek(']'))
+                {
+                    _pos++;
+                    return list;
+                }
+
+                while (true)
+                {
+                    list.Add(ReadValue());
+                    SkipWhitespace();
+                    if (Peek(','))
+                    {
+                        _pos++;
+                        continue;
+                    }
+
+                    Expect(']');
+                    return list;
+                }
+            }
+
+            private string ReadString()
+            {
+                Expect('"');
+                var sb = new StringBuilder();
+                while (_pos < _text.Length)
+                {
+                    var ch = _text[_pos++];
+                    if (ch == '"')
+                    {
+                        return sb.ToString();
+                    }
+
+                    if (ch == '\\')
+                    {
+                        if (_pos >= _text.Length)
+                        {
+                            throw new CrowdContractException(
+                                ViolationContractDiverged,
+                                "Unterminated escape sequence."
+                            );
+                        }
+
+                        var esc = _text[_pos++];
+                        switch (esc)
+                        {
+                            case '"':
+                            case '\\':
+                            case '/':
+                                sb.Append(esc);
+                                break;
+                            case 'b':
+                                sb.Append('\b');
+                                break;
+                            case 'f':
+                                sb.Append('\f');
+                                break;
+                            case 'n':
+                                sb.Append('\n');
+                                break;
+                            case 'r':
+                                sb.Append('\r');
+                                break;
+                            case 't':
+                                sb.Append('\t');
+                                break;
+                            case 'u':
+                                if (_pos + 4 > _text.Length)
+                                {
+                                    throw new CrowdContractException(
+                                        ViolationContractDiverged,
+                                        "Incomplete unicode escape."
+                                    );
+                                }
+
+                                var hex = _text.Substring(_pos, 4);
+                                _pos += 4;
+                                sb.Append(
+                                    (char)ushort.Parse(hex, NumberStyles.HexNumber, CultureInfo.InvariantCulture)
+                                );
+                                break;
+                            default:
+                                throw new CrowdContractException(
+                                    ViolationContractDiverged,
+                                    $"Invalid JSON escape '\\{esc}'."
+                                );
+                        }
+                    }
+                    else
+                    {
+                        sb.Append(ch);
+                    }
+                }
+
+                throw new CrowdContractException(ViolationContractDiverged, "Unterminated JSON string.");
+            }
+
+            private long ReadInt64()
+            {
+                var start = _pos;
+                if (_text[_pos] == '-')
+                {
+                    _pos++;
+                }
+
+                while (_pos < _text.Length && _text[_pos] >= '0' && _text[_pos] <= '9')
+                {
+                    _pos++;
+                }
+
+                if (_pos < _text.Length && (_text[_pos] == '.' || _text[_pos] == 'e' || _text[_pos] == 'E'))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Non-integer float literal is forbidden in frozen contract at offset {start}."
+                    );
+                }
+
+                var slice = _text.Substring(start, _pos - start);
+                if (!long.TryParse(slice, NumberStyles.Integer, CultureInfo.InvariantCulture, out var val))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Invalid Int64 literal '{slice}' at offset {start}."
+                    );
+                }
+
+                return val;
+            }
+
+            private object ReadLiteral(string literal, object value)
+            {
+                if (
+                    _pos + literal.Length > _text.Length
+                    || !string.Equals(_text.Substring(_pos, literal.Length), literal, StringComparison.Ordinal)
+                )
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Expected '{literal}' at offset {_pos}."
+                    );
+                }
+
+                _pos += literal.Length;
+                return value;
+            }
+
+            private void SkipWhitespace()
+            {
+                while (_pos < _text.Length)
+                {
+                    var ch = _text[_pos];
+                    if (ch == ' ' || ch == '\t' || ch == '\r' || ch == '\n')
+                    {
+                        _pos++;
+                    }
+                    else
+                    {
+                        break;
+                    }
+                }
+            }
+
+            private bool Peek(char expected) => _pos < _text.Length && _text[_pos] == expected;
+
+            private void Expect(char expected)
+            {
+                if (_pos >= _text.Length || _text[_pos] != expected)
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Expected '{expected}' at offset {_pos}."
+                    );
+                }
+
+                _pos++;
+            }
+        }
     }
 }
