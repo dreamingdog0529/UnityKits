@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Crowd;
 using UnityKits.Pathfinding.Crowd.Internal;
@@ -345,6 +346,190 @@ namespace UnityKits.Pathfinding.Tests
             worldA.Dispose();
             worldA.Dispose();
             Assert.Throws<ObjectDisposedException>(() => worldA.Step(1f / 60f));
+        }
+
+        [Test]
+        public void CrowdScratchPool_SeparatesThreeModesAndDetectsDoubleLease()
+        {
+            using var pool = new CrowdScratchPool();
+            Assert.That(pool.AllocatedBytes, Is.EqualTo(CrowdScratchPool.TotalBytes));
+            Assert.That(
+                pool.GroundBuffer.Length,
+                Is.EqualTo(CrowdScratchPool.GroundSlotCount * CrowdScratchPool.BytesPerSlot)
+            );
+            Assert.That(
+                pool.SurfaceBuffer.Length,
+                Is.EqualTo(CrowdScratchPool.SurfaceSlotCount * CrowdScratchPool.BytesPerSlot)
+            );
+            Assert.That(
+                pool.AirBuffer.Length,
+                Is.EqualTo(CrowdScratchPool.AirSlotCount * CrowdScratchPool.BytesPerSlot)
+            );
+
+            pool.BeginModeLease(LocomotionMode.Ground);
+            pool.BeginModeLease(LocomotionMode.Surface);
+            pool.BeginModeLease(LocomotionMode.Air);
+            Assert.Throws<InvalidOperationException>(() => pool.BeginModeLease(LocomotionMode.Ground));
+            Assert.Throws<InvalidOperationException>(() => pool.BeginModeLease(LocomotionMode.Surface));
+            Assert.Throws<InvalidOperationException>(() => pool.BeginModeLease(LocomotionMode.Air));
+
+            pool.EndModeLease(LocomotionMode.Ground);
+            pool.BeginModeLease(LocomotionMode.Ground);
+            pool.EndModeLease(LocomotionMode.Ground);
+            pool.EndModeLease(LocomotionMode.Surface);
+            pool.EndModeLease(LocomotionMode.Air);
+
+            var gSlice = pool.GetSlotSlice<int>(CrowdScratchPool.GroundSlotGlobalIndex, 0, 4);
+            var sSlice = pool.GetSlotSlice<int>(CrowdScratchPool.SurfaceSlotGlobalIndex, 0, 4);
+            var aSlice = pool.GetSlotSlice<int>(CrowdScratchPool.AirFirstSlotGlobalIndex + 13, 0, 4);
+            gSlice[0] = 111;
+            sSlice[0] = 222;
+            aSlice[0] = 333;
+            Assert.That(gSlice[0], Is.EqualTo(111));
+            Assert.That(sSlice[0], Is.EqualTo(222));
+            Assert.That(aSlice[0], Is.EqualTo(333));
+        }
+
+        [Test]
+        public void CrowdGoalSlotManager_TieBreaksByDecoyBeforeId_TracksCumulativeMovesAndPresenceGen()
+        {
+            using var manager = new CrowdGoalSlotManager(maxGoals: 16);
+            var normalLowId = CrowdGoalDescriptor.Create(1, new NavVec3(10f, 1f, 0f)).WithPriority(200);
+            var decoyHighId = new CrowdGoalDescriptor(99, new NavVec3(20f, 1f, 0f), priority: 200, isDecoy: true);
+
+            // Tie at priority 200: IsDecoy=true must win Slot 1 over lower GoalId
+            manager.SetGoals(new[] { normalLowId, decoyHighId });
+            Assert.That(manager.ResolveSlotForGoalId(99), Is.EqualTo(1));
+            Assert.That(manager.ResolveSlotForGoalId(1), Is.EqualTo(2));
+
+            // Reversing input order alone must not bump slot versions
+            var v0 = manager.GetSlotVersion(0);
+            var v1 = manager.GetSlotVersion(1);
+            var v2 = manager.GetSlotVersion(2);
+            manager.SetGoals(new[] { decoyHighId, normalLowId });
+            Assert.That(manager.GetSlotVersion(0), Is.EqualTo(v0));
+            Assert.That(manager.GetSlotVersion(1), Is.EqualTo(v1));
+            Assert.That(manager.GetSlotVersion(2), Is.EqualTo(v2));
+
+            // Repeated 0.06m moves (5 steps = 0.30m > 0.25m) must dirty Slot 1 cumulatively
+            var pos = 20f;
+            for (var i = 0; i < 5; i++)
+            {
+                pos += 0.06f;
+                decoyHighId = new CrowdGoalDescriptor(99, new NavVec3(pos, 1f, 0f), priority: 200, isDecoy: true);
+                manager.SetGoals(new[] { decoyHighId, normalLowId });
+            }
+
+            Assert.That(manager.GetSlotVersion(1), Is.Not.EqualTo(v1));
+
+            // Remove and re-add same GoalId must bump PresenceGeneration and Slot version
+            var genBefore = manager.GetGoalPresenceGeneration(99);
+            manager.SetGoals(new[] { normalLowId });
+            var v1AfterRemove = manager.GetSlotVersion(1);
+            manager.SetGoals(new[] { decoyHighId, normalLowId });
+            Assert.That(manager.GetGoalPresenceGeneration(99), Is.GreaterThan(genBefore));
+            Assert.That(manager.GetSlotVersion(1), Is.Not.EqualTo(v1AfterRemove));
+        }
+
+        [Test]
+        public void CrowdMemoryTracker_TracksConcurrentPeakBorrowAliasAndTier3Boundaries()
+        {
+            var tracker = new CrowdMemoryTracker(CrowdMemoryTier.Tier3BandBBudget128MiB, useGround32x32Fallback: false);
+            var id1 = tracker.RecordAllocation(CrowdMemoryOwner.SharedCells, 40L * CrowdMemoryTracker.BytesPerMiB);
+            var id2 = tracker.RecordReallocation(
+                id1,
+                CrowdMemoryOwner.SharedCells,
+                40L * CrowdMemoryTracker.BytesPerMiB
+            );
+            Assert.That(tracker.LedgerTotalBytes, Is.EqualTo(40L * CrowdMemoryTracker.BytesPerMiB));
+            Assert.That(tracker.LedgerPeakTotalBytes, Is.EqualTo(80L * CrowdMemoryTracker.BytesPerMiB));
+            Assert.That(tracker.RegisterBorrowAlias(id2), Is.True);
+            Assert.That(tracker.LedgerTotalBytes, Is.EqualTo(40L * CrowdMemoryTracker.BytesPerMiB));
+            Assert.That(tracker.RecordFree(id2), Is.True);
+            Assert.That(tracker.LedgerTotalBytes, Is.EqualTo(0L));
+
+            Assert.That(CrowdMemoryTracker.ClassifyTier3Band(3712), Is.EqualTo(CrowdTier3Band.BandA));
+            Assert.That(CrowdMemoryTracker.ClassifyTier3Band(3713), Is.EqualTo(CrowdTier3Band.BandB));
+            Assert.That(CrowdMemoryTracker.ClassifyTier3Band(4223), Is.EqualTo(CrowdTier3Band.BandB));
+            Assert.That(CrowdMemoryTracker.ClassifyTier3Band(4224), Is.EqualTo(CrowdTier3Band.Stop));
+        }
+
+        [Test]
+        public void CrowdNavigationWorld_PreCreationValidation_RejectsInvalid075BoundsAndProtectsBorrowedParent()
+        {
+            // 0.75m 512x96x512 must be rejected before crowd allocation
+            using (
+                var huge075 = new VoxelVolumeData(
+                    0.75f,
+                    float3.zero,
+                    int3.zero,
+                    new int3(42, 7, 42),
+                    new float3(512f, 96f, 512f)
+                )
+            )
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    new CrowdNavigationWorld(huge075, ownsVolume: false, buildInitialStaticTopology: false)
+                );
+            }
+
+            // 0.75m 1-axis overage (257x64x256) rejected
+            using (
+                var overAxis075 = new VoxelVolumeData(
+                    0.75f,
+                    float3.zero,
+                    int3.zero,
+                    new int3(21, 5, 21),
+                    new float3(257f, 64f, 256f)
+                )
+            )
+            {
+                Assert.Throws<ArgumentOutOfRangeException>(() =>
+                    new CrowdNavigationWorld(overAxis075, ownsVolume: false, buildInitialStaticTopology: false)
+                );
+            }
+
+            // 0.75m 256x64x256 logical size (stored 22x6x22 chunks = 264x72x264m) permitted
+            using (
+                var valid075 = new VoxelVolumeData(
+                    0.75f,
+                    float3.zero,
+                    int3.zero,
+                    new int3(21, 5, 21),
+                    new float3(256f, 64f, 256f)
+                )
+            )
+            {
+                using var validWorld = new CrowdNavigationWorld(
+                    valid075,
+                    ownsVolume: false,
+                    buildInitialStaticTopology: false
+                );
+                Assert.That(validWorld.VoxelSize, Is.EqualTo(0.75f));
+            }
+
+            // Borrowed PathfindingWorld cannot be disposed while CrowdNavigationWorld is alive
+            var parent = new PathfindingWorld(
+                new UnityEngine.Bounds(new UnityEngine.Vector3(16f, 8f, 16f), new UnityEngine.Vector3(32f, 16f, 32f)),
+                1.0f
+            );
+            var child = new CrowdNavigationWorld(parent);
+            Assert.Throws<InvalidOperationException>(() => parent.Dispose());
+            child.Dispose();
+            Assert.DoesNotThrow(() => parent.Dispose());
+
+            // Destruction 4-chunk/frame batching: 8 chunks -> [4, 4], 16 chunks -> [4, 4, 4, 4]
+            using var vol16 = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(3, 1, 3));
+            using var q = new CrowdDestructionQueue();
+            q.EnqueueBoxDestruction(vol16, new int3(0, 0, 0), new int3(63, 0, 63), VoxelOccupancy.SolidStatic);
+            Assert.That(q.PendingChunkCount, Is.EqualTo(16));
+            var batches = new List<int>();
+            while (q.HasPendingDestruction)
+            {
+                batches.Add(q.DequeueRebuildBatch().Length);
+            }
+
+            Assert.That(batches, Is.EqualTo(new[] { 4, 4, 4, 4 }));
         }
     }
 }

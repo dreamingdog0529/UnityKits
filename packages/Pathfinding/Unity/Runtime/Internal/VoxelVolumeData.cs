@@ -109,19 +109,40 @@ namespace UnityKits.Pathfinding.Internal
         public float3 Origin { get; }
         public int3 MinChunk { get; }
         public int3 MaxChunk { get; }
+        public float3 StoredSizeMeters =>
+            (float3)((MaxChunk - MinChunk + new int3(1)) * VoxelGridCoord.ChunkSize) * VoxelSize;
+        public float3 LogicalSizeMeters { get; private set; }
+        public bool HasExplicitLogicalSize { get; private set; }
         public uint WorldVersion { get; private set; }
         public int AllocatedStaticChunkCount => _staticVoxelLength / VoxelGridCoord.VoxelsPerChunk;
         public int AllocatedDynamicChunkCount =>
             (_dynamicVoxelLength / VoxelGridCoord.VoxelsPerChunk) - _freeDynamicSlots.Length;
         public int TotalChunkCount => _chunkMap.Count();
 
-        public VoxelVolumeData(float voxelSize, float3 origin, int3 minChunk, int3 maxChunk)
+        public VoxelVolumeData(
+            float voxelSize,
+            float3 origin,
+            int3 minChunk,
+            int3 maxChunk,
+            float3? logicalSizeMeters = null
+        )
         {
             VoxelSize = math.max(0.05f, voxelSize);
             InvVoxelSize = 1f / VoxelSize;
             Origin = origin;
             MinChunk = minChunk;
             MaxChunk = math.max(minChunk, maxChunk);
+            if (logicalSizeMeters.HasValue)
+            {
+                LogicalSizeMeters = logicalSizeMeters.Value;
+                HasExplicitLogicalSize = true;
+            }
+            else
+            {
+                LogicalSizeMeters = StoredSizeMeters;
+                HasExplicitLogicalSize = false;
+            }
+
             WorldVersion = 1u;
 
             var dims = MaxChunk - MinChunk + new int3(1);
@@ -147,6 +168,34 @@ namespace UnityKits.Pathfinding.Internal
             {
                 Dispose();
                 throw;
+            }
+        }
+
+        public void SetLogicalSizeMeters(float3 logicalSizeMeters)
+        {
+            LogicalSizeMeters = logicalSizeMeters;
+            HasExplicitLogicalSize = true;
+        }
+
+        // Preallocates exact static & dynamic chunk capacity before bulk load to avoid 2x transient reallocation peaks.
+        public void PreallocateDenseChunkCapacity(int denseChunkCount)
+        {
+            if (denseChunkCount <= 0)
+            {
+                return;
+            }
+
+            var requiredVoxels = denseChunkCount * VoxelGridCoord.VoxelsPerChunk;
+            if (_staticVoxelLength == 0 && _staticVoxels.Length < requiredVoxels)
+            {
+                _staticVoxels.Dispose();
+                _staticVoxels = new NativeArray<VoxelCell>(requiredVoxels, Allocator.Persistent);
+            }
+
+            if (_dynamicVoxelLength == 0 && _dynamicVoxels.Length < requiredVoxels)
+            {
+                _dynamicVoxels.Dispose();
+                _dynamicVoxels = new NativeArray<VoxelCell>(requiredVoxels, Allocator.Persistent);
             }
         }
 

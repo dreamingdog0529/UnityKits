@@ -311,6 +311,7 @@ namespace UnityKits.Pathfinding.Crowd
 
         private readonly VoxelVolumeData _volume;
         private readonly bool _ownsVolume;
+        private readonly PathfindingWorld? _borrowedParentWorld;
         private readonly CrowdWorldSettings _settings;
         private readonly CrowdMemoryTracker _memoryTracker;
         private readonly CrowdScratchPool _scratchPool;
@@ -383,6 +384,95 @@ namespace UnityKits.Pathfinding.Crowd
         internal SurfaceSparseFlowField SurfaceField => _surfaceField;
         internal AirCrowdPlanner AirPlanner => _airPlanner;
 
+        private const float Resolution075Meters = 0.75f;
+        private const float ResolutionMatchEpsilon = 0.01f;
+        private const float Resolution075MaxWidthMeters = 256.0f;
+        private const float Resolution075MaxHeightMeters = 64.0f;
+        private const float Resolution075MaxDepthMeters = 256.0f;
+        private const float LogicalSizeToleranceMeters = 0.001f;
+
+        private static VoxelVolumeData ValidateAssetAndCreateVolume(NavigationVolumeAsset volumeAsset)
+        {
+            if (volumeAsset == null)
+            {
+                throw new ArgumentNullException(nameof(volumeAsset));
+            }
+
+            var storedSize = (float3)volumeAsset.WorldBounds.size;
+            var checkSize = volumeAsset.HasExplicitLogicalSize ? volumeAsset.LogicalSizeMeters : storedSize;
+            ValidateCrowdVolumeDimensions(
+                volumeAsset.VoxelSize,
+                checkSize,
+                storedSize,
+                volumeAsset.HasExplicitLogicalSize
+            );
+            return volumeAsset.CreateRuntimeVolume();
+        }
+
+        private static void ValidateCrowdVolumeDimensions(
+            float voxelSize,
+            float3 logicalSizeMeters,
+            float3 storedSizeMeters,
+            bool hasExplicitLogicalSize
+        )
+        {
+            if (!math.isfinite(voxelSize) || voxelSize <= 0f)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(voxelSize),
+                    voxelSize,
+                    "VoxelSize must be finite and > 0."
+                );
+            }
+
+            if (
+                !math.all(math.isfinite(logicalSizeMeters))
+                || logicalSizeMeters.x <= 0f
+                || logicalSizeMeters.y <= 0f
+                || logicalSizeMeters.z <= 0f
+            )
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(logicalSizeMeters),
+                    logicalSizeMeters,
+                    "Volume logical dimensions must be finite and positive."
+                );
+            }
+
+            if (
+                hasExplicitLogicalSize
+                && (
+                    logicalSizeMeters.x > storedSizeMeters.x + LogicalSizeToleranceMeters
+                    || logicalSizeMeters.y > storedSizeMeters.y + LogicalSizeToleranceMeters
+                    || logicalSizeMeters.z > storedSizeMeters.z + LogicalSizeToleranceMeters
+                )
+            )
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(logicalSizeMeters),
+                    logicalSizeMeters,
+                    "Explicit logical size cannot exceed stored chunk volume dimensions."
+                );
+            }
+
+            if (math.abs(voxelSize - Resolution075Meters) < ResolutionMatchEpsilon)
+            {
+                var evalSize = hasExplicitLogicalSize ? logicalSizeMeters : storedSizeMeters;
+                if (
+                    evalSize.x > Resolution075MaxWidthMeters + LogicalSizeToleranceMeters
+                    || evalSize.y > Resolution075MaxHeightMeters + LogicalSizeToleranceMeters
+                    || evalSize.z > Resolution075MaxDepthMeters + LogicalSizeToleranceMeters
+                )
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(logicalSizeMeters),
+                        evalSize,
+                        "0.75m crowd volume exceeds permitted 256x64x256m bounds."
+                    );
+                }
+            }
+        }
+
         public CrowdNavigationWorld(
             NavigationVolumeAsset volumeAsset,
             CrowdWorldSettings? settings = null,
@@ -391,10 +481,9 @@ namespace UnityKits.Pathfinding.Crowd
             AgentProfile? airProfile = null
         )
             : this(
-                volumeAsset != null
-                    ? volumeAsset.CreateRuntimeVolume()
-                    : throw new ArgumentNullException(nameof(volumeAsset)),
+                ValidateAssetAndCreateVolume(volumeAsset),
                 ownsVolume: true,
+                borrowedParentWorld: null,
                 settings,
                 groundProfile,
                 surfaceProfile,
@@ -413,6 +502,7 @@ namespace UnityKits.Pathfinding.Crowd
                     ? pathfindingWorld.Volume
                     : throw new ArgumentNullException(nameof(pathfindingWorld)),
                 ownsVolume: false,
+                borrowedParentWorld: pathfindingWorld,
                 settings,
                 groundProfile,
                 surfaceProfile,
@@ -428,78 +518,116 @@ namespace UnityKits.Pathfinding.Crowd
             AgentProfile? airProfile = null,
             bool buildInitialStaticTopology = true
         )
+            : this(
+                volume,
+                ownsVolume,
+                borrowedParentWorld: null,
+                settings,
+                groundProfile,
+                surfaceProfile,
+                airProfile,
+                buildInitialStaticTopology
+            ) { }
+
+        private CrowdNavigationWorld(
+            VoxelVolumeData volume,
+            bool ownsVolume,
+            PathfindingWorld? borrowedParentWorld,
+            CrowdWorldSettings? settings,
+            AgentProfile? groundProfile,
+            AgentProfile? surfaceProfile,
+            AgentProfile? airProfile,
+            bool buildInitialStaticTopology = true
+        )
         {
             _volume = volume ?? throw new ArgumentNullException(nameof(volume));
             _ownsVolume = ownsVolume;
-            _settings = (settings?.Clone() ?? new CrowdWorldSettings()).Validate();
-            var wid = Interlocked.Increment(ref _nextWorldInstanceId);
-            if (wid == 0)
+            _borrowedParentWorld = borrowedParentWorld;
+
+            try
             {
-                wid = Interlocked.Increment(ref _nextWorldInstanceId);
+                ValidateCrowdVolumeDimensions(
+                    _volume.VoxelSize,
+                    _volume.LogicalSizeMeters,
+                    _volume.StoredSizeMeters,
+                    _volume.HasExplicitLogicalSize
+                );
+                _settings = (settings?.Clone() ?? new CrowdWorldSettings()).Validate();
+                var wid = Interlocked.Increment(ref _nextWorldInstanceId);
+                if (wid == 0)
+                {
+                    wid = Interlocked.Increment(ref _nextWorldInstanceId);
+                }
+
+                _worldId = wid;
+                _borrowedParentWorld?.RegisterCrowdBorrower(this);
+
+                var gProfile = groundProfile ?? AgentProfile.Ground();
+                var sProfile = surfaceProfile ?? AgentProfile.Surface();
+                var aProfile = airProfile ?? AgentProfile.Air();
+
+                _memoryTracker = new CrowdMemoryTracker(_settings.MemoryTier, _settings.EnableGround32x32TileFallback);
+                _scratchPool = new CrowdScratchPool();
+                _goalManager = new CrowdGoalSlotManager(_settings.MaxGoals);
+                _destructionQueue = new CrowdDestructionQueue();
+                _budgetScheduler = new CrowdFrameBudgetScheduler(_settings);
+                _surfaceTierController = new SurfaceAvoidanceTierController(_settings);
+
+                var initCap = _settings.InitialAgentCapacity;
+                _groundHash2D = new CrowdSpatialHashTable(is2D: true, initialCapacity: math.max(64, initCap));
+                _surfaceHash3D = new CrowdSpatialHashTable(is2D: false, initialCapacity: math.max(64, initCap / 2));
+                _airHash3D = new CrowdSpatialHashTable(is2D: false, initialCapacity: math.max(64, initCap / 3));
+
+                _groundField = new GroundSparseFlowField(
+                    _volume,
+                    in gProfile,
+                    _scratchPool,
+                    _memoryTracker.Caps,
+                    _settings.EnableGround32x32TileFallback
+                );
+                _surfaceField = new SurfaceSparseFlowField(
+                    _volume,
+                    in sProfile,
+                    _scratchPool,
+                    _memoryTracker.Caps,
+                    _settings.EnablePhysicsFootholdRaycast,
+                    _settings.SurfacePhysicsLayerMask
+                );
+                _airPlanner = new AirCrowdPlanner(_volume, in aProfile, _scratchPool, _settings.AirMaxExpandedNodes);
+
+                _groundPool = new ModeAgentPool(math.max(64, initCap), LocomotionMode.Ground);
+                _surfacePool = new ModeAgentPool(math.max(64, initCap / 2), LocomotionMode.Surface);
+                _airPool = new ModeAgentPool(math.max(64, initCap / 3), LocomotionMode.Air);
+
+                _handles = new List<HandleSlotRecord>(initCap);
+                _freeHandleIndices = new Queue<int>(initCap);
+
+                _groundUniqueTilesScratch = new NativeList<int2>(64, Allocator.Persistent);
+                _groundUniqueTileSlotMasksScratch = new NativeList<byte>(64, Allocator.Persistent);
+                _groundMissingTilesScratch = new NativeList<int2>(32, Allocator.Persistent);
+                _groundActiveSlotMaskScratch = new NativeArray<int>(1, Allocator.Persistent);
+                _surfaceAgentChunksScratch = new NativeList<int3>(math.max(64, initCap / 2), Allocator.Persistent);
+                _surfaceAgentMissingScratch = new NativeList<byte>(math.max(64, initCap / 2), Allocator.Persistent);
+                _airConfinedScratch = new NativeList<byte>(math.max(64, initCap / 3), Allocator.Persistent);
+                _airDirectLosScratch = new NativeList<byte>(math.max(64, initCap / 3), Allocator.Persistent);
+                _airTargetGoalIdScratch = new NativeList<int>(math.max(64, initCap / 3), Allocator.Persistent);
+                _airTargetGoalPosScratch = new NativeList<float3>(math.max(64, initCap / 3), Allocator.Persistent);
+                _airTargetGoalRadiusScratch = new NativeList<float>(math.max(64, initCap / 3), Allocator.Persistent);
+
+                if (buildInitialStaticTopology)
+                {
+                    _groundField.BuildInitialAllStaticTiles();
+                    _surfaceField.BuildInitialAllStaticChunks();
+                    _airPlanner.BuildInitialAllChunks();
+                }
+
+                RefreshMemoryTracker();
             }
-
-            _worldId = wid;
-
-            var gProfile = groundProfile ?? AgentProfile.Ground();
-            var sProfile = surfaceProfile ?? AgentProfile.Surface();
-            var aProfile = airProfile ?? AgentProfile.Air();
-
-            _memoryTracker = new CrowdMemoryTracker(_settings.MemoryTier, _settings.EnableGround32x32TileFallback);
-            _scratchPool = new CrowdScratchPool();
-            _goalManager = new CrowdGoalSlotManager(_settings.MaxGoals);
-            _destructionQueue = new CrowdDestructionQueue();
-            _budgetScheduler = new CrowdFrameBudgetScheduler(_settings);
-            _surfaceTierController = new SurfaceAvoidanceTierController(_settings);
-
-            var initCap = _settings.InitialAgentCapacity;
-            _groundHash2D = new CrowdSpatialHashTable(is2D: true, initialCapacity: math.max(64, initCap));
-            _surfaceHash3D = new CrowdSpatialHashTable(is2D: false, initialCapacity: math.max(64, initCap / 2));
-            _airHash3D = new CrowdSpatialHashTable(is2D: false, initialCapacity: math.max(64, initCap / 3));
-
-            _groundField = new GroundSparseFlowField(
-                _volume,
-                in gProfile,
-                _scratchPool,
-                _memoryTracker.Caps,
-                _settings.EnableGround32x32TileFallback
-            );
-            _surfaceField = new SurfaceSparseFlowField(
-                _volume,
-                in sProfile,
-                _scratchPool,
-                _memoryTracker.Caps,
-                _settings.EnablePhysicsFootholdRaycast,
-                _settings.SurfacePhysicsLayerMask
-            );
-            _airPlanner = new AirCrowdPlanner(_volume, in aProfile, _scratchPool, _settings.AirMaxExpandedNodes);
-
-            _groundPool = new ModeAgentPool(math.max(64, initCap), LocomotionMode.Ground);
-            _surfacePool = new ModeAgentPool(math.max(64, initCap / 2), LocomotionMode.Surface);
-            _airPool = new ModeAgentPool(math.max(64, initCap / 3), LocomotionMode.Air);
-
-            _handles = new List<HandleSlotRecord>(initCap);
-            _freeHandleIndices = new Queue<int>(initCap);
-
-            _groundUniqueTilesScratch = new NativeList<int2>(64, Allocator.Persistent);
-            _groundUniqueTileSlotMasksScratch = new NativeList<byte>(64, Allocator.Persistent);
-            _groundMissingTilesScratch = new NativeList<int2>(32, Allocator.Persistent);
-            _groundActiveSlotMaskScratch = new NativeArray<int>(1, Allocator.Persistent);
-            _surfaceAgentChunksScratch = new NativeList<int3>(math.max(64, initCap / 2), Allocator.Persistent);
-            _surfaceAgentMissingScratch = new NativeList<byte>(math.max(64, initCap / 2), Allocator.Persistent);
-            _airConfinedScratch = new NativeList<byte>(math.max(64, initCap / 3), Allocator.Persistent);
-            _airDirectLosScratch = new NativeList<byte>(math.max(64, initCap / 3), Allocator.Persistent);
-            _airTargetGoalIdScratch = new NativeList<int>(math.max(64, initCap / 3), Allocator.Persistent);
-            _airTargetGoalPosScratch = new NativeList<float3>(math.max(64, initCap / 3), Allocator.Persistent);
-            _airTargetGoalRadiusScratch = new NativeList<float>(math.max(64, initCap / 3), Allocator.Persistent);
-
-            if (buildInitialStaticTopology)
+            catch
             {
-                _groundField.BuildInitialAllStaticTiles();
-                _surfaceField.BuildInitialAllStaticChunks();
-                _airPlanner.BuildInitialAllChunks();
+                Dispose();
+                throw;
             }
-
-            RefreshMemoryTracker();
         }
 
         public CrowdAgentHandle AddAgent(in CrowdAgentDescriptor descriptor)
@@ -736,7 +864,12 @@ namespace UnityKits.Pathfinding.Crowd
                 throw new ArgumentException("Terrain bounds must have finite coordinates.", nameof(worldBounds));
             }
 
+            _borrowedParentWorld?.CompletePendingReadsForBorrower();
             _destructionQueue.EnqueueWorldBounds(_volume, worldBounds);
+            if (_borrowedParentWorld != null && _destructionQueue.LastTouchedChunks.Length > 0)
+            {
+                _borrowedParentWorld.NotifyBorrowerVolumeMutated(_destructionQueue.LastTouchedChunks);
+            }
         }
 
         public void CompletePendingPhysicsQueries()
@@ -798,6 +931,7 @@ namespace UnityKits.Pathfinding.Crowd
             var vMax = ro.WorldToVoxel(new float3(worldMax.x, worldMax.y, worldMax.z));
             var lo = math.min(vMin, vMax);
             var hi = math.max(vMin, vMax);
+            _borrowedParentWorld?.CompletePendingReadsForBorrower();
             _destructionQueue.EnqueueBoxDestruction(
                 _volume,
                 lo,
@@ -805,6 +939,10 @@ namespace UnityKits.Pathfinding.Crowd
                 solid ? VoxelOccupancy.SolidStatic : VoxelOccupancy.Empty,
                 areaId
             );
+            if (_borrowedParentWorld != null && _destructionQueue.LastTouchedChunks.Length > 0)
+            {
+                _borrowedParentWorld.NotifyBorrowerVolumeMutated(_destructionQueue.LastTouchedChunks);
+            }
         }
 
         public void CopyGroundFlowOverlay(
@@ -1983,18 +2121,19 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             _disposed = true;
-            _airPlanner.Dispose();
-            _surfaceField.Dispose();
-            _groundField.Dispose();
-            _airPool.Dispose();
-            _surfacePool.Dispose();
-            _groundPool.Dispose();
-            _airHash3D.Dispose();
-            _surfaceHash3D.Dispose();
-            _groundHash2D.Dispose();
-            _destructionQueue.Dispose();
-            _goalManager.Dispose();
-            _scratchPool.Dispose();
+            _borrowedParentWorld?.UnregisterCrowdBorrower(this);
+            _airPlanner?.Dispose();
+            _surfaceField?.Dispose();
+            _groundField?.Dispose();
+            _airPool?.Dispose();
+            _surfacePool?.Dispose();
+            _groundPool?.Dispose();
+            _airHash3D?.Dispose();
+            _surfaceHash3D?.Dispose();
+            _groundHash2D?.Dispose();
+            _destructionQueue?.Dispose();
+            _goalManager?.Dispose();
+            _scratchPool?.Dispose();
             if (_groundUniqueTilesScratch.IsCreated)
             {
                 _groundUniqueTilesScratch.Dispose();

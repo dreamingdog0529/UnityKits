@@ -28,6 +28,9 @@ namespace UnityKits.Pathfinding
         private Vector3Int _maxChunk;
 
         [SerializeField]
+        private Vector3 _logicalSizeMeters;
+
+        [SerializeField]
         [HideInInspector]
         private byte[] _compressedData = Array.Empty<byte>();
 
@@ -36,6 +39,9 @@ namespace UnityKits.Pathfinding
         public float3 Origin => _origin;
         public int3 MinChunk => new(_minChunk.x, _minChunk.y, _minChunk.z);
         public int3 MaxChunk => new(_maxChunk.x, _maxChunk.y, _maxChunk.z);
+        public float3 LogicalSizeMeters => _logicalSizeMeters;
+        public bool HasExplicitLogicalSize =>
+            _logicalSizeMeters.x > 0f && _logicalSizeMeters.y > 0f && _logicalSizeMeters.z > 0f;
         public bool HasBakedData => _compressedData != null && _compressedData.Length > 0;
         public int CompressedByteLength => _compressedData?.Length ?? 0;
 
@@ -71,6 +77,9 @@ namespace UnityKits.Pathfinding
             _origin = volume.Origin;
             _minChunk = new Vector3Int(volume.MinChunk.x, volume.MinChunk.y, volume.MinChunk.z);
             _maxChunk = new Vector3Int(volume.MaxChunk.x, volume.MaxChunk.y, volume.MaxChunk.z);
+            _logicalSizeMeters = volume.HasExplicitLogicalSize
+                ? (Vector3)volume.LogicalSizeMeters
+                : (Vector3)volume.StoredSizeMeters;
 
             var keys = volume.ChunkMap.GetKeyArray(Allocator.Temp);
             try
@@ -117,13 +126,24 @@ namespace UnityKits.Pathfinding
 
         internal VoxelVolumeData CreateRuntimeVolume()
         {
-            var volume = new VoxelVolumeData(math.max(0.05f, _voxelSize), Origin, MinChunk, MaxChunk);
+            float3? explicitLogical = HasExplicitLogicalSize ? LogicalSizeMeters : (float3?)null;
+            var volume = new VoxelVolumeData(math.max(0.05f, _voxelSize), Origin, MinChunk, MaxChunk, explicitLogical);
             if (!HasBakedData)
             {
                 return volume;
             }
 
             var chunks = NavigationVolumeCodec.DecompressChunks(_compressedData);
+            var denseCount = 0;
+            for (var i = 0; i < chunks.Count; i++)
+            {
+                if (chunks[i].Kind == NavigationVolumeChunkKind.DenseVoxels && chunks[i].RawVoxels is not null)
+                {
+                    denseCount++;
+                }
+            }
+
+            volume.PreallocateDenseChunkCapacity(denseCount);
             for (var i = 0; i < chunks.Count; i++)
             {
                 var chunk = chunks[i];

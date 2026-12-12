@@ -98,6 +98,7 @@ namespace UnityKits.Pathfinding.AStar
         private readonly Queue<int3> _dirtyChunkQueue;
         private readonly Dictionary<int3, bool> _dirtyChunkRequiresDerived;
         private readonly List<int3> _dirtyScratchList;
+        private readonly HashSet<object> _activeCrowdBorrowers = new();
         private readonly List<int3> _dirtyDerivedList;
         private readonly List<int> _activeCompletedSlots;
 
@@ -1180,6 +1181,47 @@ namespace UnityKits.Pathfinding.AStar
             return g;
         }
 
+        internal void RegisterCrowdBorrower(object borrower)
+        {
+            ThrowIfDisposed();
+            _activeCrowdBorrowers.Add(borrower);
+        }
+
+        internal void UnregisterCrowdBorrower(object borrower)
+        {
+            _activeCrowdBorrowers.Remove(borrower);
+        }
+
+        internal void CompletePendingReadsForBorrower()
+        {
+            if (_disposed)
+            {
+                return;
+            }
+
+            if (_hasActiveBatch)
+            {
+                _hasActiveBatch = false;
+                _activeBatchHandle.Complete();
+            }
+        }
+
+        internal void NotifyBorrowerVolumeMutated(ReadOnlySpan<int3> dirtyChunks)
+        {
+            if (_disposed || !_portalGraphBuilt || dirtyChunks.Length == 0)
+            {
+                return;
+            }
+
+            _dirtyScratchList.Clear();
+            for (var i = 0; i < dirtyChunks.Length; i++)
+            {
+                _dirtyScratchList.Add(dirtyChunks[i]);
+            }
+
+            _portalGraph.RebuildLocalChunks(_volume, _dirtyScratchList);
+        }
+
         private static VoxelVolumeData CreateEmptyVolume(Bounds worldBounds, float voxelSize)
         {
             var safeVoxel = math.max(0.05f, voxelSize);
@@ -1187,7 +1229,7 @@ namespace UnityKits.Pathfinding.AStar
             var origin = (float3)worldBounds.min;
             var maxVoxel = (int3)math.ceil((float3)worldBounds.size * invVoxel);
             var maxChunk = VoxelMathUnity.VoxelToChunk(math.max(int3.zero, maxVoxel - new int3(1)));
-            return new VoxelVolumeData(safeVoxel, origin, int3.zero, maxChunk);
+            return new VoxelVolumeData(safeVoxel, origin, int3.zero, maxChunk, (float3)worldBounds.size);
         }
 
         internal HpaPortalGraph PortalGraph
@@ -1223,6 +1265,13 @@ namespace UnityKits.Pathfinding.AStar
             if (_disposed)
             {
                 return;
+            }
+
+            if (_activeCrowdBorrowers.Count > 0)
+            {
+                throw new InvalidOperationException(
+                    "Cannot dispose PathfindingWorld while one or more CrowdNavigationWorld borrowers are still active."
+                );
             }
 
             _disposed = true;
