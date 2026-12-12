@@ -1199,11 +1199,7 @@ namespace UnityKits.Pathfinding.AStar
                 return;
             }
 
-            if (_hasActiveBatch)
-            {
-                _hasActiveBatch = false;
-                _activeBatchHandle.Complete();
-            }
+            CompleteActiveBatchIfNeeded();
         }
 
         internal void NotifyBorrowerVolumeMutated(ReadOnlySpan<int3> dirtyChunks)
