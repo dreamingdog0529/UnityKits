@@ -671,7 +671,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     _pendingInvalidateScratch.Add((st, s));
                     rebuiltAnySlot = true;
 
-                    if (_batchTasksScratch.Length >= CrowdScratchPool.SlotCount)
+                    if (_batchTasksScratch.Length >= CrowdScratchPool.SurfaceSlotCount)
                     {
                         FlushSurfaceIntegrateBatch();
                     }
@@ -703,7 +703,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             {
                 Tasks = _batchTasksScratch.AsArray(),
                 AllSeeds = _seedScratch.AsArray(),
-                ScratchPoolRaw = _scratchPool.RawBuffer,
+                ScratchPoolRaw = _scratchPool.SurfaceBuffer,
             }
                 .Schedule(_batchTasksScratch.Length, 1)
                 .Complete();

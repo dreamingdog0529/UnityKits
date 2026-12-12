@@ -4,31 +4,147 @@ using Unity.Collections.LowLevel.Unsafe;
 
 namespace UnityKits.Pathfinding.Crowd.Internal
 {
-    // Fixed 16 x 192 KiB = 3.00 MiB persistent scratch pool shared across parallel Burst workers to prevent Allocator.Temp growth or spikes.
+    // Fixed 16 x 192 KiB = 3.00 MiB persistent scratch pool partitioned into three write-safety-independent buffers:
+    // Ground = 1 slot (slot 0), Surface = 1 slot (slot 1), Air = 14 slots (slots 2..15).
     internal sealed class CrowdScratchPool : IDisposable
     {
         public const int SlotCount = 16;
+        public const int GroundSlotCount = 1;
+        public const int SurfaceSlotCount = 1;
+        public const int AirSlotCount = SlotCount - GroundSlotCount - SurfaceSlotCount;
+        public const int GroundSlotGlobalIndex = 0;
+        public const int SurfaceSlotGlobalIndex = 1;
+        public const int AirFirstSlotGlobalIndex = 2;
         public const int BytesPerSlot = 192 * 1024;
         public const int TotalBytes = SlotCount * BytesPerSlot;
 
-        private NativeArray<byte> _backingBuffer;
+        private NativeArray<byte> _groundBuffer;
+        private NativeArray<byte> _surfaceBuffer;
+        private NativeArray<byte> _airBuffer;
+        private bool _groundLeased;
+        private bool _surfaceLeased;
+        private bool _airLeased;
         private bool _disposed;
 
-        public int AllocatedBytes => _backingBuffer.IsCreated ? _backingBuffer.Length : 0;
+        public int AllocatedBytes =>
+            (_groundBuffer.IsCreated ? _groundBuffer.Length : 0)
+            + (_surfaceBuffer.IsCreated ? _surfaceBuffer.Length : 0)
+            + (_airBuffer.IsCreated ? _airBuffer.Length : 0);
 
         public CrowdScratchPool()
         {
-            _backingBuffer = new NativeArray<byte>(TotalBytes, Allocator.Persistent, NativeArrayOptions.ClearMemory);
+            try
+            {
+                _groundBuffer = new NativeArray<byte>(
+                    GroundSlotCount * BytesPerSlot,
+                    Allocator.Persistent,
+                    NativeArrayOptions.ClearMemory
+                );
+                _surfaceBuffer = new NativeArray<byte>(
+                    SurfaceSlotCount * BytesPerSlot,
+                    Allocator.Persistent,
+                    NativeArrayOptions.ClearMemory
+                );
+                _airBuffer = new NativeArray<byte>(
+                    AirSlotCount * BytesPerSlot,
+                    Allocator.Persistent,
+                    NativeArrayOptions.ClearMemory
+                );
+            }
+            catch
+            {
+                Dispose();
+                throw;
+            }
         }
 
-        public NativeArray<byte> RawBuffer
+        public NativeArray<byte> GroundBuffer
         {
             get
             {
                 ThrowIfDisposed();
-                return _backingBuffer;
+                return _groundBuffer;
             }
         }
+
+        public NativeArray<byte> SurfaceBuffer
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _surfaceBuffer;
+            }
+        }
+
+        public NativeArray<byte> AirBuffer
+        {
+            get
+            {
+                ThrowIfDisposed();
+                return _airBuffer;
+            }
+        }
+
+        public void BeginModeLease(LocomotionMode mode)
+        {
+            ThrowIfDisposed();
+            switch (mode)
+            {
+                case LocomotionMode.Ground:
+                    if (_groundLeased)
+                    {
+                        throw new InvalidOperationException("Ground scratch slot is already leased.");
+                    }
+
+                    _groundLeased = true;
+                    break;
+                case LocomotionMode.Surface:
+                    if (_surfaceLeased)
+                    {
+                        throw new InvalidOperationException("Surface scratch slot is already leased.");
+                    }
+
+                    _surfaceLeased = true;
+                    break;
+                case LocomotionMode.Air:
+                    if (_airLeased)
+                    {
+                        throw new InvalidOperationException("Air scratch slots are already leased.");
+                    }
+
+                    _airLeased = true;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown LocomotionMode.");
+            }
+        }
+
+        public void EndModeLease(LocomotionMode mode)
+        {
+            switch (mode)
+            {
+                case LocomotionMode.Ground:
+                    _groundLeased = false;
+                    break;
+                case LocomotionMode.Surface:
+                    _surfaceLeased = false;
+                    break;
+                case LocomotionMode.Air:
+                    _airLeased = false;
+                    break;
+                default:
+                    throw new ArgumentOutOfRangeException(nameof(mode), mode, "Unknown LocomotionMode.");
+            }
+        }
+
+        public bool IsModeLeased(LocomotionMode mode) =>
+            mode switch
+            {
+                LocomotionMode.Ground => _groundLeased,
+                LocomotionMode.Surface => _surfaceLeased,
+                LocomotionMode.Air => _airLeased,
+                _ => false,
+            };
 
         public NativeArray<T> GetSlotSlice<T>(int slotIndex, int byteOffsetWithinSlot, int elementCount)
             where T : unmanaged
@@ -49,25 +165,19 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 );
             }
 
-            var globalOffset = slotIndex * BytesPerSlot + byteOffsetWithinSlot;
-            return _backingBuffer.GetSubArray(globalOffset, byteLength).Reinterpret<T>(1);
-        }
-
-        public NativeArray<T> GetWholePoolSlice<T>(int elementCount)
-            where T : unmanaged
-        {
-            ThrowIfDisposed();
-            var elemSize = UnsafeUtility.SizeOf<T>();
-            var byteLength = elementCount * elemSize;
-            if (byteLength < 0 || byteLength > TotalBytes)
+            if (slotIndex == GroundSlotGlobalIndex)
             {
-                throw new ArgumentOutOfRangeException(
-                    nameof(elementCount),
-                    $"Requested pool slice ({byteLength}B) exceeds pool capacity ({TotalBytes}B)."
-                );
+                return _groundBuffer.GetSubArray(byteOffsetWithinSlot, byteLength).Reinterpret<T>(1);
             }
 
-            return _backingBuffer.GetSubArray(0, byteLength).Reinterpret<T>(1);
+            if (slotIndex == SurfaceSlotGlobalIndex)
+            {
+                return _surfaceBuffer.GetSubArray(byteOffsetWithinSlot, byteLength).Reinterpret<T>(1);
+            }
+
+            var localAirIndex = slotIndex - AirFirstSlotGlobalIndex;
+            var airOffset = localAirIndex * BytesPerSlot + byteOffsetWithinSlot;
+            return _airBuffer.GetSubArray(airOffset, byteLength).Reinterpret<T>(1);
         }
 
         public void Dispose()
@@ -78,9 +188,23 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             _disposed = true;
-            if (_backingBuffer.IsCreated)
+            _groundLeased = false;
+            _surfaceLeased = false;
+            _airLeased = false;
+
+            if (_airBuffer.IsCreated)
             {
-                _backingBuffer.Dispose();
+                _airBuffer.Dispose();
+            }
+
+            if (_surfaceBuffer.IsCreated)
+            {
+                _surfaceBuffer.Dispose();
+            }
+
+            if (_groundBuffer.IsCreated)
+            {
+                _groundBuffer.Dispose();
             }
         }
 

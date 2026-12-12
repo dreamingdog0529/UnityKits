@@ -434,7 +434,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 Profile = _profile,
                 MaxExpandedNodes = _maxExpandedNodes,
                 Stamp = _searchStamp,
-                ScratchPoolRaw = _scratchPool.RawBuffer,
+                ScratchPoolRaw = _scratchPool.AirBuffer,
                 Results = _queryResults.AsArray(),
             };
             job.Schedule(count, 1).Complete();
@@ -485,7 +485,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     StartVoxel = ro.WorldToVoxel(startWorld),
                     GoalVoxel = ro.WorldToVoxel(goalWorld),
                     ReqClearance = reqClearance,
-                    ScratchSlotIndex = AirSvoMath.FirstAirScratchSlot,
+                    ScratchSlotIndex = 0,
                 };
                 if (++_searchStamp == 0)
                 {
@@ -504,7 +504,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     Profile = _profile,
                     MaxExpandedNodes = _maxExpandedNodes,
                     Stamp = _searchStamp,
-                    ScratchPoolRaw = _scratchPool.RawBuffer,
+                    ScratchPoolRaw = _scratchPool.AirBuffer,
                     Results = results,
                 }
                     .Schedule(1, 1)
@@ -568,7 +568,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 return;
             }
 
-            var slotIdx = AirSvoMath.FirstAirScratchSlot + _pendingQueries.Length;
+            var slotIdx = _pendingQueries.Length;
             _pendingQueries.Add(
                 new AirPathQuery
                 {

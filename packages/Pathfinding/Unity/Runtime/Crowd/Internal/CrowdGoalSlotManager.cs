@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using Unity.Collections;
 using Unity.Mathematics;
 
@@ -12,9 +13,13 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public float Radius;
         public byte IsDecoy;
         public byte AssignedSlot;
+        public uint PresenceGeneration;
+        public uint PositionRevision;
     }
 
-    // Maps 1..16 active goals onto 5 logical flow-field slots: Slot 0 is multi-source all-goals, Slots 1..4 serve top-4 priority individual goals.
+    // Maps 1..16 active goals onto 5 logical flow-field slots: Slot 0 is multi-source all-goals, Slots 1..4 serve top-4
+    // deterministic priority order (Priority desc -> IsDecoy desc -> GoalId asc).
+    // Tracks per-goal presence generation and cumulative move anchor so repeated small moves always dirty slots.
     internal sealed class CrowdGoalSlotManager : IDisposable
     {
         public const int SlotCount = CrowdWorldSettings.LogicalGoalSlotCount;
@@ -24,6 +29,11 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         private readonly int _maxGoals;
         private readonly float _moveDirtyThresholdSq;
+        private readonly Dictionary<int, float3> _dirtyAnchorByGoalId = new Dictionary<int, float3>(16);
+        private readonly Dictionary<int, uint> _presenceGenByGoalId = new Dictionary<int, uint>(16);
+        private readonly Dictionary<int, uint> _positionRevByGoalId = new Dictionary<int, uint>(16);
+        private readonly HashSet<int> _prevPresentIds = new HashSet<int>();
+        private readonly HashSet<int> _curPresentIds = new HashSet<int>();
         private NativeList<CrowdGoalRuntime> _activeGoals;
         private NativeArray<int> _slotPrimaryGoalIndex;
         private NativeArray<uint> _slotVersions;
@@ -56,6 +66,12 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public uint GetSlotVersion(int slot) => _slotVersions[math.clamp(slot, 0, SlotCount - 1)];
 
         public bool IsSlotDirty(int slot) => _slotDirtyFlags[math.clamp(slot, 0, SlotCount - 1)] != 0;
+
+        public uint GetGoalPresenceGeneration(int goalId) =>
+            _presenceGenByGoalId.TryGetValue(goalId, out var gen) ? gen : 0u;
+
+        public uint GetGoalPositionRevision(int goalId) =>
+            _positionRevByGoalId.TryGetValue(goalId, out var rev) ? rev : 0u;
 
         public void ClearSlotDirty(int slot)
         {
@@ -165,6 +181,8 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             _activeGoals.Clear();
+            _prevPresentIds.Clear();
+            _dirtyAnchorByGoalId.Clear();
             for (var s = 0; s < SlotCount; s++)
             {
                 _slotPrimaryGoalIndex[s] = -1;
@@ -177,35 +195,64 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         {
             var count = math.min(descriptors.Length, _maxGoals);
 
-            // Snapshot previous goal state to avoid dirtying slots whose goals did not move significantly
             var prevCount = _activeGoals.Length;
-            var prevGoals = new FixedList512Bytes<CrowdGoalRuntime>();
-            for (var i = 0; i < prevCount; i++)
-            {
-                prevGoals.Add(_activeGoals[i]);
-            }
-
             var prevSlotIds = new FixedList32Bytes<int>();
-            var prevSlotPos = new FixedList128Bytes<float3>();
+            var prevSlotPresence = new FixedList32Bytes<uint>();
+            var prevSlotPosRev = new FixedList32Bytes<uint>();
             for (var s = 0; s < SlotCount; s++)
             {
                 var idx = _slotPrimaryGoalIndex[s];
                 if (idx >= 0 && idx < prevCount)
                 {
-                    prevSlotIds.Add(prevGoals[idx].GoalId);
-                    prevSlotPos.Add(prevGoals[idx].Position);
+                    var g = _activeGoals[idx];
+                    prevSlotIds.Add(g.GoalId);
+                    prevSlotPresence.Add(g.PresenceGeneration);
+                    prevSlotPosRev.Add(g.PositionRevision);
                 }
                 else
                 {
                     prevSlotIds.Add(-1);
-                    prevSlotPos.Add(float3.zero);
+                    prevSlotPresence.Add(0u);
+                    prevSlotPosRev.Add(0u);
                 }
             }
 
             _activeGoals.Clear();
+            _curPresentIds.Clear();
+            var anyGoalPresenceOrPositionChanged = false;
+
             for (var i = 0; i < count; i++)
             {
                 var d = descriptors[i];
+                var pos = d.Position.ToFloat3();
+                var wasPresent = _prevPresentIds.Contains(d.GoalId);
+                uint presenceGen;
+                uint posRev;
+
+                if (!wasPresent)
+                {
+                    presenceGen = NextVersion(_presenceGenByGoalId.TryGetValue(d.GoalId, out var pg) ? pg : 0u);
+                    posRev = NextVersion(_positionRevByGoalId.TryGetValue(d.GoalId, out var pr) ? pr : 0u);
+                    _presenceGenByGoalId[d.GoalId] = presenceGen;
+                    _positionRevByGoalId[d.GoalId] = posRev;
+                    _dirtyAnchorByGoalId[d.GoalId] = pos;
+                    anyGoalPresenceOrPositionChanged = true;
+                }
+                else
+                {
+                    presenceGen = _presenceGenByGoalId[d.GoalId];
+                    posRev = _positionRevByGoalId[d.GoalId];
+                    var anchor = _dirtyAnchorByGoalId[d.GoalId];
+                    if (math.distancesq(anchor, pos) > _moveDirtyThresholdSq)
+                    {
+                        posRev = NextVersion(posRev);
+                        _positionRevByGoalId[d.GoalId] = posRev;
+                        _dirtyAnchorByGoalId[d.GoalId] = pos;
+                        anyGoalPresenceOrPositionChanged = true;
+                    }
+                }
+
+                _curPresentIds.Add(d.GoalId);
                 var duplicate = false;
                 for (var j = 0; j < _activeGoals.Length; j++)
                 {
@@ -214,11 +261,13 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                         _activeGoals[j] = new CrowdGoalRuntime
                         {
                             GoalId = d.GoalId,
-                            Position = d.Position.ToFloat3(),
+                            Position = pos,
                             Priority = d.Priority,
                             Radius = d.Radius,
                             IsDecoy = (byte)(d.IsDecoy ? 1 : 0),
                             AssignedSlot = AllGoalsSlot,
+                            PresenceGeneration = presenceGen,
+                            PositionRevision = posRev,
                         };
                         duplicate = true;
                         break;
@@ -231,17 +280,50 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                         new CrowdGoalRuntime
                         {
                             GoalId = d.GoalId,
-                            Position = d.Position.ToFloat3(),
+                            Position = pos,
                             Priority = d.Priority,
                             Radius = d.Radius,
                             IsDecoy = (byte)(d.IsDecoy ? 1 : 0),
                             AssignedSlot = AllGoalsSlot,
+                            PresenceGeneration = presenceGen,
+                            PositionRevision = posRev,
                         }
                     );
                 }
             }
 
-            // Sort indices by descending Priority, then ascending GoalId for deterministic slot assignment
+            // Detect removals so removed goals clear their dirty anchor and bump Slot 0
+            if (_prevPresentIds.Count != _curPresentIds.Count)
+            {
+                anyGoalPresenceOrPositionChanged = true;
+            }
+            else
+            {
+                foreach (var oldId in _prevPresentIds)
+                {
+                    if (!_curPresentIds.Contains(oldId))
+                    {
+                        anyGoalPresenceOrPositionChanged = true;
+                        break;
+                    }
+                }
+            }
+
+            foreach (var oldId in _prevPresentIds)
+            {
+                if (!_curPresentIds.Contains(oldId))
+                {
+                    _dirtyAnchorByGoalId.Remove(oldId);
+                }
+            }
+
+            _prevPresentIds.Clear();
+            foreach (var curId in _curPresentIds)
+            {
+                _prevPresentIds.Add(curId);
+            }
+
+            // Deterministic sort: Priority desc -> IsDecoy desc -> GoalId asc
             var sortedIndices = new FixedList128Bytes<int>();
             for (var i = 0; i < _activeGoals.Length; i++)
             {
@@ -253,7 +335,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 var keyIdx = sortedIndices[i];
                 var keyGoal = _activeGoals[keyIdx];
                 var j = i - 1;
-                while (j >= 0 && ComparePriorityThenId(_activeGoals[sortedIndices[j]], keyGoal) > 0)
+                while (j >= 0 && ComparePriorityThenDecoyThenId(_activeGoals[sortedIndices[j]], keyGoal) > 0)
                 {
                     sortedIndices[j + 1] = sortedIndices[j];
                     j--;
@@ -278,55 +360,21 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 _slotPrimaryGoalIndex[slot] = gIdx;
             }
 
-            // Detect Slot 0 (all goals) changes
-            var slot0Changed = prevCount != _activeGoals.Length;
-            if (!slot0Changed)
-            {
-                for (var i = 0; i < _activeGoals.Length; i++)
-                {
-                    var cur = _activeGoals[i];
-                    var matched = false;
-                    for (var j = 0; j < prevCount; j++)
-                    {
-                        if (prevGoals[j].GoalId == cur.GoalId)
-                        {
-                            if (math.distancesq(prevGoals[j].Position, cur.Position) > _moveDirtyThresholdSq)
-                            {
-                                slot0Changed = true;
-                            }
-
-                            matched = true;
-                            break;
-                        }
-                    }
-
-                    if (!matched)
-                    {
-                        slot0Changed = true;
-                    }
-
-                    if (slot0Changed)
-                    {
-                        break;
-                    }
-                }
-            }
-
-            if (slot0Changed)
+            if (anyGoalPresenceOrPositionChanged)
             {
                 _slotVersions[AllGoalsSlot] = NextVersion(_slotVersions[AllGoalsSlot]);
                 _slotDirtyFlags[AllGoalsSlot] = 1;
             }
 
-            // Detect individual slots 1..4 changes independently
+            // Individual slots 1..4 update independently based on assigned GoalId, PresenceGeneration, and PositionRevision
             for (var s = 1; s < SlotCount; s++)
             {
                 var idx = _slotPrimaryGoalIndex[s];
                 var curId = idx >= 0 ? _activeGoals[idx].GoalId : -1;
-                var curPos = idx >= 0 ? _activeGoals[idx].Position : float3.zero;
+                var curPresence = idx >= 0 ? _activeGoals[idx].PresenceGeneration : 0u;
+                var curPosRev = idx >= 0 ? _activeGoals[idx].PositionRevision : 0u;
                 var changed =
-                    curId != prevSlotIds[s]
-                    || (curId >= 0 && math.distancesq(curPos, prevSlotPos[s]) > _moveDirtyThresholdSq);
+                    curId != prevSlotIds[s] || curPresence != prevSlotPresence[s] || curPosRev != prevSlotPosRev[s];
                 if (changed)
                 {
                     _slotVersions[s] = NextVersion(_slotVersions[s]);
@@ -340,18 +388,23 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             long bytes = 0L;
             if (_activeGoals.IsCreated)
             {
-                bytes += (long)_activeGoals.Capacity * 32L;
+                bytes += (long)_activeGoals.Capacity * 40L;
             }
 
             bytes += SlotCount * 12L;
             return bytes;
         }
 
-        private static int ComparePriorityThenId(in CrowdGoalRuntime a, in CrowdGoalRuntime b)
+        private static int ComparePriorityThenDecoyThenId(in CrowdGoalRuntime a, in CrowdGoalRuntime b)
         {
             if (a.Priority != b.Priority)
             {
                 return b.Priority.CompareTo(a.Priority);
+            }
+
+            if (a.IsDecoy != b.IsDecoy)
+            {
+                return b.IsDecoy.CompareTo(a.IsDecoy);
             }
 
             return a.GoalId.CompareTo(b.GoalId);

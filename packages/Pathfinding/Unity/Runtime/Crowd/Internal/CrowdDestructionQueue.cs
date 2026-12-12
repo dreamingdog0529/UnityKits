@@ -6,19 +6,30 @@ using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Crowd.Internal
 {
-    // Enforces the 2-stage destruction contract: Frame-0 immediate Occupancy overwrite + budgeted 4-chunk/frame derived/solver rebuild queue.
+    // Enforces the 2-stage destruction contract: Frame-0 immediate Occupancy overwrite + budgeted 4-chunk/frame
+    // derived/solver rebuild queue with deduplication and latest-generation tracking.
     internal sealed class CrowdDestructionQueue : IDisposable
     {
+        public const int DefaultMaxChunksPerFrame = 4;
+
         private readonly Queue<int3> _pendingQueue;
         private readonly HashSet<int3> _pendingSet;
+        private readonly Dictionary<int3, uint> _chunkGeneration;
         private NativeList<int3> _touchedScratch;
         private NativeList<int3> _batchScratch;
         private NativeList<int3> _surfaceOneRingScratch;
+        private uint _currentGeneration;
+        private int _lastEnqueuedUniqueChunkCount;
+        private int _lastBatchChunkCount;
         private bool _physicsDirty;
         private bool _disposed;
 
         public int PendingChunkCount => _pendingQueue.Count;
         public bool HasPendingDestruction => _pendingQueue.Count > 0;
+        public uint CurrentGeneration => _currentGeneration;
+        public int LastEnqueuedUniqueChunkCount => _lastEnqueuedUniqueChunkCount;
+        public int LastBatchChunkCount => _lastBatchChunkCount;
+        public NativeArray<int3> LastTouchedChunks => _touchedScratch.AsArray();
 
         public bool ConsumePhysicsSyncNeeded()
         {
@@ -31,6 +42,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         {
             _pendingQueue = new Queue<int3>(initialCapacity);
             _pendingSet = new HashSet<int3>();
+            _chunkGeneration = new Dictionary<int3, uint>(initialCapacity);
             _touchedScratch = new NativeList<int3>(initialCapacity, Allocator.Persistent);
             _batchScratch = new NativeList<int3>(16, Allocator.Persistent);
             _surfaceOneRingScratch = new NativeList<int3>(64, Allocator.Persistent);
@@ -48,13 +60,18 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         {
             _touchedScratch.Clear();
             volume.ApplyOccupancyBoxImmediate(minVoxel, maxVoxelInclusive, occupancy, areaId, _touchedScratch, flags);
-            for (var i = 0; i < _touchedScratch.Length; i++)
-            {
-                EnqueueChunkInternal(_touchedScratch[i]);
-            }
-
+            _lastEnqueuedUniqueChunkCount = 0;
             if (_touchedScratch.Length > 0)
             {
+                _currentGeneration++;
+                for (var i = 0; i < _touchedScratch.Length; i++)
+                {
+                    if (EnqueueChunkInternal(_touchedScratch[i], _currentGeneration))
+                    {
+                        _lastEnqueuedUniqueChunkCount++;
+                    }
+                }
+
                 _physicsDirty = true;
             }
         }
@@ -62,31 +79,44 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         // Marks world bounds dirty when voxels were edited externally (e.g. obstacle or user edit).
         public void EnqueueWorldBounds(VoxelVolumeData volume, NavBounds worldBounds)
         {
-            var minV = volume.AsReadOnly().WorldToVoxel(worldBounds.Min.ToFloat3());
-            var maxV = volume.AsReadOnly().WorldToVoxel(worldBounds.Max.ToFloat3());
+            var ro = volume.AsReadOnly();
+            var minV = ro.WorldToVoxel(worldBounds.Min.ToFloat3());
+            var maxV = ro.WorldToVoxel(worldBounds.Max.ToFloat3());
             var minC = math.max(volume.MinChunk, VoxelMathUnity.VoxelToChunk(minV));
             var maxC = math.min(volume.MaxChunk, VoxelMathUnity.VoxelToChunk(maxV));
-            var added = false;
+            _touchedScratch.Clear();
+            _lastEnqueuedUniqueChunkCount = 0;
+            var addedAny = false;
+            _currentGeneration++;
             for (var cz = minC.z; cz <= maxC.z; cz++)
             {
                 for (var cy = minC.y; cy <= maxC.y; cy++)
                 {
                     for (var cx = minC.x; cx <= maxC.x; cx++)
                     {
-                        EnqueueChunkInternal(new int3(cx, cy, cz));
-                        added = true;
+                        var coord = new int3(cx, cy, cz);
+                        _touchedScratch.Add(coord);
+                        if (EnqueueChunkInternal(coord, _currentGeneration))
+                        {
+                            _lastEnqueuedUniqueChunkCount++;
+                        }
+
+                        addedAny = true;
                     }
                 }
             }
 
-            if (added)
+            if (addedAny)
             {
                 _physicsDirty = true;
             }
         }
 
+        public uint GetChunkGeneration(int3 chunkCoord) =>
+            _chunkGeneration.TryGetValue(chunkCoord, out var gen) ? gen : 0u;
+
         // Stage 2: Pops up to maxChunksPerFrame (default 4) chunks for Burst Chamfer + Ground/Surface/Air rebuilds.
-        public NativeArray<int3> DequeueRebuildBatch(int maxChunksPerFrame)
+        public NativeArray<int3> DequeueRebuildBatch(int maxChunksPerFrame = DefaultMaxChunksPerFrame)
         {
             _batchScratch.Clear();
             var limit = math.max(1, maxChunksPerFrame);
@@ -97,6 +127,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 _batchScratch.Add(c);
             }
 
+            _lastBatchChunkCount = _batchScratch.Length;
             return _batchScratch.AsArray();
         }
 
@@ -140,12 +171,16 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             return bytes;
         }
 
-        private void EnqueueChunkInternal(int3 chunkCoord)
+        private bool EnqueueChunkInternal(int3 chunkCoord, uint generation)
         {
+            _chunkGeneration[chunkCoord] = generation;
             if (_pendingSet.Add(chunkCoord))
             {
                 _pendingQueue.Enqueue(chunkCoord);
+                return true;
             }
+
+            return false;
         }
 
         private void AddUniqueInBounds(VoxelVolumeData volume, int3 coord)
