@@ -1,0 +1,138 @@
+{
+  "schema_version": "lightweight-v1",
+  "legacy_quarantine": {
+    "h_try_find_channel_bytes_per_call": {
+      "num": 11760,
+      "den": 10000,
+      "status": "GC_UNKNOWN",
+      "note": "旧HのTryFindChannel 1.1760 B/callはGC_UNKNOWNとして独立保持し後の成功で相殺しない"
+    }
+  },
+  "windows": {
+    "standard_or_mutation": {
+      "warmup_steps": 60,
+      "steady_steps": 300,
+      "tail_steps": 61,
+      "drain_frames": 1,
+      "max_extra_tail_steps": 30
+    },
+    "calibration_small": {
+      "warmup_steps": 2,
+      "steady_steps": 4,
+      "tail_steps": 1,
+      "drain_frames": 1
+    }
+  },
+  "cpu_gates_ms": {
+    "scale_1000": {
+      "p95": {
+        "outer": { "op": "lt", "num": 350, "den": 100 },
+        "shared": { "op": "le", "num": 35, "den": 100 },
+        "sync": { "op": "le", "num": 20, "den": 100 },
+        "ground": { "op": "le", "num": 165, "den": 100 },
+        "surface": { "op": "le", "num": 95, "den": 100 },
+        "air": { "op": "le", "num": 50, "den": 100 }
+      },
+      "max": {
+        "outer": { "op": "lt", "num": 600, "den": 100 },
+        "shared": { "op": "le", "num": 50, "den": 100 },
+        "sync": { "op": "le", "num": 30, "den": 100 },
+        "ground": { "op": "le", "num": 240, "den": 100 },
+        "surface": { "op": "le", "num": 150, "den": 100 },
+        "air": { "op": "le", "num": 110, "den": 100 }
+      }
+    },
+    "scale_3000": {
+      "p95": {
+        "outer": { "op": "lt", "num": 800, "den": 100 },
+        "shared": { "op": "le", "num": 60, "den": 100 },
+        "sync": { "op": "le", "num": 25, "den": 100 },
+        "ground": { "op": "le", "num": 365, "den": 100 },
+        "surface": { "op": "le", "num": 215, "den": 100 },
+        "air": { "op": "le", "num": 115, "den": 100 }
+      },
+      "max": {
+        "outer": { "op": "lt", "num": 1200, "den": 100 },
+        "shared": { "op": "le", "num": 100, "den": 100 },
+        "sync": { "op": "le", "num": 60, "den": 100 },
+        "ground": { "op": "le", "num": 540, "den": 100 },
+        "surface": { "op": "le", "num": 320, "den": 100 },
+        "air": { "op": "lt", "num": 180, "den": 100 }
+      }
+    }
+  },
+  "gc_gates": {
+    "crowd_target_bytes": 0,
+    "crowd_target_count": 0,
+    "h_solve_20_max_bytes": { "op": "lt", "num": 40960, "den": 1 },
+    "h_channel_1000_max_bytes": { "op": "lt", "num": 1000, "den": 1 }
+  },
+  "native_gates_bytes": {
+    "tier1": {
+      "total": { "op": "lt", "num": 67108864, "den": 1 },
+      "shared": { "op": "le", "num": 23068672, "den": 1 },
+      "ground": { "op": "le", "num": 14680064, "den": 1 },
+      "surface": { "op": "le", "num": 18874368, "den": 1 },
+      "air": { "op": "le", "num": 6291456, "den": 1 }
+    },
+    "calibration_overlap_limit": { "op": "lt", "num": 67108864, "den": 1 }
+  },
+  "calibration": {
+    "small_world": {
+      "voxel_size_mm": 1000,
+      "size_m": [64, 32, 64],
+      "ground_agents": 32,
+      "surface_agents": 32,
+      "air_agents": 32,
+      "goal_count": 4,
+      "seed": 41
+    },
+    "required_injection_sites": [
+      "Warmup",
+      "DestructionApply",
+      "GroundStep",
+      "SurfaceStep",
+      "AirStep",
+      "PostDrainCollect",
+      "TransformSync"
+    ],
+    "injection_payload_bytes": 64,
+    "single_alloc_probes_bytes": [4096, 64],
+    "zero_alloc_control_loops": 5
+  },
+  "stage1_cases": [
+    {
+      "case_id": "M_CAL_SMALL_WORLD",
+      "platform": "PlayMode",
+      "tier": 1,
+      "seed": 41,
+      "require_profiler_b": true,
+      "role": "calibration"
+    },
+    {
+      "case_id": "H_EDITMODE_BENCH",
+      "platform": "EditMode",
+      "tier": 0,
+      "seed": 41,
+      "require_profiler_b": true,
+      "role": "h_causal_check"
+    },
+    {
+      "case_id": "B_T1_STD_1000_G4_OFF_AUTO",
+      "platform": "PlayMode",
+      "tier": 1,
+      "voxel_size_mm": 1000,
+      "size_m": [256, 64, 256],
+      "ground_agents": 600,
+      "surface_agents": 250,
+      "air_agents": 150,
+      "goal_count": 4,
+      "low_altitude_ground_avoidance": false,
+      "avoidance_mode": "Auto",
+      "window": "standard_or_mutation",
+      "seed": 41,
+      "require_profiler_b": false,
+      "role": "stage1_diagnostic"
+    }
+  ]
+}
