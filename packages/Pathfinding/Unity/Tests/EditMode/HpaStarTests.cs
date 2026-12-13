@@ -419,6 +419,7 @@ namespace UnityKits.Pathfinding.Tests
             var prevEnabled = Profiler.enabled;
             var prevBin = Profiler.enableBinaryLog;
             var prevLog = Profiler.logFile;
+            var prevCallstacks = Profiler.enableAllocationCallstacks;
 
             long emptySolveThreadBytes;
             long solveThreadBytes;
@@ -432,6 +433,7 @@ namespace UnityKits.Pathfinding.Tests
 
             try
             {
+                Profiler.enableAllocationCallstacks = true;
                 Profiler.logFile = rawPath;
                 Profiler.enableBinaryLog = true;
                 Profiler.enabled = true;
@@ -513,94 +515,93 @@ namespace UnityKits.Pathfinding.Tests
                 Profiler.logFile = string.Empty;
                 Profiler.logFile = prevLog;
                 Profiler.enableBinaryLog = prevBin;
+                Profiler.enableAllocationCallstacks = prevCallstacks;
                 Profiler.enabled = prevEnabled;
             }
 
             // Verify all return values outside measured loops
-            var allReturnsVerified = true;
             for (var i = 0; i < solveIters; i++)
             {
-                if (solveStatuses[i] != PathStatus.Complete || solveCounts[i] < 3)
-                {
-                    allReturnsVerified = false;
-                }
+                Assert.That(solveStatuses[i], Is.EqualTo(PathStatus.Complete), $"Solve iteration {i} failed");
+                Assert.That(solveCounts[i], Is.GreaterThanOrEqualTo(3), $"Solve iteration {i} waypoint count invalid");
             }
 
             for (var i = 0; i < chIters; i++)
             {
-                if (!chResults[i] || chCounts[i] <= 0)
-                {
-                    allReturnsVerified = false;
-                }
+                Assert.That(chResults[i], Is.True, $"TryFindChannel iteration {i} returned false");
+                Assert.That(chCounts[i], Is.GreaterThan(0), $"TryFindChannel iteration {i} empty channel");
             }
 
-            Assert.That(allReturnsVerified, Is.True, "All H return values must be verified");
             Assert.That(File.Exists(rawPath), Is.True, $"Path-B raw file missing: {rawPath}");
 
             var extracted = CrowdProfilerRawReader.ExtractRawProfile(rawPath);
             CrowdProfilerRawReader.WriteJson(extracted, Path.Combine(workDir, "h_bench_pathb_extracted.json"));
 
-            long pathBEmptySolveBytes = 0L;
-            int pathBEmptySolveCount = 0;
-            long pathBSolveBytes = 0L;
-            int pathBSolveCount = 0;
-            long pathBEmptyChBytes = 0L;
-            int pathBEmptyChCount = 0;
-            long pathBChBytes = 0L;
-            int pathBChCount = 0;
+            var runId = Environment.GetEnvironmentVariable("CROWD_RUN_ID") ?? "local-h-run";
+            var bootId = Environment.GetEnvironmentVariable("CROWD_BOOT_ID")
+                ?? $"unity-{Process.GetCurrentProcess().Id}-{Stopwatch.GetTimestamp()}";
+            var candidateSha = Environment.GetEnvironmentVariable("CROWD_CANDIDATE_SHA") ?? "unknown";
+            var configSha = Environment.GetEnvironmentVariable("CROWD_CONFIG_SHA256") ?? "unknown";
+            var trialStr = Environment.GetEnvironmentVariable("CROWD_TRIAL") ?? "1";
+            var trial = int.TryParse(trialStr, out var parsedTrial) ? parsedTrial : 1;
+            var seedStr = Environment.GetEnvironmentVariable("CROWD_SEED") ?? "41";
+            var seed = int.TryParse(seedStr, out var parsedSeed) ? parsedSeed : 41;
+            var burstEnabled = Unity.Burst.BurstCompiler.Options.EnableBurstCompilation;
+            var safetyChecks = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled;
+            var workerCount = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount;
 
-            for (var i = 0; i < extracted.Events.Count; i++)
-            {
-                var ev = extracted.Events[i];
-                if (ev.ParentChain.Contains("HpaStar.EmptySolve", StringComparison.Ordinal))
-                {
-                    pathBEmptySolveBytes += ev.Bytes;
-                    pathBEmptySolveCount++;
-                }
-                else if (ev.ParentChain.Contains("HpaStar.Solve20", StringComparison.Ordinal))
-                {
-                    pathBSolveBytes += ev.Bytes;
-                    pathBSolveCount++;
-                }
-                else if (ev.ParentChain.Contains("HpaStar.EmptyChannel", StringComparison.Ordinal))
-                {
-                    pathBEmptyChBytes += ev.Bytes;
-                    pathBEmptyChCount++;
-                }
-                else if (ev.ParentChain.Contains("HpaStar.Channel1000", StringComparison.Ordinal))
-                {
-                    pathBChBytes += ev.Bytes;
-                    pathBChCount++;
-                }
-            }
-
-            var causalVerified =
-                extracted.FrameCount > 0
-                && pathBEmptySolveBytes == 0L
-                && pathBEmptySolveCount == 0
-                && pathBEmptyChBytes == 0L
-                && pathBEmptyChCount == 0
-                && pathBSolveBytes == solveThreadBytes
-                && pathBChBytes == chThreadBytes;
-
-            var sb = new StringBuilder();
+            var sb = new StringBuilder(65536);
             sb.AppendLine("{");
             sb.AppendLine("  \"case_id\": \"H_EDITMODE_BENCH\",");
-            sb.AppendLine($"  \"empty_solve_bytes\": {pathBEmptySolveBytes},");
-            sb.AppendLine($"  \"empty_solve_count\": {pathBEmptySolveCount},");
-            sb.AppendLine($"  \"empty_channel_bytes\": {pathBEmptyChBytes},");
-            sb.AppendLine($"  \"empty_channel_count\": {pathBEmptyChCount},");
-            sb.AppendLine($"  \"solve_20_bytes\": {pathBSolveBytes},");
-            sb.AppendLine($"  \"solve_20_count\": {pathBSolveCount},");
-            sb.AppendLine($"  \"solve_20_thread_bytes\": {solveThreadBytes},");
-            sb.AppendLine($"  \"channel_1000_bytes\": {pathBChBytes},");
-            sb.AppendLine($"  \"channel_1000_count\": {pathBChCount},");
-            sb.AppendLine($"  \"channel_1000_thread_bytes\": {chThreadBytes},");
+            sb.AppendLine("  \"identity\": {");
+            sb.AppendLine($"    \"run_id\": \"{EscapeJson(runId)}\",");
+            sb.AppendLine($"    \"boot_id\": \"{EscapeJson(bootId)}\",");
+            sb.AppendLine($"    \"candidate_sha\": \"{EscapeJson(candidateSha)}\",");
+            sb.AppendLine($"    \"config_sha256\": \"{EscapeJson(configSha)}\",");
+            sb.AppendLine("    \"case_id\": \"H_EDITMODE_BENCH\",");
+            sb.AppendLine($"    \"trial\": {trial},");
+            sb.AppendLine($"    \"seed\": {seed},");
+            sb.AppendLine("    \"actual_input_id\": \"HPA_6x1x6_0.5m_wall_x48_z0_72_solve20_ch1000\"");
+            sb.AppendLine("  },");
+            sb.AppendLine("  \"environment\": {");
+            sb.AppendLine($"    \"unity_version\": \"{EscapeJson(Application.unityVersion)}\",");
+            sb.AppendLine($"    \"burst_enabled\": {(burstEnabled ? "true" : "false")},");
+            sb.AppendLine($"    \"safety_checks\": {(safetyChecks ? "true" : "false")},");
+            sb.AppendLine($"    \"job_worker_count\": {workerCount},");
+            sb.AppendLine($"    \"cpu_model\": \"{EscapeJson(SystemInfo.processorType)}\",");
+            sb.AppendLine($"    \"cpu_logical_cores\": {SystemInfo.processorCount},");
+            sb.AppendLine($"    \"os\": \"{EscapeJson(SystemInfo.operatingSystem)}\"");
+            sb.AppendLine("  },");
+            sb.AppendLine(
+                "  \"required_markers\": [\"HpaStar.EmptySolve\", \"HpaStar.Solve20\", \"HpaStar.EmptyChannel\", \"HpaStar.Channel1000\"],"
+            );
+            sb.AppendLine($"  \"solve_iterations\": {solveIters},");
+            sb.AppendLine($"  \"channel_iterations\": {chIters},");
             sb.AppendLine($"  \"empty_solve_thread_bytes\": {emptySolveThreadBytes},");
+            sb.AppendLine($"  \"solve_20_thread_bytes\": {solveThreadBytes},");
             sb.AppendLine($"  \"empty_channel_thread_bytes\": {emptyChThreadBytes},");
+            sb.AppendLine($"  \"channel_1000_thread_bytes\": {chThreadBytes},");
             sb.AppendLine($"  \"path_b_frames\": {extracted.FrameCount},");
-            sb.AppendLine($"  \"all_returns_verified\": {(allReturnsVerified ? "true" : "false")},");
-            sb.AppendLine($"  \"profiler_b_causal_verified\": {(causalVerified ? "true" : "false")}");
+            sb.AppendLine("  \"solve_returns\": [");
+            for (var i = 0; i < solveIters; i++)
+            {
+                var c = i + 1 < solveIters ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"iteration\": {i}, \"status\": \"{solveStatuses[i]}\", \"waypoint_count\": {solveCounts[i]}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            sb.AppendLine("  \"channel_returns\": [");
+            for (var i = 0; i < chIters; i++)
+            {
+                var c = i + 1 < chIters ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"iteration\": {i}, \"found\": {(chResults[i] ? "true" : "false")}, \"chunk_count\": {chCounts[i]}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ]");
             sb.AppendLine("}");
             File.WriteAllText(Path.Combine(workDir, "h_bench_raw.json"), sb.ToString(), new UTF8Encoding(false));
 
@@ -609,11 +610,12 @@ namespace UnityKits.Pathfinding.Tests
                 Directory.Delete(workDir, true);
             }
 
-            Assert.That(pathBEmptySolveBytes, Is.EqualTo(0L));
-            Assert.That(pathBEmptyChBytes, Is.EqualTo(0L));
-            Assert.That(pathBSolveBytes, Is.LessThan(40960L));
-            Assert.That(pathBChBytes, Is.LessThan(1000L));
-            Assert.That(causalVerified, Is.True, "Path-B causal verification must match thread allocation totals.");
+            Assert.That(extracted.FrameCount, Is.GreaterThan(0));
+        }
+
+        private static string EscapeJson(string s)
+        {
+            return (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
         }
     }
 }

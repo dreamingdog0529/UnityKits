@@ -996,7 +996,12 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _pendingRaycastHandle.Complete();
-            measurementSink?.TryExecuteMainInjection(CrowdTraceSite.PostDrainCollect, stepId, Time.frameCount);
+            if (measurementSink != null)
+            {
+                var drainFrame = Time.frameCount;
+                measurementSink.TryExecuteMainInjection(CrowdTraceSite.PostDrainCollect, stepId, drainFrame);
+                measurementSink.TryExecuteMainInjection(CrowdTraceSite.FinalDrainControl, stepId, drainFrame);
+            }
             var ro = _volume.AsReadOnly();
             var maxSnapDistSq = (_volume.VoxelSize * 0.75f) * (_volume.VoxelSize * 0.75f);
             for (var i = 0; i < _pendingRaycastCount; i++)

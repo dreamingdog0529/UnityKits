@@ -105,6 +105,26 @@ namespace UnityKits.Pathfinding.Crowd
 
             var startTicks = Stopwatch.GetTimestamp();
             world.GetModeSoaReadOnly(mode, out var pos, out var vel, out var norm, out var act, out var count);
+            var expectedActive = 0;
+            var syncedActive = 0;
+            if (sink != null && count > 0)
+            {
+                var syncBound = math.min(count, transforms.length);
+                for (var i = 0; i < count; i++)
+                {
+                    if (act[i] != 0)
+                    {
+                        expectedActive++;
+                        if (i < syncBound)
+                        {
+                            syncedActive++;
+                        }
+                    }
+                }
+            }
+
+            sink?.TryExecuteMainInjection(CrowdTraceSite.TransformSync, world.CurrentStepId, frame);
+
             if (count > 0 && transforms.length > 0)
             {
                 var job = new BurstCrowdTransformSyncJob
@@ -120,8 +140,6 @@ namespace UnityKits.Pathfinding.Crowd
                 handle.Complete();
             }
 
-            sink?.TryExecuteMainInjection(CrowdTraceSite.TransformSync, world.CurrentStepId, frame);
-
             var endTicks = Stopwatch.GetTimestamp();
             if (sink != null)
             {
@@ -136,6 +154,25 @@ namespace UnityKits.Pathfinding.Crowd
                     startTicks,
                     endTicks,
                     count
+                );
+                var tid = System.Threading.Thread.CurrentThread.ManagedThreadId;
+                sink.RecordSyncFact(
+                    new CrowdSyncFactRow
+                    {
+                        StepId = world.CurrentStepId,
+                        Frame = frame,
+                        SpanId = spanId,
+                        Mode = mode,
+                        ExpectedAgentCount = expectedActive,
+                        SyncedAgentCount = syncedActive,
+                        TransformArrayLength = transforms.length,
+                        TargetIdMismatchCount = math.max(0, expectedActive - syncedActive),
+                        BeginTick = startTicks,
+                        EndTick = endTicks,
+                        Hz = Stopwatch.Frequency,
+                        ThreadId = tid,
+                        ExecutedOnWorker = (byte)(tid != sink.MainThreadId ? 1 : 0),
+                    }
                 );
             }
 

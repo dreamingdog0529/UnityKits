@@ -710,8 +710,34 @@ namespace UnityKits.Pathfinding.Crowd
                 return;
             }
 
+            var sink = _measurementSink;
+            var spanId = sink != null ? sink.NextSpanId() : 0L;
+            var frame = sink != null ? Time.frameCount : 0;
+            var t0 = sink != null ? Stopwatch.GetTimestamp() : 0L;
+            if (sink != null)
+            {
+                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.WarmupMarker, spanId);
+            }
+
             _goalManager.SetGoals(goals);
-            _measurementSink?.TryExecuteMainInjection(CrowdTraceSite.Warmup, _stepId, Time.frameCount);
+            sink?.TryExecuteMainInjection(CrowdTraceSite.Warmup, _stepId, frame);
+
+            if (sink != null)
+            {
+                var t1 = Stopwatch.GetTimestamp();
+                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.WarmupMarker);
+                sink.RecordSpan(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    spanId,
+                    CrowdTraceCategory.Shared,
+                    CrowdTraceSite.Warmup,
+                    t0,
+                    t1,
+                    goals.Length
+                );
+            }
         }
 
         public void ClearGoals()
@@ -752,6 +778,15 @@ namespace UnityKits.Pathfinding.Crowd
         public void CompletePendingPhysicsQueries()
         {
             ThrowIfDisposed();
+            var sink = _measurementSink;
+            var spanId = sink != null ? sink.NextSpanId() : 0L;
+            var frame = sink != null ? Time.frameCount : 0;
+            var t0 = sink != null ? Stopwatch.GetTimestamp() : 0L;
+            if (sink != null)
+            {
+                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.PostDrainCollectMarker, spanId);
+            }
+
             if (_surfacePool.Length > 0 && _surfacePool.ActiveCount > 0)
             {
                 _surfaceField.HarvestDelayedPhysicsRaycasts(
@@ -765,6 +800,23 @@ namespace UnityKits.Pathfinding.Crowd
             else
             {
                 _surfaceField.CancelPendingRaycasts();
+            }
+
+            if (sink != null)
+            {
+                var t1 = Stopwatch.GetTimestamp();
+                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.PostDrainCollectMarker);
+                sink.RecordSpan(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    spanId,
+                    CrowdTraceCategory.Drain,
+                    CrowdTraceSite.PostDrainCollect,
+                    t0,
+                    t1,
+                    _surfacePool.ActiveCount
+                );
             }
         }
 
@@ -805,6 +857,15 @@ namespace UnityKits.Pathfinding.Crowd
         )
         {
             ThrowIfDisposed();
+            var sink = _measurementSink;
+            var spanId = sink != null ? sink.NextSpanId() : 0L;
+            var frame = sink != null ? Time.frameCount : 0;
+            var t0 = sink != null ? Stopwatch.GetTimestamp() : 0L;
+            if (sink != null)
+            {
+                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.DestructionApplyMarker, spanId);
+            }
+
             var ro = _volume.AsReadOnly();
             var vMin = ro.WorldToVoxel(new float3(worldMin.x, worldMin.y, worldMin.z));
             var vMax = ro.WorldToVoxel(new float3(worldMax.x, worldMax.y, worldMax.z));
@@ -817,7 +878,24 @@ namespace UnityKits.Pathfinding.Crowd
                 solid ? VoxelOccupancy.SolidStatic : VoxelOccupancy.Empty,
                 areaId
             );
-            _measurementSink?.TryExecuteMainInjection(CrowdTraceSite.DestructionApply, _stepId, Time.frameCount);
+            sink?.TryExecuteMainInjection(CrowdTraceSite.DestructionApply, _stepId, frame);
+
+            if (sink != null)
+            {
+                var t1 = Stopwatch.GetTimestamp();
+                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.DestructionApplyMarker);
+                sink.RecordSpan(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    spanId,
+                    CrowdTraceCategory.Destruction,
+                    CrowdTraceSite.DestructionApply,
+                    t0,
+                    t1,
+                    _destructionQueue.PendingChunkCount
+                );
+            }
         }
 
         public void CopyGroundFlowOverlay(
@@ -1337,6 +1415,40 @@ namespace UnityKits.Pathfinding.Crowd
                     syncT1,
                     _groundPool.ActiveCount + _surfacePool.ActiveCount + _airPool.ActiveCount
                 );
+                sink.RecordResourceFact(
+                    new CrowdResourceFactRow
+                    {
+                        StepId = _stepId,
+                        Frame = frame,
+                        SharedBytes = _memoryTracker.SharedBytes,
+                        GroundBytes = _memoryTracker.GroundBytes,
+                        SurfaceBytes = _memoryTracker.SurfaceBytes,
+                        AirBytes = _memoryTracker.AirBytes,
+                        TotalBytes = _memoryTracker.TotalBytes,
+                        PeakTotalBytes = _peakTotalMemoryBytes,
+                        GroundActiveTiles = _groundField.ActiveTileCount,
+                        SurfaceActiveChunks = _surfaceField.ActiveChunkCount,
+                        GroundLruEvictions = _groundField.LruEvictionsThisFrame,
+                        SurfaceLruEvictions = _surfaceField.LruEvictionsThisFrame,
+                    }
+                );
+                sink.RecordConsumptionFact(
+                    new CrowdConsumptionFactRow
+                    {
+                        StepId = _stepId,
+                        Frame = frame,
+                        ActiveGoalCount = _goalManager.ActiveGoalCount,
+                        GroundAgentCount = _groundPool.ActiveCount,
+                        SurfaceAgentCount = _surfacePool.ActiveCount,
+                        AirAgentCount = _airPool.ActiveCount,
+                        AirQueriesExecuted = _airPlanner.QueriesExecutedThisFrame,
+                        AirConfinementEscapes = _airPlanner.ConfinementEscapesThisFrame,
+                        PendingDestructionChunks = _destructionQueue.PendingChunkCount,
+                        ExecutedSurfaceTier = executedSurfaceTier,
+                        NextSurfaceTier = nextSurfaceTier,
+                        WorldVersion = _volume.WorldVersion,
+                    }
+                );
             }
 
             var syncMs = (syncT1 - syncT0) * TicksToMs;
@@ -1570,15 +1682,29 @@ namespace UnityKits.Pathfinding.Crowd
             }.Schedule(count, 32);
 
             // 3. Chain Burst 2D XZ ORCA avoidance and Burst position + ground-Y integration without extra sync barriers
-            var groundAvoidDep =
-                _measurementSink != null
-                    ? _measurementSink.TryScheduleWorkerInjection(
-                        CrowdTraceSite.GroundStep,
-                        _stepId,
-                        Time.frameCount,
-                        sampleHandle
-                    )
-                    : sampleHandle;
+            var groundJobSlot = -1;
+            var groundAvoidDep = sampleHandle;
+            if (_measurementSink != null)
+            {
+                var frame = Time.frameCount;
+                groundJobSlot = _measurementSink.ReserveJobExecutionSlot(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    _measurementSink.NextSpanId(),
+                    CrowdTraceCategory.Ground,
+                    CrowdTraceSite.GroundStep,
+                    _groundPool.ActiveCount
+                );
+                groundAvoidDep = _measurementSink.ScheduleJobStartProbe(groundJobSlot, groundAvoidDep);
+                groundAvoidDep = _measurementSink.TryScheduleWorkerInjection(
+                    CrowdTraceSite.GroundStep,
+                    _stepId,
+                    frame,
+                    groundAvoidDep
+                );
+            }
+
             var ro = _volume.AsReadOnly();
             var avoidHandle = new BurstGroundCrowdAvoidanceJob
             {
@@ -1624,6 +1750,11 @@ namespace UnityKits.Pathfinding.Crowd
                 Positions = _groundPool.Positions.AsArray(),
                 Velocities = _groundPool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
+            if (_measurementSink != null && groundJobSlot >= 0)
+            {
+                integrateHandle = _measurementSink.ScheduleJobEndProbe(groundJobSlot, integrateHandle);
+            }
+
             integrateHandle.Complete();
         }
 
@@ -1751,15 +1882,29 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             // 2. Chain Surface Tier 0 (ORCA) or Tier 1 (Soft Repulsion) avoidance + Burst position integration
-            var surfaceAvoidDep =
-                _measurementSink != null
-                    ? _measurementSink.TryScheduleWorkerInjection(
-                        CrowdTraceSite.SurfaceStep,
-                        _stepId,
-                        Time.frameCount,
-                        default
-                    )
-                    : default;
+            var surfaceJobSlot = -1;
+            JobHandle surfaceAvoidDep = default;
+            if (_measurementSink != null)
+            {
+                var frame = Time.frameCount;
+                surfaceJobSlot = _measurementSink.ReserveJobExecutionSlot(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    _measurementSink.NextSpanId(),
+                    CrowdTraceCategory.Surface,
+                    CrowdTraceSite.SurfaceStep,
+                    _surfacePool.ActiveCount
+                );
+                surfaceAvoidDep = _measurementSink.ScheduleJobStartProbe(surfaceJobSlot, surfaceAvoidDep);
+                surfaceAvoidDep = _measurementSink.TryScheduleWorkerInjection(
+                    CrowdTraceSite.SurfaceStep,
+                    _stepId,
+                    frame,
+                    surfaceAvoidDep
+                );
+            }
+
             var hasGround = (byte)(_groundPool.ActiveCount > 0 ? 1 : 0);
             JobHandle avoidHandle;
             if (activeTier == CrowdSurfaceAvoidanceTier.Orca)
@@ -1835,7 +1980,7 @@ namespace UnityKits.Pathfinding.Crowd
                 }.Schedule(count, 32, surfaceAvoidDep);
             }
 
-            new BurstSurfaceIntegrateJob
+            var surfaceIntegrateHandle = new BurstSurfaceIntegrateJob
             {
                 DeltaTime = dt,
                 Volume = ro,
@@ -1846,9 +1991,13 @@ namespace UnityKits.Pathfinding.Crowd
                 SolvedVelocities = _surfacePool.SolvedVelocities.AsArray(),
                 Positions = _surfacePool.Positions.AsArray(),
                 Velocities = _surfacePool.Velocities.AsArray(),
+            }.Schedule(count, 32, avoidHandle);
+            if (_measurementSink != null && surfaceJobSlot >= 0)
+            {
+                surfaceIntegrateHandle = _measurementSink.ScheduleJobEndProbe(surfaceJobSlot, surfaceIntegrateHandle);
             }
-                .Schedule(count, 32, avoidHandle)
-                .Complete();
+
+            surfaceIntegrateHandle.Complete();
 
             if (_settings.EnablePhysicsFootholdRaycast)
             {
@@ -2003,15 +2152,29 @@ namespace UnityKits.Pathfinding.Crowd
             _airPlanner.ExecuteQueuedQueries();
 
             // 3. Chain Dedicated Air 3D ORCA LOD + Burst parallel integration
-            var airAvoidDep =
-                _measurementSink != null
-                    ? _measurementSink.TryScheduleWorkerInjection(
-                        CrowdTraceSite.AirStep,
-                        _stepId,
-                        Time.frameCount,
-                        default
-                    )
-                    : default;
+            var airJobSlot = -1;
+            JobHandle airAvoidDep = default;
+            if (_measurementSink != null)
+            {
+                var frame = Time.frameCount;
+                airJobSlot = _measurementSink.ReserveJobExecutionSlot(
+                    _worldId,
+                    _stepId,
+                    frame,
+                    _measurementSink.NextSpanId(),
+                    CrowdTraceCategory.Air,
+                    CrowdTraceSite.AirStep,
+                    _airPool.ActiveCount
+                );
+                airAvoidDep = _measurementSink.ScheduleJobStartProbe(airJobSlot, airAvoidDep);
+                airAvoidDep = _measurementSink.TryScheduleWorkerInjection(
+                    CrowdTraceSite.AirStep,
+                    _stepId,
+                    frame,
+                    airAvoidDep
+                );
+            }
+
             var avoidHandle = new BurstAirCrowdAvoidanceJob
             {
                 Positions = _airPool.Positions.AsArray(),
@@ -2039,7 +2202,7 @@ namespace UnityKits.Pathfinding.Crowd
                 OutVelocities = _airPool.SolvedVelocities.AsArray(),
             }.Schedule(count, 32, airAvoidDep);
 
-            new BurstAirIntegrateJob
+            var airIntegrateHandle = new BurstAirIntegrateJob
             {
                 DeltaTime = dt,
                 Volume = ro,
@@ -2047,9 +2210,13 @@ namespace UnityKits.Pathfinding.Crowd
                 SolvedVelocities = _airPool.SolvedVelocities.AsArray(),
                 Positions = _airPool.Positions.AsArray(),
                 Velocities = _airPool.Velocities.AsArray(),
+            }.Schedule(count, 32, avoidHandle);
+            if (_measurementSink != null && airJobSlot >= 0)
+            {
+                airIntegrateHandle = _measurementSink.ScheduleJobEndProbe(airJobSlot, airIntegrateHandle);
             }
-                .Schedule(count, 32, avoidHandle)
-                .Complete();
+
+            airIntegrateHandle.Complete();
         }
 
         private bool TryResolveGoalWorld(int goalId, float3 agentPos, out float3 goalPos, out float radius)
