@@ -353,6 +353,22 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
     // Authority for the canonical contract digest belongs solely to the external launcher freeze record.
     internal static class CrowdGateContract
     {
+#if UNITY_EDITOR
+        [UnityEditor.InitializeOnLoadMethod]
+        private static void RecordEditorEnvironment()
+        {
+            if (Environment.GetEnvironmentVariable("CROWD_LOG_EDITOR_ENVIRONMENT") != "1")
+                return;
+
+            var options = Unity.Burst.BurstCompiler.Options;
+            UnityEngine.Debug.Log(
+                $"CrowdEditor Mono={Type.GetType("Mono.Runtime") != null} Burst={options.EnableBurstCompilation} "
+                    + $"Safety={options.EnableBurstSafetyChecks} ForceSafety={options.ForceEnableBurstSafetyChecks} "
+                    + $"Workers={Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount} Hz={System.Diagnostics.Stopwatch.Frequency}"
+            );
+        }
+#endif
+
         public const string FrozenContractPathEnvVar = "CROWD_GATES_CONTRACT_PATH";
         public const string FrozenContractSha256EnvVar = "CROWD_GATES_CONTRACT_SHA256";
 
@@ -684,12 +700,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
             RequireObject(groundAdj, "tile32_lru_caps");
 
+            var fixtures = RequireObject(root, "normal_fixtures");
             var thresholdControls = RequireObject(root, "threshold_controls");
+            var fixtureIds = new HashSet<string>(thresholdControls.Keys, StringComparer.Ordinal);
             foreach (var tcKv in thresholdControls)
             {
                 var tcObj = RequireObjectElement(tcKv.Value, tcKv.Key);
                 var tcMut = RequireObject(tcObj, "mutation");
-                ValidateMutationSchema(tcKv.Key, tcMut, rawStreamSchemas, artifactSchemas);
+                ValidateMutationSchema(tcKv.Key, tcMut, rawStreamSchemas, artifactSchemas, fixtures);
             }
 
             var stopStages = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -701,6 +719,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 var nObj = RequireObjectElement(negCatalogArr[i], "negative_catalog");
                 var nid = RequireString(nObj, "id");
+                if (!fixtureIds.Add(nid))
+                    throw new CrowdContractException(ViolationContractDiverged, $"Duplicate fixture ID '{nid}'.");
+
                 var nviol = RequireString(nObj, "expected_violation");
                 var mutObj = RequireObject(nObj, "mutation");
                 var baselineId = RequireString(mutObj, "normal_baseline_case_id");
@@ -725,7 +746,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     );
                 }
 
-                ValidateMutationSchema(nid, mutObj, rawStreamSchemas, artifactSchemas);
+                ValidateMutationSchema(nid, mutObj, rawStreamSchemas, artifactSchemas, fixtures);
 
                 stopStages.Add(nid, RequireString(nObj, "expected_stop_stage"));
                 negBaselines.Add(nid, baselineId);
@@ -749,6 +770,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 negCatalogMap.Add(nid, nviol);
             }
 
+            if (fixtures.Count != fixtureIds.Count)
+                throw new CrowdContractException(ViolationContractDiverged, "Unknown fixture IDs.");
+
             var rawCases = RequireArray(root, "cases");
             var parsedCases = new GateCaseContract[rawCases.Count];
             var casesById = new Dictionary<string, GateCaseContract>(rawCases.Count, StringComparer.Ordinal);
@@ -769,6 +793,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 parsedCases[i] = parsed;
                 casesById.Add(parsed.CaseId, parsed);
             }
+
+            ValidateHpaFixtureSchemas(root, fixtures, casesById, rawStreamSchemas);
 
             if (referencedNegIds.Count != negCatalogMap.Count)
             {
@@ -1012,11 +1038,35 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             );
         }
 
+        private static bool SameFixtureValue(object left, object right)
+        {
+            if (left is List<object> a && right is List<object> b)
+            {
+                if (a.Count != b.Count)
+                    return false;
+                for (var i = 0; i < a.Count; i++)
+                    if (!SameFixtureValue(a[i], b[i]))
+                        return false;
+                return true;
+            }
+            if (left is Dictionary<string, object> x && right is Dictionary<string, object> y)
+            {
+                if (x.Count != y.Count)
+                    return false;
+                foreach (var pair in x)
+                    if (!y.TryGetValue(pair.Key, out var value) || !SameFixtureValue(pair.Value, value))
+                        return false;
+                return true;
+            }
+            return Equals(left, right);
+        }
+
         private static void ValidateMutationSchema(
             string entryId,
             Dictionary<string, object> mutObj,
             Dictionary<string, object> rawStreamSchemas,
-            Dictionary<string, object> artifactSchemas
+            Dictionary<string, object> artifactSchemas,
+            Dictionary<string, object> fixtures
         )
         {
             var targetArtifact = RequireString(mutObj, "target_artifact");
@@ -1057,9 +1107,85 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 );
             }
 
+            var fixture = RequireObject(fixtures, entryId);
+            var join = RequireObject(fixture, "join");
+            var stream = RequireString(fixture, "stream");
+            if (
+                targetArtifact.StartsWith("raw_json.", StringComparison.Ordinal)
+                && targetArtifact != "raw_json.summary"
+                && targetArtifact != "raw_json." + stream
+            )
+                throw new CrowdContractException(ViolationContractDiverged, $"Wrong source stream for '{entryId}'.");
+
+            var controlMetric = OptionalString(mutObj, "metric");
+            if (controlMetric == "channel_alloc" || controlMetric == "solve_alloc")
+            {
+                if (RequireString(fixture, "hpa_table") != controlMetric)
+                    throw new CrowdContractException(ViolationContractDiverged, $"Wrong H fixture for '{entryId}'.");
+            }
+
+            var requiresLowerBound =
+                (controlMetric == "orca_sustained_violation_ratio" || controlMetric == "dest_fge1_occupancy")
+                && OptionalString(mutObj, "position") == "below";
+            if (requiresLowerBound != mutObj.ContainsKey("lower_bound"))
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"Lower-bound rule scope differs for '{entryId}'."
+                );
+            if (requiresLowerBound)
+            {
+                var lowerBound = RequireObject(mutObj, "lower_bound");
+                ValidateLowerBoundMutation(entryId, mutObj, lowerBound, targetArtifact, targetField);
+            }
+
+            var keys = RequireObject(RequireObject(rawStreamSchemas, stream), "columns");
+            var sequence = RequireInt64(rowSelector, "sequence");
+            var rows = RequireArray(fixture, "rows");
+            var columns = RequireArray(fixture, "columns");
+            var index = columns.IndexOf(targetField);
+            if (
+                RequireString(mutObj, "fixture_id") != entryId
+                || RequireString(mutObj, "normal_baseline_case_id") != RequireString(join, "case_id")
+                || sequence < 1
+                || sequence > rows.Count
+                || index < 0
+                || columns.LastIndexOf(targetField) != index
+                || rows[(int)sequence - 1] is not List<object> selected
+                || selected.Count != columns.Count
+                || !mutObj.TryGetValue("baseline_value", out var baseline)
+                || !SameFixtureValue(selected[index], baseline)
+                || !mutObj.TryGetValue("mutated_value", out var replacement)
+                || (changeKind == "replace_value" && SameFixtureValue(baseline, replacement))
+                || selected[0] is not long frame
+                || RequireInt64(rowSelector, "execution_frame") != frame
+                || RequireInt64(rowSelector, "step_id") != frame
+                || RequireInt64(join, "trial") < 1
+                || RequireInt64(join, "seed") < 1
+                || string.IsNullOrEmpty(RequireString(join, "process_id"))
+                || rowSelector.Count != join.Count + 3
+            )
+                throw new CrowdContractException(ViolationContractDiverged, $"Invalid fixture for '{entryId}'.");
+
+            for (var i = 0; i < rows.Count; i++)
+            {
+                if (rows[i] is not List<object> row || row.Count != columns.Count || row[0] is not long)
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Malformed row {i + 1} in '{entryId}'."
+                    );
+            }
+
+            foreach (var pair in join)
+            {
+                if (!rowSelector.TryGetValue(pair.Key, out var value) || !Equals(value, pair.Value))
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Fixture key mismatch in '{entryId}'."
+                    );
+            }
             foreach (var selKey in rowSelector.Keys)
             {
-                if (!schemaFields.ContainsKey(selKey))
+                if (!keys.ContainsKey(selKey))
                 {
                     throw new CrowdContractException(
                         ViolationContractDiverged,
@@ -1105,6 +1231,213 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
         }
 
+        // The only full row templates available here are the normalized H synthetic
+        // controls. Projected controls elsewhere in the catalog are not promoted
+        // to full cases, and none of these rows may be substituted for a live run.
+        private static void ValidateHpaFixtureSchemas(
+            Dictionary<string, object> root,
+            Dictionary<string, object> fixtures,
+            Dictionary<string, GateCaseContract> casesById,
+            Dictionary<string, object> rawSchemas
+        )
+        {
+            var hpa = RequireObject(RequireObject(root, "fixture_encoding"), "hpa");
+            var materialization = RequireObject(hpa, "materialization");
+            var tables = RequireObject(hpa, "tables");
+            var bindings = RequireObject(materialization, "injected_fields");
+            if (
+                RequireInt64(materialization, "version") != 1
+                || RequireString(materialization, "scope") != "normalized_synthetic_h_only"
+                || RequireString(materialization, "empty_stream") != "job_edge"
+                || RequireInt64(materialization, "frame") != 61
+                || RequireInt64(materialization, "sequence_base") != 1
+                || RequireString(materialization, "artifact_container") != "separate_from_raw_payload"
+            )
+                throw new CrowdContractException(ViolationContractDiverged, "Unsupported H fixture materialization.");
+
+            var neededTables = new HashSet<string>(StringComparer.Ordinal);
+            var payloads = RequireObject(materialization, "artifact_payload_formats");
+            foreach (var pair in fixtures)
+            {
+                var fixture = RequireObjectElement(pair.Value, pair.Key);
+                if (!fixture.TryGetValue("hpa_table", out var tableIdObj))
+                    continue;
+
+                var tableId = RequireStringElement(tableIdObj, pair.Key);
+                var table = RequireObject(tables, tableId);
+                var join = RequireObject(fixture, "join");
+                var caseId = RequireString(join, "case_id");
+                if (
+                    !casesById.TryGetValue(caseId, out var hCase)
+                    || RequireString((Dictionary<string, object>)hCase.Fields, "group") != "H"
+                    || hCase.TestFullName != RequireString(RequireObject(hpa, "case"), "test_full_name")
+                    || RequireString(fixture, "stream") != "gc"
+                    || RequireObject(fixture, "constants").Count != 0
+                    || RequireString(join, "run_id") != "fixture/" + pair.Key
+                )
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Invalid H case binding '{pair.Key}'."
+                    );
+
+                if (payloads.Count != hCase.EvidenceTypes.Length)
+                    throw new CrowdContractException(ViolationContractDiverged, "H fixture artifact set differs.");
+                foreach (var artifact in hCase.EvidenceTypes)
+                    RequireString(payloads, artifact);
+
+                var observed = new HashSet<string>(table.Keys, StringComparer.Ordinal) { "run", "case", "artifact" };
+                if (!observed.SetEquals(hCase.RequiredRawStreams) || observed.Count != table.Count + 3)
+                    throw new CrowdContractException(ViolationContractDiverged, "H fixture raw stream set differs.");
+
+                var joined = new HashSet<string>(join.Keys, StringComparer.Ordinal)
+                {
+                    "frame",
+                    "execution_frame",
+                    "step_id",
+                    "sequence",
+                };
+                if (joined.Count != join.Count + 4)
+                    throw new CrowdContractException(ViolationContractDiverged, "H fixture has duplicate key sources.");
+
+                foreach (var schemaName in new[] { "run", "case" })
+                {
+                    var schema = RequireObject(RequireObject(rawSchemas, schemaName), "columns");
+                    ValidateHpaTemplateRow(
+                        RequireObject(hpa, schemaName),
+                        schema,
+                        joined,
+                        RequireArray(bindings, schemaName)
+                    );
+                }
+
+                foreach (var streamPair in table)
+                {
+                    var schema = RequireObject(RequireObject(rawSchemas, streamPair.Key), "columns");
+                    var rows = RequireArrayElement(streamPair.Value, streamPair.Key);
+                    if ((rows.Count == 0) != (streamPair.Key == "job_edge"))
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Wrong H empty stream '{streamPair.Key}'."
+                        );
+                    foreach (var row in rows)
+                        ValidateHpaTemplateRow(
+                            RequireObjectElement(row, streamPair.Key),
+                            schema,
+                            joined,
+                            Array.Empty<object>()
+                        );
+                }
+
+                var events = RequireArray(table, "gc");
+                var columns = ToStringArray(RequireArray(fixture, "columns"), pair.Key);
+                var projected = RequireArray(fixture, "rows");
+                if (projected.Count != events.Count || columns.Length < 2 || columns[0] != "frame")
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"H allocation projection differs: '{pair.Key}'."
+                    );
+                for (var i = 0; i < events.Count; i++)
+                {
+                    var e = RequireObjectElement(events[i], "gc");
+                    var row = RequireArrayElement(projected[i], "rows");
+                    var offered = new HashSet<string>(StringComparer.Ordinal);
+                    if (row.Count != columns.Length || !Equals(row[0], 61L))
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Malformed H allocation row: '{pair.Key}'."
+                        );
+                    for (var k = 1; k < row.Count; k++)
+                    {
+                        if (
+                            !offered.Add(columns[k])
+                            || !e.TryGetValue(columns[k], out var val)
+                            || !SameFixtureValue(val, row[k])
+                        )
+                            throw new CrowdContractException(
+                                ViolationContractDiverged,
+                                $"H source row mismatch: '{pair.Key}'."
+                            );
+                    }
+                    if (offered.Count != e.Count)
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Incomplete H source row: '{pair.Key}'."
+                        );
+                }
+
+                neededTables.Add(tableId);
+            }
+
+            if (neededTables.Count != 2 || !neededTables.SetEquals(tables.Keys))
+                throw new CrowdContractException(ViolationContractDiverged, "Missing or unused H allocation table.");
+        }
+
+        private static void ValidateHpaTemplateRow(
+            Dictionary<string, object> row,
+            Dictionary<string, object> schema,
+            HashSet<string> joined,
+            IReadOnlyList<object> supplied
+        )
+        {
+            var columns = new HashSet<string>(joined, StringComparer.Ordinal);
+            foreach (var col in supplied)
+            {
+                if (!columns.Add(RequireStringElement(col, "injected_fields")))
+                    throw new CrowdContractException(ViolationContractDiverged, "Overlapping H generated columns.");
+            }
+            foreach (var col in row)
+            {
+                if (
+                    !columns.Add(col.Key)
+                    || !schema.TryGetValue(col.Key, out var fieldObject)
+                    || (col.Value == null && !Equals(RequireObjectElement(fieldObject, col.Key)["nullable"], true))
+                )
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Invalid H template column '{col.Key}'."
+                    );
+            }
+            if (!columns.SetEquals(schema.Keys))
+                throw new CrowdContractException(ViolationContractDiverged, "Incomplete H template row declaration.");
+        }
+
+        private static void ValidateLowerBoundMutation(
+            string id,
+            Dictionary<string, object> mutation,
+            Dictionary<string, object> endpoint,
+            string target,
+            string field
+        )
+        {
+            var metric = RequireString(mutation, "metric");
+            var isOccupancy = metric == "dest_fge1_occupancy";
+            var min = RequireObject(endpoint, "minimum");
+            var threshold = RequireObject(mutation, "threshold");
+            var summary = RequireObject(endpoint, "summary_value");
+            if (
+                (!isOccupancy && metric != "orca_sustained_violation_ratio")
+                || RequireString(mutation, "position") != "below"
+                || RequireString(mutation, "op") != "=="
+                || RequireString(mutation, "unit") != (isOccupancy ? "ms" : "ratio")
+                || RequireString(endpoint, "unit") != RequireString(mutation, "unit")
+                || target != (isOccupancy ? "raw_json.interval" : "raw_json.frame")
+                || field != (isOccupancy ? "hz" : "contact_begin_step")
+                || RequireInt64(mutation, "mutated_value") != -1
+                || RequireInt64(min, "num") != 0
+                || RequireInt64(min, "den") != 1
+                || !SameFixtureValue(threshold, min)
+                || !SameFixtureValue(summary, RequireObject(mutation, "value"))
+                || RequireInt64(summary, "num") != -1
+                || RequireInt64(summary, "den") != 1000000
+                || RequireString(endpoint, "summary_field") != "raw_json.summary.values"
+                || RequireString(endpoint, "expected_stop_stage") != "candidate"
+                || RequireString(endpoint, "expected_violation") != "RAW_SUMMARY"
+                || RequireString(endpoint, "summary_reason") != (isOccupancy ? "negative_ms" : "negative_ratio")
+                || RequireString(endpoint, "raw_reason") != (isOccupancy ? "nonpositive_frequency" : "negative_step")
+            )
+                throw new CrowdContractException(ViolationContractDiverged, $"Invalid lower-bound rule for '{id}'.");
+        }
+
         private static void ValidateInputs(
             Dictionary<string, object> root,
             Dictionary<string, object> row,
@@ -1116,6 +1449,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var id = item.CaseId;
             var rawStreamSchemas = RequireObject(root, "raw_stream_schemas");
             var artifactSchemas = RequireObject(root, "artifact_schemas");
+            bool HasStream(string name) => Array.IndexOf(item.RequiredRawStreams, name) >= 0;
+            if (
+                (HasStream("interval") && (!HasStream("job_edge") || !HasStream("clock_anchor")))
+                || (HasStream("gc") && (!HasStream("thread_total") || !HasStream("profiler_sample")))
+                || (RequireString(row, "group") == "W0_4c" && !HasStream("geometry"))
+            )
+                throw new CrowdContractException(ViolationContractDiverged, $"Incomplete observations for '{id}'.");
+
             foreach (var rs in item.RequiredRawStreams)
             {
                 if (!rawStreamSchemas.ContainsKey(rs))
