@@ -985,7 +985,9 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public void HarvestDelayedPhysicsRaycasts(
             NativeArray<float3> surfacePositions,
             NativeArray<float3> surfaceNormals,
-            NativeArray<byte> surfaceActive
+            NativeArray<byte> surfaceActive,
+            CrowdMeasurementSink? measurementSink = null,
+            long stepId = 0L
         )
         {
             if (!_enablePhysicsRaycast || _pendingRaycastCount <= 0)
@@ -994,6 +996,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _pendingRaycastHandle.Complete();
+            measurementSink?.TryExecuteMainInjection(CrowdTraceSite.PostDrainCollect, stepId, Time.frameCount);
             var ro = _volume.AsReadOnly();
             var maxSnapDistSq = (_volume.VoxelSize * 0.75f) * (_volume.VoxelSize * 0.75f);
             for (var i = 0; i < _pendingRaycastCount; i++)

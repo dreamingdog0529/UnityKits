@@ -1,11 +1,16 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.IO;
+using System.Text;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Profiling;
+using UnityEngine.TestTools;
 using UnityKits.Pathfinding.AStar;
 using UnityKits.Pathfinding.AStar.Internal;
 using UnityKits.Pathfinding.Internal;
@@ -267,19 +272,35 @@ namespace UnityKits.Pathfinding.Tests
             var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
             var hpaWaypoints = new List<PathWaypoint>(64);
 
-            // Warmup
+            // Warmup (5 calls)
             for (var i = 0; i < 5; i++)
             {
                 HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
             }
 
             const int iterations = 20;
+            var solveStatuses = new PathStatus[iterations];
+            var solveCounts = new int[iterations];
+
+            // Empty control loop for SolveWithChannel
             GC.Collect();
-            var monoBefore = Profiler.GetMonoUsedSizeLong();
+            var emptySolveBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < iterations; i++)
+            {
+                solveStatuses[i] = PathStatus.Complete;
+                solveCounts[i] = i;
+            }
+
+            var emptySolveBytes = GC.GetAllocatedBytesForCurrentThread() - emptySolveBefore;
+            Assert.That(emptySolveBytes, Is.EqualTo(0L), $"Empty Solve control allocated {emptySolveBytes} B");
+
+            // Measured SolveWithChannel loop (no Assert inside measured loop)
+            GC.Collect();
+            var solveBefore = GC.GetAllocatedBytesForCurrentThread();
             var sw = Stopwatch.StartNew();
             for (var i = 0; i < iterations; i++)
             {
-                var st = HpaAStarSolver.SolveWithChannel(
+                solveStatuses[i] = HpaAStarSolver.SolveWithChannel(
                     in ro,
                     portalGraph,
                     start,
@@ -289,33 +310,310 @@ namespace UnityKits.Pathfinding.Tests
                     hpaWaypoints,
                     out _
                 );
-                Assert.That(st, Is.EqualTo(PathStatus.Complete));
+                solveCounts[i] = hpaWaypoints.Count;
             }
-            sw.Stop();
-            var monoAfter = Profiler.GetMonoUsedSizeLong();
-            var allocPerCall = (monoAfter - monoBefore) / (double)iterations;
-            Assert.That(allocPerCall, Is.LessThan(2048.0), $"SolveWithChannel managed alloc: {allocPerCall:F1} B/call");
 
+            sw.Stop();
+            var solveBytes = GC.GetAllocatedBytesForCurrentThread() - solveBefore;
+
+            for (var i = 0; i < iterations; i++)
+            {
+                Assert.That(solveStatuses[i], Is.EqualTo(PathStatus.Complete), $"Solve iteration {i} failed");
+                Assert.That(solveCounts[i], Is.GreaterThanOrEqualTo(3), $"Solve iteration {i} waypoint count invalid");
+            }
+
+            Assert.That(solveBytes, Is.LessThan(40960L), $"SolveWithChannel 20-call total alloc: {solveBytes} B");
+
+            // TryFindChannel warmup + empty control + 1000-call measurement
             var startVoxel = ro.WorldToVoxel(start);
             var goalVoxel = ro.WorldToVoxel(goal);
             var channel = new HashSet<int3>(32);
-            portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
-            const int chIters = 1000;
-            GC.Collect();
-            var chBefore = Profiler.GetMonoUsedSizeLong();
-            var chSw = Stopwatch.StartNew();
-            for (var i = 0; i < chIters; i++)
+            for (var i = 0; i < 5; i++)
             {
                 portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
             }
+
+            const int chIters = 1000;
+            var chResults = new bool[chIters];
+            var chCounts = new int[chIters];
+
+            GC.Collect();
+            var emptyChBefore = GC.GetAllocatedBytesForCurrentThread();
+            for (var i = 0; i < chIters; i++)
+            {
+                chResults[i] = true;
+                chCounts[i] = i;
+            }
+
+            var emptyChBytes = GC.GetAllocatedBytesForCurrentThread() - emptyChBefore;
+            Assert.That(emptyChBytes, Is.EqualTo(0L), $"Empty TryFindChannel control allocated {emptyChBytes} B");
+
+            GC.Collect();
+            var chBefore = GC.GetAllocatedBytesForCurrentThread();
+            var chSw = Stopwatch.StartNew();
+            for (var i = 0; i < chIters; i++)
+            {
+                chResults[i] = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+                chCounts[i] = channel.Count;
+            }
+
             chSw.Stop();
-            var chAfter = Profiler.GetMonoUsedSizeLong();
-            var chAllocPerCall = (chAfter - chBefore) / (double)chIters;
-            Assert.That(
-                chAllocPerCall,
-                Is.LessThan(1.0),
-                $"TryFindChannel should not allocate: {chAllocPerCall:F2} B/call"
-            );
+            var chBytes = GC.GetAllocatedBytesForCurrentThread() - chBefore;
+
+            for (var i = 0; i < chIters; i++)
+            {
+                Assert.That(chResults[i], Is.True, $"TryFindChannel iteration {i} returned false");
+                Assert.That(chCounts[i], Is.GreaterThan(0), $"TryFindChannel iteration {i} returned empty channel");
+            }
+
+            Assert.That(chBytes, Is.LessThan(1000L), $"TryFindChannel 1000-call total alloc: {chBytes} B");
+        }
+
+        [UnityTest]
+        public IEnumerator HpaStar_RepeatedSolve_PathBCausalVerification()
+        {
+            var outDir = Environment.GetEnvironmentVariable("CROWD_STAGE1_OUT_DIR");
+            var tempMode = string.IsNullOrWhiteSpace(outDir);
+            var workDir = tempMode
+                ? Path.Combine(Path.GetTempPath(), "unitykits-hpa-pathb-" + Guid.NewGuid().ToString("N"))
+                : outDir;
+            Directory.CreateDirectory(workDir);
+
+            using var volume = new VoxelVolumeData(0.5f, float3.zero, new int3(0, 0, 0), new int3(5, 0, 5));
+            volume.SetStaticBox(new int3(0, 0, 0), new int3(95, 0, 95), VoxelOccupancy.SolidStatic);
+            volume.SetStaticBox(new int3(48, 1, 0), new int3(48, 4, 72), VoxelOccupancy.SolidStatic);
+            volume.RebuildAllDerivedFields();
+
+            using var portalGraph = new HpaPortalGraph();
+            portalGraph.RebuildAll(volume);
+
+            var ro = volume.AsReadOnly();
+            var start = ro.VoxelCenterToWorld(new int3(4, 1, 8));
+            var goal = ro.VoxelCenterToWorld(new int3(90, 1, 8));
+            var ground = AgentProfile.Ground(radius: 0.2f, height: 1.0f);
+            var hpaWaypoints = new List<PathWaypoint>(64);
+            var startVoxel = ro.WorldToVoxel(start);
+            var goalVoxel = ro.WorldToVoxel(goal);
+            var channel = new HashSet<int3>(32);
+
+            // Warmup (5 calls each)
+            for (var i = 0; i < 5; i++)
+            {
+                HpaAStarSolver.SolveWithChannel(in ro, portalGraph, start, goal, in ground, 65536, hpaWaypoints, out _);
+                portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+            }
+
+            const int solveIters = 20;
+            const int chIters = 1000;
+            var solveStatuses = new PathStatus[solveIters];
+            var solveCounts = new int[solveIters];
+            var chResults = new bool[chIters];
+            var chCounts = new int[chIters];
+
+            var rawPath = Path.Combine(workDir, "h_bench_pathb.raw");
+            if (File.Exists(rawPath))
+            {
+                File.Delete(rawPath);
+            }
+
+            var prevEnabled = Profiler.enabled;
+            var prevBin = Profiler.enableBinaryLog;
+            var prevLog = Profiler.logFile;
+
+            long emptySolveThreadBytes;
+            long solveThreadBytes;
+            long emptyChThreadBytes;
+            long chThreadBytes;
+
+            var markerEmptySolve = new ProfilerMarker("HpaStar.EmptySolve");
+            var markerSolve = new ProfilerMarker("HpaStar.Solve20");
+            var markerEmptyCh = new ProfilerMarker("HpaStar.EmptyChannel");
+            var markerCh = new ProfilerMarker("HpaStar.Channel1000");
+
+            try
+            {
+                Profiler.logFile = rawPath;
+                Profiler.enableBinaryLog = true;
+                Profiler.enabled = true;
+                yield return null;
+
+                // Frame 1: Empty Solve control
+                GC.Collect();
+                var b0 = GC.GetAllocatedBytesForCurrentThread();
+                using (markerEmptySolve.Auto())
+                {
+                    for (var i = 0; i < solveIters; i++)
+                    {
+                        solveStatuses[i] = PathStatus.Complete;
+                        solveCounts[i] = i;
+                    }
+                }
+
+                emptySolveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b0;
+                yield return null;
+
+                // Frame 2: SolveWithChannel 20 calls
+                GC.Collect();
+                var b1 = GC.GetAllocatedBytesForCurrentThread();
+                using (markerSolve.Auto())
+                {
+                    for (var i = 0; i < solveIters; i++)
+                    {
+                        solveStatuses[i] = HpaAStarSolver.SolveWithChannel(
+                            in ro,
+                            portalGraph,
+                            start,
+                            goal,
+                            in ground,
+                            65536,
+                            hpaWaypoints,
+                            out _
+                        );
+                        solveCounts[i] = hpaWaypoints.Count;
+                    }
+                }
+
+                solveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b1;
+                yield return null;
+
+                // Frame 3: Empty Channel control
+                GC.Collect();
+                var b2 = GC.GetAllocatedBytesForCurrentThread();
+                using (markerEmptyCh.Auto())
+                {
+                    for (var i = 0; i < chIters; i++)
+                    {
+                        chResults[i] = true;
+                        chCounts[i] = i;
+                    }
+                }
+
+                emptyChThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b2;
+                yield return null;
+
+                // Frame 4: TryFindChannel 1000 calls
+                GC.Collect();
+                var b3 = GC.GetAllocatedBytesForCurrentThread();
+                using (markerCh.Auto())
+                {
+                    for (var i = 0; i < chIters; i++)
+                    {
+                        chResults[i] = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+                        chCounts[i] = channel.Count;
+                    }
+                }
+
+                chThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b3;
+                yield return null;
+            }
+            finally
+            {
+                Profiler.enabled = false;
+                Profiler.enableBinaryLog = false;
+                Profiler.logFile = string.Empty;
+                Profiler.logFile = prevLog;
+                Profiler.enableBinaryLog = prevBin;
+                Profiler.enabled = prevEnabled;
+            }
+
+            // Verify all return values outside measured loops
+            var allReturnsVerified = true;
+            for (var i = 0; i < solveIters; i++)
+            {
+                if (solveStatuses[i] != PathStatus.Complete || solveCounts[i] < 3)
+                {
+                    allReturnsVerified = false;
+                }
+            }
+
+            for (var i = 0; i < chIters; i++)
+            {
+                if (!chResults[i] || chCounts[i] <= 0)
+                {
+                    allReturnsVerified = false;
+                }
+            }
+
+            Assert.That(allReturnsVerified, Is.True, "All H return values must be verified");
+            Assert.That(File.Exists(rawPath), Is.True, $"Path-B raw file missing: {rawPath}");
+
+            var extracted = CrowdProfilerRawReader.ExtractRawProfile(rawPath);
+            CrowdProfilerRawReader.WriteJson(extracted, Path.Combine(workDir, "h_bench_pathb_extracted.json"));
+
+            long pathBEmptySolveBytes = 0L;
+            int pathBEmptySolveCount = 0;
+            long pathBSolveBytes = 0L;
+            int pathBSolveCount = 0;
+            long pathBEmptyChBytes = 0L;
+            int pathBEmptyChCount = 0;
+            long pathBChBytes = 0L;
+            int pathBChCount = 0;
+
+            for (var i = 0; i < extracted.Events.Count; i++)
+            {
+                var ev = extracted.Events[i];
+                if (ev.ParentChain.Contains("HpaStar.EmptySolve", StringComparison.Ordinal))
+                {
+                    pathBEmptySolveBytes += ev.Bytes;
+                    pathBEmptySolveCount++;
+                }
+                else if (ev.ParentChain.Contains("HpaStar.Solve20", StringComparison.Ordinal))
+                {
+                    pathBSolveBytes += ev.Bytes;
+                    pathBSolveCount++;
+                }
+                else if (ev.ParentChain.Contains("HpaStar.EmptyChannel", StringComparison.Ordinal))
+                {
+                    pathBEmptyChBytes += ev.Bytes;
+                    pathBEmptyChCount++;
+                }
+                else if (ev.ParentChain.Contains("HpaStar.Channel1000", StringComparison.Ordinal))
+                {
+                    pathBChBytes += ev.Bytes;
+                    pathBChCount++;
+                }
+            }
+
+            var causalVerified =
+                extracted.FrameCount > 0
+                && pathBEmptySolveBytes == 0L
+                && pathBEmptySolveCount == 0
+                && pathBEmptyChBytes == 0L
+                && pathBEmptyChCount == 0
+                && pathBSolveBytes == solveThreadBytes
+                && pathBChBytes == chThreadBytes;
+
+            var sb = new StringBuilder();
+            sb.AppendLine("{");
+            sb.AppendLine("  \"case_id\": \"H_EDITMODE_BENCH\",");
+            sb.AppendLine($"  \"empty_solve_bytes\": {pathBEmptySolveBytes},");
+            sb.AppendLine($"  \"empty_solve_count\": {pathBEmptySolveCount},");
+            sb.AppendLine($"  \"empty_channel_bytes\": {pathBEmptyChBytes},");
+            sb.AppendLine($"  \"empty_channel_count\": {pathBEmptyChCount},");
+            sb.AppendLine($"  \"solve_20_bytes\": {pathBSolveBytes},");
+            sb.AppendLine($"  \"solve_20_count\": {pathBSolveCount},");
+            sb.AppendLine($"  \"solve_20_thread_bytes\": {solveThreadBytes},");
+            sb.AppendLine($"  \"channel_1000_bytes\": {pathBChBytes},");
+            sb.AppendLine($"  \"channel_1000_count\": {pathBChCount},");
+            sb.AppendLine($"  \"channel_1000_thread_bytes\": {chThreadBytes},");
+            sb.AppendLine($"  \"empty_solve_thread_bytes\": {emptySolveThreadBytes},");
+            sb.AppendLine($"  \"empty_channel_thread_bytes\": {emptyChThreadBytes},");
+            sb.AppendLine($"  \"path_b_frames\": {extracted.FrameCount},");
+            sb.AppendLine($"  \"all_returns_verified\": {(allReturnsVerified ? "true" : "false")},");
+            sb.AppendLine($"  \"profiler_b_causal_verified\": {(causalVerified ? "true" : "false")}");
+            sb.AppendLine("}");
+            File.WriteAllText(Path.Combine(workDir, "h_bench_raw.json"), sb.ToString(), new UTF8Encoding(false));
+
+            if (tempMode && Directory.Exists(workDir))
+            {
+                Directory.Delete(workDir, true);
+            }
+
+            Assert.That(pathBEmptySolveBytes, Is.EqualTo(0L));
+            Assert.That(pathBEmptyChBytes, Is.EqualTo(0L));
+            Assert.That(pathBSolveBytes, Is.LessThan(40960L));
+            Assert.That(pathBChBytes, Is.LessThan(1000L));
+            Assert.That(causalVerified, Is.True, "Path-B causal verification must match thread allocation totals.");
         }
     }
 }

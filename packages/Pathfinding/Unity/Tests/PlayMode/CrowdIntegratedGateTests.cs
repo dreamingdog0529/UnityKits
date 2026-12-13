@@ -1,4 +1,5 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
@@ -10,7 +11,9 @@ using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Jobs;
+using UnityEngine.TestTools;
 using UnityKits.Pathfinding.Crowd;
+using UnityKits.Pathfinding.Crowd.Internal;
 using UnityKits.Pathfinding.Internal;
 using UnityKits.Pathfinding.Tests;
 
@@ -1502,6 +1505,222 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 r.FinalSurfaceTier,
                 trailingComma ? "," : string.Empty
             );
+
+        private struct Stage1FrameRecord
+        {
+            public long StepId;
+            public int UnityFrame;
+            public int GroundActive;
+            public int SurfaceActive;
+            public int AirActive;
+            public long OuterBegin;
+            public long OuterEnd;
+            public long SharedBegin;
+            public long SharedEnd;
+            public long SyncBegin;
+            public long SyncEnd;
+            public long GroundBegin;
+            public long GroundEnd;
+            public long SurfaceBegin;
+            public long SurfaceEnd;
+            public long AirBegin;
+            public long AirEnd;
+        }
+
+        [UnityTest]
+        [Category("CrowdStage1Diagnostic")]
+        public IEnumerator Stage1_B_Tier1_Standard_Off_1000Agents_RawDiagnostic()
+        {
+            var cfg = CrowdGateConfigLoader.LoadFromRepoOrDefaults();
+            var outDir = Environment.GetEnvironmentVariable("CROWD_STAGE1_OUT_DIR");
+            var tempMode = string.IsNullOrWhiteSpace(outDir);
+            var workDir = tempMode
+                ? Path.Combine(Path.GetTempPath(), "unitykits-stage1-b1000-" + Guid.NewGuid().ToString("N"))
+                : outDir;
+            Directory.CreateDirectory(workDir);
+
+            var totalSteps = cfg.WarmupSteps + cfg.SteadySteps + cfg.TailSteps; // 60 + 300 + 61 = 421
+            var frameRecords = new Stage1FrameRecord[totalSteps];
+            var modeSpans = new List<CrowdMeasurementSpanRow>(totalSteps * 4);
+
+            long[] pathCBytes;
+            long[] pathCCount;
+            bool pathCWrapped;
+            var hz = Stopwatch.Frequency;
+            var startUnityFrame = 0;
+
+            using var rig = CrowdPlayModeWorldRig.CreateTier1Standard1000World(seed: 41);
+            using var sink = new CrowdMeasurementSink(totalSteps * 16 + 256);
+            rig.World.AttachMeasurementSink(sink);
+
+            using (var pathC = new PathCFrameCapture(2048))
+            {
+                Assert.That(pathC.Valid, Is.True, "Path-C ProfilerRecorder must be valid");
+                yield return null;
+                startUnityFrame = Time.frameCount;
+
+                for (var s = 0; s < totalSteps; s++)
+                {
+                    var spanStartIdx = sink.SpanCount;
+                    rig.UpdateMovingGoals(s, goalCount: 4);
+                    rig.World.Step(FixedDt);
+                    rig.SyncAllTransforms(FixedDt);
+
+                    var metrics = rig.World.LastMetrics;
+                    var rec = new Stage1FrameRecord
+                    {
+                        StepId = metrics.StepId,
+                        UnityFrame = Time.frameCount,
+                        GroundActive = metrics.GroundAgentCount,
+                        SurfaceActive = metrics.SurfaceAgentCount,
+                        AirActive = metrics.AirAgentCount,
+                    };
+
+                    var recorded = sink.GetRecordedSpans();
+                    for (var k = spanStartIdx; k < recorded.Length; k++)
+                    {
+                        var sp = recorded[k];
+                        if (sp.StepId != metrics.StepId)
+                        {
+                            continue;
+                        }
+
+                        switch (sp.Category)
+                        {
+                            case CrowdTraceCategory.Outer:
+                                rec.OuterBegin = sp.BeginTick;
+                                rec.OuterEnd = sp.EndTick;
+                                break;
+                            case CrowdTraceCategory.Shared:
+                                rec.SharedBegin = sp.BeginTick;
+                                rec.SharedEnd = sp.EndTick;
+                                break;
+                            case CrowdTraceCategory.Sync:
+                                rec.SyncBegin = sp.BeginTick;
+                                rec.SyncEnd = sp.EndTick;
+                                break;
+                            case CrowdTraceCategory.Ground:
+                                rec.GroundBegin = sp.BeginTick;
+                                rec.GroundEnd = sp.EndTick;
+                                modeSpans.Add(sp);
+                                break;
+                            case CrowdTraceCategory.Surface:
+                                rec.SurfaceBegin = sp.BeginTick;
+                                rec.SurfaceEnd = sp.EndTick;
+                                modeSpans.Add(sp);
+                                break;
+                            case CrowdTraceCategory.Air:
+                                rec.AirBegin = sp.BeginTick;
+                                rec.AirEnd = sp.EndTick;
+                                modeSpans.Add(sp);
+                                break;
+                        }
+                    }
+
+                    frameRecords[s] = rec;
+                    yield return null;
+                }
+
+                // Final drain frame
+                rig.World.CompletePendingPhysicsQueries();
+                yield return null;
+
+                pathC.StopAndRead(out pathCBytes, out pathCCount, out pathCWrapped);
+            }
+
+            Assert.That(sink.Overflowed, Is.False, "Measurement sink overflowed during B 1000-agent run");
+            Assert.That(pathCWrapped, Is.False, "Path-C recorder wrapped during B 1000-agent run");
+
+            // Compute steady window (61..360) ceil p95 ticks for raw-vs-summary consistency check
+            var steadyStart = cfg.WarmupSteps + 1;
+            var steadyEnd = cfg.WarmupSteps + cfg.SteadySteps;
+            var steadyOuter = new List<long>(cfg.SteadySteps);
+            var steadyShared = new List<long>(cfg.SteadySteps);
+            var steadySync = new List<long>(cfg.SteadySteps);
+            var steadyGround = new List<long>(cfg.SteadySteps);
+            var steadySurface = new List<long>(cfg.SteadySteps);
+            var steadyAir = new List<long>(cfg.SteadySteps);
+
+            for (var i = 0; i < frameRecords.Length; i++)
+            {
+                var r = frameRecords[i];
+                if (r.StepId >= steadyStart && r.StepId <= steadyEnd)
+                {
+                    steadyOuter.Add(r.OuterEnd - r.OuterBegin);
+                    steadyShared.Add(r.SharedEnd - r.SharedBegin);
+                    steadySync.Add(r.SyncEnd - r.SyncBegin);
+                    steadyGround.Add(r.GroundEnd - r.GroundBegin);
+                    steadySurface.Add(r.SurfaceEnd - r.SurfaceBegin);
+                    steadyAir.Add(r.AirEnd - r.AirBegin);
+                }
+            }
+
+            var sb = new StringBuilder(131072);
+            sb.AppendLine("{");
+            sb.AppendLine("  \"case_id\": \"B_T1_STD_1000_G4_OFF_AUTO\",");
+            sb.AppendLine($"  \"hz\": {hz},");
+            sb.AppendLine($"  \"start_unity_frame\": {startUnityFrame},");
+            sb.AppendLine("  \"require_profiler_b\": false,");
+            sb.AppendLine("  \"expected_population\": {\"ground\": 600, \"surface\": 250, \"air\": 150},");
+            sb.AppendLine("  \"reported_summary_ticks\": {");
+            sb.AppendLine($"    \"outer\": {{\"p95_ticks\": {PercentileCeilTicks(steadyOuter, 95, 100)}}},");
+            sb.AppendLine($"    \"shared\": {{\"p95_ticks\": {PercentileCeilTicks(steadyShared, 95, 100)}}},");
+            sb.AppendLine($"    \"sync\": {{\"p95_ticks\": {PercentileCeilTicks(steadySync, 95, 100)}}},");
+            sb.AppendLine($"    \"ground\": {{\"p95_ticks\": {PercentileCeilTicks(steadyGround, 95, 100)}}},");
+            sb.AppendLine($"    \"surface\": {{\"p95_ticks\": {PercentileCeilTicks(steadySurface, 95, 100)}}},");
+            sb.AppendLine($"    \"air\": {{\"p95_ticks\": {PercentileCeilTicks(steadyAir, 95, 100)}}}");
+            sb.AppendLine("  },");
+
+            sb.AppendLine("  \"frames\": [");
+            for (var i = 0; i < frameRecords.Length; i++)
+            {
+                var r = frameRecords[i];
+                var c = i + 1 < frameRecords.Length ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"sync_begin_tick\": {r.SyncBegin}, \"sync_end_tick\": {r.SyncEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            sb.AppendLine("  \"mode_spans\": [");
+            for (var i = 0; i < modeSpans.Count; i++)
+            {
+                var sp = modeSpans[i];
+                var c = i + 1 < modeSpans.Count ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"step_id\": {sp.StepId}, \"category\": \"{sp.Category}\", \"begin_tick\": {sp.BeginTick}, \"end_tick\": {sp.EndTick}, \"thread_id\": {sp.ThreadId}, \"executed\": {(sp.Executed != 0 ? "true" : "false")}, \"is_reserved_only\": {(sp.IsReservedOnly != 0 ? "true" : "false")}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            sb.AppendLine("  \"path_c_frames\": [");
+            for (var i = 0; i < pathCBytes.Length; i++)
+            {
+                var c = i + 1 < pathCBytes.Length ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"frame\": {i}, \"bytes\": {pathCBytes[i]}, \"count\": {pathCCount[i]}, \"valid\": true, \"wrapped\": false}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ]");
+            sb.AppendLine("}");
+
+            File.WriteAllText(Path.Combine(workDir, "b_t1_std_1000_raw.json"), sb.ToString(), new UTF8Encoding(false));
+
+            if (tempMode && Directory.Exists(workDir))
+            {
+                Directory.Delete(workDir, true);
+            }
+        }
+
+        private static long PercentileCeilTicks(List<long> values, int pctNum, int pctDen)
+        {
+            values.Sort();
+            var n = values.Count;
+            var rank = (pctNum * n + pctDen - 1) / pctDen;
+            var idx = Math.Max(1, Math.Min(n, rank)) - 1;
+            return values[idx];
+        }
 
         private static string F(string fmt, params object[] args) =>
             string.Format(CultureInfo.InvariantCulture, fmt, args);

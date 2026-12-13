@@ -5,6 +5,7 @@ using Unity.Jobs;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Jobs;
+using UnityKits.Pathfinding.Crowd.Internal;
 
 namespace UnityKits.Pathfinding.Crowd
 {
@@ -79,6 +80,8 @@ namespace UnityKits.Pathfinding.Crowd
     {
         public const float DefaultRotationLerpSpeed = 12.0f;
 
+        private static readonly double TicksToMs = 1000.0 / Stopwatch.Frequency;
+
         public static double SyncModeTransforms(
             CrowdNavigationWorld world,
             LocomotionMode mode,
@@ -92,7 +95,15 @@ namespace UnityKits.Pathfinding.Crowd
                 return 0.0;
             }
 
-            var sw = Stopwatch.StartNew();
+            var sink = world.MeasurementSink;
+            var spanId = sink != null ? sink.NextSpanId() : 0L;
+            var frame = sink != null ? Time.frameCount : 0;
+            if (sink != null)
+            {
+                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.TransformSyncMarker, spanId);
+            }
+
+            var startTicks = Stopwatch.GetTimestamp();
             world.GetModeSoaReadOnly(mode, out var pos, out var vel, out var norm, out var act, out var count);
             if (count > 0 && transforms.length > 0)
             {
@@ -109,9 +120,27 @@ namespace UnityKits.Pathfinding.Crowd
                 handle.Complete();
             }
 
-            sw.Stop();
-            var ms = sw.Elapsed.TotalMilliseconds;
-            world.RecordExternalTransformSyncMs(ms);
+            sink?.TryExecuteMainInjection(CrowdTraceSite.TransformSync, world.CurrentStepId, frame);
+
+            var endTicks = Stopwatch.GetTimestamp();
+            if (sink != null)
+            {
+                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.TransformSyncMarker);
+                sink.RecordSpan(
+                    world.WorldId,
+                    world.CurrentStepId,
+                    frame,
+                    spanId,
+                    CrowdTraceCategory.TransformSync,
+                    CrowdTraceSite.TransformSync,
+                    startTicks,
+                    endTicks,
+                    count
+                );
+            }
+
+            var ms = (endTicks - startTicks) * TicksToMs;
+            world.RecordExternalTransformSyncWindow(world.CurrentStepId, startTicks, endTicks);
             return ms;
         }
     }
