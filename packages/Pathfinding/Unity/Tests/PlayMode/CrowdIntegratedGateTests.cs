@@ -1,6 +1,5 @@
 using System;
 using System.Collections;
-using System.Collections.Generic;
 using NUnit.Framework;
 using Unity.Mathematics;
 using UnityEngine.TestTools;
@@ -24,59 +23,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         internal static readonly int3 Destruction4ChunkSpan = new int3(2, 1, 2);
         internal static readonly int3 Destruction8ChunkSpan = new int3(2, 2, 2);
         internal static readonly int3 Destruction16ChunkSpan = new int3(4, 1, 4);
-
-        internal static readonly string[] RequiredEvidenceTypes =
-        {
-            "native_trace_bin",
-            "nunit_xml",
-            "profiler_raw",
-            "raw_json",
-            "reextract_json",
-            "unity_log",
-        };
-
-        internal static readonly string[] RegisteredTestMethodNames =
-        {
-            nameof(G1_MemoryTiersAndLruStability_StayWithinCapsAndLowEvictionRate),
-            nameof(G2_DynamicDestruction_MeetsFrame0SpikeCeilingReflectionDelayAndRecovery),
-            nameof(G2_FootholdDropAndAirBlockage_MeetBoundaryAndSafetyControls),
-            nameof(G3_GroundCongestionOverpassAndBudgets_Meet600And1800Targets),
-            nameof(G4_ThreeModeParallelMultiGoalOptInAndTransformSync_MeetAllBudgets),
-            nameof(G4_Tier1_1000Agents_MultiGoalAndOptInPairs),
-            nameof(G4_Tier2_1000Agents_MultiGoalAndOptInPairs),
-            nameof(G4_Tier1_3000Agents_MultiGoalAndOptInPairs),
-            nameof(G4_Tier2_3000Agents_MultiGoalAndOptInPairs),
-            nameof(G4_Air450_Aperture_FourAndSixteenMovingGoals),
-        };
-
-        private static readonly Dictionary<string, int> _expectedCaseCounts = new Dictionary<string, int>(
-            StringComparer.Ordinal
-        )
-        {
-            [nameof(G1_MemoryTiersAndLruStability_StayWithinCapsAndLowEvictionRate)] = 16,
-            [nameof(G2_DynamicDestruction_MeetsFrame0SpikeCeilingReflectionDelayAndRecovery)] = 44,
-            [nameof(G2_FootholdDropAndAirBlockage_MeetBoundaryAndSafetyControls)] = 54,
-            [nameof(G3_GroundCongestionOverpassAndBudgets_Meet600And1800Targets)] = 16,
-            [nameof(G4_ThreeModeParallelMultiGoalOptInAndTransformSync_MeetAllBudgets)] = 30,
-            [nameof(G4_Tier1_1000Agents_MultiGoalAndOptInPairs)] = 58,
-            [nameof(G4_Tier2_1000Agents_MultiGoalAndOptInPairs)] = 50,
-            [nameof(G4_Tier1_3000Agents_MultiGoalAndOptInPairs)] = 31,
-            [nameof(G4_Tier2_3000Agents_MultiGoalAndOptInPairs)] = 26,
-            [nameof(G4_Air450_Aperture_FourAndSixteenMovingGoals)] = 4,
-        };
-
-        internal static string GetFullTestName(string methodName) =>
-            $"{typeof(CrowdIntegratedGateTests).FullName}.{methodName}";
-
-        internal static int GetExpectedCaseCount(string methodName)
-        {
-            if (!_expectedCaseCounts.TryGetValue(methodName, out var count))
-            {
-                throw new ArgumentException($"Unknown CrowdIntegratedGateTests method '{methodName}'.");
-            }
-
-            return count;
-        }
 
         internal static int ComputeDirectGoalIdForRank(int oneBasedRank)
         {
@@ -168,14 +114,19 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             yield break;
         }
 
+        [UnityTest]
+        public IEnumerator W0_7_ConditionalGroundBitSlabDiagnostic()
+        {
+            AssertNotConnected(nameof(W0_7_ConditionalGroundBitSlabDiagnostic));
+            yield break;
+        }
+
         private static void AssertNotConnected(string methodName)
         {
-            var fullName = GetFullTestName(methodName);
-            var expectedCount = GetExpectedCaseCount(methodName);
-            Assert.Fail(
-                $"F-reopen skeleton: {fullName} ({expectedCount} frozen cases) is not connected yet. "
-                    + "Requires M-trace real-frame harness, external M acceptance, K foundation, and I integration."
-            );
+            var contract = CrowdGateContract.LoadFromEnvironment();
+            var fullName = typeof(CrowdIntegratedGateTests).FullName + "." + methodName;
+            var ids = contract.GetPlannedCaseIdsForTest(fullName);
+            Assert.Fail($"F-reopen skeleton: {fullName} ({ids.Length} frozen cases) is not connected.");
         }
     }
 }

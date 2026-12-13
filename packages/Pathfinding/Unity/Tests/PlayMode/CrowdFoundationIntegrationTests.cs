@@ -1,6 +1,4 @@
-using System;
 using System.Collections;
-using System.Collections.Generic;
 using NUnit.Framework;
 using UnityEngine.TestTools;
 
@@ -11,89 +9,54 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
     [Category("CrowdFoundationIntegration")]
     public sealed class CrowdFoundationIntegrationTests
     {
-        public const string BoundsAndRollbackCaseId =
-            "K.foundation.256x64x256m.0p75m.T2.0-0-0.4g.normal.off.auto.bounds_rollback.foundation";
-        public const string BorrowAndMutationCaseId =
-            "K.foundation.256x64x256m.1p00m.T1.32-32-32.4g.normal.off.auto.borrow_mutation.foundation";
-        public const string DerivedAndConsumptionCaseId =
-            "K.foundation.256x64x256m.1p00m.T1.32-32-32.4g.normal.off.auto.derived_consumption.foundation";
-        public const string LeasesAndOverlapCaseId =
-            "K.foundation.256x64x256m.1p00m.T1.600-250-150.4g.normal.off.auto.leases_overlap.foundation";
-        public const string AllocationLifetimeCaseId =
-            "K.foundation.256x64x256m.1p00m.T1.600-250-150.4g.normal.off.auto.alloc_lifetime.foundation";
-        public const string GoalsAndSyncCaseId =
-            "K.foundation.256x64x256m.1p00m.T1.64-64-64.16g.normal.off.auto.goals_sync.foundation";
-
-        private static readonly Dictionary<string, string[]> _expectedCaseMap = new Dictionary<string, string[]>(
-            StringComparer.Ordinal
-        )
-        {
-            [nameof(BoundsAndRollback)] = new[] { BoundsAndRollbackCaseId },
-            [nameof(BorrowAndMutation)] = new[] { BorrowAndMutationCaseId },
-            [nameof(DerivedAndConsumption)] = new[] { DerivedAndConsumptionCaseId },
-            [nameof(LeasesAndOverlap)] = new[] { LeasesAndOverlapCaseId },
-            [nameof(AllocationLifetime)] = new[] { AllocationLifetimeCaseId },
-            [nameof(GoalsAndSync)] = new[] { GoalsAndSyncCaseId },
-        };
-
-        internal static string[] GetExpectedCaseIds(string testMethodName)
-        {
-            if (!_expectedCaseMap.TryGetValue(testMethodName, out var ids))
-            {
-                throw new ArgumentException($"Unknown K-validation test method '{testMethodName}'.");
-            }
-
-            return ids;
-        }
-
         [UnityTest]
         public IEnumerator BoundsAndRollback()
         {
-            AssertNotConnected(nameof(BoundsAndRollback), BoundsAndRollbackCaseId);
+            AssertNotConnected(nameof(BoundsAndRollback));
             yield break;
         }
 
         [UnityTest]
         public IEnumerator BorrowAndMutation()
         {
-            AssertNotConnected(nameof(BorrowAndMutation), BorrowAndMutationCaseId);
+            AssertNotConnected(nameof(BorrowAndMutation));
             yield break;
         }
 
         [UnityTest]
         public IEnumerator DerivedAndConsumption()
         {
-            AssertNotConnected(nameof(DerivedAndConsumption), DerivedAndConsumptionCaseId);
+            AssertNotConnected(nameof(DerivedAndConsumption));
             yield break;
         }
 
         [UnityTest]
         public IEnumerator LeasesAndOverlap()
         {
-            AssertNotConnected(nameof(LeasesAndOverlap), LeasesAndOverlapCaseId);
+            AssertNotConnected(nameof(LeasesAndOverlap));
             yield break;
         }
 
         [UnityTest]
         public IEnumerator AllocationLifetime()
         {
-            AssertNotConnected(nameof(AllocationLifetime), AllocationLifetimeCaseId);
+            AssertNotConnected(nameof(AllocationLifetime));
             yield break;
         }
 
         [UnityTest]
         public IEnumerator GoalsAndSync()
         {
-            AssertNotConnected(nameof(GoalsAndSync), GoalsAndSyncCaseId);
+            AssertNotConnected(nameof(GoalsAndSync));
             yield break;
         }
 
-        private static void AssertNotConnected(string methodName, string caseId)
+        private static void AssertNotConnected(string methodName)
         {
-            Assert.Fail(
-                $"F-reopen skeleton: CrowdFoundationIntegrationTests.{methodName} ({caseId}) is not connected yet. "
-                    + "Requires external M acceptance and K-volume/K-execution/K-validation implementation."
-            );
+            var contract = CrowdGateContract.LoadFromEnvironment();
+            var fullName = typeof(CrowdFoundationIntegrationTests).FullName + "." + methodName;
+            var ids = contract.GetPlannedCaseIdsForTest(fullName);
+            Assert.Fail($"F-reopen skeleton: {fullName} ({ids.Length} frozen cases) is not connected.");
         }
     }
 }

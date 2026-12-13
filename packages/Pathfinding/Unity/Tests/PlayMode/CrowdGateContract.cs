@@ -57,19 +57,41 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly string BaselineCaseId;
         public readonly string Kind;
         public readonly GateComparisonOperator Operator;
-        public readonly GateRational Ratio;
+        public readonly GateRational Value;
+        public readonly string Metric,
+            Unit,
+            Window,
+            ZeroDenominator;
+        public readonly bool SameProcess;
 
-        public GateComparisonEdge(string baselineCaseId, string kind, GateComparisonOperator op, GateRational ratio)
+        public GateComparisonEdge(
+            string baselineCaseId,
+            string kind,
+            GateComparisonOperator op,
+            GateRational value,
+            string metric,
+            string unit,
+            string window,
+            string zeroDenominator,
+            bool sameProcess
+        )
         {
             BaselineCaseId = baselineCaseId ?? string.Empty;
             Kind = kind ?? string.Empty;
             Operator = op;
-            Ratio = ratio;
+            Value = value;
+            Metric = metric;
+            Unit = unit;
+            Window = window;
+            ZeroDenominator = zeroDenominator;
+            SameProcess = sameProcess;
         }
     }
 
     internal readonly struct GateCaseContract
     {
+        // Keep the full parsed input alongside the indexed fields. No second parse or file access.
+        public readonly IReadOnlyDictionary<string, object> Fields;
         public readonly string CaseId;
         public readonly string Group;
         public readonly string Terrain;
@@ -105,6 +127,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly string[] KnownNegativeIds;
 
         public GateCaseContract(
+            Dictionary<string, object> fields,
             string caseId,
             string group,
             string terrain,
@@ -139,6 +162,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             string[] knownNegativeIds
         )
         {
+            Fields = fields;
             CaseId = caseId;
             Group = group;
             Terrain = terrain;
@@ -245,7 +269,17 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
     internal sealed class CrowdFrozenContract
     {
+        public readonly IReadOnlyDictionary<string, object> Sections;
         public readonly int SchemaVersion;
+
+        public IReadOnlyDictionary<string, object> ResolvePopulation(string caseId, int seed)
+        {
+            var scenario = (Dictionary<string, object>)CasesById[caseId].Fields["scenario_spec"];
+            var ids = (Dictionary<string, object>)scenario["population_by_seed"];
+            var id = (string)ids[seed.ToString(CultureInfo.InvariantCulture)];
+            return (Dictionary<string, object>)((Dictionary<string, object>)Sections["populations"])[id];
+        }
+
         public readonly string ContractSha256;
         public readonly long ContractByteLength;
         public readonly string PlanSha256;
@@ -258,6 +292,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public readonly HashSet<string> ViolationIds;
 
         public CrowdFrozenContract(
+            Dictionary<string, object> sections,
             int schemaVersion,
             string contractSha256,
             long contractByteLength,
@@ -271,6 +306,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             HashSet<string> violationIds
         )
         {
+            Sections = sections;
             SchemaVersion = schemaVersion;
             ContractSha256 = contractSha256;
             ContractByteLength = contractByteLength;
@@ -327,7 +363,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             "06acabeb8c21c71e8856e8b22b65ccb8dba032ef3c71ba3ba7aae3ca4a901d2e";
         public const string ExpectedDemoVolumeAssetGuid = "f9819ec2151b0d3efa12d5823e146b54";
 
-        public const int ExpectedSchemaVersion = 2;
+        public const int ExpectedSchemaVersion = 3;
         public const int CaseIdTokenCount = 12;
         public const long BytesPerMiB = 1048576L;
         public const long BytesPerKiB = 1024L;
@@ -554,6 +590,42 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             RequireObject(root, "prng_spec");
             RequireObject(root, "f_reopen_legacy_h_policy");
 
+            foreach (
+                var section in new[]
+                {
+                    "windows",
+                    "deadlines",
+                    "quality_profiles",
+                    "cpu_profiles",
+                    "settings_contract",
+                    "input_bounds",
+                    "fixed_clock",
+                    "memory_tiers",
+                    "measurement_rules",
+                    "launch_plan",
+                    "input_schema",
+                    "terrain_specs",
+                    "populations",
+                    "stage_rules",
+                    "threshold_controls",
+                    "ground_adjustment",
+                }
+            )
+            {
+                RequireObject(root, section);
+            }
+            var groundAdj = RequireObject(root, "ground_adjustment");
+            var fourOrigins = RequireObject(groundAdj, "four_origins");
+            foreach (
+                var originKey in new[] { "W0_1_ground_bytes", "W0_1_tile_p95", "G1_ground_bytes", "G3_ground_p95" }
+            )
+            {
+                RequireArray(fourOrigins, originKey);
+            }
+            RequireObject(groundAdj, "tile32_lru_caps");
+
+            var stopStages = new Dictionary<string, string>(StringComparer.Ordinal);
+            var negBaselines = new Dictionary<string, string>(StringComparer.Ordinal);
             var negCatalogArr = RequireArray(root, "negative_catalog");
             var negCatalogMap = new Dictionary<string, string>(negCatalogArr.Count, StringComparer.Ordinal);
             for (var i = 0; i < negCatalogArr.Count; i++)
@@ -561,6 +633,26 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var nObj = RequireObjectElement(negCatalogArr[i], "negative_catalog");
                 var nid = RequireString(nObj, "id");
                 var nviol = RequireString(nObj, "expected_violation");
+                var mutObj = RequireObject(nObj, "mutation");
+                var baselineId = RequireString(mutObj, "normal_baseline_case_id");
+                if (
+                    string.IsNullOrEmpty(baselineId)
+                    || string.IsNullOrEmpty(RequireString(mutObj, "target_artifact"))
+                    || string.IsNullOrEmpty(RequireString(mutObj, "target_field"))
+                    || string.IsNullOrEmpty(RequireString(mutObj, "change_kind"))
+                    || !mutObj.ContainsKey("baseline_value")
+                    || !mutObj.ContainsKey("mutated_value")
+                    || mutObj["recompute_derived"] is not bool
+                )
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"negative_catalog entry '{nid}' is missing executable baseline/mutation fields."
+                    );
+                }
+
+                stopStages.Add(nid, RequireString(nObj, "expected_stop_stage"));
+                negBaselines.Add(nid, baselineId);
                 if (!violationSet.Contains(nviol))
                 {
                     throw new CrowdContractException(
@@ -588,6 +680,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 var cObj = RequireObjectElement(rawCases[i], "cases");
                 var parsed = ParseCase(cObj, negCatalogMap, referencedNegIds);
+                ValidateInputs(root, cObj, parsed, stopStages);
                 if (casesById.ContainsKey(parsed.CaseId))
                 {
                     throw new CrowdContractException(
@@ -606,6 +699,25 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     ViolationContractDiverged,
                     $"negative_catalog ({negCatalogMap.Count}) does not match referenced case known_negatives ({referencedNegIds.Count})."
                 );
+            }
+
+            foreach (var kv in negBaselines)
+            {
+                if (!casesById.TryGetValue(kv.Value, out var baselineCase))
+                {
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"negative_catalog entry '{kv.Key}' references missing normal_baseline_case_id '{kv.Value}'."
+                    );
+                }
+
+                if (Array.IndexOf(baselineCase.Stages, stopStages[kv.Key]) < 0)
+                {
+                    throw new CrowdContractException(
+                        ViolationCaseSet,
+                        $"negative_catalog entry '{kv.Key}' baseline '{kv.Value}' does not belong to stop stage '{stopStages[kv.Key]}'."
+                    );
+                }
             }
 
             // Verify every comparison edge and official counterpart targets an existing case_id.
@@ -694,6 +806,12 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var arr = RequireArrayElement(kv.Value, kv.Key);
                 var ids = ToStringArray(arr, kv.Key);
                 var stageSet = new HashSet<string>(ids, StringComparer.Ordinal);
+                if (
+                    stageSet.Count != ids.Length
+                    || RequireInt64(RequireObject(RequireObject(root, "stage_rules"), kv.Key), "planned_case_count")
+                        != ids.Length
+                )
+                    throw new CrowdContractException(ViolationCaseSet, kv.Key);
                 for (var i = 0; i < ids.Length; i++)
                 {
                     if (!casesById.ContainsKey(ids[i]))
@@ -720,16 +838,25 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 stageCaseIds.Add(kv.Key, ids);
             }
 
+            var mapped = new HashSet<string>(StringComparer.Ordinal);
             var teObj = RequireObject(root, "test_entrypoints");
             var testEntrypointCaseIds = new Dictionary<string, string[]>(teObj.Count, StringComparer.Ordinal);
             foreach (var kv in teObj)
             {
                 var arr = RequireArrayElement(kv.Value, kv.Key);
                 var ids = ToStringArray(arr, kv.Key);
+                foreach (var id in ids)
+                {
+                    if (!mapped.Add(id) || !casesById.TryGetValue(id, out var row) || row.TestFullName != kv.Key)
+                        throw new CrowdContractException(ViolationCaseSet, id);
+                }
                 testEntrypointCaseIds.Add(kv.Key, ids);
             }
 
+            if (mapped.Count != parsedCases.Length)
+                throw new CrowdContractException(ViolationCaseSet, "Incomplete test entrypoint coverage.");
             return new CrowdFrozenContract(
+                root,
                 schemaVersion,
                 actualSha,
                 contractUtf8Bytes.LongLength,
@@ -742,6 +869,94 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 groupCReferences,
                 violationSet
             );
+        }
+
+        private static void ValidateInputs(
+            Dictionary<string, object> root,
+            Dictionary<string, object> row,
+            GateCaseContract item,
+            Dictionary<string, string> stops
+        )
+        {
+            var input = RequireObject(row, "scenario_spec");
+            var id = item.CaseId;
+            var window = RequireObject(RequireObject(root, "windows"), RequireString(row, "window_id"));
+            RequireObject(RequireObject(root, "quality_profiles"), RequireString(row, "quality_profile"));
+            RequireObject(RequireObject(root, "terrain_specs"), RequireString(input, "terrain_spec_ref"));
+            RequireObject(row, "conditional_inputs");
+            RequireObject(row, "units");
+            foreach (var pair in RequireObject(row, "cpu_limits"))
+            {
+                var limit = RequireObjectElement(pair.Value, pair.Key);
+                ParseOperator(RequireString(limit, "op"));
+                RequireString(limit, "unit");
+                var value = RequireObject(limit, "value");
+                RequireInt64(value, "num");
+                if (RequireInt64(value, "den") <= 0)
+                    throw new CrowdContractException(ViolationContractDiverged, id);
+            }
+            foreach (var deadline in item.DeadlineIds)
+                RequireObject(RequireObject(root, "deadlines"), deadline);
+            foreach (var frame in item.FireFrames)
+            {
+                var end = RequireInt64(window, window.ContainsKey("tail_end") ? "tail_end" : "steady_end");
+                if (frame < 1 || frame > end)
+                    throw new CrowdContractException("WINDOW", id);
+            }
+            foreach (var raw in RequireArray(row, "known_negatives"))
+            {
+                var probe = RequireObjectElement(raw, id);
+                var stage = RequireString(probe, "expected_stop_stage");
+                if (stops[RequireString(probe, "id")] != stage || Array.IndexOf(item.Stages, stage) < 0)
+                    throw new CrowdContractException(ViolationCaseSet, id);
+            }
+            var trials = RequireObject(input, "trial_seed_map");
+            var seeds = new HashSet<long>();
+            foreach (var stage in item.Stages)
+            {
+                if (stage == "review" || stage == "land")
+                    continue;
+                var expected = RequireObject(
+                    RequireObject(RequireObject(root, "fixed_clock"), "trial_seed_schedule"),
+                    stage
+                );
+                var actual = RequireObject(trials, stage);
+                if (actual.Count != expected.Count)
+                    throw new CrowdContractException("TRIAL_SET", id);
+                foreach (var trial in expected)
+                {
+                    var list = RequireArray(actual, trial.Key);
+                    var required = RequireArrayElement(trial.Value, id);
+                    if (list.Count != required.Count)
+                        throw new CrowdContractException("TRIAL_SET", id);
+                    for (var j = 0; j < list.Count; j++)
+                    {
+                        if (list[j] is not long seed || !list[j].Equals(required[j]))
+                            throw new CrowdContractException("TRIAL_SET", id);
+                        seeds.Add(seed);
+                    }
+                }
+            }
+            if (seeds.Count == 0 || seeds.Count != RequireArray(input, "seed_set").Count)
+                throw new CrowdContractException("TRIAL_SET", id);
+            foreach (var seed in seeds)
+            {
+                var key = seed.ToString(CultureInfo.InvariantCulture);
+                var population = RequireObject(
+                    RequireObject(root, "populations"),
+                    RequireString(RequireObject(input, "population_by_seed"), key)
+                );
+                var initial = RequireString(RequireObject(input, "initial_state_sha256_by_seed"), key);
+                if (
+                    !RequireArray(input, "seed_set").Contains(seed)
+                    || !IsLowercaseHex64(initial)
+                    || (seed == SeedPrimary && initial != item.InitialStateSha256)
+                    || !IsLowercaseHex64(RequireString(RequireObject(input, "shared_input_sha256_by_seed"), key))
+                    || RequireArray(population, "agents").Count != item.TotalAgents
+                    || RequireArray(population, "goals").Count != RequireInt64(row, "goals")
+                )
+                    throw new CrowdContractException(ViolationContractDiverged, id);
+            }
         }
 
         private static GateCaseContract ParseCase(
@@ -779,12 +994,19 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             for (var i = 0; i < cmpArr.Count; i++)
             {
                 var cObj = RequireObjectElement(cmpArr[i], "comparisons");
-                var ratObj = RequireObject(cObj, "ratio");
+                var ratObj = RequireObject(cObj, "value");
                 edges[i] = new GateComparisonEdge(
                     RequireString(cObj, "baseline_case_id"),
                     RequireString(cObj, "kind"),
                     ParseOperator(RequireString(cObj, "op")),
-                    new GateRational(RequireInt64(ratObj, "num"), RequireInt64(ratObj, "den"))
+                    new GateRational(RequireInt64(ratObj, "num"), RequireInt64(ratObj, "den")),
+                    RequireString(cObj, "metric"),
+                    RequireString(cObj, "unit"),
+                    RequireString(cObj, "window"),
+                    RequireString(cObj, "zero_denominator"),
+                    cObj["same_process"] is bool same
+                        ? same
+                        : throw new CrowdContractException(ViolationCaseSet, caseId)
                 );
             }
 
@@ -835,6 +1057,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
 
             return new GateCaseContract(
+                obj,
                 caseId,
                 RequireString(obj, "group"),
                 RequireString(obj, "terrain"),
@@ -1142,6 +1365,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 while (_pos < _text.Length)
                 {
                     var ch = _text[_pos++];
+                    if (ch < ' ')
+                        throw new CrowdContractException(ViolationContractDiverged, "Unescaped control character.");
                     if (ch == '"')
                     {
                         return sb.ToString();
@@ -1219,6 +1444,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     _pos++;
                 }
 
+                if (
+                    _pos >= _text.Length
+                    || (_text[_pos] == '0' && _pos + 1 < _text.Length && char.IsDigit(_text[_pos + 1]))
+                )
+                    throw new CrowdContractException(ViolationContractDiverged, "Invalid integer.");
                 while (_pos < _text.Length && _text[_pos] >= '0' && _text[_pos] <= '9')
                 {
                     _pos++;
