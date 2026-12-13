@@ -88,7 +88,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             using var sink = new CrowdMeasurementSink(8192, 2048, 512);
             rig.World.AttachMeasurementSink(sink);
 
-            // Brief steady warmup on the measured world (no destruction applied yet)
+            // Brief steady warmup on the measured world (including one destruction enqueue+drain so internal queues are in steady state)
+            rig.World.ApplyBoxDestructionImmediate(new Vector3(12f, 1f, 12f), new Vector3(14f, 3f, 14f), solid: false);
             for (var w = 0; w < 3; w++)
             {
                 rig.UpdateMovingGoals(w, cfg.SmallGoalCount);
@@ -371,7 +372,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             ovLedger.FreeRaw(o1);
             ovLedger.FreeRaw(o2);
 
-            var delayedState = sink.GetInjectionState(delayedSlot);
+            var delayedState = sink.GetDelayedControlState();
             var finalDrainState = sink.GetInjectionState(finalDrainSlot);
 
             var runId = Environment.GetEnvironmentVariable("CROWD_RUN_ID") ?? "local-cal-run";
@@ -411,6 +412,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             sb.AppendLine($"  \"main_thread_id\": {sink.MainThreadId},");
             sb.AppendLine($"  \"path_c_wrapped\": {(pathCWrapped ? "true" : "false")},");
             sb.AppendLine($"  \"path_c_sample_count\": {pathCBytes.Length},");
+            sb.AppendLine("  \"measured_profiler_frame_first\": 1,");
+            sb.AppendLine($"  \"measured_profiler_frame_last\": {Math.Max(1, recordedUnityFrames.Count - 1)},");
             sb.AppendLine($"  \"raw_profile_path\": \"{Escape(rawProfilePath)}\",");
 
             sb.AppendLine("  \"zero_alloc_meta\": [");

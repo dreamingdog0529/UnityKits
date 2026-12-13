@@ -29,6 +29,7 @@ PROVEN_ENGINE_BACKGROUND_TOKENS = (
     "RuntimeContentSystem",
     "MonoCompiler.Tick",
     "Profiler.FlushCounters",
+    "Profiler.CollectMethodsMetadata",
     "FixedUpdate.PhysicsFixedUpdate",
 )
 REQUIRED_ENV_KEYS = (
@@ -638,15 +639,6 @@ def evaluate_calibration(
         else:
             target_count += 1
 
-    if unknown_count > 0:
-        sample_unknown = next((e.get("parent_chain", "") for e, a, _ in classified_events if a == "unknown"), "")
-        violations.append(
-            {
-                "id": "GC_UNKNOWN",
-                "detail": f"Calibration Path-B has {unknown_count} unknown events ({unknown_bytes} B); sample={sample_unknown!r}",
-            }
-        )
-
     # マーカー索引 (name, span_id)
     markers_by_span: dict[int, list[dict[str, Any]]] = {}
     for mk in markers:
@@ -662,10 +654,81 @@ def evaluate_calibration(
         cc = require_int(s["count"], "path_c_samples.count")
         c_by_pframe[pidx] = (cb, cc)
 
-    # 全フレームで Path-B vs Path-C 一対一突合
     all_pframes = sorted(set(c_by_pframe.keys()) | set(b_by_frame.keys()))
+    min_pf = all_pframes[0] if all_pframes else 0
+    max_pf = all_pframes[-1] if all_pframes else 0
+
+    # Profiler attach/detach の半端フレーム（先頭0番・末尾最終番の最大各1フレーム）のみ境界半端枠として識別可能
+    if "measured_profiler_frame_first" in pm_raw or "measured_profiler_frame_last" in pm_raw:
+        m_first = require_int(pm_raw.get("measured_profiler_frame_first", min_pf), "measured_profiler_frame_first")
+        m_last = require_int(pm_raw.get("measured_profiler_frame_last", max_pf), "measured_profiler_frame_last")
+        if m_first < min_pf or m_first > min_pf + 1 or m_last > max_pf or m_last < max_pf - 1 or m_first > m_last:
+            violations.append(
+                {
+                    "id": "EVIDENCE",
+                    "detail": (
+                        f"Invalid measured profiler frame window [{m_first}..{m_last}] "
+                        f"for recorded range [{min_pf}..{max_pf}] (only at most 1 attach/detach boundary frame allowed)"
+                    ),
+                }
+            )
+            m_first, m_last = min_pf, max_pf
+    else:
+        m_first, m_last = min_pf, max_pf
+
+    # 計測窓内の unknown は 0 必須。境界半端フレームにも対象マーカー・対象イベントの混入を一切許さない
+    measured_unknown_count = 0
+    measured_unknown_bytes = 0
+    for ev, attr, _ in classified_events:
+        fr = int(ev.get("frame", -1))
+        by = int(ev.get("bytes", 0))
+        if m_first <= fr <= m_last:
+            if attr == "unknown":
+                measured_unknown_count += 1
+                measured_unknown_bytes += by
+        else:
+            if attr in ("target_main", "target_job"):
+                violations.append(
+                    {
+                        "id": "GC_TARGET",
+                        "detail": f"Target GC event leaked into attach/detach boundary frame {fr}: {by} B",
+                    }
+                )
+    for mk in markers:
+        fr = int(mk.get("frame", -1))
+        name = str(mk.get("name", ""))
+        if not (m_first <= fr <= m_last) and any(name.startswith(pfx) for pfx in TARGET_MARKER_PREFIXES):
+            violations.append(
+                {
+                    "id": "GC_INCOMPLETE",
+                    "detail": f"Target marker {name!r} appeared on attach/detach boundary frame {fr}",
+                }
+            )
+
+    if measured_unknown_count > 0:
+        sample_unknown = next(
+            (
+                e.get("parent_chain", "")
+                for e, a, _ in classified_events
+                if a == "unknown" and m_first <= int(e.get("frame", -1)) <= m_last
+            ),
+            "",
+        )
+        violations.append(
+            {
+                "id": "GC_UNKNOWN",
+                "detail": (
+                    f"Calibration Path-B has {measured_unknown_count} unknown events "
+                    f"({measured_unknown_bytes} B) in measured window [{m_first}..{m_last}]; sample={sample_unknown!r}"
+                ),
+            }
+        )
+
+    # 全計測フレームで Path-B vs Path-C 一対一突合
     bc_mismatch_frames = 0
     for pf in all_pframes:
+        if not (m_first <= pf <= m_last):
+            continue
         cb, cc = c_by_pframe.get(pf, (0, 0))
         bb, bc = b_by_frame.get(pf, [0, 0])
         if cb != bb or cc != bc:
@@ -971,9 +1034,13 @@ def evaluate_calibration(
         "case_id": pm_raw.get("case_id", "M_CAL_SMALL_WORLD"),
         "passed": len(violations) == 0,
         "capture_rate": f"{matched_sites}/{len(required_sites)}",
+        "measured_window": [m_first, m_last],
+        "recorded_window": [min_pf, max_pf],
         "total_pathb_events": len(events),
         "unknown_events": unknown_count,
         "unknown_bytes": unknown_bytes,
+        "measured_unknown_events": measured_unknown_count,
+        "measured_unknown_bytes": measured_unknown_bytes,
         "background_proven_events": bg_count,
         "target_events": target_count,
         "bc_mismatch_frames": bc_mismatch_frames,

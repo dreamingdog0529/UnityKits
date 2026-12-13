@@ -543,6 +543,40 @@ class CheckCrowdGatesTests(unittest.TestCase):
         self.assertFalse(res_ng["passed"])
         self.assertTrue(any(v["id"] == "GC_INCOMPLETE" and "HpaStar.Channel1000" in v["detail"] for v in res_ng["violations"]))
 
+    def test_calibration_boundary_window_guards(self) -> None:
+        pm, pb = _make_valid_calibration()
+        # 2フレーム以上を境界として除外しようとする改ざん -> EVIDENCE で拒否
+        pm_wide = copy.deepcopy(pm)
+        pm_wide["measured_profiler_frame_first"] = 3
+        pm_wide["measured_profiler_frame_last"] = 16
+        res_wide = MOD.evaluate_calibration(pm_wide, pb, self.config)
+        self.assertFalse(res_wide["passed"])
+        self.assertTrue(any(v["id"] == "EVIDENCE" and "measured profiler frame window" in v["detail"] for v in res_wide["violations"]))
+
+        # attach境界フレーム0に対象GCイベントが漏れた場合 -> GC_TARGET で拒否
+        pm_b = copy.deepcopy(pm)
+        pb_b = copy.deepcopy(pb)
+        pm_b["measured_profiler_frame_first"] = 1
+        pm_b["measured_profiler_frame_last"] = 17
+        pb_b["events"].append(
+            {
+                "frame": 0,
+                "thread_name": "Main Thread",
+                "thread_id": 1,
+                "sample_index": 999,
+                "bytes": 64,
+                "span_id": 0,
+                "active_marker": "Crowd.Warmup",
+                "parent_chain": "Main Thread > Crowd.Warmup",
+                "inside_injection_probe": False,
+                "inside_delayed_control": False,
+                "inside_final_drain_control": False,
+            }
+        )
+        res_leak = MOD.evaluate_calibration(pm_b, pb_b, self.config)
+        self.assertFalse(res_leak["passed"])
+        self.assertTrue(any(v["id"] == "GC_TARGET" and "boundary frame 0" in v["detail"] for v in res_leak["violations"]))
+
 
 if __name__ == "__main__":
     unittest.main()

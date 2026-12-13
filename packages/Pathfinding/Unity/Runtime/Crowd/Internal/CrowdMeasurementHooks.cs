@@ -324,6 +324,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         private readonly CrowdSyncFactRow[] _syncFacts;
         private readonly CrowdConsumptionFactRow[] _consumptionFacts;
         private NativeArray<CrowdInjectionState> _injections;
+        private NativeArray<CrowdInjectionState> _delayedControlStates;
         private readonly int _mainThreadId;
         private int _spanCount;
         private int _jobExecutionCount;
@@ -357,6 +358,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             _syncFacts = new CrowdSyncFactRow[Math.Max(64, maxSteps * 4)];
             _consumptionFacts = new CrowdConsumptionFactRow[Math.Max(64, maxSteps)];
             _injections = new NativeArray<CrowdInjectionState>(MaxInjectionSlots, Allocator.Persistent);
+            _delayedControlStates = new NativeArray<CrowdInjectionState>(1, Allocator.Persistent);
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
         }
 
@@ -373,6 +375,8 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             {
                 _injections[i] = default;
             }
+
+            _delayedControlStates[0] = default;
         }
 
         public long NextSpanId() => Interlocked.Increment(ref _nextSpanId);
@@ -631,32 +635,37 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 };
                 current = job.Schedule(current);
                 JobHandle.ScheduleBatchedJobs();
+                break;
             }
 
             return current;
         }
 
+        public CrowdInjectionState GetDelayedControlState() => _delayedControlStates[0];
+
         public JobHandle ScheduleDelayedControlProbe(int payloadBytes, int frame, out int slot)
         {
-            slot = ArmInjection(CrowdTraceSite.DelayedControl, payloadBytes, targetStepId: 0L);
-            if (slot < 0)
+            slot = 0;
+            var spanId = NextSpanId();
+            var st = new CrowdInjectionState
             {
-                return default;
-            }
-
-            var st = _injections[slot];
-            st.Armed = 0;
-            st.Frame = frame;
-            _injections[slot] = st;
+                Site = CrowdTraceSite.DelayedControl,
+                PayloadBytes = payloadBytes,
+                SpanId = spanId,
+                TargetStepId = 0L,
+                Armed = 0,
+                Frame = frame,
+            };
+            _delayedControlStates[0] = st;
 
             var job = new CrowdAllocationProbeJob
             {
                 PayloadBytes = st.PayloadBytes,
                 SpanId = st.SpanId,
                 MainThreadId = _mainThreadId,
-                SlotIndex = slot,
+                SlotIndex = 0,
                 IsDelayedControl = 1,
-                States = _injections,
+                States = _delayedControlStates,
             };
             var handle = job.Schedule();
             JobHandle.ScheduleBatchedJobs();
@@ -674,6 +683,11 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             if (_injections.IsCreated)
             {
                 _injections.Dispose();
+            }
+
+            if (_delayedControlStates.IsCreated)
+            {
+                _delayedControlStates.Dispose();
             }
 
             if (_jobExecutions.IsCreated)
