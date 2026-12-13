@@ -617,7 +617,63 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 RequireObject(root, section);
             }
             var rawStreamSchemas = RequireObject(root, "raw_stream_schemas");
+            var universalJoinColumns = new[]
+            {
+                "run_id",
+                "candidate_sha",
+                "trial",
+                "seed",
+                "case_id",
+                "process_id",
+                "execution_frame",
+                "step_world_id",
+                "step_id",
+                "sequence",
+            };
+            foreach (var rsKv in rawStreamSchemas)
+            {
+                var streamObj = RequireObjectElement(rsKv.Value, rsKv.Key);
+                var colsObj = RequireObject(streamObj, "columns");
+                for (var u = 0; u < universalJoinColumns.Length; u++)
+                {
+                    if (!colsObj.ContainsKey(universalJoinColumns[u]))
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"raw_stream_schemas['{rsKv.Key}'] is missing universal join column '{universalJoinColumns[u]}'."
+                        );
+                    }
+                }
+            }
+
             var artifactSchemas = RequireObject(root, "artifact_schemas");
+            var anchorFields = RequireObject(RequireObject(artifactSchemas, "anchor.json"), "fields");
+            foreach (
+                var anchorKey in new[]
+                {
+                    "impl_id",
+                    "run_id",
+                    "contract_schema_version",
+                    "f_reopen_commit_sha",
+                    "f_reopen_tree_sha",
+                    "contract_byte_length",
+                    "contract_sha256",
+                    "plan_sha256",
+                    "design_review_r_sha256",
+                    "design_sha256",
+                    "sealed_at_utc",
+                }
+            )
+            {
+                if (!anchorFields.ContainsKey(anchorKey))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"artifact_schemas['anchor.json'] is missing required field '{anchorKey}'."
+                    );
+                }
+            }
+
             var groundAdj = RequireObject(root, "ground_adjustment");
             var fourOrigins = RequireObject(groundAdj, "four_origins");
             foreach (
@@ -627,6 +683,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 RequireArray(fourOrigins, originKey);
             }
             RequireObject(groundAdj, "tile32_lru_caps");
+
+            var thresholdControls = RequireObject(root, "threshold_controls");
+            foreach (var tcKv in thresholdControls)
+            {
+                var tcObj = RequireObjectElement(tcKv.Value, tcKv.Key);
+                var tcMut = RequireObject(tcObj, "mutation");
+                ValidateMutationSchema(tcKv.Key, tcMut, rawStreamSchemas, artifactSchemas);
+            }
 
             var stopStages = new Dictionary<string, string>(StringComparer.Ordinal);
             var negBaselines = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -661,34 +725,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     );
                 }
 
-                if (
-                    targetArtifact.StartsWith("raw_json.", StringComparison.Ordinal)
-                    && !string.Equals(targetArtifact, "raw_json.summary", StringComparison.Ordinal)
-                )
-                {
-                    var streamName = targetArtifact.Substring("raw_json.".Length);
-                    var streamObj = RequireObject(rawStreamSchemas, streamName);
-                    var colsObj = RequireObject(streamObj, "columns");
-                    if (!colsObj.ContainsKey(targetField))
-                    {
-                        throw new CrowdContractException(
-                            ViolationContractDiverged,
-                            $"negative_catalog entry '{nid}' target_field '{targetField}' not frozen in raw_stream_schemas['{streamName}']."
-                        );
-                    }
-                }
-                else
-                {
-                    var artObj = RequireObject(artifactSchemas, targetArtifact);
-                    var fieldsObj = RequireObject(artObj, "fields");
-                    if (!fieldsObj.ContainsKey(targetField))
-                    {
-                        throw new CrowdContractException(
-                            ViolationContractDiverged,
-                            $"negative_catalog entry '{nid}' target_field '{targetField}' not frozen in artifact_schemas['{targetArtifact}']."
-                        );
-                    }
-                }
+                ValidateMutationSchema(nid, mutObj, rawStreamSchemas, artifactSchemas);
 
                 stopStages.Add(nid, RequireString(nObj, "expected_stop_stage"));
                 negBaselines.Add(nid, baselineId);
@@ -975,6 +1012,99 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             );
         }
 
+        private static void ValidateMutationSchema(
+            string entryId,
+            Dictionary<string, object> mutObj,
+            Dictionary<string, object> rawStreamSchemas,
+            Dictionary<string, object> artifactSchemas
+        )
+        {
+            var targetArtifact = RequireString(mutObj, "target_artifact");
+            var targetField = RequireString(mutObj, "target_field");
+            var changeKind = RequireString(mutObj, "change_kind");
+            var rowSelector = RequireObject(mutObj, "row_selector");
+
+            Dictionary<string, object> schemaFields;
+            if (
+                targetArtifact.StartsWith("raw_json.", StringComparison.Ordinal)
+                && !string.Equals(targetArtifact, "raw_json.summary", StringComparison.Ordinal)
+            )
+            {
+                var streamName = targetArtifact.Substring("raw_json.".Length);
+                var streamObj = RequireObject(rawStreamSchemas, streamName);
+                schemaFields = RequireObject(streamObj, "columns");
+            }
+            else
+            {
+                var artObj = RequireObject(artifactSchemas, targetArtifact);
+                schemaFields = RequireObject(artObj, "fields");
+            }
+
+            if (!schemaFields.TryGetValue(targetField, out var fieldDefObj))
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"Mutation entry '{entryId}' target_field '{targetField}' not frozen in '{targetArtifact}'."
+                );
+            }
+
+            var fieldDef = RequireObjectElement(fieldDefObj, targetField);
+            if (fieldDef.TryGetValue("derived", out var derivedObj) && derivedObj is bool isDerived && isDerived)
+            {
+                throw new CrowdContractException(
+                    ViolationContractDiverged,
+                    $"Mutation entry '{entryId}' targets derived field '{targetArtifact}.{targetField}'."
+                );
+            }
+
+            foreach (var selKey in rowSelector.Keys)
+            {
+                if (!schemaFields.ContainsKey(selKey))
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Mutation entry '{entryId}' row_selector key '{selKey}' is not a frozen column of '{targetArtifact}'."
+                    );
+                }
+            }
+
+            if (fieldDef.TryGetValue("type", out var typeObj) && typeObj is string fieldType)
+            {
+                var isIntType =
+                    string.Equals(fieldType, "int64", StringComparison.Ordinal)
+                    || string.Equals(fieldType, "uint64", StringComparison.Ordinal)
+                    || string.Equals(fieldType, "int32", StringComparison.Ordinal);
+                if (isIntType)
+                {
+                    if (!mutObj.TryGetValue("baseline_value", out var baseVal) || baseVal is not long)
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Mutation entry '{entryId}' baseline_value must be exact integer for '{targetArtifact}.{targetField}' ({fieldType})."
+                        );
+                    }
+
+                    if (!mutObj.TryGetValue("mutated_value", out var mutVal))
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Mutation entry '{entryId}' missing mutated_value."
+                        );
+                    }
+
+                    var allowNullForOmit =
+                        mutVal == null && string.Equals(changeKind, "omit_field", StringComparison.Ordinal);
+                    if (!allowNullForOmit && mutVal is not long)
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"Mutation entry '{entryId}' mutated_value must be exact integer for '{targetArtifact}.{targetField}' ({fieldType})."
+                        );
+                    }
+                }
+            }
+        }
+
         private static void ValidateInputs(
             Dictionary<string, object> root,
             Dictionary<string, object> row,
@@ -984,6 +1114,24 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         {
             var input = RequireObject(row, "scenario_spec");
             var id = item.CaseId;
+            var rawStreamSchemas = RequireObject(root, "raw_stream_schemas");
+            var artifactSchemas = RequireObject(root, "artifact_schemas");
+            foreach (var rs in item.RequiredRawStreams)
+            {
+                if (!rawStreamSchemas.ContainsKey(rs))
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Case '{id}' requires unfrozen raw stream '{rs}'."
+                    );
+            }
+            foreach (var ev in item.EvidenceTypes)
+            {
+                if (!artifactSchemas.ContainsKey(ev))
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"Case '{id}' requires unfrozen evidence_type '{ev}'."
+                    );
+            }
             var window = RequireObject(RequireObject(root, "windows"), RequireString(row, "window_id"));
             RequireObject(RequireObject(root, "quality_profiles"), RequireString(row, "quality_profile"));
             RequireObject(RequireObject(root, "terrain_specs"), RequireString(input, "terrain_spec_ref"));
