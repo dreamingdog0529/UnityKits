@@ -609,11 +609,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     "stage_rules",
                     "threshold_controls",
                     "ground_adjustment",
+                    "raw_stream_schemas",
+                    "artifact_schemas",
                 }
             )
             {
                 RequireObject(root, section);
             }
+            var rawStreamSchemas = RequireObject(root, "raw_stream_schemas");
+            var artifactSchemas = RequireObject(root, "artifact_schemas");
             var groundAdj = RequireObject(root, "ground_adjustment");
             var fourOrigins = RequireObject(groundAdj, "four_origins");
             foreach (
@@ -626,6 +630,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
             var stopStages = new Dictionary<string, string>(StringComparer.Ordinal);
             var negBaselines = new Dictionary<string, string>(StringComparer.Ordinal);
+            var negTargetArtifacts = new Dictionary<string, string>(StringComparer.Ordinal);
             var negCatalogArr = RequireArray(root, "negative_catalog");
             var negCatalogMap = new Dictionary<string, string>(negCatalogArr.Count, StringComparer.Ordinal);
             for (var i = 0; i < negCatalogArr.Count; i++)
@@ -635,13 +640,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var nviol = RequireString(nObj, "expected_violation");
                 var mutObj = RequireObject(nObj, "mutation");
                 var baselineId = RequireString(mutObj, "normal_baseline_case_id");
+                var targetArtifact = RequireString(mutObj, "target_artifact");
+                var targetField = RequireString(mutObj, "target_field");
                 if (
                     string.IsNullOrEmpty(baselineId)
-                    || string.IsNullOrEmpty(RequireString(mutObj, "target_artifact"))
-                    || string.IsNullOrEmpty(RequireString(mutObj, "target_field"))
+                    || string.IsNullOrEmpty(targetArtifact)
+                    || string.IsNullOrEmpty(targetField)
                     || string.IsNullOrEmpty(RequireString(mutObj, "change_kind"))
+                    || !mutObj.ContainsKey("row_selector")
                     || !mutObj.ContainsKey("baseline_value")
                     || !mutObj.ContainsKey("mutated_value")
+                    || mutObj["baseline_value"] is bool
+                    || mutObj["mutated_value"] is bool
                     || mutObj["recompute_derived"] is not bool
                 )
                 {
@@ -651,8 +661,38 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     );
                 }
 
+                if (
+                    targetArtifact.StartsWith("raw_json.", StringComparison.Ordinal)
+                    && !string.Equals(targetArtifact, "raw_json.summary", StringComparison.Ordinal)
+                )
+                {
+                    var streamName = targetArtifact.Substring("raw_json.".Length);
+                    var streamObj = RequireObject(rawStreamSchemas, streamName);
+                    var colsObj = RequireObject(streamObj, "columns");
+                    if (!colsObj.ContainsKey(targetField))
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"negative_catalog entry '{nid}' target_field '{targetField}' not frozen in raw_stream_schemas['{streamName}']."
+                        );
+                    }
+                }
+                else
+                {
+                    var artObj = RequireObject(artifactSchemas, targetArtifact);
+                    var fieldsObj = RequireObject(artObj, "fields");
+                    if (!fieldsObj.ContainsKey(targetField))
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"negative_catalog entry '{nid}' target_field '{targetField}' not frozen in artifact_schemas['{targetArtifact}']."
+                        );
+                    }
+                }
+
                 stopStages.Add(nid, RequireString(nObj, "expected_stop_stage"));
                 negBaselines.Add(nid, baselineId);
+                negTargetArtifacts.Add(nid, targetArtifact);
                 if (!violationSet.Contains(nviol))
                 {
                     throw new CrowdContractException(
@@ -717,6 +757,70 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                         ViolationCaseSet,
                         $"negative_catalog entry '{kv.Key}' baseline '{kv.Value}' does not belong to stop stage '{stopStages[kv.Key]}'."
                     );
+                }
+
+                var baselineExecKind = OptionalString(
+                    (Dictionary<string, object>)baselineCase.Fields,
+                    "execution_kind"
+                );
+                if (
+                    string.Equals(baselineExecKind, "archive", StringComparison.Ordinal)
+                    || string.Equals(baselineCase.ControlKind, "conditional", StringComparison.Ordinal)
+                    || string.Equals(baselineCase.ControlKind, "negative_probe", StringComparison.Ordinal)
+                )
+                {
+                    throw new CrowdContractException(
+                        ViolationContractDiverged,
+                        $"negative_catalog entry '{kv.Key}' baseline '{kv.Value}' cannot be archive/conditional/negative_probe."
+                    );
+                }
+
+                var targetArt = negTargetArtifacts[kv.Key];
+                if (
+                    targetArt.StartsWith("raw_json.", StringComparison.Ordinal)
+                    && !string.Equals(targetArt, "raw_json.summary", StringComparison.Ordinal)
+                )
+                {
+                    var reqStream = targetArt.Substring("raw_json.".Length);
+                    if (Array.IndexOf(baselineCase.RequiredRawStreams, reqStream) < 0)
+                    {
+                        throw new CrowdContractException(
+                            ViolationContractDiverged,
+                            $"negative_catalog entry '{kv.Key}' targets stream '{reqStream}' not required by baseline '{kv.Value}'."
+                        );
+                    }
+                }
+            }
+
+            // Verify every 4-origin ground_adjustment chain shares identical terrain_spec_ref with its origin.
+            foreach (var originKv in fourOrigins)
+            {
+                var chainsArr = RequireArrayElement(originKv.Value, originKv.Key);
+                for (var ci = 0; ci < chainsArr.Count; ci++)
+                {
+                    var chArr = RequireArrayElement(chainsArr[ci], originKv.Key);
+                    if (chArr.Count < 2)
+                        continue;
+                    var originId = RequireStringElement(chArr[0], originKv.Key);
+                    var originTerrain = RequireString(
+                        RequireObject((Dictionary<string, object>)casesById[originId].Fields, "scenario_spec"),
+                        "terrain_spec_ref"
+                    );
+                    for (var si = 1; si < chArr.Count; si++)
+                    {
+                        var stepId = RequireStringElement(chArr[si], originKv.Key);
+                        var stepTerrain = RequireString(
+                            RequireObject((Dictionary<string, object>)casesById[stepId].Fields, "scenario_spec"),
+                            "terrain_spec_ref"
+                        );
+                        if (!string.Equals(originTerrain, stepTerrain, StringComparison.Ordinal))
+                        {
+                            throw new CrowdContractException(
+                                ViolationContractDiverged,
+                                $"ground_adjustment chain '{originKv.Key}' case '{stepId}' terrain_spec_ref diverges from origin '{originId}'."
+                            );
+                        }
+                    }
                 }
             }
 
