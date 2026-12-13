@@ -1,6 +1,6 @@
 # UnityKits.Pathfinding
 
-地面 `Ground`・サーフェス `Surface`・飛行 `Air` の 3 移動種別を共通モデルで扱う 3D 経路探索パッケージ。Pure C# コア、Unity 6000.6 / Burst・Jobs 最適化アダプタ、Godot 4 .NET アダプタで構成する。バージョンは `0.4.0`。
+地面 `Ground`・サーフェス `Surface`・飛行 `Air` の 3 移動種別を共通モデルで扱う 3D 経路探索パッケージ。Pure C# コア、Unity 6000.6 / Burst・Jobs 最適化アダプタ、Godot 4 .NET アダプタで構成する。バージョンは `0.5.0`。
 
 ## パッケージ構成
 
@@ -18,6 +18,12 @@
 - **A\* / HPA\* パスファインディング**: `UnityKits.Pathfinding.AStar` は短距離の直接 3D A\*、中長距離の階層型 HPA\*、32 エリア通行コストと回避、Area-Only 局所更新、ソート済み 3D 空間ハッシュと ORCA 局所衝突回避の `LocalAvoidanceSimulation` を提供する。
 - **Godot NavigationServer3D 連携と非対応範囲**: `UnityKits.Pathfinding.Godot` は `NavigationServer3D` マップをバックエンドとする `GodotPathfindingWorld` と RVO2 回避をラップする `GodotLocalAvoidanceSimulation` を提供し、`IPathfindingWorld` 共通インターフェースで扱える。なお Godot アダプタは `NavigationServer3D` 上の 3D 経路探索および RVO2 回避に対応しており、Unity 側のボクセルベース `Surface` 壁・天井歩行および 3 形態群衆ソルバーは非対応である。
 - **Editor 可視化スコープ**: `UnityKits.Pathfinding.Editor` は `NavigationVolumeAsset` のベイクウィンドウおよび Scene ビューギズモ可視化を担当し、ランタイムの群衆フィールドオーバーレイ描画はデモまたは利用側シーンで制御する。
+
+## 0.5.0 への移行と測定範囲
+
+- 旧密格子の `IFlowField` と `FlowFieldWorld` をはじめとする旧 FlowField 公開 API は撤去済みで、互換ラッパーは提供しない。群衆移動は `ICrowdNavigationWorld` と `CrowdNavigationWorld` へ移行する。
+- `com.unity.entities` は UPM の必須依存ではない。Entities 連携は対応パッケージがそろったプロジェクトでのみ有効化する。
+- 群衆の性能値は目標更新・地形変更の適用・物理吸着・群衆更新・Transform 同期を含む範囲で扱う。部分区間の値や Editor 測定から実機性能は推定しない。
 
 ## ボクセルサイズとエージェント半径
 
