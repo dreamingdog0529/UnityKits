@@ -371,6 +371,8 @@ namespace UnityKits.Pathfinding.Crowd
         internal long LastGroundPreEndTick { get; private set; }
         internal long LastSurfacePreBeginTick { get; private set; }
         internal long LastSurfacePreEndTick { get; private set; }
+        internal long LastSurfacePostBeginTick { get; private set; }
+        internal long LastSurfacePostEndTick { get; private set; }
         internal long LastAirPreBeginTick { get; private set; }
         internal long LastAirPreEndTick { get; private set; }
         internal long LastSyncJoinPostBeginTick { get; private set; }
@@ -409,6 +411,121 @@ namespace UnityKits.Pathfinding.Crowd
 
             var overlap = math.min(e1, e2) - math.max(b1, b2);
             return overlap > 0L ? len1 + len2 - overlap : len1 + len2;
+        }
+
+        private static long IntervalUnionTicks3(long b1, long e1, long b2, long e2, long b3, long e3)
+        {
+            // Sort up to 3 valid intervals [b, e] and sum merged lengths without heap allocation.
+            long s0b = 0L,
+                s0e = 0L,
+                s1b = 0L,
+                s1e = 0L,
+                s2b = 0L,
+                s2e = 0L;
+            var n = 0;
+            if (e1 > b1)
+            {
+                s0b = b1;
+                s0e = e1;
+                n = 1;
+            }
+
+            if (e2 > b2)
+            {
+                if (n == 0)
+                {
+                    s0b = b2;
+                    s0e = e2;
+                }
+                else
+                {
+                    s1b = b2;
+                    s1e = e2;
+                }
+
+                n++;
+            }
+
+            if (e3 > b3)
+            {
+                if (n == 0)
+                {
+                    s0b = b3;
+                    s0e = e3;
+                }
+                else if (n == 1)
+                {
+                    s1b = b3;
+                    s1e = e3;
+                }
+                else
+                {
+                    s2b = b3;
+                    s2e = e3;
+                }
+
+                n++;
+            }
+
+            if (n == 0)
+            {
+                return 0L;
+            }
+
+            if (n == 1)
+            {
+                return s0e - s0b;
+            }
+
+            if (n == 2)
+            {
+                return IntervalUnionTicks(s0b, s0e, s1b, s1e);
+            }
+
+            if (s1b < s0b)
+            {
+                (s0b, s1b) = (s1b, s0b);
+                (s0e, s1e) = (s1e, s0e);
+            }
+
+            if (s2b < s1b)
+            {
+                (s1b, s2b) = (s2b, s1b);
+                (s1e, s2e) = (s2e, s1e);
+            }
+
+            if (s1b < s0b)
+            {
+                (s0b, s1b) = (s1b, s0b);
+                (s0e, s1e) = (s1e, s0e);
+            }
+
+            var total = 0L;
+            var curB = s0b;
+            var curE = s0e;
+            if (s1b <= curE)
+            {
+                curE = math.max(curE, s1e);
+            }
+            else
+            {
+                total += curE - curB;
+                curB = s1b;
+                curE = s1e;
+            }
+
+            if (s2b <= curE)
+            {
+                curE = math.max(curE, s2e);
+            }
+            else
+            {
+                total += curE - curB;
+                curB = s2b;
+                curE = s2e;
+            }
+
+            return total + (curE - curB);
         }
 
         private static void AccumulateSurfaceChunkRequest(Dictionary<int3, byte> map, int3 cc, byte slotBit)
@@ -2180,7 +2297,29 @@ namespace UnityKits.Pathfinding.Crowd
                 }
             }
 
-            var parallelJoinT1 = Stopwatch.GetTimestamp();
+            var surfacePostT0 = Stopwatch.GetTimestamp();
+            if (sActive)
+            {
+                // Design §3.5: Surface span owns post-join field result commit/invalidation and next raycast scheduling.
+                _surfaceField.CompletePendingFieldJobs();
+                if (_settings.EnablePhysicsFootholdRaycast)
+                {
+                    _surfaceField.ScheduleDelayedPhysicsRaycasts(
+                        _surfacePool.Positions.AsArray(),
+                        _surfacePool.Normals.AsArray(),
+                        _surfacePool.ActiveFlags.AsArray(),
+                        sCount,
+                        _hasFocusPosition,
+                        _hasFocusPosition ? _focusPosition : float3.zero
+                    );
+                }
+            }
+
+            var surfacePostT1 = Stopwatch.GetTimestamp();
+            LastSurfacePostBeginTick = surfacePostT0;
+            LastSurfacePostEndTick = surfacePostT1;
+
+            var joinPostT0 = Stopwatch.GetTimestamp();
 
             LastGroundPreBeginTick = preStepT0;
             LastGroundPreEndTick = gActive ? math.max(preStepT0, _groundPreEndTickScratch[0]) : preStepT0;
@@ -2192,45 +2331,10 @@ namespace UnityKits.Pathfinding.Crowd
             var gT1 = gActive ? math.max(gT0, _groundEndTickScratch[0]) : gT0;
             var sT1 = sActive ? math.max(sT0, _surfaceEndTickScratch[0]) : sT0;
             var aT1 = aActive ? math.max(aT0, _airEndTickScratch[0]) : aT0;
-            long maxModeEndTick = 0L;
-            if (gActive && gT1 > maxModeEndTick)
-            {
-                maxModeEndTick = gT1;
-            }
-
-            if (sActive && sT1 > maxModeEndTick)
-            {
-                maxModeEndTick = sT1;
-            }
-
-            if (aActive && aT1 > maxModeEndTick)
-            {
-                maxModeEndTick = aT1;
-            }
-
-            var joinPostT0 = maxModeEndTick > 0L ? math.min(parallelJoinT1, maxModeEndTick) : parallelJoinT1;
-
-            if (sActive)
-            {
-                // Apply worker-computed UsedCoarseSeedMask and invalidate upstream coarse neighbors immediately after job completion.
-                _surfaceField.CompletePendingFieldJobs();
-            }
 
             if (aActive)
             {
                 _airPlanner.CommitCompletedQueries();
-            }
-
-            if (sActive && _settings.EnablePhysicsFootholdRaycast)
-            {
-                _surfaceField.ScheduleDelayedPhysicsRaycasts(
-                    _surfacePool.Positions.AsArray(),
-                    _surfacePool.Normals.AsArray(),
-                    _surfacePool.ActiveFlags.AsArray(),
-                    sCount,
-                    _hasFocusPosition,
-                    _hasFocusPosition ? _focusPosition : float3.zero
-                );
             }
 
             if (sink != null)
@@ -2271,7 +2375,15 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             var groundMs = IntervalUnionTicks(LastGroundPreBeginTick, LastGroundPreEndTick, gT0, gT1) * TicksToMs;
-            var surfaceMs = IntervalUnionTicks(LastSurfacePreBeginTick, LastSurfacePreEndTick, sT0, sT1) * TicksToMs;
+            var surfaceMs =
+                IntervalUnionTicks3(
+                    LastSurfacePreBeginTick,
+                    LastSurfacePreEndTick,
+                    sT0,
+                    sT1,
+                    LastSurfacePostBeginTick,
+                    LastSurfacePostEndTick
+                ) * TicksToMs;
             var airMs = IntervalUnionTicks(LastAirPreBeginTick, LastAirPreEndTick, aT0, aT1) * TicksToMs;
 
             _surfaceTierController.RecordFrameAndEvaluate(_surfacePool.ActiveCount, surfaceMs);

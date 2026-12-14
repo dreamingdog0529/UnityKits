@@ -1764,8 +1764,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             {
                 var nbCoord = integratedChunk.NeighborChunks[i];
                 if (
-                    _requestedChunkSlotMasks.ContainsKey(nbCoord)
-                    && _dynamicChunks.TryGetValue(nbCoord, out var nbDyn)
+                    _dynamicChunks.TryGetValue(nbCoord, out var nbDyn)
                     && (nbDyn.UsedCoarseSeedMask & slotBit) != 0
                     && distMap.TryGetValue(nbCoord, out var nbDist)
                     && nbDist > myDist

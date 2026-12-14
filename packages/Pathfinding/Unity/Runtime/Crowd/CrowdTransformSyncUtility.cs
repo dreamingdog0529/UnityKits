@@ -401,6 +401,41 @@ namespace UnityKits.Pathfinding.Crowd
             return ms;
         }
 
+        internal static void RecordAllModeSyncBindingsForControl(
+            CrowdMeasurementSink sink,
+            CrowdNavigationWorld world,
+            TransformAccessArray groundTransforms,
+            TransformAccessArray surfaceTransforms,
+            TransformAccessArray airTransforms,
+            int frame,
+            long spanId,
+            long startTicks,
+            long endTicks
+        )
+        {
+            RecordModeSyncFact(
+                sink,
+                world,
+                LocomotionMode.Ground,
+                groundTransforms,
+                frame,
+                spanId,
+                startTicks,
+                endTicks
+            );
+            RecordModeSyncFact(
+                sink,
+                world,
+                LocomotionMode.Surface,
+                surfaceTransforms,
+                frame,
+                spanId,
+                startTicks,
+                endTicks
+            );
+            RecordModeSyncFact(sink, world, LocomotionMode.Air, airTransforms, frame, spanId, startTicks, endTicks);
+        }
+
         private static void RecordModeSyncFact(
             CrowdMeasurementSink sink,
             CrowdNavigationWorld world,
