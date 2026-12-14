@@ -15,7 +15,9 @@ using UnityEngine.Jobs;
 using UnityEngine.Profiling;
 using UnityEngine.TestTools;
 using UnityKits.Pathfinding.Crowd;
+using UnityKits.Pathfinding.Crowd.Ground;
 using UnityKits.Pathfinding.Crowd.Internal;
+using UnityKits.Pathfinding.Crowd.Surface;
 using UnityKits.Pathfinding.Internal;
 using UnityKits.Pathfinding.Tests;
 
@@ -1549,6 +1551,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             public long SurfacePreEnd;
             public long SurfaceBegin;
             public long SurfaceEnd;
+            public long SurfacePostBegin;
+            public long SurfacePostEnd;
             public long AirPreBegin;
             public long AirPreEnd;
             public long AirBegin;
@@ -1661,6 +1665,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                             GroundPreEnd = rig.World.LastGroundPreEndTick,
                             SurfacePreBegin = rig.World.LastSurfacePreBeginTick,
                             SurfacePreEnd = rig.World.LastSurfacePreEndTick,
+                            SurfacePostBegin = rig.World.LastSurfacePostBeginTick,
+                            SurfacePostEnd = rig.World.LastSurfacePostEndTick,
                             AirPreBegin = rig.World.LastAirPreBeginTick,
                             AirPreEnd = rig.World.LastAirPreEndTick,
                         };
@@ -1776,7 +1782,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     steadySync.Add(syncEnd - r.InternalSyncBegin);
                     steadyGround.Add(IntervalUnionTicks(r.GroundPreBegin, r.GroundPreEnd, r.GroundBegin, r.GroundEnd));
                     steadySurface.Add(
-                        IntervalUnionTicks(r.SurfacePreBegin, r.SurfacePreEnd, r.SurfaceBegin, r.SurfaceEnd)
+                        IntervalUnionTicks3(
+                            r.SurfacePreBegin,
+                            r.SurfacePreEnd,
+                            r.SurfaceBegin,
+                            r.SurfaceEnd,
+                            r.SurfacePostBegin,
+                            r.SurfacePostEnd
+                        )
                     );
                     steadyAir.Add(IntervalUnionTicks(r.AirPreBegin, r.AirPreEnd, r.AirBegin, r.AirEnd));
                 }
@@ -1873,7 +1886,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var c = i + 1 < frameRecords.Length ? "," : string.Empty;
                 var syncWinEnd = Math.Max(Math.Max(r.InternalSyncEnd, r.TransformSyncEnd), r.SyncBindingRecordEnd);
                 sb.AppendLine(
-                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"destruction_begin_tick\": {r.DestructionBegin}, \"destruction_end_tick\": {r.DestructionEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"sync_join_post_begin_tick\": {r.SyncJoinPostBegin}, \"sync_join_post_end_tick\": {r.SyncJoinPostEnd}, \"sync_memory_begin_tick\": {r.SyncMemoryBegin}, \"sync_memory_end_tick\": {r.SyncMemoryEnd}, \"sync_sink_record_begin_tick\": {r.SyncSinkRecordBegin}, \"sync_sink_record_end_tick\": {r.SyncSinkRecordEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"sync_binding_record_begin_tick\": {r.SyncBindingRecordBegin}, \"sync_binding_record_end_tick\": {r.SyncBindingRecordEnd}, \"sync_window_begin_tick\": {r.InternalSyncBegin}, \"sync_window_end_tick\": {syncWinEnd}, \"ground_pre_begin_tick\": {r.GroundPreBegin}, \"ground_pre_end_tick\": {r.GroundPreEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_pre_begin_tick\": {r.SurfacePreBegin}, \"surface_pre_end_tick\": {r.SurfacePreEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_pre_begin_tick\": {r.AirPreBegin}, \"air_pre_end_tick\": {r.AirPreEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
+                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"destruction_begin_tick\": {r.DestructionBegin}, \"destruction_end_tick\": {r.DestructionEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"sync_join_post_begin_tick\": {r.SyncJoinPostBegin}, \"sync_join_post_end_tick\": {r.SyncJoinPostEnd}, \"sync_memory_begin_tick\": {r.SyncMemoryBegin}, \"sync_memory_end_tick\": {r.SyncMemoryEnd}, \"sync_sink_record_begin_tick\": {r.SyncSinkRecordBegin}, \"sync_sink_record_end_tick\": {r.SyncSinkRecordEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"sync_binding_record_begin_tick\": {r.SyncBindingRecordBegin}, \"sync_binding_record_end_tick\": {r.SyncBindingRecordEnd}, \"sync_window_begin_tick\": {r.InternalSyncBegin}, \"sync_window_end_tick\": {syncWinEnd}, \"ground_pre_begin_tick\": {r.GroundPreBegin}, \"ground_pre_end_tick\": {r.GroundPreEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_pre_begin_tick\": {r.SurfacePreBegin}, \"surface_pre_end_tick\": {r.SurfacePreEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"surface_post_begin_tick\": {r.SurfacePostBegin}, \"surface_post_end_tick\": {r.SurfacePostEnd}, \"air_pre_begin_tick\": {r.AirPreBegin}, \"air_pre_end_tick\": {r.AirPreEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
                 );
             }
 
@@ -2296,6 +2309,107 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 Is.True,
                 $"Formerly isolated agent must exit after breach invalidation and arrive at goal, status={breachedIsoState.Status}, pos={breachedPos}, dist={breachedGoalDist:F2}"
             );
+
+            // Direct edge checks (item D):
+            // 1. Destruction amortization freeze (dijkstraLimit=1) round-robins across slots 0..4 without starving slots 1..2.
+            using var rrVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            var rrSettings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(32)
+                .WithPhysicsFootholdRaycast(false);
+            using var rrWorld = new CrowdNavigationWorld(rrVol, ownsVolume: false, rrSettings);
+            rrWorld.SetGoals(
+                new[]
+                {
+                    new CrowdGoalDescriptor(1, new NavVec3(50.5f, 1.5f, 10.5f), radius: 2.0f, priority: 200),
+                    new CrowdGoalDescriptor(2, new NavVec3(50.5f, 1.5f, 50.5f), radius: 2.0f, priority: 190),
+                }
+            );
+            rrWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(8.5f, 1.5f, 10.5f)).WithGoalId(-1)
+            );
+            rrWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(8.5f, 1.5f, 26.5f)).WithGoalId(1)
+            );
+            rrWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(8.5f, 1.5f, 50.5f)).WithGoalId(2)
+            );
+            // Keep destruction queue pending across multiple frames so AmortizationFrozenForDestruction (dijkstraLimit=1) is active
+            for (var f = 0; f < 6; f++)
+            {
+                rrWorld.ApplyBoxDestructionImmediate(
+                    new Vector3(32f, 1f, 2f + f * 4f),
+                    new Vector3(34f, 3f, 4f + f * 4f),
+                    solid: (f & 1) == 0
+                );
+                rrWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                rrWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(8.5f, 1.5f, 26.5f),
+                    goalSlot: 1,
+                    out var rrSlot1Cost,
+                    out _,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                rrWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(8.5f, 1.5f, 50.5f),
+                    goalSlot: 2,
+                    out var rrSlot2Cost,
+                    out _,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                rrSlot1Cost,
+                Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
+                "Slot 1 must not starve under dijkstraLimit=1 during destruction"
+            );
+            Assert.That(
+                rrSlot2Cost,
+                Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
+                "Slot 2 must not starve under dijkstraLimit=1 during destruction"
+            );
+
+            // 2. Zero-seed goal step (goal inside solid block) must NOT mark tiles as surrogate-checked,
+            //    so moving the goal onto a valid walkable span resolves cleanly without waiting for a portal version bump.
+            using var zsVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var zsWorld = new CrowdNavigationWorld(zsVol, ownsVolume: false, rrSettings);
+            zsWorld.ApplyBoxDestructionImmediate(new Vector3(48f, 1f, 48f), new Vector3(54f, 6f, 54f), solid: true);
+            zsWorld.Step(FixedDt);
+            zsWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            // Place goal inside solid block (0 walkable goal spans)
+            zsWorld.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(50.5f, 2.5f, 50.5f), radius: 2.0f) });
+            zsWorld.Step(FixedDt);
+            // Now move goal to a valid walkable cell inside the same tile (same goalTileHash if same tile, or walkable cell)
+            zsWorld.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(56.5f, 1.5f, 56.5f), radius: 2.0f) });
+            for (var s = 0; s < 4; s++)
+            {
+                zsWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                zsWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(10.5f, 1.5f, 10.5f),
+                    goalSlot: 1,
+                    out var zsCost,
+                    out _,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                zsCost,
+                Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
+                "Tile must resolve cleanly after a prior zero-seed goal step"
+            );
         }
 
         [UnityTest]
@@ -2612,6 +2726,50 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 Is.GreaterThanOrEqualTo(surfaceCount / 2),
                 $"Expected majority of Surface agents to advance, got {movedSurface}/{surfaceCount}"
             );
+
+            // Direct edge check (item D): upstream chunk integration must invalidate an existing coarse dynamic neighbor
+            // even when NO agent is currently requesting that downstream neighbor chunk this frame.
+            using var unreqVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var unreqWorld = new CrowdNavigationWorld(unreqVol, ownsVolume: false, tightSettings);
+            unreqWorld.SetGoals(goals);
+            var unreqFar = unreqWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), farStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            unreqWorld.Step(FixedDt); // builds chunk0
+            unreqWorld.Step(FixedDt); // builds chunk2 with coarse seed
+            Assert.That(
+                unreqWorld.SurfaceField.TryGetDynamicChunkSlotState(chunk2, 1, out var u2Ver, out var u2Coarse),
+                Is.True
+            );
+            Assert.That(u2Ver, Is.Not.EqualTo(0u));
+            Assert.That(u2Coarse, Is.True, "Precondition: chunk2 must be coarse-seeded");
+            // Remove agent from chunk2 so chunk2 is NOT requested during the next step, then integrate upstream chunk1
+            Assert.That(unreqWorld.RemoveAgent(unreqFar), Is.True);
+            unreqWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), midStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            unreqWorld.Step(FixedDt); // builds chunk1 -> must invalidate unrequested dynamic chunk2
+            Assert.That(
+                unreqWorld.SurfaceField.TryGetDynamicChunkSlotState(
+                    chunk2,
+                    1,
+                    out var u2AfterVer,
+                    out var u2AfterCoarse
+                ),
+                Is.True
+            );
+            Assert.That(
+                u2AfterVer,
+                Is.EqualTo(0u),
+                "Unrequested coarse dynamic neighbor chunk2 must still be invalidated when upstream chunk1 integrates"
+            );
+            Assert.That(u2AfterCoarse, Is.False);
         }
 
         [UnityTest]
@@ -2717,6 +2875,11 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     $"Step {s + 1} ground pre begin < destruction end"
                 );
                 Assert.That(
+                    rig.World.LastSurfacePostEndTick,
+                    Is.GreaterThanOrEqualTo(rig.World.LastSurfacePostBeginTick),
+                    $"Step {s + 1} surface_post end < begin"
+                );
+                Assert.That(
                     rig.World.LastSyncJoinPostEndTick,
                     Is.GreaterThanOrEqualTo(rig.World.LastSyncJoinPostBeginTick)
                 );
@@ -2733,8 +2896,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     Is.GreaterThanOrEqualTo(rig.World.LastTransformSyncBindingBeginTick)
                 );
 
-                // Compute exact outer uncovered ticks from union of all component intervals
+                // Compute exact outer uncovered ticks from union of all component intervals (including surface_post)
                 var syncWinEnd = Math.Max(Math.Max(intSyncE, tSyncE), rig.World.LastTransformSyncBindingEndTick);
+                Assert.That(
+                    rig.World.LastSyncJoinPostBeginTick,
+                    Is.GreaterThanOrEqualTo(intSyncB),
+                    $"Step {s + 1} join_post must be inside sync_window"
+                );
+                Assert.That(
+                    rig.World.LastTransformSyncBindingEndTick,
+                    Is.LessThanOrEqualTo(syncWinEnd),
+                    $"Step {s + 1} binding_record must be inside sync_window"
+                );
                 var intervals = new List<(long B, long E)>
                 {
                     (outerBegin, sharedEnd),
@@ -2743,6 +2916,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     (gB, gE),
                     (rig.World.LastSurfacePreBeginTick, rig.World.LastSurfacePreEndTick),
                     (sB, sE),
+                    (rig.World.LastSurfacePostBeginTick, rig.World.LastSurfacePostEndTick),
                     (rig.World.LastAirPreBeginTick, rig.World.LastAirPreEndTick),
                     (aB, aE),
                     (intSyncB, syncWinEnd),
@@ -2972,20 +3146,33 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
         }
 
+        private struct SyncControlModeResult
+        {
+            public string Name;
+            public long[] JoinPostTicks;
+            public long[] MemoryTicks;
+            public long[] SinkRecordTicks;
+            public long[] WritebackTicks;
+            public long[] BindingRecordTicks;
+            public long[] SyncWindowTicks;
+            public Vector3 FinalPosGround0;
+            public Vector3 FinalPosSurface0;
+            public Vector3 FinalPosAir0;
+        }
+
         [UnityTest]
         [Category("CrowdSyncControl")]
         public IEnumerator Stage2Correction2_SyncWritebackControl_1000Agents()
         {
-            // Controlled 1,000-agent (600G+250S+150A, seed 41, 421 steps) comparison of Transform writeback variants
-            // under identical N100 Editor + safety_checks conditions to separate scheduling/world-vs-local/root-layout costs.
+            // Per-mode isolated trials (seed 41, 600G+250S+150A, 421 steps each) so cache/rotation state
+            // never cross-contaminates across modes, and each mode measures its ACTUAL continuous sync_window
+            // [InternalSyncBegin .. endAfterBinding] directly (no synthetic sum).
             var outDir = Environment.GetEnvironmentVariable("CROWD_SYNC_CONTROL_OUT_DIR");
             var tempMode = string.IsNullOrWhiteSpace(outDir);
             var workDir = tempMode
                 ? Path.Combine(Path.GetTempPath(), "unitykits-sync-ctrl-" + Guid.NewGuid().ToString("N"))
                 : outDir;
             Directory.CreateDirectory(workDir);
-
-            CrowdPlayModeWorldRig.RunDisposableWorldBurstWarmup(seed: 41);
 
             const int warmupSteps = 60;
             const int steadySteps = 300;
@@ -2994,389 +3181,437 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var hz = Stopwatch.Frequency;
             var alpha = math.saturate(CrowdTransformSyncUtility.DefaultRotationLerpSpeed * FixedDt);
 
-            using var rig = CrowdPlayModeWorldRig.CreateTier1Standard1000World(seed: 41);
-            using var sink = new CrowdMeasurementSink(
-                maxSpans: totalSteps * 16 + 256,
-                maxSteps: totalSteps + 32,
-                maxSyncBindings: totalSteps * 1024 + 2048,
-                maxGoalConsumptions: totalSteps * 64 + 512
-            );
-            rig.World.AttachMeasurementSink(sink);
+            var runId = Environment.GetEnvironmentVariable("CROWD_RUN_ID") ?? "local-sync-control-run";
+            var bootId = CrowdMeasurementIdentityUtility.DeriveRuntimeBootId();
+            var candidateSha = Environment.GetEnvironmentVariable("CROWD_CANDIDATE_SHA") ?? "unknown";
+            var configSha = Environment.GetEnvironmentVariable("CROWD_CONFIG_SHA256") ?? "unknown";
+            var comparisonSet = Environment.GetEnvironmentVariable("CROWD_COMPARISON_SET") ?? "local-sync-control";
+            var scheduledStr = Environment.GetEnvironmentVariable("CROWD_SCHEDULED_COUNT") ?? "1";
+            var scheduledCount = int.TryParse(scheduledStr, out var parsedSched) ? parsedSched : 1;
+            var trialStr = Environment.GetEnvironmentVariable("CROWD_TRIAL") ?? "1";
+            var trial = int.TryParse(trialStr, out var parsedTrial) ? parsedTrial : 1;
+            var seedStr = Environment.GetEnvironmentVariable("CROWD_SEED") ?? "41";
+            var seed = int.TryParse(seedStr, out var parsedSeed) ? parsedSeed : 41;
+            var burstVersion = CrowdMeasurementIdentityUtility.ReadBurstVersionFromLock();
+            var systemLoad = CrowdMeasurementIdentityUtility.ReadSystemLoadAvg();
 
-            // Build identical-depth 16 independent scene-root buckets for merged single-job local comparison
-            var mergedBucketObjects = new GameObject[16];
-            for (var b = 0; b < 16; b++)
-            {
-                mergedBucketObjects[b] = new GameObject($"SyncControlMergedRoot_{b}");
-            }
-
-            var mergedList = new Transform[1000];
-            for (var i = 0; i < 1000; i++)
-            {
-                var go = new GameObject($"M16_{i}");
-                go.transform.SetParent(mergedBucketObjects[i & 15].transform, false);
-                mergedList[i] = go.transform;
-            }
-
-            var mergedArr = new TransformAccessArray(mergedList);
-
-            var ticksCurWorldWriteback = new long[totalSteps];
-            var ticksCurLocalWriteback = new long[totalSteps];
-            var ticksMergedLocalWriteback = new long[totalSteps];
-            var ticksCurWorldWindow = new long[totalSteps];
-            var ticksCurLocalWindow = new long[totalSteps];
-            var ticksMergedLocalWindow = new long[totalSteps];
-            var ticksJoinPost = new long[totalSteps];
-            var ticksMemory = new long[totalSteps];
-            var ticksSinkRecord = new long[totalSteps];
-            var ticksBindingRecord = new long[totalSteps];
-            var stepOrders = new string[totalSteps];
+            // Pre-compile control Burst jobs synchronously in a throwaway world before timed runs
+            CrowdPlayModeWorldRig.RunDisposableWorldBurstWarmup(seed: seed);
+            var modeOrder = new[] { "current_16root_world", "current_16root_local", "merged_16root_local_single_job" };
+            var results = new SyncControlModeResult[modeOrder.Length];
+            var actualInputId = string.Empty;
 
             try
             {
-                // Pre-compile control Burst jobs synchronously before timed loop
-                var prevSync = BurstCompiler.Options.EnableBurstCompileSynchronously;
-                BurstCompiler.Options.EnableBurstCompileSynchronously = true;
-                try
+                for (var mIdx = 0; mIdx < modeOrder.Length; mIdx++)
                 {
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Ground,
-                        out var gp0,
-                        out var gv0,
-                        out var gn0,
-                        out var ga0,
-                        out _
-                    );
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Surface,
-                        out var sp0,
-                        out var sv0,
-                        out var sn0,
-                        out var sa0,
-                        out _
-                    );
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Air,
-                        out var ap0,
-                        out var av0,
-                        out var an0,
-                        out var aa0,
-                        out _
-                    );
-                    var wLocal = new BurstLocalTransformSyncControlJob
+                    var modeName = modeOrder[mIdx];
+                    using var rig = CrowdPlayModeWorldRig.CreateTier1Standard1000World(seed: seed);
+                    if (string.IsNullOrEmpty(actualInputId))
                     {
-                        Positions = gp0,
-                        Velocities = gv0,
-                        Normals = gn0,
-                        ActiveFlags = ga0,
-                        AlignToSurfaceNormal = 0,
-                        RotationLerpAlpha = alpha,
-                    };
-                    IJobParallelForTransformExtensions.ScheduleByRef(ref wLocal, rig.GroundTransforms).Complete();
-                    var wMerged = new BurstMergedLocalTransformSyncControlJob
-                    {
-                        GroundPositions = gp0,
-                        GroundVelocities = gv0,
-                        GroundActiveFlags = ga0,
-                        SurfacePositions = sp0,
-                        SurfaceVelocities = sv0,
-                        SurfaceNormals = sn0,
-                        SurfaceActiveFlags = sa0,
-                        AirPositions = ap0,
-                        AirVelocities = av0,
-                        AirActiveFlags = aa0,
-                        GroundCount = 600,
-                        SurfaceCount = 250,
-                        RotationLerpAlpha = alpha,
-                    };
-                    IJobParallelForTransformExtensions.ScheduleByRef(ref wMerged, mergedArr).Complete();
-                }
-                finally
-                {
-                    BurstCompiler.Options.EnableBurstCompileSynchronously = prevSync;
-                }
-
-                for (var s = 0; s < totalSteps; s++)
-                {
-                    rig.UpdateMovingGoals(s, goalCount: 4);
-                    var spanStartIdx = sink.SpanCount;
-                    rig.World.Step(FixedDt);
-
-                    var jpTicks = Math.Max(0L, rig.World.LastSyncJoinPostEndTick - rig.World.LastSyncJoinPostBeginTick);
-                    var memTicks = Math.Max(0L, rig.World.LastSyncMemoryEndTick - rig.World.LastSyncMemoryBeginTick);
-                    var srTicks = Math.Max(
-                        0L,
-                        rig.World.LastSyncSinkRecordEndTick - rig.World.LastSyncSinkRecordBeginTick
-                    );
-                    ticksJoinPost[s] = jpTicks;
-                    ticksMemory[s] = memTicks;
-                    ticksSinkRecord[s] = srTicks;
-
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Ground,
-                        out var gp,
-                        out var gv,
-                        out var gn,
-                        out var ga,
-                        out _
-                    );
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Surface,
-                        out var sp,
-                        out var sv,
-                        out var sn,
-                        out var sa,
-                        out _
-                    );
-                    rig.World.GetModeSoaReadOnly(
-                        LocomotionMode.Air,
-                        out var ap,
-                        out var av,
-                        out var an,
-                        out var aa,
-                        out _
-                    );
-
-                    long RunCurrentWorld(out long bindingTicks)
-                    {
-                        var beforeSpans = sink.SpanCount;
-                        CrowdTransformSyncUtility.SyncAllModesTransforms(
-                            rig.World,
-                            rig.GroundTransforms,
-                            rig.SurfaceTransforms,
-                            rig.AirTransforms,
-                            FixedDt
+                        actualInputId = CrowdMeasurementIdentityUtility.ComputeWorldInputId(
+                            rig,
+                            goalCount: 4,
+                            seed: seed,
+                            scenarioTag: "SYNC_WRITEBACK_CONTROL_1000"
                         );
-                        long wbTicks = 0L;
-                        var recorded = sink.GetRecordedSpans();
-                        for (var k = beforeSpans; k < recorded.Length; k++)
+                    }
+
+                    using var sink = new CrowdMeasurementSink(
+                        maxSpans: totalSteps * 16 + 256,
+                        maxSteps: totalSteps + 32,
+                        maxSyncBindings: totalSteps * 1024 + 2048,
+                        maxGoalConsumptions: totalSteps * 64 + 512
+                    );
+                    rig.World.AttachMeasurementSink(sink);
+
+                    GameObject[] mergedBuckets = null;
+                    Transform[] mergedList = null;
+                    var mergedArr = default(TransformAccessArray);
+                    var isMerged = modeName == "merged_16root_local_single_job";
+                    if (isMerged)
+                    {
+                        mergedBuckets = new GameObject[16];
+                        for (var b = 0; b < 16; b++)
                         {
-                            if (recorded[k].Category == CrowdTraceCategory.TransformSync)
+                            mergedBuckets[b] = new GameObject($"SyncControlMergedRoot_{b}");
+                        }
+
+                        mergedList = new Transform[1000];
+                        for (var i = 0; i < 1000; i++)
+                        {
+                            var go = new GameObject($"M16_{i}");
+                            go.transform.SetParent(mergedBuckets[i & 15].transform, false);
+                            mergedList[i] = go.transform;
+                        }
+
+                        mergedArr = new TransformAccessArray(mergedList);
+                    }
+
+                    var joinPostTicks = new long[totalSteps];
+                    var memoryTicks = new long[totalSteps];
+                    var sinkRecordTicks = new long[totalSteps];
+                    var writebackTicks = new long[totalSteps];
+                    var bindingRecordTicks = new long[totalSteps];
+                    var syncWindowTicks = new long[totalSteps];
+
+                    try
+                    {
+                        // Pre-compile control Burst job variant synchronously before step 1
+                        var prevSync = BurstCompiler.Options.EnableBurstCompileSynchronously;
+                        BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+                        try
+                        {
+                            rig.World.GetModeSoaReadOnly(
+                                LocomotionMode.Ground,
+                                out var gp0,
+                                out var gv0,
+                                out var gn0,
+                                out var ga0,
+                                out _
+                            );
+                            rig.World.GetModeSoaReadOnly(
+                                LocomotionMode.Surface,
+                                out var sp0,
+                                out var sv0,
+                                out var sn0,
+                                out var sa0,
+                                out _
+                            );
+                            rig.World.GetModeSoaReadOnly(
+                                LocomotionMode.Air,
+                                out var ap0,
+                                out var av0,
+                                out var an0,
+                                out var aa0,
+                                out _
+                            );
+                            if (modeName == "current_16root_local")
                             {
-                                wbTicks = Math.Max(0L, recorded[k].EndTick - recorded[k].BeginTick);
+                                var wLocal = new BurstLocalTransformSyncControlJob
+                                {
+                                    Positions = gp0,
+                                    Velocities = gv0,
+                                    Normals = gn0,
+                                    ActiveFlags = ga0,
+                                    AlignToSurfaceNormal = 0,
+                                    RotationLerpAlpha = alpha,
+                                };
+                                IJobParallelForTransformExtensions
+                                    .ScheduleByRef(ref wLocal, rig.GroundTransforms)
+                                    .Complete();
+                            }
+                            else if (isMerged)
+                            {
+                                var wMerged = new BurstMergedLocalTransformSyncControlJob
+                                {
+                                    GroundPositions = gp0,
+                                    GroundVelocities = gv0,
+                                    GroundActiveFlags = ga0,
+                                    SurfacePositions = sp0,
+                                    SurfaceVelocities = sv0,
+                                    SurfaceNormals = sn0,
+                                    SurfaceActiveFlags = sa0,
+                                    AirPositions = ap0,
+                                    AirVelocities = av0,
+                                    AirActiveFlags = aa0,
+                                    GroundCount = 600,
+                                    SurfaceCount = 250,
+                                    RotationLerpAlpha = alpha,
+                                };
+                                IJobParallelForTransformExtensions.ScheduleByRef(ref wMerged, mergedArr).Complete();
+                            }
+                        }
+                        finally
+                        {
+                            BurstCompiler.Options.EnableBurstCompileSynchronously = prevSync;
+                        }
+
+                        for (var s = 0; s < totalSteps; s++)
+                        {
+                            var spanStartIdx = sink.SpanCount;
+                            rig.UpdateMovingGoals(s, goalCount: 4);
+                            rig.World.Step(FixedDt);
+
+                            var jpBegin = rig.World.LastSyncJoinPostBeginTick;
+                            var jpEnd = rig.World.LastSyncJoinPostEndTick;
+                            var memBegin = rig.World.LastSyncMemoryBeginTick;
+                            var memEnd = rig.World.LastSyncMemoryEndTick;
+                            var srBegin = rig.World.LastSyncSinkRecordBeginTick;
+                            var srEnd = rig.World.LastSyncSinkRecordEndTick;
+
+                            long syncWinBegin = jpBegin;
+                            var recordedBefore = sink.GetRecordedSpans();
+                            for (var k = spanStartIdx; k < recordedBefore.Length; k++)
+                            {
+                                if (recordedBefore[k].Category == CrowdTraceCategory.Sync)
+                                {
+                                    syncWinBegin = recordedBefore[k].BeginTick;
+                                }
+                            }
+
+                            long wbTicks;
+                            long bindTicks;
+                            long syncWinEnd;
+                            if (modeName == "current_16root_world")
+                            {
+                                var beforeSyncSpans = sink.SpanCount;
+                                CrowdTransformSyncUtility.SyncAllModesTransforms(
+                                    rig.World,
+                                    rig.GroundTransforms,
+                                    rig.SurfaceTransforms,
+                                    rig.AirTransforms,
+                                    FixedDt
+                                );
+                                wbTicks = 0L;
+                                long tsEnd = 0L;
+                                var recordedAfter = sink.GetRecordedSpans();
+                                for (var k = beforeSyncSpans; k < recordedAfter.Length; k++)
+                                {
+                                    if (recordedAfter[k].Category == CrowdTraceCategory.TransformSync)
+                                    {
+                                        wbTicks = Math.Max(0L, recordedAfter[k].EndTick - recordedAfter[k].BeginTick);
+                                        tsEnd = recordedAfter[k].EndTick;
+                                    }
+                                }
+
+                                bindTicks = Math.Max(
+                                    0L,
+                                    rig.World.LastTransformSyncBindingEndTick
+                                        - rig.World.LastTransformSyncBindingBeginTick
+                                );
+                                syncWinEnd = Math.Max(tsEnd, rig.World.LastTransformSyncBindingEndTick);
+                            }
+                            else
+                            {
+                                rig.World.GetModeSoaReadOnly(
+                                    LocomotionMode.Ground,
+                                    out var gp,
+                                    out var gv,
+                                    out var gn,
+                                    out var ga,
+                                    out _
+                                );
+                                rig.World.GetModeSoaReadOnly(
+                                    LocomotionMode.Surface,
+                                    out var sp,
+                                    out var sv,
+                                    out var sn,
+                                    out var sa,
+                                    out _
+                                );
+                                rig.World.GetModeSoaReadOnly(
+                                    LocomotionMode.Air,
+                                    out var ap,
+                                    out var av,
+                                    out var an,
+                                    out var aa,
+                                    out _
+                                );
+
+                                var frame = Time.frameCount;
+                                var spanId = sink.NextSpanId();
+                                var wbT0 = Stopwatch.GetTimestamp();
+                                if (modeName == "current_16root_local")
+                                {
+                                    var jG = new BurstLocalTransformSyncControlJob
+                                    {
+                                        Positions = gp,
+                                        Velocities = gv,
+                                        Normals = gn,
+                                        ActiveFlags = ga,
+                                        AlignToSurfaceNormal = 0,
+                                        RotationLerpAlpha = alpha,
+                                    };
+                                    var jS = new BurstLocalTransformSyncControlJob
+                                    {
+                                        Positions = sp,
+                                        Velocities = sv,
+                                        Normals = sn,
+                                        ActiveFlags = sa,
+                                        AlignToSurfaceNormal = 1,
+                                        RotationLerpAlpha = alpha,
+                                    };
+                                    var jA = new BurstLocalTransformSyncControlJob
+                                    {
+                                        Positions = ap,
+                                        Velocities = av,
+                                        Normals = an,
+                                        ActiveFlags = aa,
+                                        AlignToSurfaceNormal = 0,
+                                        RotationLerpAlpha = alpha,
+                                    };
+                                    var hG = IJobParallelForTransformExtensions.ScheduleByRef(
+                                        ref jG,
+                                        rig.GroundTransforms
+                                    );
+                                    var hS = IJobParallelForTransformExtensions.ScheduleByRef(
+                                        ref jS,
+                                        rig.SurfaceTransforms
+                                    );
+                                    var hA = IJobParallelForTransformExtensions.ScheduleByRef(
+                                        ref jA,
+                                        rig.AirTransforms
+                                    );
+                                    JobHandle.ScheduleBatchedJobs();
+                                    JobHandle.CombineDependencies(hG, hS, hA).Complete();
+                                }
+                                else
+                                {
+                                    var jM = new BurstMergedLocalTransformSyncControlJob
+                                    {
+                                        GroundPositions = gp,
+                                        GroundVelocities = gv,
+                                        GroundActiveFlags = ga,
+                                        SurfacePositions = sp,
+                                        SurfaceVelocities = sv,
+                                        SurfaceNormals = sn,
+                                        SurfaceActiveFlags = sa,
+                                        AirPositions = ap,
+                                        AirVelocities = av,
+                                        AirActiveFlags = aa,
+                                        GroundCount = 600,
+                                        SurfaceCount = 250,
+                                        RotationLerpAlpha = alpha,
+                                    };
+                                    IJobParallelForTransformExtensions.ScheduleByRef(ref jM, mergedArr).Complete();
+                                }
+
+                                var wbT1 = Stopwatch.GetTimestamp();
+                                wbTicks = Math.Max(0L, wbT1 - wbT0);
+                                var bindT0 = Stopwatch.GetTimestamp();
+                                CrowdTransformSyncUtility.RecordAllModeSyncBindingsForControl(
+                                    sink,
+                                    rig.World,
+                                    rig.GroundTransforms,
+                                    rig.SurfaceTransforms,
+                                    rig.AirTransforms,
+                                    frame,
+                                    spanId,
+                                    wbT0,
+                                    wbT1
+                                );
+                                var bindT1 = Stopwatch.GetTimestamp();
+                                bindTicks = Math.Max(0L, bindT1 - bindT0);
+                                syncWinEnd = bindT1;
+                            }
+
+                            joinPostTicks[s] = Math.Max(0L, jpEnd - jpBegin);
+                            memoryTicks[s] = Math.Max(0L, memEnd - memBegin);
+                            sinkRecordTicks[s] = Math.Max(0L, srEnd - srBegin);
+                            writebackTicks[s] = wbTicks;
+                            bindingRecordTicks[s] = bindTicks;
+                            syncWindowTicks[s] = Math.Max(0L, syncWinEnd - syncWinBegin);
+
+                            if ((s & 15) == 0)
+                            {
+                                yield return null;
                             }
                         }
 
-                        bindingTicks = Math.Max(
-                            0L,
-                            rig.World.LastTransformSyncBindingEndTick - rig.World.LastTransformSyncBindingBeginTick
-                        );
-                        return wbTicks;
-                    }
-
-                    long RunCurrentLocal()
-                    {
-                        var t0 = Stopwatch.GetTimestamp();
-                        var jG = new BurstLocalTransformSyncControlJob
+                        results[mIdx] = new SyncControlModeResult
                         {
-                            Positions = gp,
-                            Velocities = gv,
-                            Normals = gn,
-                            ActiveFlags = ga,
-                            AlignToSurfaceNormal = 0,
-                            RotationLerpAlpha = alpha,
+                            Name = modeName,
+                            JoinPostTicks = joinPostTicks,
+                            MemoryTicks = memoryTicks,
+                            SinkRecordTicks = sinkRecordTicks,
+                            WritebackTicks = writebackTicks,
+                            BindingRecordTicks = bindingRecordTicks,
+                            SyncWindowTicks = syncWindowTicks,
+                            FinalPosGround0 = isMerged ? mergedList[0].position : rig.GroundTransforms[0].position,
+                            FinalPosSurface0 = isMerged ? mergedList[600].position : rig.SurfaceTransforms[0].position,
+                            FinalPosAir0 = isMerged ? mergedList[850].position : rig.AirTransforms[0].position,
                         };
-                        var jS = new BurstLocalTransformSyncControlJob
+                    }
+                    finally
+                    {
+                        if (mergedArr.isCreated)
                         {
-                            Positions = sp,
-                            Velocities = sv,
-                            Normals = sn,
-                            ActiveFlags = sa,
-                            AlignToSurfaceNormal = 1,
-                            RotationLerpAlpha = alpha,
-                        };
-                        var jA = new BurstLocalTransformSyncControlJob
+                            mergedArr.Dispose();
+                        }
+
+                        if (mergedBuckets != null)
                         {
-                            Positions = ap,
-                            Velocities = av,
-                            Normals = an,
-                            ActiveFlags = aa,
-                            AlignToSurfaceNormal = 0,
-                            RotationLerpAlpha = alpha,
-                        };
-                        var hG = IJobParallelForTransformExtensions.ScheduleByRef(ref jG, rig.GroundTransforms);
-                        var hS = IJobParallelForTransformExtensions.ScheduleByRef(ref jS, rig.SurfaceTransforms);
-                        var hA = IJobParallelForTransformExtensions.ScheduleByRef(ref jA, rig.AirTransforms);
-                        JobHandle.ScheduleBatchedJobs();
-                        JobHandle.CombineDependencies(hG, hS, hA).Complete();
-                        return Math.Max(0L, Stopwatch.GetTimestamp() - t0);
+                            for (var b = 0; b < mergedBuckets.Length; b++)
+                            {
+                                if (mergedBuckets[b] != null)
+                                {
+                                    UnityEngine.Object.DestroyImmediate(mergedBuckets[b]);
+                                }
+                            }
+                        }
                     }
 
-                    long RunMergedLocal()
-                    {
-                        var t0 = Stopwatch.GetTimestamp();
-                        var jM = new BurstMergedLocalTransformSyncControlJob
-                        {
-                            GroundPositions = gp,
-                            GroundVelocities = gv,
-                            GroundActiveFlags = ga,
-                            SurfacePositions = sp,
-                            SurfaceVelocities = sv,
-                            SurfaceNormals = sn,
-                            SurfaceActiveFlags = sa,
-                            AirPositions = ap,
-                            AirVelocities = av,
-                            AirActiveFlags = aa,
-                            GroundCount = 600,
-                            SurfaceCount = 250,
-                            RotationLerpAlpha = alpha,
-                        };
-                        IJobParallelForTransformExtensions.ScheduleByRef(ref jM, mergedArr).Complete();
-                        return Math.Max(0L, Stopwatch.GetTimestamp() - t0);
-                    }
-
-                    // Alternate execution order every step (even: A->C->D, odd: D->C->A) to eliminate order confounding
-                    long bindTicks;
-                    if ((s & 1) == 0)
-                    {
-                        stepOrders[s] = "world_local_merged";
-                        ticksCurWorldWriteback[s] = RunCurrentWorld(out bindTicks);
-                        ticksCurLocalWriteback[s] = RunCurrentLocal();
-                        ticksMergedLocalWriteback[s] = RunMergedLocal();
-                    }
-                    else
-                    {
-                        stepOrders[s] = "merged_local_world";
-                        ticksMergedLocalWriteback[s] = RunMergedLocal();
-                        ticksCurLocalWriteback[s] = RunCurrentLocal();
-                        ticksCurWorldWriteback[s] = RunCurrentWorld(out bindTicks);
-                    }
-
-                    ticksBindingRecord[s] = bindTicks;
-                    var nonWritebackSyncTicks = jpTicks + memTicks + srTicks + bindTicks;
-                    ticksCurWorldWindow[s] = nonWritebackSyncTicks + ticksCurWorldWriteback[s];
-                    ticksCurLocalWindow[s] = nonWritebackSyncTicks + ticksCurLocalWriteback[s];
-                    ticksMergedLocalWindow[s] = nonWritebackSyncTicks + ticksMergedLocalWriteback[s];
-
-                    if (spanStartIdx < 0)
-                    {
-                        break;
-                    }
-
-                    if ((s & 15) == 0)
-                    {
-                        yield return null;
-                    }
+                    yield return null;
                 }
 
-                // Equivalence spot check on final positions across variants
+                // Equivalence spot check on final positions across isolated per-mode worlds (identical seed 41)
                 Assert.That(
-                    Vector3.Distance(rig.GroundTransforms[0].position, mergedList[0].position),
+                    Vector3.Distance(results[0].FinalPosGround0, results[1].FinalPosGround0),
                     Is.LessThan(1e-3f)
                 );
                 Assert.That(
-                    Vector3.Distance(rig.SurfaceTransforms[0].position, mergedList[600].position),
+                    Vector3.Distance(results[0].FinalPosGround0, results[2].FinalPosGround0),
                     Is.LessThan(1e-3f)
                 );
                 Assert.That(
-                    Vector3.Distance(rig.AirTransforms[0].position, mergedList[850].position),
+                    Vector3.Distance(results[0].FinalPosSurface0, results[2].FinalPosSurface0),
                     Is.LessThan(1e-3f)
                 );
+                Assert.That(Vector3.Distance(results[0].FinalPosAir0, results[2].FinalPosAir0), Is.LessThan(1e-3f));
 
-                var sb = new StringBuilder(131072);
+                var sb = new StringBuilder(262144);
                 sb.AppendLine("{");
-                sb.AppendLine($"  \"hz\": {hz},");
+                sb.AppendLine("  \"case_id\": \"SYNC_WRITEBACK_CONTROL_1000\",");
+                sb.AppendLine("  \"identity\": {");
+                sb.AppendLine($"    \"run_id\": \"{EscapeJson(runId)}\",");
+                sb.AppendLine($"    \"boot_id\": \"{EscapeJson(bootId)}\",");
+                sb.AppendLine($"    \"candidate_sha\": \"{EscapeJson(candidateSha)}\",");
+                sb.AppendLine($"    \"config_sha256\": \"{EscapeJson(configSha)}\",");
+                sb.AppendLine($"    \"comparison_set\": \"{EscapeJson(comparisonSet)}\",");
+                sb.AppendLine($"    \"scheduled_count\": {scheduledCount},");
+                sb.AppendLine("    \"case_id\": \"SYNC_WRITEBACK_CONTROL_1000\",");
+                sb.AppendLine($"    \"trial\": {trial},");
+                sb.AppendLine($"    \"seed\": {seed},");
+                sb.AppendLine($"    \"actual_input_id\": \"{EscapeJson(actualInputId)}\"");
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"environment\": {");
+                sb.AppendLine($"    \"unity_version\": \"{EscapeJson(Application.unityVersion)}\",");
                 sb.AppendLine(
-                    "  \"order_protocol\": \"alternating_per_step_even_world_local_merged_odd_merged_local_world\","
+                    $"    \"burst_enabled\": {(BurstCompiler.Options.EnableBurstCompilation ? "true" : "false")},"
+                );
+                sb.AppendLine($"    \"burst_version\": \"{EscapeJson(burstVersion)}\",");
+                sb.AppendLine(
+                    $"    \"safety_checks\": {(Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled ? "true" : "false")},"
+                );
+                sb.AppendLine($"    \"job_worker_count\": {Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount},");
+                sb.AppendLine($"    \"cpu_model\": \"{EscapeJson(SystemInfo.processorType)}\",");
+                sb.AppendLine($"    \"cpu_logical_cores\": {SystemInfo.processorCount},");
+                sb.AppendLine($"    \"system_load\": \"{EscapeJson(systemLoad)}\",");
+                sb.AppendLine($"    \"os\": \"{EscapeJson(SystemInfo.operatingSystem)}\"");
+                sb.AppendLine("  },");
+                sb.AppendLine($"  \"hz\": {hz},");
+                sb.AppendLine("  \"protocol\": \"per_mode_isolated_worlds_measured_continuous_sync_window\",");
+                sb.AppendLine(
+                    "  \"note\": \"16 independent roots at origin (identity parents); non-identity arbitrary parent matrix cost is not directly measured by this control.\","
                 );
                 sb.AppendLine($"  \"total_steps\": {totalSteps},");
                 sb.AppendLine($"  \"steady_start_step\": {warmupSteps + 1},");
                 sb.AppendLine($"  \"steady_end_step\": {warmupSteps + steadySteps},");
-                sb.AppendLine("  \"sync_other_components\": {");
-                AppendSyncVariantJson(
-                    sb,
-                    "join_post",
-                    ticksJoinPost,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "memory_update",
-                    ticksMemory,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "sink_record",
-                    ticksSinkRecord,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "binding_record",
-                    ticksBindingRecord,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: false
-                );
-                sb.AppendLine("  },");
-                sb.AppendLine("  \"writeback_only_variants\": {");
-                AppendSyncVariantJson(
-                    sb,
-                    "current_16root_world",
-                    ticksCurWorldWriteback,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "current_16root_local",
-                    ticksCurLocalWriteback,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "merged_16root_local_single_job",
-                    ticksMergedLocalWriteback,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: false
-                );
-                sb.AppendLine("  },");
-                sb.AppendLine("  \"sync_window_variants\": {");
-                AppendSyncVariantJson(
-                    sb,
-                    "current_16root_world",
-                    ticksCurWorldWindow,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "current_16root_local",
-                    ticksCurLocalWindow,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: true
-                );
-                AppendSyncVariantJson(
-                    sb,
-                    "merged_16root_local_single_job",
-                    ticksMergedLocalWindow,
-                    warmupSteps,
-                    steadySteps,
-                    hz,
-                    trailingComma: false
-                );
+                sb.AppendLine("  \"modes\": {");
+                for (var m = 0; m < results.Length; m++)
+                {
+                    var r = results[m];
+                    sb.AppendLine($"    \"{r.Name}\": {{");
+                    AppendRawTicksField(sb, "join_post_ticks", r.JoinPostTicks, trailingComma: true);
+                    AppendRawTicksField(sb, "memory_ticks", r.MemoryTicks, trailingComma: true);
+                    AppendRawTicksField(sb, "sink_record_ticks", r.SinkRecordTicks, trailingComma: true);
+                    AppendRawTicksField(sb, "writeback_ticks", r.WritebackTicks, trailingComma: true);
+                    AppendRawTicksField(sb, "binding_record_ticks", r.BindingRecordTicks, trailingComma: true);
+                    AppendRawTicksField(sb, "sync_window_ticks", r.SyncWindowTicks, trailingComma: false);
+                    sb.AppendLine(m + 1 < results.Length ? "    }," : "    }");
+                }
+
                 sb.AppendLine("  }");
                 sb.AppendLine("}");
                 File.WriteAllText(
@@ -3387,19 +3622,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
             finally
             {
-                if (mergedArr.isCreated)
-                {
-                    mergedArr.Dispose();
-                }
-
-                for (var b = 0; b < mergedBucketObjects.Length; b++)
-                {
-                    if (mergedBucketObjects[b] != null)
-                    {
-                        UnityEngine.Object.DestroyImmediate(mergedBucketObjects[b]);
-                    }
-                }
-
                 if (tempMode && Directory.Exists(workDir))
                 {
                     Directory.Delete(workDir, true);
@@ -3407,45 +3629,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
         }
 
-        private static void AppendSyncVariantJson(
-            StringBuilder sb,
-            string name,
-            long[] ticks,
-            int warmupSteps,
-            int steadySteps,
-            long hz,
-            bool trailingComma
-        )
+        private static void AppendRawTicksField(StringBuilder sb, string key, long[] ticks, bool trailingComma)
         {
-            var steady = new List<long>(steadySteps);
-            long maxAll = 0L;
-            long maxSteady = 0L;
-            for (var i = 0; i < ticks.Length; i++)
-            {
-                if (ticks[i] > maxAll)
-                {
-                    maxAll = ticks[i];
-                }
-
-                if (i >= warmupSteps && i < warmupSteps + steadySteps)
-                {
-                    steady.Add(ticks[i]);
-                    if (ticks[i] > maxSteady)
-                    {
-                        maxSteady = ticks[i];
-                    }
-                }
-            }
-
-            var p50Ticks = PercentileCeilTicks(steady, 50, 100);
-            var p95Ticks = PercentileCeilTicks(steady, 95, 100);
-            var toMs = 1000.0 / hz;
-            sb.AppendLine($"    \"{name}\": {{");
-            sb.AppendLine(F("      \"p50_ms\": {0:F4},", p50Ticks * toMs));
-            sb.AppendLine(F("      \"p95_ms\": {0:F4},", p95Ticks * toMs));
-            sb.AppendLine(F("      \"steady_max_ms\": {0:F4},", maxSteady * toMs));
-            sb.AppendLine(F("      \"all_max_ms\": {0:F4},", maxAll * toMs));
-            sb.Append("      \"raw_ticks\": [");
+            sb.Append($"      \"{key}\": [");
             for (var i = 0; i < ticks.Length; i++)
             {
                 if (i > 0)
@@ -3456,8 +3642,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 sb.Append(ticks[i]);
             }
 
-            sb.AppendLine("]");
-            sb.AppendLine(trailingComma ? "    }," : "    }");
+            sb.AppendLine(trailingComma ? "]," : "]");
         }
 
         private static long IntervalUnionTicks(long b1, long e1, long b2, long e2)
@@ -3476,6 +3661,53 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
             var overlap = Math.Min(e1, e2) - Math.Max(b1, b2);
             return overlap > 0L ? len1 + len2 - overlap : len1 + len2;
+        }
+
+        private static long IntervalUnionTicks3(long b1, long e1, long b2, long e2, long b3, long e3)
+        {
+            var list = new List<(long B, long E)>(3);
+            if (e1 > b1)
+            {
+                list.Add((b1, e1));
+            }
+
+            if (e2 > b2)
+            {
+                list.Add((b2, e2));
+            }
+
+            if (e3 > b3)
+            {
+                list.Add((b3, e3));
+            }
+
+            if (list.Count == 0)
+            {
+                return 0L;
+            }
+
+            list.Sort((x, y) => x.B.CompareTo(y.B));
+            var total = 0L;
+            var curB = list[0].B;
+            var curE = list[0].E;
+            for (var i = 1; i < list.Count; i++)
+            {
+                if (list[i].B <= curE)
+                {
+                    if (list[i].E > curE)
+                    {
+                        curE = list[i].E;
+                    }
+                }
+                else
+                {
+                    total += curE - curB;
+                    curB = list[i].B;
+                    curE = list[i].E;
+                }
+            }
+
+            return total + (curE - curB);
         }
 
         private static string EscapeJson(string s)

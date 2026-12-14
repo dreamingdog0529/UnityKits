@@ -424,6 +424,8 @@ def _make_valid_b() -> dict:
                 "surface_pre_end_tick": base + 180_000,
                 "surface_begin_tick": base + 200_000,
                 "surface_end_tick": base + 650_000,
+                "surface_post_begin_tick": base + 780_000,
+                "surface_post_end_tick": base + 800_000,
                 "air_pre_begin_tick": base + 120_000,
                 "air_pre_end_tick": base + 150_000,
                 "air_begin_tick": base + 200_000,
@@ -1152,26 +1154,181 @@ class CheckCrowdGatesTests(unittest.TestCase):
         for fr in b_tail_gap["frames"]:
             fr["sync_window_end_tick"] = fr["transform_sync_end_tick"]  # 0.06 ms 未被覆
             fr["outer_end_tick"] = fr["transform_sync_end_tick"] + 130_000  # 0.13 ms 未被覆
-            del fr["sync_binding_record_begin_tick"]
-            del fr["sync_binding_record_end_tick"]
+            fr["sync_binding_record_begin_tick"] = fr["transform_sync_end_tick"]
+            fr["sync_binding_record_end_tick"] = fr["transform_sync_end_tick"]
         res_gap = MOD.evaluate_benchmark_case(b_tail_gap, self.config)
         self.assertFalse(res_gap["passed"])
         self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_gap["violations"]))
         self.assertEqual(res_gap["recomputed_ms"]["outer_uncovered"]["p50_ms"], "0.1300")
 
-        # 3. destruction スパン欠落で outer 内に 0.05 ms の穴が空くと SPAN_COVERAGE で不合格
-        b_dest_gap = copy.deepcopy(b_ok)
-        for fr in b_dest_gap["frames"]:
-            del fr["destruction_begin_tick"]
-            del fr["destruction_end_tick"]
-            fr["ground_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
-            fr["ground_begin_tick"] = fr["shared_end_tick"] + 50_000
-            fr["surface_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
-            fr["air_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
-        res_dest = MOD.evaluate_benchmark_case(b_dest_gap, self.config)
-        self.assertFalse(res_dest["passed"])
-        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_dest["violations"]))
-        self.assertEqual(res_dest["recomputed_ms"]["outer_uncovered"]["p50_ms"], "0.0500")
+        # 3. destruction・sync内訳4列を全削除し穴だけ閉じた入力は必須区間欠測 (SPAN_COVERAGE) で不合格
+        b_missing_required = copy.deepcopy(b_ok)
+        for fr in b_missing_required["frames"]:
+            fr["shared_end_tick"] = fr["destruction_end_tick"]
+            for k in (
+                "destruction_begin_tick",
+                "destruction_end_tick",
+                "sync_join_post_begin_tick",
+                "sync_join_post_end_tick",
+                "sync_memory_begin_tick",
+                "sync_memory_end_tick",
+                "sync_sink_record_begin_tick",
+                "sync_sink_record_end_tick",
+                "sync_binding_record_begin_tick",
+                "sync_binding_record_end_tick",
+            ):
+                del fr[k]
+        res_miss = MOD.evaluate_benchmark_case(b_missing_required, self.config)
+        self.assertFalse(res_miss["passed"])
+        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_miss["violations"]))
+
+        # 4. 定常14/300フレーム (p95未満) や冷間1フレーム・tail1フレームへの 5ms 未被覆でも全フレーム検査で SPAN_COVERAGE 検出
+        for label, target_steps in (
+            ("steady_14_of_300", set(range(61, 75))),
+            ("cold_single_frame", {5}),
+            ("tail_single_frame", {400}),
+        ):
+            b_spike = copy.deepcopy(b_ok)
+            for fr in b_spike["frames"]:
+                if fr["step_id"] in target_steps:
+                    fr["outer_end_tick"] = fr["outer_end_tick"] + 5_000_000  # 5.0 ms 未被覆
+            res_sp = MOD.evaluate_benchmark_case(b_spike, self.config)
+            self.assertFalse(res_sp["passed"], f"{label} should fail")
+            self.assertTrue(
+                any(v["id"] == "SPAN_COVERAGE" for v in res_sp["violations"]),
+                f"{label}: expected SPAN_COVERAGE, got {res_sp['violations']}",
+            )
+
+        # 5. join_post を sync 窓外に置いた入力は包含違反 (SPAN_COVERAGE) で不合格
+        b_outside = copy.deepcopy(b_ok)
+        b_outside["frames"][100]["sync_join_post_begin_tick"] = b_outside["frames"][100]["sync_window_begin_tick"] - 20_000
+        b_outside["frames"][100]["sync_join_post_end_tick"] = b_outside["frames"][100]["sync_window_begin_tick"]
+        res_out = MOD.evaluate_benchmark_case(b_outside, self.config)
+        self.assertFalse(res_out["passed"])
+        self.assertTrue(
+            any(v["id"] == "SPAN_COVERAGE" and "outside sync_window" in v["detail"] for v in res_out["violations"]),
+            f"Expected outside sync_window SPAN_COVERAGE, got {res_out['violations']}",
+        )
+
+        # 6. sync窓内側に未分類ギャップ (窓 - 内訳合計 > 0.15ms) があると sync_unclassified に明示され SPAN_COVERAGE で不合格
+        b_unclass = copy.deepcopy(b_ok)
+        fr_u = b_unclass["frames"][100]
+        fr_u["sync_window_end_tick"] = fr_u["sync_window_end_tick"] + 200_000
+        fr_u["outer_end_tick"] = fr_u["sync_window_end_tick"]
+        res_u = MOD.evaluate_benchmark_case(b_unclass, self.config)
+        self.assertFalse(res_u["passed"])
+        self.assertEqual(res_u["recomputed_ms"]["sync_unclassified"]["steady_max_ms"], "0.2000")
+        self.assertTrue(
+            any(v["id"] == "SPAN_COVERAGE" and "Unclassified gap inside sync window" in v["detail"] for v in res_u["violations"]),
+            f"Expected sync unclassified SPAN_COVERAGE, got {res_u['violations']}",
+        )
+
+        # 7. surface_post 欠測も必須区間欠測 (SPAN_COVERAGE) で不合格
+        b_no_sp = copy.deepcopy(b_ok)
+        del b_no_sp["frames"][0]["surface_post_begin_tick"]
+        del b_no_sp["frames"][0]["surface_post_end_tick"]
+        res_no_sp = MOD.evaluate_benchmark_case(b_no_sp, self.config)
+        self.assertFalse(res_no_sp["passed"])
+        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_no_sp["violations"]))
+
+        # 8. sync_control 評価の正常通過と枠ごと合算・identity整合
+        sc_raw = {
+            "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+            "identity": _make_identity("SYNC_WRITEBACK_CONTROL_1000"),
+            "environment": _make_env(),
+            "hz": 10_000_000,
+            "total_steps": 421,
+            "steady_start_step": 61,
+            "steady_end_step": 360,
+            "modes": {
+                m: {
+                    "join_post_ticks": [200] * 421,
+                    "memory_ticks": [30] * 421,
+                    "sink_record_ticks": [400] * 421,
+                    "writeback_ticks": [2000 if "world" in m else 900] * 421,
+                    "binding_record_ticks": [1300] * 421,
+                    "sync_window_ticks": [3950 if "world" in m else 2850] * 421,
+                }
+                for m in ("current_16root_world", "current_16root_local", "merged_16root_local_single_job")
+            },
+        }
+        res_sc = MOD.evaluate_sync_control(sc_raw)
+        self.assertTrue(res_sc["passed"], f"Expected sync_control pass, got {res_sc['violations']}")
+        self.assertEqual(res_sc["modes"]["current_16root_world"]["sync_runtime"]["p95_ms"], "0.2230")
+        self.assertEqual(res_sc["modes"]["current_16root_world"]["sync_unclassified"]["p50_ms"], "0.0020")
+
+    def test_ticket_per_case_trial_and_sync_control_role(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            xml_path = td / "results.xml"
+            xml_path.write_text(
+                '<test-run total="1" passed="1" failed="0" skipped="0" inconclusive="0"></test-run>',
+                encoding="utf-8",
+            )
+            cfg_sha = MOD.sha256_file(CONFIG_PATH)
+            sc_raw = {
+                "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+                "identity": {
+                    "run_id": "test-ticket-sync",
+                    "boot_id": "boot-1",
+                    "candidate_sha": DUMMY_SHA,
+                    "config_sha256": cfg_sha,
+                    "comparison_set": "stage2-closeout",
+                    "scheduled_count": 1,
+                    "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+                    "trial": 2,
+                    "seed": 41,
+                    "actual_input_id": "input-sync-1",
+                },
+                "environment": _make_env(),
+                "hz": 10_000_000,
+                "total_steps": 421,
+                "steady_start_step": 61,
+                "steady_end_step": 360,
+                "modes": {
+                    m: {
+                        "join_post_ticks": [200] * 421,
+                        "memory_ticks": [30] * 421,
+                        "sink_record_ticks": [400] * 421,
+                        "writeback_ticks": [2000 if "world" in m else 900] * 421,
+                        "binding_record_ticks": [1300] * 421,
+                        "sync_window_ticks": [3950 if "world" in m else 2850] * 421,
+                    }
+                    for m in ("current_16root_world", "current_16root_local", "merged_16root_local_single_job")
+                },
+            }
+            (td / "sync.json").write_text(json.dumps(sc_raw), encoding="utf-8")
+            ticket = {
+                "run_id": "test-ticket-sync",
+                "candidate_sha": DUMMY_SHA,
+                "config_sha256": cfg_sha,
+                "comparison_set": "stage2-closeout",
+                "scheduled_count": 1,
+                "trial": 1,
+                "seed": 41,
+                "environment": _make_env(),
+                "cases": [
+                    {
+                        "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+                        "role": "sync_control",
+                        "trial": 2,
+                        "raw_path": "sync.json",
+                        "unity_xml_path": "results.xml",
+                    }
+                ],
+            }
+            t_path = td / "ticket.json"
+            t_path.write_text(json.dumps(ticket), encoding="utf-8")
+            rep_ok = MOD.evaluate_ticket(t_path, CONFIG_PATH)
+            self.assertEqual(rep_ok["ticket_violations"], [])
+            self.assertTrue(rep_ok["cases"][0]["passed"], f"Expected sync_control ticket pass, got {rep_ok}")
+
+            # 試行番号が ticket entry と不一致なら拒否
+            ticket["cases"][0]["trial"] = 1
+            t_path.write_text(json.dumps(ticket), encoding="utf-8")
+            rep_bad = MOD.evaluate_ticket(t_path, CONFIG_PATH)
+            self.assertFalse(rep_bad["cases"][0]["passed"])
+            self.assertTrue(any("trial" in v["detail"] for v in rep_bad["cases"][0]["violations"]))
 
 
 if __name__ == "__main__":

@@ -1784,10 +1784,20 @@ def evaluate_benchmark_case(
     pre_uncovered_steady_series: list[Fraction] = []
     pre_uncovered_all_series: list[Fraction] = []
     outer_uncovered_steady_series: list[Fraction] = []
+    outer_uncovered_cold_series: list[Fraction] = []
+    outer_uncovered_tail_series: list[Fraction] = []
     outer_uncovered_all_series: list[Fraction] = []
+    pre_uncovered_cold_series: list[Fraction] = []
+    pre_uncovered_tail_series: list[Fraction] = []
     sync_breakdown_keys = ("join_post", "memory_update", "sink_record", "transform_sync", "binding_record")
     sync_bd_steady: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
     sync_bd_all: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
+    sync_unclassified_cold_series: list[Fraction] = []
+    sync_unclassified_steady_series: list[Fraction] = []
+    sync_unclassified_tail_series: list[Fraction] = []
+    sync_unclassified_all_series: list[Fraction] = []
+    surface_post_steady_series: list[Fraction] = []
+    surface_post_all_series: list[Fraction] = []
     step_ids_seen: list[int] = []
     step_ids_set: set[int] = set()
 
@@ -1810,28 +1820,50 @@ def evaluate_benchmark_case(
             )
             break
 
-        # 連続同期窓 (internal_sync_begin -> transform_sync_end: TransformSync直前の間隔を含む)
-        for tk in (
+        # 連続同期窓および必須区間 (destruction, surface_post, sync内訳5区間をすべて必須化; 設計3.5 必須区間の欠測は失敗)
+        required_span_keys = (
             "outer_begin_tick",
             "outer_end_tick",
             "shared_begin_tick",
             "shared_end_tick",
+            "destruction_begin_tick",
+            "destruction_end_tick",
             "internal_sync_begin_tick",
             "internal_sync_end_tick",
+            "sync_join_post_begin_tick",
+            "sync_join_post_end_tick",
+            "sync_memory_begin_tick",
+            "sync_memory_end_tick",
+            "sync_sink_record_begin_tick",
+            "sync_sink_record_end_tick",
             "transform_sync_begin_tick",
             "transform_sync_end_tick",
+            "sync_binding_record_begin_tick",
+            "sync_binding_record_end_tick",
             "sync_window_begin_tick",
             "sync_window_end_tick",
             "ground_begin_tick",
             "ground_end_tick",
             "surface_begin_tick",
             "surface_end_tick",
+            "surface_post_begin_tick",
+            "surface_post_end_tick",
             "air_begin_tick",
             "air_end_tick",
-        ):
-            if tk not in fr:
-                violations.append({"id": "SYNC" if "sync" in tk else "CLOCK", "detail": f"Step {step_id}: missing {tk}"})
-                break
+        )
+        missing_tk = next((tk for tk in required_span_keys if tk not in fr), None)
+        if missing_tk is not None:
+            is_cov_key = (
+                missing_tk.startswith("destruction_")
+                or missing_tk.startswith("sync_join_post_")
+                or missing_tk.startswith("sync_memory_")
+                or missing_tk.startswith("sync_sink_record_")
+                or missing_tk.startswith("sync_binding_record_")
+                or missing_tk.startswith("surface_post_")
+            )
+            vid = "SPAN_COVERAGE" if is_cov_key else ("SYNC" if "sync" in missing_tk else "CLOCK")
+            violations.append({"id": vid, "detail": f"Step {step_id}: missing required span field {missing_tk}"})
+            continue
         else:
             outer_b = require_int(fr["outer_begin_tick"], f"frames[{idx}].outer_begin_tick")
             outer_e = require_int(fr["outer_end_tick"], f"frames[{idx}].outer_end_tick")
@@ -1862,11 +1894,16 @@ def evaluate_benchmark_case(
                 g_e = require_int(fr["ground_end_tick"], f"frames[{idx}].ground_end_tick", allow_negative=False)
                 s_b = require_int(fr["surface_begin_tick"], f"frames[{idx}].surface_begin_tick", allow_negative=False)
                 s_e = require_int(fr["surface_end_tick"], f"frames[{idx}].surface_end_tick", allow_negative=False)
+                sp_b = require_int(fr["surface_post_begin_tick"], f"frames[{idx}].surface_post_begin_tick", allow_negative=False)
+                sp_e = require_int(fr["surface_post_end_tick"], f"frames[{idx}].surface_post_end_tick", allow_negative=False)
+                if sp_e < sp_b:
+                    raise ValueError(f"CLOCK: surface_post end_tick ({sp_e}) < begin_tick ({sp_b})")
+                surface_post_ms = Fraction((sp_e - sp_b) * 1000, hz)
                 a_b = require_int(fr["air_begin_tick"], f"frames[{idx}].air_begin_tick", allow_negative=False)
                 a_e = require_int(fr["air_end_tick"], f"frames[{idx}].air_end_tick", allow_negative=False)
 
                 g_intervals: list[tuple[int, int]] = [(g_b, g_e)]
-                s_intervals: list[tuple[int, int]] = [(s_b, s_e)]
+                s_intervals: list[tuple[int, int]] = [(s_b, s_e), (sp_b, sp_e)]
                 a_intervals: list[tuple[int, int]] = [(a_b, a_e)]
                 if "ground_pre_begin_tick" in fr and "ground_pre_end_tick" in fr:
                     g_intervals.append(
@@ -1894,19 +1931,14 @@ def evaluate_benchmark_case(
                 surface_ms = Fraction(interval_union_ticks(s_intervals) * 1000, hz)
                 air_ms = Fraction(interval_union_ticks(a_intervals) * 1000, hz)
 
-                # 前段スパン被覆欠け検査: shared_end (または destruction_end) から最速形態開始までの未被覆ギャップ
-                pre_anchor = sh_e
-                d_interval: tuple[int, int] | None = None
-                dest_ms: Fraction | None = None
-                if "destruction_begin_tick" in fr and "destruction_end_tick" in fr:
-                    d_b = require_int(fr["destruction_begin_tick"], f"frames[{idx}].destruction_begin_tick", allow_negative=False)
-                    d_e = require_int(fr["destruction_end_tick"], f"frames[{idx}].destruction_end_tick", allow_negative=False)
-                    if d_e < d_b:
-                        raise ValueError(f"CLOCK: destruction end_tick ({d_e}) < begin_tick ({d_b})")
-                    d_interval = (d_b, d_e)
-                    dest_ms = Fraction((d_e - d_b) * 1000, hz)
-                    if d_e > pre_anchor:
-                        pre_anchor = d_e
+                # 前段スパン被覆欠け検査: shared_end / destruction_end から最速形態開始までの未被覆ギャップ
+                d_b = require_int(fr["destruction_begin_tick"], f"frames[{idx}].destruction_begin_tick", allow_negative=False)
+                d_e = require_int(fr["destruction_end_tick"], f"frames[{idx}].destruction_end_tick", allow_negative=False)
+                if d_e < d_b:
+                    raise ValueError(f"CLOCK: destruction end_tick ({d_e}) < begin_tick ({d_b})")
+                d_interval = (d_b, d_e)
+                dest_ms = Fraction((d_e - d_b) * 1000, hz)
+                pre_anchor = max(sh_e, d_e)
                 earliest_mode_b = min(
                     min(b for b, _ in g_intervals),
                     min(b for b, _ in s_intervals),
@@ -1916,9 +1948,7 @@ def evaluate_benchmark_case(
                 pre_uncovered_ms = Fraction(pre_uncovered_ticks * 1000, hz)
 
                 # outer内完全被覆検査: outer [outer_b, outer_e] に対する全構成スパン和集合の未被覆区間
-                all_component_intervals: list[tuple[int, int]] = [(sh_b, sh_e), (sw_b, sw_e)]
-                if d_interval is not None:
-                    all_component_intervals.append(d_interval)
+                all_component_intervals: list[tuple[int, int]] = [(sh_b, sh_e), d_interval, (sw_b, sw_e)]
                 all_component_intervals.extend(g_intervals)
                 all_component_intervals.extend(s_intervals)
                 all_component_intervals.extend(a_intervals)
@@ -1932,43 +1962,87 @@ def evaluate_benchmark_case(
                 outer_uncovered_ticks = max(0, (outer_e - outer_b) - covered_outer_ticks)
                 outer_uncovered_ms = Fraction(outer_uncovered_ticks * 1000, hz)
 
-                # sync窓内訳の生tick独立再計算
+                # sync窓内訳5区間の必須包含検査・重複禁止・窓 - 内訳合計 = 未分類 の明示計算
                 frame_sync_bd: dict[str, Fraction] = {"transform_sync": ts_ms}
+                sync_bd_intervals: list[tuple[int, int]] = [(ts_b, ts_e)]
+                sync_bd_sum_ticks = ts_e - ts_b
+                if ts_b < sw_b or ts_e > sw_e:
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": f"Step {step_id}: sync breakdown transform_sync [{ts_b},{ts_e}] outside sync_window [{sw_b},{sw_e}]",
+                        }
+                    )
                 for bd_key, b_field, e_field in (
                     ("join_post", "sync_join_post_begin_tick", "sync_join_post_end_tick"),
                     ("memory_update", "sync_memory_begin_tick", "sync_memory_end_tick"),
                     ("sink_record", "sync_sink_record_begin_tick", "sync_sink_record_end_tick"),
                     ("binding_record", "sync_binding_record_begin_tick", "sync_binding_record_end_tick"),
                 ):
-                    if b_field in fr and e_field in fr:
-                        bd_b = require_int(fr[b_field], f"frames[{idx}].{b_field}", allow_negative=False)
-                        bd_e = require_int(fr[e_field], f"frames[{idx}].{e_field}", allow_negative=False)
-                        if bd_e < bd_b:
-                            raise ValueError(f"CLOCK: {bd_key} end_tick ({bd_e}) < begin_tick ({bd_b})")
-                        frame_sync_bd[bd_key] = Fraction((bd_e - bd_b) * 1000, hz)
-                        if bd_key == "binding_record" and bd_e > sw_e:
-                            raise ValueError(
-                                f"SYNC: binding_record_end_tick ({bd_e}) exceeds sync_window_end_tick ({sw_e})"
-                            )
+                    bd_b = require_int(fr[b_field], f"frames[{idx}].{b_field}", allow_negative=False)
+                    bd_e = require_int(fr[e_field], f"frames[{idx}].{e_field}", allow_negative=False)
+                    if bd_e < bd_b:
+                        raise ValueError(f"CLOCK: {bd_key} end_tick ({bd_e}) < begin_tick ({bd_b})")
+                    if bd_b < sw_b or bd_e > sw_e:
+                        violations.append(
+                            {
+                                "id": "SPAN_COVERAGE",
+                                "detail": f"Step {step_id}: sync breakdown {bd_key} [{bd_b},{bd_e}] outside sync_window [{sw_b},{sw_e}]",
+                            }
+                        )
+                    frame_sync_bd[bd_key] = Fraction((bd_e - bd_b) * 1000, hz)
+                    sync_bd_intervals.append((bd_b, bd_e))
+                    sync_bd_sum_ticks += bd_e - bd_b
+
+                sync_bd_union_ticks = interval_union_ticks(sync_bd_intervals)
+                if sync_bd_sum_ticks > sync_bd_union_ticks:
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": f"Step {step_id}: sync breakdown intervals overlap (sum={sync_bd_sum_ticks} ticks > union={sync_bd_union_ticks} ticks)",
+                        }
+                    )
+                sync_win_ticks = sw_e - sw_b
+                sync_unclassified_ticks = sync_win_ticks - sync_bd_sum_ticks
+                if sync_unclassified_ticks < 0:
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": f"Step {step_id}: sync breakdown sum ({sync_bd_sum_ticks}) exceeds sync_window ({sync_win_ticks})",
+                        }
+                    )
+                    sync_unclassified_ms = Fraction(0)
+                else:
+                    sync_unclassified_ms = Fraction(sync_unclassified_ticks * 1000, hz)
             except (KeyError, ValueError) as exc:
                 violations.append({"id": "CLOCK", "detail": f"Step {step_id}: {exc}"})
                 continue
 
             transform_sync_all_series.append(ts_ms)
+            surface_post_all_series.append(surface_post_ms)
             pre_uncovered_all_series.append(pre_uncovered_ms)
             outer_uncovered_all_series.append(outer_uncovered_ms)
-            if dest_ms is not None:
-                destruction_all_series.append(dest_ms)
+            destruction_all_series.append(dest_ms)
+            sync_unclassified_all_series.append(sync_unclassified_ms)
             for bd_k, bd_v in frame_sync_bd.items():
                 sync_bd_all[bd_k].append(bd_v)
-            if steady_start <= step_id <= steady_end:
+            if step_id < steady_start:
+                pre_uncovered_cold_series.append(pre_uncovered_ms)
+                outer_uncovered_cold_series.append(outer_uncovered_ms)
+                sync_unclassified_cold_series.append(sync_unclassified_ms)
+            elif steady_start <= step_id <= steady_end:
                 transform_sync_steady_series.append(ts_ms)
+                surface_post_steady_series.append(surface_post_ms)
                 pre_uncovered_steady_series.append(pre_uncovered_ms)
                 outer_uncovered_steady_series.append(outer_uncovered_ms)
-                if dest_ms is not None:
-                    destruction_steady_series.append(dest_ms)
+                destruction_steady_series.append(dest_ms)
+                sync_unclassified_steady_series.append(sync_unclassified_ms)
                 for bd_k, bd_v in frame_sync_bd.items():
                     sync_bd_steady[bd_k].append(bd_v)
+            else:
+                pre_uncovered_tail_series.append(pre_uncovered_ms)
+                outer_uncovered_tail_series.append(outer_uncovered_ms)
+                sync_unclassified_tail_series.append(sync_unclassified_ms)
             per_key = {
                 "outer": outer_ms,
                 "shared": shared_ms,
@@ -2233,6 +2307,15 @@ def evaluate_benchmark_case(
             "max_ms": fraction_to_float_str(max(destruction_all_series), 4),
         }
 
+    if surface_post_steady_series and surface_post_all_series:
+        recomputed["surface_post"] = {
+            "steady_window": f"{steady_start}..{steady_end} (N={len(surface_post_steady_series)})",
+            "max_window": f"1..{len(surface_post_all_series)} (N={len(surface_post_all_series)})",
+            "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(surface_post_steady_series, 50, 100), 4),
+            "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(surface_post_steady_series, 95, 100), 4),
+            "max_ms": fraction_to_float_str(max(surface_post_all_series), 4),
+        }
+
     sync_bd_report: dict[str, Any] = {}
     for bd_k in sync_breakdown_keys:
         if sync_bd_steady[bd_k] and sync_bd_all[bd_k]:
@@ -2242,27 +2325,79 @@ def evaluate_benchmark_case(
                 "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(sync_bd_steady[bd_k], 95, 100), 4),
                 "max_ms": fraction_to_float_str(max(sync_bd_all[bd_k]), 4),
             }
+    if sync_unclassified_steady_series and sync_unclassified_all_series:
+        su_p50 = percentile_ceil_1indexed(sync_unclassified_steady_series, 50, 100)
+        su_p95 = percentile_ceil_1indexed(sync_unclassified_steady_series, 95, 100)
+        su_cold_max = max(sync_unclassified_cold_series) if sync_unclassified_cold_series else Fraction(0)
+        su_steady_max = max(sync_unclassified_steady_series)
+        su_tail_max = max(sync_unclassified_tail_series) if sync_unclassified_tail_series else Fraction(0)
+        su_max = max(sync_unclassified_all_series)
+        su_obj = {
+            "definition": "sync_window_ticks - sum(join_post, memory_update, sink_record, transform_sync, binding_record)",
+            "steady_window": f"{steady_start}..{steady_end} (N={len(sync_unclassified_steady_series)})",
+            "p50_ms": fraction_to_float_str(su_p50, 4),
+            "p95_ms": fraction_to_float_str(su_p95, 4),
+            "cold_max_ms": fraction_to_float_str(su_cold_max, 4),
+            "steady_max_ms": fraction_to_float_str(su_steady_max, 4),
+            "tail_max_ms": fraction_to_float_str(su_tail_max, 4),
+            "max_ms": fraction_to_float_str(su_max, 4),
+        }
+        sync_bd_report["unclassified"] = su_obj
+        recomputed["sync_unclassified"] = su_obj
+        # sync窓内側の未分類 (窓 - 内訳合計) を全フレーム (冷間/定常/tail) で判定
+        if (
+            su_p50 > Fraction(2, 100)
+            or su_p95 > Fraction(5, 100)
+            or su_cold_max > Fraction(25, 100)
+            or su_steady_max > Fraction(15, 100)
+            or su_tail_max > Fraction(15, 100)
+        ):
+            violations.append(
+                {
+                    "id": "SPAN_COVERAGE",
+                    "detail": (
+                        f"Unclassified gap inside sync window (window - breakdown_sum): "
+                        f"p50={float(su_p50):.4f} ms, p95={float(su_p95):.4f} ms, "
+                        f"cold_max={float(su_cold_max):.4f} ms, steady_max={float(su_steady_max):.4f} ms, "
+                        f"tail_max={float(su_tail_max):.4f} ms"
+                    ),
+                }
+            )
     if sync_bd_report:
         recomputed["sync_breakdown"] = sync_bd_report
 
     if pre_uncovered_steady_series and pre_uncovered_all_series:
         pre_unc_p50 = percentile_ceil_1indexed(pre_uncovered_steady_series, 50, 100)
         pre_unc_p95 = percentile_ceil_1indexed(pre_uncovered_steady_series, 95, 100)
+        pre_unc_cold_max = max(pre_uncovered_cold_series) if pre_uncovered_cold_series else Fraction(0)
+        pre_unc_steady_max = max(pre_uncovered_steady_series)
+        pre_unc_tail_max = max(pre_uncovered_tail_series) if pre_uncovered_tail_series else Fraction(0)
         pre_unc_max = max(pre_uncovered_all_series)
         recomputed["pre_uncovered"] = {
             "steady_window": f"{steady_start}..{steady_end} (N={len(pre_uncovered_steady_series)})",
             "p50_ms": fraction_to_float_str(pre_unc_p50, 4),
             "p95_ms": fraction_to_float_str(pre_unc_p95, 4),
+            "cold_max_ms": fraction_to_float_str(pre_unc_cold_max, 4),
+            "steady_max_ms": fraction_to_float_str(pre_unc_steady_max, 4),
+            "tail_max_ms": fraction_to_float_str(pre_unc_tail_max, 4),
             "max_ms": fraction_to_float_str(pre_unc_max, 4),
         }
-        # 前段スパン被覆欠け検査: shared_end/destruction_end から最速形態開始までの未被覆ギャップが 0.02 ms 超なら失敗
-        if pre_unc_p50 > Fraction(2, 100) or pre_unc_p95 > Fraction(5, 100):
+        # 前段スパン被覆欠け検査: 全フレーム (冷間/定常/tail) で未被覆ギャップを判定
+        if (
+            pre_unc_p50 > Fraction(2, 100)
+            or pre_unc_p95 > Fraction(5, 100)
+            or pre_unc_cold_max > Fraction(25, 100)
+            or pre_unc_steady_max > Fraction(15, 100)
+            or pre_unc_tail_max > Fraction(15, 100)
+        ):
             violations.append(
                 {
                     "id": "SPAN_COVERAGE",
                     "detail": (
                         f"Uncovered pre-step gap between shared/destruction and mode spans: "
-                        f"p50={float(pre_unc_p50):.4f} ms, p95={float(pre_unc_p95):.4f} ms, max={float(pre_unc_max):.4f} ms"
+                        f"p50={float(pre_unc_p50):.4f} ms, p95={float(pre_unc_p95):.4f} ms, "
+                        f"cold_max={float(pre_unc_cold_max):.4f} ms, steady_max={float(pre_unc_steady_max):.4f} ms, "
+                        f"tail_max={float(pre_unc_tail_max):.4f} ms"
                     ),
                 }
             )
@@ -2270,21 +2405,35 @@ def evaluate_benchmark_case(
     if outer_uncovered_steady_series and outer_uncovered_all_series:
         out_unc_p50 = percentile_ceil_1indexed(outer_uncovered_steady_series, 50, 100)
         out_unc_p95 = percentile_ceil_1indexed(outer_uncovered_steady_series, 95, 100)
+        out_unc_cold_max = max(outer_uncovered_cold_series) if outer_uncovered_cold_series else Fraction(0)
+        out_unc_steady_max = max(outer_uncovered_steady_series)
+        out_unc_tail_max = max(outer_uncovered_tail_series) if outer_uncovered_tail_series else Fraction(0)
         out_unc_max = max(outer_uncovered_all_series)
         recomputed["outer_uncovered"] = {
             "steady_window": f"{steady_start}..{steady_end} (N={len(outer_uncovered_steady_series)})",
             "p50_ms": fraction_to_float_str(out_unc_p50, 4),
             "p95_ms": fraction_to_float_str(out_unc_p95, 4),
+            "cold_max_ms": fraction_to_float_str(out_unc_cold_max, 4),
+            "steady_max_ms": fraction_to_float_str(out_unc_steady_max, 4),
+            "tail_max_ms": fraction_to_float_str(out_unc_tail_max, 4),
             "max_ms": fraction_to_float_str(out_unc_max, 4),
         }
-        # outer内完全被覆検査: 全構成スパン和集合で覆われない未分類区間が 0.02 ms (p50) / 0.05 ms (p95) 超なら失敗
-        if out_unc_p50 > Fraction(2, 100) or out_unc_p95 > Fraction(5, 100):
+        # outer内完全被覆検査: 全フレーム (冷間/定常/tail) で未被覆区間を判定 (14/300や冷間全枠の素通りを防止)
+        if (
+            out_unc_p50 > Fraction(2, 100)
+            or out_unc_p95 > Fraction(5, 100)
+            or out_unc_cold_max > Fraction(25, 100)
+            or out_unc_steady_max > Fraction(15, 100)
+            or out_unc_tail_max > Fraction(15, 100)
+        ):
             violations.append(
                 {
                     "id": "SPAN_COVERAGE",
                     "detail": (
                         f"Uncovered gap inside outer span (union of shared/destruction/modes/sync): "
-                        f"p50={float(out_unc_p50):.4f} ms, p95={float(out_unc_p95):.4f} ms, max={float(out_unc_max):.4f} ms"
+                        f"p50={float(out_unc_p50):.4f} ms, p95={float(out_unc_p95):.4f} ms, "
+                        f"cold_max={float(out_unc_cold_max):.4f} ms, steady_max={float(out_unc_steady_max):.4f} ms, "
+                        f"tail_max={float(out_unc_tail_max):.4f} ms"
                     ),
                 }
             )
@@ -2804,6 +2953,127 @@ def evaluate_h_case(
     }
 
 
+def evaluate_sync_control(
+    raw: dict[str, Any],
+    *,
+    expected_ticket: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """方式別分離試行による sync 対照の生 tick 列を独立再計算し、identity・窓実測・枠ごと合算を検証する。"""
+    violations: list[dict[str, Any]] = []
+    case_id = str(raw.get("case_id", "SYNC_WRITEBACK_CONTROL_1000"))
+    violations.extend(
+        validate_identity(
+            raw.get("identity"),
+            case_id,
+            expected_ticket=expected_ticket,
+            expected_case_id=case_id,
+        )
+    )
+    violations.extend(validate_environment(raw.get("environment"), case_id))
+
+    hz = require_pos_int(raw.get("hz", 0), "sync_control.hz")
+    total_steps = require_pos_int(raw.get("total_steps", 0), "sync_control.total_steps")
+    steady_start = require_pos_int(raw.get("steady_start_step", 61), "sync_control.steady_start_step")
+    steady_end = require_pos_int(raw.get("steady_end_step", 360), "sync_control.steady_end_step")
+    modes = raw.get("modes")
+    if not isinstance(modes, dict) or not modes:
+        violations.append({"id": "EVIDENCE", "detail": "sync_control missing 'modes' object"})
+        return {"case_id": case_id, "passed": False, "violations": violations}
+
+    required_modes = ("current_16root_world", "current_16root_local", "merged_16root_local_single_job")
+    for rm in required_modes:
+        if rm not in modes:
+            violations.append({"id": "EVIDENCE", "detail": f"sync_control missing required mode {rm!r}"})
+
+    recomputed_modes: dict[str, Any] = {}
+    for mname, mobj in modes.items():
+        if not isinstance(mobj, dict):
+            violations.append({"id": "EVIDENCE", "detail": f"sync_control.modes.{mname} must be object"})
+            continue
+        series_ticks: dict[str, list[int]] = {}
+        for sk in (
+            "join_post_ticks",
+            "memory_ticks",
+            "sink_record_ticks",
+            "writeback_ticks",
+            "binding_record_ticks",
+            "sync_window_ticks",
+        ):
+            arr = mobj.get(sk)
+            if not isinstance(arr, list) or len(arr) != total_steps:
+                violations.append(
+                    {
+                        "id": "EVIDENCE",
+                        "detail": f"sync_control.{mname}.{sk} missing or len != {total_steps}",
+                    }
+                )
+                continue
+            try:
+                series_ticks[sk] = [require_int(v, f"{mname}.{sk}[{i}]") for i, v in enumerate(arr)]
+            except ValueError as exc:
+                violations.append({"id": "CLOCK", "detail": str(exc)})
+        if len(series_ticks) != 6:
+            continue
+
+        # 枠ごとに runtime (join_post + memory + writeback), record (sink_record + binding_record),
+        # non_writeback (join_post + memory + sink_record + binding_record), unclassified (sync_window - sum5) を再計算
+        derived_ticks: dict[str, list[int]] = {
+            "join_post": series_ticks["join_post_ticks"],
+            "memory_update": series_ticks["memory_ticks"],
+            "sink_record": series_ticks["sink_record_ticks"],
+            "writeback": series_ticks["writeback_ticks"],
+            "binding_record": series_ticks["binding_record_ticks"],
+            "sync_window": series_ticks["sync_window_ticks"],
+            "sync_runtime": [],
+            "sync_record": [],
+            "sync_non_writeback": [],
+            "sync_unclassified": [],
+        }
+        for i in range(total_steps):
+            jp = series_ticks["join_post_ticks"][i]
+            mem = series_ticks["memory_ticks"][i]
+            sr = series_ticks["sink_record_ticks"][i]
+            wb = series_ticks["writeback_ticks"][i]
+            br = series_ticks["binding_record_ticks"][i]
+            sw = series_ticks["sync_window_ticks"][i]
+            derived_ticks["sync_runtime"].append(jp + mem + wb)
+            derived_ticks["sync_record"].append(sr + br)
+            derived_ticks["sync_non_writeback"].append(jp + mem + sr + br)
+            uncl = sw - (jp + mem + sr + wb + br)
+            if uncl < 0:
+                violations.append(
+                    {
+                        "id": "SPAN_COVERAGE",
+                        "detail": f"sync_control.{mname} step {i + 1}: breakdown sum exceeds measured sync_window ({sw})",
+                    }
+                )
+                uncl = 0
+            derived_ticks["sync_unclassified"].append(uncl)
+
+        mode_summary: dict[str, Any] = {}
+        for dname, ticks in derived_ticks.items():
+            all_ms = [Fraction(t * 1000, hz) for t in ticks]
+            cold_ms = all_ms[: steady_start - 1]
+            steady_ms = all_ms[steady_start - 1 : steady_end]
+            tail_ms = all_ms[steady_end:]
+            mode_summary[dname] = {
+                "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(steady_ms, 50, 100), 4),
+                "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(steady_ms, 95, 100), 4),
+                "cold_max_ms": fraction_to_float_str(max(cold_ms), 4) if cold_ms else "0.0000",
+                "steady_max_ms": fraction_to_float_str(max(steady_ms), 4),
+                "tail_max_ms": fraction_to_float_str(max(tail_ms), 4) if tail_ms else "0.0000",
+                "all_max_ms": fraction_to_float_str(max(all_ms), 4),
+            }
+        recomputed_modes[mname] = mode_summary
+
+    return {
+        "case_id": case_id,
+        "passed": len(violations) == 0,
+        "modes": recomputed_modes,
+        "violations": violations,
+    }
+
+
 def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
     violations: list[dict[str, Any]] = []
     config = load_strict_json(config_path)
@@ -2868,6 +3138,10 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                 }
             )
 
+        entry_ticket = dict(ticket)
+        if "trial" in entry:
+            entry_ticket["trial"] = require_pos_int(entry["trial"], f"{case_id}.trial")
+
         if role in ("calibration", "h_causal_check"):
             pb_rel = entry.get("pathb_extracted_path")
             if not pb_rel:
@@ -2904,11 +3178,13 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                     raw_data,
                     pb_data,
                     config,
-                    expected_ticket=ticket,
+                    expected_ticket=entry_ticket,
                     require_crowd_triple_overlap=True,
                 )
             else:
-                res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=ticket)
+                res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=entry_ticket)
+        elif role == "sync_control":
+            res = evaluate_sync_control(raw_data, expected_ticket=entry_ticket)
         else:
             pb_data_opt: dict[str, Any] | None = None
             pb_rel = entry.get("pathb_extracted_path")
@@ -2936,7 +3212,7 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                                 "detail": f"{case_id}: raw_profile_sha256 mismatch vs .raw file ({actual_trace_sha})",
                             }
                         )
-            res = evaluate_benchmark_case(raw_data, config, expected_ticket=ticket, pb_raw=pb_data_opt)
+            res = evaluate_benchmark_case(raw_data, config, expected_ticket=entry_ticket, pb_raw=pb_data_opt)
 
         # 環境の別版混在チェック (Burst版・Unity版・SafetyChecks・Worker数)
         t_env = ticket.get("environment", {})
