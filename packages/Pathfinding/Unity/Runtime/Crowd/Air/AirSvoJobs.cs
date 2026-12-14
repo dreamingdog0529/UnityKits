@@ -371,7 +371,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
 
             var startNode = ResolveSvoNode(q.StartVoxel, reqClear, out _);
             var goalNode = ResolveSvoNode(q.GoalVoxel, reqClear, out _);
-            if (startNode.w <= 0)
+            if (startNode.w <= 0 || goalNode.w <= 0)
             {
                 Results[queryIndex] = result;
                 return;
@@ -462,25 +462,32 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 }
             }
 
-            var revVoxels = new FixedList4096Bytes<int3>();
+            var revVoxels = (int3*)(slotPtr + AirSvoMath.RevVoxelsByteOffset);
+            var revCount = 0;
             if (reached)
             {
-                revVoxels.Add(q.GoalVoxel);
+                revVoxels[revCount++] = q.GoalVoxel;
             }
 
             var traceSlot = bestSlot;
-            var guard = 0;
-            while (traceSlot >= 0 && guard++ < 330 && revVoxels.Length < 335)
+            while (traceSlot >= 0 && traceSlot < AirSvoMath.ScratchHashSize && revCount < AirSvoMath.MaxTraceVoxels)
             {
                 var rec = hashTable[traceSlot];
-                revVoxels.Add((int3)math.floor(AirSvoMath.UnpackEntryPos(in rec)));
+                if (rec.Stamp != stamp || rec.Closed == 2)
+                {
+                    break;
+                }
+
+                rec.Closed = 2;
+                hashTable[traceSlot] = rec;
+                revVoxels[revCount++] = (int3)math.floor(AirSvoMath.UnpackEntryPos(in rec));
                 traceSlot = rec.ParentSlot;
             }
 
             // O(N) forward greedy Conditional LOS smoothing with hierarchical SVO skipping
-            if (revVoxels.Length > 0)
+            if (revCount > 0)
             {
-                var anchor = revVoxels.Length - 1;
+                var anchor = revCount - 1;
                 while (anchor > 0 && result.Waypoints.Length < 40)
                 {
                     var next = anchor - 1;

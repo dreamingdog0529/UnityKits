@@ -15,6 +15,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
         public const int SectorSizeVoxels = 16;
         public const float SectorHysteresisMeters = 4.0f;
         public const float SectorCacheTtlSeconds = 2.0f;
+        public const float FailureReplanCooldownSeconds = 0.50f;
         public const float PartialReplanCooldownSeconds = 0.50f;
         public const float PartialStallBackoffSeconds = 2.00f;
         public const int PartialStallThresholdCount = 3;
@@ -31,6 +32,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
             public uint WorldVersion;
             public byte IsPartial;
             public byte Valid;
+            public byte IsFailure;
         }
 
         private readonly VoxelVolumeData _volume;
@@ -329,22 +331,33 @@ namespace UnityKits.Pathfinding.Crowd.Air
 
             state.ReplanCooldown = math.max(0f, state.ReplanCooldown - deltaTime);
             var sectorKey = new AirSectorKey(state.CurrentSector, goalSlot, reqClearance);
-            var goalMoved =
-                math.distancesq(state.LastPlannedGoalPos, goalWorld)
-                > GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
+            var goalMoveSq = GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
+            var goalMoved = math.distancesq(state.LastPlannedGoalPos, goalWorld) >= goalMoveSq;
             var terrainDirty = state.LastWorldVersion != _volume.WorldVersion;
 
-            var hasCache = _sectorCache.TryGetValue(sectorKey, out var cached) && cached.Valid != 0;
+            var hasEntry = _sectorCache.TryGetValue(sectorKey, out var cached);
+            var cacheVersionMatch = hasEntry && cached.WorldVersion == _volume.WorldVersion;
+            var cacheGoalMoved = hasEntry && math.distancesq(cached.GoalWorld, goalWorld) >= goalMoveSq;
+
+            // Failure key suppression (min 0.5s cooldown; invalidated immediately on terrain version change or >=4m goal move)
+            var failureSuppressed =
+                hasEntry
+                && cached.IsFailure != 0
+                && _elapsedTime < cached.ExpireTime
+                && cacheVersionMatch
+                && !cacheGoalMoved;
+
+            if (failureSuppressed)
+            {
+                waitingForPath = true;
+                return false;
+            }
+
+            var hasValidCache = hasEntry && cached.Valid != 0;
             var isTtlOnlyExpiry =
-                hasCache
-                && _elapsedTime >= cached.ExpireTime
-                && cached.WorldVersion == _volume.WorldVersion
-                && math.distancesq(cached.GoalWorld, goalWorld) <= GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
+                hasValidCache && _elapsedTime >= cached.ExpireTime && cacheVersionMatch && !cacheGoalMoved;
             var cacheExpired =
-                !hasCache
-                || _elapsedTime >= cached.ExpireTime
-                || cached.WorldVersion != _volume.WorldVersion
-                || math.distancesq(cached.GoalWorld, goalWorld) > GoalMoveInvalidateMeters * GoalMoveInvalidateMeters;
+                !hasValidCache || _elapsedTime >= cached.ExpireTime || !cacheVersionMatch || cacheGoalMoved;
 
             if (cacheExpired && (state.ReplanCooldown <= 0f || goalMoved || terrainDirty))
             {
@@ -356,7 +369,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 state.LastWorldVersion = _volume.WorldVersion;
             }
 
-            if (hasCache && cached.Waypoints.Length > 0)
+            if (hasValidCache && !cacheExpired && cached.Waypoints.Length > 0)
             {
                 if (state.WaypointIndex >= cached.Waypoints.Length)
                 {
@@ -408,12 +421,14 @@ namespace UnityKits.Pathfinding.Crowd.Air
             return false;
         }
 
-        public void ExecuteQueuedQueries()
+        public bool HasPendingQueries => _pendingQueries.Length > 0;
+
+        public JobHandle ScheduleQueuedQueries(JobHandle dependency = default)
         {
             var count = _pendingQueries.Length;
             if (count == 0)
             {
-                return;
+                return dependency;
             }
 
             _queryResults.ResizeUninitialized(count);
@@ -437,22 +452,62 @@ namespace UnityKits.Pathfinding.Crowd.Air
                 ScratchPoolRaw = _scratchPool.AirBuffer,
                 Results = _queryResults.AsArray(),
             };
-            job.Schedule(count, 1).Complete();
+            return job.Schedule(count, 1, dependency);
+        }
+
+        internal void PrewarmBurst()
+        {
+            var q = new NativeArray<AirPathQuery>(1, Allocator.TempJob);
+            var r = new NativeArray<AirPathResult>(1, Allocator.TempJob);
+            try
+            {
+                q[0] = new AirPathQuery
+                {
+                    StartVoxel = int3.zero,
+                    GoalVoxel = int3.zero,
+                    ReqClearance = 1,
+                };
+                new BurstAirSvoAStarJob
+                {
+                    Volume = _volume.AsReadOnly(),
+                    SvoChunks = _svoChunks.AsArray(),
+                    Level1Masks = _level1Masks.AsArray(),
+                    ChunkGrid = _chunkGrid,
+                    ChunkDynBases = _chunkDynBases,
+                    GridDims = _gridDims,
+                    Queries = q,
+                    Profile = _profile,
+                    MaxExpandedNodes = 16,
+                    Stamp = 1,
+                    ScratchPoolRaw = _scratchPool.AirBuffer,
+                    Results = r,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+            }
+            finally
+            {
+                q.Dispose();
+                r.Dispose();
+            }
+        }
+
+        public void CommitCompletedQueries()
+        {
+            var count = _pendingQueries.Length;
+            if (count == 0)
+            {
+                return;
+            }
+
             _queriesExecutedThisFrame = count;
 
             for (var i = 0; i < count; i++)
             {
                 var (key, goalWorld) = _pendingQueryKeys[i];
                 var res = _queryResults[i];
-                // Stagger complete-path TTL deterministically by sector hash so cached paths never expire in a synchronized spike
-                var ttlSeconds = SectorCacheTtlSeconds;
-                if (res.IsPartial == 0)
-                {
-                    var h = (uint)(
-                        key.SectorCoord.x * 73856093 ^ key.SectorCoord.y * 19349663 ^ key.SectorCoord.z * 83492791
-                    );
-                    ttlSeconds = SectorCacheTtlSeconds * 2.0f + (h % 300u) * 0.01f;
-                }
+                var succeeded = res.Waypoints.Length > 0;
+                var ttlSeconds = succeeded ? SectorCacheTtlSeconds : FailureReplanCooldownSeconds;
 
                 _sectorCache[key] = new SectorPathCacheEntry
                 {
@@ -461,9 +516,21 @@ namespace UnityKits.Pathfinding.Crowd.Air
                     GoalWorld = goalWorld,
                     WorldVersion = _volume.WorldVersion,
                     IsPartial = res.IsPartial,
-                    Valid = (byte)(res.Waypoints.Length > 0 ? 1 : 0),
+                    Valid = (byte)(succeeded ? 1 : 0),
+                    IsFailure = (byte)(succeeded ? 0 : 1),
                 };
             }
+        }
+
+        public void ExecuteQueuedQueries()
+        {
+            if (_pendingQueries.Length == 0)
+            {
+                return;
+            }
+
+            ScheduleQueuedQueries().Complete();
+            CommitCompletedQueries();
         }
 
         public bool TryQueryImmediateWaypoints(

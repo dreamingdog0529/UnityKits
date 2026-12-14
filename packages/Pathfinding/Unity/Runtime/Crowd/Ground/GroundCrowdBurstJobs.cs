@@ -1348,4 +1348,39 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             return bestIdx;
         }
     }
+
+    // Single-slot sequential Ground tile Dial integration executed asynchronously on one worker thread.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstGroundTileIntegrateSequenceJob : IJob
+    {
+        public int TileDim;
+        public int MaxStepVoxels;
+        public int MaxDropVoxels;
+
+        [ReadOnly]
+        public NativeArray<GroundTileIntegrateTask> Tasks;
+
+        [ReadOnly]
+        public NativeArray<GroundTileSeed> AllSeeds;
+
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> ScratchPoolRaw;
+
+        public void Execute()
+        {
+            var batch = new BurstGroundTileIntegrateBatchJob
+            {
+                TileDim = TileDim,
+                MaxStepVoxels = MaxStepVoxels,
+                MaxDropVoxels = MaxDropVoxels,
+                Tasks = Tasks,
+                AllSeeds = AllSeeds,
+                ScratchPoolRaw = ScratchPoolRaw,
+            };
+            for (var i = 0; i < Tasks.Length; i++)
+            {
+                batch.Execute(i);
+            }
+        }
+    }
 }

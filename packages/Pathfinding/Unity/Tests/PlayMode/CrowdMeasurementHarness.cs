@@ -271,6 +271,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             RootObject = rootObject;
             WorldExtentX = extentX;
             WorldExtentZ = extentZ;
+            CrowdTransformSyncUtility.WarmupBurst();
         }
 
         public static CrowdPlayModeWorldRig CreateSmallCalibrationWorld(int seed = 41)
@@ -347,9 +348,13 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
         public void SyncAllTransforms(float dt)
         {
-            CrowdTransformSyncUtility.SyncModeTransforms(World, LocomotionMode.Ground, GroundTransforms, dt);
-            CrowdTransformSyncUtility.SyncModeTransforms(World, LocomotionMode.Surface, SurfaceTransforms, dt);
-            CrowdTransformSyncUtility.SyncModeTransforms(World, LocomotionMode.Air, AirTransforms, dt);
+            CrowdTransformSyncUtility.SyncAllModesTransforms(
+                World,
+                GroundTransforms,
+                SurfaceTransforms,
+                AirTransforms,
+                dt
+            );
         }
 
         private void SpawnAgentsAndTransforms(int groundCount, int surfaceCount, int airCount, int seed)

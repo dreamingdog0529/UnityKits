@@ -140,48 +140,51 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
             var worstSlot = -1;
             var worstDistSq = maxDistSq;
 
-            for (var dz = -cellRange; dz <= cellRange; dz++)
+            // Search inner 3x3 cells first, then outer 2-ring only if we don't already have 8 closer neighbors
+            var innerRange = math.min(1, cellRange);
+            for (var dz = -innerRange; dz <= innerRange; dz++)
             {
-                for (var dx = -cellRange; dx <= cellRange; dx++)
+                for (var dx = -innerRange; dx <= innerRange; dx++)
                 {
-                    var key = CrowdSpatialHashKey.Pack2D(centerCell + new int2(dx, dz));
-                    if (!CellRanges.TryGetValue(key, out var range))
+                    ScanGroundHashCell(
+                        index,
+                        selfPos,
+                        selfH,
+                        centerCell + new int2(dx, dz),
+                        ref closeIdx,
+                        ref closeDistSq,
+                        ref worstSlot,
+                        ref worstDistSq
+                    );
+                }
+            }
+
+            if (cellRange > 1)
+            {
+                var cellSize = 1.0f / math.max(1e-4f, InvCellSize);
+                var minOuterDistSq = cellSize * cellSize;
+                if (closeIdx.Length < CrowdAvoidanceConstants.MaxCloseNeighbors || worstDistSq > minOuterDistSq)
+                {
+                    for (var dz = -cellRange; dz <= cellRange; dz++)
                     {
-                        continue;
-                    }
-
-                    var end = range.x + range.y;
-                    for (var si = range.x; si < end; si++)
-                    {
-                        var otherIdx = SortedEntries[si].LocalAgentIndex;
-                        if (otherIdx == index)
+                        for (var dx = -cellRange; dx <= cellRange; dx++)
                         {
-                            continue;
-                        }
+                            if (math.abs(dx) <= 1 && math.abs(dz) <= 1)
+                            {
+                                continue;
+                            }
 
-                        var otherPos = Positions[otherIdx];
-                        // Inherited height-band overlap check guarantees zero cross-layer ORCA on 4m+ overpasses
-                        var otherH = Heights[otherIdx];
-                        if (selfPos.y + selfH <= otherPos.y || otherPos.y + otherH <= selfPos.y)
-                        {
-                            continue;
+                            ScanGroundHashCell(
+                                index,
+                                selfPos,
+                                selfH,
+                                centerCell + new int2(dx, dz),
+                                ref closeIdx,
+                                ref closeDistSq,
+                                ref worstSlot,
+                                ref worstDistSq
+                            );
                         }
-
-                        var dxz = new float2(otherPos.x - selfPos.x, otherPos.z - selfPos.z);
-                        var dSq = math.lengthsq(dxz);
-                        if (dSq >= worstDistSq)
-                        {
-                            continue;
-                        }
-
-                        InsertClosestNeighbor(
-                            otherIdx,
-                            dSq,
-                            ref closeIdx,
-                            ref closeDistSq,
-                            ref worstSlot,
-                            ref worstDistSq
-                        );
                     }
                 }
             }
@@ -364,6 +367,17 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
+            // Geometric clearance check first so interior agents skip all neighbor voxel lookups
+            var faceCoord = dir.x != 0 ? voxelCenter.x + dir.x * halfVoxel : voxelCenter.z + dir.z * halfVoxel;
+            var agentCoord = dir.x != 0 ? selfPos.x : selfPos.z;
+            var distToWall = dir.x != 0 ? (faceCoord - agentCoord) * dir.x : (faceCoord - agentCoord) * dir.z;
+            var wallRadius = math.min(selfRadius, halfVoxel * 0.72f);
+            var clearance = distToWall - wallRadius;
+            if (clearance > maxSpeed * CrowdAvoidanceConstants.DefaultStaticObstacleTimeHorizon + 0.25f)
+            {
+                return;
+            }
+
             var maxStep = MaxStepVoxels > 0 ? MaxStepVoxels : 1;
             var maxDrop = MaxDropVoxels > 0 ? MaxDropVoxels : 1;
             var neighbor = voxel + dir;
@@ -428,16 +442,6 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 return;
             }
 
-            var faceCoord = dir.x != 0 ? voxelCenter.x + dir.x * halfVoxel : voxelCenter.z + dir.z * halfVoxel;
-            var agentCoord = dir.x != 0 ? selfPos.x : selfPos.z;
-            var distToWall = dir.x != 0 ? (faceCoord - agentCoord) * dir.x : (faceCoord - agentCoord) * dir.z;
-            var wallRadius = math.min(selfRadius, halfVoxel * 0.72f);
-            var clearance = distToWall - wallRadius;
-            if (clearance > maxSpeed * CrowdAvoidanceConstants.DefaultStaticObstacleTimeHorizon + 0.25f)
-            {
-                return;
-            }
-
             lines.Add(
                 new OrcaLine2D
                 {
@@ -445,6 +449,52 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                     Direction = new float2(outNormal2D.y, -outNormal2D.x),
                 }
             );
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private void ScanGroundHashCell(
+            int index,
+            float3 selfPos,
+            float selfH,
+            int2 cellCoord,
+            ref FixedList64Bytes<int> closeIdx,
+            ref FixedList64Bytes<float> closeDistSq,
+            ref int worstSlot,
+            ref float worstDistSq
+        )
+        {
+            var key = CrowdSpatialHashKey.Pack2D(cellCoord);
+            if (!CellRanges.TryGetValue(key, out var range))
+            {
+                return;
+            }
+
+            var end = range.x + range.y;
+            for (var si = range.x; si < end; si++)
+            {
+                var otherIdx = SortedEntries[si].LocalAgentIndex;
+                if (otherIdx == index)
+                {
+                    continue;
+                }
+
+                var otherPos = Positions[otherIdx];
+                // Height-band filter matching AStar/Internal/AvoidanceJobs.cs (2*|yi-yj| > Hi+Hj)
+                var otherH = Heights[otherIdx];
+                if (2f * math.abs(selfPos.y - otherPos.y) > selfH + otherH)
+                {
+                    continue;
+                }
+
+                var dxz = new float2(otherPos.x - selfPos.x, otherPos.z - selfPos.z);
+                var dSq = math.lengthsq(dxz);
+                if (dSq >= worstDistSq)
+                {
+                    continue;
+                }
+
+                InsertClosestNeighbor(otherIdx, dSq, ref closeIdx, ref closeDistSq, ref worstSlot, ref worstDistSq);
+            }
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]
@@ -1434,6 +1484,33 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                 );
             }
 
+            var hasWallNormal = false;
+            var wallNormal = float3.zero;
+            if (HasVolume != 0 && EnableStaticBoundaryConstraints != 0)
+            {
+                var v = Volume.WorldToVoxel(selfPos);
+                if (Volume.IsVoxelInBounds(v))
+                {
+                    var cell = Volume.GetCell(v);
+                    if (cell.SurfaceMask != 0)
+                    {
+                        wallNormal = TraversalRules.ComputeNormalFromMask(cell.SurfaceMask);
+                        hasWallNormal = true;
+                    }
+                }
+            }
+
+            if (closeIdx.Length == 0 && !hasWallNormal)
+            {
+                OutVelocities[index] = BurstGroundCrowdAvoidanceJob.ApplySinglePassSmoothing(
+                    selfVel,
+                    prefVel,
+                    VelocitySmoothing,
+                    maxSpeed
+                );
+                return;
+            }
+
             const int iterations = 4;
             for (var iter = 0; iter < iterations; iter++)
             {
@@ -1504,22 +1581,13 @@ namespace UnityKits.Pathfinding.Crowd.Avoidance
                     }
                 }
 
-                if (HasVolume != 0 && EnableStaticBoundaryConstraints != 0)
+                if (hasWallNormal)
                 {
-                    var v = Volume.WorldToVoxel(selfPos);
-                    if (Volume.IsVoxelInBounds(v))
+                    var towardWall = math.dot(result, wallNormal);
+                    if (towardWall < 0f)
                     {
-                        var cell = Volume.GetCell(v);
-                        if (cell.SurfaceMask != 0)
-                        {
-                            var wallNormal = TraversalRules.ComputeNormalFromMask(cell.SurfaceMask);
-                            var towardWall = math.dot(result, wallNormal);
-                            if (towardWall < 0f)
-                            {
-                                result -= towardWall * wallNormal;
-                                changed = true;
-                            }
-                        }
+                        result -= towardWall * wallNormal;
+                        changed = true;
                     }
                 }
 

@@ -357,10 +357,13 @@ namespace UnityKits.Pathfinding.Tests
         public void CrowdMemoryTracker_TracksConcurrentPeakBorrowAliasAndTier3Boundaries()
         {
             var tracker = new CrowdMemoryTracker(CrowdMemoryTier.Tier3BandBBudget128MiB, useGround32x32Fallback: false);
-            var id1 = tracker.RecordAllocation(CrowdMemoryOwner.SharedCells, 40L * CrowdMemoryTracker.BytesPerMiB);
+            var id1 = tracker.RecordAllocation(
+                CrowdTrackerMemoryOwner.SharedCells,
+                40L * CrowdMemoryTracker.BytesPerMiB
+            );
             var id2 = tracker.RecordReallocation(
                 id1,
-                CrowdMemoryOwner.SharedCells,
+                CrowdTrackerMemoryOwner.SharedCells,
                 40L * CrowdMemoryTracker.BytesPerMiB
             );
             Assert.That(tracker.LedgerTotalBytes, Is.EqualTo(40L * CrowdMemoryTracker.BytesPerMiB));

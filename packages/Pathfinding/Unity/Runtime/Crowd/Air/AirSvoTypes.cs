@@ -130,6 +130,8 @@ namespace UnityKits.Pathfinding.Crowd.Air
         public const int ScratchHeapCapacity = 2048;
         public const int HashByteOffset = 0;
         public const int HeapByteOffset = ScratchHashSize * 24;
+        public const int RevVoxelsByteOffset = HeapByteOffset + ScratchHeapCapacity * 8;
+        public const int MaxTraceVoxels = 4096;
         public const int MaxParallelQueriesPerBatch = 14;
         public const int FirstAirScratchSlot = 2;
 

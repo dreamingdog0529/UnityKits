@@ -355,6 +355,22 @@ namespace UnityKits.Pathfinding.Crowd
         private NativeList<int> _airTargetGoalIdScratch;
         private NativeList<float3> _airTargetGoalPosScratch;
         private NativeList<float> _airTargetGoalRadiusScratch;
+        private NativeList<float3> _groundSnapshotPositions;
+        private NativeList<float3> _groundSnapshotVelocities;
+        private NativeArray<long> _groundEndTickScratch;
+        private NativeArray<long> _surfaceEndTickScratch;
+        private NativeArray<long> _airEndTickScratch;
+
+        private struct CrowdModeTimestampJob : IJob
+        {
+            [WriteOnly]
+            public NativeArray<long> OutEndTick;
+
+            public void Execute()
+            {
+                OutEndTick[0] = Stopwatch.GetTimestamp();
+            }
+        }
 
         private static int _nextWorldInstanceId;
 
@@ -665,6 +681,11 @@ namespace UnityKits.Pathfinding.Crowd
                 _airTargetGoalIdScratch = new NativeList<int>(math.max(64, initCap / 3), Allocator.Persistent);
                 _airTargetGoalPosScratch = new NativeList<float3>(math.max(64, initCap / 3), Allocator.Persistent);
                 _airTargetGoalRadiusScratch = new NativeList<float>(math.max(64, initCap / 3), Allocator.Persistent);
+                _groundSnapshotPositions = new NativeList<float3>(initCap, Allocator.Persistent);
+                _groundSnapshotVelocities = new NativeList<float3>(initCap, Allocator.Persistent);
+                _groundEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
+                _surfaceEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
+                _airEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
 
                 if (buildInitialStaticTopology)
                 {
@@ -673,12 +694,363 @@ namespace UnityKits.Pathfinding.Crowd
                     _airPlanner.BuildInitialAllChunks();
                 }
 
+                PrewarmBurstJobs();
                 RefreshMemoryTracker();
             }
             catch
             {
                 Dispose();
                 throw;
+            }
+        }
+
+        private static bool _burstPrewarmed;
+
+        private void PrewarmBurstJobs()
+        {
+            if (_burstPrewarmed)
+            {
+                return;
+            }
+
+            _burstPrewarmed = true;
+            _groundField.PrewarmBurst();
+            _surfaceField.PrewarmBurst();
+            _airPlanner.PrewarmBurst();
+
+            var f3_0 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_1 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_2 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_3 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_4 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_5 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f3_6 = new NativeArray<float3>(1, Allocator.TempJob);
+            var f1_0 = new NativeArray<float>(1, Allocator.TempJob);
+            var f1_1 = new NativeArray<float>(1, Allocator.TempJob);
+            var f1_2 = new NativeArray<float>(1, Allocator.TempJob);
+            var f1_3 = new NativeArray<float>(1, Allocator.TempJob);
+            var b1_0 = new NativeArray<byte>(1, Allocator.TempJob);
+            var b1_1 = new NativeArray<byte>(1, Allocator.TempJob);
+            var b1_2 = new NativeArray<byte>(1, Allocator.TempJob);
+            var b1_3 = new NativeArray<byte>(1, Allocator.TempJob);
+            var b1_4 = new NativeArray<byte>(1, Allocator.TempJob);
+            var i1_0 = new NativeArray<int>(1, Allocator.TempJob);
+            var i1_1 = new NativeArray<int>(1, Allocator.TempJob);
+            var i1_2 = new NativeArray<int>(1, Allocator.TempJob);
+            var l1 = new NativeArray<long>(1, Allocator.TempJob);
+            var i3 = new NativeArray<int3>(1, Allocator.TempJob);
+            var ps = new NativeArray<AirAgentPathState>(1, Allocator.TempJob);
+            var goals = new NativeArray<CrowdGoalRuntime>(0, Allocator.TempJob);
+            var ro = _volume.AsReadOnly();
+            try
+            {
+                var h1 = _groundHash2D.ScheduleRebuild(f3_0, b1_0, 1, 0.5f);
+                var h2 = _surfaceHash3D.ScheduleRebuild(f3_1, b1_1, 1, 0.5f);
+                JobHandle.CombineDependencies(h1, h2).Complete();
+
+                new BurstGroundPreStepAndStampJob
+                {
+                    AgentCount = 1,
+                    TileDim = _groundField.TileDim,
+                    VolumeOrigin = _volume.Origin,
+                    InvVoxelSize = _volume.InvVoxelSize,
+                    Positions = f3_0,
+                    ActiveFlags = b1_0,
+                    GoalIds = i1_0,
+                    ActiveGoals = goals,
+                    TileViews = _groundField.BurstTileViewsReadOnly,
+                    AssignedGoalSlots = i1_1,
+                    OutUniqueTiles = _groundUniqueTilesScratch,
+                    OutUniqueTileSlotMasks = _groundUniqueTileSlotMasksScratch,
+                    OutMissingTiles = _groundMissingTilesScratch,
+                    OutActiveSlotMask = _groundActiveSlotMaskScratch,
+                }
+                    .Schedule()
+                    .Complete();
+                _groundUniqueTilesScratch.Clear();
+                _groundUniqueTileSlotMasksScratch.Clear();
+                _groundMissingTilesScratch.Clear();
+                _groundActiveSlotMaskScratch[0] = 0;
+
+                new BurstSurfaceFootholdAndFlowJob
+                {
+                    DeltaTime = 0.016f,
+                    HasGoals = 0,
+                    Volume = ro,
+                    ActiveGoals = goals,
+                    ChunkViews = _surfaceField.BurstChunkViewsReadOnly,
+                    ActiveFlags = b1_0,
+                    GoalIds = i1_0,
+                    MaxSpeeds = f1_0,
+                    StoppingDistances = f1_1,
+                    Positions = f3_0,
+                    Normals = f3_1,
+                    Velocities = f3_2,
+                    FallingFlags = b1_1,
+                    AssignedGoalSlots = i1_1,
+                    NonConnectedMasks = b1_2,
+                    DesiredVelocities = f3_3,
+                    DistancesToGoal = f1_2,
+                    Statuses = b1_3,
+                    AgentChunks = i3,
+                    AgentChunkMissing = b1_4,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstAirPreStepJob
+                {
+                    Volume = ro,
+                    ActiveGoals = goals,
+                    Positions = f3_0,
+                    ActiveFlags = b1_0,
+                    ReqClearances = b1_1,
+                    GoalIds = i1_0,
+                    MaxSpeeds = f1_0,
+                    StoppingDistances = f1_1,
+                    PathStates = ps,
+                    Profile = _airPlanner.Profile,
+                    HasGoals = 0,
+                    FrameIndex = 0,
+                    OutIsConfined = b1_2,
+                    OutHasDirectLos = b1_3,
+                    OutAssignedSlots = i1_1,
+                    OutTargetGoalIds = i1_2,
+                    OutTargetGoalPos = f3_1,
+                    OutTargetGoalRadius = f1_2,
+                    OutDesiredVelocities = f3_2,
+                    OutDistancesToGoal = f1_3,
+                    OutStatuses = b1_4,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstGroundSampleFlowJob
+                {
+                    TileDim = _groundField.TileDim,
+                    MaxStepVoxels = _groundField.MaxStepVoxels,
+                    MaxDropVoxels = _groundField.MaxDropVoxels,
+                    VolumeOrigin = _volume.Origin,
+                    VoxelSize = _volume.VoxelSize,
+                    InvVoxelSize = _volume.InvVoxelSize,
+                    HasGoals = 0,
+                    ActiveGoals = goals,
+                    TileViews = _groundField.BurstTileViewsReadOnly,
+                    ActiveFlags = b1_0,
+                    GoalIds = i1_0,
+                    AssignedGoalSlots = i1_1,
+                    MaxSpeeds = f1_0,
+                    StoppingDistances = f1_1,
+                    Positions = f3_0,
+                    DesiredVelocities = f3_1,
+                    DistancesToGoal = f1_2,
+                    Statuses = b1_1,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstGroundCrowdAvoidanceJob
+                {
+                    Positions = f3_0,
+                    Velocities = f3_1,
+                    DesiredVelocities = f3_2,
+                    Radii = f1_0,
+                    Heights = f1_1,
+                    MaxSpeeds = f1_2,
+                    DistancesToGoal = f1_0,
+                    StoppingDistances = f1_1,
+                    Priorities = b1_0,
+                    ActiveFlags = b1_1,
+                    AvoidanceEnabled = b1_2,
+                    SortedEntries = _groundHash2D.SortedEntries,
+                    CellRanges = _groundHash2D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 0,
+                    EnableStaticBoundaryConstraints = 0,
+                    MaxStepVoxels = 1,
+                    MaxDropVoxels = 1,
+                    InvCellSize = 0.5f,
+                    DeltaTime = 0.016f,
+                    VelocitySmoothing = 0.25f,
+                    OpenSpacePersonalSpaceScale = 1f,
+                    FrameIndex = 0,
+                    OutVelocities = f3_3,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstGroundIntegrateJob
+                {
+                    DeltaTime = 0.016f,
+                    TileDim = _groundField.TileDim,
+                    MaxStepVoxels = _groundField.MaxStepVoxels,
+                    MaxDropVoxels = _groundField.MaxDropVoxels,
+                    VolumeOrigin = _volume.Origin,
+                    VoxelSize = _volume.VoxelSize,
+                    InvVoxelSize = _volume.InvVoxelSize,
+                    Volume = ro,
+                    TileViews = _groundField.BurstTileViewsReadOnly,
+                    ActiveFlags = b1_0,
+                    SolvedVelocities = f3_0,
+                    Positions = f3_1,
+                    Velocities = f3_2,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstSurfaceOrcaAvoidanceJob
+                {
+                    Positions = f3_0,
+                    Velocities = f3_1,
+                    Normals = f3_2,
+                    DesiredVelocities = f3_3,
+                    Radii = f1_0,
+                    MaxSpeeds = f1_1,
+                    DistancesToGoal = f1_2,
+                    StoppingDistances = f1_0,
+                    NonConnectedMasks = b1_0,
+                    ActiveFlags = b1_1,
+                    AvoidanceEnabled = b1_2,
+                    LowAltitudeGroundAvoidanceFlags = b1_3,
+                    SortedEntries = _surfaceHash3D.SortedEntries,
+                    CellRanges = _surfaceHash3D.CellRangesReadOnly,
+                    GroundPositions = f3_4,
+                    GroundVelocities = f3_5,
+                    GroundRadii = f1_1,
+                    GroundSortedEntries = _groundHash2D.SortedEntries,
+                    GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 0,
+                    EnableStaticBoundaryConstraints = 0,
+                    EnableLowAltitudeGroundAvoidance = 0,
+                    HasGroundAgents = 0,
+                    InvCellSize = 0.5f,
+                    GroundInvCellSize = 0.5f,
+                    DeltaTime = 0.016f,
+                    VelocitySmoothing = 0.25f,
+                    OpenSpacePersonalSpaceScale = 1f,
+                    FrameIndex = 0,
+                    OutVelocities = f3_6,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstSurfaceSoftRepulsionJob
+                {
+                    Positions = f3_0,
+                    Velocities = f3_1,
+                    Normals = f3_2,
+                    DesiredVelocities = f3_3,
+                    Radii = f1_0,
+                    MaxSpeeds = f1_1,
+                    NonConnectedMasks = b1_0,
+                    ActiveFlags = b1_1,
+                    AvoidanceEnabled = b1_2,
+                    LowAltitudeGroundAvoidanceFlags = b1_3,
+                    SortedEntries = _surfaceHash3D.SortedEntries,
+                    CellRanges = _surfaceHash3D.CellRangesReadOnly,
+                    GroundPositions = f3_4,
+                    GroundRadii = f1_2,
+                    GroundSortedEntries = _groundHash2D.SortedEntries,
+                    GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 0,
+                    EnableStaticBoundaryConstraints = 0,
+                    EnableLowAltitudeGroundAvoidance = 0,
+                    HasGroundAgents = 0,
+                    InvCellSize = 0.5f,
+                    GroundInvCellSize = 0.5f,
+                    VelocitySmoothing = 0.25f,
+                    OutVelocities = f3_5,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstSurfaceIntegrateJob
+                {
+                    DeltaTime = 0.016f,
+                    Volume = ro,
+                    ActiveFlags = b1_0,
+                    FallingFlags = b1_1,
+                    Statuses = b1_2,
+                    Normals = f3_0,
+                    SolvedVelocities = f3_1,
+                    Positions = f3_2,
+                    Velocities = f3_3,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstAirCrowdAvoidanceJob
+                {
+                    Positions = f3_0,
+                    Velocities = f3_1,
+                    DesiredVelocities = f3_2,
+                    Radii = f1_0,
+                    MaxSpeeds = f1_1,
+                    DistancesToGoal = f1_2,
+                    StoppingDistances = f1_0,
+                    Priorities = b1_0,
+                    ActiveFlags = b1_1,
+                    AvoidanceEnabled = b1_2,
+                    SortedEntries = _airHash3D.SortedEntries,
+                    CellRanges = _airHash3D.CellRangesReadOnly,
+                    Volume = ro,
+                    HasVolume = 0,
+                    EnableStaticBoundaryConstraints = 0,
+                    HasFocusPosition = 0,
+                    FocusPosition = float3.zero,
+                    InvCellSize = 0.5f,
+                    DeltaTime = 0.016f,
+                    VelocitySmoothing = 0.25f,
+                    OpenSpacePersonalSpaceScale = 1f,
+                    FrameIndex = 0,
+                    OutVelocities = f3_3,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new BurstAirIntegrateJob
+                {
+                    DeltaTime = 0.016f,
+                    Volume = ro,
+                    ActiveFlags = b1_0,
+                    SolvedVelocities = f3_0,
+                    Positions = f3_1,
+                    Velocities = f3_2,
+                }
+                    .Schedule(1, 1)
+                    .Complete();
+
+                new CrowdModeTimestampJob { OutEndTick = l1 }
+                    .Schedule()
+                    .Complete();
+            }
+            finally
+            {
+                f3_0.Dispose();
+                f3_1.Dispose();
+                f3_2.Dispose();
+                f3_3.Dispose();
+                f3_4.Dispose();
+                f3_5.Dispose();
+                f3_6.Dispose();
+                f1_0.Dispose();
+                f1_1.Dispose();
+                f1_2.Dispose();
+                f1_3.Dispose();
+                b1_0.Dispose();
+                b1_1.Dispose();
+                b1_2.Dispose();
+                b1_3.Dispose();
+                b1_4.Dispose();
+                i1_0.Dispose();
+                i1_1.Dispose();
+                i1_2.Dispose();
+                l1.Dispose();
+                i3.Dispose();
+                ps.Dispose();
+                goals.Dispose();
             }
         }
 
@@ -1415,6 +1787,35 @@ namespace UnityKits.Pathfinding.Crowd
             _groundField.DecayDensitiesAndUpdatePortalEma();
             _surfaceField.DecayDensities();
 
+            // Copy fixed Ground state snapshot for race-free parallel Surface low-altitude avoidance
+            var gSnapLen = _groundPool.Length;
+            if (_groundSnapshotPositions.Length != gSnapLen)
+            {
+                _groundSnapshotPositions.ResizeUninitialized(gSnapLen);
+                _groundSnapshotVelocities.ResizeUninitialized(gSnapLen);
+            }
+
+            if (gSnapLen > 0)
+            {
+                NativeArray<float3>.Copy(_groundPool.Positions.AsArray(), _groundSnapshotPositions.AsArray(), gSnapLen);
+                NativeArray<float3>.Copy(
+                    _groundPool.Velocities.AsArray(),
+                    _groundSnapshotVelocities.AsArray(),
+                    gSnapLen
+                );
+            }
+
+            if (_surfacePool.ActiveCount > 0)
+            {
+                _surfaceField.HarvestDelayedPhysicsRaycasts(
+                    _surfacePool.Positions.AsArray(),
+                    _surfacePool.Normals.AsArray(),
+                    _surfacePool.ActiveFlags.AsArray(),
+                    _measurementSink,
+                    _stepId
+                );
+            }
+
             var budget = _budgetScheduler.ComputeFrameAllocation(_destructionQueue.PendingChunkCount);
             var preT1 = Stopwatch.GetTimestamp();
             if (sink != null)
@@ -1478,19 +1879,257 @@ namespace UnityKits.Pathfinding.Crowd
 
             var destructionMs = (destT1 - destT0) * TicksToMs;
 
-            // Phase 3: Ground mode (2.5D sparse flow + 2D XZ ORCA with height-band isolation + ground snap)
-            var groundSpanId = sink != null ? sink.NextSpanId() : 0L;
-            if (sink != null)
+            // Phase 3..5: True 3-Mode Parallel DAG (Ground / Surface / Air execute concurrently on distinct workers)
+            var tierBeforeStep = _surfaceTierController.ActiveTier;
+            var executedSurfaceTier = _surfaceTierController.EvaluateBeforeStep(_surfacePool.ActiveCount);
+
+            var gCount = _groundPool.Length;
+            var sCount = _surfacePool.Length;
+            var aCount = _airPool.Length;
+            var gActive = gCount > 0 && _groundPool.ActiveCount > 0;
+            var sActive = sCount > 0 && _surfacePool.ActiveCount > 0;
+            var aActive = aCount > 0 && _airPool.ActiveCount > 0;
+
+            var hasGoals = _goalManager.ActiveGoalCount > 0;
+            var activeGoals = _goalManager.ActiveGoalsArray;
+            var ro = _volume.AsReadOnly();
+
+            if (sActive && _surfaceAgentChunksScratch.Length < sCount)
             {
-                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepGroundMarker, groundSpanId);
+                _surfaceAgentChunksScratch.ResizeUninitialized(sCount);
+                _surfaceAgentMissingScratch.ResizeUninitialized(sCount);
             }
 
-            var gT0 = destT1;
-            StepGroundMode(dt, invCellSize, budget);
-            var gT1 = Stopwatch.GetTimestamp();
+            if (aActive && _airConfinedScratch.Length < aCount)
+            {
+                _airConfinedScratch.ResizeUninitialized(aCount);
+                _airDirectLosScratch.ResizeUninitialized(aCount);
+                _airTargetGoalIdScratch.ResizeUninitialized(aCount);
+                _airTargetGoalPosScratch.ResizeUninitialized(aCount);
+                _airTargetGoalRadiusScratch.ResizeUninitialized(aCount);
+            }
+
+            // Stage A: Schedule all 3 mode PreStep jobs in parallel and join once
+            var preStepT0 = destT1;
+            JobHandle preG = default;
+            JobHandle preS = default;
+            JobHandle preA = default;
+            BurstSurfaceFootholdAndFlowJob surfaceFhJob = default;
+
+            if (gActive)
+            {
+                preG = new BurstGroundPreStepAndStampJob
+                {
+                    AgentCount = gCount,
+                    TileDim = _groundField.TileDim,
+                    VolumeOrigin = _volume.Origin,
+                    InvVoxelSize = _volume.InvVoxelSize,
+                    Positions = _groundPool.Positions.AsArray(),
+                    ActiveFlags = _groundPool.ActiveFlags.AsArray(),
+                    GoalIds = _groundPool.GoalIds.AsArray(),
+                    ActiveGoals = activeGoals,
+                    TileViews = _groundField.BurstTileViewsReadOnly,
+                    AssignedGoalSlots = _groundPool.AssignedGoalSlots.AsArray(),
+                    OutUniqueTiles = _groundUniqueTilesScratch,
+                    OutUniqueTileSlotMasks = _groundUniqueTileSlotMasksScratch,
+                    OutMissingTiles = _groundMissingTilesScratch,
+                    OutActiveSlotMask = _groundActiveSlotMaskScratch,
+                }.Schedule();
+            }
+
+            if (sActive)
+            {
+                surfaceFhJob = new BurstSurfaceFootholdAndFlowJob
+                {
+                    DeltaTime = dt,
+                    HasGoals = (byte)(hasGoals ? 1 : 0),
+                    Volume = ro,
+                    ActiveGoals = activeGoals,
+                    ChunkViews = _surfaceField.BurstChunkViewsReadOnly,
+                    ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
+                    GoalIds = _surfacePool.GoalIds.AsArray(),
+                    MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
+                    StoppingDistances = _surfacePool.StoppingDistances.AsArray(),
+                    Positions = _surfacePool.Positions.AsArray(),
+                    Normals = _surfacePool.Normals.AsArray(),
+                    Velocities = _surfacePool.Velocities.AsArray(),
+                    FallingFlags = _surfacePool.SurfaceFallingFlags.AsArray(),
+                    AssignedGoalSlots = _surfacePool.AssignedGoalSlots.AsArray(),
+                    NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
+                    DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
+                    DistancesToGoal = _surfacePool.DistancesToGoal.AsArray(),
+                    Statuses = _surfacePool.Statuses.AsArray(),
+                    AgentChunks = _surfaceAgentChunksScratch.AsArray().GetSubArray(0, sCount),
+                    AgentChunkMissing = _surfaceAgentMissingScratch.AsArray().GetSubArray(0, sCount),
+                };
+                preS = surfaceFhJob.Schedule(sCount, 32);
+            }
+
+            if (aActive)
+            {
+                preA = new BurstAirPreStepJob
+                {
+                    Volume = ro,
+                    ActiveGoals = activeGoals,
+                    Positions = _airPool.Positions.AsArray(),
+                    ActiveFlags = _airPool.ActiveFlags.AsArray(),
+                    ReqClearances = _airPool.ReqClearances.AsArray(),
+                    GoalIds = _airPool.GoalIds.AsArray(),
+                    MaxSpeeds = _airPool.MaxSpeeds.AsArray(),
+                    StoppingDistances = _airPool.StoppingDistances.AsArray(),
+                    PathStates = _airPool.AirPathStates.AsArray(),
+                    Profile = _airPlanner.Profile,
+                    HasGoals = (byte)(hasGoals ? 1 : 0),
+                    FrameIndex = _frameIndex,
+                    OutIsConfined = _airConfinedScratch.AsArray().GetSubArray(0, aCount),
+                    OutHasDirectLos = _airDirectLosScratch.AsArray().GetSubArray(0, aCount),
+                    OutAssignedSlots = _airPool.AssignedGoalSlots.AsArray(),
+                    OutTargetGoalIds = _airTargetGoalIdScratch.AsArray().GetSubArray(0, aCount),
+                    OutTargetGoalPos = _airTargetGoalPosScratch.AsArray().GetSubArray(0, aCount),
+                    OutTargetGoalRadius = _airTargetGoalRadiusScratch.AsArray().GetSubArray(0, aCount),
+                    OutDesiredVelocities = _airPool.DesiredVelocities.AsArray(),
+                    OutDistancesToGoal = _airPool.DistancesToGoal.AsArray(),
+                    OutStatuses = _airPool.Statuses.AsArray(),
+                }.Schedule(aCount, 32);
+            }
+
+            if (gActive || sActive || aActive)
+            {
+                JobHandle.ScheduleBatchedJobs();
+                JobHandle.CombineDependencies(preG, preS, preA).Complete();
+                preG.Complete();
+                preS.Complete();
+                preA.Complete();
+            }
+
+            // Stage B: Main-thread prep + asynchronous scheduling of all 3 mode chains (no per-mode Complete barriers)
+            _groundEndTickScratch[0] = 0L;
+            _surfaceEndTickScratch[0] = 0L;
+            _airEndTickScratch[0] = 0L;
+
+            var groundSpanId = sink != null ? sink.NextSpanId() : 0L;
+            var gT0 = preStepT0;
+            JobHandle gChain = default;
+            JobHandle groundDoneHandle = default;
+            var surfaceSpanId = sink != null ? sink.NextSpanId() : 0L;
+            var sT0 = preStepT0;
+            JobHandle sChain = default;
+            JobHandle surfaceDoneHandle = default;
+            var airSpanId = sink != null ? sink.NextSpanId() : 0L;
+            var aT0 = preStepT0;
+            JobHandle aChain = default;
+            JobHandle airDoneHandle = default;
+
+            try
+            {
+                if (gActive)
+                {
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepGroundMarker, groundSpanId);
+                    }
+
+                    gT0 = Stopwatch.GetTimestamp();
+                    gChain = ScheduleGroundModeChain(dt, invCellSize, budget, hasGoals, activeGoals, in ro);
+                    groundDoneHandle = new CrowdModeTimestampJob { OutEndTick = _groundEndTickScratch }.Schedule(
+                        gChain
+                    );
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepGroundMarker);
+                    }
+                }
+
+                if (sActive)
+                {
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.BeginWithSpanId(
+                            CrowdMeasurementMarkers.StepSurfaceMarker,
+                            surfaceSpanId
+                        );
+                    }
+
+                    sT0 = Stopwatch.GetTimestamp();
+                    sChain = ScheduleSurfaceModeChain(
+                        dt,
+                        invCellSize,
+                        budget,
+                        hasGoals,
+                        executedSurfaceTier,
+                        surfaceFhJob,
+                        in ro
+                    );
+                    surfaceDoneHandle = new CrowdModeTimestampJob { OutEndTick = _surfaceEndTickScratch }.Schedule(
+                        sChain
+                    );
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepSurfaceMarker);
+                    }
+                }
+
+                if (aActive)
+                {
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepAirMarker, airSpanId);
+                    }
+
+                    aT0 = Stopwatch.GetTimestamp();
+                    aChain = ScheduleAirModeChain(dt, invCellSize, budget, hasGoals, in ro);
+                    airDoneHandle = new CrowdModeTimestampJob { OutEndTick = _airEndTickScratch }.Schedule(aChain);
+                    if (sink != null)
+                    {
+                        CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepAirMarker);
+                    }
+                }
+
+                // Stage C: Flush all 3 mode chains simultaneously and join once
+                if (gActive || sActive || aActive)
+                {
+                    JobHandle.ScheduleBatchedJobs();
+                }
+            }
+            finally
+            {
+                if (gActive || sActive || aActive)
+                {
+                    JobHandle.CombineDependencies(groundDoneHandle, surfaceDoneHandle, airDoneHandle).Complete();
+                    groundDoneHandle.Complete();
+                    surfaceDoneHandle.Complete();
+                    airDoneHandle.Complete();
+                    gChain.Complete();
+                    sChain.Complete();
+                    aChain.Complete();
+                }
+            }
+
+            var parallelJoinT1 = Stopwatch.GetTimestamp();
+
+            if (aActive)
+            {
+                _airPlanner.CommitCompletedQueries();
+            }
+
+            if (sActive && _settings.EnablePhysicsFootholdRaycast)
+            {
+                _surfaceField.ScheduleDelayedPhysicsRaycasts(
+                    _surfacePool.Positions.AsArray(),
+                    _surfacePool.Normals.AsArray(),
+                    _surfacePool.ActiveFlags.AsArray(),
+                    sCount,
+                    _hasFocusPosition,
+                    _hasFocusPosition ? _focusPosition : float3.zero
+                );
+            }
+
+            var gT1 = gActive ? math.max(gT0, _groundEndTickScratch[0]) : gT0;
+            var sT1 = sActive ? math.max(sT0, _surfaceEndTickScratch[0]) : sT0;
+            var aT1 = aActive ? math.max(aT0, _airEndTickScratch[0]) : aT0;
+
             if (sink != null)
             {
-                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepGroundMarker);
                 sink.RecordSpan(
                     _worldId,
                     _stepId,
@@ -1502,25 +2141,6 @@ namespace UnityKits.Pathfinding.Crowd
                     gT1,
                     _groundPool.ActiveCount
                 );
-            }
-
-            var groundMs = (gT1 - gT0) * TicksToMs;
-
-            // Phase 4: Surface mode (Frame-0 foothold + 2D hinge flow + 2-tier auto-switch avoidance + delayed raycasts)
-            var surfaceSpanId = sink != null ? sink.NextSpanId() : 0L;
-            if (sink != null)
-            {
-                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepSurfaceMarker, surfaceSpanId);
-            }
-
-            var sT0 = gT1;
-            var tierBeforeStep = _surfaceTierController.ActiveTier;
-            var executedSurfaceTier = _surfaceTierController.EvaluateBeforeStep(_surfacePool.ActiveCount);
-            StepSurfaceMode(dt, invCellSize, budget);
-            var sT1 = Stopwatch.GetTimestamp();
-            if (sink != null)
-            {
-                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepSurfaceMarker);
                 sink.RecordSpan(
                     _worldId,
                     _stepId,
@@ -1532,31 +2152,6 @@ namespace UnityKits.Pathfinding.Crowd
                     sT1,
                     _surfacePool.ActiveCount
                 );
-            }
-
-            var surfaceMs = (sT1 - sT0) * TicksToMs;
-            _surfaceTierController.RecordFrameAndEvaluate(_surfacePool.ActiveCount, surfaceMs);
-            var nextSurfaceTier = _surfaceTierController.ActiveTier;
-            var switchReason = ClassifySurfaceTierSwitchReason(
-                tierBeforeStep,
-                executedSurfaceTier,
-                nextSurfaceTier,
-                _surfacePool.ActiveCount
-            );
-
-            // Phase 5: Air mode (Frame-0 confinement escape + Plan A SVO Sector Path Sharing + 3D ORCA LOD)
-            var airSpanId = sink != null ? sink.NextSpanId() : 0L;
-            if (sink != null)
-            {
-                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepAirMarker, airSpanId);
-            }
-
-            var aT0 = sT1;
-            StepAirMode(dt, invCellSize, budget);
-            var aT1 = Stopwatch.GetTimestamp();
-            if (sink != null)
-            {
-                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepAirMarker);
                 sink.RecordSpan(
                     _worldId,
                     _stepId,
@@ -1570,7 +2165,18 @@ namespace UnityKits.Pathfinding.Crowd
                 );
             }
 
+            var groundMs = (gT1 - gT0) * TicksToMs;
+            var surfaceMs = (sT1 - sT0) * TicksToMs;
             var airMs = (aT1 - aT0) * TicksToMs;
+
+            _surfaceTierController.RecordFrameAndEvaluate(_surfacePool.ActiveCount, surfaceMs);
+            var nextSurfaceTier = _surfaceTierController.ActiveTier;
+            var switchReason = ClassifySurfaceTierSwitchReason(
+                tierBeforeStep,
+                executedSurfaceTier,
+                nextSurfaceTier,
+                _surfacePool.ActiveCount
+            );
 
             // Phase 6: Sync metrics & memory accounting
             var syncSpanId = sink != null ? sink.NextSpanId() : 0L;
@@ -1579,7 +2185,7 @@ namespace UnityKits.Pathfinding.Crowd
                 CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepSyncMarker, syncSpanId);
             }
 
-            var syncT0 = aT1;
+            var syncT0 = parallelJoinT1;
             RefreshMemoryTracker();
             _frameIndex++;
             var syncT1 = Stopwatch.GetTimestamp();
@@ -1626,7 +2232,6 @@ namespace UnityKits.Pathfinding.Crowd
                     }
                 );
                 var rankStart = sink.BeginGoalRanks();
-                var activeGoals = _goalManager.ActiveGoalsArray;
                 var goalCount = _goalManager.ActiveGoalCount;
                 for (var g = 0; g < goalCount; g++)
                 {
@@ -1829,35 +2434,16 @@ namespace UnityKits.Pathfinding.Crowd
 
         private static bool IsFinite(NavVec3 v) => float.IsFinite(v.X) && float.IsFinite(v.Y) && float.IsFinite(v.Z);
 
-        private void StepGroundMode(float dt, float invCellSize, CrowdFrameBudgetAllocation budget)
+        private JobHandle ScheduleGroundModeChain(
+            float dt,
+            float invCellSize,
+            CrowdFrameBudgetAllocation budget,
+            bool hasGoals,
+            NativeArray<CrowdGoalRuntime> activeGoals,
+            in VoxelVolumeReadOnly ro
+        )
         {
             var count = _groundPool.Length;
-            if (count == 0 || _groundPool.ActiveCount == 0)
-            {
-                return;
-            }
-
-            var hasGoals = _goalManager.ActiveGoalCount > 0;
-            var activeGoals = _goalManager.ActiveGoalsArray;
-
-            // 1. Burst single-pass goal-slot resolution, density stamping, and unique active tile collection
-            new BurstGroundPreStepAndStampJob
-            {
-                AgentCount = count,
-                TileDim = _groundField.TileDim,
-                VolumeOrigin = _volume.Origin,
-                InvVoxelSize = _volume.InvVoxelSize,
-                Positions = _groundPool.Positions.AsArray(),
-                ActiveFlags = _groundPool.ActiveFlags.AsArray(),
-                GoalIds = _groundPool.GoalIds.AsArray(),
-                ActiveGoals = activeGoals,
-                TileViews = _groundField.BurstTileViewsReadOnly,
-                AssignedGoalSlots = _groundPool.AssignedGoalSlots.AsArray(),
-                OutUniqueTiles = _groundUniqueTilesScratch,
-                OutUniqueTileSlotMasks = _groundUniqueTileSlotMasksScratch,
-                OutMissingTiles = _groundMissingTilesScratch,
-                OutActiveSlotMask = _groundActiveSlotMaskScratch,
-            }.Run();
 
             for (var i = 0; i < _groundUniqueTilesScratch.Length; i++)
             {
@@ -1866,6 +2452,7 @@ namespace UnityKits.Pathfinding.Crowd
                 _groundField.MarkTileDensityStamped(tileCoord);
             }
 
+            JobHandle fieldHandle = default;
             if (hasGoals)
             {
                 if (_measurementSink != null)
@@ -1876,7 +2463,7 @@ namespace UnityKits.Pathfinding.Crowd
                     );
                 }
 
-                _groundField.UpdateFields(
+                fieldHandle = _groundField.ScheduleUpdateFields(
                     _goalManager,
                     budget.GroundTileRebuildBudget,
                     allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
@@ -1910,9 +2497,9 @@ namespace UnityKits.Pathfinding.Crowd
                 DesiredVelocities = _groundPool.DesiredVelocities.AsArray(),
                 DistancesToGoal = _groundPool.DistancesToGoal.AsArray(),
                 Statuses = _groundPool.Statuses.AsArray(),
-            }.Schedule(count, 32);
+            }.Schedule(count, 32, fieldHandle);
 
-            // 3. Chain Burst 2D XZ ORCA avoidance and Burst position + ground-Y integration without extra sync barriers
+            // 3. Chain Burst 2D XZ ORCA avoidance and Burst position + ground-Y integration asynchronously
             var groundAvoidDep = sampleHandle;
             if (_measurementSink != null)
             {
@@ -1924,7 +2511,6 @@ namespace UnityKits.Pathfinding.Crowd
                 );
             }
 
-            var ro = _volume.AsReadOnly();
             var avoidHandle = new BurstGroundCrowdAvoidanceJob
             {
                 Positions = _groundPool.Positions.AsArray(),
@@ -1953,7 +2539,7 @@ namespace UnityKits.Pathfinding.Crowd
                 OutVelocities = _groundPool.SolvedVelocities.AsArray(),
             }.Schedule(count, 32, groundAvoidDep);
 
-            var integrateHandle = new BurstGroundIntegrateJob
+            return new BurstGroundIntegrateJob
             {
                 DeltaTime = dt,
                 TileDim = _groundField.TileDim,
@@ -1969,62 +2555,19 @@ namespace UnityKits.Pathfinding.Crowd
                 Positions = _groundPool.Positions.AsArray(),
                 Velocities = _groundPool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
-
-            integrateHandle.Complete();
         }
 
-        private void StepSurfaceMode(float dt, float invCellSize, CrowdFrameBudgetAllocation budget)
+        private JobHandle ScheduleSurfaceModeChain(
+            float dt,
+            float invCellSize,
+            CrowdFrameBudgetAllocation budget,
+            bool hasGoals,
+            CrowdSurfaceAvoidanceTier activeTier,
+            BurstSurfaceFootholdAndFlowJob fhJob,
+            in VoxelVolumeReadOnly ro
+        )
         {
             var count = _surfacePool.Length;
-            if (count == 0 || _surfacePool.ActiveCount == 0)
-            {
-                return;
-            }
-
-            _surfaceField.HarvestDelayedPhysicsRaycasts(
-                _surfacePool.Positions.AsArray(),
-                _surfacePool.Normals.AsArray(),
-                _surfacePool.ActiveFlags.AsArray(),
-                _measurementSink,
-                _stepId
-            );
-
-            if (_surfaceAgentChunksScratch.Length < count)
-            {
-                _surfaceAgentChunksScratch.ResizeUninitialized(count);
-                _surfaceAgentMissingScratch.ResizeUninitialized(count);
-            }
-
-            var activeTier = _surfaceTierController.EvaluateBeforeStep(_surfacePool.ActiveCount);
-            var hasGoals = _goalManager.ActiveGoalCount > 0;
-            var activeGoals = _goalManager.ActiveGoalsArray;
-            var ro = _volume.AsReadOnly();
-
-            // 1. Burst parallel Frame-0 live foothold check + 1.5-voxel re-snap + gravity fall + W0-4c 2D Hinge flow sampling
-            var fhJob = new BurstSurfaceFootholdAndFlowJob
-            {
-                DeltaTime = dt,
-                HasGoals = (byte)(hasGoals ? 1 : 0),
-                Volume = ro,
-                ActiveGoals = activeGoals,
-                ChunkViews = _surfaceField.BurstChunkViewsReadOnly,
-                ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
-                GoalIds = _surfacePool.GoalIds.AsArray(),
-                MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
-                StoppingDistances = _surfacePool.StoppingDistances.AsArray(),
-                Positions = _surfacePool.Positions.AsArray(),
-                Normals = _surfacePool.Normals.AsArray(),
-                Velocities = _surfacePool.Velocities.AsArray(),
-                FallingFlags = _surfacePool.SurfaceFallingFlags.AsArray(),
-                AssignedGoalSlots = _surfacePool.AssignedGoalSlots.AsArray(),
-                NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
-                DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
-                DistancesToGoal = _surfacePool.DistancesToGoal.AsArray(),
-                Statuses = _surfacePool.Statuses.AsArray(),
-                AgentChunks = _surfaceAgentChunksScratch.AsArray().GetSubArray(0, count),
-                AgentChunkMissing = _surfaceAgentMissingScratch.AsArray().GetSubArray(0, count),
-            };
-            fhJob.Schedule(count, 32).Complete();
 
             // Activate any missing chunks or refresh dirty Surface chunks (pre-warm seam neighbors only in compact arenas)
             var hadMissingChunk = false;
@@ -2080,198 +2623,155 @@ namespace UnityKits.Pathfinding.Crowd
                 }
             }
 
-            if (hasGoals)
+            JobHandle surfaceAvoidDep = default;
+            try
             {
+                if (hasGoals)
+                {
+                    if (_measurementSink != null)
+                    {
+                        CrowdMeasurementMarkers.BeginWithSpanId(
+                            CrowdMeasurementMarkers.SurfaceFieldUpdateMarker,
+                            _measurementSink.NextSpanId()
+                        );
+                    }
+
+                    surfaceAvoidDep = _surfaceField.ScheduleUpdateFields(
+                        _goalManager,
+                        budget.SurfaceChunkRebuildBudget,
+                        allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
+                        activeSlotMask: surfaceSlotMask
+                    );
+
+                    if (_measurementSink != null)
+                    {
+                        CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.SurfaceFieldUpdateMarker);
+                    }
+
+                    if (hadMissingChunk && _surfaceField.LastUpdatedChunkCount > 0)
+                    {
+                        // Re-sample newly activated chunks asynchronously so agents get immediate flow on their first frame
+                        fhJob.ChunkViews = _surfaceField.BurstChunkViewsReadOnly;
+                        surfaceAvoidDep = fhJob.Schedule(count, 32, surfaceAvoidDep);
+                    }
+                }
+
+                // 2. Chain Surface Tier 0 (ORCA) or Tier 1 (Soft Repulsion) avoidance + Burst position integration asynchronously
                 if (_measurementSink != null)
                 {
-                    CrowdMeasurementMarkers.BeginWithSpanId(
-                        CrowdMeasurementMarkers.SurfaceFieldUpdateMarker,
-                        _measurementSink.NextSpanId()
+                    surfaceAvoidDep = _measurementSink.TryScheduleWorkerInjection(
+                        CrowdTraceSite.SurfaceStep,
+                        _stepId,
+                        Time.frameCount,
+                        surfaceAvoidDep
                     );
                 }
 
-                _surfaceField.UpdateFields(
-                    _goalManager,
-                    budget.SurfaceChunkRebuildBudget,
-                    allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
-                    activeSlotMask: surfaceSlotMask
-                );
-
-                if (_measurementSink != null)
+                var hasGround = (byte)(_groundPool.ActiveCount > 0 ? 1 : 0);
+                JobHandle avoidHandle;
+                if (activeTier == CrowdSurfaceAvoidanceTier.Orca)
                 {
-                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.SurfaceFieldUpdateMarker);
+                    avoidHandle = new BurstSurfaceOrcaAvoidanceJob
+                    {
+                        Positions = _surfacePool.Positions.AsArray(),
+                        Velocities = _surfacePool.Velocities.AsArray(),
+                        Normals = _surfacePool.Normals.AsArray(),
+                        DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
+                        Radii = _surfacePool.Radii.AsArray(),
+                        MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
+                        DistancesToGoal = _surfacePool.DistancesToGoal.AsArray(),
+                        StoppingDistances = _surfacePool.StoppingDistances.AsArray(),
+                        NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
+                        ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
+                        AvoidanceEnabled = _surfacePool.AvoidanceEnabled.AsArray(),
+                        LowAltitudeGroundAvoidanceFlags = _surfacePool.LowAltitudeFlags.AsArray(),
+                        SortedEntries = _surfaceHash3D.SortedEntries,
+                        CellRanges = _surfaceHash3D.CellRangesReadOnly,
+                        GroundPositions = _groundSnapshotPositions.AsArray(),
+                        GroundVelocities = _groundSnapshotVelocities.AsArray(),
+                        GroundRadii = _groundPool.Radii.AsArray(),
+                        GroundSortedEntries = _groundHash2D.SortedEntries,
+                        GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                        Volume = ro,
+                        HasVolume = 1,
+                        EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
+                        EnableLowAltitudeGroundAvoidance = (byte)(
+                            _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
+                        ),
+                        HasGroundAgents = hasGround,
+                        InvCellSize = invCellSize,
+                        GroundInvCellSize = invCellSize,
+                        DeltaTime = dt,
+                        VelocitySmoothing = _settings.VelocitySmoothing,
+                        OpenSpacePersonalSpaceScale = _settings.OpenSpacePersonalSpaceScale,
+                        FrameIndex = _frameIndex,
+                        OutVelocities = _surfacePool.SolvedVelocities.AsArray(),
+                    }.Schedule(count, 32, surfaceAvoidDep);
+                }
+                else
+                {
+                    avoidHandle = new BurstSurfaceSoftRepulsionJob
+                    {
+                        Positions = _surfacePool.Positions.AsArray(),
+                        Velocities = _surfacePool.Velocities.AsArray(),
+                        Normals = _surfacePool.Normals.AsArray(),
+                        DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
+                        Radii = _surfacePool.Radii.AsArray(),
+                        MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
+                        NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
+                        ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
+                        AvoidanceEnabled = _surfacePool.AvoidanceEnabled.AsArray(),
+                        LowAltitudeGroundAvoidanceFlags = _surfacePool.LowAltitudeFlags.AsArray(),
+                        SortedEntries = _surfaceHash3D.SortedEntries,
+                        CellRanges = _surfaceHash3D.CellRangesReadOnly,
+                        GroundPositions = _groundSnapshotPositions.AsArray(),
+                        GroundRadii = _groundPool.Radii.AsArray(),
+                        GroundSortedEntries = _groundHash2D.SortedEntries,
+                        GroundCellRanges = _groundHash2D.CellRangesReadOnly,
+                        Volume = ro,
+                        HasVolume = 1,
+                        EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
+                        EnableLowAltitudeGroundAvoidance = (byte)(
+                            _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
+                        ),
+                        HasGroundAgents = hasGround,
+                        InvCellSize = invCellSize,
+                        GroundInvCellSize = invCellSize,
+                        VelocitySmoothing = _settings.VelocitySmoothing,
+                        OutVelocities = _surfacePool.SolvedVelocities.AsArray(),
+                    }.Schedule(count, 32, surfaceAvoidDep);
                 }
 
-                if (hadMissingChunk && _surfaceField.LastUpdatedChunkCount > 0)
+                surfaceAvoidDep = avoidHandle;
+                return new BurstSurfaceIntegrateJob
                 {
-                    // Re-sample newly activated chunks so agents get immediate flow on their first frame
-                    fhJob.ChunkViews = _surfaceField.BurstChunkViewsReadOnly;
-                    fhJob.Schedule(count, 32).Complete();
-                }
-            }
-
-            // 2. Chain Surface Tier 0 (ORCA) or Tier 1 (Soft Repulsion) avoidance + Burst position integration
-            JobHandle surfaceAvoidDep = default;
-            if (_measurementSink != null)
-            {
-                surfaceAvoidDep = _measurementSink.TryScheduleWorkerInjection(
-                    CrowdTraceSite.SurfaceStep,
-                    _stepId,
-                    Time.frameCount,
-                    surfaceAvoidDep
-                );
-            }
-
-            var hasGround = (byte)(_groundPool.ActiveCount > 0 ? 1 : 0);
-            JobHandle avoidHandle;
-            if (activeTier == CrowdSurfaceAvoidanceTier.Orca)
-            {
-                avoidHandle = new BurstSurfaceOrcaAvoidanceJob
-                {
-                    Positions = _surfacePool.Positions.AsArray(),
-                    Velocities = _surfacePool.Velocities.AsArray(),
-                    Normals = _surfacePool.Normals.AsArray(),
-                    DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
-                    Radii = _surfacePool.Radii.AsArray(),
-                    MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
-                    DistancesToGoal = _surfacePool.DistancesToGoal.AsArray(),
-                    StoppingDistances = _surfacePool.StoppingDistances.AsArray(),
-                    NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
-                    ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
-                    AvoidanceEnabled = _surfacePool.AvoidanceEnabled.AsArray(),
-                    LowAltitudeGroundAvoidanceFlags = _surfacePool.LowAltitudeFlags.AsArray(),
-                    SortedEntries = _surfaceHash3D.SortedEntries,
-                    CellRanges = _surfaceHash3D.CellRangesReadOnly,
-                    GroundPositions = _groundPool.Positions.AsArray(),
-                    GroundVelocities = _groundPool.Velocities.AsArray(),
-                    GroundRadii = _groundPool.Radii.AsArray(),
-                    GroundSortedEntries = _groundHash2D.SortedEntries,
-                    GroundCellRanges = _groundHash2D.CellRangesReadOnly,
-                    Volume = ro,
-                    HasVolume = 1,
-                    EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
-                    EnableLowAltitudeGroundAvoidance = (byte)(
-                        _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
-                    ),
-                    HasGroundAgents = hasGround,
-                    InvCellSize = invCellSize,
-                    GroundInvCellSize = invCellSize,
                     DeltaTime = dt,
-                    VelocitySmoothing = _settings.VelocitySmoothing,
-                    OpenSpacePersonalSpaceScale = _settings.OpenSpacePersonalSpaceScale,
-                    FrameIndex = _frameIndex,
-                    OutVelocities = _surfacePool.SolvedVelocities.AsArray(),
-                }.Schedule(count, 32, surfaceAvoidDep);
-            }
-            else
-            {
-                avoidHandle = new BurstSurfaceSoftRepulsionJob
-                {
+                    Volume = ro,
+                    ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
+                    FallingFlags = _surfacePool.SurfaceFallingFlags.AsArray(),
+                    Statuses = _surfacePool.Statuses.AsArray(),
+                    Normals = _surfacePool.Normals.AsArray(),
+                    SolvedVelocities = _surfacePool.SolvedVelocities.AsArray(),
                     Positions = _surfacePool.Positions.AsArray(),
                     Velocities = _surfacePool.Velocities.AsArray(),
-                    Normals = _surfacePool.Normals.AsArray(),
-                    DesiredVelocities = _surfacePool.DesiredVelocities.AsArray(),
-                    Radii = _surfacePool.Radii.AsArray(),
-                    MaxSpeeds = _surfacePool.MaxSpeeds.AsArray(),
-                    NonConnectedMasks = _surfacePool.NonConnectedMasks.AsArray(),
-                    ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
-                    AvoidanceEnabled = _surfacePool.AvoidanceEnabled.AsArray(),
-                    LowAltitudeGroundAvoidanceFlags = _surfacePool.LowAltitudeFlags.AsArray(),
-                    SortedEntries = _surfaceHash3D.SortedEntries,
-                    CellRanges = _surfaceHash3D.CellRangesReadOnly,
-                    GroundPositions = _groundPool.Positions.AsArray(),
-                    GroundRadii = _groundPool.Radii.AsArray(),
-                    GroundSortedEntries = _groundHash2D.SortedEntries,
-                    GroundCellRanges = _groundHash2D.CellRangesReadOnly,
-                    Volume = ro,
-                    HasVolume = 1,
-                    EnableStaticBoundaryConstraints = (byte)(_settings.EnableStaticBoundaryConstraints ? 1 : 0),
-                    EnableLowAltitudeGroundAvoidance = (byte)(
-                        _settings.EnableLowAltitudeGroundSurfaceAvoidance ? 1 : 0
-                    ),
-                    HasGroundAgents = hasGround,
-                    InvCellSize = invCellSize,
-                    GroundInvCellSize = invCellSize,
-                    VelocitySmoothing = _settings.VelocitySmoothing,
-                    OutVelocities = _surfacePool.SolvedVelocities.AsArray(),
-                }.Schedule(count, 32, surfaceAvoidDep);
+                }.Schedule(count, 32, avoidHandle);
             }
-
-            var surfaceIntegrateHandle = new BurstSurfaceIntegrateJob
+            catch
             {
-                DeltaTime = dt,
-                Volume = ro,
-                ActiveFlags = _surfacePool.ActiveFlags.AsArray(),
-                FallingFlags = _surfacePool.SurfaceFallingFlags.AsArray(),
-                Statuses = _surfacePool.Statuses.AsArray(),
-                Normals = _surfacePool.Normals.AsArray(),
-                SolvedVelocities = _surfacePool.SolvedVelocities.AsArray(),
-                Positions = _surfacePool.Positions.AsArray(),
-                Velocities = _surfacePool.Velocities.AsArray(),
-            }.Schedule(count, 32, avoidHandle);
-
-            surfaceIntegrateHandle.Complete();
-
-            if (_settings.EnablePhysicsFootholdRaycast)
-            {
-                _surfaceField.ScheduleDelayedPhysicsRaycasts(
-                    _surfacePool.Positions.AsArray(),
-                    _surfacePool.Normals.AsArray(),
-                    _surfacePool.ActiveFlags.AsArray(),
-                    count,
-                    _hasFocusPosition,
-                    _hasFocusPosition ? _focusPosition : float3.zero
-                );
+                surfaceAvoidDep.Complete();
+                throw;
             }
         }
 
-        private void StepAirMode(float dt, float invCellSize, CrowdFrameBudgetAllocation budget)
+        private JobHandle ScheduleAirModeChain(
+            float dt,
+            float invCellSize,
+            CrowdFrameBudgetAllocation budget,
+            bool hasGoals,
+            in VoxelVolumeReadOnly ro
+        )
         {
             var count = _airPool.Length;
-            if (count == 0 || _airPool.ActiveCount == 0)
-            {
-                return;
-            }
-
-            if (_airConfinedScratch.Length < count)
-            {
-                _airConfinedScratch.ResizeUninitialized(count);
-                _airDirectLosScratch.ResizeUninitialized(count);
-                _airTargetGoalIdScratch.ResizeUninitialized(count);
-                _airTargetGoalPosScratch.ResizeUninitialized(count);
-                _airTargetGoalRadiusScratch.ResizeUninitialized(count);
-            }
-
-            var hasGoals = _goalManager.ActiveGoalCount > 0;
-            var ro = _volume.AsReadOnly();
-
-            // 1. Burst parallel Air confinement check + goal resolution + Terminal Direct-LOS
-            new BurstAirPreStepJob
-            {
-                Volume = ro,
-                ActiveGoals = _goalManager.ActiveGoalsArray,
-                Positions = _airPool.Positions.AsArray(),
-                ActiveFlags = _airPool.ActiveFlags.AsArray(),
-                ReqClearances = _airPool.ReqClearances.AsArray(),
-                GoalIds = _airPool.GoalIds.AsArray(),
-                MaxSpeeds = _airPool.MaxSpeeds.AsArray(),
-                StoppingDistances = _airPool.StoppingDistances.AsArray(),
-                PathStates = _airPool.AirPathStates.AsArray(),
-                Profile = _airPlanner.Profile,
-                HasGoals = (byte)(hasGoals ? 1 : 0),
-                FrameIndex = _frameIndex,
-                OutIsConfined = _airConfinedScratch.AsArray().GetSubArray(0, count),
-                OutHasDirectLos = _airDirectLosScratch.AsArray().GetSubArray(0, count),
-                OutAssignedSlots = _airPool.AssignedGoalSlots.AsArray(),
-                OutTargetGoalIds = _airTargetGoalIdScratch.AsArray().GetSubArray(0, count),
-                OutTargetGoalPos = _airTargetGoalPosScratch.AsArray().GetSubArray(0, count),
-                OutTargetGoalRadius = _airTargetGoalRadiusScratch.AsArray().GetSubArray(0, count),
-                OutDesiredVelocities = _airPool.DesiredVelocities.AsArray(),
-                OutDistancesToGoal = _airPool.DistancesToGoal.AsArray(),
-                OutStatuses = _airPool.Statuses.AsArray(),
-            }
-                .Schedule(count, 32)
-                .Complete();
 
             // Queue confinement escapes only for confined agents, and Sector Path Sharing only for non-LOS agents
             var anyConfined = false;
@@ -2362,22 +2862,26 @@ namespace UnityKits.Pathfinding.Crowd
                 }
             }
 
-            if (_measurementSink != null)
+            JobHandle queryHandle = default;
+            if (_airPlanner.HasPendingQueries)
             {
-                CrowdMeasurementMarkers.BeginWithSpanId(
-                    CrowdMeasurementMarkers.AirQueryQueueMarker,
-                    _measurementSink.NextSpanId()
-                );
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.BeginWithSpanId(
+                        CrowdMeasurementMarkers.AirQueryQueueMarker,
+                        _measurementSink.NextSpanId()
+                    );
+                }
+
+                queryHandle = _airPlanner.ScheduleQueuedQueries(default);
+
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.AirQueryQueueMarker);
+                }
             }
 
-            _airPlanner.ExecuteQueuedQueries();
-
-            if (_measurementSink != null)
-            {
-                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.AirQueryQueueMarker);
-            }
-
-            // 3. Chain Dedicated Air 3D ORCA LOD + Burst parallel integration
+            // 3. Chain Dedicated Air 3D ORCA LOD + Burst parallel integration asynchronously
             JobHandle airAvoidDep = default;
             if (_measurementSink != null)
             {
@@ -2426,7 +2930,7 @@ namespace UnityKits.Pathfinding.Crowd
                 Velocities = _airPool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
 
-            airIntegrateHandle.Complete();
+            return JobHandle.CombineDependencies(queryHandle, airIntegrateHandle);
         }
 
         private void RecordModeGoalConsumptions(
@@ -2684,6 +3188,31 @@ namespace UnityKits.Pathfinding.Crowd
             if (_airTargetGoalRadiusScratch.IsCreated)
             {
                 _airTargetGoalRadiusScratch.Dispose();
+            }
+
+            if (_groundSnapshotPositions.IsCreated)
+            {
+                _groundSnapshotPositions.Dispose();
+            }
+
+            if (_groundSnapshotVelocities.IsCreated)
+            {
+                _groundSnapshotVelocities.Dispose();
+            }
+
+            if (_groundEndTickScratch.IsCreated)
+            {
+                _groundEndTickScratch.Dispose();
+            }
+
+            if (_surfaceEndTickScratch.IsCreated)
+            {
+                _surfaceEndTickScratch.Dispose();
+            }
+
+            if (_airEndTickScratch.IsCreated)
+            {
+                _airEndTickScratch.Dispose();
             }
 
             if (_ownsVolume)

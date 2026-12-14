@@ -1323,4 +1323,32 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
         }
     }
+
+    // Single-slot sequential Surface chunk Dial integration executed asynchronously on one worker thread.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal unsafe struct BurstSurfaceChunkIntegrateSequenceJob : IJob
+    {
+        [ReadOnly]
+        public NativeArray<SurfaceChunkIntegrateTask> Tasks;
+
+        [ReadOnly]
+        public NativeArray<SurfaceChunkSeed> AllSeeds;
+
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> ScratchPoolRaw;
+
+        public void Execute()
+        {
+            var batch = new BurstSurfaceChunkIntegrateBatchJob
+            {
+                Tasks = Tasks,
+                AllSeeds = AllSeeds,
+                ScratchPoolRaw = ScratchPoolRaw,
+            };
+            for (var i = 0; i < Tasks.Length; i++)
+            {
+                batch.Execute(i);
+            }
+        }
+    }
 }

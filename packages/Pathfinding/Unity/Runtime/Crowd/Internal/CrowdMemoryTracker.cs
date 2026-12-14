@@ -3,7 +3,7 @@ using System.Collections.Generic;
 
 namespace UnityKits.Pathfinding.Crowd.Internal
 {
-    internal enum CrowdMemoryOwner : byte
+    internal enum CrowdTrackerMemoryOwner : byte
     {
         SharedCells = 0,
         SharedOther = 1,
@@ -78,9 +78,9 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public const int Tier3BandBMaxNonUniformChunks = 4223;
         public const int Tier3StopMinNonUniformChunks = 4224;
 
-        private readonly Dictionary<int, (CrowdMemoryOwner Owner, long Bytes)> _ledger = new Dictionary<
+        private readonly Dictionary<int, (CrowdTrackerMemoryOwner Owner, long Bytes)> _ledger = new Dictionary<
             int,
-            (CrowdMemoryOwner, long)
+            (CrowdTrackerMemoryOwner, long)
         >(64);
         private readonly HashSet<int> _borrowedAliases = new HashSet<int>();
         private int _nextAllocationId = 1;
@@ -199,7 +199,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             };
         }
 
-        public int RecordAllocation(CrowdMemoryOwner owner, long bytes)
+        public int RecordAllocation(CrowdTrackerMemoryOwner owner, long bytes)
         {
             if (bytes < 0L)
             {
@@ -214,7 +214,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         }
 
         // Records reallocation with concurrent old + new liveness before old buffer is freed.
-        public int RecordReallocation(int oldAllocationId, CrowdMemoryOwner owner, long newBytes)
+        public int RecordReallocation(int oldAllocationId, CrowdTrackerMemoryOwner owner, long newBytes)
         {
             var newId = RecordAllocation(owner, newBytes);
             RecordFree(oldAllocationId);
@@ -294,23 +294,23 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         public double TotalMiB => TotalBytes / (double)BytesPerMiB;
 
-        private void AddOwnerBytes(CrowdMemoryOwner owner, long delta)
+        private void AddOwnerBytes(CrowdTrackerMemoryOwner owner, long delta)
         {
             switch (owner)
             {
-                case CrowdMemoryOwner.SharedCells:
+                case CrowdTrackerMemoryOwner.SharedCells:
                     LedgerSharedCellsBytes += delta;
                     break;
-                case CrowdMemoryOwner.SharedOther:
+                case CrowdTrackerMemoryOwner.SharedOther:
                     LedgerSharedOtherBytes += delta;
                     break;
-                case CrowdMemoryOwner.Ground:
+                case CrowdTrackerMemoryOwner.Ground:
                     LedgerGroundBytes += delta;
                     break;
-                case CrowdMemoryOwner.Surface:
+                case CrowdTrackerMemoryOwner.Surface:
                     LedgerSurfaceBytes += delta;
                     break;
-                case CrowdMemoryOwner.Air:
+                case CrowdTrackerMemoryOwner.Air:
                     LedgerAirBytes += delta;
                     break;
             }

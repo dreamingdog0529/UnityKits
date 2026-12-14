@@ -229,8 +229,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private readonly bool _enablePhysicsRaycast;
         private readonly int _physicsLayerMask;
 
-        private readonly Dictionary<int3, StaticSurfaceChunk> _staticChunks = new();
-        private readonly Dictionary<int3, DynamicSurfaceChunk> _dynamicChunks = new();
+        private readonly Dictionary<int3, StaticSurfaceChunk> _staticChunks = new(512);
+        private readonly Dictionary<int3, DynamicSurfaceChunk> _dynamicChunks = new(512);
+        private readonly Stack<StaticSurfaceChunk> _freeStaticChunks = new(64);
+        private readonly Stack<DynamicSurfaceChunk> _freeDynamicChunks = new(512);
         private readonly CrowdLruPool<int3> _lruPool;
         private readonly List<(int3 Key, int PayloadIndex)> _evictedScratch = new(16);
         private readonly Dictionary<int3, ushort>[] _slotChunkDistances = new Dictionary<int3, ushort>[SlotCount];
@@ -255,6 +257,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private NativeList<SurfaceChunkIntegrateTask> _batchTasksScratch;
         private NativeParallelHashMap<int3, SurfaceChunkBurstView> _burstChunkViews;
         private NativeList<int3> _extractTargetsScratch;
+        private NativeArray<int3> _extractBatchTargetsScratch;
         private NativeList<SurfaceFaceNodeStatic> _extractNodesScratch;
         private NativeList<ushort> _extractKeyScratch;
         private NativeList<int> _extractCountsScratch;
@@ -300,6 +303,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             );
             _burstChunkViews = new NativeParallelHashMap<int3, SurfaceChunkBurstView>(256, Allocator.Persistent);
             _extractTargetsScratch = new NativeList<int3>(32, Allocator.Persistent);
+            _extractBatchTargetsScratch = new NativeArray<int3>(24, Allocator.Persistent);
             _extractNodesScratch = new NativeList<SurfaceFaceNodeStatic>(
                 BurstExtractSurfaceChunksBatchJob.MaxFacesPerChunk * 4,
                 Allocator.Persistent
@@ -316,7 +320,19 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             _linkCountsScratch = new NativeList<int>(32, Allocator.Persistent);
             for (var s = 0; s < SlotCount; s++)
             {
-                _slotChunkDistances[s] = new Dictionary<int3, ushort>(128);
+                _slotChunkDistances[s] = new Dictionary<int3, ushort>(512);
+            }
+
+            // Pre-allocate managed entry wrappers to keep runtime chunk activation and destruction 0 B GC
+            var prewarmDynamic = math.min(512, math.max(64, maxLruChunks));
+            for (var i = 0; i < prewarmDynamic; i++)
+            {
+                _freeDynamicChunks.Push(new DynamicSurfaceChunk());
+            }
+
+            for (var i = 0; i < 64; i++)
+            {
+                _freeStaticChunks.Push(new StaticSurfaceChunk());
             }
 
             _rayCommands = new NativeArray<RaycastCommand>(256, Allocator.Persistent);
@@ -503,10 +519,30 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             int activeSlotMask = 0
         )
         {
+            ScheduleUpdateFields(
+                    goalManager,
+                    chunkRebuildBudget,
+                    allowAmortizedDensityRefresh,
+                    activeSlotMask,
+                    synchronousWaveFlush: true
+                )
+                .Complete();
+        }
+
+        public JobHandle ScheduleUpdateFields(
+            CrowdGoalSlotManager goalManager,
+            int chunkRebuildBudget,
+            bool allowAmortizedDensityRefresh = true,
+            int activeSlotMask = 0,
+            JobHandle dependency = default,
+            bool synchronousWaveFlush = false
+        )
+        {
+            _lastIntegrateHandle.Complete();
             _lastUpdatedChunkCount = 0;
             if (goalManager.ActiveGoalCount == 0)
             {
-                return;
+                return dependency;
             }
 
             var activeGoals = goalManager.ActiveGoalsArray;
@@ -531,7 +567,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 RequestChunkActive(gc, gSlotMask);
             }
 
-            // Recompute inter-chunk surface distances only for active requested slots (time-sliced to 1 slot/frame on active destruction frames)
+            // Recompute inter-chunk surface distances only when goal chunk assignments or topology actually change
             var updatedSlotMask = 0;
             var interChunkLimit = allowAmortizedDensityRefresh ? SlotCount : 1;
             var interChunkRan = 0;
@@ -542,7 +578,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     && (s == CrowdGoalSlotManager.AllGoalsSlot || goalManager.TryGetSlotGoal(s, out _))
                 )
                 {
-                    var interVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, 1u);
+                    var goalChunkHash = ComputeSlotGoalChunkHash(s, in ro, goalManager);
+                    var interVer = HashVersion(goalChunkHash, _topologyVersion, 1u);
                     if (_newChunkSeenThisFrame || _slotInterChunkVersions[s] != interVer)
                     {
                         ComputeInterChunkDistancesForSlot(s, goalManager);
@@ -579,7 +616,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         continue;
                     }
 
-                    var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
+                    var slotSeedVer = IsChunkNearSlotGoal(coord, s, in ro, goalManager)
+                        ? goalManager.GetSlotVersion(s)
+                        : _slotInterChunkVersions[s];
+                    var targetVer = HashVersion(slotSeedVer, _topologyVersion, st.Version);
                     if (
                         dyn.IntegratedSlotVersions[s] != targetVer
                         || (densityRefreshTick && dyn.HasNonZeroDensity != 0)
@@ -598,7 +638,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
             if (_rebuildCandidates.Count == 0)
             {
-                return;
+                return dependency;
             }
 
             var budget = math.min(_rebuildCandidates.Count, math.max(1, chunkRebuildBudget));
@@ -608,7 +648,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 SortPrefixChunksByMinDistance(_rebuildCandidates, budget, goalManager);
             }
 
-            // Integrate selected Surface chunk-slot pairs in parallel distance-ring waves across CrowdScratchPool
+            // Integrate selected Surface chunk-slot pairs in distance-ring waves using the Surface scratch slot
             _batchTasksScratch.Clear();
             _seedScratch.Clear();
             _pendingInvalidateScratch.Clear();
@@ -620,7 +660,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 var chunkDist = (int)GetMinChunkActiveDistance(coord, goalManager);
                 if (currentWaveDist >= 0 && chunkDist > currentWaveDist && _batchTasksScratch.Length > 0)
                 {
-                    FlushSurfaceIntegrateBatch();
+                    FlushSurfaceIntegrateBatchSync(dependency);
+                    dependency = default;
                 }
 
                 currentWaveDist = chunkDist;
@@ -644,7 +685,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         continue;
                     }
 
-                    var targetVer = HashVersion(goalManager.GetSlotVersion(s), _topologyVersion, st.Version);
+                    var slotSeedVer = IsChunkNearSlotGoal(coord, s, in ro, goalManager)
+                        ? goalManager.GetSlotVersion(s)
+                        : _slotInterChunkVersions[s];
+                    var targetVer = HashVersion(slotSeedVer, _topologyVersion, st.Version);
                     if (
                         dyn.IntegratedSlotVersions[s] == targetVer
                         && (!densityRefreshTick || dyn.HasNonZeroDensity == 0)
@@ -664,17 +708,12 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                             SlotIndex = s,
                             SeedStart = seedStart,
                             SeedCount = seedCount,
-                            ScratchSlotIndex = _batchTasksScratch.Length,
+                            ScratchSlotIndex = 0,
                         }
                     );
                     dyn.IntegratedSlotVersions[s] = targetVer;
                     _pendingInvalidateScratch.Add((st, s));
                     rebuiltAnySlot = true;
-
-                    if (_batchTasksScratch.Length >= CrowdScratchPool.SurfaceSlotCount)
-                    {
-                        FlushSurfaceIntegrateBatch();
-                    }
                 }
 
                 if (rebuiltAnySlot)
@@ -683,9 +722,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
+            JobHandle resultHandle = dependency;
             if (_batchTasksScratch.Length > 0)
             {
-                FlushSurfaceIntegrateBatch();
+                resultHandle = ScheduleSurfaceIntegrateSequence(dependency);
             }
 
             for (var i = 0; i < _pendingInvalidateScratch.Count; i++)
@@ -695,18 +735,114 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _pendingInvalidateScratch.Clear();
+            return resultHandle;
         }
 
-        private void FlushSurfaceIntegrateBatch()
+        private bool IsChunkNearSlotGoal(
+            int3 chunkCoord,
+            int slot,
+            in VoxelVolumeReadOnly ro,
+            CrowdGoalSlotManager goalManager
+        )
         {
-            new BurstSurfaceChunkIntegrateBatchJob
+            if (slot == CrowdGoalSlotManager.AllGoalsSlot)
+            {
+                var goals = goalManager.ActiveGoalsArray;
+                for (var i = 0; i < goals.Length; i++)
+                {
+                    var gc = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(goals[i].Position));
+                    if (
+                        math.abs(chunkCoord.x - gc.x) <= 1
+                        && math.abs(chunkCoord.y - gc.y) <= 1
+                        && math.abs(chunkCoord.z - gc.z) <= 1
+                    )
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+
+            if (goalManager.TryGetSlotGoal(slot, out var g))
+            {
+                var gc = VoxelMathUnity.VoxelToChunk(ro.WorldToVoxel(g.Position));
+                return math.abs(chunkCoord.x - gc.x) <= 1
+                    && math.abs(chunkCoord.y - gc.y) <= 1
+                    && math.abs(chunkCoord.z - gc.z) <= 1;
+            }
+
+            return false;
+        }
+
+        private uint ComputeSlotGoalChunkHash(int slot, in VoxelVolumeReadOnly ro, CrowdGoalSlotManager goalManager)
+        {
+            uint h = 2166136261u;
+            if (slot == CrowdGoalSlotManager.AllGoalsSlot)
+            {
+                var goals = goalManager.ActiveGoalsArray;
+                for (var i = 0; i < goals.Length; i++)
+                {
+                    var c = ResolveGoalSurfaceChunk(in ro, goals[i].Position);
+                    h = (h ^ (uint)c.x) * 16777619u;
+                    h = (h ^ (uint)c.y) * 16777619u;
+                    h = (h ^ (uint)c.z) * 16777619u;
+                }
+            }
+            else if (goalManager.TryGetSlotGoal(slot, out var g))
+            {
+                var c = ResolveGoalSurfaceChunk(in ro, g.Position);
+                h = (h ^ (uint)c.x) * 16777619u;
+                h = (h ^ (uint)c.y) * 16777619u;
+                h = (h ^ (uint)c.z) * 16777619u;
+            }
+
+            return h == 0u ? 1u : h;
+        }
+
+        private JobHandle _lastIntegrateHandle;
+
+        private JobHandle ScheduleSurfaceIntegrateSequence(JobHandle dependency)
+        {
+            _lastIntegrateHandle = new BurstSurfaceChunkIntegrateSequenceJob
             {
                 Tasks = _batchTasksScratch.AsArray(),
                 AllSeeds = _seedScratch.AsArray(),
                 ScratchPoolRaw = _scratchPool.SurfaceBuffer,
+            }.Schedule(dependency);
+            return _lastIntegrateHandle;
+        }
+
+        public void CompletePendingFieldJobs()
+        {
+            _lastIntegrateHandle.Complete();
+        }
+
+        internal void PrewarmBurst()
+        {
+            var emptyTasks = new NativeArray<SurfaceChunkIntegrateTask>(0, Allocator.TempJob);
+            var emptySeeds = new NativeArray<SurfaceChunkSeed>(0, Allocator.TempJob);
+            try
+            {
+                new BurstSurfaceChunkIntegrateSequenceJob
+                {
+                    Tasks = emptyTasks,
+                    AllSeeds = emptySeeds,
+                    ScratchPoolRaw = _scratchPool.SurfaceBuffer,
+                }
+                    .Schedule()
+                    .Complete();
             }
-                .Schedule(_batchTasksScratch.Length, 1)
-                .Complete();
+            finally
+            {
+                emptyTasks.Dispose();
+                emptySeeds.Dispose();
+            }
+        }
+
+        private void FlushSurfaceIntegrateBatchSync(JobHandle dependency)
+        {
+            ScheduleSurfaceIntegrateSequence(dependency).Complete();
             _batchTasksScratch.Clear();
             _seedScratch.Clear();
         }
@@ -1331,90 +1467,101 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
             // Process in capped chunks of 24 so scratch stays bounded in memory while keeping 4-core parallelism saturated
             const int maxBatch = 24;
-            var batchTargets = new NativeArray<int3>(math.min(count, maxBatch), Allocator.TempJob);
-            try
+            var batchTargets = _extractBatchTargetsScratch;
+            var offset = 0;
+            while (offset < count)
             {
-                var offset = 0;
-                while (offset < count)
+                var batchLen = math.min(maxBatch, count - offset);
+                for (var b = 0; b < batchLen; b++)
                 {
-                    var batchLen = math.min(maxBatch, count - offset);
-                    for (var b = 0; b < batchLen; b++)
-                    {
-                        batchTargets[b] = targetChunks[offset + b];
-                    }
-
-                    var neededNodes = batchLen * maxFaces;
-                    var neededKeys = batchLen * keyTableSize;
-                    if (_extractNodesScratch.Length < neededNodes)
-                    {
-                        _extractNodesScratch.ResizeUninitialized(neededNodes);
-                    }
-
-                    if (_extractKeyScratch.Length < neededKeys)
-                    {
-                        _extractKeyScratch.ResizeUninitialized(neededKeys);
-                    }
-
-                    if (_extractCountsScratch.Length < batchLen)
-                    {
-                        _extractCountsScratch.ResizeUninitialized(batchLen);
-                    }
-
-                    var job = new BurstExtractSurfaceChunksBatchJob
-                    {
-                        Volume = _volume.AsReadOnly(),
-                        TargetChunks = batchTargets.GetSubArray(0, batchLen),
-                        Profile = _profile,
-                        WallNormalYThreshold = SurfaceWallNormalYThreshold,
-                        OutNodes = _extractNodesScratch.AsArray().GetSubArray(0, neededNodes),
-                        KeyScratch = _extractKeyScratch.AsArray().GetSubArray(0, neededKeys),
-                        OutNodeCounts = _extractCountsScratch.AsArray().GetSubArray(0, batchLen),
-                    };
-                    job.Schedule(batchLen, 1).Complete();
-
-                    for (var b = 0; b < batchLen; b++)
-                    {
-                        var coord = batchTargets[b];
-                        var nodeCount = _extractCountsScratch[b];
-                        var nodesArr = new NativeArray<SurfaceFaceNodeStatic>(nodeCount, Allocator.Persistent);
-                        if (nodeCount > 0)
-                        {
-                            NativeArray<SurfaceFaceNodeStatic>.Copy(
-                                _extractNodesScratch.AsArray(),
-                                b * maxFaces,
-                                nodesArr,
-                                0,
-                                nodeCount
-                            );
-                        }
-
-                        uint nextVer = 1u;
-                        if (_staticChunks.TryGetValue(coord, out var oldChunk))
-                        {
-                            _totalStaticBytes -= oldChunk.StaticBytes;
-                            nextVer = oldChunk.Version + 1u;
-                            oldChunk.Dispose();
-                        }
-
-                        var entry = new StaticSurfaceChunk
-                        {
-                            ChunkCoord = coord,
-                            Nodes = nodesArr,
-                            BorderLinks = new NativeList<SurfaceBorderLink>(16, Allocator.Persistent),
-                            Version = nextVer,
-                        };
-                        _staticChunks[coord] = entry;
-                        _totalStaticBytes += entry.StaticBytes;
-                        _dynamicChunks.TryGetValue(coord, out var curDyn);
-                        UpdateBurstChunkView(coord, entry, curDyn);
-                    }
-
-                    offset += batchLen;
+                    batchTargets[b] = targetChunks[offset + b];
                 }
-            }
-            finally
-            {
-                batchTargets.Dispose();
+
+                var neededNodes = batchLen * maxFaces;
+                var neededKeys = batchLen * keyTableSize;
+                if (_extractNodesScratch.Length < neededNodes)
+                {
+                    _extractNodesScratch.ResizeUninitialized(neededNodes);
+                }
+
+                if (_extractKeyScratch.Length < neededKeys)
+                {
+                    _extractKeyScratch.ResizeUninitialized(neededKeys);
+                }
+
+                if (_extractCountsScratch.Length < batchLen)
+                {
+                    _extractCountsScratch.ResizeUninitialized(batchLen);
+                }
+
+                var job = new BurstExtractSurfaceChunksBatchJob
+                {
+                    Volume = _volume.AsReadOnly(),
+                    TargetChunks = batchTargets.GetSubArray(0, batchLen),
+                    Profile = _profile,
+                    WallNormalYThreshold = SurfaceWallNormalYThreshold,
+                    OutNodes = _extractNodesScratch.AsArray().GetSubArray(0, neededNodes),
+                    KeyScratch = _extractKeyScratch.AsArray().GetSubArray(0, neededKeys),
+                    OutNodeCounts = _extractCountsScratch.AsArray().GetSubArray(0, batchLen),
+                };
+                job.Schedule(batchLen, 1).Complete();
+
+                for (var b = 0; b < batchLen; b++)
+                {
+                    var coord = batchTargets[b];
+                    var nodeCount = _extractCountsScratch[b];
+                    var nodesArr = new NativeArray<SurfaceFaceNodeStatic>(nodeCount, Allocator.Persistent);
+                    if (nodeCount > 0)
+                    {
+                        NativeArray<SurfaceFaceNodeStatic>.Copy(
+                            _extractNodesScratch.AsArray(),
+                            b * maxFaces,
+                            nodesArr,
+                            0,
+                            nodeCount
+                        );
+                    }
+
+                    uint nextVer = 1u;
+                    StaticSurfaceChunk entry;
+                    if (_staticChunks.TryGetValue(coord, out var oldChunk))
+                    {
+                        _totalStaticBytes -= oldChunk.StaticBytes;
+                        nextVer = oldChunk.Version + 1u;
+                        if (oldChunk.Nodes.IsCreated)
+                        {
+                            oldChunk.Nodes.Dispose();
+                        }
+
+                        if (oldChunk.BorderLinks.IsCreated)
+                        {
+                            oldChunk.BorderLinks.Clear();
+                        }
+                        else
+                        {
+                            oldChunk.BorderLinks = new NativeList<SurfaceBorderLink>(16, Allocator.Persistent);
+                        }
+
+                        oldChunk.NeighborChunks.Clear();
+                        entry = oldChunk;
+                    }
+                    else
+                    {
+                        entry = _freeStaticChunks.Count > 0 ? _freeStaticChunks.Pop() : new StaticSurfaceChunk();
+                        entry.BorderLinks = new NativeList<SurfaceBorderLink>(16, Allocator.Persistent);
+                        entry.NeighborChunks.Clear();
+                    }
+
+                    entry.ChunkCoord = coord;
+                    entry.Nodes = nodesArr;
+                    entry.Version = nextVer;
+                    _staticChunks[coord] = entry;
+                    _totalStaticBytes += entry.StaticBytes;
+                    _dynamicChunks.TryGetValue(coord, out var curDyn);
+                    UpdateBurstChunkView(coord, entry, curDyn);
+                }
+
+                offset += batchLen;
             }
         }
 
@@ -1911,13 +2058,14 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             var faceCount = st.Nodes.Length;
-            var dyn = new DynamicSurfaceChunk
-            {
-                ChunkCoord = chunkCoord,
-                FaceCount = faceCount,
-                SlotDistances = new NativeArray<ushort>(faceCount * SlotCount, Allocator.Persistent),
-                Density = new NativeArray<byte>(faceCount, Allocator.Persistent),
-            };
+            var dyn = _freeDynamicChunks.Count > 0 ? _freeDynamicChunks.Pop() : new DynamicSurfaceChunk();
+            dyn.ChunkCoord = chunkCoord;
+            dyn.FaceCount = faceCount;
+            dyn.SlotDistances = new NativeArray<ushort>(faceCount * SlotCount, Allocator.Persistent);
+            dyn.Density = new NativeArray<byte>(faceCount, Allocator.Persistent);
+            dyn.HasNonZeroDensity = 0;
+            dyn.UsedCoarseSeedMask = 0;
+            Array.Clear(dyn.IntegratedSlotVersions, 0, SlotCount);
             if (dyn.SlotDistances.Length > 0)
             {
                 UnsafeUtility.MemSet(
@@ -1936,6 +2084,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 {
                     evicted.Dispose();
                     _dynamicChunks.Remove(evKey);
+                    _freeDynamicChunks.Push(evicted);
                     if (_staticChunks.TryGetValue(evKey, out var evSt))
                     {
                         UpdateBurstChunkView(evKey, evSt, null);
@@ -2366,6 +2515,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _disposed = true;
+            _lastIntegrateHandle.Complete();
             if (_pendingRaycastCount > 0)
             {
                 _pendingRaycastHandle.Complete();
@@ -2418,6 +2568,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             if (_extractTargetsScratch.IsCreated)
             {
                 _extractTargetsScratch.Dispose();
+            }
+
+            if (_extractBatchTargetsScratch.IsCreated)
+            {
+                _extractBatchTargetsScratch.Dispose();
             }
 
             if (_extractNodesScratch.IsCreated)

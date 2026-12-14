@@ -277,6 +277,8 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public int SlotIndex;
         public byte IsDelayedControl;
         public byte WaitForDelayedGate;
+
+        [Unity.Collections.LowLevel.Unsafe.NativeDisableContainerSafetyRestriction]
         public NativeArray<CrowdInjectionState> States;
 
         public void Execute()
@@ -638,12 +640,21 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
         }
 
-        public JobHandle TryScheduleWorkerInjection(CrowdTraceSite site, long stepId, int frame, JobHandle dependency)
+        public unsafe JobHandle TryScheduleWorkerInjection(
+            CrowdTraceSite site,
+            long stepId,
+            int frame,
+            JobHandle dependency
+        )
         {
             var current = dependency;
+            var ptr = (CrowdInjectionState*)
+                Unity.Collections.LowLevel.Unsafe.NativeArrayUnsafeUtility.GetUnsafeBufferPointerWithoutChecks(
+                    _injections
+                );
             for (var i = 0; i < _injectionCount; i++)
             {
-                var st = _injections[i];
+                var st = ptr[i];
                 if (st.Armed == 0 || st.Site != site)
                 {
                     continue;
@@ -657,7 +668,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 st.Armed = 0;
                 st.ScheduleFrame = frame;
                 st.ExecutedFrame = frame;
-                _injections[i] = st;
+                ptr[i] = st;
 
                 CrowdMeasurementMarkers.EmitFlow(st.FlowId, ProfilerFlowEventType.Begin);
                 var job = new CrowdAllocationProbeJob
