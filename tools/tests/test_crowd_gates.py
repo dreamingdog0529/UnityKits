@@ -568,14 +568,15 @@ class CheckCrowdGatesTests(unittest.TestCase):
             {"name": "BurstSurfaceOrcaAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 1", "thread_id": 102, "start_ns": 2000, "end_ns": 3000},
             {"name": "BurstAirCrowdAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 2", "thread_id": 103, "start_ns": 3000, "end_ns": 4000},
         ]
-        res = MOD.evaluate_calibration(pm, pb, self.config)
+        # 段1互換モード (require_crowd_triple_overlap=False) では PARALLEL_MISSING は診断止まり
+        res = MOD.evaluate_calibration(pm, pb, self.config, require_crowd_triple_overlap=False)
         self.assertTrue(res["passed"], f"Expected stage1 closeout to pass, got {res['violations']}")
         self.assertEqual(res["boundary_summary"]["connect"]["unproven_count"], 1)
         self.assertEqual(res["boundary_summary"]["connect"]["unproven_threads"], ["Timer-Scheduler"])
         self.assertTrue(any(d["id"] == "PARALLEL_MISSING" for d in res["diagnostics"]))
 
-        # 段2以降の並列化検証モード (require_crowd_triple_overlap=True) では同じ入力が PARALLEL_MISSING で落ちること
-        res_s2 = MOD.evaluate_calibration(pm, pb, self.config, require_crowd_triple_overlap=True)
+        # 段2以降の既定モード (require_crowd_triple_overlap=True) では同じ入力が PARALLEL_MISSING で落ちること
+        res_s2 = MOD.evaluate_calibration(pm, pb, self.config)
         self.assertFalse(res_s2["passed"])
         self.assertTrue(any(v["id"] == "PARALLEL_MISSING" for v in res_s2["violations"]))
 

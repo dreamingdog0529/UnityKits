@@ -1029,7 +1029,7 @@ def evaluate_calibration(
     config: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
-    require_crowd_triple_overlap: bool = False,
+    require_crowd_triple_overlap: bool = True,
 ) -> dict[str, Any]:
     """PlayMode生出力とPath-B全抽出イベント・マーカー・Job・flowから校正を完全独立判定する。"""
     violations: list[dict[str, Any]] = []
@@ -1702,6 +1702,7 @@ def evaluate_benchmark_case(
     config: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
+    pb_raw: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     violations: list[dict[str, Any]] = []
     case_id = str(raw.get("case_id", "UNKNOWN"))
@@ -2087,7 +2088,11 @@ def evaluate_benchmark_case(
         }
 
     # 実Jobの三重並列重なりチェック (スピンJob・キュー待ち開始/終了プローブを拒否)
-    job_spans = raw.get("job_samples", raw.get("mode_spans", []))
+    job_spans = (
+        pb_raw.get("job_samples", [])
+        if isinstance(pb_raw, dict) and "job_samples" in pb_raw
+        else raw.get("job_samples", raw.get("mode_spans", []))
+    )
     overlap = check_real_job_triple_overlap(job_spans, main_thread_id=raw.get("main_thread_id"))
     if (
         overlap["forbidden_spin_job_spans"] > 0
@@ -2103,7 +2108,7 @@ def evaluate_benchmark_case(
             }
         )
 
-    # Path-C GC チェック (自己申告 valid/wrapped に頼らず件数と容量で独立判定)
+    # Path-C / Path-B GC チェック (自己申告 valid/wrapped に頼らず件数と容量・因果証拠で独立判定)
     path_c_frames = raw.get("path_c_frames", [])
     path_c_cap = raw.get("path_c_capacity")
     if isinstance(path_c_frames, list) and len(path_c_frames) < len(frames):
@@ -2113,14 +2118,95 @@ def evaluate_benchmark_case(
                 "detail": f"Path-C frame count {len(path_c_frames)} < benchmark frames {len(frames)}",
             }
         )
-    gc_res = evaluate_gc_bc(
-        path_c_frames,
-        raw.get("path_b_events"),
-        require_b=bool(case_cfg.get("require_profiler_b", False)),
-        allow_target_gc=False,
-        c_capacity=int(path_c_cap) if isinstance(path_c_cap, int) and path_c_cap > 0 else None,
-    )
-    violations.extend(gc_res["violations"])
+
+    gc_summary: dict[str, Any]
+    if isinstance(pb_raw, dict) and isinstance(pb_raw.get("events"), list):
+        pb_events = pb_raw["events"]
+        c_total_bytes = sum(int(r.get("bytes", 0)) for r in path_c_frames if isinstance(r, dict))
+        c_total_count = sum(int(r.get("count", 0)) for r in path_c_frames if isinstance(r, dict))
+        b_target_bytes = 0
+        b_target_count = 0
+        b_bg_bytes = 0
+        b_bg_count = 0
+        b_unknown_bytes = 0
+        b_unknown_count = 0
+        target_samples: list[dict[str, Any]] = []
+        unknown_samples: list[dict[str, Any]] = []
+        for ev in pb_events:
+            ev_b = int(ev.get("bytes", 0))
+            attr, reason = classify_pathb_event(ev)
+            if attr in ("target_main", "target_job"):
+                b_target_bytes += ev_b
+                b_target_count += 1
+                if len(target_samples) < 10:
+                    target_samples.append(
+                        {
+                            "frame": ev.get("frame"),
+                            "bytes": ev_b,
+                            "active_marker": ev.get("active_marker", ""),
+                            "parent_chain": ev.get("parent_chain", ""),
+                            "callstack": ev.get("callstack", [])[:6],
+                        }
+                    )
+            elif attr == "background_proven":
+                b_bg_bytes += ev_b
+                b_bg_count += 1
+            else:
+                b_unknown_bytes += ev_b
+                b_unknown_count += 1
+                if len(unknown_samples) < 10:
+                    unknown_samples.append(
+                        {
+                            "frame": ev.get("frame"),
+                            "bytes": ev_b,
+                            "thread_name": ev.get("thread_name", ""),
+                            "parent_chain": ev.get("parent_chain", ""),
+                            "callstack": ev.get("callstack", [])[:6],
+                            "reason": reason,
+                        }
+                    )
+        if b_target_bytes > 0 or b_target_count > 0:
+            violations.append(
+                {
+                    "id": "GC_TARGET",
+                    "detail": f"Path-B target GC non-zero: {b_target_bytes} B ({b_target_count} allocs)",
+                }
+            )
+        if b_unknown_bytes > 0 or b_unknown_count > 0:
+            violations.append(
+                {
+                    "id": "GC_UNKNOWN",
+                    "detail": f"Path-B unattributed GC: {b_unknown_bytes} B ({b_unknown_count} allocs)",
+                }
+            )
+        gc_summary = {
+            "c_total_bytes": c_total_bytes,
+            "c_total_count": c_total_count,
+            "path_b_total_events": len(pb_events),
+            "target_bytes": b_target_bytes,
+            "target_count": b_target_count,
+            "background_proven_bytes": b_bg_bytes,
+            "background_proven_count": b_bg_count,
+            "unknown_bytes": b_unknown_bytes,
+            "unknown_count": b_unknown_count,
+            "target_samples": target_samples,
+            "unknown_samples": unknown_samples,
+        }
+    else:
+        gc_res = evaluate_gc_bc(
+            path_c_frames,
+            raw.get("path_b_events"),
+            require_b=bool(case_cfg.get("require_profiler_b", False)),
+            allow_target_gc=False,
+            c_capacity=int(path_c_cap) if isinstance(path_c_cap, int) and path_c_cap > 0 else None,
+        )
+        violations.extend(gc_res["violations"])
+        gc_summary = {
+            "c_total_bytes": gc_res.get("c_total_bytes", 0),
+            "c_total_count": gc_res.get("c_total_count", 0),
+            "target_bytes": gc_res.get("target_bytes", 0),
+            "unknown_bytes": gc_res.get("unknown_bytes", 0),
+        }
 
     return {
         "case_id": case_id,
@@ -2130,12 +2216,7 @@ def evaluate_benchmark_case(
         "steady_count": len(steady_series["outer"]),
         "recomputed_ms": recomputed,
         "overlap": overlap,
-        "gc": {
-            "c_total_bytes": gc_res.get("c_total_bytes", 0),
-            "c_total_count": gc_res.get("c_total_count", 0),
-            "target_bytes": gc_res.get("target_bytes", 0),
-            "unknown_bytes": gc_res.get("unknown_bytes", 0),
-        },
+        "gc": gc_summary,
         "first_failure": violations[0] if violations else None,
         "violations": violations,
     }
@@ -2483,7 +2564,29 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
             else:
                 res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=ticket)
         else:
-            res = evaluate_benchmark_case(raw_data, config, expected_ticket=ticket)
+            pb_data_opt: dict[str, Any] | None = None
+            pb_rel = entry.get("pathb_extracted_path")
+            if pb_rel:
+                pb_path = (base_dir / pb_rel).resolve()
+                if not pb_path.exists():
+                    violations.append({"id": "EVIDENCE", "detail": f"{case_id}: pathb file missing {pb_path}"})
+                    continue
+                pb_data_opt = load_strict_json(pb_path)
+            raw_trace_rel = entry.get("raw_profile_path")
+            if raw_trace_rel:
+                rt_path = (base_dir / raw_trace_rel).resolve()
+                if not rt_path.exists():
+                    violations.append({"id": "EVIDENCE", "detail": f"{case_id}: raw_profile_path missing {rt_path}"})
+                else:
+                    actual_trace_sha = sha256_file(rt_path)
+                    if raw_data.get("raw_profile_sha256") != actual_trace_sha:
+                        violations.append(
+                            {
+                                "id": "EVIDENCE",
+                                "detail": f"{case_id}: raw_profile_sha256 mismatch vs .raw file ({actual_trace_sha})",
+                            }
+                        )
+            res = evaluate_benchmark_case(raw_data, config, expected_ticket=ticket, pb_raw=pb_data_opt)
 
         # 環境の別版混在チェック (Burst版・Unity版・SafetyChecks・Worker数)
         t_env = ticket.get("environment", {})

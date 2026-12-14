@@ -1,5 +1,6 @@
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 using UnityKits.Pathfinding.Internal;
 
@@ -158,10 +159,16 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public byte IsInnerCorner;
     }
 
-    internal struct SurfaceChunkSeed
+    internal unsafe struct SurfaceChunkSeed
     {
         public int LocalFaceIndex;
         public ushort InitialDistance;
+
+        [NativeDisableUnsafePtrRestriction]
+        public ushort* NeighborDistPtr;
+
+        public ushort NeighborNodeCost;
+        public byte HasDynamicNeighbor;
     }
 
     internal struct SurfaceFootholdResult

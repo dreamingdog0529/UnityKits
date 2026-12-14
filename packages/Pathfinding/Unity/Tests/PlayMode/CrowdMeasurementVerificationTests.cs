@@ -53,41 +53,50 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 File.Delete(rawProfilePath);
             }
 
-            // Separate throwaway warmup world to finish all Burst JIT & static initialization before profiling
-            using (var warmupRig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(cfg.SmallWorldSeed))
-            using (var warmupSink = new CrowdMeasurementSink(2048, 256, 8192, 2048))
+            // Design §3.5: Force synchronous Burst compilation and warm up all branches in a separate throwaway world
+            var prevBurstSync = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            try
             {
-                warmupRig.World.AttachMeasurementSink(warmupSink);
-                warmupSink.ArmInjection(CrowdTraceSite.Warmup, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.DestructionApply, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.GroundStep, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.SurfaceStep, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.AirStep, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.PostDrainCollect, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.FinalDrainControl, 16, targetStepId: 0L);
-                warmupSink.ArmInjection(CrowdTraceSite.TransformSync, 16, targetStepId: 0L);
-                var warmDelayed = warmupSink.ScheduleDelayedControlProbe(
-                    16,
-                    Time.frameCount,
-                    out _,
-                    out var warmFlowId
-                );
-                warmupSink.ReleaseDelayedControlGate(Time.frameCount);
-                warmupRig.UpdateMovingGoals(0, cfg.SmallGoalCount);
-                warmupRig.World.ApplyBoxDestructionImmediate(
-                    new Vector3(20f, 1f, 20f),
-                    new Vector3(24f, 4f, 24f),
-                    solid: false
-                );
-                for (var w = 0; w < 3; w++)
+                using (var warmupRig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(cfg.SmallWorldSeed))
+                using (var warmupSink = new CrowdMeasurementSink(2048, 256, 8192, 2048))
                 {
-                    warmupRig.UpdateMovingGoals(w, cfg.SmallGoalCount);
-                    warmupRig.World.Step(FixedDt);
-                    warmupRig.SyncAllTransforms(FixedDt);
-                }
+                    warmupRig.World.AttachMeasurementSink(warmupSink);
+                    warmupSink.ArmInjection(CrowdTraceSite.Warmup, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.DestructionApply, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.GroundStep, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.SurfaceStep, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.AirStep, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.PostDrainCollect, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.FinalDrainControl, 16, targetStepId: 0L);
+                    warmupSink.ArmInjection(CrowdTraceSite.TransformSync, 16, targetStepId: 0L);
+                    var warmDelayed = warmupSink.ScheduleDelayedControlProbe(
+                        16,
+                        Time.frameCount,
+                        out _,
+                        out var warmFlowId
+                    );
+                    warmupSink.ReleaseDelayedControlGate(Time.frameCount);
+                    warmupRig.UpdateMovingGoals(0, cfg.SmallGoalCount);
+                    warmupRig.World.ApplyBoxDestructionImmediate(
+                        new Vector3(20f, 1f, 20f),
+                        new Vector3(24f, 4f, 24f),
+                        solid: false
+                    );
+                    for (var w = 0; w < 3; w++)
+                    {
+                        warmupRig.UpdateMovingGoals(w, cfg.SmallGoalCount);
+                        warmupRig.World.Step(FixedDt);
+                        warmupRig.SyncAllTransforms(FixedDt);
+                    }
 
-                warmupSink.CompleteDelayedControlProbe(warmDelayed, warmFlowId);
-                warmupRig.World.CompletePendingPhysicsQueries();
+                    warmupSink.CompleteDelayedControlProbe(warmDelayed, warmFlowId);
+                    warmupRig.World.CompletePendingPhysicsQueries();
+                }
+            }
+            finally
+            {
+                BurstCompiler.Options.EnableBurstCompileSynchronously = prevBurstSync;
             }
 
             using var rig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(cfg.SmallWorldSeed);

@@ -258,6 +258,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         public float DeltaTime;
         public byte HasGoals;
+        public byte ResampleFlowOnly;
 
         [ReadOnly]
         public VoxelVolumeReadOnly Volume;
@@ -285,7 +286,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public NativeArray<float3> Velocities;
         public NativeArray<byte> FallingFlags;
 
-        [WriteOnly]
         public NativeArray<int> AssignedGoalSlots;
 
         [WriteOnly]
@@ -297,20 +297,60 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         [WriteOnly]
         public NativeArray<float> DistancesToGoal;
 
-        [WriteOnly]
         public NativeArray<byte> Statuses;
 
-        [WriteOnly]
         public NativeArray<int3> AgentChunks;
 
-        [WriteOnly]
         public NativeArray<byte> AgentChunkMissing;
 
         public void Execute(int index)
         {
             if (ActiveFlags[index] == 0)
             {
+                if (ResampleFlowOnly == 0)
+                {
+                    AgentChunkMissing[index] = 0;
+                }
+
+                return;
+            }
+
+            if (ResampleFlowOnly != 0)
+            {
+                if (AgentChunkMissing[index] == 0 || FallingFlags[index] != 0)
+                {
+                    return;
+                }
+
+                var st = Statuses[index];
+                if (st == (byte)CrowdAgentStatus.Unreachable || st == (byte)CrowdAgentStatus.Falling)
+                {
+                    return;
+                }
+
+                var resampleCc = AgentChunks[index];
+                var resampleSlot = AssignedGoalSlots[index];
+                if (
+                    !ChunkViews.TryGetValue(resampleCc, out var resampleView)
+                    || resampleView.HasDynamic == 0
+                    || resampleView.NodeCount == 0
+                )
+                {
+                    return;
+                }
+
                 AgentChunkMissing[index] = 0;
+                var resamplePos = Positions[index];
+                var resampleNorm = math.normalizesafe(Normals[index], new float3(0f, 1f, 0f));
+                if (HasGoals == 0)
+                {
+                    DesiredVelocities[index] = float3.zero;
+                    DistancesToGoal[index] = 0f;
+                    Statuses[index] = (byte)CrowdAgentStatus.Arrived;
+                    return;
+                }
+
+                SampleSurfaceFlowFromView(index, resamplePos, resampleNorm, resampleCc, resampleSlot, in resampleView);
                 return;
             }
 
@@ -380,14 +420,28 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 return;
             }
 
+            SampleSurfaceFlowFromView(index, fh.Position, fh.Normal, cc, slot, in view);
+        }
+
+        private void SampleSurfaceFlowFromView(
+            int index,
+            float3 currentPos,
+            float3 currentNorm,
+            int3 cc,
+            int slot,
+            in SurfaceChunkBurstView view
+        )
+        {
+            var vel = Velocities[index];
+            var goalId = GoalIds[index];
+
             // 2. Sample W0-4c 2D Hinge Unfolding direction directly in Burst (with seamless 90-degree inner/outer corner wrap)
-            var currentPos = fh.Position;
             if (
                 !TrySample2DHingeInBurst(
                     in view,
                     cc,
                     ref currentPos,
-                    fh.Normal,
+                    currentNorm,
                     slot,
                     out var tangentDir,
                     out var faceNorm,
@@ -405,7 +459,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             Positions[index] = currentPos;
             Normals[index] = faceNorm;
             NonConnectedMasks[index] = edgeMask;
-            if (math.dot(fh.Normal, faceNorm) < 0.5f)
+            if (math.dot(currentNorm, faceNorm) < 0.5f)
             {
                 Velocities[index] = tangentDir * math.length(vel);
             }
@@ -1263,13 +1317,23 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     continue;
                 }
 
-                if (s.InitialDistance < slotDistances[s.LocalFaceIndex])
+                var seedDist = s.InitialDistance;
+                if (s.HasDynamicNeighbor != 0 && s.NeighborDistPtr != null)
                 {
-                    slotDistances[s.LocalFaceIndex] = s.InitialDistance;
-                    queue.PushOrDecrease(s.LocalFaceIndex, s.InitialDistance);
-                    if (s.InitialDistance < minSeed)
+                    var exactNbDist = *s.NeighborDistPtr;
+                    if (exactNbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist - s.NeighborNodeCost)
                     {
-                        minSeed = s.InitialDistance;
+                        seedDist = (ushort)(exactNbDist + s.NeighborNodeCost);
+                    }
+                }
+
+                if (seedDist < slotDistances[s.LocalFaceIndex])
+                {
+                    slotDistances[s.LocalFaceIndex] = seedDist;
+                    queue.PushOrDecrease(s.LocalFaceIndex, seedDist);
+                    if (seedDist < minSeed)
+                    {
+                        minSeed = seedDist;
                     }
                 }
             }

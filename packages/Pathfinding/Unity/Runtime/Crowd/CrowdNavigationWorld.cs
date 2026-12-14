@@ -417,7 +417,6 @@ namespace UnityKits.Pathfinding.Crowd
         internal AirCrowdPlanner AirPlanner => _airPlanner;
 
         private const float Resolution075Meters = 0.75f;
-        private const float ResolutionMatchEpsilon = 0.01f;
         private const float Resolution075MaxWidthMeters = 256.0f;
         private const float Resolution075MaxHeightMeters = 64.0f;
         private const float Resolution075MaxDepthMeters = 256.0f;
@@ -510,7 +509,7 @@ namespace UnityKits.Pathfinding.Crowd
                 );
             }
 
-            if (math.abs(voxelSize - Resolution075Meters) < ResolutionMatchEpsilon)
+            if (voxelSize == Resolution075Meters)
             {
                 var evalSize = hasExplicitLogicalSize ? logicalSizeMeters : storedSizeMeters;
                 if (
@@ -1782,9 +1781,11 @@ namespace UnityKits.Pathfinding.Crowd
                 _airPool.Length,
                 invCellSize
             );
-            JobHandle.CombineDependencies(hG, hS, hA).Complete();
+            var hDecay = _groundField.ScheduleDecayDensitiesAndUpdatePortalEma();
+            JobHandle.ScheduleBatchedJobs();
+            JobHandle.CombineDependencies(JobHandle.CombineDependencies(hG, hS, hA), hDecay).Complete();
 
-            _groundField.DecayDensitiesAndUpdatePortalEma();
+            _groundField.CompleteDecayDensitiesAndUpdatePortalEma();
             _surfaceField.DecayDensities();
 
             // Copy fixed Ground state snapshot for race-free parallel Surface low-altitude avoidance
@@ -2034,6 +2035,7 @@ namespace UnityKits.Pathfinding.Crowd
                     groundDoneHandle = new CrowdModeTimestampJob { OutEndTick = _groundEndTickScratch }.Schedule(
                         gChain
                     );
+                    JobHandle.ScheduleBatchedJobs();
                     if (sink != null)
                     {
                         CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepGroundMarker);
@@ -2063,6 +2065,7 @@ namespace UnityKits.Pathfinding.Crowd
                     surfaceDoneHandle = new CrowdModeTimestampJob { OutEndTick = _surfaceEndTickScratch }.Schedule(
                         sChain
                     );
+                    JobHandle.ScheduleBatchedJobs();
                     if (sink != null)
                     {
                         CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepSurfaceMarker);
@@ -2079,16 +2082,11 @@ namespace UnityKits.Pathfinding.Crowd
                     aT0 = Stopwatch.GetTimestamp();
                     aChain = ScheduleAirModeChain(dt, invCellSize, budget, hasGoals, in ro);
                     airDoneHandle = new CrowdModeTimestampJob { OutEndTick = _airEndTickScratch }.Schedule(aChain);
+                    JobHandle.ScheduleBatchedJobs();
                     if (sink != null)
                     {
                         CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepAirMarker);
                     }
-                }
-
-                // Stage C: Flush all 3 mode chains simultaneously and join once
-                if (gActive || sActive || aActive)
-                {
-                    JobHandle.ScheduleBatchedJobs();
                 }
             }
             finally
@@ -2650,8 +2648,9 @@ namespace UnityKits.Pathfinding.Crowd
 
                     if (hadMissingChunk && _surfaceField.LastUpdatedChunkCount > 0)
                     {
-                        // Re-sample newly activated chunks asynchronously so agents get immediate flow on their first frame
+                        // Re-sample newly activated chunks asynchronously (flow-only, no double foothold/gravity/dt)
                         fhJob.ChunkViews = _surfaceField.BurstChunkViewsReadOnly;
+                        fhJob.ResampleFlowOnly = 1;
                         surfaceAvoidDep = fhJob.Schedule(count, 32, surfaceAvoidDep);
                     }
                 }
@@ -2836,30 +2835,19 @@ namespace UnityKits.Pathfinding.Crowd
                 }
             }
 
+            JobHandle escapeApplyHandle = default;
             if (anyConfined)
             {
-                var escapeResults = _airPlanner.ExecuteQueuedConfinementEscapes();
-                for (var e = 0; e < escapeResults.Length; e++)
+                var escapeHandle = _airPlanner.ScheduleQueuedConfinementEscapes(default, out var escapeResults);
+                escapeApplyHandle = new BurstAirApplyConfinementEscapeJob
                 {
-                    var res = escapeResults[e];
-                    var idx = res.AgentIndex;
-                    if (res.Escaped != 0)
-                    {
-                        var targetWorld = ro.VoxelCenterToWorld(res.EscapeVoxel);
-                        _airPool.Positions[idx] = math.lerp(
-                            _airPool.Positions[idx],
-                            targetWorld,
-                            DefaultAirConfinementBlend
-                        );
-                        _airPool.Statuses[idx] = (byte)CrowdAgentStatus.EscapingConfinement;
-                        _airPool.DesiredVelocities[idx] = float3.zero;
-                    }
-                    else
-                    {
-                        _airPool.Statuses[idx] = (byte)CrowdAgentStatus.Unreachable;
-                        _airPool.DesiredVelocities[idx] = float3.zero;
-                    }
-                }
+                    Volume = ro,
+                    BlendAlpha = DefaultAirConfinementBlend,
+                    EscapeResults = escapeResults,
+                    Positions = _airPool.Positions.AsArray(),
+                    DesiredVelocities = _airPool.DesiredVelocities.AsArray(),
+                    Statuses = _airPool.Statuses.AsArray(),
+                }.Schedule(escapeHandle);
             }
 
             JobHandle queryHandle = default;
@@ -2882,7 +2870,7 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             // 3. Chain Dedicated Air 3D ORCA LOD + Burst parallel integration asynchronously
-            JobHandle airAvoidDep = default;
+            JobHandle airAvoidDep = escapeApplyHandle;
             if (_measurementSink != null)
             {
                 airAvoidDep = _measurementSink.TryScheduleWorkerInjection(

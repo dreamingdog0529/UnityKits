@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
 using System.Text;
+using Unity.Burst;
 using Unity.Collections;
 using Unity.Mathematics;
 using Unity.Profiling;
@@ -241,6 +242,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
     internal sealed class CrowdPlayModeWorldRig : IDisposable
     {
+        private const int TransformRootBucketCount = 16;
+
         public VoxelVolumeData Volume { get; }
         public CrowdNavigationWorld World { get; }
         public GameObject RootObject { get; }
@@ -248,6 +251,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         public TransformAccessArray SurfaceTransforms;
         public TransformAccessArray AirTransforms;
         public List<GameObject> SpawnedObjects { get; } = new List<GameObject>();
+        public List<GameObject> TransformRootBuckets { get; } = new List<GameObject>();
         public List<CrowdExpectedSyncBinding> ExpectedSyncBindings { get; } = new List<CrowdExpectedSyncBinding>();
         public int GroundCount { get; private set; }
         public int SurfaceCount { get; private set; }
@@ -272,6 +276,37 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             WorldExtentX = extentX;
             WorldExtentZ = extentZ;
             CrowdTransformSyncUtility.WarmupBurst();
+        }
+
+        /// <summary>
+        /// Design §3.5: Forces synchronous Burst compilation and executes a separate throwaway world
+        /// across Ground/Surface/Air, destruction, and TransformSync branches before creating the measured world.
+        /// </summary>
+        public static void RunDisposableWorldBurstWarmup(int seed = 41)
+        {
+            var prevSync = BurstCompiler.Options.EnableBurstCompileSynchronously;
+            BurstCompiler.Options.EnableBurstCompileSynchronously = true;
+            try
+            {
+                using var warmupRig = CreateSmallCalibrationWorld(seed);
+                warmupRig.World.ApplyBoxDestructionImmediate(
+                    new Vector3(20f, 1f, 20f),
+                    new Vector3(24f, 4f, 24f),
+                    solid: false
+                );
+                for (var w = 0; w < 4; w++)
+                {
+                    warmupRig.UpdateMovingGoals(w, goalCount: 4);
+                    warmupRig.World.Step(1f / 60f);
+                    warmupRig.SyncAllTransforms(1f / 60f);
+                }
+
+                warmupRig.World.CompletePendingPhysicsQueries();
+            }
+            finally
+            {
+                BurstCompiler.Options.EnableBurstCompileSynchronously = prevSync;
+            }
         }
 
         public static CrowdPlayModeWorldRig CreateSmallCalibrationWorld(int seed = 41)
@@ -322,6 +357,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             return rig;
         }
 
+        public ReadOnlySpan<CrowdGoalDescriptor> LastUpdatedGoals => _goalBuffer;
+
         public void UpdateMovingGoals(int stepIndex, int goalCount)
         {
             if (_goalBuffer.Length != goalCount)
@@ -332,7 +369,10 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var cx = WorldExtentX * 0.5f;
             var cz = WorldExtentZ * 0.5f;
             var radius = math.min(WorldExtentX, WorldExtentZ) * 0.30f;
-            var phase = stepIndex * 0.03f;
+            // Design §3.5: 2..4 cell transitions per goal in every consecutive 60-step window with continuous per-step motion
+            var arcMetersPerStep = 0.04f * Volume.VoxelSize;
+            var dAngle = arcMetersPerStep / math.max(1f, radius);
+            var phase = stepIndex * dAngle;
 
             for (var i = 0; i < goalCount; i++)
             {
@@ -364,6 +404,12 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var sTransforms = new Transform[surfaceCount];
             var aTransforms = new Transform[airCount];
 
+            // Split agent Transforms across independent root hierarchies so Unity IJobParallelForTransform runs in parallel across workers.
+            for (var b = 0; b < TransformRootBucketCount; b++)
+            {
+                TransformRootBuckets.Add(new GameObject($"{RootObject.name}_TransformRoot_{b}"));
+            }
+
             for (var i = 0; i < groundCount; i++)
             {
                 var x = 4f + (float)rng.NextDouble() * (WorldExtentX - 8f);
@@ -372,7 +418,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var desc = CrowdAgentDescriptor.Create(AgentProfile.Ground(), pos).WithGoalId((i % 4) + 1);
                 World.AddAgent(desc);
                 var go = new GameObject($"G_{i}");
-                go.transform.SetParent(RootObject.transform);
+                go.transform.SetParent(TransformRootBuckets[i % TransformRootBucketCount].transform);
                 go.transform.position = new Vector3(x, 1.5f, z);
                 SpawnedObjects.Add(go);
                 gTransforms[i] = go.transform;
@@ -389,7 +435,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     .WithGoalId((i % 4) + 1);
                 World.AddAgent(desc);
                 var go = new GameObject($"S_{i}");
-                go.transform.SetParent(RootObject.transform);
+                go.transform.SetParent(TransformRootBuckets[i % TransformRootBucketCount].transform);
                 go.transform.position = new Vector3(x, 1.5f, z);
                 SpawnedObjects.Add(go);
                 sTransforms[i] = go.transform;
@@ -404,7 +450,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 var desc = CrowdAgentDescriptor.Create(AgentProfile.Air(), pos).WithGoalId((i % 4) + 1);
                 World.AddAgent(desc);
                 var go = new GameObject($"A_{i}");
-                go.transform.SetParent(RootObject.transform);
+                go.transform.SetParent(TransformRootBuckets[i % TransformRootBucketCount].transform);
                 go.transform.position = new Vector3(x, y, z);
                 SpawnedObjects.Add(go);
                 aTransforms[i] = go.transform;
@@ -465,6 +511,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
             World.Dispose();
             Volume.Dispose();
+            for (var b = 0; b < TransformRootBuckets.Count; b++)
+            {
+                if (TransformRootBuckets[b] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(TransformRootBuckets[b]);
+                }
+            }
+
+            TransformRootBuckets.Clear();
             if (RootObject != null)
             {
                 UnityEngine.Object.DestroyImmediate(RootObject);

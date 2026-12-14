@@ -251,25 +251,35 @@ namespace UnityKits.Pathfinding.Crowd.Air
             );
         }
 
-        public NativeArray<AirConfinementEscapeResult> ExecuteQueuedConfinementEscapes()
+        public JobHandle ScheduleQueuedConfinementEscapes(
+            JobHandle dependency,
+            out NativeArray<AirConfinementEscapeResult> results
+        )
         {
             if (_escapeRequests.Length == 0)
             {
                 _escapeResults.Clear();
-                return _escapeResults.AsArray();
+                results = _escapeResults.AsArray();
+                return dependency;
             }
 
             _escapeResults.ResizeUninitialized(_escapeRequests.Length);
+            _escapesExecutedThisFrame = _escapeRequests.Length;
+            results = _escapeResults.AsArray();
             var job = new BurstAirConfinementEscapeJob
             {
                 Volume = _volume.AsReadOnly(),
                 Requests = _escapeRequests.AsArray(),
                 Profile = _profile,
-                Results = _escapeResults.AsArray(),
+                Results = results,
             };
-            job.Schedule(_escapeRequests.Length, 1).Complete();
-            _escapesExecutedThisFrame = _escapeRequests.Length;
-            return _escapeResults.AsArray();
+            return job.Schedule(_escapeRequests.Length, 1, dependency);
+        }
+
+        public NativeArray<AirConfinementEscapeResult> ExecuteQueuedConfinementEscapes()
+        {
+            ScheduleQueuedConfinementEscapes(default, out var results).Complete();
+            return results;
         }
 
         // Evaluates Terminal Direct-LOS, Sector Path Sharing, or queues an amortized SVO A* query.

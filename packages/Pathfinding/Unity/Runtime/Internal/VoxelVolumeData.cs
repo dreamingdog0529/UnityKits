@@ -171,12 +171,6 @@ namespace UnityKits.Pathfinding.Internal
             }
         }
 
-        public void SetLogicalSizeMeters(float3 logicalSizeMeters)
-        {
-            LogicalSizeMeters = logicalSizeMeters;
-            HasExplicitLogicalSize = true;
-        }
-
         // Preallocates exact static & dynamic chunk capacity before bulk load to avoid 2x transient reallocation peaks.
         public void PreallocateDenseChunkCapacity(int denseChunkCount)
         {

@@ -1597,4 +1597,45 @@ namespace UnityKits.Pathfinding.Crowd.Air
             }
         }
     }
+
+    // Applies completed confinement escape results directly into Air SoA without a main-thread Complete() barrier.
+    [BurstCompile(FloatPrecision.Standard, FloatMode.Deterministic)]
+    internal struct BurstAirApplyConfinementEscapeJob : IJob
+    {
+        public VoxelVolumeReadOnly Volume;
+        public float BlendAlpha;
+
+        [ReadOnly]
+        public NativeArray<AirConfinementEscapeResult> EscapeResults;
+
+        public NativeArray<float3> Positions;
+        public NativeArray<float3> DesiredVelocities;
+        public NativeArray<byte> Statuses;
+
+        public void Execute()
+        {
+            for (var e = 0; e < EscapeResults.Length; e++)
+            {
+                var res = EscapeResults[e];
+                var idx = res.AgentIndex;
+                if ((uint)idx >= (uint)Positions.Length)
+                {
+                    continue;
+                }
+
+                if (res.Escaped != 0)
+                {
+                    var targetWorld = Volume.VoxelCenterToWorld(res.EscapeVoxel);
+                    Positions[idx] = math.lerp(Positions[idx], targetWorld, BlendAlpha);
+                    Statuses[idx] = (byte)CrowdAgentStatus.EscapingConfinement;
+                    DesiredVelocities[idx] = float3.zero;
+                }
+                else
+                {
+                    Statuses[idx] = (byte)CrowdAgentStatus.Unreachable;
+                    DesiredVelocities[idx] = float3.zero;
+                }
+            }
+        }
+    }
 }

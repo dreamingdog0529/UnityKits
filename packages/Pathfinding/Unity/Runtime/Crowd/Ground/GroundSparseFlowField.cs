@@ -475,7 +475,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             (int Count, int MidSpanA, int MidSpanB, float3 SumPos, byte CanAtoB, byte CanBtoA)
         > _pairAccumulatorScratch = new(16);
         private readonly HashSet<int2> _dirtyTileSetScratch = new();
-        private readonly HashSet<int> _removedPortalIdScratch = new();
+        private readonly HashSet<int> _removedPortalIdScratch = new(64);
         private readonly Stack<int> _freePortalSlots = new(64);
         private readonly Queue<(int2 Tile, byte LocalIsland)> _globalIslandQueueScratch = new(128);
         private int _frameCounter;
@@ -782,17 +782,22 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
         }
 
-        public void DecayDensitiesAndUpdatePortalEma()
+        private bool _pendingDecayHasPortals;
+        private int _pendingDecayDensityCount;
+
+        public JobHandle ScheduleDecayDensitiesAndUpdatePortalEma(JobHandle dependency = default)
         {
             var hasPortals = _portals.IsCreated && _portals.Length > 0;
             var densityCount = _activeDensityTiles.IsCreated ? _activeDensityTiles.Length : 0;
+            _pendingDecayHasPortals = hasPortals;
+            _pendingDecayDensityCount = densityCount;
             if (!hasPortals && densityCount == 0)
             {
-                return;
+                return dependency;
             }
 
             var viewsRo = _burstTileViews.AsReadOnly();
-            JobHandle dep = default;
+            JobHandle dep = dependency;
             if (hasPortals)
             {
                 _portalChangedScratch[0] = 0;
@@ -805,7 +810,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     SlopeK = PortalCongestionSlopeK,
                     MaxMultiplier = PortalCongestionMaxMultiplier,
                     OutAnyChanged = _portalChangedScratch,
-                }.Schedule();
+                }.Schedule(dep);
             }
 
             if (densityCount > 0)
@@ -823,7 +828,15 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }.Schedule(densityCount, 8, dep);
             }
 
-            dep.Complete();
+            return dep;
+        }
+
+        public void CompleteDecayDensitiesAndUpdatePortalEma()
+        {
+            var hasPortals = _pendingDecayHasPortals;
+            var densityCount = _pendingDecayDensityCount;
+            _pendingDecayHasPortals = false;
+            _pendingDecayDensityCount = 0;
 
             if (hasPortals && _portalChangedScratch[0] != 0)
             {
@@ -857,6 +870,12 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
                 _activeDensityTiles.ResizeUninitialized(writeIdx);
             }
+        }
+
+        public void DecayDensitiesAndUpdatePortalEma()
+        {
+            ScheduleDecayDensitiesAndUpdatePortalEma().Complete();
+            CompleteDecayDensitiesAndUpdatePortalEma();
         }
 
         public void UpdateFields(
@@ -1018,7 +1037,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 return dependency;
             }
 
-            // Execute selected tile-slot integrations in distance-ring waves so every tile reads exact upstream border costs
+            // Schedule all selected tile-slot integrations in distance-ring order in a single asynchronous Burst sequence job.
+            // Downstream tiles resolve upstream border costs directly on the worker via GroundTileSeed.NeighborCellPtr.
             if (selectedCount > 1)
             {
                 SortPrefixByMinDistance(_rebuildCandidates, selectedCount, goalManager);
@@ -1026,19 +1046,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
             _batchTasksScratch.Clear();
             _seedScratch.Clear();
-            var currentWaveDist = -1;
 
             for (var i = 0; i < selectedCount; i++)
             {
                 var tileCoord = _rebuildCandidates[i];
-                var tileDist = (int)GetMinTileActiveDistance(tileCoord, goalManager);
-                if (currentWaveDist >= 0 && tileDist > currentWaveDist && _batchTasksScratch.Length > 0)
-                {
-                    FlushGroundIntegrateBatchSync(dependency);
-                    dependency = default;
-                }
-
-                currentWaveDist = tileDist;
                 if (
                     !_staticTiles.TryGetValue(tileCoord, out var st)
                     || !_dynamicTiles.TryGetValue(tileCoord, out var dyn)
@@ -1207,13 +1218,6 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 emptyTasks.Dispose();
                 emptySeeds.Dispose();
             }
-        }
-
-        private void FlushGroundIntegrateBatchSync(JobHandle dependency)
-        {
-            ScheduleGroundIntegrateSequence(dependency).Complete();
-            _batchTasksScratch.Clear();
-            _seedScratch.Clear();
         }
 
         public bool TrySampleFlow(
@@ -2838,22 +2842,6 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                         continue;
                     }
 
-                    int baseNbCost;
-                    if (hasIntegratedNb)
-                    {
-                        var exactNbCost = nbDyn!.SlotCells[nbSlotBase + nbSpanIdx].IntegrationCost;
-                        if (exactNbCost >= BurstGroundTileIntegrateJob.UnreachableCost)
-                        {
-                            continue;
-                        }
-
-                        baseNbCost = exactNbCost;
-                    }
-                    else
-                    {
-                        baseNbCost = nbDist;
-                    }
-
                     var portalMult = LookupPortalCostMultiplier(
                         st.TileCoord,
                         sp.LocalIslandId,
@@ -2864,19 +2852,44 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     var stepToHere =
                         math.max(1, (BurstGroundTileIntegrateJob.CardinalCostBase * sp.BaseCost + 5) / 10)
                         + dyn.Density[localSpanIdx] * BurstGroundTileIntegrateJob.DensityPenaltyScale;
-                    var cand = math.min(
+                    var addedCost = math.min(
                         BurstGroundTileIntegrateJob.UnreachableCost - 1,
-                        baseNbCost + stepToHere + congestionPenalty
+                        stepToHere + congestionPenalty
                     );
-                    _seedScratch.Add(
-                        new GroundTileSeed
+                    if (hasIntegratedNb)
+                    {
+                        unsafe
                         {
-                            LocalSpanIndex = localSpanIdx,
-                            InitialCost = (ushort)cand,
-                            OutwardDirX = (sbyte)math.clamp(offset.x, -1, 1),
-                            OutwardDirZ = (sbyte)math.clamp(offset.y, -1, 1),
+                            var nbCellPtr =
+                                (GroundFlowSlotCell*)nbDyn!.SlotCells.GetUnsafeReadOnlyPtr() + nbSlotBase + nbSpanIdx;
+                            _seedScratch.Add(
+                                new GroundTileSeed
+                                {
+                                    LocalSpanIndex = localSpanIdx,
+                                    InitialCost = 0,
+                                    OutwardDirX = (sbyte)math.clamp(offset.x, -1, 1),
+                                    OutwardDirZ = (sbyte)math.clamp(offset.y, -1, 1),
+                                    NeighborCellPtr = nbCellPtr,
+                                    NeighborAddedCost = (ushort)addedCost,
+                                    HasDynamicNeighbor = 1,
+                                }
+                            );
                         }
-                    );
+                    }
+                    else
+                    {
+                        var cand = math.min(BurstGroundTileIntegrateJob.UnreachableCost - 1, nbDist + addedCost);
+                        _seedScratch.Add(
+                            new GroundTileSeed
+                            {
+                                LocalSpanIndex = localSpanIdx,
+                                InitialCost = (ushort)cand,
+                                OutwardDirX = (sbyte)math.clamp(offset.x, -1, 1),
+                                OutwardDirZ = (sbyte)math.clamp(offset.y, -1, 1),
+                                HasDynamicNeighbor = 0,
+                            }
+                        );
+                    }
                     if (sp.LocalIslandId < 64)
                     {
                         islandSeededMask |= 1ul << sp.LocalIslandId;

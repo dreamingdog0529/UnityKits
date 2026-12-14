@@ -117,6 +117,13 @@ namespace UnityKits.Pathfinding.Crowd
             }
         }
 
+        /// <summary>
+        /// Synchronizes a single locomotion mode's agent poses into <paramref name="transforms"/> via
+        /// <see cref="IJobParallelForTransform"/>.
+        /// Usage requirement for parallel execution: distribute agent Transforms across multiple independent
+        /// root hierarchies (e.g. 8–16 root objects) rather than parenting all agents under a single root
+        /// Transform, because Unity executes <see cref="IJobParallelForTransform"/> serially per root hierarchy.
+        /// </summary>
         public static double SyncModeTransforms(
             CrowdNavigationWorld world,
             LocomotionMode mode,
@@ -228,6 +235,13 @@ namespace UnityKits.Pathfinding.Crowd
             return ms;
         }
 
+        /// <summary>
+        /// Synchronizes Ground, Surface, and Air agent poses into their respective <see cref="TransformAccessArray"/>s
+        /// concurrently via <see cref="IJobParallelForTransform"/>.
+        /// Usage requirement for parallel execution: distribute agent Transforms across multiple independent
+        /// root hierarchies (e.g. 8–16 root objects) rather than parenting all agents under a single root
+        /// Transform, because Unity executes <see cref="IJobParallelForTransform"/> serially per root hierarchy.
+        /// </summary>
         public static double SyncAllModesTransforms(
             CrowdNavigationWorld world,
             TransformAccessArray groundTransforms,

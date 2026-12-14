@@ -26,7 +26,8 @@ namespace UnityKits.Pathfinding.Tests
             int heightY,
             int depthZ,
             float voxelSize,
-            bool addHazardAreas = true
+            bool addHazardAreas = true,
+            float3? logicalSizeMeters = null
         )
         {
             var chunksX = (widthX + ChunkSize - 1) / ChunkSize;
@@ -37,7 +38,8 @@ namespace UnityKits.Pathfinding.Tests
                 voxelSize,
                 float3.zero,
                 int3.zero,
-                new int3(chunksX - 1, chunksY - 1, chunksZ - 1)
+                new int3(chunksX - 1, chunksY - 1, chunksZ - 1),
+                logicalSizeMeters
             );
 
             PopulateUrbanCityChunksFast(volume, chunksX, chunksY, chunksZ, addHazardAreas);

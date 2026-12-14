@@ -648,23 +648,15 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 SortPrefixChunksByMinDistance(_rebuildCandidates, budget, goalManager);
             }
 
-            // Integrate selected Surface chunk-slot pairs in distance-ring waves using the Surface scratch slot
+            // Schedule all selected Surface chunk-slot integrations in distance-ring order in one async Burst sequence job.
+            // Downstream chunks read exact upstream border distances directly on the worker via SurfaceChunkSeed.NeighborDistPtr.
             _batchTasksScratch.Clear();
             _seedScratch.Clear();
             _pendingInvalidateScratch.Clear();
-            var currentWaveDist = -1;
 
             for (var i = 0; i < budget; i++)
             {
                 var coord = _rebuildCandidates[i];
-                var chunkDist = (int)GetMinChunkActiveDistance(coord, goalManager);
-                if (currentWaveDist >= 0 && chunkDist > currentWaveDist && _batchTasksScratch.Length > 0)
-                {
-                    FlushSurfaceIntegrateBatchSync(dependency);
-                    dependency = default;
-                }
-
-                currentWaveDist = chunkDist;
                 if (
                     !_staticChunks.TryGetValue(coord, out var st)
                     || !_dynamicChunks.TryGetValue(coord, out var dyn)
@@ -838,13 +830,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 emptyTasks.Dispose();
                 emptySeeds.Dispose();
             }
-        }
-
-        private void FlushSurfaceIntegrateBatchSync(JobHandle dependency)
-        {
-            ScheduleSurfaceIntegrateSequence(dependency).Complete();
-            _batchTasksScratch.Clear();
-            _seedScratch.Clear();
         }
 
         // Samples smooth tangent steering direction via W0-4c winning 2D Hinge Unfolding over scalar ushort distances.
@@ -2141,7 +2126,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     var nodeCost = st.Nodes[localFace].BaseCost;
                     var seedDist = (ushort)
                         math.min(BurstSurfaceChunkIntegrateJob.UnreachableDist - 1, nbChunkDist + nodeCost);
-                    var gotExact = false;
                     if (
                         _dynamicChunks.TryGetValue(link.TargetChunk, out var nbDyn)
                         && nbDyn.IntegratedSlotVersions[slot] != 0u
@@ -2149,21 +2133,37 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         && link.TargetLocalFace < nbSt.Nodes.Length
                     )
                     {
-                        var exactNbDist = nbDyn.SlotDistances[slot * nbSt.Nodes.Length + link.TargetLocalFace];
-                        if (exactNbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist - nodeCost)
+                        gotAnyExact = true;
+                        unsafe
                         {
-                            seedDist = (ushort)(exactNbDist + nodeCost);
-                            gotExact = true;
-                            gotAnyExact = true;
+                            var nbDistPtr =
+                                (ushort*)nbDyn.SlotDistances.GetUnsafeReadOnlyPtr()
+                                + slot * nbSt.Nodes.Length
+                                + link.TargetLocalFace;
+                            _seedScratch.Add(
+                                new SurfaceChunkSeed
+                                {
+                                    LocalFaceIndex = localFace,
+                                    InitialDistance = seedDist,
+                                    NeighborDistPtr = nbDistPtr,
+                                    NeighborNodeCost = nodeCost,
+                                    HasDynamicNeighbor = 1,
+                                }
+                            );
                         }
                     }
-
-                    if (!gotExact)
+                    else
                     {
                         usedCoarseSeed = true;
+                        _seedScratch.Add(
+                            new SurfaceChunkSeed
+                            {
+                                LocalFaceIndex = localFace,
+                                InitialDistance = seedDist,
+                                HasDynamicNeighbor = 0,
+                            }
+                        );
                     }
-
-                    _seedScratch.Add(new SurfaceChunkSeed { LocalFaceIndex = localFace, InitialDistance = seedDist });
                 }
             }
 

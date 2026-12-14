@@ -11,6 +11,7 @@ using Unity.Collections;
 using Unity.Mathematics;
 using UnityEngine;
 using UnityEngine.Jobs;
+using UnityEngine.Profiling;
 using UnityEngine.TestTools;
 using UnityKits.Pathfinding.Crowd;
 using UnityKits.Pathfinding.Crowd.Internal;
@@ -77,7 +78,15 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
 
             TierMemoryResult tier2Res;
-            using (var vol2 = CrowdBenchmarkScenarios.BuildUrbanCity(342, 86, 342, 0.75f))
+            using (
+                var vol2 = CrowdBenchmarkScenarios.BuildUrbanCity(
+                    342,
+                    86,
+                    342,
+                    0.75f,
+                    logicalSizeMeters: new float3(256f, 64f, 256f)
+                )
+            )
             {
                 tier2Res = MeasureTierMemoryAndLru(
                     vol2,
@@ -1541,8 +1550,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 : outDir;
             Directory.CreateDirectory(workDir);
 
+            var rawProfilePath = Path.Combine(workDir, "b_t1_std_1000_pathb.raw");
+            if (File.Exists(rawProfilePath))
+            {
+                File.Delete(rawProfilePath);
+            }
+
+            // Design §3.5: Force synchronous Burst compilation + separate throwaway world branch warmup before measured world creation
+            CrowdPlayModeWorldRig.RunDisposableWorldBurstWarmup(seed: 41);
+
             var totalSteps = cfg.WarmupSteps + cfg.SteadySteps + cfg.TailSteps; // 60 + 300 + 61 = 421
             var frameRecords = new Stage1FrameRecord[totalSteps];
+            var recordedUnityFrames = new List<int>(totalSteps + 16);
 
             long[] pathCBytes;
             long[] pathCCount;
@@ -1559,99 +1578,145 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             );
             rig.World.AttachMeasurementSink(sink);
 
+            var prevEnabled = Profiler.enabled;
+            var prevBin = Profiler.enableBinaryLog;
+            var prevLog = Profiler.logFile;
+            var prevCallstacks = Profiler.enableAllocationCallstacks;
+            var allAreas = (ProfilerArea[])Enum.GetValues(typeof(ProfilerArea));
+            var prevAreaStates = new bool[allAreas.Length];
+            for (var a = 0; a < allAreas.Length; a++)
+            {
+                prevAreaStates[a] = Profiler.GetAreaEnabled(allAreas[a]);
+            }
+
             int pathCCapacity;
             using (var pathC = new PathCFrameCapture(2048))
             {
                 pathCCapacity = pathC.Capacity;
                 Assert.That(pathC.Valid, Is.True, "Path-C ProfilerRecorder must be valid");
-                yield return null;
-                startUnityFrame = Time.frameCount;
-
-                for (var s = 0; s < totalSteps; s++)
+                try
                 {
-                    var spanStartIdx = sink.SpanCount;
-                    var outerBegin = Stopwatch.GetTimestamp();
-                    rig.UpdateMovingGoals(s, goalCount: 4);
-                    rig.World.Step(FixedDt);
-                    rig.SyncAllTransforms(FixedDt);
-                    var outerEnd = Stopwatch.GetTimestamp();
-
-                    var metrics = rig.World.LastMetrics;
-                    var rec = new Stage1FrameRecord
+                    // Limited Path-B acquisition: keep only CPU and Memory areas enabled for real Job spans and GC.Alloc causality
+                    for (var a = 0; a < allAreas.Length; a++)
                     {
-                        StepId = metrics.StepId,
-                        UnityFrame = Time.frameCount,
-                        GroundActive = metrics.GroundAgentCount,
-                        SurfaceActive = metrics.SurfaceAgentCount,
-                        AirActive = metrics.AirAgentCount,
-                        OuterBegin = outerBegin,
-                        OuterEnd = outerEnd,
-                    };
-
-                    var recorded = sink.GetRecordedSpans();
-                    long tSyncMin = 0L;
-                    long tSyncMax = 0L;
-                    for (var k = spanStartIdx; k < recorded.Length; k++)
-                    {
-                        var sp = recorded[k];
-                        if (sp.StepId != metrics.StepId)
-                        {
-                            continue;
-                        }
-
-                        switch (sp.Category)
-                        {
-                            case CrowdTraceCategory.Shared:
-                                if (sp.Site == CrowdTraceSite.StepShared)
-                                {
-                                    rec.SharedBegin = sp.BeginTick;
-                                    rec.SharedEnd = sp.EndTick;
-                                }
-
-                                break;
-                            case CrowdTraceCategory.Sync:
-                                rec.InternalSyncBegin = sp.BeginTick;
-                                rec.InternalSyncEnd = sp.EndTick;
-                                break;
-                            case CrowdTraceCategory.TransformSync:
-                                if (tSyncMin == 0L || sp.BeginTick < tSyncMin)
-                                {
-                                    tSyncMin = sp.BeginTick;
-                                }
-
-                                if (sp.EndTick > tSyncMax)
-                                {
-                                    tSyncMax = sp.EndTick;
-                                }
-
-                                break;
-                            case CrowdTraceCategory.Ground:
-                                rec.GroundBegin = sp.BeginTick;
-                                rec.GroundEnd = sp.EndTick;
-                                break;
-                            case CrowdTraceCategory.Surface:
-                                rec.SurfaceBegin = sp.BeginTick;
-                                rec.SurfaceEnd = sp.EndTick;
-                                break;
-                            case CrowdTraceCategory.Air:
-                                rec.AirBegin = sp.BeginTick;
-                                rec.AirEnd = sp.EndTick;
-                                break;
-                        }
+                        var keep = allAreas[a] == ProfilerArea.CPU || allAreas[a] == ProfilerArea.Memory;
+                        Profiler.SetAreaEnabled(allAreas[a], keep);
                     }
 
-                    rec.TransformSyncBegin = tSyncMin;
-                    rec.TransformSyncEnd = tSyncMax;
-                    frameRecords[s] = rec;
+                    Profiler.enableAllocationCallstacks = true;
+                    Profiler.logFile = rawProfilePath;
+                    Profiler.enableBinaryLog = true;
+                    Profiler.enabled = true;
                     yield return null;
-                }
+                    startUnityFrame = Time.frameCount;
+                    recordedUnityFrames.Add(startUnityFrame);
 
-                // Final drain frame
-                rig.World.CompletePendingPhysicsQueries();
-                yield return null;
+                    for (var s = 0; s < totalSteps; s++)
+                    {
+                        var spanStartIdx = sink.SpanCount;
+                        var outerBegin = Stopwatch.GetTimestamp();
+                        rig.UpdateMovingGoals(s, goalCount: 4);
+                        rig.World.Step(FixedDt);
+                        rig.SyncAllTransforms(FixedDt);
+                        var outerEnd = Stopwatch.GetTimestamp();
+
+                        var metrics = rig.World.LastMetrics;
+                        var rec = new Stage1FrameRecord
+                        {
+                            StepId = metrics.StepId,
+                            UnityFrame = Time.frameCount,
+                            GroundActive = metrics.GroundAgentCount,
+                            SurfaceActive = metrics.SurfaceAgentCount,
+                            AirActive = metrics.AirAgentCount,
+                            OuterBegin = outerBegin,
+                            OuterEnd = outerEnd,
+                        };
+
+                        var recorded = sink.GetRecordedSpans();
+                        long tSyncMin = 0L;
+                        long tSyncMax = 0L;
+                        for (var k = spanStartIdx; k < recorded.Length; k++)
+                        {
+                            var sp = recorded[k];
+                            if (sp.StepId != metrics.StepId)
+                            {
+                                continue;
+                            }
+
+                            switch (sp.Category)
+                            {
+                                case CrowdTraceCategory.Shared:
+                                    if (sp.Site == CrowdTraceSite.StepShared)
+                                    {
+                                        rec.SharedBegin = sp.BeginTick;
+                                        rec.SharedEnd = sp.EndTick;
+                                    }
+
+                                    break;
+                                case CrowdTraceCategory.Sync:
+                                    rec.InternalSyncBegin = sp.BeginTick;
+                                    rec.InternalSyncEnd = sp.EndTick;
+                                    break;
+                                case CrowdTraceCategory.TransformSync:
+                                    if (tSyncMin == 0L || sp.BeginTick < tSyncMin)
+                                    {
+                                        tSyncMin = sp.BeginTick;
+                                    }
+
+                                    if (sp.EndTick > tSyncMax)
+                                    {
+                                        tSyncMax = sp.EndTick;
+                                    }
+
+                                    break;
+                                case CrowdTraceCategory.Ground:
+                                    rec.GroundBegin = sp.BeginTick;
+                                    rec.GroundEnd = sp.EndTick;
+                                    break;
+                                case CrowdTraceCategory.Surface:
+                                    rec.SurfaceBegin = sp.BeginTick;
+                                    rec.SurfaceEnd = sp.EndTick;
+                                    break;
+                                case CrowdTraceCategory.Air:
+                                    rec.AirBegin = sp.BeginTick;
+                                    rec.AirEnd = sp.EndTick;
+                                    break;
+                            }
+                        }
+
+                        rec.TransformSyncBegin = tSyncMin;
+                        rec.TransformSyncEnd = tSyncMax;
+                        frameRecords[s] = rec;
+                        yield return null;
+                        recordedUnityFrames.Add(Time.frameCount);
+                    }
+
+                    // Final drain frame
+                    rig.World.CompletePendingPhysicsQueries();
+                    yield return null;
+                    recordedUnityFrames.Add(Time.frameCount);
+                }
+                finally
+                {
+                    Profiler.enabled = false;
+                    Profiler.enableBinaryLog = false;
+                    Profiler.logFile = string.Empty;
+                    Profiler.enableAllocationCallstacks = prevCallstacks;
+                    for (var a = 0; a < allAreas.Length; a++)
+                    {
+                        Profiler.SetAreaEnabled(allAreas[a], prevAreaStates[a]);
+                    }
+
+                    Profiler.logFile = prevLog;
+                    Profiler.enableBinaryLog = prevBin;
+                    Profiler.enabled = prevEnabled;
+                }
 
                 pathC.StopAndRead(out pathCBytes, out pathCCount, out pathCWrapped);
             }
+
+            Assert.That(File.Exists(rawProfilePath), Is.True, $"B Path-B raw profile missing: {rawProfilePath}");
+            var rawProfileSha256 = CrowdMeasurementIdentityUtility.ComputeFileSha256(rawProfilePath);
 
             Assert.That(sink.Overflowed, Is.False, "Measurement sink overflowed during B 1000-agent run");
             Assert.That(pathCWrapped, Is.False, "Path-C recorder wrapped during B 1000-agent run");
@@ -1742,6 +1807,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             sb.AppendLine($"  \"main_thread_id\": {sink.MainThreadId},");
             sb.AppendLine($"  \"start_unity_frame\": {startUnityFrame},");
             sb.AppendLine($"  \"path_c_capacity\": {pathCCapacity},");
+            sb.AppendLine($"  \"raw_profile_path\": \"{EscapeJson(rawProfilePath)}\",");
+            sb.AppendLine($"  \"raw_profile_sha256\": \"{EscapeJson(rawProfileSha256)}\",");
+            sb.AppendLine("  \"recorded_unity_frames\": [" + string.Join(", ", recordedUnityFrames) + "],");
             sb.AppendLine("  \"reported_summary_ticks\": {");
             sb.AppendLine($"    \"outer\": {{\"p95_ticks\": {PercentileCeilTicks(steadyOuter, 95, 100)}}},");
             sb.AppendLine($"    \"shared\": {{\"p95_ticks\": {PercentileCeilTicks(steadyShared, 95, 100)}}},");
@@ -1872,6 +1940,88 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 Directory.Delete(workDir, true);
             }
+        }
+
+        [UnityTest]
+        [Category("CrowdStage2Correction")]
+        public IEnumerator Stage2Correction_Rep_AsyncWaveSurfaceResampleAndAirEscape_FunctionalEquivalence()
+        {
+            // Representative real PlayMode case (seed 41) covering:
+            // 1. Design §3.5 moving goal trajectory (2..4 cell transitions per goal in every 60-step window)
+            // 2. Multi-root TransformAccessArray split (16 independent roots)
+            // 3. Async Ground/Surface multi-wave flow propagation without mid-wave Complete()
+            // 4. Surface newly-activated chunk flow-only resample (no double foothold/gravity/dt)
+            // 5. Async Air confinement escape without main-thread Complete()
+            using var rig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(seed: 41);
+            Assert.That(
+                rig.TransformRootBuckets.Count,
+                Is.EqualTo(16),
+                "Transform roots must be split across 16 buckets"
+            );
+
+            // Add one explicitly confined Air agent inside the solid pillar (20..28, 0..12, 20..28) to exercise async escape
+            var confinedAirPos = new NavVec3(24f, 6f, 24f);
+            var confinedAirHandle = rig.World.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Air(), confinedAirPos).WithGoalId(1)
+            );
+
+            // Verify Design §3.5 trajectory invariant across 65 steps (every 60-step window has 2..4 cell transitions)
+            var goalPositions = new Vector3[4, 65];
+            for (var s = 0; s < 65; s++)
+            {
+                rig.UpdateMovingGoals(s, goalCount: 4);
+                var goals = rig.LastUpdatedGoals;
+                Assert.That(goals.Length, Is.EqualTo(4));
+                for (var g = 0; g < 4; g++)
+                {
+                    var gp = goals[g].Position;
+                    goalPositions[g, s] = new Vector3(gp.X, gp.Y, gp.Z);
+                }
+
+                rig.World.Step(FixedDt);
+                rig.SyncAllTransforms(FixedDt);
+                if ((s & 7) == 0)
+                {
+                    yield return null;
+                }
+            }
+
+            rig.World.CompletePendingPhysicsQueries();
+
+            var vs = rig.Volume.VoxelSize;
+            for (var g = 0; g < 4; g++)
+            {
+                for (var s = 0; s <= 4; s++)
+                {
+                    var p0 = goalPositions[g, s];
+                    var p1 = goalPositions[g, s + 60];
+                    var c0x = (int)math.floor(p0.x / vs);
+                    var c0z = (int)math.floor(p0.z / vs);
+                    var c1x = (int)math.floor(p1.x / vs);
+                    var c1z = (int)math.floor(p1.z / vs);
+                    var l1 = math.abs(c1x - c0x) + math.abs(c1z - c0z);
+                    Assert.That(
+                        l1,
+                        Is.InRange(2, 4),
+                        $"Goal {g + 1} window [{s}..{s + 60}] L1 cell transitions {l1} outside Design §3.5 [2, 4]"
+                    );
+                }
+            }
+
+            Assert.That(rig.World.TryGetAgentState(confinedAirHandle, out var airState), Is.True);
+            Assert.That(
+                airState.Status == CrowdAgentStatus.Moving
+                    || airState.Status == CrowdAgentStatus.Arrived
+                    || airState.Status == CrowdAgentStatus.EscapingConfinement
+                    || airState.Status == CrowdAgentStatus.WaitingForPath,
+                Is.True,
+                $"Confined Air agent should escape or actively navigate asynchronously, got {airState.Status}"
+            );
+            Assert.That(
+                math.all(math.isfinite(new float3(airState.Position.X, airState.Position.Y, airState.Position.Z))),
+                Is.True,
+                "Air agent position must remain finite after async confinement escape"
+            );
         }
 
         private static string EscapeJson(string s)

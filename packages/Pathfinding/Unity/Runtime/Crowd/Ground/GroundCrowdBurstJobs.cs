@@ -1061,18 +1061,23 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                if (seed.InitialCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                if (!TryResolveSeedCost(in seed, out var resolvedCost))
+                {
+                    continue;
+                }
+
+                if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
                 {
                     slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
                     {
-                        IntegrationCost = seed.InitialCost,
+                        IntegrationCost = resolvedCost,
                         FlowX = 0,
                         FlowZ = 0,
                     };
-                    queue.PushOrDecrease(seed.LocalSpanIndex, seed.InitialCost);
-                    if (seed.InitialCost < minSeedCost)
+                    queue.PushOrDecrease(seed.LocalSpanIndex, resolvedCost);
+                    if (resolvedCost < minSeedCost)
                     {
-                        minSeedCost = seed.InitialCost;
+                        minSeedCost = resolvedCost;
                     }
                 }
             }
@@ -1267,8 +1272,13 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
+                if (!TryResolveSeedCost(in seed, out var resolvedCost))
+                {
+                    continue;
+                }
+
                 var cell = slotCells[seed.LocalSpanIndex];
-                if (cell.IntegrationCost == seed.InitialCost)
+                if (cell.IntegrationCost == resolvedCost)
                 {
                     var outDir = math.normalizesafe(new float2(seed.OutwardDirX, seed.OutwardDirZ), float2.zero);
                     cell.FlowX = (sbyte)math.clamp((int)math.round(outDir.x * 127f), -127, 127);
@@ -1346,6 +1356,30 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
 
             return bestIdx;
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool TryResolveSeedCost(in GroundTileSeed seed, out ushort resolvedCost)
+        {
+            if (seed.HasDynamicNeighbor != 0 && seed.NeighborCellPtr != null)
+            {
+                var exactNbCost = seed.NeighborCellPtr->IntegrationCost;
+                if (exactNbCost >= BurstGroundTileIntegrateJob.UnreachableCost)
+                {
+                    resolvedCost = BurstGroundTileIntegrateJob.UnreachableCost;
+                    return false;
+                }
+
+                var cand = math.min(
+                    BurstGroundTileIntegrateJob.UnreachableCost - 1,
+                    (int)exactNbCost + seed.NeighborAddedCost
+                );
+                resolvedCost = (ushort)cand;
+                return true;
+            }
+
+            resolvedCost = seed.InitialCost;
+            return true;
         }
     }
 

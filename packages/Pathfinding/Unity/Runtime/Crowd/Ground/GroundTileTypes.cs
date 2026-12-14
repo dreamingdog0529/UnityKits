@@ -1,4 +1,5 @@
 using System.Runtime.InteropServices;
+using Unity.Collections.LowLevel.Unsafe;
 using Unity.Mathematics;
 
 namespace UnityKits.Pathfinding.Crowd.Ground
@@ -63,11 +64,17 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public byte Pad;
     }
 
-    internal struct GroundTileSeed
+    internal unsafe struct GroundTileSeed
     {
         public int LocalSpanIndex;
         public ushort InitialCost;
         public sbyte OutwardDirX;
         public sbyte OutwardDirZ;
+
+        [NativeDisableUnsafePtrRestriction]
+        public GroundFlowSlotCell* NeighborCellPtr;
+
+        public ushort NeighborAddedCost;
+        public byte HasDynamicNeighbor;
     }
 }
