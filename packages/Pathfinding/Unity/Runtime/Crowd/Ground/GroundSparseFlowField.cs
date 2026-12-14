@@ -1045,7 +1045,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     );
                     dyn.IntegratedSlotVersions[s] = targetVer;
 
-                    if (_batchTasksScratch.Length >= CrowdScratchPool.SlotCount)
+                    if (_batchTasksScratch.Length >= CrowdScratchPool.GroundSlotCount)
                     {
                         FlushGroundIntegrateBatch();
                     }
@@ -1084,7 +1084,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 MaxDropVoxels = _maxDropVoxels,
                 Tasks = _batchTasksScratch.AsArray(),
                 AllSeeds = _seedScratch.AsArray(),
-                ScratchPoolRaw = _scratchPool.RawBuffer,
+                ScratchPoolRaw = _scratchPool.GroundBuffer,
             }
                 .Schedule(_batchTasksScratch.Length, 1)
                 .Complete();

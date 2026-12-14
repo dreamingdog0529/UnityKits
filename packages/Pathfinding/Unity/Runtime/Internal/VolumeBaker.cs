@@ -23,7 +23,7 @@ namespace UnityKits.Pathfinding.Internal
             var minChunk = VoxelMathUnity.VoxelToChunk(minVoxel);
             var maxChunk = VoxelMathUnity.VoxelToChunk(math.max(minVoxel, maxVoxel - new int3(1)));
 
-            var volume = new VoxelVolumeData(safeVoxelSize, origin, minChunk, maxChunk);
+            var volume = new VoxelVolumeData(safeVoxelSize, origin, minChunk, maxChunk, (float3)worldBounds.size);
             var halfExtents = new Vector3(safeVoxelSize * 0.48f, safeVoxelSize * 0.48f, safeVoxelSize * 0.48f);
             var overlapBuffer = new Collider[1];
 
