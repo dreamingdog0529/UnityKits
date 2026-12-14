@@ -1772,7 +1772,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 {
                     steadyOuter.Add(r.OuterEnd - r.OuterBegin);
                     steadyShared.Add(r.SharedEnd - r.SharedBegin);
-                    var syncEnd = Math.Max(r.InternalSyncEnd, r.TransformSyncEnd);
+                    var syncEnd = Math.Max(Math.Max(r.InternalSyncEnd, r.TransformSyncEnd), r.SyncBindingRecordEnd);
                     steadySync.Add(syncEnd - r.InternalSyncBegin);
                     steadyGround.Add(IntervalUnionTicks(r.GroundPreBegin, r.GroundPreEnd, r.GroundBegin, r.GroundEnd));
                     steadySurface.Add(

@@ -383,6 +383,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             public byte IsClearTile;
             public byte LocalIslandCount;
             public uint Version;
+            public uint SurrogateCheckedPortalVersion;
+            public byte SurrogateCheckedSlotMask;
 
             public long StaticBytes =>
                 (Spans.IsCreated ? (long)Spans.Length * 10L : 0L)
@@ -743,21 +745,32 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
             if (!_newTileSeenThisFrame && st != null && st.LocalIslandCount > 0 && slotMask != 0)
             {
-                // Trigger inter-tile surrogate discovery whenever ANY local island in this tile is not yet present in the portal distance map.
-                for (var s = 0; s < SlotCount && !_newTileSeenThisFrame; s++)
+                if (st.SurrogateCheckedPortalVersion != _portalGraphVersion)
                 {
-                    if ((slotMask & (1 << s)) == 0)
-                    {
-                        continue;
-                    }
+                    st.SurrogateCheckedPortalVersion = _portalGraphVersion;
+                    st.SurrogateCheckedSlotMask = 0;
+                }
 
-                    var distMap = _slotIslandDistances[s];
-                    for (byte li = 0; li < st.LocalIslandCount; li++)
+                var uncheckedSlots = (byte)(slotMask & ~st.SurrogateCheckedSlotMask);
+                if (uncheckedSlots != 0)
+                {
+                    // Trigger inter-tile surrogate discovery at most once per (tile, slot, portalGraphVersion)
+                    // when any local island in this tile is not yet present in the portal distance map.
+                    for (var s = 0; s < SlotCount && !_newTileSeenThisFrame; s++)
                     {
-                        if (!distMap.ContainsKey((tileCoord, li)))
+                        if ((uncheckedSlots & (1 << s)) == 0)
                         {
-                            _newTileSeenThisFrame = true;
-                            break;
+                            continue;
+                        }
+
+                        var distMap = _slotIslandDistances[s];
+                        for (byte li = 0; li < st.LocalIslandCount; li++)
+                        {
+                            if (!distMap.ContainsKey((tileCoord, li)))
+                            {
+                                _newTileSeenThisFrame = true;
+                                break;
+                            }
                         }
                     }
                 }
@@ -1008,6 +1021,21 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     {
                         ComputeInterTilePortalFieldForSlot(slot, goalManager);
                         _slotInterDijkstraVersions[slot] = interVer;
+                        var slotBit = (byte)(1 << slot);
+                        foreach (var reqKvp in _requestedTileSlotMasks)
+                        {
+                            if (_staticTiles.TryGetValue(reqKvp.Key, out var reqSt))
+                            {
+                                if (reqSt.SurrogateCheckedPortalVersion != _portalGraphVersion)
+                                {
+                                    reqSt.SurrogateCheckedPortalVersion = _portalGraphVersion;
+                                    reqSt.SurrogateCheckedSlotMask = 0;
+                                }
+
+                                reqSt.SurrogateCheckedSlotMask |= slotBit;
+                            }
+                        }
+
                         dijkstraRan++;
                     }
                 }
