@@ -54,6 +54,7 @@ namespace UnityKits.Pathfinding.Crowd
             public NativeList<float> DistancesToGoal;
             public NativeList<byte> NonConnectedMasks;
             public NativeList<byte> ReqClearances;
+            public NativeList<long> HandleIds;
             public NativeList<GroundAgentPortalHold> GroundPortalHolds;
             public NativeList<byte> SurfaceFallingFlags;
             public NativeList<AirAgentPathState> AirPathStates;
@@ -85,6 +86,7 @@ namespace UnityKits.Pathfinding.Crowd
                 DistancesToGoal = new NativeList<float>(cap, Allocator.Persistent);
                 NonConnectedMasks = new NativeList<byte>(cap, Allocator.Persistent);
                 ReqClearances = new NativeList<byte>(cap, Allocator.Persistent);
+                HandleIds = new NativeList<long>(cap, Allocator.Persistent);
 
                 if (mode == LocomotionMode.Ground)
                 {
@@ -129,6 +131,7 @@ namespace UnityKits.Pathfinding.Crowd
                     DistancesToGoal[idx] = float.MaxValue;
                     NonConnectedMasks[idx] = 0;
                     ReqClearances[idx] = reqClear;
+                    HandleIds[idx] = 0L;
                     if (GroundPortalHolds.IsCreated)
                     {
                         GroundPortalHolds[idx] = hold;
@@ -168,6 +171,7 @@ namespace UnityKits.Pathfinding.Crowd
                 DistancesToGoal.Add(float.MaxValue);
                 NonConnectedMasks.Add(0);
                 ReqClearances.Add(reqClear);
+                HandleIds.Add(0L);
                 if (GroundPortalHolds.IsCreated)
                 {
                     GroundPortalHolds.Add(hold);
@@ -195,6 +199,7 @@ namespace UnityKits.Pathfinding.Crowd
                 }
 
                 ActiveFlags[localIdx] = 0;
+                HandleIds[localIdx] = 0L;
                 Velocities[localIdx] = float3.zero;
                 DesiredVelocities[localIdx] = float3.zero;
                 SolvedVelocities[localIdx] = float3.zero;
@@ -224,6 +229,7 @@ namespace UnityKits.Pathfinding.Crowd
                 DistancesToGoal.Clear();
                 NonConnectedMasks.Clear();
                 ReqClearances.Clear();
+                HandleIds.Clear();
                 if (GroundPortalHolds.IsCreated)
                 {
                     GroundPortalHolds.Clear();
@@ -292,6 +298,7 @@ namespace UnityKits.Pathfinding.Crowd
                 DisposeList(ref DistancesToGoal);
                 DisposeList(ref NonConnectedMasks);
                 DisposeList(ref ReqClearances);
+                DisposeList(ref HandleIds);
                 DisposeList(ref GroundPortalHolds);
                 DisposeList(ref SurfaceFallingFlags);
                 DisposeList(ref AirPathStates);
@@ -542,11 +549,13 @@ namespace UnityKits.Pathfinding.Crowd
             {
                 var handleIdx = _freeHandleIndices.Dequeue();
                 _handles[handleIdx] = rec;
+                pool.HandleIds[localIdx] = ((long)handleIdx << 32) | gen;
                 return new CrowdAgentHandle(_worldId, handleIdx, gen);
             }
 
             var newHandleIdx = _handles.Count;
             _handles.Add(rec);
+            pool.HandleIds[localIdx] = ((long)newHandleIdx << 32) | gen;
             return new CrowdAgentHandle(_worldId, newHandleIdx, gen);
         }
 
@@ -789,6 +798,11 @@ namespace UnityKits.Pathfinding.Crowd
 
             if (_surfacePool.Length > 0 && _surfacePool.ActiveCount > 0)
             {
+                if (sink != null)
+                {
+                    CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.SurfaceRayCollectMarker, spanId);
+                }
+
                 _surfaceField.HarvestDelayedPhysicsRaycasts(
                     _surfacePool.Positions.AsArray(),
                     _surfacePool.Normals.AsArray(),
@@ -796,6 +810,11 @@ namespace UnityKits.Pathfinding.Crowd
                     _measurementSink,
                     _stepId
                 );
+
+                if (sink != null)
+                {
+                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.SurfaceRayCollectMarker);
+                }
             }
             else
             {
@@ -1432,12 +1451,28 @@ namespace UnityKits.Pathfinding.Crowd
                         SurfaceLruEvictions = _surfaceField.LruEvictionsThisFrame,
                     }
                 );
+                var rankStart = sink.BeginGoalRanks();
+                var activeGoals = _goalManager.ActiveGoalsArray;
+                var goalCount = _goalManager.ActiveGoalCount;
+                for (var g = 0; g < goalCount; g++)
+                {
+                    var gr = activeGoals[g];
+                    sink.RecordGoalRank(_stepId, g + 1, gr.GoalId, gr.Priority);
+                }
+
+                var rankCount = sink.GoalRankCount - rankStart;
+                var consStart = sink.BeginGoalConsumptions();
+                RecordModeGoalConsumptions(sink, LocomotionMode.Ground, _groundPool, activeGoals, goalCount);
+                RecordModeGoalConsumptions(sink, LocomotionMode.Surface, _surfacePool, activeGoals, goalCount);
+                RecordModeGoalConsumptions(sink, LocomotionMode.Air, _airPool, activeGoals, goalCount);
+                var consCount = sink.GoalConsumptionCount - consStart;
+
                 sink.RecordConsumptionFact(
                     new CrowdConsumptionFactRow
                     {
                         StepId = _stepId,
                         Frame = frame,
-                        ActiveGoalCount = _goalManager.ActiveGoalCount,
+                        ActiveGoalCount = goalCount,
                         GroundAgentCount = _groundPool.ActiveCount,
                         SurfaceAgentCount = _surfacePool.ActiveCount,
                         AirAgentCount = _airPool.ActiveCount,
@@ -1447,6 +1482,10 @@ namespace UnityKits.Pathfinding.Crowd
                         ExecutedSurfaceTier = executedSurfaceTier,
                         NextSurfaceTier = nextSurfaceTier,
                         WorldVersion = _volume.WorldVersion,
+                        GoalRankStartOffset = rankStart,
+                        GoalRankCount = rankCount,
+                        GoalConsumptionStartOffset = consStart,
+                        GoalConsumptionCount = consCount,
                     }
                 );
             }
@@ -1506,6 +1545,11 @@ namespace UnityKits.Pathfinding.Crowd
             normals = pool.Normals.AsArray();
             activeFlags = pool.ActiveFlags.AsArray();
             length = pool.Length;
+        }
+
+        internal NativeArray<long> GetModeAgentIdsReadOnly(LocomotionMode mode)
+        {
+            return GetPool(mode).HandleIds.AsArray();
         }
 
         internal bool TryGetLocalAgentInfo(CrowdAgentHandle handle, out LocomotionMode mode, out int localIndex)
@@ -1650,12 +1694,25 @@ namespace UnityKits.Pathfinding.Crowd
 
             if (hasGoals)
             {
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.BeginWithSpanId(
+                        CrowdMeasurementMarkers.GroundFieldUpdateMarker,
+                        _measurementSink.NextSpanId()
+                    );
+                }
+
                 _groundField.UpdateFields(
                     _goalManager,
                     budget.GroundTileRebuildBudget,
                     allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
                     activeSlotMask: _groundActiveSlotMaskScratch[0]
                 );
+
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.GroundFieldUpdateMarker);
+                }
             }
 
             // 2. Burst parallel flow sampling (direct Bresenham LOS inside goal tile + same-layer 2x2 bilinear gradient)
@@ -1682,25 +1739,13 @@ namespace UnityKits.Pathfinding.Crowd
             }.Schedule(count, 32);
 
             // 3. Chain Burst 2D XZ ORCA avoidance and Burst position + ground-Y integration without extra sync barriers
-            var groundJobSlot = -1;
             var groundAvoidDep = sampleHandle;
             if (_measurementSink != null)
             {
-                var frame = Time.frameCount;
-                groundJobSlot = _measurementSink.ReserveJobExecutionSlot(
-                    _worldId,
-                    _stepId,
-                    frame,
-                    _measurementSink.NextSpanId(),
-                    CrowdTraceCategory.Ground,
-                    CrowdTraceSite.GroundStep,
-                    _groundPool.ActiveCount
-                );
-                groundAvoidDep = _measurementSink.ScheduleJobStartProbe(groundJobSlot, groundAvoidDep);
                 groundAvoidDep = _measurementSink.TryScheduleWorkerInjection(
                     CrowdTraceSite.GroundStep,
                     _stepId,
-                    frame,
+                    Time.frameCount,
                     groundAvoidDep
                 );
             }
@@ -1750,10 +1795,6 @@ namespace UnityKits.Pathfinding.Crowd
                 Positions = _groundPool.Positions.AsArray(),
                 Velocities = _groundPool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
-            if (_measurementSink != null && groundJobSlot >= 0)
-            {
-                integrateHandle = _measurementSink.ScheduleJobEndProbe(groundJobSlot, integrateHandle);
-            }
 
             integrateHandle.Complete();
         }
@@ -1867,12 +1908,26 @@ namespace UnityKits.Pathfinding.Crowd
 
             if (hasGoals)
             {
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.BeginWithSpanId(
+                        CrowdMeasurementMarkers.SurfaceFieldUpdateMarker,
+                        _measurementSink.NextSpanId()
+                    );
+                }
+
                 _surfaceField.UpdateFields(
                     _goalManager,
                     budget.SurfaceChunkRebuildBudget,
                     allowAmortizedDensityRefresh: !budget.AmortizationFrozenForDestruction,
                     activeSlotMask: surfaceSlotMask
                 );
+
+                if (_measurementSink != null)
+                {
+                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.SurfaceFieldUpdateMarker);
+                }
+
                 if (hadMissingChunk && _surfaceField.LastUpdatedChunkCount > 0)
                 {
                     // Re-sample newly activated chunks so agents get immediate flow on their first frame
@@ -1882,25 +1937,13 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             // 2. Chain Surface Tier 0 (ORCA) or Tier 1 (Soft Repulsion) avoidance + Burst position integration
-            var surfaceJobSlot = -1;
             JobHandle surfaceAvoidDep = default;
             if (_measurementSink != null)
             {
-                var frame = Time.frameCount;
-                surfaceJobSlot = _measurementSink.ReserveJobExecutionSlot(
-                    _worldId,
-                    _stepId,
-                    frame,
-                    _measurementSink.NextSpanId(),
-                    CrowdTraceCategory.Surface,
-                    CrowdTraceSite.SurfaceStep,
-                    _surfacePool.ActiveCount
-                );
-                surfaceAvoidDep = _measurementSink.ScheduleJobStartProbe(surfaceJobSlot, surfaceAvoidDep);
                 surfaceAvoidDep = _measurementSink.TryScheduleWorkerInjection(
                     CrowdTraceSite.SurfaceStep,
                     _stepId,
-                    frame,
+                    Time.frameCount,
                     surfaceAvoidDep
                 );
             }
@@ -1992,10 +2035,6 @@ namespace UnityKits.Pathfinding.Crowd
                 Positions = _surfacePool.Positions.AsArray(),
                 Velocities = _surfacePool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
-            if (_measurementSink != null && surfaceJobSlot >= 0)
-            {
-                surfaceIntegrateHandle = _measurementSink.ScheduleJobEndProbe(surfaceJobSlot, surfaceIntegrateHandle);
-            }
 
             surfaceIntegrateHandle.Complete();
 
@@ -2149,28 +2188,29 @@ namespace UnityKits.Pathfinding.Crowd
                 }
             }
 
+            if (_measurementSink != null)
+            {
+                CrowdMeasurementMarkers.BeginWithSpanId(
+                    CrowdMeasurementMarkers.AirQueryQueueMarker,
+                    _measurementSink.NextSpanId()
+                );
+            }
+
             _airPlanner.ExecuteQueuedQueries();
 
+            if (_measurementSink != null)
+            {
+                CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.AirQueryQueueMarker);
+            }
+
             // 3. Chain Dedicated Air 3D ORCA LOD + Burst parallel integration
-            var airJobSlot = -1;
             JobHandle airAvoidDep = default;
             if (_measurementSink != null)
             {
-                var frame = Time.frameCount;
-                airJobSlot = _measurementSink.ReserveJobExecutionSlot(
-                    _worldId,
-                    _stepId,
-                    frame,
-                    _measurementSink.NextSpanId(),
-                    CrowdTraceCategory.Air,
-                    CrowdTraceSite.AirStep,
-                    _airPool.ActiveCount
-                );
-                airAvoidDep = _measurementSink.ScheduleJobStartProbe(airJobSlot, airAvoidDep);
                 airAvoidDep = _measurementSink.TryScheduleWorkerInjection(
                     CrowdTraceSite.AirStep,
                     _stepId,
-                    frame,
+                    Time.frameCount,
                     airAvoidDep
                 );
             }
@@ -2211,12 +2251,74 @@ namespace UnityKits.Pathfinding.Crowd
                 Positions = _airPool.Positions.AsArray(),
                 Velocities = _airPool.Velocities.AsArray(),
             }.Schedule(count, 32, avoidHandle);
-            if (_measurementSink != null && airJobSlot >= 0)
-            {
-                airIntegrateHandle = _measurementSink.ScheduleJobEndProbe(airJobSlot, airIntegrateHandle);
-            }
 
             airIntegrateHandle.Complete();
+        }
+
+        private void RecordModeGoalConsumptions(
+            CrowdMeasurementSink sink,
+            LocomotionMode mode,
+            ModeAgentPool pool,
+            NativeArray<CrowdGoalRuntime> activeGoals,
+            int goalCount
+        )
+        {
+            if (pool.ActiveCount == 0 || goalCount <= 0)
+            {
+                return;
+            }
+
+            // Record per-goal representative agent and consuming count for every active goal rank (1..16) with 0 GC.
+            for (var g = 0; g < goalCount; g++)
+            {
+                var goalId = activeGoals[g].GoalId;
+                var rank = g + 1;
+                var firstAgentId = 0L;
+                var firstAssignedSlot = -1;
+                var firstEffectiveGoalId = -1;
+                var consumingCount = 0;
+
+                for (var i = 0; i < pool.Length; i++)
+                {
+                    if (pool.ActiveFlags[i] == 0 || pool.GoalIds[i] != goalId)
+                    {
+                        continue;
+                    }
+
+                    consumingCount++;
+                    if (firstAgentId == 0L)
+                    {
+                        firstAgentId = pool.HandleIds[i];
+                        firstAssignedSlot = pool.AssignedGoalSlots[i];
+                        if (mode == LocomotionMode.Air && i < _airTargetGoalIdScratch.Length)
+                        {
+                            firstEffectiveGoalId = _airTargetGoalIdScratch[i];
+                        }
+                        else
+                        {
+                            firstEffectiveGoalId = goalId;
+                        }
+                    }
+                }
+
+                if (consumingCount > 0)
+                {
+                    sink.RecordGoalConsumption(
+                        new CrowdGoalConsumptionRow
+                        {
+                            StepId = _stepId,
+                            AgentId = firstAgentId,
+                            Mode = mode,
+                            RequestedGoalId = goalId,
+                            AssignedSlot = firstAssignedSlot,
+                            EffectiveGoalId = firstEffectiveGoalId,
+                            GoalRank = rank,
+                            ConsumingAgentCount = consumingCount,
+                            ConsumedWorldVersion = _volume.WorldVersion,
+                        }
+                    );
+                }
+            }
         }
 
         private bool TryResolveGoalWorld(int goalId, float3 agentPos, out float3 goalPos, out float radius)

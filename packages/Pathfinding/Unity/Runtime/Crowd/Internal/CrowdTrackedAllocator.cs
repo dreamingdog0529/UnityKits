@@ -13,12 +13,15 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         Surface = 3,
         Air = 4,
         Calibration = 5,
+        ChildAlias = 6,
     }
 
     internal enum CrowdNativeEventKind : byte
     {
         Alloc = 1,
         Free = 2,
+        AliasAdd = 3,
+        AliasRemove = 4,
     }
 
     internal struct CrowdNativeEventRow
@@ -29,6 +32,21 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public long Bytes;
         public CrowdMemoryOwner Owner;
         public CrowdNativeEventKind Event;
+    }
+
+    internal struct CrowdNativeSnapshotRow
+    {
+        public ulong Order;
+        public long Tick;
+        public int ActiveBlockCount;
+        public int ActiveAliasCount;
+        public long TotalBytes;
+        public long SharedBytes;
+        public long GroundBytes;
+        public long SurfaceBytes;
+        public long AirBytes;
+        public long CalibrationBytes;
+        public ulong[] ActivePhysicalIds;
     }
 
     // Minimal real physical Native allocator tracker for Stage-1 Native calibration (Design §3.8).
@@ -42,12 +60,24 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             public CrowdMemoryOwner Owner;
         }
 
+        private struct ActiveAlias
+        {
+            public ulong AliasId;
+            public ulong PhysicalId;
+            public CrowdMemoryOwner Owner;
+        }
+
         private readonly CrowdNativeEventRow[] _events;
         private readonly ActiveAllocation[] _active;
+        private readonly ActiveAlias[] _aliases;
+        private readonly CrowdNativeSnapshotRow[] _snapshots;
         private int _eventCount;
         private int _activeCount;
+        private int _aliasCount;
+        private int _snapshotCount;
         private ulong _nextOrder;
         private ulong _nextPhysicalId;
+        private ulong _nextAliasId;
         private long _currentBytes;
         private long _peakBytes;
         private bool _overflowed;
@@ -55,17 +85,24 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         public int EventCount => _eventCount;
         public int ActiveCount => _activeCount;
+        public int ActiveAliasCount => _aliasCount;
+        public int SnapshotCount => _snapshotCount;
         public long CurrentBytes => _currentBytes;
         public long PeakBytes => _peakBytes;
+        public long Frequency => Stopwatch.Frequency;
         public bool Overflowed => _overflowed;
 
-        public CrowdTrackedNativeLedger(int maxEvents = 4096, int maxActive = 1024)
+        public CrowdTrackedNativeLedger(int maxEvents = 4096, int maxActive = 1024, int maxSnapshots = 256)
         {
             _events = new CrowdNativeEventRow[Math.Max(16, maxEvents)];
             _active = new ActiveAllocation[Math.Max(16, maxActive)];
+            _aliases = new ActiveAlias[Math.Max(16, maxActive)];
+            _snapshots = new CrowdNativeSnapshotRow[Math.Max(8, maxSnapshots)];
         }
 
         public ReadOnlySpan<CrowdNativeEventRow> GetEvents() => new(_events, 0, _eventCount);
+
+        public ReadOnlySpan<CrowdNativeSnapshotRow> GetSnapshots() => new(_snapshots, 0, _snapshotCount);
 
         public IntPtr AllocateRaw(long sizeBytes, int alignment, CrowdMemoryOwner owner, out ulong physicalId)
         {
@@ -110,6 +147,64 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             return ptr;
         }
 
+        public ulong AddAliasReference(ulong physicalId, CrowdMemoryOwner aliasOwner = CrowdMemoryOwner.ChildAlias)
+        {
+            var found = false;
+            for (var i = 0; i < _activeCount; i++)
+            {
+                if (_active[i].PhysicalId == physicalId)
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+            {
+                throw new InvalidOperationException($"Cannot alias inactive physical_id {physicalId}.");
+            }
+
+            if (_aliasCount >= _aliases.Length)
+            {
+                _overflowed = true;
+                throw new InvalidOperationException("CrowdTrackedNativeLedger alias table overflow.");
+            }
+
+            var aliasId = ++_nextAliasId;
+            _aliases[_aliasCount++] = new ActiveAlias
+            {
+                AliasId = aliasId,
+                PhysicalId = physicalId,
+                Owner = aliasOwner,
+            };
+            // Alias adds 0 physical bytes (references existing parent backing).
+            AppendEvent(physicalId, 0L, aliasOwner, CrowdNativeEventKind.AliasAdd);
+            return aliasId;
+        }
+
+        public void RemoveAliasReference(ulong aliasId)
+        {
+            var foundIdx = -1;
+            for (var i = 0; i < _aliasCount; i++)
+            {
+                if (_aliases[i].AliasId == aliasId)
+                {
+                    foundIdx = i;
+                    break;
+                }
+            }
+
+            if (foundIdx < 0)
+            {
+                throw new InvalidOperationException($"Attempted to release unknown alias_id {aliasId}.");
+            }
+
+            var rec = _aliases[foundIdx];
+            _aliases[foundIdx] = _aliases[_aliasCount - 1];
+            _aliasCount--;
+            AppendEvent(rec.PhysicalId, 0L, rec.Owner, CrowdNativeEventKind.AliasRemove);
+        }
+
         public void FreeRaw(IntPtr ptr)
         {
             var foundIdx = -1;
@@ -128,6 +223,16 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             var rec = _active[foundIdx];
+            for (var i = 0; i < _aliasCount; i++)
+            {
+                if (_aliases[i].PhysicalId == rec.PhysicalId)
+                {
+                    throw new InvalidOperationException(
+                        $"Attempted to free physical_id {rec.PhysicalId} while alias {_aliases[i].AliasId} is active."
+                    );
+                }
+            }
+
             UnsafeUtility.Free(ptr.ToPointer(), Allocator.Persistent);
             _active[foundIdx] = _active[_activeCount - 1];
             _activeCount--;
@@ -160,6 +265,64 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             return newPtr;
         }
 
+        // Independent safepoint snapshot directly scanning live physical backing blocks (not reading cached totals).
+        public void CaptureIndependentSnapshot()
+        {
+            if (_snapshotCount >= _snapshots.Length)
+            {
+                _overflowed = true;
+                return;
+            }
+
+            long total = 0L;
+            long shared = 0L;
+            long ground = 0L;
+            long surface = 0L;
+            long air = 0L;
+            long cal = 0L;
+            var ids = new ulong[_activeCount];
+            for (var i = 0; i < _activeCount; i++)
+            {
+                var a = _active[i];
+                ids[i] = a.PhysicalId;
+                total += a.Bytes;
+                switch (a.Owner)
+                {
+                    case CrowdMemoryOwner.Shared:
+                        shared += a.Bytes;
+                        break;
+                    case CrowdMemoryOwner.Ground:
+                        ground += a.Bytes;
+                        break;
+                    case CrowdMemoryOwner.Surface:
+                        surface += a.Bytes;
+                        break;
+                    case CrowdMemoryOwner.Air:
+                        air += a.Bytes;
+                        break;
+                    case CrowdMemoryOwner.Calibration:
+                        cal += a.Bytes;
+                        break;
+                }
+            }
+
+            Array.Sort(ids);
+            _snapshots[_snapshotCount++] = new CrowdNativeSnapshotRow
+            {
+                Order = _nextOrder,
+                Tick = Stopwatch.GetTimestamp(),
+                ActiveBlockCount = _activeCount,
+                ActiveAliasCount = _aliasCount,
+                TotalBytes = total,
+                SharedBytes = shared,
+                GroundBytes = ground,
+                SurfaceBytes = surface,
+                AirBytes = air,
+                CalibrationBytes = cal,
+                ActivePhysicalIds = ids,
+            };
+        }
+
         private void AppendEvent(ulong physicalId, long bytes, CrowdMemoryOwner owner, CrowdNativeEventKind kind)
         {
             if (_eventCount >= _events.Length)
@@ -187,6 +350,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             _disposed = true;
+            _aliasCount = 0;
             while (_activeCount > 0)
             {
                 FreeRaw(_active[_activeCount - 1].Pointer);

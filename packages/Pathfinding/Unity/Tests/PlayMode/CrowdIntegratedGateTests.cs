@@ -1551,11 +1551,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var startUnityFrame = 0;
 
             using var rig = CrowdPlayModeWorldRig.CreateTier1Standard1000World(seed: 41);
-            using var sink = new CrowdMeasurementSink(totalSteps * 16 + 256, totalSteps * 4 + 64, totalSteps + 32);
+            using var sink = new CrowdMeasurementSink(
+                maxSpans: totalSteps * 16 + 256,
+                maxSteps: totalSteps + 32,
+                maxSyncBindings: totalSteps * 1024 + 2048,
+                maxGoalConsumptions: totalSteps * 64 + 512
+            );
             rig.World.AttachMeasurementSink(sink);
 
+            int pathCCapacity;
             using (var pathC = new PathCFrameCapture(2048))
             {
+                pathCCapacity = pathC.Capacity;
                 Assert.That(pathC.Valid, Is.True, "Path-C ProfilerRecorder must be valid");
                 yield return null;
                 startUnityFrame = Time.frameCount;
@@ -1666,9 +1673,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 {
                     steadyOuter.Add(r.OuterEnd - r.OuterBegin);
                     steadyShared.Add(r.SharedEnd - r.SharedBegin);
-                    steadySync.Add(
-                        (r.InternalSyncEnd - r.InternalSyncBegin) + (r.TransformSyncEnd - r.TransformSyncBegin)
-                    );
+                    var syncEnd = Math.Max(r.InternalSyncEnd, r.TransformSyncEnd);
+                    steadySync.Add(syncEnd - r.InternalSyncBegin);
                     steadyGround.Add(r.GroundEnd - r.GroundBegin);
                     steadySurface.Add(r.SurfaceEnd - r.SurfaceBegin);
                     steadyAir.Add(r.AirEnd - r.AirBegin);
@@ -1676,21 +1682,33 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
 
             var runId = Environment.GetEnvironmentVariable("CROWD_RUN_ID") ?? "local-b1000-run";
-            var bootId = Environment.GetEnvironmentVariable("CROWD_BOOT_ID")
-                ?? $"unity-{Process.GetCurrentProcess().Id}-{Stopwatch.GetTimestamp()}";
+            var bootId = CrowdMeasurementIdentityUtility.DeriveRuntimeBootId();
             var candidateSha = Environment.GetEnvironmentVariable("CROWD_CANDIDATE_SHA") ?? "unknown";
             var configSha = Environment.GetEnvironmentVariable("CROWD_CONFIG_SHA256") ?? "unknown";
+            var comparisonSet = Environment.GetEnvironmentVariable("CROWD_COMPARISON_SET") ?? "local-b1000";
+            var scheduledStr = Environment.GetEnvironmentVariable("CROWD_SCHEDULED_COUNT") ?? "1";
+            var scheduledCount = int.TryParse(scheduledStr, out var parsedSched) ? parsedSched : 1;
             var trialStr = Environment.GetEnvironmentVariable("CROWD_TRIAL") ?? "1";
             var trial = int.TryParse(trialStr, out var parsedTrial) ? parsedTrial : 1;
             var seedStr = Environment.GetEnvironmentVariable("CROWD_SEED") ?? "41";
             var seed = int.TryParse(seedStr, out var parsedSeed) ? parsedSeed : 41;
+            var burstVersion = CrowdMeasurementIdentityUtility.ReadBurstVersionFromLock();
+            var systemLoad = CrowdMeasurementIdentityUtility.ReadSystemLoadAvg();
+            var actualInputId = CrowdMeasurementIdentityUtility.ComputeWorldInputId(
+                rig,
+                goalCount: 4,
+                seed: seed,
+                scenarioTag: "B_T1_STD_1000"
+            );
 
-            var jobExecutions = sink.GetRecordedJobExecutions();
             var syncFacts = sink.GetRecordedSyncFacts();
+            var syncBindings = sink.GetRecordedSyncBindings();
             var resourceFacts = sink.GetRecordedResourceFacts();
             var consumptionFacts = sink.GetRecordedConsumptionFacts();
+            var goalRanks = sink.GetRecordedGoalRanks();
+            var goalConsumptions = sink.GetRecordedGoalConsumptions();
 
-            var sb = new StringBuilder(262144);
+            var sb = new StringBuilder(1024 * 1024);
             sb.AppendLine("{");
             sb.AppendLine("  \"case_id\": \"B_T1_STD_1000_G4_OFF_AUTO\",");
             sb.AppendLine("  \"identity\": {");
@@ -1698,29 +1716,32 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             sb.AppendLine($"    \"boot_id\": \"{EscapeJson(bootId)}\",");
             sb.AppendLine($"    \"candidate_sha\": \"{EscapeJson(candidateSha)}\",");
             sb.AppendLine($"    \"config_sha256\": \"{EscapeJson(configSha)}\",");
+            sb.AppendLine($"    \"comparison_set\": \"{EscapeJson(comparisonSet)}\",");
+            sb.AppendLine($"    \"scheduled_count\": {scheduledCount},");
             sb.AppendLine("    \"case_id\": \"B_T1_STD_1000_G4_OFF_AUTO\",");
             sb.AppendLine($"    \"trial\": {trial},");
             sb.AppendLine($"    \"seed\": {seed},");
-            sb.AppendLine("    \"actual_input_id\": \"URBAN_256x64x256_1.0m_T1_600G_250S_150A_G4_LOWALT_OFF_AUTO\"");
+            sb.AppendLine($"    \"actual_input_id\": \"{EscapeJson(actualInputId)}\"");
             sb.AppendLine("  },");
             sb.AppendLine("  \"environment\": {");
             sb.AppendLine($"    \"unity_version\": \"{EscapeJson(Application.unityVersion)}\",");
             sb.AppendLine(
                 $"    \"burst_enabled\": {(BurstCompiler.Options.EnableBurstCompilation ? "true" : "false")},"
             );
+            sb.AppendLine($"    \"burst_version\": \"{EscapeJson(burstVersion)}\",");
             sb.AppendLine(
                 $"    \"safety_checks\": {(Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled ? "true" : "false")},"
             );
             sb.AppendLine($"    \"job_worker_count\": {Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount},");
             sb.AppendLine($"    \"cpu_model\": \"{EscapeJson(SystemInfo.processorType)}\",");
             sb.AppendLine($"    \"cpu_logical_cores\": {SystemInfo.processorCount},");
+            sb.AppendLine($"    \"system_load\": \"{EscapeJson(systemLoad)}\",");
             sb.AppendLine($"    \"os\": \"{EscapeJson(SystemInfo.operatingSystem)}\"");
             sb.AppendLine("  },");
             sb.AppendLine($"  \"hz\": {hz},");
             sb.AppendLine($"  \"main_thread_id\": {sink.MainThreadId},");
             sb.AppendLine($"  \"start_unity_frame\": {startUnityFrame},");
-            sb.AppendLine("  \"require_profiler_b\": false,");
-            sb.AppendLine("  \"expected_population\": {\"ground\": 600, \"surface\": 250, \"air\": 150},");
+            sb.AppendLine($"  \"path_c_capacity\": {pathCCapacity},");
             sb.AppendLine("  \"reported_summary_ticks\": {");
             sb.AppendLine($"    \"outer\": {{\"p95_ticks\": {PercentileCeilTicks(steadyOuter, 95, 100)}}},");
             sb.AppendLine($"    \"shared\": {{\"p95_ticks\": {PercentileCeilTicks(steadyShared, 95, 100)}}},");
@@ -1730,36 +1751,60 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             sb.AppendLine($"    \"air\": {{\"p95_ticks\": {PercentileCeilTicks(steadyAir, 95, 100)}}}");
             sb.AppendLine("  },");
 
+            sb.AppendLine("  \"expected_sync_bindings\": [");
+            for (var i = 0; i < rig.ExpectedSyncBindings.Count; i++)
+            {
+                var eb = rig.ExpectedSyncBindings[i];
+                var c = i + 1 < rig.ExpectedSyncBindings.Count ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"mode\": \"{eb.Mode}\", \"agent_id\": {eb.AgentId}, \"local_index\": {eb.LocalIndex}, \"expected_transform_id\": {eb.ExpectedTransformId}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ],");
             sb.AppendLine("  \"frames\": [");
             for (var i = 0; i < frameRecords.Length; i++)
             {
                 var r = frameRecords[i];
                 var c = i + 1 < frameRecords.Length ? "," : string.Empty;
+                var syncWinEnd = Math.Max(r.InternalSyncEnd, r.TransformSyncEnd);
                 sb.AppendLine(
-                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
+                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"sync_window_begin_tick\": {r.InternalSyncBegin}, \"sync_window_end_tick\": {syncWinEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
                 );
             }
 
             sb.AppendLine("  ],");
-            sb.AppendLine("  \"mode_spans\": [");
-            for (var i = 0; i < jobExecutions.Length; i++)
-            {
-                var j = jobExecutions[i];
-                var c = i + 1 < jobExecutions.Length ? "," : string.Empty;
-                sb.AppendLine(
-                    $"    {{\"step_id\": {j.StepId}, \"job_id\": {j.JobId}, \"span_id\": {j.SpanId}, \"category\": \"{j.Category}\", \"site\": \"{j.Site}\", \"reserved_tick\": {j.ReservedTick}, \"begin_tick\": {j.BeginTick}, \"end_tick\": {j.EndTick}, \"thread_id\": {j.ThreadId}, \"main_thread_id\": {j.MainThreadId}, \"executed_on_worker\": {(j.ExecutedOnWorker != 0 ? "true" : "false")}, \"executed\": {(j.Executed != 0 ? "true" : "false")}, \"is_actual_job\": {(j.IsActualJob != 0 ? "true" : "false")}, \"is_reserved_only\": {(j.IsReservedOnly != 0 ? "true" : "false")}, \"item_count\": {j.ItemCount}}}{c}"
-                );
-            }
-
-            sb.AppendLine("  ],");
+            sb.AppendLine("  \"mode_spans\": [],");
             sb.AppendLine("  \"sync_facts\": [");
             for (var i = 0; i < syncFacts.Length; i++)
             {
                 var sf = syncFacts[i];
                 var c = i + 1 < syncFacts.Length ? "," : string.Empty;
-                sb.AppendLine(
-                    $"    {{\"step_id\": {sf.StepId}, \"mode\": \"{sf.Mode}\", \"expected_agent_count\": {sf.ExpectedAgentCount}, \"synced_agent_count\": {sf.SyncedAgentCount}, \"transform_array_length\": {sf.TransformArrayLength}, \"target_id_mismatch_count\": {sf.TargetIdMismatchCount}, \"begin_tick\": {sf.BeginTick}, \"end_tick\": {sf.EndTick}, \"thread_id\": {sf.ThreadId}}}{c}"
+                sb.Append(
+                    $"    {{\"step_id\": {sf.StepId}, \"mode\": \"{sf.Mode}\", \"expected_agent_count\": {sf.ExpectedAgentCount}, \"synced_agent_count\": {sf.SyncedAgentCount}, \"transform_array_length\": {sf.TransformArrayLength}, \"begin_tick\": {sf.BeginTick}, \"end_tick\": {sf.EndTick}, \"thread_id\": {sf.ThreadId}, \"agent_ids\": ["
                 );
+                for (var b = 0; b < sf.BindingCount; b++)
+                {
+                    if (b > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    sb.Append(syncBindings[sf.BindingStartOffset + b].AgentId);
+                }
+
+                sb.Append("], \"actual_transform_ids\": [");
+                for (var b = 0; b < sf.BindingCount; b++)
+                {
+                    if (b > 0)
+                    {
+                        sb.Append(',');
+                    }
+
+                    sb.Append(syncBindings[sf.BindingStartOffset + b].ActualTransformId);
+                }
+
+                sb.AppendLine($"]}}{c}");
             }
 
             sb.AppendLine("  ],");
@@ -1779,9 +1824,35 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 var cf = consumptionFacts[i];
                 var c = i + 1 < consumptionFacts.Length ? "," : string.Empty;
-                sb.AppendLine(
-                    $"    {{\"step_id\": {cf.StepId}, \"active_goal_count\": {cf.ActiveGoalCount}, \"ground_agent_count\": {cf.GroundAgentCount}, \"surface_agent_count\": {cf.SurfaceAgentCount}, \"air_agent_count\": {cf.AirAgentCount}, \"air_queries_executed\": {cf.AirQueriesExecuted}, \"air_confinement_escapes\": {cf.AirConfinementEscapes}, \"pending_destruction_chunks\": {cf.PendingDestructionChunks}, \"executed_surface_tier\": \"{cf.ExecutedSurfaceTier}\", \"next_surface_tier\": \"{cf.NextSurfaceTier}\", \"world_version\": {cf.WorldVersion}}}{c}"
+                sb.Append(
+                    $"    {{\"step_id\": {cf.StepId}, \"active_goal_count\": {cf.ActiveGoalCount}, \"ground_agent_count\": {cf.GroundAgentCount}, \"surface_agent_count\": {cf.SurfaceAgentCount}, \"air_agent_count\": {cf.AirAgentCount}, \"air_queries_executed\": {cf.AirQueriesExecuted}, \"air_confinement_escapes\": {cf.AirConfinementEscapes}, \"pending_destruction_chunks\": {cf.PendingDestructionChunks}, \"executed_surface_tier\": \"{cf.ExecutedSurfaceTier}\", \"next_surface_tier\": \"{cf.NextSurfaceTier}\", \"world_version\": {cf.WorldVersion}, \"goal_ranks\": ["
                 );
+                for (var r = 0; r < cf.GoalRankCount; r++)
+                {
+                    if (r > 0)
+                    {
+                        sb.Append(", ");
+                    }
+
+                    var gr = goalRanks[cf.GoalRankStartOffset + r];
+                    sb.Append($"{{\"rank\": {gr.Rank}, \"goal_id\": {gr.GoalId}, \"priority\": {gr.Priority}}}");
+                }
+
+                sb.Append("], \"goal_consumptions\": [");
+                for (var gc = 0; gc < cf.GoalConsumptionCount; gc++)
+                {
+                    if (gc > 0)
+                    {
+                        sb.Append(", ");
+                    }
+
+                    var gcr = goalConsumptions[cf.GoalConsumptionStartOffset + gc];
+                    sb.Append(
+                        $"{{\"agent_id\": {gcr.AgentId}, \"mode\": \"{gcr.Mode}\", \"requested_goal_id\": {gcr.RequestedGoalId}, \"assigned_slot\": {gcr.AssignedSlot}, \"effective_goal_id\": {gcr.EffectiveGoalId}, \"goal_rank\": {gcr.GoalRank}, \"consuming_agent_count\": {gcr.ConsumingAgentCount}, \"world_version\": {gcr.ConsumedWorldVersion}}}"
+                    );
+                }
+
+                sb.AppendLine($"]}}{c}");
             }
 
             sb.AppendLine("  ],");
@@ -1789,9 +1860,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             for (var i = 0; i < pathCBytes.Length; i++)
             {
                 var c = i + 1 < pathCBytes.Length ? "," : string.Empty;
-                sb.AppendLine(
-                    $"    {{\"frame\": {i}, \"bytes\": {pathCBytes[i]}, \"count\": {pathCCount[i]}, \"valid\": true, \"wrapped\": false}}{c}"
-                );
+                sb.AppendLine($"    {{\"frame\": {i}, \"bytes\": {pathCBytes[i]}, \"count\": {pathCCount[i]}}}{c}");
             }
 
             sb.AppendLine("  ]");

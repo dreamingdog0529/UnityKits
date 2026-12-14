@@ -107,21 +107,33 @@ namespace UnityKits.Pathfinding.Crowd
             world.GetModeSoaReadOnly(mode, out var pos, out var vel, out var norm, out var act, out var count);
             var expectedActive = 0;
             var syncedActive = 0;
+            var bindingStart = sink != null ? sink.BeginSyncBindings() : 0;
             if (sink != null && count > 0)
             {
+                var agentIds = world.GetModeAgentIdsReadOnly(mode);
                 var syncBound = math.min(count, transforms.length);
                 for (var i = 0; i < count; i++)
                 {
                     if (act[i] != 0)
                     {
                         expectedActive++;
+                        var actualTransformId = 0;
                         if (i < syncBound)
                         {
-                            syncedActive++;
+                            var tr = transforms[i];
+                            if (tr != null)
+                            {
+                                actualTransformId = tr.GetEntityId().GetHashCode();
+                                syncedActive++;
+                            }
                         }
+
+                        sink.RecordSyncBinding(agentIds[i], i, actualTransformId);
                     }
                 }
             }
+
+            var bindingCount = sink != null ? sink.SyncBindingCount - bindingStart : 0;
 
             sink?.TryExecuteMainInjection(CrowdTraceSite.TransformSync, world.CurrentStepId, frame);
 
@@ -166,12 +178,12 @@ namespace UnityKits.Pathfinding.Crowd
                         ExpectedAgentCount = expectedActive,
                         SyncedAgentCount = syncedActive,
                         TransformArrayLength = transforms.length,
-                        TargetIdMismatchCount = math.max(0, expectedActive - syncedActive),
+                        BindingStartOffset = bindingStart,
+                        BindingCount = bindingCount,
                         BeginTick = startTicks,
                         EndTick = endTicks,
                         Hz = Stopwatch.Frequency,
                         ThreadId = tid,
-                        ExecutedOnWorker = (byte)(tid != sink.MainThreadId ? 1 : 0),
                     }
                 );
             }

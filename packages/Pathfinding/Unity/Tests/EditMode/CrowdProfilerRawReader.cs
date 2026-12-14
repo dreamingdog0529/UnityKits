@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
+using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
 using UnityEditor.Profiling;
@@ -21,6 +23,35 @@ namespace UnityKits.Pathfinding.Tests
             public long StartNs;
             public long DurationNs;
             public string ParentChain = string.Empty;
+            public List<uint> FlowIds = new List<uint>();
+        }
+
+        public sealed class ExtractedJobSample
+        {
+            public string Name = string.Empty;
+            public string Category = string.Empty;
+            public int Frame;
+            public string ThreadName = string.Empty;
+            public ulong ThreadId;
+            public int SampleIndex;
+            public long StartNs;
+            public long DurationNs;
+            public long EndNs;
+            public string ParentChain = string.Empty;
+            public List<uint> FlowIds = new List<uint>();
+        }
+
+        public sealed class ExtractedFlowEvent
+        {
+            public uint FlowId;
+            public string FlowType = string.Empty;
+            public int Frame;
+            public string ThreadName = string.Empty;
+            public ulong ThreadId;
+            public int SampleIndex;
+            public string SampleName = string.Empty;
+            public long SpanId;
+            public long StartNs;
         }
 
         public sealed class ExtractedGcEvent
@@ -30,13 +61,13 @@ namespace UnityKits.Pathfinding.Tests
             public ulong ThreadId;
             public int SampleIndex;
             public long Bytes;
+            public long StartNs;
+            public long DurationNs;
             public long SpanId;
             public string ActiveMarker = string.Empty;
             public string ParentChain = string.Empty;
             public List<uint> FlowIds = new List<uint>();
-            public bool InsideInjectionProbe;
-            public bool InsideDelayedControl;
-            public bool InsideFinalDrainControl;
+            public List<string> Callstack = new List<string>();
         }
 
         public sealed class ExtractedProbeSummary
@@ -46,6 +77,8 @@ namespace UnityKits.Pathfinding.Tests
             public int Frame;
             public string ThreadName = string.Empty;
             public ulong ThreadId;
+            public long StartNs;
+            public long DurationNs;
             public long GcBytes;
             public int GcCount;
             public string ParentChain = string.Empty;
@@ -53,10 +86,15 @@ namespace UnityKits.Pathfinding.Tests
 
         public sealed class ExtractedProfileResult
         {
+            public string RawProfilePath = string.Empty;
+            public string RawProfileSha256 = string.Empty;
+            public string ExtractorBootId = string.Empty;
             public int FirstFrame;
             public int LastFrame;
             public int FrameCount;
             public List<ExtractedMarkerSample> Markers = new List<ExtractedMarkerSample>();
+            public List<ExtractedJobSample> JobSamples = new List<ExtractedJobSample>();
+            public List<ExtractedFlowEvent> FlowEvents = new List<ExtractedFlowEvent>();
             public List<ExtractedProbeSummary> Probes = new List<ExtractedProbeSummary>();
             public List<ExtractedGcEvent> Events = new List<ExtractedGcEvent>();
         }
@@ -66,10 +104,8 @@ namespace UnityKits.Pathfinding.Tests
             public string Name;
             public long SpanId;
             public int RemainingChildren;
-            public bool IsInjectionProbe;
-            public bool IsDelayedControl;
-            public bool IsFinalDrainControl;
             public int ProbeSummaryIndex;
+            public uint FirstFlowId;
         }
 
         [Test]
@@ -89,6 +125,80 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(result.FrameCount, Is.GreaterThan(0), "Loaded raw profile contained 0 frames.");
         }
 
+        public static string ComputeFileSha256(string filePath)
+        {
+            using var sha = SHA256.Create();
+            using var fs = File.OpenRead(filePath);
+            var hash = sha.ComputeHash(fs);
+            var sb = new StringBuilder(hash.Length * 2);
+            for (var i = 0; i < hash.Length; i++)
+            {
+                sb.Append(hash[i].ToString("x2"));
+            }
+
+            return sb.ToString();
+        }
+
+        public static string DeriveRuntimeBootId()
+        {
+            var proc = Process.GetCurrentProcess();
+            var kernelBoot = "no-kernel-boot-id";
+            try
+            {
+                if (File.Exists("/proc/sys/kernel/random/boot_id"))
+                {
+                    kernelBoot = File.ReadAllText("/proc/sys/kernel/random/boot_id").Trim();
+                }
+            }
+            catch
+            {
+                // Ignore if unavailable
+            }
+
+            var raw = $"{kernelBoot}:{proc.Id}:{proc.StartTime.ToUniversalTime().Ticks}";
+            using var sha = SHA256.Create();
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
+            var sb = new StringBuilder(32);
+            sb.Append("boot-");
+            for (var i = 0; i < 8; i++)
+            {
+                sb.Append(hash[i].ToString("x2"));
+            }
+
+            sb.Append($"-pid{proc.Id}");
+            return sb.ToString();
+        }
+
+        private static string ClassifyCrowdJobCategory(string sampleName)
+        {
+            if (string.IsNullOrEmpty(sampleName))
+            {
+                return string.Empty;
+            }
+
+            if (sampleName.IndexOf("BurstGround", StringComparison.Ordinal) >= 0)
+            {
+                return "Ground";
+            }
+
+            if (sampleName.IndexOf("BurstSurface", StringComparison.Ordinal) >= 0)
+            {
+                return "Surface";
+            }
+
+            if (sampleName.IndexOf("BurstAir", StringComparison.Ordinal) >= 0)
+            {
+                return "Air";
+            }
+
+            if (sampleName.IndexOf("BurstCrowdTransformSyncJob", StringComparison.Ordinal) >= 0)
+            {
+                return "TransformSync";
+            }
+
+            return string.Empty;
+        }
+
         public static ExtractedProfileResult ExtractRawProfile(string rawFilePath)
         {
             ProfilerDriver.ClearAllFrames();
@@ -100,6 +210,9 @@ namespace UnityKits.Pathfinding.Tests
 
             var result = new ExtractedProfileResult
             {
+                RawProfilePath = rawFilePath,
+                RawProfileSha256 = ComputeFileSha256(rawFilePath),
+                ExtractorBootId = DeriveRuntimeBootId(),
                 FirstFrame = ProfilerDriver.firstFrameIndex,
                 LastFrame = ProfilerDriver.lastFrameIndex,
             };
@@ -112,6 +225,7 @@ namespace UnityKits.Pathfinding.Tests
             result.FrameCount = result.LastFrame - result.FirstFrame + 1;
             var stack = new List<StackEntry>(64);
             var flowEvents = new List<RawFrameDataView.FlowEvent>(8);
+            var callstackAddrs = new List<ulong>(32);
 
             for (var frame = result.FirstFrame; frame <= result.LastFrame; frame++)
             {
@@ -145,6 +259,8 @@ namespace UnityKits.Pathfinding.Tests
                         var name = frameData.GetSampleName(i) ?? string.Empty;
                         var childrenCount = frameData.GetSampleChildrenCount(i);
                         var metaCount = frameData.GetSampleMetadataCount(i);
+                        var startNs = (long)frameData.GetSampleStartTimeNs(i);
+                        var durationNs = (long)frameData.GetSampleTimeNs(i);
 
                         long spanId = 0L;
                         var isCrowdMarker =
@@ -154,6 +270,42 @@ namespace UnityKits.Pathfinding.Tests
                         if (isCrowdMarker && metaCount > 0)
                         {
                             spanId = frameData.GetSampleMetadataAsLong(i, 0);
+                        }
+
+                        flowEvents.Clear();
+                        frameData.GetSampleFlowEvents(i, flowEvents);
+                        uint firstFlowId = 0u;
+                        List<uint>? sampleFlowIds = null;
+                        if (flowEvents.Count > 0)
+                        {
+                            sampleFlowIds = new List<uint>(flowEvents.Count);
+                            firstFlowId = flowEvents[0].FlowId;
+                            for (var f = 0; f < flowEvents.Count; f++)
+                            {
+                                var fe = flowEvents[f];
+                                sampleFlowIds.Add(fe.FlowId);
+                                if (
+                                    isCrowdMarker
+                                    || !string.IsNullOrEmpty(ClassifyCrowdJobCategory(name))
+                                    || fe.FlowId >= 1000u
+                                )
+                                {
+                                    result.FlowEvents.Add(
+                                        new ExtractedFlowEvent
+                                        {
+                                            FlowId = fe.FlowId,
+                                            FlowType = fe.FlowEventType.ToString(),
+                                            Frame = frame,
+                                            ThreadName = threadName,
+                                            ThreadId = threadId,
+                                            SampleIndex = i,
+                                            SampleName = name,
+                                            SpanId = spanId,
+                                            StartNs = startNs,
+                                        }
+                                    );
+                                }
+                            }
                         }
 
                         if (isCrowdMarker)
@@ -167,27 +319,44 @@ namespace UnityKits.Pathfinding.Tests
                                     ThreadId = threadId,
                                     SampleIndex = i,
                                     SpanId = spanId,
-                                    StartNs = (long)frameData.GetSampleStartTimeNs(i),
-                                    DurationNs = (long)frameData.GetSampleTimeNs(i),
+                                    StartNs = startNs,
+                                    DurationNs = durationNs,
                                     ParentChain = BuildParentChain(stack),
+                                    FlowIds = sampleFlowIds ?? new List<uint>(),
                                 }
                             );
                         }
 
-                        var isInjProbe = string.Equals(name, "Crowd.InjectionProbe", StringComparison.Ordinal);
-                        var isDelProbe = string.Equals(name, "Crowd.DelayedControlProbe", StringComparison.Ordinal);
-                        var isDrainProbe = string.Equals(
-                            name,
-                            "Crowd.FinalDrainControlProbe",
-                            StringComparison.Ordinal
-                        );
+                        var jobCategory = ClassifyCrowdJobCategory(name);
+                        if (!string.IsNullOrEmpty(jobCategory))
+                        {
+                            result.JobSamples.Add(
+                                new ExtractedJobSample
+                                {
+                                    Name = name,
+                                    Category = jobCategory,
+                                    Frame = frame,
+                                    ThreadName = threadName,
+                                    ThreadId = threadId,
+                                    SampleIndex = i,
+                                    StartNs = startNs,
+                                    DurationNs = durationNs,
+                                    EndNs = startNs + durationNs,
+                                    ParentChain = BuildParentChain(stack),
+                                    FlowIds = sampleFlowIds ?? new List<uint>(),
+                                }
+                            );
+                        }
+
                         var isTrackedProbe =
-                            isInjProbe
-                            || isDelProbe
-                            || isDrainProbe
+                            string.Equals(name, "Crowd.InjectionProbe", StringComparison.Ordinal)
+                            || string.Equals(name, "Crowd.DelayedControlProbe", StringComparison.Ordinal)
+                            || string.Equals(name, "Crowd.FinalDrainControlProbe", StringComparison.Ordinal)
                             || string.Equals(name, "Crowd.SingleAllocProbe", StringComparison.Ordinal)
                             || string.Equals(name, "Crowd.BackgroundProbe", StringComparison.Ordinal)
-                            || string.Equals(name, "Crowd.CalibrationSentinel", StringComparison.Ordinal);
+                            || string.Equals(name, "Crowd.CalibrationSentinel", StringComparison.Ordinal)
+                            || string.Equals(name, "Crowd.SessionBegin", StringComparison.Ordinal)
+                            || string.Equals(name, "Crowd.SessionEnd", StringComparison.Ordinal);
 
                         var probeIdx = -1;
                         if (isTrackedProbe)
@@ -201,6 +370,8 @@ namespace UnityKits.Pathfinding.Tests
                                     Frame = frame,
                                     ThreadName = threadName,
                                     ThreadId = threadId,
+                                    StartNs = startNs,
+                                    DurationNs = durationNs,
                                     GcBytes = 0L,
                                     GcCount = 0,
                                     ParentChain = BuildParentChain(stack),
@@ -213,10 +384,18 @@ namespace UnityKits.Pathfinding.Tests
                             var allocBytes = metaCount > 0 ? frameData.GetSampleMetadataAsLong(i, 0) : 0L;
                             var activeSpanId = 0L;
                             var activeMarker = string.Empty;
-                            var insideProbe = false;
-                            var insideDelayed = false;
-                            var insideFinalDrain = false;
                             var activeProbeIdx = -1;
+                            var collectedFlows = new List<uint>(4);
+                            if (sampleFlowIds != null)
+                            {
+                                for (var f = 0; f < sampleFlowIds.Count; f++)
+                                {
+                                    if (!collectedFlows.Contains(sampleFlowIds[f]))
+                                    {
+                                        collectedFlows.Add(sampleFlowIds[f]);
+                                    }
+                                }
+                            }
 
                             for (var s = stack.Count - 1; s >= 0; s--)
                             {
@@ -226,19 +405,9 @@ namespace UnityKits.Pathfinding.Tests
                                     activeProbeIdx = entry.ProbeSummaryIndex;
                                 }
 
-                                if (entry.IsInjectionProbe)
+                                if (entry.FirstFlowId != 0u && !collectedFlows.Contains(entry.FirstFlowId))
                                 {
-                                    insideProbe = true;
-                                }
-
-                                if (entry.IsDelayedControl)
-                                {
-                                    insideDelayed = true;
-                                }
-
-                                if (entry.IsFinalDrainControl)
-                                {
-                                    insideFinalDrain = true;
+                                    collectedFlows.Add(entry.FirstFlowId);
                                 }
 
                                 if (
@@ -264,12 +433,21 @@ namespace UnityKits.Pathfinding.Tests
                                 result.Probes[activeProbeIdx].GcCount += 1;
                             }
 
-                            flowEvents.Clear();
-                            frameData.GetSampleFlowEvents(i, flowEvents);
-                            var flowIds = new List<uint>(flowEvents.Count);
-                            for (var f = 0; f < flowEvents.Count; f++)
+                            callstackAddrs.Clear();
+                            frameData.GetSampleCallstack(i, callstackAddrs);
+                            var callstackNames = new List<string>(callstackAddrs.Count);
+                            for (var c = 0; c < callstackAddrs.Count; c++)
                             {
-                                flowIds.Add(flowEvents[f].FlowId);
+                                var addr = callstackAddrs[c];
+                                var mi = frameData.ResolveMethodInfo(addr);
+                                if (!string.IsNullOrEmpty(mi.methodName))
+                                {
+                                    callstackNames.Add(mi.methodName);
+                                }
+                                else
+                                {
+                                    callstackNames.Add($"0x{addr:x}");
+                                }
                             }
 
                             result.Events.Add(
@@ -280,13 +458,13 @@ namespace UnityKits.Pathfinding.Tests
                                     ThreadId = threadId,
                                     SampleIndex = i,
                                     Bytes = allocBytes,
+                                    StartNs = startNs,
+                                    DurationNs = durationNs,
                                     SpanId = activeSpanId,
                                     ActiveMarker = activeMarker,
                                     ParentChain = BuildParentChain(stack),
-                                    FlowIds = flowIds,
-                                    InsideInjectionProbe = insideProbe,
-                                    InsideDelayedControl = insideDelayed,
-                                    InsideFinalDrainControl = insideFinalDrain,
+                                    FlowIds = collectedFlows,
+                                    Callstack = callstackNames,
                                 }
                             );
                         }
@@ -299,10 +477,8 @@ namespace UnityKits.Pathfinding.Tests
                                     Name = name,
                                     SpanId = spanId,
                                     RemainingChildren = childrenCount,
-                                    IsInjectionProbe = isInjProbe,
-                                    IsDelayedControl = isDelProbe,
-                                    IsFinalDrainControl = isDrainProbe,
                                     ProbeSummaryIndex = probeIdx,
+                                    FirstFlowId = firstFlowId,
                                 }
                             );
                         }
@@ -342,18 +518,46 @@ namespace UnityKits.Pathfinding.Tests
                 Directory.CreateDirectory(dir);
             }
 
-            var sb = new StringBuilder(32768);
+            var sb = new StringBuilder(65536);
             sb.AppendLine("{");
+            sb.AppendLine($"  \"raw_profile_path\": \"{Escape(result.RawProfilePath)}\",");
+            sb.AppendLine($"  \"raw_profile_sha256\": \"{Escape(result.RawProfileSha256)}\",");
+            sb.AppendLine($"  \"extractor_boot_id\": \"{Escape(result.ExtractorBootId)}\",");
             sb.AppendLine($"  \"first_frame\": {result.FirstFrame},");
             sb.AppendLine($"  \"last_frame\": {result.LastFrame},");
             sb.AppendLine($"  \"frame_count\": {result.FrameCount},");
+
             sb.AppendLine("  \"markers\": [");
             for (var i = 0; i < result.Markers.Count; i++)
             {
                 var m = result.Markers[i];
                 var comma = i + 1 < result.Markers.Count ? "," : string.Empty;
+                var flows = m.FlowIds.Count > 0 ? string.Join(", ", m.FlowIds) : string.Empty;
                 sb.AppendLine(
-                    $"    {{\"name\": \"{Escape(m.Name)}\", \"frame\": {m.Frame}, \"thread_name\": \"{Escape(m.ThreadName)}\", \"thread_id\": {m.ThreadId}, \"sample_index\": {m.SampleIndex}, \"span_id\": {m.SpanId}, \"start_ns\": {m.StartNs}, \"duration_ns\": {m.DurationNs}, \"parent_chain\": \"{Escape(m.ParentChain)}\"}}{comma}"
+                    $"    {{\"name\": \"{Escape(m.Name)}\", \"frame\": {m.Frame}, \"thread_name\": \"{Escape(m.ThreadName)}\", \"thread_id\": {m.ThreadId}, \"sample_index\": {m.SampleIndex}, \"span_id\": {m.SpanId}, \"start_ns\": {m.StartNs}, \"duration_ns\": {m.DurationNs}, \"parent_chain\": \"{Escape(m.ParentChain)}\", \"flow_ids\": [{flows}]}}{comma}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            sb.AppendLine("  \"job_samples\": [");
+            for (var i = 0; i < result.JobSamples.Count; i++)
+            {
+                var j = result.JobSamples[i];
+                var comma = i + 1 < result.JobSamples.Count ? "," : string.Empty;
+                var flows = j.FlowIds.Count > 0 ? string.Join(", ", j.FlowIds) : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"name\": \"{Escape(j.Name)}\", \"category\": \"{Escape(j.Category)}\", \"frame\": {j.Frame}, \"thread_name\": \"{Escape(j.ThreadName)}\", \"thread_id\": {j.ThreadId}, \"sample_index\": {j.SampleIndex}, \"start_ns\": {j.StartNs}, \"duration_ns\": {j.DurationNs}, \"end_ns\": {j.EndNs}, \"parent_chain\": \"{Escape(j.ParentChain)}\", \"flow_ids\": [{flows}]}}{comma}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            sb.AppendLine("  \"flow_events\": [");
+            for (var i = 0; i < result.FlowEvents.Count; i++)
+            {
+                var fe = result.FlowEvents[i];
+                var comma = i + 1 < result.FlowEvents.Count ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"flow_id\": {fe.FlowId}, \"flow_type\": \"{Escape(fe.FlowType)}\", \"frame\": {fe.Frame}, \"thread_name\": \"{Escape(fe.ThreadName)}\", \"thread_id\": {fe.ThreadId}, \"sample_index\": {fe.SampleIndex}, \"sample_name\": \"{Escape(fe.SampleName)}\", \"span_id\": {fe.SpanId}, \"start_ns\": {fe.StartNs}}}{comma}"
                 );
             }
 
@@ -364,7 +568,7 @@ namespace UnityKits.Pathfinding.Tests
                 var p = result.Probes[i];
                 var comma = i + 1 < result.Probes.Count ? "," : string.Empty;
                 sb.AppendLine(
-                    $"    {{\"marker_name\": \"{Escape(p.MarkerName)}\", \"span_id\": {p.SpanId}, \"frame\": {p.Frame}, \"thread_name\": \"{Escape(p.ThreadName)}\", \"thread_id\": {p.ThreadId}, \"gc_bytes\": {p.GcBytes}, \"gc_count\": {p.GcCount}, \"parent_chain\": \"{Escape(p.ParentChain)}\"}}{comma}"
+                    $"    {{\"marker_name\": \"{Escape(p.MarkerName)}\", \"span_id\": {p.SpanId}, \"frame\": {p.Frame}, \"thread_name\": \"{Escape(p.ThreadName)}\", \"thread_id\": {p.ThreadId}, \"start_ns\": {p.StartNs}, \"duration_ns\": {p.DurationNs}, \"gc_bytes\": {p.GcBytes}, \"gc_count\": {p.GcCount}, \"parent_chain\": \"{Escape(p.ParentChain)}\"}}{comma}"
                 );
             }
 
@@ -375,8 +579,19 @@ namespace UnityKits.Pathfinding.Tests
                 var e = result.Events[i];
                 var comma = i + 1 < result.Events.Count ? "," : string.Empty;
                 var flows = e.FlowIds.Count > 0 ? string.Join(", ", e.FlowIds) : string.Empty;
+                var csSb = new StringBuilder();
+                for (var c = 0; c < e.Callstack.Count; c++)
+                {
+                    if (c > 0)
+                    {
+                        csSb.Append(", ");
+                    }
+
+                    csSb.Append('"').Append(Escape(e.Callstack[c])).Append('"');
+                }
+
                 sb.AppendLine(
-                    $"    {{\"frame\": {e.Frame}, \"thread_name\": \"{Escape(e.ThreadName)}\", \"thread_id\": {e.ThreadId}, \"sample_index\": {e.SampleIndex}, \"bytes\": {e.Bytes}, \"span_id\": {e.SpanId}, \"active_marker\": \"{Escape(e.ActiveMarker)}\", \"parent_chain\": \"{Escape(e.ParentChain)}\", \"flow_ids\": [{flows}], \"inside_injection_probe\": {(e.InsideInjectionProbe ? "true" : "false")}, \"inside_delayed_control\": {(e.InsideDelayedControl ? "true" : "false")}, \"inside_final_drain_control\": {(e.InsideFinalDrainControl ? "true" : "false")}}}{comma}"
+                    $"    {{\"frame\": {e.Frame}, \"thread_name\": \"{Escape(e.ThreadName)}\", \"thread_id\": {e.ThreadId}, \"sample_index\": {e.SampleIndex}, \"bytes\": {e.Bytes}, \"start_ns\": {e.StartNs}, \"duration_ns\": {e.DurationNs}, \"span_id\": {e.SpanId}, \"active_marker\": \"{Escape(e.ActiveMarker)}\", \"parent_chain\": \"{Escape(e.ParentChain)}\", \"flow_ids\": [{flows}], \"callstack\": [{csSb}]}}{comma}"
                 );
             }
 
@@ -387,7 +602,11 @@ namespace UnityKits.Pathfinding.Tests
 
         private static string Escape(string s)
         {
-            return s.Replace("\\", "\\\\").Replace("\"", "\\\"").Replace("\n", "\\n").Replace("\r", string.Empty);
+            return (s ?? string.Empty)
+                .Replace("\\", "\\\\")
+                .Replace("\"", "\\\"")
+                .Replace("\n", "\\n")
+                .Replace("\r", string.Empty);
         }
     }
 }

@@ -431,92 +431,148 @@ namespace UnityKits.Pathfinding.Tests
             var markerEmptyCh = new ProfilerMarker("HpaStar.EmptyChannel");
             var markerCh = new ProfilerMarker("HpaStar.Channel1000");
 
+            var pathCBytesList = new List<ProfilerRecorderSample>(64);
+            var pathCCountList = new List<ProfilerRecorderSample>(64);
+            bool pathCValid;
+            bool pathCWrapped;
+            var pathAAvailable = IsPathAAvailable();
+            var pathAConnectFrame = -1L;
+            var pathADisconnectFrame = -1L;
+            var pathAOverflow = 0;
+            var pathABoundaryEvents =
+                new List<(long Frame, long TimestampNs, ulong ThreadId, long Bytes, bool InTarget, string TopMarker)>();
+
+            if (pathAAvailable)
+            {
+                StartPathACapture();
+                yield return null;
+                pathAConnectFrame = GetPathAFrameIndex();
+            }
+
+            var bytesRec = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 256);
+            var countRec = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocation In Frame Count", 256);
+            pathCValid = bytesRec.Valid && countRec.Valid;
             try
             {
-                Profiler.enableAllocationCallstacks = true;
-                Profiler.logFile = rawPath;
-                Profiler.enableBinaryLog = true;
-                Profiler.enabled = true;
-                yield return null;
-
-                // Frame 1: Empty Solve control
-                GC.Collect();
-                var b0 = GC.GetAllocatedBytesForCurrentThread();
-                using (markerEmptySolve.Auto())
+                Assert.That(pathCValid, Is.True, "Path-C ProfilerRecorder must be valid in EditMode H verification");
+                try
                 {
-                    for (var i = 0; i < solveIters; i++)
+                    Profiler.enableAllocationCallstacks = true;
+                    Profiler.logFile = rawPath;
+                    Profiler.enableBinaryLog = true;
+                    Profiler.enabled = true;
+                    yield return null;
+
+                    // Frame 1: Empty Solve control
+                    GC.Collect();
+                    var b0 = GC.GetAllocatedBytesForCurrentThread();
+                    using (markerEmptySolve.Auto())
                     {
-                        solveStatuses[i] = PathStatus.Complete;
-                        solveCounts[i] = i;
+                        for (var i = 0; i < solveIters; i++)
+                        {
+                            solveStatuses[i] = PathStatus.Complete;
+                            solveCounts[i] = i;
+                        }
                     }
+
+                    emptySolveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b0;
+                    yield return null;
+
+                    // Frame 2: SolveWithChannel 20 calls
+                    GC.Collect();
+                    var b1 = GC.GetAllocatedBytesForCurrentThread();
+                    using (markerSolve.Auto())
+                    {
+                        for (var i = 0; i < solveIters; i++)
+                        {
+                            solveStatuses[i] = HpaAStarSolver.SolveWithChannel(
+                                in ro,
+                                portalGraph,
+                                start,
+                                goal,
+                                in ground,
+                                65536,
+                                hpaWaypoints,
+                                out _
+                            );
+                            solveCounts[i] = hpaWaypoints.Count;
+                        }
+                    }
+
+                    solveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b1;
+                    yield return null;
+
+                    // Frame 3: Empty Channel control
+                    GC.Collect();
+                    var b2 = GC.GetAllocatedBytesForCurrentThread();
+                    using (markerEmptyCh.Auto())
+                    {
+                        for (var i = 0; i < chIters; i++)
+                        {
+                            chResults[i] = true;
+                            chCounts[i] = i;
+                        }
+                    }
+
+                    emptyChThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b2;
+                    yield return null;
+
+                    // Frame 4: TryFindChannel 1000 calls
+                    GC.Collect();
+                    var b3 = GC.GetAllocatedBytesForCurrentThread();
+                    using (markerCh.Auto())
+                    {
+                        for (var i = 0; i < chIters; i++)
+                        {
+                            chResults[i] = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
+                            chCounts[i] = channel.Count;
+                        }
+                    }
+
+                    chThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b3;
+                    yield return null;
+                }
+                finally
+                {
+                    if (pathAAvailable)
+                    {
+                        pathADisconnectFrame = GetPathAFrameIndex();
+                    }
+
+                    Profiler.enabled = false;
+                    Profiler.enableBinaryLog = false;
+                    Profiler.logFile = string.Empty;
+                    Profiler.logFile = prevLog;
+                    Profiler.enableBinaryLog = prevBin;
+                    Profiler.enableAllocationCallstacks = prevCallstacks;
+                    Profiler.enabled = prevEnabled;
                 }
 
-                emptySolveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b0;
-                yield return null;
-
-                // Frame 2: SolveWithChannel 20 calls
-                GC.Collect();
-                var b1 = GC.GetAllocatedBytesForCurrentThread();
-                using (markerSolve.Auto())
-                {
-                    for (var i = 0; i < solveIters; i++)
-                    {
-                        solveStatuses[i] = HpaAStarSolver.SolveWithChannel(
-                            in ro,
-                            portalGraph,
-                            start,
-                            goal,
-                            in ground,
-                            65536,
-                            hpaWaypoints,
-                            out _
-                        );
-                        solveCounts[i] = hpaWaypoints.Count;
-                    }
-                }
-
-                solveThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b1;
-                yield return null;
-
-                // Frame 3: Empty Channel control
-                GC.Collect();
-                var b2 = GC.GetAllocatedBytesForCurrentThread();
-                using (markerEmptyCh.Auto())
-                {
-                    for (var i = 0; i < chIters; i++)
-                    {
-                        chResults[i] = true;
-                        chCounts[i] = i;
-                    }
-                }
-
-                emptyChThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b2;
-                yield return null;
-
-                // Frame 4: TryFindChannel 1000 calls
-                GC.Collect();
-                var b3 = GC.GetAllocatedBytesForCurrentThread();
-                using (markerCh.Auto())
-                {
-                    for (var i = 0; i < chIters; i++)
-                    {
-                        chResults[i] = portalGraph.TryFindChannel(in ro, startVoxel, goalVoxel, in ground, channel);
-                        chCounts[i] = channel.Count;
-                    }
-                }
-
-                chThreadBytes = GC.GetAllocatedBytesForCurrentThread() - b3;
-                yield return null;
+                bytesRec.Stop();
+                countRec.Stop();
+                pathCWrapped = bytesRec.Count >= 256 || countRec.Count >= 256;
+                bytesRec.CopyTo(pathCBytesList);
+                countRec.CopyTo(pathCCountList);
             }
             finally
             {
-                Profiler.enabled = false;
-                Profiler.enableBinaryLog = false;
-                Profiler.logFile = string.Empty;
-                Profiler.logFile = prevLog;
-                Profiler.enableBinaryLog = prevBin;
-                Profiler.enableAllocationCallstacks = prevCallstacks;
-                Profiler.enabled = prevEnabled;
+                if (bytesRec.Valid)
+                {
+                    bytesRec.Dispose();
+                }
+
+                if (countRec.Valid)
+                {
+                    countRec.Dispose();
+                }
+            }
+
+            if (pathAAvailable)
+            {
+                yield return null;
+                StopPathACapture();
+                pathAOverflow = GetPathAOverflowCount();
+                ReadPathABoundaryEvents(pathAConnectFrame, pathADisconnectFrame, pathABoundaryEvents);
             }
 
             // Verify all return values outside measured loops
@@ -533,22 +589,29 @@ namespace UnityKits.Pathfinding.Tests
             }
 
             Assert.That(File.Exists(rawPath), Is.True, $"Path-B raw file missing: {rawPath}");
+            Assert.That(pathCWrapped, Is.False, "Path-C recorder wrapped in H verification");
 
             var extracted = CrowdProfilerRawReader.ExtractRawProfile(rawPath);
             CrowdProfilerRawReader.WriteJson(extracted, Path.Combine(workDir, "h_bench_pathb_extracted.json"));
 
             var runId = Environment.GetEnvironmentVariable("CROWD_RUN_ID") ?? "local-h-run";
-            var bootId = Environment.GetEnvironmentVariable("CROWD_BOOT_ID")
-                ?? $"unity-{Process.GetCurrentProcess().Id}-{Stopwatch.GetTimestamp()}";
+            var bootId = CrowdProfilerRawReader.DeriveRuntimeBootId();
             var candidateSha = Environment.GetEnvironmentVariable("CROWD_CANDIDATE_SHA") ?? "unknown";
             var configSha = Environment.GetEnvironmentVariable("CROWD_CONFIG_SHA256") ?? "unknown";
+            var comparisonSet = Environment.GetEnvironmentVariable("CROWD_COMPARISON_SET") ?? "local-h";
+            var scheduledStr = Environment.GetEnvironmentVariable("CROWD_SCHEDULED_COUNT") ?? "1";
+            var scheduledCount = int.TryParse(scheduledStr, out var parsedSched) ? parsedSched : 1;
             var trialStr = Environment.GetEnvironmentVariable("CROWD_TRIAL") ?? "1";
             var trial = int.TryParse(trialStr, out var parsedTrial) ? parsedTrial : 1;
             var seedStr = Environment.GetEnvironmentVariable("CROWD_SEED") ?? "41";
             var seed = int.TryParse(seedStr, out var parsedSeed) ? parsedSeed : 41;
             var burstEnabled = Unity.Burst.BurstCompiler.Options.EnableBurstCompilation;
+            var burstVersion = ReadBurstVersionFromLock();
+            var systemLoad = ReadSystemLoadAvg();
             var safetyChecks = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobDebuggerEnabled;
             var workerCount = Unity.Jobs.LowLevel.Unsafe.JobsUtility.JobWorkerCount;
+            var actualInputId = ComputeHActualInputId(volume, startVoxel, goalVoxel, solveIters, chIters);
+            var pathCLen = Math.Min(pathCBytesList.Count, pathCCountList.Count);
 
             var sb = new StringBuilder(65536);
             sb.AppendLine("{");
@@ -558,20 +621,25 @@ namespace UnityKits.Pathfinding.Tests
             sb.AppendLine($"    \"boot_id\": \"{EscapeJson(bootId)}\",");
             sb.AppendLine($"    \"candidate_sha\": \"{EscapeJson(candidateSha)}\",");
             sb.AppendLine($"    \"config_sha256\": \"{EscapeJson(configSha)}\",");
+            sb.AppendLine($"    \"comparison_set\": \"{EscapeJson(comparisonSet)}\",");
+            sb.AppendLine($"    \"scheduled_count\": {scheduledCount},");
             sb.AppendLine("    \"case_id\": \"H_EDITMODE_BENCH\",");
             sb.AppendLine($"    \"trial\": {trial},");
             sb.AppendLine($"    \"seed\": {seed},");
-            sb.AppendLine("    \"actual_input_id\": \"HPA_6x1x6_0.5m_wall_x48_z0_72_solve20_ch1000\"");
+            sb.AppendLine($"    \"actual_input_id\": \"{EscapeJson(actualInputId)}\"");
             sb.AppendLine("  },");
             sb.AppendLine("  \"environment\": {");
             sb.AppendLine($"    \"unity_version\": \"{EscapeJson(Application.unityVersion)}\",");
             sb.AppendLine($"    \"burst_enabled\": {(burstEnabled ? "true" : "false")},");
+            sb.AppendLine($"    \"burst_version\": \"{EscapeJson(burstVersion)}\",");
             sb.AppendLine($"    \"safety_checks\": {(safetyChecks ? "true" : "false")},");
             sb.AppendLine($"    \"job_worker_count\": {workerCount},");
             sb.AppendLine($"    \"cpu_model\": \"{EscapeJson(SystemInfo.processorType)}\",");
             sb.AppendLine($"    \"cpu_logical_cores\": {SystemInfo.processorCount},");
+            sb.AppendLine($"    \"system_load\": \"{EscapeJson(systemLoad)}\",");
             sb.AppendLine($"    \"os\": \"{EscapeJson(SystemInfo.operatingSystem)}\"");
             sb.AppendLine("  },");
+            sb.AppendLine($"  \"raw_profile_sha256\": \"{EscapeJson(extracted.RawProfileSha256)}\",");
             sb.AppendLine(
                 "  \"required_markers\": [\"HpaStar.EmptySolve\", \"HpaStar.Solve20\", \"HpaStar.EmptyChannel\", \"HpaStar.Channel1000\"],"
             );
@@ -582,6 +650,58 @@ namespace UnityKits.Pathfinding.Tests
             sb.AppendLine($"  \"empty_channel_thread_bytes\": {emptyChThreadBytes},");
             sb.AppendLine($"  \"channel_1000_thread_bytes\": {chThreadBytes},");
             sb.AppendLine($"  \"path_b_frames\": {extracted.FrameCount},");
+            sb.AppendLine($"  \"path_c_sample_count\": {pathCLen},");
+            sb.AppendLine($"  \"path_c_wrapped\": {(pathCWrapped ? "true" : "false")},");
+            sb.AppendLine("  \"path_c_samples\": [");
+            for (var i = 0; i < pathCLen; i++)
+            {
+                var c = i + 1 < pathCLen ? "," : string.Empty;
+                sb.AppendLine(
+                    $"    {{\"sample_index\": {i}, \"bytes\": {pathCBytesList[i].Value}, \"count\": {pathCCountList[i].Value}}}{c}"
+                );
+            }
+
+            sb.AppendLine("  ],");
+            long pathAConnectCount = 0;
+            long pathAConnectBytes = 0;
+            long pathADisconnectCount = 0;
+            long pathADisconnectBytes = 0;
+            for (var i = 0; i < pathABoundaryEvents.Count; i++)
+            {
+                var row = pathABoundaryEvents[i];
+                if (row.Frame == pathAConnectFrame)
+                {
+                    pathAConnectCount++;
+                    pathAConnectBytes += row.Bytes;
+                }
+                else
+                {
+                    pathADisconnectCount++;
+                    pathADisconnectBytes += row.Bytes;
+                }
+            }
+
+            sb.AppendLine("  \"path_a_boundary\": {");
+            sb.AppendLine($"    \"available\": {(pathAAvailable ? "true" : "false")},");
+            sb.AppendLine($"    \"overflow_count\": {pathAOverflow},");
+            sb.AppendLine($"    \"connect_native_frame\": {pathAConnectFrame},");
+            sb.AppendLine($"    \"disconnect_native_frame\": {pathADisconnectFrame},");
+            sb.AppendLine($"    \"connect_frame_count\": {pathAConnectCount},");
+            sb.AppendLine($"    \"connect_frame_bytes\": {pathAConnectBytes},");
+            sb.AppendLine($"    \"disconnect_frame_count\": {pathADisconnectCount},");
+            sb.AppendLine($"    \"disconnect_frame_bytes\": {pathADisconnectBytes},");
+            sb.AppendLine("    \"boundary_events\": [");
+            for (var i = 0; i < pathABoundaryEvents.Count; i++)
+            {
+                var row = pathABoundaryEvents[i];
+                var c = i + 1 < pathABoundaryEvents.Count ? "," : string.Empty;
+                sb.AppendLine(
+                    $"      {{\"native_frame\": {row.Frame}, \"timestamp_ns\": {row.TimestampNs}, \"thread_id\": {row.ThreadId}, \"bytes\": {row.Bytes}, \"in_target\": {(row.InTarget ? "true" : "false")}, \"top_marker\": \"{EscapeJson(row.TopMarker)}\"}}{c}"
+                );
+            }
+
+            sb.AppendLine("    ]");
+            sb.AppendLine("  },");
             sb.AppendLine("  \"solve_returns\": [");
             for (var i = 0; i < solveIters; i++)
             {
@@ -613,9 +733,244 @@ namespace UnityKits.Pathfinding.Tests
             Assert.That(extracted.FrameCount, Is.GreaterThan(0));
         }
 
+        private static string ComputeHActualInputId(
+            VoxelVolumeData volume,
+            int3 startVoxel,
+            int3 goalVoxel,
+            int solveIters,
+            int chIters
+        )
+        {
+            var chunkCount = volume.ChunkMap.Count();
+            var raw =
+                $"HPA|vs={volume.VoxelSize:F3}|chunks={chunkCount}|start={startVoxel.x},{startVoxel.y},{startVoxel.z}|goal={goalVoxel.x},{goalVoxel.y},{goalVoxel.z}|solve={solveIters}|ch={chIters}";
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            var hash = sha.ComputeHash(Encoding.UTF8.GetBytes(raw));
+            var sb = new StringBuilder(32);
+            sb.Append("hpa-");
+            for (var i = 0; i < 8; i++)
+            {
+                sb.Append(hash[i].ToString("x2"));
+            }
+
+            return sb.ToString();
+        }
+
+        private static string ReadBurstVersionFromLock()
+        {
+            try
+            {
+                var lockPath = Path.GetFullPath(
+                    Path.Combine(Application.dataPath, "..", "Packages", "packages-lock.json")
+                );
+                if (File.Exists(lockPath))
+                {
+                    var text = File.ReadAllText(lockPath);
+                    var keyIdx = text.IndexOf("\"com.unity.burst\": {", StringComparison.Ordinal);
+                    if (keyIdx < 0)
+                    {
+                        keyIdx = text.IndexOf("\"com.unity.burst\":{", StringComparison.Ordinal);
+                    }
+                    if (keyIdx >= 0)
+                    {
+                        var verIdx = text.IndexOf("\"version\"", keyIdx, StringComparison.Ordinal);
+                        if (verIdx >= 0)
+                        {
+                            var q1 = text.IndexOf('"', text.IndexOf(':', verIdx) + 1);
+                            var q2 = q1 >= 0 ? text.IndexOf('"', q1 + 1) : -1;
+                            if (q1 >= 0 && q2 > q1)
+                            {
+                                return text.Substring(q1 + 1, q2 - q1 - 1);
+                            }
+                        }
+                    }
+                }
+            }
+            catch
+            {
+                // fallback below
+            }
+
+            return typeof(Unity.Burst.BurstCompiler).Assembly.GetName().Version?.ToString() ?? "unknown";
+        }
+
+        private static string ReadSystemLoadAvg()
+        {
+            try
+            {
+                if (File.Exists("/proc/loadavg"))
+                {
+                    var parts = File.ReadAllText("/proc/loadavg").Trim().Split(' ');
+                    if (parts.Length >= 3)
+                    {
+                        return $"{parts[0]} {parts[1]} {parts[2]}";
+                    }
+                }
+            }
+            catch
+            {
+                // ignore
+            }
+
+            return "unavailable";
+        }
+
         private static string EscapeJson(string s)
         {
             return (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+#if UNITY_EDITOR_LINUX
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern int CrowdPathA_IsLoaded();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern long CrowdPathA_GetFrameIndex();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern void CrowdPathA_StartCapture();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern void CrowdPathA_StopCapture();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern int CrowdPathA_GetEventCount();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern int CrowdPathA_GetOverflowCount();
+
+        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
+        private static extern int CrowdPathA_GetEvent(
+            int index,
+            out long frame,
+            out long timestampNs,
+            out ulong threadId,
+            out long bytes,
+            out int inTarget,
+            byte[] markerBuf,
+            int markerBufLen
+        );
+#endif
+
+        private static bool IsPathAAvailable()
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                return CrowdPathA_IsLoaded() != 0;
+            }
+            catch
+            {
+                return false;
+            }
+#else
+            return false;
+#endif
+        }
+
+        private static long GetPathAFrameIndex()
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                return CrowdPathA_GetFrameIndex();
+            }
+            catch
+            {
+                return -1;
+            }
+#else
+            return -1;
+#endif
+        }
+
+        private static void StartPathACapture()
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                CrowdPathA_StartCapture();
+            }
+            catch
+            {
+                // unavailable
+            }
+#endif
+        }
+
+        private static void StopPathACapture()
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                CrowdPathA_StopCapture();
+            }
+            catch
+            {
+                // unavailable
+            }
+#endif
+        }
+
+        private static int GetPathAOverflowCount()
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                return CrowdPathA_GetOverflowCount();
+            }
+            catch
+            {
+                return 0;
+            }
+#else
+            return 0;
+#endif
+        }
+
+        private static void ReadPathABoundaryEvents(
+            long connectFrame,
+            long disconnectFrame,
+            List<(long Frame, long TimestampNs, ulong ThreadId, long Bytes, bool InTarget, string TopMarker)> dst
+        )
+        {
+#if UNITY_EDITOR_LINUX
+            try
+            {
+                var count = CrowdPathA_GetEventCount();
+                var buf = new byte[96];
+                for (var i = 0; i < count; i++)
+                {
+                    if (
+                        CrowdPathA_GetEvent(
+                            i,
+                            out var frame,
+                            out var ts,
+                            out var tid,
+                            out var bytes,
+                            out var inTarget,
+                            buf,
+                            buf.Length
+                        ) != 0
+                        && (frame == connectFrame || frame == disconnectFrame)
+                    )
+                    {
+                        var len = 0;
+                        while (len < buf.Length && buf[len] != 0)
+                        {
+                            len++;
+                        }
+
+                        var marker = len > 0 ? Encoding.UTF8.GetString(buf, 0, len) : string.Empty;
+                        dst.Add((frame, ts, tid, bytes, inTarget != 0, marker));
+                    }
+                }
+            }
+            catch
+            {
+                // unavailable
+            }
+#endif
         }
     }
 }

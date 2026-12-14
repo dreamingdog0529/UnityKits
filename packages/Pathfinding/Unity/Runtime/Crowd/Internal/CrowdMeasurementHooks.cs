@@ -44,6 +44,10 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         StepDrain = 15,
         DelayedControl = 16,
         FinalDrainControl = 17,
+        GroundFieldUpdate = 18,
+        SurfaceRayCollect = 19,
+        SurfaceFieldUpdate = 20,
+        AirQueryQueue = 21,
     }
 
     internal struct CrowdMeasurementSpanRow
@@ -58,31 +62,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public long EndTick;
         public long Hz;
         public int ThreadId;
-        public byte Executed;
-        public byte IsReservedOnly;
         public int Count;
-    }
-
-    internal struct CrowdJobExecutionRow
-    {
-        public int WorldId;
-        public long StepId;
-        public int Frame;
-        public long JobId;
-        public long SpanId;
-        public CrowdTraceCategory Category;
-        public CrowdTraceSite Site;
-        public long ReservedTick;
-        public long BeginTick;
-        public long EndTick;
-        public long Hz;
-        public int ThreadId;
-        public int MainThreadId;
-        public byte ExecutedOnWorker;
-        public byte Executed;
-        public byte IsActualJob;
-        public byte IsReservedOnly;
-        public int ItemCount;
     }
 
     internal struct CrowdResourceFactRow
@@ -110,12 +90,40 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public int ExpectedAgentCount;
         public int SyncedAgentCount;
         public int TransformArrayLength;
-        public int TargetIdMismatchCount;
+        public int BindingStartOffset;
+        public int BindingCount;
         public long BeginTick;
         public long EndTick;
         public long Hz;
         public int ThreadId;
-        public byte ExecutedOnWorker;
+    }
+
+    internal struct CrowdSyncBindingRow
+    {
+        public long AgentId;
+        public int LocalIndex;
+        public int ActualTransformId;
+    }
+
+    internal struct CrowdGoalRankRow
+    {
+        public long StepId;
+        public int Rank;
+        public int GoalId;
+        public byte Priority;
+    }
+
+    internal struct CrowdGoalConsumptionRow
+    {
+        public long StepId;
+        public long AgentId;
+        public LocomotionMode Mode;
+        public int RequestedGoalId;
+        public int AssignedSlot;
+        public int EffectiveGoalId;
+        public int GoalRank;
+        public int ConsumingAgentCount;
+        public uint ConsumedWorldVersion;
     }
 
     internal struct CrowdConsumptionFactRow
@@ -132,6 +140,10 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public CrowdSurfaceAvoidanceTier ExecutedSurfaceTier;
         public CrowdSurfaceAvoidanceTier NextSurfaceTier;
         public uint WorldVersion;
+        public int GoalRankStartOffset;
+        public int GoalRankCount;
+        public int GoalConsumptionStartOffset;
+        public int GoalConsumptionCount;
     }
 
     internal struct CrowdInjectionState
@@ -142,9 +154,10 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public byte Armed;
         public int FiredCount;
         public long SpanId;
-        public int Frame;
+        public uint FlowId;
+        public int ScheduleFrame;
+        public int ExecutedFrame;
         public int ExecutedThreadId;
-        public byte ExecutedOnWorker;
         public long BeginTick;
         public long EndTick;
     }
@@ -168,6 +181,12 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public static readonly IntPtr CalibrationSentinelMarker = CreateSpanMarker("Crowd.CalibrationSentinel");
         public static readonly IntPtr SingleAllocProbeMarker = CreateSpanMarker("Crowd.SingleAllocProbe");
         public static readonly IntPtr BackgroundProbeMarker = CreateSpanMarker("Crowd.BackgroundProbe");
+        public static readonly IntPtr SessionBeginMarker = CreateSpanMarker("Crowd.SessionBegin");
+        public static readonly IntPtr SessionEndMarker = CreateSpanMarker("Crowd.SessionEnd");
+        public static readonly IntPtr GroundFieldUpdateMarker = CreateSpanMarker("Crowd.Ground.FieldUpdate");
+        public static readonly IntPtr SurfaceRayCollectMarker = CreateSpanMarker("Crowd.Surface.RayCollect");
+        public static readonly IntPtr SurfaceFieldUpdateMarker = CreateSpanMarker("Crowd.Surface.FieldUpdate");
+        public static readonly IntPtr AirQueryQueueMarker = CreateSpanMarker("Crowd.Air.QueryQueue");
 
         private static IntPtr CreateSpanMarker(string name)
         {
@@ -210,6 +229,43 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 ProfilerUnsafeUtility.EndSample(marker);
             }
         }
+
+        public static void EmitFlow(uint flowId, ProfilerFlowEventType flowType)
+        {
+            if (flowId != 0u)
+            {
+                ProfilerUnsafeUtility.FlowEvent(flowId, flowType);
+            }
+        }
+    }
+
+    internal static class CrowdDelayedControlGate
+    {
+        private static int _released;
+        private static int _currentUnityFrame;
+
+        public static void Reset(int scheduleUnityFrame)
+        {
+            Volatile.Write(ref _currentUnityFrame, scheduleUnityFrame);
+            Volatile.Write(ref _released, 0);
+        }
+
+        public static void Release(int releaseUnityFrame)
+        {
+            Volatile.Write(ref _currentUnityFrame, releaseUnityFrame);
+            Volatile.Write(ref _released, 1);
+        }
+
+        public static int WaitUntilReleasedOrTimeout(int maxWaitMs)
+        {
+            var deadline = Stopwatch.GetTimestamp() + (Stopwatch.Frequency * maxWaitMs) / 1000L;
+            while (Volatile.Read(ref _released) == 0 && Stopwatch.GetTimestamp() < deadline)
+            {
+                Thread.Sleep(1);
+            }
+
+            return Volatile.Read(ref _currentUnityFrame);
+        }
     }
 
     // Burst disabled intentionally: executes a controlled 1-shot managed allocation inside the real Job dependency chain.
@@ -217,19 +273,31 @@ namespace UnityKits.Pathfinding.Crowd.Internal
     {
         public int PayloadBytes;
         public long SpanId;
-        public int MainThreadId;
+        public uint FlowId;
         public int SlotIndex;
         public byte IsDelayedControl;
+        public byte WaitForDelayedGate;
         public NativeArray<CrowdInjectionState> States;
 
         public void Execute()
         {
+            var execFrame = 0;
+            if (WaitForDelayedGate != 0)
+            {
+                execFrame = CrowdDelayedControlGate.WaitUntilReleasedOrTimeout(500);
+            }
+
             var marker =
                 IsDelayedControl != 0
                     ? CrowdMeasurementMarkers.DelayedControlProbeMarker
                     : CrowdMeasurementMarkers.InjectionProbeMarker;
             var t0 = Stopwatch.GetTimestamp();
             CrowdMeasurementMarkers.BeginWithSpanId(marker, SpanId);
+            if (FlowId != 0u)
+            {
+                CrowdMeasurementMarkers.EmitFlow(FlowId, ProfilerFlowEventType.Next);
+            }
+
             var payload = new byte[PayloadBytes];
             payload[0] = 1;
             if (PayloadBytes > 1)
@@ -245,51 +313,18 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             var tid = Thread.CurrentThread.ManagedThreadId;
             st.FiredCount += 1;
             st.ExecutedThreadId = tid;
-            st.ExecutedOnWorker = (byte)(tid != MainThreadId ? 1 : 0);
+            if (execFrame > 0)
+            {
+                st.ExecutedFrame = execFrame;
+            }
+
             st.BeginTick = t0;
             st.EndTick = t1;
             States[SlotIndex] = st;
         }
     }
 
-    // Burst disabled intentionally: records actual job-chain start timestamp on the executing worker/main thread with 0 GC.
-    internal struct CrowdJobStartProbeJob : IJob
-    {
-        public int SlotIndex;
-        public NativeArray<CrowdJobExecutionRow> Rows;
-
-        public void Execute()
-        {
-            var row = Rows[SlotIndex];
-            row.BeginTick = Stopwatch.GetTimestamp();
-            Rows[SlotIndex] = row;
-        }
-    }
-
-    // Burst disabled intentionally: records actual job-chain completion timestamp and executing thread with 0 GC.
-    internal struct CrowdJobEndProbeJob : IJob
-    {
-        public int SlotIndex;
-        public NativeArray<CrowdJobExecutionRow> Rows;
-
-        public void Execute()
-        {
-            var t1 = Stopwatch.GetTimestamp();
-            var tid = Thread.CurrentThread.ManagedThreadId;
-            var row = Rows[SlotIndex];
-            if (row.BeginTick == 0L || t1 < row.BeginTick)
-            {
-                row.BeginTick = t1;
-            }
-
-            row.EndTick = t1;
-            row.ThreadId = tid;
-            row.ExecutedOnWorker = (byte)(tid != row.MainThreadId ? 1 : 0);
-            row.Executed = 1;
-            Rows[SlotIndex] = row;
-        }
-    }
-
+    // Clock/worker calibration control job ONLY (never labeled with Ground/Surface/Air).
     internal struct CrowdTimedCalibrationJob : IJob
     {
         public int SpinTicks;
@@ -319,44 +354,54 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public const int MaxInjectionSlots = 24;
 
         private readonly CrowdMeasurementSpanRow[] _spans;
-        private NativeArray<CrowdJobExecutionRow> _jobExecutions;
         private readonly CrowdResourceFactRow[] _resourceFacts;
         private readonly CrowdSyncFactRow[] _syncFacts;
+        private readonly CrowdSyncBindingRow[] _syncBindings;
         private readonly CrowdConsumptionFactRow[] _consumptionFacts;
+        private readonly CrowdGoalRankRow[] _goalRanks;
+        private readonly CrowdGoalConsumptionRow[] _goalConsumptions;
         private NativeArray<CrowdInjectionState> _injections;
         private NativeArray<CrowdInjectionState> _delayedControlStates;
         private readonly int _mainThreadId;
         private int _spanCount;
-        private int _jobExecutionCount;
         private int _resourceFactCount;
         private int _syncFactCount;
+        private int _syncBindingCount;
         private int _consumptionFactCount;
+        private int _goalRankCount;
+        private int _goalConsumptionCount;
         private int _injectionCount;
         private long _nextSpanId = 1L;
-        private long _nextJobId = 1L;
+        private int _nextFlowId = 1000;
         private bool _overflowed;
         private bool _disposed;
 
         public int SpanCount => _spanCount;
-        public int JobExecutionCount => _jobExecutionCount;
         public int ResourceFactCount => _resourceFactCount;
         public int SyncFactCount => _syncFactCount;
+        public int SyncBindingCount => _syncBindingCount;
         public int ConsumptionFactCount => _consumptionFactCount;
+        public int GoalRankCount => _goalRankCount;
+        public int GoalConsumptionCount => _goalConsumptionCount;
         public int InjectionCount => _injectionCount;
         public bool Overflowed => _overflowed;
         public long Frequency => Stopwatch.Frequency;
         public int MainThreadId => _mainThreadId;
 
-        public CrowdMeasurementSink(int maxSpans = 16384, int maxJobExecutions = 4096, int maxSteps = 2048)
+        public CrowdMeasurementSink(
+            int maxSpans = 16384,
+            int maxSteps = 2048,
+            int maxSyncBindings = 524288,
+            int maxGoalConsumptions = 32768
+        )
         {
             _spans = new CrowdMeasurementSpanRow[Math.Max(64, maxSpans)];
-            _jobExecutions = new NativeArray<CrowdJobExecutionRow>(
-                Math.Max(64, maxJobExecutions),
-                Allocator.Persistent
-            );
             _resourceFacts = new CrowdResourceFactRow[Math.Max(64, maxSteps)];
             _syncFacts = new CrowdSyncFactRow[Math.Max(64, maxSteps * 4)];
+            _syncBindings = new CrowdSyncBindingRow[Math.Max(256, maxSyncBindings)];
             _consumptionFacts = new CrowdConsumptionFactRow[Math.Max(64, maxSteps)];
+            _goalRanks = new CrowdGoalRankRow[Math.Max(256, maxSteps * 16)];
+            _goalConsumptions = new CrowdGoalConsumptionRow[Math.Max(256, maxGoalConsumptions)];
             _injections = new NativeArray<CrowdInjectionState>(MaxInjectionSlots, Allocator.Persistent);
             _delayedControlStates = new NativeArray<CrowdInjectionState>(1, Allocator.Persistent);
             _mainThreadId = Thread.CurrentThread.ManagedThreadId;
@@ -365,10 +410,12 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public void Reset()
         {
             _spanCount = 0;
-            _jobExecutionCount = 0;
             _resourceFactCount = 0;
             _syncFactCount = 0;
+            _syncBindingCount = 0;
             _consumptionFactCount = 0;
+            _goalRankCount = 0;
+            _goalConsumptionCount = 0;
             _injectionCount = 0;
             _overflowed = false;
             for (var i = 0; i < _injections.Length; i++)
@@ -381,7 +428,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         public long NextSpanId() => Interlocked.Increment(ref _nextSpanId);
 
-        public long NextJobId() => Interlocked.Increment(ref _nextJobId);
+        public uint NextFlowId() => (uint)Interlocked.Increment(ref _nextFlowId);
 
         public int ArmInjection(CrowdTraceSite site, int payloadBytes, long targetStepId = 0L)
         {
@@ -400,9 +447,10 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 Armed = 1,
                 FiredCount = 0,
                 SpanId = NextSpanId(),
-                Frame = -1,
+                FlowId = NextFlowId(),
+                ScheduleFrame = -1,
+                ExecutedFrame = -1,
                 ExecutedThreadId = 0,
-                ExecutedOnWorker = 0,
                 BeginTick = 0L,
                 EndTick = 0L,
             };
@@ -413,82 +461,20 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         public ReadOnlySpan<CrowdMeasurementSpanRow> GetRecordedSpans() => new(_spans, 0, _spanCount);
 
-        public NativeSlice<CrowdJobExecutionRow> GetRecordedJobExecutions() =>
-            new NativeSlice<CrowdJobExecutionRow>(_jobExecutions, 0, _jobExecutionCount);
-
         public ReadOnlySpan<CrowdResourceFactRow> GetRecordedResourceFacts() =>
             new(_resourceFacts, 0, _resourceFactCount);
 
         public ReadOnlySpan<CrowdSyncFactRow> GetRecordedSyncFacts() => new(_syncFacts, 0, _syncFactCount);
 
+        public ReadOnlySpan<CrowdSyncBindingRow> GetRecordedSyncBindings() => new(_syncBindings, 0, _syncBindingCount);
+
         public ReadOnlySpan<CrowdConsumptionFactRow> GetRecordedConsumptionFacts() =>
             new(_consumptionFacts, 0, _consumptionFactCount);
 
-        public int ReserveJobExecutionSlot(
-            int worldId,
-            long stepId,
-            int frame,
-            long spanId,
-            CrowdTraceCategory category,
-            CrowdTraceSite site,
-            int itemCount,
-            bool isActualJob = true,
-            bool isReservedOnly = false
-        )
-        {
-            if (_jobExecutionCount >= _jobExecutions.Length)
-            {
-                _overflowed = true;
-                return -1;
-            }
+        public ReadOnlySpan<CrowdGoalRankRow> GetRecordedGoalRanks() => new(_goalRanks, 0, _goalRankCount);
 
-            var slot = _jobExecutionCount++;
-            var now = Stopwatch.GetTimestamp();
-            _jobExecutions[slot] = new CrowdJobExecutionRow
-            {
-                WorldId = worldId,
-                StepId = stepId,
-                Frame = frame,
-                JobId = NextJobId(),
-                SpanId = spanId,
-                Category = category,
-                Site = site,
-                ReservedTick = now,
-                BeginTick = 0L,
-                EndTick = 0L,
-                Hz = Stopwatch.Frequency,
-                ThreadId = 0,
-                MainThreadId = _mainThreadId,
-                ExecutedOnWorker = 0,
-                Executed = 0,
-                IsActualJob = (byte)(isActualJob ? 1 : 0),
-                IsReservedOnly = (byte)(isReservedOnly ? 1 : 0),
-                ItemCount = itemCount,
-            };
-            return slot;
-        }
-
-        public JobHandle ScheduleJobStartProbe(int slot, JobHandle dependency)
-        {
-            if (slot < 0)
-            {
-                return dependency;
-            }
-
-            var job = new CrowdJobStartProbeJob { SlotIndex = slot, Rows = _jobExecutions };
-            return job.Schedule(dependency);
-        }
-
-        public JobHandle ScheduleJobEndProbe(int slot, JobHandle dependency)
-        {
-            if (slot < 0)
-            {
-                return dependency;
-            }
-
-            var job = new CrowdJobEndProbeJob { SlotIndex = slot, Rows = _jobExecutions };
-            return job.Schedule(dependency);
-        }
+        public ReadOnlySpan<CrowdGoalConsumptionRow> GetRecordedGoalConsumptions() =>
+            new(_goalConsumptions, 0, _goalConsumptionCount);
 
         public void RecordResourceFact(in CrowdResourceFactRow row)
         {
@@ -501,6 +487,24 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             _resourceFacts[_resourceFactCount++] = row;
         }
 
+        public int BeginSyncBindings() => _syncBindingCount;
+
+        public void RecordSyncBinding(long agentId, int localIndex, int actualTransformId)
+        {
+            if (_syncBindingCount >= _syncBindings.Length)
+            {
+                _overflowed = true;
+                return;
+            }
+
+            _syncBindings[_syncBindingCount++] = new CrowdSyncBindingRow
+            {
+                AgentId = agentId,
+                LocalIndex = localIndex,
+                ActualTransformId = actualTransformId,
+            };
+        }
+
         public void RecordSyncFact(in CrowdSyncFactRow row)
         {
             if (_syncFactCount >= _syncFacts.Length)
@@ -510,6 +514,38 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             }
 
             _syncFacts[_syncFactCount++] = row;
+        }
+
+        public int BeginGoalRanks() => _goalRankCount;
+
+        public void RecordGoalRank(long stepId, int rank, int goalId, byte priority)
+        {
+            if (_goalRankCount >= _goalRanks.Length)
+            {
+                _overflowed = true;
+                return;
+            }
+
+            _goalRanks[_goalRankCount++] = new CrowdGoalRankRow
+            {
+                StepId = stepId,
+                Rank = rank,
+                GoalId = goalId,
+                Priority = priority,
+            };
+        }
+
+        public int BeginGoalConsumptions() => _goalConsumptionCount;
+
+        public void RecordGoalConsumption(in CrowdGoalConsumptionRow row)
+        {
+            if (_goalConsumptionCount >= _goalConsumptions.Length)
+            {
+                _overflowed = true;
+                return;
+            }
+
+            _goalConsumptions[_goalConsumptionCount++] = row;
         }
 
         public void RecordConsumptionFact(in CrowdConsumptionFactRow row)
@@ -532,8 +568,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             CrowdTraceSite site,
             long beginTick,
             long endTick,
-            int count = 0,
-            bool isReservedOnly = false
+            int count = 0
         )
         {
             if (_spanCount >= _spans.Length)
@@ -554,8 +589,6 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 EndTick = endTick,
                 Hz = Stopwatch.Frequency,
                 ThreadId = Thread.CurrentThread.ManagedThreadId,
-                Executed = (byte)(isReservedOnly ? 0 : 1),
-                IsReservedOnly = (byte)(isReservedOnly ? 1 : 0),
                 Count = count,
             };
         }
@@ -576,13 +609,15 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 }
 
                 st.Armed = 0;
-                st.Frame = frame;
+                st.ScheduleFrame = frame;
+                st.ExecutedFrame = frame;
                 var marker =
                     site == CrowdTraceSite.FinalDrainControl
                         ? CrowdMeasurementMarkers.FinalDrainControlProbeMarker
                         : CrowdMeasurementMarkers.InjectionProbeMarker;
                 var t0 = Stopwatch.GetTimestamp();
                 CrowdMeasurementMarkers.BeginWithSpanId(marker, st.SpanId);
+                CrowdMeasurementMarkers.EmitFlow(st.FlowId, ProfilerFlowEventType.Begin);
                 var payload = new byte[st.PayloadBytes];
                 payload[0] = 1;
                 if (st.PayloadBytes > 1)
@@ -591,13 +626,12 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 }
 
                 GC.KeepAlive(payload);
+                CrowdMeasurementMarkers.EmitFlow(st.FlowId, ProfilerFlowEventType.End);
                 CrowdMeasurementMarkers.End(marker);
                 var t1 = Stopwatch.GetTimestamp();
 
-                var tid = Thread.CurrentThread.ManagedThreadId;
                 st.FiredCount += 1;
-                st.ExecutedThreadId = tid;
-                st.ExecutedOnWorker = (byte)(tid != _mainThreadId ? 1 : 0);
+                st.ExecutedThreadId = Thread.CurrentThread.ManagedThreadId;
                 st.BeginTick = t0;
                 st.EndTick = t1;
                 _injections[i] = st;
@@ -621,16 +655,19 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 }
 
                 st.Armed = 0;
-                st.Frame = frame;
+                st.ScheduleFrame = frame;
+                st.ExecutedFrame = frame;
                 _injections[i] = st;
 
+                CrowdMeasurementMarkers.EmitFlow(st.FlowId, ProfilerFlowEventType.Begin);
                 var job = new CrowdAllocationProbeJob
                 {
                     PayloadBytes = st.PayloadBytes,
                     SpanId = st.SpanId,
-                    MainThreadId = _mainThreadId,
+                    FlowId = st.FlowId,
                     SlotIndex = i,
                     IsDelayedControl = (byte)(site == CrowdTraceSite.DelayedControl ? 1 : 0),
+                    WaitForDelayedGate = 0,
                     States = _injections,
                 };
                 current = job.Schedule(current);
@@ -643,33 +680,50 @@ namespace UnityKits.Pathfinding.Crowd.Internal
 
         public CrowdInjectionState GetDelayedControlState() => _delayedControlStates[0];
 
-        public JobHandle ScheduleDelayedControlProbe(int payloadBytes, int frame, out int slot)
+        public JobHandle ScheduleDelayedControlProbe(int payloadBytes, int scheduleFrame, out int slot, out uint flowId)
         {
             slot = 0;
             var spanId = NextSpanId();
+            flowId = NextFlowId();
+            CrowdDelayedControlGate.Reset(scheduleFrame);
             var st = new CrowdInjectionState
             {
                 Site = CrowdTraceSite.DelayedControl,
                 PayloadBytes = payloadBytes,
                 SpanId = spanId,
+                FlowId = flowId,
                 TargetStepId = 0L,
                 Armed = 0,
-                Frame = frame,
+                ScheduleFrame = scheduleFrame,
+                ExecutedFrame = -1,
             };
             _delayedControlStates[0] = st;
 
+            CrowdMeasurementMarkers.EmitFlow(flowId, ProfilerFlowEventType.Begin);
             var job = new CrowdAllocationProbeJob
             {
                 PayloadBytes = st.PayloadBytes,
                 SpanId = st.SpanId,
-                MainThreadId = _mainThreadId,
+                FlowId = flowId,
                 SlotIndex = 0,
                 IsDelayedControl = 1,
+                WaitForDelayedGate = 1,
                 States = _delayedControlStates,
             };
             var handle = job.Schedule();
             JobHandle.ScheduleBatchedJobs();
             return handle;
+        }
+
+        public void ReleaseDelayedControlGate(int currentUnityFrame)
+        {
+            CrowdDelayedControlGate.Release(currentUnityFrame);
+        }
+
+        public void CompleteDelayedControlProbe(JobHandle handle, uint flowId)
+        {
+            handle.Complete();
+            CrowdMeasurementMarkers.EmitFlow(flowId, ProfilerFlowEventType.End);
         }
 
         public void Dispose()
@@ -688,11 +742,6 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             if (_delayedControlStates.IsCreated)
             {
                 _delayedControlStates.Dispose();
-            }
-
-            if (_jobExecutions.IsCreated)
-            {
-                _jobExecutions.Dispose();
             }
         }
     }
