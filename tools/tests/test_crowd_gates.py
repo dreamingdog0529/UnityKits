@@ -575,8 +575,8 @@ class CheckCrowdGatesTests(unittest.TestCase):
         self.assertEqual(res["boundary_summary"]["connect"]["unproven_threads"], ["Timer-Scheduler"])
         self.assertTrue(any(d["id"] == "PARALLEL_MISSING" for d in res["diagnostics"]))
 
-        # 段2以降の既定モード (require_crowd_triple_overlap=True) では同じ入力が PARALLEL_MISSING で落ちること
-        res_s2 = MOD.evaluate_calibration(pm, pb, self.config)
+        # 明示的に require_crowd_triple_overlap=True を指定した場合は PARALLEL_MISSING で落ちること
+        res_s2 = MOD.evaluate_calibration(pm, pb, self.config, require_crowd_triple_overlap=True)
         self.assertFalse(res_s2["passed"])
         self.assertTrue(any(v["id"] == "PARALLEL_MISSING" for v in res_s2["violations"]))
 

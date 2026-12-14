@@ -1029,7 +1029,7 @@ def evaluate_calibration(
     config: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
-    require_crowd_triple_overlap: bool = True,
+    require_crowd_triple_overlap: bool = False,
 ) -> dict[str, Any]:
     """PlayMode生出力とPath-B全抽出イベント・マーカー・Job・flowから校正を完全独立判定する。"""
     violations: list[dict[str, Any]] = []

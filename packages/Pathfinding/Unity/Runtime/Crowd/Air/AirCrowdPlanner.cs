@@ -57,7 +57,7 @@ namespace UnityKits.Pathfinding.Crowd.Air
         private NativeList<AirConfinementEscapeResult> _escapeResults;
 
         private readonly Dictionary<AirSectorKey, SectorPathCacheEntry> _sectorCache = new(1024);
-        private readonly HashSet<AirSectorKey> _queuedSectorKeys = new();
+        private readonly HashSet<AirSectorKey> _queuedSectorKeys = new(64);
 
         private float _elapsedTime;
         private ushort _searchStamp = 1;

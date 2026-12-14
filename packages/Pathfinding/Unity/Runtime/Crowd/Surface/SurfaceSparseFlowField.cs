@@ -238,8 +238,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private readonly Dictionary<int3, ushort>[] _slotChunkDistances = new Dictionary<int3, ushort>[SlotCount];
         private readonly uint[] _slotInterChunkVersions = new uint[SlotCount];
         private readonly Dictionary<int3, byte> _requestedChunkSlotMasks = new(512);
-        private readonly List<int3> _rebuildCandidates = new(32);
-        private readonly List<(int3 Chunk, ushort Dist)> _chunkDijkstraPqScratch = new(128);
+        private readonly List<int3> _rebuildCandidates = new(512);
+        private readonly List<(int3 Chunk, ushort Dist)> _chunkDijkstraPqScratch = new(512);
         private readonly List<(StaticSurfaceChunk Chunk, int Slot)> _pendingInvalidateScratch = new(16);
         private bool _newChunkSeenThisFrame;
         private bool _anyDensityDirty;

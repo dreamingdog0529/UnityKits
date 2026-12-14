@@ -99,6 +99,10 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 BurstCompiler.Options.EnableBurstCompileSynchronously = prevBurstSync;
             }
 
+            // Pre-initialize Mono Thread.CurrentThread wrappers on all job workers before Profiler recording starts
+            // so CrowdAllocationProbeJob.Execute() does not trigger an 80 B Thread wrapper allocation mid-calibration.
+            new WarmupWorkerManagedThreadsJob().Schedule(16, 1).Complete();
+
             using var rig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(cfg.SmallWorldSeed);
             using var sink = new CrowdMeasurementSink(8192, 512, 32768, 4096);
             rig.World.AttachMeasurementSink(sink);
@@ -651,6 +655,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         private static string Escape(string s)
         {
             return (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
+        }
+
+        private struct WarmupWorkerManagedThreadsJob : IJobParallelFor
+        {
+            public void Execute(int index)
+            {
+                _ = System.Threading.Thread.CurrentThread.ManagedThreadId;
+            }
         }
     }
 }

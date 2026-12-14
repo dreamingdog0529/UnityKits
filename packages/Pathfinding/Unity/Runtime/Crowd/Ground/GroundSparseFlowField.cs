@@ -455,7 +455,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private readonly uint[] _slotInterDijkstraVersions = new uint[SlotCount];
         private NativeParallelHashMap<int2, GroundTileBurstView> _burstTileViews;
         private NativeList<int2> _activeDensityTiles;
-        private readonly HashSet<int2> _activeDensityTileSet = new();
+        private readonly HashSet<int2> _activeDensityTileSet = new(256);
         private NativeList<byte> _densityMaxScratch;
         private NativeArray<byte> _portalChangedScratch;
         private NativeList<GroundTileIntegrateTask> _batchTasksScratch;
@@ -466,15 +466,15 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private NativeList<int> _extractBfsScratch;
         private NativeList<GroundTileExtractionResult> _extractResultsScratch;
         private readonly List<float3> _dijkstraGoalsScratch = new(16);
-        private readonly HashSet<int> _dijkstraReachedIslandsScratch = new();
-        private readonly HashSet<int> _dijkstraSurrogateIslandsScratch = new();
-        private readonly List<((int2 Tile, byte Island) Key, ushort Dist)> _dijkstraPqScratch = new(128);
-        private readonly List<int2> _densityCandidates = new(32);
+        private readonly HashSet<int> _dijkstraReachedIslandsScratch = new(128);
+        private readonly HashSet<int> _dijkstraSurrogateIslandsScratch = new(128);
+        private readonly List<((int2 Tile, byte Island) Key, ushort Dist)> _dijkstraPqScratch = new(1024);
+        private readonly List<int2> _densityCandidates = new(128);
         private readonly Dictionary<
             (byte IslandA, byte IslandB),
             (int Count, int MidSpanA, int MidSpanB, float3 SumPos, byte CanAtoB, byte CanBtoA)
         > _pairAccumulatorScratch = new(16);
-        private readonly HashSet<int2> _dirtyTileSetScratch = new();
+        private readonly HashSet<int2> _dirtyTileSetScratch = new(128);
         private readonly HashSet<int> _removedPortalIdScratch = new(64);
         private readonly Stack<int> _freePortalSlots = new(64);
         private readonly Queue<(int2 Tile, byte LocalIsland)> _globalIslandQueueScratch = new(128);
@@ -482,7 +482,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private int _densityRefreshCursor;
         private bool _newTileSeenThisFrame;
         private bool _globalIslandsDirty;
-        private readonly Dictionary<(int2 Tile, byte LocalIsland), int> _globalIslandIds = new();
+        private readonly Dictionary<(int2 Tile, byte LocalIsland), int> _globalIslandIds = new(1024);
         private readonly Dictionary<int, List<(int2 Tile, byte LocalIsland)>> _globalIslandMembers = new(128);
         private readonly Dictionary<(int2 Tile, byte LocalIsland), ushort>[] _slotIslandDistances = new Dictionary<
             (int2 Tile, byte LocalIsland),
@@ -493,7 +493,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             int
         >[SlotCount];
         private readonly Dictionary<int2, byte> _requestedTileSlotMasks = new(512);
-        private readonly List<int2> _rebuildCandidates = new(32);
+        private readonly List<int2> _rebuildCandidates = new(256);
 
         private NativeList<GroundTileSeed> _seedScratch;
         private long _totalStaticBytes;
@@ -555,8 +555,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             _extractResultsScratch = new NativeList<GroundTileExtractionResult>(16, Allocator.Persistent);
             for (var s = 0; s < SlotCount; s++)
             {
-                _slotIslandDistances[s] = new Dictionary<(int2, byte), ushort>(512);
-                _slotBestPortalToGoal[s] = new Dictionary<(int2, byte), int>(512);
+                _slotIslandDistances[s] = new Dictionary<(int2, byte), ushort>(1024);
+                _slotBestPortalToGoal[s] = new Dictionary<(int2, byte), int>(1024);
             }
 
             // Pre-allocate managed entry wrappers to keep runtime tile activation and destruction 0 B GC
