@@ -400,16 +400,24 @@ def _make_valid_b() -> dict:
                 "outer_end_tick": base + 1_000_000,
                 "shared_begin_tick": base + 10_000,
                 "shared_end_tick": base + 100_000,
+                "destruction_begin_tick": base + 100_000,
+                "destruction_end_tick": base + 120_000,
                 "internal_sync_begin_tick": base + 800_000,
                 "internal_sync_end_tick": base + 810_000,
                 "transform_sync_begin_tick": base + 820_000,
                 "transform_sync_end_tick": base + 900_000,
                 "sync_window_begin_tick": base + 800_000,
                 "sync_window_end_tick": base + 900_000,
-                "ground_begin_tick": base + 200_000,
+                "ground_pre_begin_tick": base + 120_000,
+                "ground_pre_end_tick": base + 200_000,
+                "ground_begin_tick": base + 120_000,
                 "ground_end_tick": base + 700_000,
+                "surface_pre_begin_tick": base + 120_000,
+                "surface_pre_end_tick": base + 180_000,
                 "surface_begin_tick": base + 200_000,
                 "surface_end_tick": base + 650_000,
+                "air_pre_begin_tick": base + 120_000,
+                "air_pre_end_tick": base + 150_000,
                 "air_begin_tick": base + 200_000,
                 "air_end_tick": base + 400_000,
             }
@@ -950,6 +958,172 @@ class CheckCrowdGatesTests(unittest.TestCase):
             }
         )
         self.assertEqual(cat, "unknown")
+
+    # === 段2再是正: 独立判定器 3欠陥の再発防止ユニットテスト ===
+    def test_calibration_default_requires_crowd_triple_overlap(self) -> None:
+        pm, pb = _make_valid_calibration()
+        pb["job_samples"] = [
+            {"name": "BurstGroundCrowdAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 0", "thread_id": 101, "start_ns": 1000, "end_ns": 2000},
+            {"name": "BurstSurfaceOrcaAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 1", "thread_id": 102, "start_ns": 2000, "end_ns": 3000},
+            {"name": "BurstAirCrowdAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 2", "thread_id": 103, "start_ns": 3000, "end_ns": 4000},
+        ]
+        # デフォルト引数で PARALLEL_MISSING を強制
+        res = MOD.evaluate_calibration(pm, pb, self.config)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "PARALLEL_MISSING" for v in res["violations"]))
+
+        # evaluate_ticket 経路でも同様に PARALLEL_MISSING で落ちること
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            raw_prof = td / "cal.raw"
+            raw_prof.write_bytes(b"dummy-raw-profile")
+            raw_sha = MOD.sha256_file(raw_prof)
+            pm["raw_profile_sha256"] = raw_sha
+            pb["raw_profile_sha256"] = raw_sha
+            (td / "pm.json").write_text(json.dumps(pm), encoding="utf-8")
+            (td / "pb.json").write_text(json.dumps(pb), encoding="utf-8")
+            xml_path = td / "results.xml"
+            xml_path.write_text('<test-run total="1" passed="1" failed="0" skipped="0" inconclusive="0"></test-run>', encoding="utf-8")
+            ticket = {
+                "run_id": "test-cal-default",
+                "candidate_sha": DUMMY_SHA,
+                "config_sha256": MOD.sha256_file(CONFIG_PATH),
+                "comparison_set": "stage2-unit",
+                "scheduled_count": 1,
+                "trial": 1,
+                "seed": 41,
+                "environment": _make_env(),
+                "cases": [
+                    {
+                        "case_id": "M_CAL_SMALL_WORLD",
+                        "role": "calibration",
+                        "raw_path": "pm.json",
+                        "pathb_extracted_path": "pb.json",
+                        "raw_profile_path": "cal.raw",
+                        "unity_xml_path": "results.xml",
+                    }
+                ],
+            }
+            ticket_path = td / "ticket.json"
+            ticket_path.write_text(json.dumps(ticket), encoding="utf-8")
+            report = MOD.evaluate_ticket(ticket_path, CONFIG_PATH)
+            self.assertFalse(report["cases"][0]["passed"])
+            self.assertTrue(any(v["id"] == "PARALLEL_MISSING" for v in report["cases"][0]["violations"]))
+
+    def test_b_span_coverage_uncovered_pre_gap_rejected_and_pre_union_counted(self) -> None:
+        # 1. shared_end -> ground_begin 間に 0.10ms の未説明ギャップがあれば SPAN_COVERAGE で落ちる
+        b_gap = _make_valid_b()
+        for fr in b_gap["frames"]:
+            base = fr["step_id"] * 10_000_000
+            for k in (
+                "destruction_begin_tick",
+                "destruction_end_tick",
+                "ground_pre_begin_tick",
+                "ground_pre_end_tick",
+                "surface_pre_begin_tick",
+                "surface_pre_end_tick",
+                "air_pre_begin_tick",
+                "air_pre_end_tick",
+            ):
+                del fr[k]
+            fr["ground_begin_tick"] = base + 200_000
+        res_gap = MOD.evaluate_benchmark_case(b_gap, self.config)
+        self.assertFalse(res_gap["passed"])
+        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_gap["violations"]))
+
+        # 2. surface_pre_step (0.50ms) + surface_main (0.50ms) 非重複の和集合が 1.00ms > 0.95ms として検出される
+        b_pre = _make_valid_b()
+        for fr in b_pre["frames"]:
+            base = fr["step_id"] * 10_000_000
+            fr["surface_pre_begin_tick"] = base + 120_000
+            fr["surface_pre_end_tick"] = base + 620_000
+            fr["surface_begin_tick"] = base + 650_000
+            fr["surface_end_tick"] = base + 1_150_000
+            fr["outer_end_tick"] = base + 1_500_000
+        res_pre = MOD.evaluate_benchmark_case(b_pre, self.config)
+        self.assertFalse(res_pre["passed"])
+        self.assertEqual(res_pre["recomputed_ms"]["surface"]["p95_ms"], "1.0000")
+        self.assertTrue(any("surface" in v["detail"].lower() for v in res_pre["violations"]))
+
+    def test_b_pathb_pathc_interior_mismatch_rejected_and_boundary_recorded(self) -> None:
+        b_raw = _make_valid_b()
+        b_raw["raw_profile_sha256"] = DUMMY_RAW_SHA
+        b_raw["path_c_frames"] = [{"frame": i, "bytes": 0, "count": 0} for i in range(424)]
+        # 境界フレーム0にだけ Path-C 側の背景差分がある場合は boundary_bc_diffs に記録され通る
+        b_raw["path_c_frames"][0] = {"frame": 0, "bytes": 527, "count": 11}
+        pb_ok = {
+            "raw_profile_sha256": DUMMY_RAW_SHA,
+            "first_frame": 0,
+            "last_frame": 423,
+            "frame_count": 424,
+            "markers": [],
+            "job_samples": b_raw["job_samples"],
+            "events": [],
+        }
+        res_ok = MOD.evaluate_benchmark_case(b_raw, self.config, pb_raw=pb_ok)
+        self.assertTrue(res_ok["passed"], f"Expected boundary-only B/C diff to pass, got {res_ok['violations']}")
+        self.assertEqual(len(res_ok["gc"]["boundary_bc_diffs"]), 1)
+        self.assertEqual(res_ok["gc"]["boundary_bc_diffs"][0]["frame"], 0)
+
+        # 内側フレーム 50 に Path-B / Path-C 不一致があれば GC_INCOMPLETE で落ちる
+        b_bad = copy.deepcopy(b_raw)
+        b_bad["path_c_frames"][50] = {"frame": 50, "bytes": 128, "count": 1}
+        res_bad = MOD.evaluate_benchmark_case(b_bad, self.config, pb_raw=pb_ok)
+        self.assertFalse(res_bad["passed"])
+        self.assertTrue(any(v["id"] == "GC_INCOMPLETE" for v in res_bad["violations"]))
+
+    def test_ticket_case_id_mismatch_raw_sha_and_benchmark_exit_code(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            xml_path = td / "results.xml"
+            xml_path.write_text('<test-run total="1" passed="1" failed="0" skipped="0" inconclusive="0"></test-run>', encoding="utf-8")
+            raw_prof = td / "b.raw"
+            raw_prof.write_bytes(b"actual-raw-bytes")
+            b_raw = _make_valid_b()
+            b_raw["case_id"] = "WRONG_CASE_ID"
+            b_raw["raw_profile_sha256"] = DUMMY_RAW_SHA  # deliberately wrong SHA
+            b_pb = {
+                "raw_profile_sha256": DUMMY_RAW_SHA,
+                "first_frame": 0,
+                "last_frame": 421,
+                "frame_count": 422,
+                "markers": [],
+                "job_samples": b_raw["job_samples"],
+                "events": [],
+            }
+            (td / "b_raw.json").write_text(json.dumps(b_raw), encoding="utf-8")
+            (td / "b_pb.json").write_text(json.dumps(b_pb), encoding="utf-8")
+            ticket = {
+                "run_id": "test-ticket-strict",
+                "candidate_sha": DUMMY_SHA,
+                "config_sha256": MOD.sha256_file(CONFIG_PATH),
+                "comparison_set": "stage2-unit",
+                "scheduled_count": 1,
+                "trial": 1,
+                "seed": 41,
+                "environment": _make_env(),
+                "cases": [
+                    {
+                        "case_id": "B_T1_STD_1000_G4_OFF_AUTO",
+                        "role": "benchmark",
+                        "raw_path": "b_raw.json",
+                        "pathb_extracted_path": "b_pb.json",
+                        "raw_profile_path": "b.raw",
+                        "unity_xml_path": "results.xml",
+                    }
+                ],
+            }
+            ticket_path = td / "ticket.json"
+            ticket_path.write_text(json.dumps(ticket), encoding="utf-8")
+            report = MOD.evaluate_ticket(ticket_path, CONFIG_PATH)
+            details = [v["detail"] for v in report["ticket_violations"]]
+            self.assertTrue(any("case_id" in d for d in details), f"Expected case_id violation, got {details}")
+            self.assertTrue(any("sha256" in d.lower() for d in details), f"Expected sha256 violation, got {details}")
+
+            # main() は benchmark ケースの失敗で必ず exit code 1 を返す
+            out_path = td / "report.json"
+            exit_code = MOD.main(["--config", str(CONFIG_PATH), "--ticket", str(ticket_path), "--out", str(out_path)])
+            self.assertEqual(exit_code, 1)
 
 
 if __name__ == "__main__":

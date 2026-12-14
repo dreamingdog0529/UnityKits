@@ -960,7 +960,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
-            // Separate version-dirty tiles (must rebuild up to budget) from congested density-only tiles (smoothly time-sliced 1/frame)
+            // Separate version-dirty tiles (must rebuild up to budget) from congested density-only tiles (smoothly time-sliced 1/frame).
+            // Defer EnsureDynamicTile until after budget selection so unselected requested tiles do not allocate NativeArrays.
             _rebuildCandidates.Clear();
             _densityCandidates.Clear();
             foreach (var kvp in _requestedTileSlotMasks)
@@ -972,7 +973,12 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                var dyn = EnsureDynamicTile(tileCoord, st);
+                if (!_dynamicTiles.TryGetValue(tileCoord, out var dyn))
+                {
+                    _rebuildCandidates.Add(tileCoord);
+                    continue;
+                }
+
                 var needsVersionRebuild = false;
                 for (var s = 0; s < SlotCount; s++)
                 {
@@ -1050,11 +1056,13 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             for (var i = 0; i < selectedCount; i++)
             {
                 var tileCoord = _rebuildCandidates[i];
-                if (
-                    !_staticTiles.TryGetValue(tileCoord, out var st)
-                    || !_dynamicTiles.TryGetValue(tileCoord, out var dyn)
-                    || !_burstTileViews.TryGetValue(tileCoord, out var view)
-                )
+                if (!_staticTiles.TryGetValue(tileCoord, out var st) || st.Spans.Length == 0)
+                {
+                    continue;
+                }
+
+                var dyn = EnsureDynamicTile(tileCoord, st);
+                if (!_burstTileViews.TryGetValue(tileCoord, out var view))
                 {
                     continue;
                 }
@@ -2098,6 +2106,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
+            var totalGlobalIslands = math.max(16, nextGlobalId - 1);
+            _dijkstraReachedIslandsScratch.EnsureCapacity(totalGlobalIslands);
+            _dijkstraSurrogateIslandsScratch.EnsureCapacity(totalGlobalIslands);
             _globalIslandsDirty = false;
         }
 
@@ -2657,7 +2668,18 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             // 2. Per-span border seeding from neighboring tiles using exact neighbor cost when integrated or coarse portal cost otherwise
             var distMap = _slotIslandDistances[slot];
             var baseTileStepCost = _tileDim * BurstGroundTileIntegrateJob.CardinalCostBase;
-            var islandSeededMask = 0ul;
+            var staticIslandSeededMask = 0ul;
+            var dynamicIslandSeededMask = 0ul;
+            for (var si = initialSeedLen; si < _seedScratch.Length; si++)
+            {
+                var li = st.Spans[_seedScratch[si].LocalSpanIndex].LocalIslandId;
+                if (li < 64)
+                {
+                    staticIslandSeededMask |= 1ul << li;
+                }
+            }
+
+            var hasStaticSeed = _seedScratch.Length > initialSeedLen;
             SeedBorderSpansFromNeighborTile(
                 st,
                 dyn,
@@ -2665,7 +2687,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 new int2(1, 0),
                 distMap,
                 baseTileStepCost,
-                ref islandSeededMask
+                ref staticIslandSeededMask,
+                ref dynamicIslandSeededMask,
+                ref hasStaticSeed
             );
             SeedBorderSpansFromNeighborTile(
                 st,
@@ -2674,7 +2698,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 new int2(-1, 0),
                 distMap,
                 baseTileStepCost,
-                ref islandSeededMask
+                ref staticIslandSeededMask,
+                ref dynamicIslandSeededMask,
+                ref hasStaticSeed
             );
             SeedBorderSpansFromNeighborTile(
                 st,
@@ -2683,7 +2709,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 new int2(0, 1),
                 distMap,
                 baseTileStepCost,
-                ref islandSeededMask
+                ref staticIslandSeededMask,
+                ref dynamicIslandSeededMask,
+                ref hasStaticSeed
             );
             SeedBorderSpansFromNeighborTile(
                 st,
@@ -2692,7 +2720,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 new int2(0, -1),
                 distMap,
                 baseTileStepCost,
-                ref islandSeededMask
+                ref staticIslandSeededMask,
+                ref dynamicIslandSeededMask,
+                ref hasStaticSeed
             );
 
             for (byte li = 0; li < st.LocalIslandCount; li++)
@@ -2703,9 +2733,11 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                var isSeeded = li < 64 && (islandSeededMask & (1ul << li)) != 0ul;
-                if (!isSeeded && _islandToPortals.TryGetValue(islandKey, out var pList))
+                var isStaticallySeeded = li < 64 && (staticIslandSeededMask & (1ul << li)) != 0ul;
+                var hasDynamicCandidate = li < 64 && (dynamicIslandSeededMask & (1ul << li)) != 0ul;
+                if (!isStaticallySeeded && _islandToPortals.TryGetValue(islandKey, out var pList))
                 {
+                    var fallbackFlag = hasDynamicCandidate ? (byte)1 : (byte)0;
                     for (var i = 0; i < pList.Count; i++)
                     {
                         var p = _portals[pList[i]];
@@ -2735,19 +2767,32 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                                     InitialCost = seedCost,
                                     OutwardDirX = (sbyte)math.clamp(deltaTile.x, -1, 1),
                                     OutwardDirZ = (sbyte)math.clamp(deltaTile.y, -1, 1),
+                                    IsIslandFallback = fallbackFlag,
                                 }
                             );
+                            if (fallbackFlag == 0)
+                            {
+                                hasStaticSeed = true;
+                            }
                         }
                     }
                 }
 
-                // Surrogate fallback seed when this tile was chosen as the closest reachable surrogate in a disconnected island
-                if (myDist == 0 && _seedScratch.Length == initialSeedLen && st.Spans.Length > 0)
+                // Surrogate fallback seed when this tile was chosen as the closest reachable surrogate in a disconnected island.
+                // Mark as IsIslandFallback=2 when dynamic seeds exist so the worker activates it if all dynamic seeds resolve unreachable.
+                if (myDist == 0 && !hasStaticSeed && st.Spans.Length > 0)
                 {
                     var bestSpan = FindSpanClosestToAnyGoal(st, li, slot, goalManager);
                     if (bestSpan >= 0)
                     {
-                        _seedScratch.Add(new GroundTileSeed { LocalSpanIndex = bestSpan, InitialCost = 0 });
+                        _seedScratch.Add(
+                            new GroundTileSeed
+                            {
+                                LocalSpanIndex = bestSpan,
+                                InitialCost = 0,
+                                IsIslandFallback = _seedScratch.Length > initialSeedLen ? (byte)2 : (byte)0,
+                            }
+                        );
                     }
                 }
             }
@@ -2760,7 +2805,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             int2 offset,
             Dictionary<(int2, byte), ushort> distMap,
             int baseTileStepCost,
-            ref ulong islandSeededMask
+            ref ulong staticIslandSeededMask,
+            ref ulong dynamicIslandSeededMask,
+            ref bool hasStaticSeed
         )
         {
             var nbTile = st.TileCoord + offset;
@@ -2872,8 +2919,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                                     NeighborCellPtr = nbCellPtr,
                                     NeighborAddedCost = (ushort)addedCost,
                                     HasDynamicNeighbor = 1,
+                                    IsIslandFallback = 0,
                                 }
                             );
+                        }
+
+                        if (sp.LocalIslandId < 64)
+                        {
+                            dynamicIslandSeededMask |= 1ul << sp.LocalIslandId;
                         }
                     }
                     else
@@ -2887,12 +2940,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                                 OutwardDirX = (sbyte)math.clamp(offset.x, -1, 1),
                                 OutwardDirZ = (sbyte)math.clamp(offset.y, -1, 1),
                                 HasDynamicNeighbor = 0,
+                                IsIslandFallback = 0,
                             }
                         );
-                    }
-                    if (sp.LocalIslandId < 64)
-                    {
-                        islandSeededMask |= 1ul << sp.LocalIslandId;
+                        hasStaticSeed = true;
+                        if (sp.LocalIslandId < 64)
+                        {
+                            staticIslandSeededMask |= 1ul << sp.LocalIslandId;
+                        }
                     }
                 }
             }

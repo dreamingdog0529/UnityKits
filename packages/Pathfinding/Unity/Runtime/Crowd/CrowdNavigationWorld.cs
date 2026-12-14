@@ -350,6 +350,7 @@ namespace UnityKits.Pathfinding.Crowd
         private NativeArray<int> _groundActiveSlotMaskScratch;
         private NativeList<int3> _surfaceAgentChunksScratch;
         private NativeList<byte> _surfaceAgentMissingScratch;
+        private readonly Dictionary<int3, byte> _surfaceUniqueRequestsScratch = new(256);
         private NativeList<byte> _airConfinedScratch;
         private NativeList<byte> _airDirectLosScratch;
         private NativeList<int> _airTargetGoalIdScratch;
@@ -357,9 +358,21 @@ namespace UnityKits.Pathfinding.Crowd
         private NativeList<float> _airTargetGoalRadiusScratch;
         private NativeList<float3> _groundSnapshotPositions;
         private NativeList<float3> _groundSnapshotVelocities;
+        private NativeArray<long> _groundPreEndTickScratch;
+        private NativeArray<long> _surfacePreEndTickScratch;
+        private NativeArray<long> _airPreEndTickScratch;
         private NativeArray<long> _groundEndTickScratch;
         private NativeArray<long> _surfaceEndTickScratch;
         private NativeArray<long> _airEndTickScratch;
+
+        internal long LastDestructionBeginTick { get; private set; }
+        internal long LastDestructionEndTick { get; private set; }
+        internal long LastGroundPreBeginTick { get; private set; }
+        internal long LastGroundPreEndTick { get; private set; }
+        internal long LastSurfacePreBeginTick { get; private set; }
+        internal long LastSurfacePreEndTick { get; private set; }
+        internal long LastAirPreBeginTick { get; private set; }
+        internal long LastAirPreEndTick { get; private set; }
 
         private struct CrowdModeTimestampJob : IJob
         {
@@ -369,6 +382,36 @@ namespace UnityKits.Pathfinding.Crowd
             public void Execute()
             {
                 OutEndTick[0] = Stopwatch.GetTimestamp();
+            }
+        }
+
+        private static long IntervalUnionTicks(long b1, long e1, long b2, long e2)
+        {
+            var len1 = e1 > b1 ? e1 - b1 : 0L;
+            var len2 = e2 > b2 ? e2 - b2 : 0L;
+            if (len1 == 0L)
+            {
+                return len2;
+            }
+
+            if (len2 == 0L)
+            {
+                return len1;
+            }
+
+            var overlap = math.min(e1, e2) - math.max(b1, b2);
+            return overlap > 0L ? len1 + len2 - overlap : len1 + len2;
+        }
+
+        private static void AccumulateSurfaceChunkRequest(Dictionary<int3, byte> map, int3 cc, byte slotBit)
+        {
+            if (map.TryGetValue(cc, out var cur))
+            {
+                map[cc] = (byte)(cur | slotBit);
+            }
+            else
+            {
+                map[cc] = slotBit;
             }
         }
 
@@ -682,6 +725,9 @@ namespace UnityKits.Pathfinding.Crowd
                 _airTargetGoalRadiusScratch = new NativeList<float>(math.max(64, initCap / 3), Allocator.Persistent);
                 _groundSnapshotPositions = new NativeList<float3>(initCap, Allocator.Persistent);
                 _groundSnapshotVelocities = new NativeList<float3>(initCap, Allocator.Persistent);
+                _groundPreEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
+                _surfacePreEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
+                _airPreEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
                 _groundEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
                 _surfaceEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
                 _airEndTickScratch = new NativeArray<long>(1, Allocator.Persistent);
@@ -1878,6 +1924,8 @@ namespace UnityKits.Pathfinding.Crowd
                 );
             }
 
+            LastDestructionBeginTick = destT0;
+            LastDestructionEndTick = destT1;
             var destructionMs = (destT1 - destT0) * TicksToMs;
 
             // Phase 3..5: True 3-Mode Parallel DAG (Ground / Surface / Air execute concurrently on distinct workers)
@@ -1910,11 +1958,17 @@ namespace UnityKits.Pathfinding.Crowd
                 _airTargetGoalRadiusScratch.ResizeUninitialized(aCount);
             }
 
-            // Stage A: Schedule all 3 mode PreStep jobs in parallel and join once
+            // Stage A: Schedule all 3 mode PreStep jobs in parallel with per-mode completion timestamps
             var preStepT0 = destT1;
+            _groundPreEndTickScratch[0] = preStepT0;
+            _surfacePreEndTickScratch[0] = preStepT0;
+            _airPreEndTickScratch[0] = preStepT0;
             JobHandle preG = default;
+            JobHandle preGDone = default;
             JobHandle preS = default;
+            JobHandle preSDone = default;
             JobHandle preA = default;
+            JobHandle preADone = default;
             BurstSurfaceFootholdAndFlowJob surfaceFhJob = default;
 
             if (gActive)
@@ -1936,6 +1990,7 @@ namespace UnityKits.Pathfinding.Crowd
                     OutMissingTiles = _groundMissingTilesScratch,
                     OutActiveSlotMask = _groundActiveSlotMaskScratch,
                 }.Schedule();
+                preGDone = new CrowdModeTimestampJob { OutEndTick = _groundPreEndTickScratch }.Schedule(preG);
             }
 
             if (sActive)
@@ -1964,6 +2019,7 @@ namespace UnityKits.Pathfinding.Crowd
                     AgentChunkMissing = _surfaceAgentMissingScratch.AsArray().GetSubArray(0, sCount),
                 };
                 preS = surfaceFhJob.Schedule(sCount, 32);
+                preSDone = new CrowdModeTimestampJob { OutEndTick = _surfacePreEndTickScratch }.Schedule(preS);
             }
 
             if (aActive)
@@ -1992,18 +2048,15 @@ namespace UnityKits.Pathfinding.Crowd
                     OutDistancesToGoal = _airPool.DistancesToGoal.AsArray(),
                     OutStatuses = _airPool.Statuses.AsArray(),
                 }.Schedule(aCount, 32);
+                preADone = new CrowdModeTimestampJob { OutEndTick = _airPreEndTickScratch }.Schedule(preA);
             }
 
             if (gActive || sActive || aActive)
             {
                 JobHandle.ScheduleBatchedJobs();
-                JobHandle.CombineDependencies(preG, preS, preA).Complete();
-                preG.Complete();
-                preS.Complete();
-                preA.Complete();
             }
 
-            // Stage B: Main-thread prep + asynchronous scheduling of all 3 mode chains (no per-mode Complete barriers)
+            // Stage B: Per-mode pre-step completion + main-thread prep + asynchronous scheduling of all 3 mode chains
             _groundEndTickScratch[0] = 0L;
             _surfaceEndTickScratch[0] = 0L;
             _airEndTickScratch[0] = 0L;
@@ -2030,7 +2083,9 @@ namespace UnityKits.Pathfinding.Crowd
                         CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepGroundMarker, groundSpanId);
                     }
 
-                    gT0 = Stopwatch.GetTimestamp();
+                    preGDone.Complete();
+                    preG.Complete();
+                    gT0 = preStepT0;
                     gChain = ScheduleGroundModeChain(dt, invCellSize, budget, hasGoals, activeGoals, in ro);
                     groundDoneHandle = new CrowdModeTimestampJob { OutEndTick = _groundEndTickScratch }.Schedule(
                         gChain
@@ -2052,7 +2107,9 @@ namespace UnityKits.Pathfinding.Crowd
                         );
                     }
 
-                    sT0 = Stopwatch.GetTimestamp();
+                    preSDone.Complete();
+                    preS.Complete();
+                    sT0 = gActive ? Stopwatch.GetTimestamp() : preStepT0;
                     sChain = ScheduleSurfaceModeChain(
                         dt,
                         invCellSize,
@@ -2079,7 +2136,9 @@ namespace UnityKits.Pathfinding.Crowd
                         CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepAirMarker, airSpanId);
                     }
 
-                    aT0 = Stopwatch.GetTimestamp();
+                    preADone.Complete();
+                    preA.Complete();
+                    aT0 = (gActive || sActive) ? Stopwatch.GetTimestamp() : preStepT0;
                     aChain = ScheduleAirModeChain(dt, invCellSize, budget, hasGoals, in ro);
                     airDoneHandle = new CrowdModeTimestampJob { OutEndTick = _airEndTickScratch }.Schedule(aChain);
                     JobHandle.ScheduleBatchedJobs();
@@ -2093,6 +2152,7 @@ namespace UnityKits.Pathfinding.Crowd
             {
                 if (gActive || sActive || aActive)
                 {
+                    JobHandle.CombineDependencies(preGDone, preSDone, preADone).Complete();
                     JobHandle.CombineDependencies(groundDoneHandle, surfaceDoneHandle, airDoneHandle).Complete();
                     groundDoneHandle.Complete();
                     surfaceDoneHandle.Complete();
@@ -2104,6 +2164,13 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             var parallelJoinT1 = Stopwatch.GetTimestamp();
+
+            LastGroundPreBeginTick = preStepT0;
+            LastGroundPreEndTick = gActive ? math.max(preStepT0, _groundPreEndTickScratch[0]) : preStepT0;
+            LastSurfacePreBeginTick = preStepT0;
+            LastSurfacePreEndTick = sActive ? math.max(preStepT0, _surfacePreEndTickScratch[0]) : preStepT0;
+            LastAirPreBeginTick = preStepT0;
+            LastAirPreEndTick = aActive ? math.max(preStepT0, _airPreEndTickScratch[0]) : preStepT0;
 
             if (aActive)
             {
@@ -2163,9 +2230,9 @@ namespace UnityKits.Pathfinding.Crowd
                 );
             }
 
-            var groundMs = (gT1 - gT0) * TicksToMs;
-            var surfaceMs = (sT1 - sT0) * TicksToMs;
-            var airMs = (aT1 - aT0) * TicksToMs;
+            var groundMs = IntervalUnionTicks(LastGroundPreBeginTick, LastGroundPreEndTick, gT0, gT1) * TicksToMs;
+            var surfaceMs = IntervalUnionTicks(LastSurfacePreBeginTick, LastSurfacePreEndTick, sT0, sT1) * TicksToMs;
+            var airMs = IntervalUnionTicks(LastAirPreBeginTick, LastAirPreEndTick, aT0, aT1) * TicksToMs;
 
             _surfaceTierController.RecordFrameAndEvaluate(_surfacePool.ActiveCount, surfaceMs);
             var nextSurfaceTier = _surfaceTierController.ActiveTier;
@@ -2212,59 +2279,67 @@ namespace UnityKits.Pathfinding.Crowd
                     syncT1,
                     _groundPool.ActiveCount + _surfacePool.ActiveCount + _airPool.ActiveCount
                 );
-                sink.RecordResourceFact(
-                    new CrowdResourceFactRow
-                    {
-                        StepId = _stepId,
-                        Frame = frame,
-                        SharedBytes = _memoryTracker.SharedBytes,
-                        GroundBytes = _memoryTracker.GroundBytes,
-                        SurfaceBytes = _memoryTracker.SurfaceBytes,
-                        AirBytes = _memoryTracker.AirBytes,
-                        TotalBytes = _memoryTracker.TotalBytes,
-                        PeakTotalBytes = _peakTotalMemoryBytes,
-                        GroundActiveTiles = _groundField.ActiveDynamicTileCount,
-                        SurfaceActiveChunks = _surfaceField.ActiveDynamicChunkCount,
-                        GroundLruEvictions = _groundField.LruEvictionsThisFrame,
-                        SurfaceLruEvictions = _surfaceField.LruEvictionsThisFrame,
-                    }
-                );
-                var rankStart = sink.BeginGoalRanks();
-                var goalCount = _goalManager.ActiveGoalCount;
-                for (var g = 0; g < goalCount; g++)
+                CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.MeasurementRecordMarker, syncSpanId);
+                try
                 {
-                    var gr = activeGoals[g];
-                    sink.RecordGoalRank(_stepId, g + 1, gr.GoalId, gr.Priority);
-                }
-
-                var rankCount = sink.GoalRankCount - rankStart;
-                var consStart = sink.BeginGoalConsumptions();
-                RecordModeGoalConsumptions(sink, LocomotionMode.Ground, _groundPool, activeGoals, goalCount);
-                RecordModeGoalConsumptions(sink, LocomotionMode.Surface, _surfacePool, activeGoals, goalCount);
-                RecordModeGoalConsumptions(sink, LocomotionMode.Air, _airPool, activeGoals, goalCount);
-                var consCount = sink.GoalConsumptionCount - consStart;
-
-                sink.RecordConsumptionFact(
-                    new CrowdConsumptionFactRow
+                    sink.RecordResourceFact(
+                        new CrowdResourceFactRow
+                        {
+                            StepId = _stepId,
+                            Frame = frame,
+                            SharedBytes = _memoryTracker.SharedBytes,
+                            GroundBytes = _memoryTracker.GroundBytes,
+                            SurfaceBytes = _memoryTracker.SurfaceBytes,
+                            AirBytes = _memoryTracker.AirBytes,
+                            TotalBytes = _memoryTracker.TotalBytes,
+                            PeakTotalBytes = _peakTotalMemoryBytes,
+                            GroundActiveTiles = _groundField.ActiveDynamicTileCount,
+                            SurfaceActiveChunks = _surfaceField.ActiveDynamicChunkCount,
+                            GroundLruEvictions = _groundField.LruEvictionsThisFrame,
+                            SurfaceLruEvictions = _surfaceField.LruEvictionsThisFrame,
+                        }
+                    );
+                    var rankStart = sink.BeginGoalRanks();
+                    var goalCount = _goalManager.ActiveGoalCount;
+                    for (var g = 0; g < goalCount; g++)
                     {
-                        StepId = _stepId,
-                        Frame = frame,
-                        ActiveGoalCount = goalCount,
-                        GroundAgentCount = _groundPool.ActiveCount,
-                        SurfaceAgentCount = _surfacePool.ActiveCount,
-                        AirAgentCount = _airPool.ActiveCount,
-                        AirQueriesExecuted = _airPlanner.QueriesExecutedThisFrame,
-                        AirConfinementEscapes = _airPlanner.EscapesExecutedThisFrame,
-                        PendingDestructionChunks = _destructionQueue.PendingChunkCount,
-                        ExecutedSurfaceTier = executedSurfaceTier,
-                        NextSurfaceTier = nextSurfaceTier,
-                        WorldVersion = _volume.WorldVersion,
-                        GoalRankStartOffset = rankStart,
-                        GoalRankCount = rankCount,
-                        GoalConsumptionStartOffset = consStart,
-                        GoalConsumptionCount = consCount,
+                        var gr = activeGoals[g];
+                        sink.RecordGoalRank(_stepId, g + 1, gr.GoalId, gr.Priority);
                     }
-                );
+
+                    var rankCount = sink.GoalRankCount - rankStart;
+                    var consStart = sink.BeginGoalConsumptions();
+                    RecordModeGoalConsumptions(sink, LocomotionMode.Ground, _groundPool, activeGoals, goalCount);
+                    RecordModeGoalConsumptions(sink, LocomotionMode.Surface, _surfacePool, activeGoals, goalCount);
+                    RecordModeGoalConsumptions(sink, LocomotionMode.Air, _airPool, activeGoals, goalCount);
+                    var consCount = sink.GoalConsumptionCount - consStart;
+
+                    sink.RecordConsumptionFact(
+                        new CrowdConsumptionFactRow
+                        {
+                            StepId = _stepId,
+                            Frame = frame,
+                            ActiveGoalCount = goalCount,
+                            GroundAgentCount = _groundPool.ActiveCount,
+                            SurfaceAgentCount = _surfacePool.ActiveCount,
+                            AirAgentCount = _airPool.ActiveCount,
+                            AirQueriesExecuted = _airPlanner.QueriesExecutedThisFrame,
+                            AirConfinementEscapes = _airPlanner.EscapesExecutedThisFrame,
+                            PendingDestructionChunks = _destructionQueue.PendingChunkCount,
+                            ExecutedSurfaceTier = executedSurfaceTier,
+                            NextSurfaceTier = nextSurfaceTier,
+                            WorldVersion = _volume.WorldVersion,
+                            GoalRankStartOffset = rankStart,
+                            GoalRankCount = rankCount,
+                            GoalConsumptionStartOffset = consStart,
+                            GoalConsumptionCount = consCount,
+                        }
+                    );
+                }
+                finally
+                {
+                    CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.MeasurementRecordMarker);
+                }
             }
 
             var syncMs = (syncT1 - syncT0) * TicksToMs;
@@ -2571,6 +2646,7 @@ namespace UnityKits.Pathfinding.Crowd
             var hadMissingChunk = false;
             var surfaceSlotMask = 0;
             var allowSeamPrewarm = _surfaceField.StaticChunkCount <= 96;
+            _surfaceUniqueRequestsScratch.Clear();
             for (var i = 0; i < count; i++)
             {
                 if (_surfacePool.ActiveFlags[i] == 0)
@@ -2583,35 +2659,35 @@ namespace UnityKits.Pathfinding.Crowd
                 );
                 surfaceSlotMask |= slotBit;
                 var cc = _surfaceAgentChunksScratch[i];
-                _surfaceField.RequestChunkActive(cc, slotBit);
+                AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc, slotBit);
                 if (allowSeamPrewarm)
                 {
                     var localV = VoxelMathUnity.VoxelToLocal(ro.WorldToVoxel(_surfacePool.Positions[i]));
                     if (localV.x <= 1)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(-1, 0, 0), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(-1, 0, 0), slotBit);
                     }
                     else if (localV.x >= VoxelGridCoord.ChunkSize - 2)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(1, 0, 0), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(1, 0, 0), slotBit);
                     }
 
                     if (localV.y <= 1)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(0, -1, 0), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(0, -1, 0), slotBit);
                     }
                     else if (localV.y >= VoxelGridCoord.ChunkSize - 2)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(0, 1, 0), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(0, 1, 0), slotBit);
                     }
 
                     if (localV.z <= 1)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(0, 0, -1), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(0, 0, -1), slotBit);
                     }
                     else if (localV.z >= VoxelGridCoord.ChunkSize - 2)
                     {
-                        _surfaceField.RequestChunkActive(cc + new int3(0, 0, 1), slotBit);
+                        AccumulateSurfaceChunkRequest(_surfaceUniqueRequestsScratch, cc + new int3(0, 0, 1), slotBit);
                     }
                 }
 
@@ -2619,6 +2695,11 @@ namespace UnityKits.Pathfinding.Crowd
                 {
                     hadMissingChunk = true;
                 }
+            }
+
+            foreach (var kvp in _surfaceUniqueRequestsScratch)
+            {
+                _surfaceField.RequestChunkActive(kvp.Key, kvp.Value);
             }
 
             JobHandle surfaceAvoidDep = default;
@@ -3186,6 +3267,21 @@ namespace UnityKits.Pathfinding.Crowd
             if (_groundSnapshotVelocities.IsCreated)
             {
                 _groundSnapshotVelocities.Dispose();
+            }
+
+            if (_groundPreEndTickScratch.IsCreated)
+            {
+                _groundPreEndTickScratch.Dispose();
+            }
+
+            if (_surfacePreEndTickScratch.IsCreated)
+            {
+                _surfacePreEndTickScratch.Dispose();
+            }
+
+            if (_airPreEndTickScratch.IsCreated)
+            {
+                _airPreEndTickScratch.Dispose();
             }
 
             if (_groundEndTickScratch.IsCreated)

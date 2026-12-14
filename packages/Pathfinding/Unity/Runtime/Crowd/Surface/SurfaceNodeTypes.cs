@@ -169,6 +169,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         public ushort NeighborNodeCost;
         public byte HasDynamicNeighbor;
+        public byte IsBorderSeed;
     }
 
     internal struct SurfaceFootholdResult

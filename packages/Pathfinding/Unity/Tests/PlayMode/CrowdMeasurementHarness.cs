@@ -11,6 +11,7 @@ using Unity.Profiling;
 using UnityEngine;
 using UnityEngine.Jobs;
 using UnityKits.Pathfinding.Crowd;
+using UnityKits.Pathfinding.Crowd.Internal;
 using UnityKits.Pathfinding.Internal;
 
 namespace UnityKits.Pathfinding.Tests.PlayMode
@@ -289,6 +290,13 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             try
             {
                 using var warmupRig = CreateSmallCalibrationWorld(seed);
+                using var warmupSink = new CrowdMeasurementSink(
+                    maxSpans: 1024,
+                    maxSteps: 64,
+                    maxSyncBindings: 2048,
+                    maxGoalConsumptions: 512
+                );
+                warmupRig.World.AttachMeasurementSink(warmupSink);
                 warmupRig.World.ApplyBoxDestructionImmediate(
                     new Vector3(20f, 1f, 20f),
                     new Vector3(24f, 4f, 24f),
@@ -302,6 +310,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 }
 
                 warmupRig.World.CompletePendingPhysicsQueries();
+                warmupRig.World.AttachMeasurementSink(null);
             }
             finally
             {

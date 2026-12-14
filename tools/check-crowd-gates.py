@@ -204,6 +204,30 @@ def tick_delta_to_ms(begin_tick: int, end_tick: int, hz: int) -> Fraction:
     return Fraction((e - b) * 1000, h)
 
 
+def interval_union_ticks(intervals: list[tuple[int, int]]) -> int:
+    """複数の閉区間 [b, e] の和集合長を厳密な整数 tick で返す。"""
+    cleaned: list[tuple[int, int]] = []
+    for b, e in intervals:
+        if e < b:
+            raise ValueError(f"CLOCK: end_tick ({e}) < begin_tick ({b})")
+        if e > b:
+            cleaned.append((b, e))
+    if not cleaned:
+        return 0
+    cleaned.sort()
+    total = 0
+    cur_b, cur_e = cleaned[0]
+    for b, e in cleaned[1:]:
+        if b <= cur_e:
+            if e > cur_e:
+                cur_e = e
+        else:
+            total += cur_e - cur_b
+            cur_b, cur_e = b, e
+    total += cur_e - cur_b
+    return total
+
+
 def fraction_to_float_str(val: Fraction, digits: int = 6) -> str:
     return f"{float(val):.{digits}f}"
 
@@ -1029,7 +1053,7 @@ def evaluate_calibration(
     config: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
-    require_crowd_triple_overlap: bool = False,
+    require_crowd_triple_overlap: bool = True,
 ) -> dict[str, Any]:
     """PlayMode生出力とPath-B全抽出イベント・マーカー・Job・flowから校正を完全独立判定する。"""
     violations: list[dict[str, Any]] = []
@@ -1755,6 +1779,8 @@ def evaluate_benchmark_case(
     all_series: dict[str, list[Fraction]] = {k: [] for k in metrics_keys}
     transform_sync_steady_series: list[Fraction] = []
     transform_sync_all_series: list[Fraction] = []
+    pre_uncovered_steady_series: list[Fraction] = []
+    pre_uncovered_all_series: list[Fraction] = []
     step_ids_seen: list[int] = []
     step_ids_set: set[int] = set()
 
@@ -1819,19 +1845,73 @@ def evaluate_benchmark_case(
 
             try:
                 outer_ms = tick_delta_to_ms(outer_b, outer_e, hz)
-                shared_ms = tick_delta_to_ms(fr["shared_begin_tick"], fr["shared_end_tick"], hz)
+                sh_b = require_int(fr["shared_begin_tick"], f"frames[{idx}].shared_begin_tick", allow_negative=False)
+                sh_e = require_int(fr["shared_end_tick"], f"frames[{idx}].shared_end_tick", allow_negative=False)
+                shared_ms = tick_delta_to_ms(sh_b, sh_e, hz)
                 sync_ms = tick_delta_to_ms(sw_b, sw_e, hz)
                 ts_ms = tick_delta_to_ms(ts_b, ts_e, hz)
-                ground_ms = tick_delta_to_ms(fr["ground_begin_tick"], fr["ground_end_tick"], hz)
-                surface_ms = tick_delta_to_ms(fr["surface_begin_tick"], fr["surface_end_tick"], hz)
-                air_ms = tick_delta_to_ms(fr["air_begin_tick"], fr["air_end_tick"], hz)
+
+                g_b = require_int(fr["ground_begin_tick"], f"frames[{idx}].ground_begin_tick", allow_negative=False)
+                g_e = require_int(fr["ground_end_tick"], f"frames[{idx}].ground_end_tick", allow_negative=False)
+                s_b = require_int(fr["surface_begin_tick"], f"frames[{idx}].surface_begin_tick", allow_negative=False)
+                s_e = require_int(fr["surface_end_tick"], f"frames[{idx}].surface_end_tick", allow_negative=False)
+                a_b = require_int(fr["air_begin_tick"], f"frames[{idx}].air_begin_tick", allow_negative=False)
+                a_e = require_int(fr["air_end_tick"], f"frames[{idx}].air_end_tick", allow_negative=False)
+
+                g_intervals: list[tuple[int, int]] = [(g_b, g_e)]
+                s_intervals: list[tuple[int, int]] = [(s_b, s_e)]
+                a_intervals: list[tuple[int, int]] = [(a_b, a_e)]
+                if "ground_pre_begin_tick" in fr and "ground_pre_end_tick" in fr:
+                    g_intervals.append(
+                        (
+                            require_int(fr["ground_pre_begin_tick"], f"frames[{idx}].ground_pre_begin_tick", allow_negative=False),
+                            require_int(fr["ground_pre_end_tick"], f"frames[{idx}].ground_pre_end_tick", allow_negative=False),
+                        )
+                    )
+                if "surface_pre_begin_tick" in fr and "surface_pre_end_tick" in fr:
+                    s_intervals.append(
+                        (
+                            require_int(fr["surface_pre_begin_tick"], f"frames[{idx}].surface_pre_begin_tick", allow_negative=False),
+                            require_int(fr["surface_pre_end_tick"], f"frames[{idx}].surface_pre_end_tick", allow_negative=False),
+                        )
+                    )
+                if "air_pre_begin_tick" in fr and "air_pre_end_tick" in fr:
+                    a_intervals.append(
+                        (
+                            require_int(fr["air_pre_begin_tick"], f"frames[{idx}].air_pre_begin_tick", allow_negative=False),
+                            require_int(fr["air_pre_end_tick"], f"frames[{idx}].air_pre_end_tick", allow_negative=False),
+                        )
+                    )
+
+                ground_ms = Fraction(interval_union_ticks(g_intervals) * 1000, hz)
+                surface_ms = Fraction(interval_union_ticks(s_intervals) * 1000, hz)
+                air_ms = Fraction(interval_union_ticks(a_intervals) * 1000, hz)
+
+                # 前段スパン被覆欠け検査: shared_end (または destruction_end) から最速形態開始までの未被覆ギャップ
+                pre_anchor = sh_e
+                if "destruction_begin_tick" in fr and "destruction_end_tick" in fr:
+                    d_b = require_int(fr["destruction_begin_tick"], f"frames[{idx}].destruction_begin_tick", allow_negative=False)
+                    d_e = require_int(fr["destruction_end_tick"], f"frames[{idx}].destruction_end_tick", allow_negative=False)
+                    if d_e < d_b:
+                        raise ValueError(f"CLOCK: destruction end_tick ({d_e}) < begin_tick ({d_b})")
+                    if d_b <= sh_e and d_e > pre_anchor:
+                        pre_anchor = d_e
+                earliest_mode_b = min(
+                    min(b for b, _ in g_intervals),
+                    min(b for b, _ in s_intervals),
+                    min(b for b, _ in a_intervals),
+                )
+                pre_uncovered_ticks = max(0, earliest_mode_b - pre_anchor)
+                pre_uncovered_ms = Fraction(pre_uncovered_ticks * 1000, hz)
             except (KeyError, ValueError) as exc:
                 violations.append({"id": "CLOCK", "detail": f"Step {step_id}: {exc}"})
                 continue
 
             transform_sync_all_series.append(ts_ms)
+            pre_uncovered_all_series.append(pre_uncovered_ms)
             if steady_start <= step_id <= steady_end:
                 transform_sync_steady_series.append(ts_ms)
+                pre_uncovered_steady_series.append(pre_uncovered_ms)
             per_key = {
                 "outer": outer_ms,
                 "shared": shared_ms,
@@ -2087,6 +2167,28 @@ def evaluate_benchmark_case(
             "max_ms": fraction_to_float_str(max(transform_sync_all_series), 4),
         }
 
+    if pre_uncovered_steady_series and pre_uncovered_all_series:
+        pre_unc_p50 = percentile_ceil_1indexed(pre_uncovered_steady_series, 50, 100)
+        pre_unc_p95 = percentile_ceil_1indexed(pre_uncovered_steady_series, 95, 100)
+        pre_unc_max = max(pre_uncovered_all_series)
+        recomputed["pre_uncovered"] = {
+            "steady_window": f"{steady_start}..{steady_end} (N={len(pre_uncovered_steady_series)})",
+            "p50_ms": fraction_to_float_str(pre_unc_p50, 4),
+            "p95_ms": fraction_to_float_str(pre_unc_p95, 4),
+            "max_ms": fraction_to_float_str(pre_unc_max, 4),
+        }
+        # 前段スパン被覆欠け検査: shared_end/destruction_end から最速形態開始までの未被覆ギャップが 0.02 ms 超なら失敗
+        if pre_unc_p50 > Fraction(2, 100) or pre_unc_p95 > Fraction(5, 100):
+            violations.append(
+                {
+                    "id": "SPAN_COVERAGE",
+                    "detail": (
+                        f"Uncovered pre-step gap between shared/destruction and mode spans: "
+                        f"p50={float(pre_unc_p50):.4f} ms, p95={float(pre_unc_p95):.4f} ms, max={float(pre_unc_max):.4f} ms"
+                    ),
+                }
+            )
+
     # 実Jobの三重並列重なりチェック (スピンJob・キュー待ち開始/終了プローブを拒否)
     job_spans = (
         pb_raw.get("job_samples", [])
@@ -2122,26 +2224,101 @@ def evaluate_benchmark_case(
     gc_summary: dict[str, Any]
     if isinstance(pb_raw, dict) and isinstance(pb_raw.get("events"), list):
         pb_events = pb_raw["events"]
-        c_total_bytes = sum(int(r.get("bytes", 0)) for r in path_c_frames if isinstance(r, dict))
-        c_total_count = sum(int(r.get("count", 0)) for r in path_c_frames if isinstance(r, dict))
+        pb_markers = pb_raw.get("markers", []) if isinstance(pb_raw.get("markers"), list) else []
+        pb_jobs = pb_raw.get("job_samples", []) if isinstance(pb_raw.get("job_samples"), list) else []
+
+        c_by_frame: dict[int, tuple[int, int]] = {}
+        c_total_bytes = 0
+        c_total_count = 0
+        for idx_c, r in enumerate(path_c_frames):
+            if not isinstance(r, dict):
+                continue
+            fr_c = require_int(r.get("frame", idx_c), f"path_c_frames[{idx_c}].frame")
+            cb = require_int(r.get("bytes", 0), f"path_c_frames[{idx_c}].bytes")
+            cc = require_int(r.get("count", 0), f"path_c_frames[{idx_c}].count")
+            c_by_frame[fr_c] = (cb, cc)
+            c_total_bytes += cb
+            c_total_count += cc
+
+        b_by_frame: dict[int, list[int]] = {}
+        b_total_bytes = 0
+        b_total_count = 0
         b_target_bytes = 0
         b_target_count = 0
         b_bg_bytes = 0
         b_bg_count = 0
         b_unknown_bytes = 0
         b_unknown_count = 0
+        boundary_unproven_bytes = 0
+        boundary_unproven_count = 0
         target_samples: list[dict[str, Any]] = []
         unknown_samples: list[dict[str, Any]] = []
+
+        all_pf = sorted(
+            set(c_by_frame.keys())
+            | {int(ev.get("frame", 0)) for ev in pb_events if isinstance(ev, dict)}
+            | {int(m.get("frame", 0)) for m in pb_markers if isinstance(m, dict)}
+        )
+        boundary_frames: set[int] = {all_pf[0], all_pf[-1]} if len(all_pf) >= 3 else set()
+
+        # 境界フレームへの群衆マーカー・実群衆Job混入を拒否
+        if boundary_frames:
+            b_crowd_markers = [
+                m
+                for m in pb_markers
+                if int(m.get("frame", -1)) in boundary_frames
+                and any(str(m.get("name", "")).startswith(pfx) for pfx in TARGET_MARKER_PREFIXES)
+            ]
+            if b_crowd_markers:
+                violations.append(
+                    {
+                        "id": "BOUNDARY_CONTAMINATION",
+                        "detail": (
+                            f"B boundary frame {b_crowd_markers[0].get('frame')} contains crowd marker "
+                            f"{b_crowd_markers[0].get('name')!r} (count={len(b_crowd_markers)})"
+                        ),
+                    }
+                )
+            b_real_jobs = [
+                j
+                for j in pb_jobs
+                if int(j.get("frame", -1)) in boundary_frames
+                and _classify_real_crowd_job_mode(str(j.get("name", j.get("job_name", "")) or "")) is not None
+            ]
+            if b_real_jobs:
+                violations.append(
+                    {
+                        "id": "BOUNDARY_CONTAMINATION",
+                        "detail": (
+                            f"B boundary frame {b_real_jobs[0].get('frame')} contains real crowd job "
+                            f"{b_real_jobs[0].get('name')!r} (count={len(b_real_jobs)})"
+                        ),
+                    }
+                )
+
         for ev in pb_events:
+            ev_fr = int(ev.get("frame", -1))
             ev_b = int(ev.get("bytes", 0))
+            b_by_frame.setdefault(ev_fr, [0, 0])
+            b_by_frame[ev_fr][0] += ev_b
+            b_by_frame[ev_fr][1] += 1
+            b_total_bytes += ev_b
+            b_total_count += 1
             attr, reason = classify_pathb_event(ev)
             if attr in ("target_main", "target_job"):
                 b_target_bytes += ev_b
                 b_target_count += 1
+                if ev_fr in boundary_frames:
+                    violations.append(
+                        {
+                            "id": "BOUNDARY_CONTAMINATION",
+                            "detail": f"B boundary frame {ev_fr} contains target allocation {ev_b} B",
+                        }
+                    )
                 if len(target_samples) < 10:
                     target_samples.append(
                         {
-                            "frame": ev.get("frame"),
+                            "frame": ev_fr,
                             "bytes": ev_b,
                             "active_marker": ev.get("active_marker", ""),
                             "parent_chain": ev.get("parent_chain", ""),
@@ -2152,19 +2329,59 @@ def evaluate_benchmark_case(
                 b_bg_bytes += ev_b
                 b_bg_count += 1
             else:
-                b_unknown_bytes += ev_b
-                b_unknown_count += 1
-                if len(unknown_samples) < 10:
-                    unknown_samples.append(
-                        {
-                            "frame": ev.get("frame"),
-                            "bytes": ev_b,
-                            "thread_name": ev.get("thread_name", ""),
-                            "parent_chain": ev.get("parent_chain", ""),
-                            "callstack": ev.get("callstack", [])[:6],
-                            "reason": reason,
-                        }
-                    )
+                if ev_fr in boundary_frames:
+                    boundary_unproven_bytes += ev_b
+                    boundary_unproven_count += 1
+                else:
+                    b_unknown_bytes += ev_b
+                    b_unknown_count += 1
+                    if len(unknown_samples) < 10:
+                        unknown_samples.append(
+                            {
+                                "frame": ev_fr,
+                                "bytes": ev_b,
+                                "thread_name": ev.get("thread_name", ""),
+                                "parent_chain": ev.get("parent_chain", ""),
+                                "callstack": ev.get("callstack", [])[:6],
+                                "reason": reason,
+                            }
+                        )
+
+        # Path-B vs Path-C フレーム別突合 (境界差分は記録、内点不一致は GC_INCOMPLETE)
+        interior_bc_mismatch_frames = 0
+        interior_bc_mismatch_samples: list[dict[str, Any]] = []
+        boundary_bc_diffs: list[dict[str, Any]] = []
+        for fr_k in all_pf:
+            cb, cc = c_by_frame.get(fr_k, (0, 0))
+            bb, bc = b_by_frame.get(fr_k, [0, 0])
+            if (cb, cc) != (bb, bc):
+                diff_row = {
+                    "frame": fr_k,
+                    "path_c_bytes": cb,
+                    "path_c_count": cc,
+                    "path_b_bytes": bb,
+                    "path_b_count": bc,
+                    "diff_bytes": bb - cb,
+                    "diff_count": bc - cc,
+                }
+                if fr_k in boundary_frames:
+                    boundary_bc_diffs.append(diff_row)
+                else:
+                    interior_bc_mismatch_frames += 1
+                    if len(interior_bc_mismatch_samples) < 10:
+                        interior_bc_mismatch_samples.append(diff_row)
+
+        if interior_bc_mismatch_frames > 0:
+            violations.append(
+                {
+                    "id": "GC_INCOMPLETE",
+                    "detail": (
+                        f"B Path-B vs Path-C interior mismatch on {interior_bc_mismatch_frames} frame(s); "
+                        f"first={interior_bc_mismatch_samples[0]}"
+                    ),
+                }
+            )
+
         if b_target_bytes > 0 or b_target_count > 0:
             violations.append(
                 {
@@ -2182,6 +2399,10 @@ def evaluate_benchmark_case(
         gc_summary = {
             "c_total_bytes": c_total_bytes,
             "c_total_count": c_total_count,
+            "b_total_bytes": b_total_bytes,
+            "b_total_count": b_total_count,
+            "total_bc_diff_bytes": b_total_bytes - c_total_bytes,
+            "total_bc_diff_count": b_total_count - c_total_count,
             "path_b_total_events": len(pb_events),
             "target_bytes": b_target_bytes,
             "target_count": b_target_count,
@@ -2189,6 +2410,12 @@ def evaluate_benchmark_case(
             "background_proven_count": b_bg_count,
             "unknown_bytes": b_unknown_bytes,
             "unknown_count": b_unknown_count,
+            "boundary_frames": sorted(boundary_frames),
+            "boundary_unproven_bytes": boundary_unproven_bytes,
+            "boundary_unproven_count": boundary_unproven_count,
+            "boundary_bc_diffs": boundary_bc_diffs,
+            "interior_bc_mismatch_frames": interior_bc_mismatch_frames,
+            "interior_bc_mismatch_samples": interior_bc_mismatch_samples,
             "target_samples": target_samples,
             "unknown_samples": unknown_samples,
         }
@@ -2532,6 +2759,15 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
             continue
 
         raw_data = load_strict_json(raw_path)
+        raw_case_id = str(raw_data.get("case_id", ""))
+        if raw_case_id != case_id:
+            violations.append(
+                {
+                    "id": "EVIDENCE",
+                    "detail": f"{case_id}: raw_data.case_id={raw_case_id!r} != ticket entry case_id={case_id!r}",
+                }
+            )
+
         if role in ("calibration", "h_causal_check"):
             pb_rel = entry.get("pathb_extracted_path")
             if not pb_rel:
@@ -2543,10 +2779,14 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                 continue
             pb_data = load_strict_json(pb_path)
 
-            # 生 .raw ファイルの SHA-256 を実ファイルと突合
-            raw_trace_rel = entry.get("raw_profile_path")
-            if raw_trace_rel:
-                rt_path = (base_dir / raw_trace_rel).resolve()
+            # 生 .raw ファイルの SHA-256 を実ファイルと必須突合
+            raw_trace_rel = entry.get("raw_profile_path") or raw_data.get("raw_profile_path")
+            if not raw_trace_rel:
+                violations.append({"id": "EVIDENCE", "detail": f"{case_id}: raw_profile_path missing for Path-B case"})
+            else:
+                rt_path = Path(str(raw_trace_rel))
+                if not rt_path.is_absolute():
+                    rt_path = (base_dir / rt_path).resolve()
                 if not rt_path.exists():
                     violations.append({"id": "EVIDENCE", "detail": f"{case_id}: raw_profile_path missing {rt_path}"})
                 else:
@@ -2560,7 +2800,13 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                         )
 
             if role == "calibration":
-                res = evaluate_calibration(raw_data, pb_data, config, expected_ticket=ticket)
+                res = evaluate_calibration(
+                    raw_data,
+                    pb_data,
+                    config,
+                    expected_ticket=ticket,
+                    require_crowd_triple_overlap=True,
+                )
             else:
                 res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=ticket)
         else:
@@ -2572,9 +2818,13 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
                     violations.append({"id": "EVIDENCE", "detail": f"{case_id}: pathb file missing {pb_path}"})
                     continue
                 pb_data_opt = load_strict_json(pb_path)
-            raw_trace_rel = entry.get("raw_profile_path")
-            if raw_trace_rel:
-                rt_path = (base_dir / raw_trace_rel).resolve()
+            raw_trace_rel = entry.get("raw_profile_path") or (raw_data.get("raw_profile_path") if pb_rel else None)
+            if pb_rel and not raw_trace_rel:
+                violations.append({"id": "EVIDENCE", "detail": f"{case_id}: raw_profile_path missing for Path-B case"})
+            elif raw_trace_rel:
+                rt_path = Path(str(raw_trace_rel))
+                if not rt_path.is_absolute():
+                    rt_path = (base_dir / rt_path).resolve()
                 if not rt_path.exists():
                     violations.append({"id": "EVIDENCE", "detail": f"{case_id}: raw_profile_path missing {rt_path}"})
                 else:
@@ -2647,7 +2897,7 @@ def main(argv: list[str] | None = None) -> int:
     if report["ticket_violations"]:
         return 1
     for c in report["cases"]:
-        if c["role"] in ("calibration", "h_causal_check") and not c["passed"]:
+        if not c["passed"]:
             return 1
     return 0
 

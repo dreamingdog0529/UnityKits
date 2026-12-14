@@ -1051,12 +1051,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             var rawPtr = (byte*)ScratchPoolRaw.GetUnsafePtr();
             var scratchPtr = rawPtr + task.ScratchSlotIndex * CrowdScratchPool.BytesPerSlot;
             var queue = CrowdDialQueuePtr.Initialize(scratchPtr, spanCount);
+            var spans = view.Spans;
             var minSeedCost = int.MaxValue;
             var seedEnd = task.SeedStart + task.SeedCount;
+            var resolvedIslandMask = 0ul;
+            var anyPrimaryResolved = false;
+
             for (var i = task.SeedStart; i < seedEnd; i++)
             {
                 var seed = AllSeeds[i];
-                if ((uint)seed.LocalSpanIndex >= (uint)spanCount)
+                if (seed.IsIslandFallback != 0 || (uint)seed.LocalSpanIndex >= (uint)spanCount)
                 {
                     continue;
                 }
@@ -1064,6 +1068,13 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 if (!TryResolveSeedCost(in seed, out var resolvedCost))
                 {
                     continue;
+                }
+
+                anyPrimaryResolved = true;
+                var li = spans[seed.LocalSpanIndex].LocalIslandId;
+                if (li < 64)
+                {
+                    resolvedIslandMask |= 1ul << li;
                 }
 
                 if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
@@ -1082,12 +1093,80 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
+            var anyAfterIslandFallback = anyPrimaryResolved;
+            for (var i = task.SeedStart; i < seedEnd; i++)
+            {
+                var seed = AllSeeds[i];
+                if (seed.IsIslandFallback != 1 || (uint)seed.LocalSpanIndex >= (uint)spanCount)
+                {
+                    continue;
+                }
+
+                var li = spans[seed.LocalSpanIndex].LocalIslandId;
+                if (li < 64 && (resolvedIslandMask & (1ul << li)) != 0ul)
+                {
+                    continue;
+                }
+
+                if (!TryResolveSeedCost(in seed, out var resolvedCost))
+                {
+                    continue;
+                }
+
+                anyAfterIslandFallback = true;
+                if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                {
+                    slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
+                    {
+                        IntegrationCost = resolvedCost,
+                        FlowX = 0,
+                        FlowZ = 0,
+                    };
+                    queue.PushOrDecrease(seed.LocalSpanIndex, resolvedCost);
+                    if (resolvedCost < minSeedCost)
+                    {
+                        minSeedCost = resolvedCost;
+                    }
+                }
+            }
+
+            if (!anyAfterIslandFallback)
+            {
+                for (var i = task.SeedStart; i < seedEnd; i++)
+                {
+                    var seed = AllSeeds[i];
+                    if (seed.IsIslandFallback != 2 || (uint)seed.LocalSpanIndex >= (uint)spanCount)
+                    {
+                        continue;
+                    }
+
+                    if (!TryResolveSeedCost(in seed, out var resolvedCost))
+                    {
+                        continue;
+                    }
+
+                    if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                    {
+                        slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
+                        {
+                            IntegrationCost = resolvedCost,
+                            FlowX = 0,
+                            FlowZ = 0,
+                        };
+                        queue.PushOrDecrease(seed.LocalSpanIndex, resolvedCost);
+                        if (resolvedCost < minSeedCost)
+                        {
+                            minSeedCost = resolvedCost;
+                        }
+                    }
+                }
+            }
+
             if (minSeedCost < int.MaxValue)
             {
                 queue.Cursor = minSeedCost & CrowdDialQueuePtr.BucketMask;
             }
 
-            var spans = view.Spans;
             var colStart = view.ColumnStart;
             var colCount = view.ColumnCount;
             var density = view.Density;
@@ -1268,6 +1347,19 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             {
                 var seed = AllSeeds[i];
                 if ((uint)seed.LocalSpanIndex >= (uint)spanCount || (seed.OutwardDirX == 0 && seed.OutwardDirZ == 0))
+                {
+                    continue;
+                }
+
+                if (seed.IsIslandFallback == 1)
+                {
+                    var li = spans[seed.LocalSpanIndex].LocalIslandId;
+                    if (li < 64 && (resolvedIslandMask & (1ul << li)) != 0ul)
+                    {
+                        continue;
+                    }
+                }
+                else if (seed.IsIslandFallback == 2 && anyAfterIslandFallback)
                 {
                     continue;
                 }

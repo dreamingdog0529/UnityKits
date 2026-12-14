@@ -76,5 +76,6 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
         public ushort NeighborAddedCost;
         public byte HasDynamicNeighbor;
+        public byte IsIslandFallback;
     }
 }

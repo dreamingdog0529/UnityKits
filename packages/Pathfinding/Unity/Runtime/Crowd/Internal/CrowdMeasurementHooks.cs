@@ -187,6 +187,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
         public static readonly IntPtr SurfaceRayCollectMarker = CreateSpanMarker("Crowd.Surface.RayCollect");
         public static readonly IntPtr SurfaceFieldUpdateMarker = CreateSpanMarker("Crowd.Surface.FieldUpdate");
         public static readonly IntPtr AirQueryQueueMarker = CreateSpanMarker("Crowd.Air.QueryQueue");
+        public static readonly IntPtr MeasurementRecordMarker = CreateSpanMarker("Crowd.MeasurementRecord");
 
         private static IntPtr CreateSpanMarker(string name)
         {

@@ -1286,8 +1286,16 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         [NativeDisableParallelForRestriction]
         public NativeArray<byte> ScratchPoolRaw;
 
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> OutUsedCoarseFlags;
+
         public void Execute(int taskIndex)
         {
+            if (OutUsedCoarseFlags.IsCreated && taskIndex < OutUsedCoarseFlags.Length)
+            {
+                OutUsedCoarseFlags[taskIndex] = 0;
+            }
+
             var task = Tasks[taskIndex];
             var view = task.ChunkView;
             var faceCount = view.NodeCount;
@@ -1309,6 +1317,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             var queue = CrowdDialQueuePtr.Initialize(scratchPtr, faceCount);
             var minSeed = int.MaxValue;
             var seedEnd = task.SeedStart + task.SeedCount;
+            var usedCoarse = false;
+            var gotAnyExact = false;
             for (var i = task.SeedStart; i < seedEnd; i++)
             {
                 var s = AllSeeds[i];
@@ -1318,12 +1328,26 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
 
                 var seedDist = s.InitialDistance;
+                var gotExactThisSeed = false;
                 if (s.HasDynamicNeighbor != 0 && s.NeighborDistPtr != null)
                 {
                     var exactNbDist = *s.NeighborDistPtr;
                     if (exactNbDist < BurstSurfaceChunkIntegrateJob.UnreachableDist - s.NeighborNodeCost)
                     {
                         seedDist = (ushort)(exactNbDist + s.NeighborNodeCost);
+                        gotExactThisSeed = true;
+                    }
+                }
+
+                if (s.IsBorderSeed != 0)
+                {
+                    if (gotExactThisSeed)
+                    {
+                        gotAnyExact = true;
+                    }
+                    else
+                    {
+                        usedCoarse = true;
                     }
                 }
 
@@ -1336,6 +1360,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         minSeed = seedDist;
                     }
                 }
+            }
+
+            if (OutUsedCoarseFlags.IsCreated && taskIndex < OutUsedCoarseFlags.Length)
+            {
+                OutUsedCoarseFlags[taskIndex] = (byte)(usedCoarse && !gotAnyExact ? 1 : 0);
             }
 
             if (minSeed < int.MaxValue)
@@ -1401,6 +1430,9 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         [NativeDisableParallelForRestriction]
         public NativeArray<byte> ScratchPoolRaw;
 
+        [NativeDisableParallelForRestriction]
+        public NativeArray<byte> OutUsedCoarseFlags;
+
         public void Execute()
         {
             var batch = new BurstSurfaceChunkIntegrateBatchJob
@@ -1408,6 +1440,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 Tasks = Tasks,
                 AllSeeds = AllSeeds,
                 ScratchPoolRaw = ScratchPoolRaw,
+                OutUsedCoarseFlags = OutUsedCoarseFlags,
             };
             for (var i = 0; i < Tasks.Length; i++)
             {

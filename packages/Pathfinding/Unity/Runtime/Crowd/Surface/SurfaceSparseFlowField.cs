@@ -255,6 +255,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         private NativeList<SurfaceChunkSeed> _seedScratch;
         private NativeList<SurfaceChunkIntegrateTask> _batchTasksScratch;
+        private NativeList<byte> _batchUsedCoarseScratch;
+        private readonly List<(DynamicSurfaceChunk Dyn, int Slot)> _pendingCoarseTargetsScratch = new(32);
         private NativeParallelHashMap<int3, SurfaceChunkBurstView> _burstChunkViews;
         private NativeList<int3> _extractTargetsScratch;
         private NativeArray<int3> _extractBatchTargetsScratch;
@@ -299,6 +301,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             _seedScratch = new NativeList<SurfaceChunkSeed>(256, Allocator.Persistent);
             _batchTasksScratch = new NativeList<SurfaceChunkIntegrateTask>(
                 CrowdScratchPool.SlotCount,
+                Allocator.Persistent
+            );
+            _batchUsedCoarseScratch = new NativeList<byte>(
+                CrowdScratchPool.SlotCount * SlotCount,
                 Allocator.Persistent
             );
             _burstChunkViews = new NativeParallelHashMap<int3, SurfaceChunkBurstView>(256, Allocator.Persistent);
@@ -527,6 +533,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     synchronousWaveFlush: true
                 )
                 .Complete();
+            CompletePendingFieldJobs();
         }
 
         public JobHandle ScheduleUpdateFields(
@@ -538,7 +545,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             bool synchronousWaveFlush = false
         )
         {
-            _lastIntegrateHandle.Complete();
+            CompletePendingFieldJobs();
             _lastUpdatedChunkCount = 0;
             if (goalManager.ActiveGoalCount == 0)
             {
@@ -607,7 +614,13 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     continue;
                 }
 
-                var dyn = EnsureDynamicChunk(coord, st);
+                // Defer EnsureDynamicChunk until after budget selection so unselected chunks do not allocate NativeArrays.
+                if (!_dynamicChunks.TryGetValue(coord, out var dyn))
+                {
+                    _rebuildCandidates.Add(coord);
+                    continue;
+                }
+
                 var needsAny = false;
                 for (var s = 0; s < SlotCount; s++)
                 {
@@ -651,17 +664,21 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             // Schedule all selected Surface chunk-slot integrations in distance-ring order in one async Burst sequence job.
             // Downstream chunks read exact upstream border distances directly on the worker via SurfaceChunkSeed.NeighborDistPtr.
             _batchTasksScratch.Clear();
+            _batchUsedCoarseScratch.Clear();
+            _pendingCoarseTargetsScratch.Clear();
             _seedScratch.Clear();
             _pendingInvalidateScratch.Clear();
 
             for (var i = 0; i < budget; i++)
             {
                 var coord = _rebuildCandidates[i];
-                if (
-                    !_staticChunks.TryGetValue(coord, out var st)
-                    || !_dynamicChunks.TryGetValue(coord, out var dyn)
-                    || !_burstChunkViews.TryGetValue(coord, out var view)
-                )
+                if (!_staticChunks.TryGetValue(coord, out var st) || st.Nodes.Length == 0)
+                {
+                    continue;
+                }
+
+                var dyn = EnsureDynamicChunk(coord, st);
+                if (!_burstChunkViews.TryGetValue(coord, out var view))
                 {
                     continue;
                 }
@@ -703,6 +720,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                             ScratchSlotIndex = 0,
                         }
                     );
+                    _batchUsedCoarseScratch.Add(0);
+                    _pendingCoarseTargetsScratch.Add((dyn, s));
                     dyn.IntegratedSlotVersions[s] = targetVer;
                     _pendingInvalidateScratch.Add((st, s));
                     rebuiltAnySlot = true;
@@ -801,6 +820,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 Tasks = _batchTasksScratch.AsArray(),
                 AllSeeds = _seedScratch.AsArray(),
                 ScratchPoolRaw = _scratchPool.SurfaceBuffer,
+                OutUsedCoarseFlags = _batchUsedCoarseScratch.AsArray(),
             }.Schedule(dependency);
             return _lastIntegrateHandle;
         }
@@ -808,12 +828,33 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         public void CompletePendingFieldJobs()
         {
             _lastIntegrateHandle.Complete();
+            ApplyPendingCoarseSeedResults();
+        }
+
+        private void ApplyPendingCoarseSeedResults()
+        {
+            var count = math.min(_pendingCoarseTargetsScratch.Count, _batchUsedCoarseScratch.Length);
+            for (var i = 0; i < count; i++)
+            {
+                var (dyn, slot) = _pendingCoarseTargetsScratch[i];
+                if (_batchUsedCoarseScratch[i] != 0)
+                {
+                    dyn.UsedCoarseSeedMask |= (byte)(1 << slot);
+                }
+                else
+                {
+                    dyn.UsedCoarseSeedMask &= (byte)~(1 << slot);
+                }
+            }
+
+            _pendingCoarseTargetsScratch.Clear();
         }
 
         internal void PrewarmBurst()
         {
             var emptyTasks = new NativeArray<SurfaceChunkIntegrateTask>(0, Allocator.TempJob);
             var emptySeeds = new NativeArray<SurfaceChunkSeed>(0, Allocator.TempJob);
+            var emptyCoarse = new NativeArray<byte>(0, Allocator.TempJob);
             try
             {
                 new BurstSurfaceChunkIntegrateSequenceJob
@@ -821,6 +862,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     Tasks = emptyTasks,
                     AllSeeds = emptySeeds,
                     ScratchPoolRaw = _scratchPool.SurfaceBuffer,
+                    OutUsedCoarseFlags = emptyCoarse,
                 }
                     .Schedule()
                     .Complete();
@@ -829,6 +871,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             {
                 emptyTasks.Dispose();
                 emptySeeds.Dispose();
+                emptyCoarse.Dispose();
             }
         }
 
@@ -2104,8 +2147,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             // 2. Border seeds imported directly from st.BorderLinks (O(borderLinks) instead of O(nodes * 4))
-            var usedCoarseSeed = false;
-            var gotAnyExact = false;
             var chunkDistMap = _slotChunkDistances[slot];
             if (chunkDistMap.TryGetValue(st.ChunkCoord, out var myChunkDist))
             {
@@ -2133,7 +2174,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         && link.TargetLocalFace < nbSt.Nodes.Length
                     )
                     {
-                        gotAnyExact = true;
                         unsafe
                         {
                             var nbDistPtr =
@@ -2148,32 +2188,24 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                                     NeighborDistPtr = nbDistPtr,
                                     NeighborNodeCost = nodeCost,
                                     HasDynamicNeighbor = 1,
+                                    IsBorderSeed = 1,
                                 }
                             );
                         }
                     }
                     else
                     {
-                        usedCoarseSeed = true;
                         _seedScratch.Add(
                             new SurfaceChunkSeed
                             {
                                 LocalFaceIndex = localFace,
                                 InitialDistance = seedDist,
                                 HasDynamicNeighbor = 0,
+                                IsBorderSeed = 1,
                             }
                         );
                     }
                 }
-            }
-
-            if (usedCoarseSeed && !gotAnyExact)
-            {
-                dyn.UsedCoarseSeedMask |= (byte)(1 << slot);
-            }
-            else
-            {
-                dyn.UsedCoarseSeedMask &= (byte)~(1 << slot);
             }
         }
 
@@ -2538,6 +2570,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             if (_batchTasksScratch.IsCreated)
             {
                 _batchTasksScratch.Dispose();
+            }
+
+            if (_batchUsedCoarseScratch.IsCreated)
+            {
+                _batchUsedCoarseScratch.Dispose();
             }
 
             if (_seedScratch.IsCreated)
