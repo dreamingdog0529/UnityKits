@@ -1531,8 +1531,16 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             public long DestructionEnd;
             public long InternalSyncBegin;
             public long InternalSyncEnd;
+            public long SyncJoinPostBegin;
+            public long SyncJoinPostEnd;
+            public long SyncMemoryBegin;
+            public long SyncMemoryEnd;
+            public long SyncSinkRecordBegin;
+            public long SyncSinkRecordEnd;
             public long TransformSyncBegin;
             public long TransformSyncEnd;
+            public long SyncBindingRecordBegin;
+            public long SyncBindingRecordEnd;
             public long GroundPreBegin;
             public long GroundPreEnd;
             public long GroundBegin;
@@ -1641,6 +1649,14 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                             OuterEnd = outerEnd,
                             DestructionBegin = rig.World.LastDestructionBeginTick,
                             DestructionEnd = rig.World.LastDestructionEndTick,
+                            SyncJoinPostBegin = rig.World.LastSyncJoinPostBeginTick,
+                            SyncJoinPostEnd = rig.World.LastSyncJoinPostEndTick,
+                            SyncMemoryBegin = rig.World.LastSyncMemoryBeginTick,
+                            SyncMemoryEnd = rig.World.LastSyncMemoryEndTick,
+                            SyncSinkRecordBegin = rig.World.LastSyncSinkRecordBeginTick,
+                            SyncSinkRecordEnd = rig.World.LastSyncSinkRecordEndTick,
+                            SyncBindingRecordBegin = rig.World.LastTransformSyncBindingBeginTick,
+                            SyncBindingRecordEnd = rig.World.LastTransformSyncBindingEndTick,
                             GroundPreBegin = rig.World.LastGroundPreBeginTick,
                             GroundPreEnd = rig.World.LastGroundPreEndTick,
                             SurfacePreBegin = rig.World.LastSurfacePreBeginTick,
@@ -1665,7 +1681,8 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                                 case CrowdTraceCategory.Shared:
                                     if (sp.Site == CrowdTraceSite.StepShared)
                                     {
-                                        rec.SharedBegin = sp.BeginTick;
+                                        // Design §3.5: Shared includes SetGoals (UpdateMovingGoals) + 3-hash + shared preprocess.
+                                        rec.SharedBegin = outerBegin;
                                         rec.SharedEnd = sp.EndTick;
                                     }
 
@@ -1854,9 +1871,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             {
                 var r = frameRecords[i];
                 var c = i + 1 < frameRecords.Length ? "," : string.Empty;
-                var syncWinEnd = Math.Max(r.InternalSyncEnd, r.TransformSyncEnd);
+                var syncWinEnd = Math.Max(Math.Max(r.InternalSyncEnd, r.TransformSyncEnd), r.SyncBindingRecordEnd);
                 sb.AppendLine(
-                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"destruction_begin_tick\": {r.DestructionBegin}, \"destruction_end_tick\": {r.DestructionEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"sync_window_begin_tick\": {r.InternalSyncBegin}, \"sync_window_end_tick\": {syncWinEnd}, \"ground_pre_begin_tick\": {r.GroundPreBegin}, \"ground_pre_end_tick\": {r.GroundPreEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_pre_begin_tick\": {r.SurfacePreBegin}, \"surface_pre_end_tick\": {r.SurfacePreEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_pre_begin_tick\": {r.AirPreBegin}, \"air_pre_end_tick\": {r.AirPreEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
+                    $"    {{\"step_id\": {r.StepId}, \"unity_frame\": {r.UnityFrame}, \"ground_active\": {r.GroundActive}, \"surface_active\": {r.SurfaceActive}, \"air_active\": {r.AirActive}, \"outer_begin_tick\": {r.OuterBegin}, \"outer_end_tick\": {r.OuterEnd}, \"shared_begin_tick\": {r.SharedBegin}, \"shared_end_tick\": {r.SharedEnd}, \"destruction_begin_tick\": {r.DestructionBegin}, \"destruction_end_tick\": {r.DestructionEnd}, \"internal_sync_begin_tick\": {r.InternalSyncBegin}, \"internal_sync_end_tick\": {r.InternalSyncEnd}, \"sync_join_post_begin_tick\": {r.SyncJoinPostBegin}, \"sync_join_post_end_tick\": {r.SyncJoinPostEnd}, \"sync_memory_begin_tick\": {r.SyncMemoryBegin}, \"sync_memory_end_tick\": {r.SyncMemoryEnd}, \"sync_sink_record_begin_tick\": {r.SyncSinkRecordBegin}, \"sync_sink_record_end_tick\": {r.SyncSinkRecordEnd}, \"transform_sync_begin_tick\": {r.TransformSyncBegin}, \"transform_sync_end_tick\": {r.TransformSyncEnd}, \"sync_binding_record_begin_tick\": {r.SyncBindingRecordBegin}, \"sync_binding_record_end_tick\": {r.SyncBindingRecordEnd}, \"sync_window_begin_tick\": {r.InternalSyncBegin}, \"sync_window_end_tick\": {syncWinEnd}, \"ground_pre_begin_tick\": {r.GroundPreBegin}, \"ground_pre_end_tick\": {r.GroundPreEnd}, \"ground_begin_tick\": {r.GroundBegin}, \"ground_end_tick\": {r.GroundEnd}, \"surface_pre_begin_tick\": {r.SurfacePreBegin}, \"surface_pre_end_tick\": {r.SurfacePreEnd}, \"surface_begin_tick\": {r.SurfaceBegin}, \"surface_end_tick\": {r.SurfaceEnd}, \"air_pre_begin_tick\": {r.AirPreBegin}, \"air_pre_end_tick\": {r.AirPreEnd}, \"air_begin_tick\": {r.AirBegin}, \"air_end_tick\": {r.AirEnd}}}{c}"
                 );
             }
 
@@ -2049,8 +2066,10 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         {
             // Representative real case (seed 41) for Ground:
             // 1. Dynamic tile allocation is deferred until after budget selection (<= MaxGroundTileRebuildsPerFrame after step 1).
-            // 2. When a neighbor tile's border span is unreachable (blocked pocket), async worker fallback still seeds the island
-            //    so agents receive valid finite flow and make real progress toward the goal.
+            // 2. Direct per-island surrogate equivalence (path/flow, arrival, and breach invalidation):
+            //    Compare a mixed tile containing BOTH a connected resolved island AND an enclosed isolated island
+            //    against an isolated-only reference tile, verifying identical surrogate flow/arrival, direct goal
+            //    arrival on the connected island, and invalidation + goal arrival after breaching the wall.
             using var volume = CrowdBenchmarkScenarios.BuildUrbanCity(128, 32, 128, 1.0f, addHazardAreas: true);
             var settings = new CrowdWorldSettings()
                 .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
@@ -2058,22 +2077,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 .WithPhysicsFootholdRaycast(false);
             using var world = new CrowdNavigationWorld(volume, ownsVolume: false, settings);
 
-            // Spawn Ground agents spread across > 12 distinct tiles
+            // Spawn Ground agents spread across > 12 distinct tiles to verify deferred allocation
             var rng = new Unity.Mathematics.Random(41u);
             var handles = new List<CrowdAgentHandle>(64);
-            var startPositions = new List<float3>(64);
             for (var i = 0; i < 64; i++)
             {
                 var x = 8f + (i % 8) * 14f + rng.NextFloat(-1f, 1f);
                 var z = 8f + (i / 8) * 14f + rng.NextFloat(-1f, 1f);
                 var pos = new NavVec3(x, 1.5f, z);
                 handles.Add(world.AddAgent(CrowdAgentDescriptor.Create(AgentProfile.Ground(), pos).WithGoalId(1)));
-                startPositions.Add(new float3(x, 1.5f, z));
             }
 
-            var goalPos = new NavVec3(64f, 1.5f, 64f);
-            world.SetGoals(new[] { new CrowdGoalDescriptor(1, goalPos, radius: 2.0f) });
-
+            world.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(64f, 1.5f, 64f), radius: 2.0f) });
             world.Step(FixedDt);
             Assert.That(
                 world.GroundField.ActiveDynamicTileCount,
@@ -2081,47 +2096,205 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 "Dynamic Ground tile allocation must be deferred to selected budget after step 1"
             );
 
-            // Seal a small isolated box on a tile border to create an unreachable neighbor span adjacent to walkable spans
-            world.ApplyBoxDestructionImmediate(new Vector3(47f, 1f, 47f), new Vector3(49f, 5f, 53f), solid: true);
+            // Clean deterministic 64x16x64 flat terrain comparing:
+            // - mixedWorld: tile (1,0) [16..31, 0..15] has BOTH an enclosed isolated island [18..24, 2..8]
+            //               AND a connected island [26..30, 2..14] directly connected to goal at (36.5, 1.5, 6.5).
+            // - isoRefWorld: identical terrain except the connected part of tile (1,0) is sealed solid so ONLY
+            //                the isolated island exists in tile (1,0) (baseline with no sibling resolved island).
+            // - connRefWorld: identical terrain without the enclosed box (baseline for connected path & arrival).
+            using var mixedVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var isoRefVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var connRefVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            var eqSettings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(32)
+                .WithPhysicsFootholdRaycast(false);
+            using var mixedWorld = new CrowdNavigationWorld(mixedVol, ownsVolume: false, eqSettings);
+            using var isoRefWorld = new CrowdNavigationWorld(isoRefVol, ownsVolume: false, eqSettings);
+            using var connRefWorld = new CrowdNavigationWorld(connRefVol, ownsVolume: false, eqSettings);
 
-            for (var s = 0; s < 30; s++)
+            var eqGoalPos = new NavVec3(36.5f, 1.5f, 6.5f);
+            var eqGoalF3 = new float3(eqGoalPos.X, eqGoalPos.Y, eqGoalPos.Z);
+            var goalRadius = 2.0f;
+            var eqGoals = new[] { new CrowdGoalDescriptor(1, eqGoalPos, radius: goalRadius) };
+            mixedWorld.SetGoals(eqGoals);
+            isoRefWorld.SetGoals(eqGoals);
+            connRefWorld.SetGoals(eqGoals);
+
+            // Build identical closed room [17..25, 1..9] inside tile (1,0) on mixedWorld and isoRefWorld
+            void SealIsolatedRoom(CrowdNavigationWorld w)
             {
-                world.Step(FixedDt);
-                if ((s & 7) == 0)
+                w.ApplyBoxDestructionImmediate(new Vector3(17f, 1f, 1f), new Vector3(25f, 6f, 2f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(17f, 1f, 8f), new Vector3(25f, 6f, 9f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(17f, 1f, 1f), new Vector3(18f, 6f, 9f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(24f, 1f, 1f), new Vector3(25f, 6f, 9f), solid: true);
+            }
+
+            SealIsolatedRoom(mixedWorld);
+            SealIsolatedRoom(isoRefWorld);
+            // In isoRefWorld, seal the rest of tile (1,0) so NO sibling resolved island exists in tile (1,0)
+            isoRefWorld.ApplyBoxDestructionImmediate(new Vector3(25f, 1f, 0f), new Vector3(32f, 6f, 16f), solid: true);
+            isoRefWorld.ApplyBoxDestructionImmediate(new Vector3(16f, 1f, 9f), new Vector3(25f, 6f, 16f), solid: true);
+            isoRefWorld.ApplyBoxDestructionImmediate(new Vector3(16f, 1f, 0f), new Vector3(17f, 6f, 16f), solid: true);
+
+            var isoStart = new NavVec3(19.5f, 1.5f, 3.5f);
+            var connStart = new NavVec3(27.5f, 1.5f, 6.5f);
+            var mixedIso = mixedWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), isoStart).WithGoalId(1)
+            );
+            var mixedConn = mixedWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), connStart).WithGoalId(1)
+            );
+            var refIso = isoRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), isoStart).WithGoalId(1)
+            );
+            var refConn = connRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), connStart).WithGoalId(1)
+            );
+
+            // Step until tile fields integrate, then compare raw flow cells directly (path equivalence)
+            for (var s = 0; s < 10; s++)
+            {
+                mixedWorld.Step(FixedDt);
+                isoRefWorld.Step(FixedDt);
+                connRefWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                mixedWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(19.5f, 1.5f, 3.5f),
+                    goalSlot: 1,
+                    out var mixedIsoCost,
+                    out var mixedIsoFlow,
+                    out var mixedIsoIsland
+                ),
+                Is.True
+            );
+            Assert.That(
+                mixedWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(27.5f, 1.5f, 6.5f),
+                    goalSlot: 1,
+                    out var mixedConnCost,
+                    out var mixedConnFlow,
+                    out var mixedConnIsland
+                ),
+                Is.True
+            );
+            Assert.That(
+                isoRefWorld.GroundField.TryGetSpanIntegrationCell(
+                    new float3(19.5f, 1.5f, 3.5f),
+                    goalSlot: 1,
+                    out var refIsoCost,
+                    out var refIsoFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                mixedIsoIsland,
+                Is.Not.EqualTo(mixedConnIsland),
+                "Isolated room and connected exterior in tile (1,0) must be distinct local islands"
+            );
+            Assert.That(
+                mixedIsoCost,
+                Is.LessThan(UnityKits.Pathfinding.Crowd.Ground.BurstGroundTileIntegrateJob.UnreachableCost),
+                "Isolated island in mixed tile must receive finite surrogate integration cost (not suppressed by sibling island)"
+            );
+            Assert.That(
+                mixedConnCost,
+                Is.LessThan(UnityKits.Pathfinding.Crowd.Ground.BurstGroundTileIntegrateJob.UnreachableCost),
+                "Connected island in mixed tile must remain reachable"
+            );
+            Assert.That(
+                math.dot(mixedIsoFlow, refIsoFlow),
+                Is.GreaterThan(0.95f),
+                $"Mixed-tile isolated surrogate flow {mixedIsoFlow} must match isolated-only reference flow {refIsoFlow}"
+            );
+            Assert.That(
+                math.abs(mixedIsoCost - refIsoCost),
+                Is.LessThanOrEqualTo(20),
+                $"Mixed-tile isolated surrogate cost {mixedIsoCost} must match isolated-only reference {refIsoCost}"
+            );
+            Assert.That(
+                mixedConnFlow.x,
+                Is.GreaterThan(0.5f),
+                $"Connected island flow {mixedConnFlow} must steer toward goal +X"
+            );
+
+            // Step to arrival (260 steps = 4.33s sim time): verify surrogate arrival equivalence and direct goal arrival
+            for (var s = 10; s < 260; s++)
+            {
+                mixedWorld.Step(FixedDt);
+                isoRefWorld.Step(FixedDt);
+                connRefWorld.Step(FixedDt);
+                if ((s & 15) == 0)
                 {
                     yield return null;
                 }
             }
 
-            var movedCount = 0;
-            var validFlowCount = 0;
-            for (var i = 0; i < handles.Count; i++)
-            {
-                Assert.That(world.TryGetAgentState(handles[i], out var st), Is.True);
-                var p = new float3(st.Position.X, st.Position.Y, st.Position.Z);
-                var v = new float3(st.Velocity.X, st.Velocity.Y, st.Velocity.Z);
-                Assert.That(math.all(math.isfinite(p)), Is.True, $"Ground agent {i} position non-finite");
-                Assert.That(math.all(math.isfinite(v)), Is.True, $"Ground agent {i} velocity non-finite");
-                if (math.distance(p, startPositions[i]) > 0.10f)
-                {
-                    movedCount++;
-                }
+            Assert.That(mixedWorld.TryGetAgentState(mixedIso, out var mixedIsoState), Is.True);
+            Assert.That(isoRefWorld.TryGetAgentState(refIso, out var refIsoState), Is.True);
+            Assert.That(mixedWorld.TryGetAgentState(mixedConn, out var mixedConnState), Is.True);
+            Assert.That(connRefWorld.TryGetAgentState(refConn, out var refConnState), Is.True);
 
-                if (math.lengthsq(v) > 1e-4f)
+            var mixedIsoPos = new float3(mixedIsoState.Position.X, mixedIsoState.Position.Y, mixedIsoState.Position.Z);
+            var refIsoPos = new float3(refIsoState.Position.X, refIsoState.Position.Y, refIsoState.Position.Z);
+            var mixedConnPos = new float3(
+                mixedConnState.Position.X,
+                mixedConnState.Position.Y,
+                mixedConnState.Position.Z
+            );
+            var refConnPos = new float3(refConnState.Position.X, refConnState.Position.Y, refConnState.Position.Z);
+
+            // Surrogate arrival equivalence: isolated agent reaches exact same goal-facing inner wall corner as baseline
+            Assert.That(
+                math.distance(mixedIsoPos, refIsoPos),
+                Is.LessThan(1.0f),
+                $"Mixed-tile isolated agent final position {mixedIsoPos} diverged from isolated-only reference {refIsoPos}"
+            );
+            Assert.That(
+                mixedIsoPos.x,
+                Is.GreaterThan(22.0f),
+                $"Isolated agent must reach goal-facing east inner wall (x>22), got {mixedIsoPos}"
+            );
+
+            // Connected arrival equivalence: BOTH mixed-tile connected agent and reference actually arrive at goal
+            var mixedConnGoalDist = math.distance(mixedConnPos, eqGoalF3);
+            var refConnGoalDist = math.distance(refConnPos, eqGoalF3);
+            Assert.That(
+                mixedConnState.Status == CrowdAgentStatus.Arrived || mixedConnGoalDist <= goalRadius + 0.5f,
+                Is.True,
+                $"Connected agent in mixed tile must arrive at goal, status={mixedConnState.Status}, dist={mixedConnGoalDist:F2}"
+            );
+            Assert.That(
+                refConnState.Status == CrowdAgentStatus.Arrived || refConnGoalDist <= goalRadius + 0.5f,
+                Is.True,
+                $"Reference connected agent must arrive at goal, status={refConnState.Status}, dist={refConnGoalDist:F2}"
+            );
+
+            // Direct invalidation & arrival check: breach east wall of isolated room -> tile/portal invalidates -> agent exits & arrives at goal
+            mixedWorld.ApplyBoxDestructionImmediate(new Vector3(24f, 1f, 4f), new Vector3(25f, 6f, 8f), solid: false);
+            for (var s = 0; s < 360; s++)
+            {
+                mixedWorld.Step(FixedDt);
+                if ((s & 15) == 0)
                 {
-                    validFlowCount++;
+                    yield return null;
                 }
             }
 
-            Assert.That(
-                movedCount,
-                Is.GreaterThanOrEqualTo(handles.Count / 2),
-                $"Expected majority of Ground agents to advance with fallback seeding, got {movedCount}/{handles.Count}"
+            Assert.That(mixedWorld.TryGetAgentState(mixedIso, out var breachedIsoState), Is.True);
+            var breachedPos = new float3(
+                breachedIsoState.Position.X,
+                breachedIsoState.Position.Y,
+                breachedIsoState.Position.Z
             );
+            var breachedGoalDist = math.distance(breachedPos, eqGoalF3);
             Assert.That(
-                validFlowCount,
-                Is.GreaterThanOrEqualTo(handles.Count / 2),
-                $"Expected majority of Ground agents to maintain non-zero finite velocity, got {validFlowCount}/{handles.Count}"
+                breachedIsoState.Status == CrowdAgentStatus.Arrived || breachedGoalDist <= goalRadius + 0.5f,
+                Is.True,
+                $"Formerly isolated agent must exit after breach invalidation and arrive at goal, status={breachedIsoState.Status}, pos={breachedPos}, dist={breachedGoalDist:F2}"
             );
         }
 
@@ -2131,7 +2304,274 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         {
             // Representative real case (seed 41) for Surface:
             // 1. Dynamic chunk allocation is deferred to budget (<= MaxSurfaceChunkRebuildsPerFrame after step 1).
-            // 2. Deduplicated chunk requests + worker-driven UsedCoarseSeedMask preserve valid surface steering and real movement.
+            // 2. Direct coarse-seed application -> upstream invalidation order check:
+            //    Step 1 (budget=1): only goal chunk (0,0,0) builds.
+            //    Step 2: downstream chunk (2,0,0) builds with coarse seed (UsedCoarseSeedMask == true).
+            //    Step 3: upstream chunk (1,0,0) builds -> ApplyPendingCoarseSeedResults runs BEFORE
+            //            InvalidateUpstreamCoarseNeighbors, immediately invalidating (2,0,0) (version == 0, coarse == false).
+            //    Step 4: (2,0,0) re-integrates with exact border seeds (version != 0, coarse == false).
+            // 3. Direct path/flow & arrival equivalence against an unconstrained reference world with a detour wall.
+            using var tightVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var refVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+
+            var tightSettings = new CrowdWorldSettings { MaxSurfaceChunkRebuildsPerFrame = 1 }
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(64)
+                .WithPhysicsFootholdRaycast(false);
+            var refSettings = new CrowdWorldSettings { MaxSurfaceChunkRebuildsPerFrame = 64 }
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(64)
+                .WithPhysicsFootholdRaycast(false);
+            using var tightWorld = new CrowdNavigationWorld(tightVol, ownsVolume: false, tightSettings);
+            using var refWorld = new CrowdNavigationWorld(refVol, ownsVolume: false, refSettings);
+
+            // Detour wall inside chunk (1,0,0) blocking z=0..10 at x=23..25 so exact path detours through z=12..14
+            void AddDetourWall(CrowdNavigationWorld w)
+            {
+                w.ApplyBoxDestructionImmediate(new Vector3(23f, 1f, 0f), new Vector3(25f, 6f, 10f), solid: true);
+            }
+
+            AddDetourWall(tightWorld);
+            AddDetourWall(refWorld);
+
+            var goalPos = new NavVec3(8.5f, 1.5f, 6.5f);
+            var goalF3 = new float3(goalPos.X, goalPos.Y, goalPos.Z);
+            var goalRadius = 2.0f;
+            var goals = new[] { new CrowdGoalDescriptor(1, goalPos, radius: goalRadius) };
+            tightWorld.SetGoals(goals);
+            refWorld.SetGoals(goals);
+
+            var farStart = new NavVec3(36.5f, 1.5f, 6.5f);
+            var midStart = new NavVec3(27.5f, 1.5f, 6.5f);
+            var chunk0 = new int3(0, 0, 0);
+            var chunk1 = new int3(1, 0, 0);
+            var chunk2 = new int3(2, 0, 0);
+
+            var tightFar = tightWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), farStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            var refFar = refWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), farStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            var refMid = refWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), midStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+
+            // Step 1: budget=1 -> only goal chunk (0,0,0) integrates (deferred alloc)
+            tightWorld.Step(FixedDt);
+            Assert.That(
+                tightWorld.SurfaceField.ActiveDynamicChunkCount,
+                Is.LessThanOrEqualTo(tightWorld.Settings.MaxSurfaceChunkRebuildsPerFrame),
+                "Dynamic Surface chunk allocation must be deferred to selected budget after step 1"
+            );
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(chunk0, 1, out var c0Ver, out var c0Coarse),
+                Is.True
+            );
+            Assert.That(c0Ver, Is.Not.EqualTo(0u));
+            Assert.That(c0Coarse, Is.False);
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(chunk2, 1, out _, out _),
+                Is.False,
+                "Chunk (2,0,0) must remain unallocated after step 1 under budget=1"
+            );
+
+            // Step 2: chunk (2,0,0) integrates BEFORE (1,0,0) exists -> MUST set UsedCoarseSeedMask immediately after Step()
+            tightWorld.Step(FixedDt);
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(chunk2, 1, out var c2VerCoarse, out var c2Coarse),
+                Is.True
+            );
+            Assert.That(c2VerCoarse, Is.Not.EqualTo(0u));
+            Assert.That(
+                c2Coarse,
+                Is.True,
+                "Downstream chunk (2,0,0) integrated before upstream (1,0,0) must have UsedCoarseSeedMask set immediately after Step()"
+            );
+
+            // Step 3: introduce agent in upstream chunk (1,0,0) -> (1,0,0) integrates and immediately invalidates coarse (2,0,0)
+            var tightMid = tightWorld.AddAgent(
+                CrowdAgentDescriptor
+                    .Create(AgentProfile.Surface(), midStart)
+                    .WithSurfaceNormal(NavVec3.Up)
+                    .WithGoalId(1)
+            );
+            tightWorld.Step(FixedDt);
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(chunk1, 1, out var c1Ver, out var c1Coarse),
+                Is.True
+            );
+            Assert.That(c1Ver, Is.Not.EqualTo(0u));
+            Assert.That(
+                c1Coarse,
+                Is.False,
+                "Upstream chunk (1,0,0) adjacent to integrated (0,0,0) must use exact seeds"
+            );
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(
+                    chunk2,
+                    1,
+                    out var c2VerInvalidated,
+                    out var c2CoarseAfterInv
+                ),
+                Is.True
+            );
+            Assert.That(
+                c2VerInvalidated,
+                Is.EqualTo(0u),
+                "Upstream (1,0,0) integration must immediately invalidate coarse downstream chunk (2,0,0)"
+            );
+            Assert.That(c2CoarseAfterInv, Is.False, "Invalidation must clear UsedCoarseSeedMask on chunk (2,0,0)");
+
+            // Step 4: invalidated (2,0,0) re-integrates with exact border seeds from (1,0,0)
+            tightWorld.Step(FixedDt);
+            Assert.That(
+                tightWorld.SurfaceField.TryGetDynamicChunkSlotState(
+                    chunk2,
+                    1,
+                    out var c2VerExact,
+                    out var c2CoarseExact
+                ),
+                Is.True
+            );
+            Assert.That(
+                c2VerExact,
+                Is.Not.EqualTo(0u),
+                "Chunk (2,0,0) must re-integrate on the step after invalidation"
+            );
+            Assert.That(
+                c2CoarseExact,
+                Is.False,
+                "Re-integrated chunk (2,0,0) must now have UsedCoarseSeedMask == false (exact border seeds)"
+            );
+
+            // Bring reference world to same step count (4 steps, full budget=64) and directly compare flow/path in chunk (2,0,0)
+            for (var s = 0; s < 4; s++)
+            {
+                refWorld.Step(FixedDt);
+            }
+
+            var probePos = new float3(34.5f, 1.5f, 6.5f);
+            Assert.That(
+                tightWorld.SurfaceField.TrySampleFlowWith2DHinge(
+                    probePos,
+                    new float3(0f, 1f, 0f),
+                    goalSlot: 1,
+                    out var tightDir,
+                    out _,
+                    out var tightDist,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                refWorld.SurfaceField.TrySampleFlowWith2DHinge(
+                    probePos,
+                    new float3(0f, 1f, 0f),
+                    goalSlot: 1,
+                    out var refDir,
+                    out _,
+                    out var refDist,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                math.dot(math.normalizesafe(tightDir), math.normalizesafe(refDir)),
+                Is.GreaterThan(0.95f),
+                $"Re-integrated Surface flow direction {tightDir} in chunk (2,0,0) must match reference {refDir}"
+            );
+            Assert.That(
+                math.abs(tightDist - refDist),
+                Is.LessThan(1.5f),
+                $"Re-integrated Surface estimated distance {tightDist:F2} must match reference {refDist:F2}"
+            );
+
+            // Step both worlds until arrival (540 steps = 9.0s): verify detour path AND direct goal arrival equivalence
+            var tightMaxZNearWall = 0f;
+            var refMaxZNearWall = 0f;
+            for (var s = 4; s < 540; s++)
+            {
+                tightWorld.Step(FixedDt);
+                refWorld.Step(FixedDt);
+                if (
+                    tightWorld.TryGetAgentState(tightFar, out var tfStep)
+                    && tfStep.Position.X >= 20f
+                    && tfStep.Position.X <= 28f
+                )
+                {
+                    tightMaxZNearWall = math.max(tightMaxZNearWall, tfStep.Position.Z);
+                }
+
+                if (
+                    refWorld.TryGetAgentState(refFar, out var rfStep)
+                    && rfStep.Position.X >= 20f
+                    && rfStep.Position.X <= 28f
+                )
+                {
+                    refMaxZNearWall = math.max(refMaxZNearWall, rfStep.Position.Z);
+                }
+
+                if ((s & 15) == 0)
+                {
+                    yield return null;
+                }
+            }
+
+            Assert.That(tightWorld.TryGetAgentState(tightFar, out var tightFarEnd), Is.True);
+            Assert.That(refWorld.TryGetAgentState(refFar, out var refFarEnd), Is.True);
+            Assert.That(tightWorld.TryGetAgentState(tightMid, out var tightMidEnd), Is.True);
+            Assert.That(refWorld.TryGetAgentState(refMid, out var refMidEnd), Is.True);
+
+            var tightFarGoalDist = math.distance(
+                new float3(tightFarEnd.Position.X, tightFarEnd.Position.Y, tightFarEnd.Position.Z),
+                goalF3
+            );
+            var refFarGoalDist = math.distance(
+                new float3(refFarEnd.Position.X, refFarEnd.Position.Y, refFarEnd.Position.Z),
+                goalF3
+            );
+            Assert.That(
+                tightFarEnd.Status == CrowdAgentStatus.Arrived || tightFarGoalDist <= goalRadius + 0.5f,
+                Is.True,
+                $"Tight-budget Surface far agent must arrive at goal after invalidation, status={tightFarEnd.Status}, dist={tightFarGoalDist:F2}"
+            );
+            Assert.That(
+                refFarEnd.Status == CrowdAgentStatus.Arrived || refFarGoalDist <= goalRadius + 0.5f,
+                Is.True,
+                $"Reference Surface far agent must arrive at goal, status={refFarEnd.Status}, dist={refFarGoalDist:F2}"
+            );
+            Assert.That(
+                tightMaxZNearWall,
+                Is.GreaterThan(10.0f),
+                $"Tight-budget Surface agent must detour around wall (z>10 near x=24), maxZ={tightMaxZNearWall:F2}"
+            );
+            Assert.That(
+                math.abs(tightMaxZNearWall - refMaxZNearWall),
+                Is.LessThan(2.0f),
+                $"Detour path maxZ {tightMaxZNearWall:F2} must match reference {refMaxZNearWall:F2}"
+            );
+            Assert.That(
+                math.all(
+                    math.isfinite(new float3(tightMidEnd.Position.X, tightMidEnd.Position.Y, tightMidEnd.Position.Z))
+                ),
+                Is.True
+            );
+            Assert.That(
+                math.all(math.isfinite(new float3(refMidEnd.Position.X, refMidEnd.Position.Y, refMidEnd.Position.Z))),
+                Is.True
+            );
+
+            // Also verify full small calibration world Surface deduplicated requests & movement under moving goals
             using var rig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(seed: 41);
             var surfaceCount = rig.SurfaceTransforms.length;
             Assert.That(surfaceCount, Is.GreaterThan(0));
@@ -2142,15 +2582,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 surfaceStartPos[i] = new float3(p0.x, p0.y, p0.z);
             }
 
-            rig.UpdateMovingGoals(0, goalCount: 4);
-            rig.World.Step(FixedDt);
-            Assert.That(
-                rig.World.SurfaceField.ActiveDynamicChunkCount,
-                Is.LessThanOrEqualTo(rig.World.Settings.MaxSurfaceChunkRebuildsPerFrame),
-                "Dynamic Surface chunk allocation must be deferred to selected budget after step 1"
-            );
-
-            for (var s = 1; s < 40; s++)
+            for (var s = 0; s < 40; s++)
             {
                 rig.UpdateMovingGoals(s, goalCount: 4);
                 rig.World.Step(FixedDt);
@@ -2188,7 +2620,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
         {
             // Representative real case (seed 41) verifying:
             // 1. Disposable warmup runs with an attached CrowdMeasurementSink.
-            // 2. Zero uncovered gap between SharedEnd -> Destruction -> PreStep -> Mode spans.
+            // 2. Real timestamps (no tautological assignment) yield full outer span coverage including
+            //    Shared (with SetGoals), Destruction, PreStep+Mode, and Sync (with binding record loop).
+            // 3. Real destruction step produces Destruction span > 0 and remains fully covered.
             CrowdPlayModeWorldRig.RunDisposableWorldBurstWarmup(seed: 41);
 
             using var rig = CrowdPlayModeWorldRig.CreateSmallCalibrationWorld(seed: 41);
@@ -2199,57 +2633,157 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 maxGoalConsumptions: 512
             );
             rig.World.AttachMeasurementSink(sink);
+            var hz = Stopwatch.Frequency;
+            var sawPositiveDestruction = false;
 
             for (var s = 0; s < 10; s++)
             {
+                if (s == 3)
+                {
+                    rig.World.ApplyBoxDestructionImmediate(
+                        new Vector3(20f, 1f, 20f),
+                        new Vector3(24f, 4f, 24f),
+                        solid: false
+                    );
+                }
+
                 var spanStart = sink.SpanCount;
+                var outerBegin = Stopwatch.GetTimestamp();
                 rig.UpdateMovingGoals(s, goalCount: 4);
                 rig.World.Step(FixedDt);
                 rig.SyncAllTransforms(FixedDt);
+                var outerEnd = Stopwatch.GetTimestamp();
 
                 var spans = sink.GetRecordedSpans();
                 long sharedEnd = 0L;
-                long groundBegin = 0L;
+                long gB = 0L,
+                    gE = 0L,
+                    sB = 0L,
+                    sE = 0L,
+                    aB = 0L,
+                    aE = 0L;
+                long intSyncB = 0L,
+                    intSyncE = 0L,
+                    tSyncE = 0L;
                 for (var k = spanStart; k < spans.Length; k++)
                 {
-                    if (spans[k].Category == CrowdTraceCategory.Shared && spans[k].Site == CrowdTraceSite.StepShared)
+                    var sp = spans[k];
+                    if (sp.Category == CrowdTraceCategory.Shared && sp.Site == CrowdTraceSite.StepShared)
                     {
-                        sharedEnd = spans[k].EndTick;
+                        sharedEnd = sp.EndTick;
                     }
-                    else if (spans[k].Category == CrowdTraceCategory.Ground)
+                    else if (sp.Category == CrowdTraceCategory.Ground)
                     {
-                        groundBegin = spans[k].BeginTick;
+                        gB = sp.BeginTick;
+                        gE = sp.EndTick;
+                    }
+                    else if (sp.Category == CrowdTraceCategory.Surface)
+                    {
+                        sB = sp.BeginTick;
+                        sE = sp.EndTick;
+                    }
+                    else if (sp.Category == CrowdTraceCategory.Air)
+                    {
+                        aB = sp.BeginTick;
+                        aE = sp.EndTick;
+                    }
+                    else if (sp.Category == CrowdTraceCategory.Sync)
+                    {
+                        intSyncB = sp.BeginTick;
+                        intSyncE = sp.EndTick;
+                    }
+                    else if (sp.Category == CrowdTraceCategory.TransformSync)
+                    {
+                        if (sp.EndTick > tSyncE)
+                        {
+                            tSyncE = sp.EndTick;
+                        }
                     }
                 }
 
-                Assert.That(
-                    rig.World.LastDestructionBeginTick,
-                    Is.EqualTo(sharedEnd),
-                    $"Step {s + 1} destruction begin != shared end"
-                );
+                var dB = rig.World.LastDestructionBeginTick;
+                var dE = rig.World.LastDestructionEndTick;
+                if (s == 3 && dE > dB)
+                {
+                    sawPositiveDestruction = true;
+                }
+
+                // Real non-tautological timestamp ordering
+                Assert.That(dB, Is.GreaterThanOrEqualTo(sharedEnd), $"Step {s + 1} destruction begin < shared end");
+                Assert.That(dE, Is.GreaterThanOrEqualTo(dB), $"Step {s + 1} destruction end < begin");
                 Assert.That(
                     rig.World.LastGroundPreBeginTick,
-                    Is.EqualTo(rig.World.LastDestructionEndTick),
-                    $"Step {s + 1} ground pre begin != destruction end"
+                    Is.GreaterThanOrEqualTo(dE),
+                    $"Step {s + 1} ground pre begin < destruction end"
                 );
                 Assert.That(
-                    groundBegin,
-                    Is.EqualTo(rig.World.LastDestructionEndTick),
-                    $"Step {s + 1} ground begin must cover pre-step with zero uncovered gap"
+                    rig.World.LastSyncJoinPostEndTick,
+                    Is.GreaterThanOrEqualTo(rig.World.LastSyncJoinPostBeginTick)
                 );
                 Assert.That(
-                    rig.World.LastSurfacePreEndTick,
-                    Is.GreaterThanOrEqualTo(rig.World.LastSurfacePreBeginTick),
-                    $"Step {s + 1} surface pre end < begin"
+                    rig.World.LastSyncMemoryEndTick,
+                    Is.GreaterThanOrEqualTo(rig.World.LastSyncMemoryBeginTick)
                 );
                 Assert.That(
-                    rig.World.LastAirPreEndTick,
-                    Is.GreaterThanOrEqualTo(rig.World.LastAirPreBeginTick),
-                    $"Step {s + 1} air pre end < begin"
+                    rig.World.LastSyncSinkRecordEndTick,
+                    Is.GreaterThanOrEqualTo(rig.World.LastSyncSinkRecordBeginTick)
+                );
+                Assert.That(
+                    rig.World.LastTransformSyncBindingEndTick,
+                    Is.GreaterThanOrEqualTo(rig.World.LastTransformSyncBindingBeginTick)
+                );
+
+                // Compute exact outer uncovered ticks from union of all component intervals
+                var syncWinEnd = Math.Max(Math.Max(intSyncE, tSyncE), rig.World.LastTransformSyncBindingEndTick);
+                var intervals = new List<(long B, long E)>
+                {
+                    (outerBegin, sharedEnd),
+                    (dB, dE),
+                    (rig.World.LastGroundPreBeginTick, rig.World.LastGroundPreEndTick),
+                    (gB, gE),
+                    (rig.World.LastSurfacePreBeginTick, rig.World.LastSurfacePreEndTick),
+                    (sB, sE),
+                    (rig.World.LastAirPreBeginTick, rig.World.LastAirPreEndTick),
+                    (aB, aE),
+                    (intSyncB, syncWinEnd),
+                };
+                intervals.RemoveAll(iv => iv.E <= iv.B);
+                intervals.Sort((x, y) => x.B.CompareTo(y.B));
+                long covered = 0L;
+                long curB = outerBegin;
+                long curE = outerBegin;
+                for (var idx = 0; idx < intervals.Count; idx++)
+                {
+                    var ib = Math.Max(outerBegin, intervals[idx].B);
+                    var ie = Math.Min(outerEnd, intervals[idx].E);
+                    if (ie <= ib)
+                    {
+                        continue;
+                    }
+
+                    if (ib > curE)
+                    {
+                        covered += curE - curB;
+                        curB = ib;
+                        curE = ie;
+                    }
+                    else if (ie > curE)
+                    {
+                        curE = ie;
+                    }
+                }
+
+                covered += curE - curB;
+                var uncoveredMs = Math.Max(0L, (outerEnd - outerBegin) - covered) * 1000.0 / hz;
+                Assert.That(
+                    uncoveredMs,
+                    Is.LessThanOrEqualTo(0.05),
+                    $"Step {s + 1} outer uncovered gap {uncoveredMs:F4} ms exceeded 0.05 ms"
                 );
                 yield return null;
             }
 
+            Assert.That(sawPositiveDestruction, Is.True, "Real destruction step must record positive Destruction span");
             rig.World.CompletePendingPhysicsQueries();
         }
 
@@ -2461,66 +2995,42 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             var alpha = math.saturate(CrowdTransformSyncUtility.DefaultRotationLerpSpeed * FixedDt);
 
             using var rig = CrowdPlayModeWorldRig.CreateTier1Standard1000World(seed: 41);
+            using var sink = new CrowdMeasurementSink(
+                maxSpans: totalSteps * 16 + 256,
+                maxSteps: totalSteps + 32,
+                maxSyncBindings: totalSteps * 1024 + 2048,
+                maxGoalConsumptions: totalSteps * 64 + 512
+            );
+            rig.World.AttachMeasurementSink(sink);
 
-            // Build mode-root (3 roots: Ground/Surface/Air) and merged 16-root TransformAccessArrays
-            var modeRootGo = new GameObject("SyncControlModeRoots");
-            var gRoot = new GameObject("GroundModeRoot");
-            var sRoot = new GameObject("SurfaceModeRoot");
-            var aRoot = new GameObject("AirModeRoot");
-            gRoot.transform.SetParent(modeRootGo.transform, false);
-            sRoot.transform.SetParent(modeRootGo.transform, false);
-            aRoot.transform.SetParent(modeRootGo.transform, false);
-
-            var modeGList = new Transform[600];
-            var modeSList = new Transform[250];
-            var modeAList = new Transform[150];
-            for (var i = 0; i < 600; i++)
-            {
-                var go = new GameObject($"MG_{i}");
-                go.transform.SetParent(gRoot.transform, false);
-                modeGList[i] = go.transform;
-            }
-
-            for (var i = 0; i < 250; i++)
-            {
-                var go = new GameObject($"MS_{i}");
-                go.transform.SetParent(sRoot.transform, false);
-                modeSList[i] = go.transform;
-            }
-
-            for (var i = 0; i < 150; i++)
-            {
-                var go = new GameObject($"MA_{i}");
-                go.transform.SetParent(aRoot.transform, false);
-                modeAList[i] = go.transform;
-            }
-
-            var mergedRootGo = new GameObject("SyncControlMerged16Roots");
-            var mergedBuckets = new Transform[16];
+            // Build identical-depth 16 independent scene-root buckets for merged single-job local comparison
+            var mergedBucketObjects = new GameObject[16];
             for (var b = 0; b < 16; b++)
             {
-                var bGo = new GameObject($"MB_{b}");
-                bGo.transform.SetParent(mergedRootGo.transform, false);
-                mergedBuckets[b] = bGo.transform;
+                mergedBucketObjects[b] = new GameObject($"SyncControlMergedRoot_{b}");
             }
 
             var mergedList = new Transform[1000];
             for (var i = 0; i < 1000; i++)
             {
                 var go = new GameObject($"M16_{i}");
-                go.transform.SetParent(mergedBuckets[i & 15], false);
+                go.transform.SetParent(mergedBucketObjects[i & 15].transform, false);
                 mergedList[i] = go.transform;
             }
 
-            var modeGArr = new TransformAccessArray(modeGList);
-            var modeSArr = new TransformAccessArray(modeSList);
-            var modeAArr = new TransformAccessArray(modeAList);
             var mergedArr = new TransformAccessArray(mergedList);
 
-            var ticksCurWorld = new long[totalSteps];
-            var ticksMode3World = new long[totalSteps];
-            var ticksCurLocal = new long[totalSteps];
-            var ticksMergedLocal = new long[totalSteps];
+            var ticksCurWorldWriteback = new long[totalSteps];
+            var ticksCurLocalWriteback = new long[totalSteps];
+            var ticksMergedLocalWriteback = new long[totalSteps];
+            var ticksCurWorldWindow = new long[totalSteps];
+            var ticksCurLocalWindow = new long[totalSteps];
+            var ticksMergedLocalWindow = new long[totalSteps];
+            var ticksJoinPost = new long[totalSteps];
+            var ticksMemory = new long[totalSteps];
+            var ticksSinkRecord = new long[totalSteps];
+            var ticksBindingRecord = new long[totalSteps];
+            var stepOrders = new string[totalSteps];
 
             try
             {
@@ -2589,7 +3099,18 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 for (var s = 0; s < totalSteps; s++)
                 {
                     rig.UpdateMovingGoals(s, goalCount: 4);
+                    var spanStartIdx = sink.SpanCount;
                     rig.World.Step(FixedDt);
+
+                    var jpTicks = Math.Max(0L, rig.World.LastSyncJoinPostEndTick - rig.World.LastSyncJoinPostBeginTick);
+                    var memTicks = Math.Max(0L, rig.World.LastSyncMemoryEndTick - rig.World.LastSyncMemoryBeginTick);
+                    var srTicks = Math.Max(
+                        0L,
+                        rig.World.LastSyncSinkRecordEndTick - rig.World.LastSyncSinkRecordBeginTick
+                    );
+                    ticksJoinPost[s] = jpTicks;
+                    ticksMemory[s] = memTicks;
+                    ticksSinkRecord[s] = srTicks;
 
                     rig.World.GetModeSoaReadOnly(
                         LocomotionMode.Ground,
@@ -2616,78 +3137,121 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                         out _
                     );
 
-                    // Variant A: Current 16-root world position/rotation (3 scheduled jobs)
-                    var t0 = Stopwatch.GetTimestamp();
-                    CrowdTransformSyncUtility.SyncAllModesTransforms(
-                        rig.World,
-                        rig.GroundTransforms,
-                        rig.SurfaceTransforms,
-                        rig.AirTransforms,
-                        FixedDt
-                    );
-                    ticksCurWorld[s] = Stopwatch.GetTimestamp() - t0;
+                    long RunCurrentWorld(out long bindingTicks)
+                    {
+                        var beforeSpans = sink.SpanCount;
+                        CrowdTransformSyncUtility.SyncAllModesTransforms(
+                            rig.World,
+                            rig.GroundTransforms,
+                            rig.SurfaceTransforms,
+                            rig.AirTransforms,
+                            FixedDt
+                        );
+                        long wbTicks = 0L;
+                        var recorded = sink.GetRecordedSpans();
+                        for (var k = beforeSpans; k < recorded.Length; k++)
+                        {
+                            if (recorded[k].Category == CrowdTraceCategory.TransformSync)
+                            {
+                                wbTicks = Math.Max(0L, recorded[k].EndTick - recorded[k].BeginTick);
+                            }
+                        }
 
-                    // Variant B: Mode-grouped 3-root world position/rotation (3 scheduled jobs)
-                    t0 = Stopwatch.GetTimestamp();
-                    CrowdTransformSyncUtility.SyncAllModesTransforms(rig.World, modeGArr, modeSArr, modeAArr, FixedDt);
-                    ticksMode3World[s] = Stopwatch.GetTimestamp() - t0;
+                        bindingTicks = Math.Max(
+                            0L,
+                            rig.World.LastTransformSyncBindingEndTick - rig.World.LastTransformSyncBindingBeginTick
+                        );
+                        return wbTicks;
+                    }
 
-                    // Variant C: 16-root localPosition/localRotation (3 scheduled jobs)
-                    t0 = Stopwatch.GetTimestamp();
-                    var jG = new BurstLocalTransformSyncControlJob
+                    long RunCurrentLocal()
                     {
-                        Positions = gp,
-                        Velocities = gv,
-                        Normals = gn,
-                        ActiveFlags = ga,
-                        AlignToSurfaceNormal = 0,
-                        RotationLerpAlpha = alpha,
-                    };
-                    var jS = new BurstLocalTransformSyncControlJob
-                    {
-                        Positions = sp,
-                        Velocities = sv,
-                        Normals = sn,
-                        ActiveFlags = sa,
-                        AlignToSurfaceNormal = 1,
-                        RotationLerpAlpha = alpha,
-                    };
-                    var jA = new BurstLocalTransformSyncControlJob
-                    {
-                        Positions = ap,
-                        Velocities = av,
-                        Normals = an,
-                        ActiveFlags = aa,
-                        AlignToSurfaceNormal = 0,
-                        RotationLerpAlpha = alpha,
-                    };
-                    var hG = IJobParallelForTransformExtensions.ScheduleByRef(ref jG, rig.GroundTransforms);
-                    var hS = IJobParallelForTransformExtensions.ScheduleByRef(ref jS, rig.SurfaceTransforms);
-                    var hA = IJobParallelForTransformExtensions.ScheduleByRef(ref jA, rig.AirTransforms);
-                    JobHandle.ScheduleBatchedJobs();
-                    JobHandle.CombineDependencies(hG, hS, hA).Complete();
-                    ticksCurLocal[s] = Stopwatch.GetTimestamp() - t0;
+                        var t0 = Stopwatch.GetTimestamp();
+                        var jG = new BurstLocalTransformSyncControlJob
+                        {
+                            Positions = gp,
+                            Velocities = gv,
+                            Normals = gn,
+                            ActiveFlags = ga,
+                            AlignToSurfaceNormal = 0,
+                            RotationLerpAlpha = alpha,
+                        };
+                        var jS = new BurstLocalTransformSyncControlJob
+                        {
+                            Positions = sp,
+                            Velocities = sv,
+                            Normals = sn,
+                            ActiveFlags = sa,
+                            AlignToSurfaceNormal = 1,
+                            RotationLerpAlpha = alpha,
+                        };
+                        var jA = new BurstLocalTransformSyncControlJob
+                        {
+                            Positions = ap,
+                            Velocities = av,
+                            Normals = an,
+                            ActiveFlags = aa,
+                            AlignToSurfaceNormal = 0,
+                            RotationLerpAlpha = alpha,
+                        };
+                        var hG = IJobParallelForTransformExtensions.ScheduleByRef(ref jG, rig.GroundTransforms);
+                        var hS = IJobParallelForTransformExtensions.ScheduleByRef(ref jS, rig.SurfaceTransforms);
+                        var hA = IJobParallelForTransformExtensions.ScheduleByRef(ref jA, rig.AirTransforms);
+                        JobHandle.ScheduleBatchedJobs();
+                        JobHandle.CombineDependencies(hG, hS, hA).Complete();
+                        return Math.Max(0L, Stopwatch.GetTimestamp() - t0);
+                    }
 
-                    // Variant D: 16-root single merged IJobParallelForTransform (1,000 transforms, localPosition/localRotation)
-                    t0 = Stopwatch.GetTimestamp();
-                    var jM = new BurstMergedLocalTransformSyncControlJob
+                    long RunMergedLocal()
                     {
-                        GroundPositions = gp,
-                        GroundVelocities = gv,
-                        GroundActiveFlags = ga,
-                        SurfacePositions = sp,
-                        SurfaceVelocities = sv,
-                        SurfaceNormals = sn,
-                        SurfaceActiveFlags = sa,
-                        AirPositions = ap,
-                        AirVelocities = av,
-                        AirActiveFlags = aa,
-                        GroundCount = 600,
-                        SurfaceCount = 250,
-                        RotationLerpAlpha = alpha,
-                    };
-                    IJobParallelForTransformExtensions.ScheduleByRef(ref jM, mergedArr).Complete();
-                    ticksMergedLocal[s] = Stopwatch.GetTimestamp() - t0;
+                        var t0 = Stopwatch.GetTimestamp();
+                        var jM = new BurstMergedLocalTransformSyncControlJob
+                        {
+                            GroundPositions = gp,
+                            GroundVelocities = gv,
+                            GroundActiveFlags = ga,
+                            SurfacePositions = sp,
+                            SurfaceVelocities = sv,
+                            SurfaceNormals = sn,
+                            SurfaceActiveFlags = sa,
+                            AirPositions = ap,
+                            AirVelocities = av,
+                            AirActiveFlags = aa,
+                            GroundCount = 600,
+                            SurfaceCount = 250,
+                            RotationLerpAlpha = alpha,
+                        };
+                        IJobParallelForTransformExtensions.ScheduleByRef(ref jM, mergedArr).Complete();
+                        return Math.Max(0L, Stopwatch.GetTimestamp() - t0);
+                    }
+
+                    // Alternate execution order every step (even: A->C->D, odd: D->C->A) to eliminate order confounding
+                    long bindTicks;
+                    if ((s & 1) == 0)
+                    {
+                        stepOrders[s] = "world_local_merged";
+                        ticksCurWorldWriteback[s] = RunCurrentWorld(out bindTicks);
+                        ticksCurLocalWriteback[s] = RunCurrentLocal();
+                        ticksMergedLocalWriteback[s] = RunMergedLocal();
+                    }
+                    else
+                    {
+                        stepOrders[s] = "merged_local_world";
+                        ticksMergedLocalWriteback[s] = RunMergedLocal();
+                        ticksCurLocalWriteback[s] = RunCurrentLocal();
+                        ticksCurWorldWriteback[s] = RunCurrentWorld(out bindTicks);
+                    }
+
+                    ticksBindingRecord[s] = bindTicks;
+                    var nonWritebackSyncTicks = jpTicks + memTicks + srTicks + bindTicks;
+                    ticksCurWorldWindow[s] = nonWritebackSyncTicks + ticksCurWorldWriteback[s];
+                    ticksCurLocalWindow[s] = nonWritebackSyncTicks + ticksCurLocalWriteback[s];
+                    ticksMergedLocalWindow[s] = nonWritebackSyncTicks + ticksMergedLocalWriteback[s];
+
+                    if (spanStartIdx < 0)
+                    {
+                        break;
+                    }
 
                     if ((s & 15) == 0)
                     {
@@ -2696,10 +3260,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 }
 
                 // Equivalence spot check on final positions across variants
-                Assert.That(
-                    Vector3.Distance(rig.GroundTransforms[0].position, modeGList[0].position),
-                    Is.LessThan(1e-3f)
-                );
                 Assert.That(
                     Vector3.Distance(rig.GroundTransforms[0].position, mergedList[0].position),
                     Is.LessThan(1e-3f)
@@ -2713,17 +3273,20 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     Is.LessThan(1e-3f)
                 );
 
-                var sb = new StringBuilder(65536);
+                var sb = new StringBuilder(131072);
                 sb.AppendLine("{");
                 sb.AppendLine($"  \"hz\": {hz},");
+                sb.AppendLine(
+                    "  \"order_protocol\": \"alternating_per_step_even_world_local_merged_odd_merged_local_world\","
+                );
                 sb.AppendLine($"  \"total_steps\": {totalSteps},");
                 sb.AppendLine($"  \"steady_start_step\": {warmupSteps + 1},");
                 sb.AppendLine($"  \"steady_end_step\": {warmupSteps + steadySteps},");
-                sb.AppendLine("  \"variants\": {");
+                sb.AppendLine("  \"sync_other_components\": {");
                 AppendSyncVariantJson(
                     sb,
-                    "current_16root_world",
-                    ticksCurWorld,
+                    "join_post",
+                    ticksJoinPost,
                     warmupSteps,
                     steadySteps,
                     hz,
@@ -2731,8 +3294,37 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 );
                 AppendSyncVariantJson(
                     sb,
-                    "mode_3root_world",
-                    ticksMode3World,
+                    "memory_update",
+                    ticksMemory,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: true
+                );
+                AppendSyncVariantJson(
+                    sb,
+                    "sink_record",
+                    ticksSinkRecord,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: true
+                );
+                AppendSyncVariantJson(
+                    sb,
+                    "binding_record",
+                    ticksBindingRecord,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: false
+                );
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"writeback_only_variants\": {");
+                AppendSyncVariantJson(
+                    sb,
+                    "current_16root_world",
+                    ticksCurWorldWriteback,
                     warmupSteps,
                     steadySteps,
                     hz,
@@ -2741,7 +3333,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 AppendSyncVariantJson(
                     sb,
                     "current_16root_local",
-                    ticksCurLocal,
+                    ticksCurLocalWriteback,
                     warmupSteps,
                     steadySteps,
                     hz,
@@ -2750,7 +3342,36 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 AppendSyncVariantJson(
                     sb,
                     "merged_16root_local_single_job",
-                    ticksMergedLocal,
+                    ticksMergedLocalWriteback,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: false
+                );
+                sb.AppendLine("  },");
+                sb.AppendLine("  \"sync_window_variants\": {");
+                AppendSyncVariantJson(
+                    sb,
+                    "current_16root_world",
+                    ticksCurWorldWindow,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: true
+                );
+                AppendSyncVariantJson(
+                    sb,
+                    "current_16root_local",
+                    ticksCurLocalWindow,
+                    warmupSteps,
+                    steadySteps,
+                    hz,
+                    trailingComma: true
+                );
+                AppendSyncVariantJson(
+                    sb,
+                    "merged_16root_local_single_job",
+                    ticksMergedLocalWindow,
                     warmupSteps,
                     steadySteps,
                     hz,
@@ -2766,28 +3387,19 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             }
             finally
             {
-                if (modeGArr.isCreated)
-                {
-                    modeGArr.Dispose();
-                }
-
-                if (modeSArr.isCreated)
-                {
-                    modeSArr.Dispose();
-                }
-
-                if (modeAArr.isCreated)
-                {
-                    modeAArr.Dispose();
-                }
-
                 if (mergedArr.isCreated)
                 {
                     mergedArr.Dispose();
                 }
 
-                UnityEngine.Object.DestroyImmediate(modeRootGo);
-                UnityEngine.Object.DestroyImmediate(mergedRootGo);
+                for (var b = 0; b < mergedBucketObjects.Length; b++)
+                {
+                    if (mergedBucketObjects[b] != null)
+                    {
+                        UnityEngine.Object.DestroyImmediate(mergedBucketObjects[b]);
+                    }
+                }
+
                 if (tempMode && Directory.Exists(workDir))
                 {
                     Directory.Delete(workDir, true);

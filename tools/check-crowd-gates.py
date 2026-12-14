@@ -1779,8 +1779,15 @@ def evaluate_benchmark_case(
     all_series: dict[str, list[Fraction]] = {k: [] for k in metrics_keys}
     transform_sync_steady_series: list[Fraction] = []
     transform_sync_all_series: list[Fraction] = []
+    destruction_steady_series: list[Fraction] = []
+    destruction_all_series: list[Fraction] = []
     pre_uncovered_steady_series: list[Fraction] = []
     pre_uncovered_all_series: list[Fraction] = []
+    outer_uncovered_steady_series: list[Fraction] = []
+    outer_uncovered_all_series: list[Fraction] = []
+    sync_breakdown_keys = ("join_post", "memory_update", "sink_record", "transform_sync", "binding_record")
+    sync_bd_steady: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
+    sync_bd_all: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
     step_ids_seen: list[int] = []
     step_ids_set: set[int] = set()
 
@@ -1889,12 +1896,16 @@ def evaluate_benchmark_case(
 
                 # 前段スパン被覆欠け検査: shared_end (または destruction_end) から最速形態開始までの未被覆ギャップ
                 pre_anchor = sh_e
+                d_interval: tuple[int, int] | None = None
+                dest_ms: Fraction | None = None
                 if "destruction_begin_tick" in fr and "destruction_end_tick" in fr:
                     d_b = require_int(fr["destruction_begin_tick"], f"frames[{idx}].destruction_begin_tick", allow_negative=False)
                     d_e = require_int(fr["destruction_end_tick"], f"frames[{idx}].destruction_end_tick", allow_negative=False)
                     if d_e < d_b:
                         raise ValueError(f"CLOCK: destruction end_tick ({d_e}) < begin_tick ({d_b})")
-                    if d_b <= sh_e and d_e > pre_anchor:
+                    d_interval = (d_b, d_e)
+                    dest_ms = Fraction((d_e - d_b) * 1000, hz)
+                    if d_e > pre_anchor:
                         pre_anchor = d_e
                 earliest_mode_b = min(
                     min(b for b, _ in g_intervals),
@@ -1903,15 +1914,61 @@ def evaluate_benchmark_case(
                 )
                 pre_uncovered_ticks = max(0, earliest_mode_b - pre_anchor)
                 pre_uncovered_ms = Fraction(pre_uncovered_ticks * 1000, hz)
+
+                # outer内完全被覆検査: outer [outer_b, outer_e] に対する全構成スパン和集合の未被覆区間
+                all_component_intervals: list[tuple[int, int]] = [(sh_b, sh_e), (sw_b, sw_e)]
+                if d_interval is not None:
+                    all_component_intervals.append(d_interval)
+                all_component_intervals.extend(g_intervals)
+                all_component_intervals.extend(s_intervals)
+                all_component_intervals.extend(a_intervals)
+                clipped_components: list[tuple[int, int]] = []
+                for cb, ce in all_component_intervals:
+                    cl_b = max(outer_b, cb)
+                    cl_e = min(outer_e, ce)
+                    if cl_e > cl_b:
+                        clipped_components.append((cl_b, cl_e))
+                covered_outer_ticks = interval_union_ticks(clipped_components)
+                outer_uncovered_ticks = max(0, (outer_e - outer_b) - covered_outer_ticks)
+                outer_uncovered_ms = Fraction(outer_uncovered_ticks * 1000, hz)
+
+                # sync窓内訳の生tick独立再計算
+                frame_sync_bd: dict[str, Fraction] = {"transform_sync": ts_ms}
+                for bd_key, b_field, e_field in (
+                    ("join_post", "sync_join_post_begin_tick", "sync_join_post_end_tick"),
+                    ("memory_update", "sync_memory_begin_tick", "sync_memory_end_tick"),
+                    ("sink_record", "sync_sink_record_begin_tick", "sync_sink_record_end_tick"),
+                    ("binding_record", "sync_binding_record_begin_tick", "sync_binding_record_end_tick"),
+                ):
+                    if b_field in fr and e_field in fr:
+                        bd_b = require_int(fr[b_field], f"frames[{idx}].{b_field}", allow_negative=False)
+                        bd_e = require_int(fr[e_field], f"frames[{idx}].{e_field}", allow_negative=False)
+                        if bd_e < bd_b:
+                            raise ValueError(f"CLOCK: {bd_key} end_tick ({bd_e}) < begin_tick ({bd_b})")
+                        frame_sync_bd[bd_key] = Fraction((bd_e - bd_b) * 1000, hz)
+                        if bd_key == "binding_record" and bd_e > sw_e:
+                            raise ValueError(
+                                f"SYNC: binding_record_end_tick ({bd_e}) exceeds sync_window_end_tick ({sw_e})"
+                            )
             except (KeyError, ValueError) as exc:
                 violations.append({"id": "CLOCK", "detail": f"Step {step_id}: {exc}"})
                 continue
 
             transform_sync_all_series.append(ts_ms)
             pre_uncovered_all_series.append(pre_uncovered_ms)
+            outer_uncovered_all_series.append(outer_uncovered_ms)
+            if dest_ms is not None:
+                destruction_all_series.append(dest_ms)
+            for bd_k, bd_v in frame_sync_bd.items():
+                sync_bd_all[bd_k].append(bd_v)
             if steady_start <= step_id <= steady_end:
                 transform_sync_steady_series.append(ts_ms)
                 pre_uncovered_steady_series.append(pre_uncovered_ms)
+                outer_uncovered_steady_series.append(outer_uncovered_ms)
+                if dest_ms is not None:
+                    destruction_steady_series.append(dest_ms)
+                for bd_k, bd_v in frame_sync_bd.items():
+                    sync_bd_steady[bd_k].append(bd_v)
             per_key = {
                 "outer": outer_ms,
                 "shared": shared_ms,
@@ -2167,6 +2224,27 @@ def evaluate_benchmark_case(
             "max_ms": fraction_to_float_str(max(transform_sync_all_series), 4),
         }
 
+    if destruction_steady_series and destruction_all_series:
+        recomputed["destruction"] = {
+            "steady_window": f"{steady_start}..{steady_end} (N={len(destruction_steady_series)})",
+            "max_window": f"1..{len(destruction_all_series)} (N={len(destruction_all_series)})",
+            "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(destruction_steady_series, 50, 100), 4),
+            "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(destruction_steady_series, 95, 100), 4),
+            "max_ms": fraction_to_float_str(max(destruction_all_series), 4),
+        }
+
+    sync_bd_report: dict[str, Any] = {}
+    for bd_k in sync_breakdown_keys:
+        if sync_bd_steady[bd_k] and sync_bd_all[bd_k]:
+            sync_bd_report[bd_k] = {
+                "steady_window": f"{steady_start}..{steady_end} (N={len(sync_bd_steady[bd_k])})",
+                "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(sync_bd_steady[bd_k], 50, 100), 4),
+                "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(sync_bd_steady[bd_k], 95, 100), 4),
+                "max_ms": fraction_to_float_str(max(sync_bd_all[bd_k]), 4),
+            }
+    if sync_bd_report:
+        recomputed["sync_breakdown"] = sync_bd_report
+
     if pre_uncovered_steady_series and pre_uncovered_all_series:
         pre_unc_p50 = percentile_ceil_1indexed(pre_uncovered_steady_series, 50, 100)
         pre_unc_p95 = percentile_ceil_1indexed(pre_uncovered_steady_series, 95, 100)
@@ -2185,6 +2263,28 @@ def evaluate_benchmark_case(
                     "detail": (
                         f"Uncovered pre-step gap between shared/destruction and mode spans: "
                         f"p50={float(pre_unc_p50):.4f} ms, p95={float(pre_unc_p95):.4f} ms, max={float(pre_unc_max):.4f} ms"
+                    ),
+                }
+            )
+
+    if outer_uncovered_steady_series and outer_uncovered_all_series:
+        out_unc_p50 = percentile_ceil_1indexed(outer_uncovered_steady_series, 50, 100)
+        out_unc_p95 = percentile_ceil_1indexed(outer_uncovered_steady_series, 95, 100)
+        out_unc_max = max(outer_uncovered_all_series)
+        recomputed["outer_uncovered"] = {
+            "steady_window": f"{steady_start}..{steady_end} (N={len(outer_uncovered_steady_series)})",
+            "p50_ms": fraction_to_float_str(out_unc_p50, 4),
+            "p95_ms": fraction_to_float_str(out_unc_p95, 4),
+            "max_ms": fraction_to_float_str(out_unc_max, 4),
+        }
+        # outer内完全被覆検査: 全構成スパン和集合で覆われない未分類区間が 0.02 ms (p50) / 0.05 ms (p95) 超なら失敗
+        if out_unc_p50 > Fraction(2, 100) or out_unc_p95 > Fraction(5, 100):
+            violations.append(
+                {
+                    "id": "SPAN_COVERAGE",
+                    "detail": (
+                        f"Uncovered gap inside outer span (union of shared/destruction/modes/sync): "
+                        f"p50={float(out_unc_p50):.4f} ms, p95={float(out_unc_p95):.4f} ms, max={float(out_unc_max):.4f} ms"
                     ),
                 }
             )

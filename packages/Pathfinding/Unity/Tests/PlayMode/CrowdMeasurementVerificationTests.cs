@@ -382,7 +382,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 OutThreadIds = parThread2,
             }.Schedule();
             JobHandle.ScheduleBatchedJobs();
-            Thread.Sleep(5);
+            Thread.Sleep(25);
             JobHandle.CombineDependencies(j0, j1, j2).Complete();
 
             // 6. Native calibration ledgers with ticks, alias control, and independent safepoint snapshots

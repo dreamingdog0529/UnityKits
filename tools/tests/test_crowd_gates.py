@@ -398,20 +398,28 @@ def _make_valid_b() -> dict:
                 "air_active": 150,
                 "outer_begin_tick": base,
                 "outer_end_tick": base + 1_000_000,
-                "shared_begin_tick": base + 10_000,
+                "shared_begin_tick": base,
                 "shared_end_tick": base + 100_000,
                 "destruction_begin_tick": base + 100_000,
                 "destruction_end_tick": base + 120_000,
                 "internal_sync_begin_tick": base + 800_000,
-                "internal_sync_end_tick": base + 810_000,
-                "transform_sync_begin_tick": base + 820_000,
-                "transform_sync_end_tick": base + 900_000,
+                "internal_sync_end_tick": base + 840_000,
+                "sync_join_post_begin_tick": base + 800_000,
+                "sync_join_post_end_tick": base + 820_000,
+                "sync_memory_begin_tick": base + 820_000,
+                "sync_memory_end_tick": base + 840_000,
+                "sync_sink_record_begin_tick": base + 840_000,
+                "sync_sink_record_end_tick": base + 860_000,
+                "transform_sync_begin_tick": base + 860_000,
+                "transform_sync_end_tick": base + 940_000,
+                "sync_binding_record_begin_tick": base + 940_000,
+                "sync_binding_record_end_tick": base + 1_000_000,
                 "sync_window_begin_tick": base + 800_000,
-                "sync_window_end_tick": base + 900_000,
+                "sync_window_end_tick": base + 1_000_000,
                 "ground_pre_begin_tick": base + 120_000,
                 "ground_pre_end_tick": base + 200_000,
                 "ground_begin_tick": base + 120_000,
-                "ground_end_tick": base + 700_000,
+                "ground_end_tick": base + 800_000,
                 "surface_pre_begin_tick": base + 120_000,
                 "surface_pre_end_tick": base + 180_000,
                 "surface_begin_tick": base + 200_000,
@@ -1124,6 +1132,46 @@ class CheckCrowdGatesTests(unittest.TestCase):
             out_path = td / "report.json"
             exit_code = MOD.main(["--config", str(CONFIG_PATH), "--ticket", str(ticket_path), "--out", str(out_path)])
             self.assertEqual(exit_code, 1)
+
+    def test_b_outer_full_coverage_and_sync_breakdown_and_destruction(self) -> None:
+        # 1. 完全被覆の正常入力では outer_uncovered=0.0000、destruction と sync_breakdown が独立再計算される
+        b_ok = _make_valid_b()
+        res_ok = MOD.evaluate_benchmark_case(b_ok, self.config)
+        self.assertTrue(res_ok["passed"], f"Expected fully covered B to pass, got {res_ok['violations']}")
+        self.assertEqual(res_ok["recomputed_ms"]["outer_uncovered"]["p50_ms"], "0.0000")
+        self.assertEqual(res_ok["recomputed_ms"]["destruction"]["p50_ms"], "0.0200")
+        bd = res_ok["recomputed_ms"]["sync_breakdown"]
+        self.assertEqual(bd["join_post"]["p50_ms"], "0.0200")
+        self.assertEqual(bd["memory_update"]["p50_ms"], "0.0200")
+        self.assertEqual(bd["sink_record"]["p50_ms"], "0.0200")
+        self.assertEqual(bd["transform_sync"]["p50_ms"], "0.0800")
+        self.assertEqual(bd["binding_record"]["p50_ms"], "0.0600")
+
+        # 2. sync 終了後に結合記録相当 0.13 ms が未被覆のまま残ると SPAN_COVERAGE で不合格
+        b_tail_gap = copy.deepcopy(b_ok)
+        for fr in b_tail_gap["frames"]:
+            fr["sync_window_end_tick"] = fr["transform_sync_end_tick"]  # 0.06 ms 未被覆
+            fr["outer_end_tick"] = fr["transform_sync_end_tick"] + 130_000  # 0.13 ms 未被覆
+            del fr["sync_binding_record_begin_tick"]
+            del fr["sync_binding_record_end_tick"]
+        res_gap = MOD.evaluate_benchmark_case(b_tail_gap, self.config)
+        self.assertFalse(res_gap["passed"])
+        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_gap["violations"]))
+        self.assertEqual(res_gap["recomputed_ms"]["outer_uncovered"]["p50_ms"], "0.1300")
+
+        # 3. destruction スパン欠落で outer 内に 0.05 ms の穴が空くと SPAN_COVERAGE で不合格
+        b_dest_gap = copy.deepcopy(b_ok)
+        for fr in b_dest_gap["frames"]:
+            del fr["destruction_begin_tick"]
+            del fr["destruction_end_tick"]
+            fr["ground_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
+            fr["ground_begin_tick"] = fr["shared_end_tick"] + 50_000
+            fr["surface_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
+            fr["air_pre_begin_tick"] = fr["shared_end_tick"] + 50_000
+        res_dest = MOD.evaluate_benchmark_case(b_dest_gap, self.config)
+        self.assertFalse(res_dest["passed"])
+        self.assertTrue(any(v["id"] == "SPAN_COVERAGE" for v in res_dest["violations"]))
+        self.assertEqual(res_dest["recomputed_ms"]["outer_uncovered"]["p50_ms"], "0.0500")
 
 
 if __name__ == "__main__":
