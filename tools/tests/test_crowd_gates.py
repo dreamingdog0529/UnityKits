@@ -892,6 +892,64 @@ class CheckCrowdGatesTests(unittest.TestCase):
             report = MOD.evaluate_ticket(ticket_path, CONFIG_PATH)
             self.assertTrue(any(v["id"] == "CASE_SET" for v in report["ticket_violations"]))
 
+    def test_narrow_editor_tick_progress_and_engine_mono_jit_rules(self) -> None:
+        # Positive 1: Application.TickProgress (Unity Editor Progress subsystem)
+        cat, _ = MOD.classify_pathb_event(
+            {
+                "parent_chain": "Main Thread > Application.Tick > Application.TickProgress > UnityEditor.CoreModule.dll!UnityEditor::Progress.OnOperationsStateChanged() [Invoke]",
+                "thread_name": "Main Thread",
+                "callstack": ["UnityEditor.CoreModule.dll!UnityEditor::Progress.OnOperationsStateChanged()", "0x411cef10"],
+            }
+        )
+        self.assertEqual(cat, "background_proven")
+
+        # Positive 2: Burst progress callback via EditorApplication.Internal_InvokeTickEvents
+        cat, _ = MOD.classify_pathb_event(
+            {
+                "parent_chain": "Main Thread > Application.Tick > Application.TickGlobalCallbacks > UnityEditor.CoreModule.dll!UnityEditor::EditorApplication.Internal_InvokeTickEvents() [Invoke]",
+                "thread_name": "Main Thread",
+                "callstack": [
+                    "UnityEditor.BurstModule.dll!::<>c__DisplayClass28_0.<OnProgress>b__0()",
+                    "UnityEditor.CoreModule.dll!::<>c__DisplayClass129_0.<CallDelayed>b__0()",
+                    "UnityEditor.CoreModule.dll!UnityEditor::EditorApplication.Internal_InvokeTickEvents()",
+                ],
+            }
+        )
+        self.assertEqual(cat, "background_proven")
+
+        # Negative 2: Non-Unity user callback via EditorApplication.Internal_InvokeTickEvents stays unknown
+        cat, _ = MOD.classify_pathb_event(
+            {
+                "parent_chain": "Main Thread > Application.Tick > Application.TickGlobalCallbacks > UnityEditor.CoreModule.dll!UnityEditor::EditorApplication.Internal_InvokeTickEvents() [Invoke]",
+                "thread_name": "Main Thread",
+                "callstack": [
+                    "CustomGame.dll!Custom::HookedTick()",
+                    "UnityEditor.CoreModule.dll!UnityEditor::EditorApplication.Internal_InvokeTickEvents()",
+                ],
+            }
+        )
+        self.assertEqual(cat, "unknown")
+
+        # Positive 3: UnityEngine Physics method Mono.JIT
+        cat, _ = MOD.classify_pathb_event(
+            {
+                "parent_chain": "Main Thread > Application.Tick > FixedUpdate.PhysicsFixedUpdate > UnityEngine.PhysicsModule.dll!UnityEngine::Physics.OnSceneContact() [Invoke] > Mono.JIT",
+                "thread_name": "Main Thread",
+                "callstack": ["0x55cf4e9aa4d9", "0x55cf4e983213"],
+            }
+        )
+        self.assertEqual(cat, "background_proven")
+
+        # Negative 3: Non-Unity method Mono.JIT stays unknown
+        cat, _ = MOD.classify_pathb_event(
+            {
+                "parent_chain": "Main Thread > Application.Tick > CustomGame.dll!Custom::Tick() [Invoke] > Mono.JIT",
+                "thread_name": "Main Thread",
+                "callstack": ["0x55cf4e9aa4d9"],
+            }
+        )
+        self.assertEqual(cat, "unknown")
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -37,6 +37,7 @@ FORBIDDEN_SPAN_JOBS = (
 NARROW_ENGINE_BACKGROUND_PARENTS = (
     "Profiler.CollectMethodsMetadata",
     "Application.TickSceneTracker",
+    "Application.TickProgress",
     "UpdatePostFrame",
     "RuntimeContentSystem",
     "EditorApplication.update: Unity.Entities.Content.RuntimeContentSystem.Update",
@@ -62,6 +63,7 @@ NARROW_TESTRUNNER_CALLSTACK_PREFIXES = (
     "UnityEngine.TestRunner.dll!",
     "UnityEditor.TestRunner.dll!",
     "UnityEditor.CoreModule.dll!",
+    "UnityEditor.BurstModule.dll!",
     "UnityEngine.CoreModule.dll!",
     "UnityEngine.UIElementsModule.dll!UnityEngine.UIElements::ProfilerUIToolkit.",
     "Unity.Entities.dll!::StaticData.",
@@ -391,6 +393,27 @@ def classify_pathb_event(ev: dict[str, Any]) -> tuple[str, str]:
             if not callstack or _callstack_matches_narrow_framework(callstack, allow_hex_only=True):
                 return ("background_proven", token)
             return ("unknown", "")
+
+    # Unity Editor の遅延Tickコールバック (Burst進捗更新など): 全管理フレームが狭いUnity/mscorlib枠に限定される場合のみ
+    if (
+        "UnityEditor.CoreModule.dll!UnityEditor::EditorApplication.Internal_InvokeTickEvents() [Invoke]" in segments
+        and callstack
+        and not _is_hex_only_callstack(callstack)
+        and all(
+            frame.startswith("0x") or frame.startswith(NARROW_TESTRUNNER_CALLSTACK_PREFIXES)
+            for frame in callstack
+        )
+    ):
+        return ("background_proven", "EditorApplication.Internal_InvokeTickEvents")
+
+    # UnityEngine / UnityEditor エンジン内部メソッド初回呼出に伴う Mono.JIT 割当 (対象コードなしは冒頭で保証済み)
+    if (
+        len(segments) >= 2
+        and segments[-1] == "Mono.JIT"
+        and segments[-2].startswith(("UnityEngine.", "UnityEditor."))
+        and (not callstack or _callstack_matches_narrow_framework(callstack, allow_hex_only=True))
+    ):
+        return ("background_proven", f"Mono.JIT({segments[-2]})")
 
     return ("unknown", "")
 
