@@ -506,6 +506,46 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public int MaxDropVoxels => _maxDropVoxels;
         public int StaticTileCount => _staticTiles.Count;
         public int ActiveDynamicTileCount => _lruPool.ActiveCount;
+
+        internal bool TryGetSpanIntegrationCell(
+            float3 worldPos,
+            int goalSlot,
+            out ushort integrationCost,
+            out float2 flowDirXZ,
+            out byte localIslandId
+        )
+        {
+            integrationCost = BurstGroundTileIntegrateJob.UnreachableCost;
+            flowDirXZ = float2.zero;
+            localIslandId = 0;
+
+            var ro = _volume.AsReadOnly();
+            var voxel = ro.WorldToVoxel(worldPos);
+            var tileCoord = VoxelToTile(voxel);
+            if (!_staticTiles.TryGetValue(tileCoord, out var st) || st.Spans.Length == 0)
+            {
+                return false;
+            }
+
+            var spanIdx = FindSpanInStaticTile(st, voxel);
+            if (spanIdx < 0)
+            {
+                return false;
+            }
+
+            localIslandId = st.Spans[spanIdx].LocalIslandId;
+            var clampedSlot = math.clamp(goalSlot, 0, SlotCount - 1);
+            if (!_dynamicTiles.TryGetValue(tileCoord, out var dyn))
+            {
+                return false;
+            }
+
+            var cell = dyn.SlotCells[clampedSlot * st.Spans.Length + spanIdx];
+            integrationCost = cell.IntegrationCost;
+            flowDirXZ = math.normalizesafe(new float2(cell.FlowX, cell.FlowZ), float2.zero);
+            return true;
+        }
+
         public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
         public int PortalCount => _portals.IsCreated ? _portals.Length : 0;
         public NativeParallelHashMap<int2, GroundTileBurstView>.ReadOnly BurstTileViewsReadOnly =>
@@ -700,13 +740,26 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             {
                 _lruPool.TryGetAndTouch(tileCoord, out _);
             }
-            else if (st != null && st.LocalIslandCount > 0 && slotMask != 0)
+
+            if (!_newTileSeenThisFrame && st != null && st.LocalIslandCount > 0 && slotMask != 0)
             {
-                var checkSlot = math.tzcnt((uint)slotMask);
-                if (checkSlot < SlotCount && !_slotIslandDistances[checkSlot].ContainsKey((tileCoord, 0)))
+                // Trigger inter-tile surrogate discovery whenever ANY local island in this tile is not yet present in the portal distance map.
+                for (var s = 0; s < SlotCount && !_newTileSeenThisFrame; s++)
                 {
-                    // Only trigger inter-tile surrogate discovery when this tile's island is not yet present in the portal distance map
-                    _newTileSeenThisFrame = true;
+                    if ((slotMask & (1 << s)) == 0)
+                    {
+                        continue;
+                    }
+
+                    var distMap = _slotIslandDistances[s];
+                    for (byte li = 0; li < st.LocalIslandCount; li++)
+                    {
+                        if (!distMap.ContainsKey((tileCoord, li)))
+                        {
+                            _newTileSeenThisFrame = true;
+                            break;
+                        }
+                    }
                 }
             }
         }
@@ -2437,7 +2490,20 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                             continue;
                         }
 
-                        if (!_globalIslandIds.TryGetValue(key, out var gid) || !resolvedSurrogateIslands.Add(gid))
+                        if (_globalIslandsDirty)
+                        {
+                            RebuildGlobalIslandIds();
+                        }
+
+                        if (!_globalIslandIds.TryGetValue(key, out var gid))
+                        {
+                            distMap[key] = 0;
+                            bestPortalMap[key] = -1;
+                            PushPortalHeap(pq, (key, 0));
+                            continue;
+                        }
+
+                        if (!resolvedSurrogateIslands.Add(gid))
                         {
                             continue;
                         }
@@ -2735,6 +2801,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
                 var isStaticallySeeded = li < 64 && (staticIslandSeededMask & (1ul << li)) != 0ul;
                 var hasDynamicCandidate = li < 64 && (dynamicIslandSeededMask & (1ul << li)) != 0ul;
+                var islandHasStaticSeed = isStaticallySeeded;
+                var islandHasPortalFallback = false;
                 if (!isStaticallySeeded && _islandToPortals.TryGetValue(islandKey, out var pList))
                 {
                     var fallbackFlag = hasDynamicCandidate ? (byte)1 : (byte)0;
@@ -2773,24 +2841,30 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                             if (fallbackFlag == 0)
                             {
                                 hasStaticSeed = true;
+                                islandHasStaticSeed = true;
+                            }
+                            else
+                            {
+                                islandHasPortalFallback = true;
                             }
                         }
                     }
                 }
 
-                // Surrogate fallback seed when this tile was chosen as the closest reachable surrogate in a disconnected island.
-                // Mark as IsIslandFallback=2 when dynamic seeds exist so the worker activates it if all dynamic seeds resolve unreachable.
-                if (myDist == 0 && !hasStaticSeed && st.Spans.Length > 0)
+                // Surrogate fallback seed when this tile's island was chosen as the closest reachable surrogate in a disconnected island.
+                // Evaluated strictly per island so seeds on other islands never suppress an unresolved island's surrogate.
+                if (myDist == 0 && !islandHasStaticSeed && st.Spans.Length > 0)
                 {
                     var bestSpan = FindSpanClosestToAnyGoal(st, li, slot, goalManager);
                     if (bestSpan >= 0)
                     {
+                        var islandHasDynamicOrPortal = hasDynamicCandidate || islandHasPortalFallback;
                         _seedScratch.Add(
                             new GroundTileSeed
                             {
                                 LocalSpanIndex = bestSpan,
                                 InitialCost = 0,
-                                IsIslandFallback = _seedScratch.Length > initialSeedLen ? (byte)2 : (byte)0,
+                                IsIslandFallback = islandHasDynamicOrPortal ? (byte)2 : (byte)0,
                             }
                         );
                     }

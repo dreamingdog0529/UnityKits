@@ -350,7 +350,7 @@ namespace UnityKits.Pathfinding.Crowd
         private NativeArray<int> _groundActiveSlotMaskScratch;
         private NativeList<int3> _surfaceAgentChunksScratch;
         private NativeList<byte> _surfaceAgentMissingScratch;
-        private readonly Dictionary<int3, byte> _surfaceUniqueRequestsScratch = new(256);
+        private readonly Dictionary<int3, byte> _surfaceUniqueRequestsScratch;
         private NativeList<byte> _airConfinedScratch;
         private NativeList<byte> _airDirectLosScratch;
         private NativeList<int> _airTargetGoalIdScratch;
@@ -373,6 +373,14 @@ namespace UnityKits.Pathfinding.Crowd
         internal long LastSurfacePreEndTick { get; private set; }
         internal long LastAirPreBeginTick { get; private set; }
         internal long LastAirPreEndTick { get; private set; }
+        internal long LastSyncJoinPostBeginTick { get; private set; }
+        internal long LastSyncJoinPostEndTick { get; private set; }
+        internal long LastSyncMemoryBeginTick { get; private set; }
+        internal long LastSyncMemoryEndTick { get; private set; }
+        internal long LastSyncSinkRecordBeginTick { get; private set; }
+        internal long LastSyncSinkRecordEndTick { get; private set; }
+        internal long LastTransformSyncBindingBeginTick { get; private set; }
+        internal long LastTransformSyncBindingEndTick { get; private set; }
 
         private struct CrowdModeTimestampJob : IJob
         {
@@ -701,13 +709,15 @@ namespace UnityKits.Pathfinding.Crowd
                     _scratchPool,
                     _memoryTracker.Caps,
                     _settings.EnablePhysicsFootholdRaycast,
-                    _settings.SurfacePhysicsLayerMask
+                    _settings.SurfacePhysicsLayerMask,
+                    _settings.MaxSurfaceChunkRebuildsPerFrame
                 );
                 _airPlanner = new AirCrowdPlanner(_volume, in aProfile, _scratchPool, _settings.AirMaxExpandedNodes);
 
                 _groundPool = new ModeAgentPool(math.max(64, initCap), LocomotionMode.Ground);
                 _surfacePool = new ModeAgentPool(math.max(64, initCap / 2), LocomotionMode.Surface);
                 _airPool = new ModeAgentPool(math.max(64, initCap / 3), LocomotionMode.Air);
+                _surfaceUniqueRequestsScratch = new Dictionary<int3, byte>(math.max(256, initCap));
 
                 _handles = new List<HandleSlotRecord>(initCap);
                 _freeHandleIndices = new Queue<int>(initCap);
@@ -1137,6 +1147,11 @@ namespace UnityKits.Pathfinding.Crowd
             var newHandleIdx = _handles.Count;
             _handles.Add(rec);
             pool.HandleIds[localIdx] = ((long)newHandleIdx << 32) | gen;
+            if (descriptor.Mode == LocomotionMode.Surface)
+            {
+                _surfaceUniqueRequestsScratch.EnsureCapacity(_surfacePool.Length);
+            }
+
             return new CrowdAgentHandle(_worldId, newHandleIdx, gen);
         }
 
@@ -1785,6 +1800,8 @@ namespace UnityKits.Pathfinding.Crowd
             _transformSyncWindowStartTicks = 0L;
             _transformSyncWindowEndTicks = 0L;
             _lastTransformSyncMs = 0.0;
+            LastTransformSyncBindingBeginTick = 0L;
+            LastTransformSyncBindingEndTick = 0L;
 
             var sink = _measurementSink;
             var frame = sink != null ? Time.frameCount : 0;
@@ -1889,7 +1906,7 @@ namespace UnityKits.Pathfinding.Crowd
                 CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepDestructionMarker, destSpanId);
             }
 
-            var destT0 = preT1;
+            var destT0 = Stopwatch.GetTimestamp();
             if (_destructionQueue.HasPendingDestruction)
             {
                 if (_destructionQueue.ConsumePhysicsSyncNeeded() && _settings.EnablePhysicsFootholdRaycast)
@@ -1959,7 +1976,7 @@ namespace UnityKits.Pathfinding.Crowd
             }
 
             // Stage A: Schedule all 3 mode PreStep jobs in parallel with per-mode completion timestamps
-            var preStepT0 = destT1;
+            var preStepT0 = Stopwatch.GetTimestamp();
             _groundPreEndTickScratch[0] = preStepT0;
             _surfacePreEndTickScratch[0] = preStepT0;
             _airPreEndTickScratch[0] = preStepT0;
@@ -2172,6 +2189,33 @@ namespace UnityKits.Pathfinding.Crowd
             LastAirPreBeginTick = preStepT0;
             LastAirPreEndTick = aActive ? math.max(preStepT0, _airPreEndTickScratch[0]) : preStepT0;
 
+            var gT1 = gActive ? math.max(gT0, _groundEndTickScratch[0]) : gT0;
+            var sT1 = sActive ? math.max(sT0, _surfaceEndTickScratch[0]) : sT0;
+            var aT1 = aActive ? math.max(aT0, _airEndTickScratch[0]) : aT0;
+            long maxModeEndTick = 0L;
+            if (gActive && gT1 > maxModeEndTick)
+            {
+                maxModeEndTick = gT1;
+            }
+
+            if (sActive && sT1 > maxModeEndTick)
+            {
+                maxModeEndTick = sT1;
+            }
+
+            if (aActive && aT1 > maxModeEndTick)
+            {
+                maxModeEndTick = aT1;
+            }
+
+            var joinPostT0 = maxModeEndTick > 0L ? math.min(parallelJoinT1, maxModeEndTick) : parallelJoinT1;
+
+            if (sActive)
+            {
+                // Apply worker-computed UsedCoarseSeedMask and invalidate upstream coarse neighbors immediately after job completion.
+                _surfaceField.CompletePendingFieldJobs();
+            }
+
             if (aActive)
             {
                 _airPlanner.CommitCompletedQueries();
@@ -2188,10 +2232,6 @@ namespace UnityKits.Pathfinding.Crowd
                     _hasFocusPosition ? _focusPosition : float3.zero
                 );
             }
-
-            var gT1 = gActive ? math.max(gT0, _groundEndTickScratch[0]) : gT0;
-            var sT1 = sActive ? math.max(sT0, _surfaceEndTickScratch[0]) : sT0;
-            var aT1 = aActive ? math.max(aT0, _airEndTickScratch[0]) : aT0;
 
             if (sink != null)
             {
@@ -2242,6 +2282,9 @@ namespace UnityKits.Pathfinding.Crowd
                 nextSurfaceTier,
                 _surfacePool.ActiveCount
             );
+            var joinPostT1 = Stopwatch.GetTimestamp();
+            LastSyncJoinPostBeginTick = joinPostT0;
+            LastSyncJoinPostEndTick = joinPostT1;
 
             // Phase 6: Sync metrics & memory accounting
             var syncSpanId = sink != null ? sink.NextSpanId() : 0L;
@@ -2250,10 +2293,15 @@ namespace UnityKits.Pathfinding.Crowd
                 CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.StepSyncMarker, syncSpanId);
             }
 
-            var syncT0 = parallelJoinT1;
+            var syncMemoryT0 = Stopwatch.GetTimestamp();
             RefreshMemoryTracker();
             _frameIndex++;
             var syncT1 = Stopwatch.GetTimestamp();
+            LastSyncMemoryBeginTick = syncMemoryT0;
+            LastSyncMemoryEndTick = syncT1;
+            var syncT0 = joinPostT0;
+            var sinkRecordT0 = syncT1;
+            var sinkRecordT1 = syncT1;
             if (sink != null)
             {
                 CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.StepSyncMarker);
@@ -2279,6 +2327,7 @@ namespace UnityKits.Pathfinding.Crowd
                     syncT1,
                     _groundPool.ActiveCount + _surfacePool.ActiveCount + _airPool.ActiveCount
                 );
+                sinkRecordT0 = Stopwatch.GetTimestamp();
                 CrowdMeasurementMarkers.BeginWithSpanId(CrowdMeasurementMarkers.MeasurementRecordMarker, syncSpanId);
                 try
                 {
@@ -2339,8 +2388,12 @@ namespace UnityKits.Pathfinding.Crowd
                 finally
                 {
                     CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.MeasurementRecordMarker);
+                    sinkRecordT1 = Stopwatch.GetTimestamp();
                 }
             }
+
+            LastSyncSinkRecordBeginTick = sinkRecordT0;
+            LastSyncSinkRecordEndTick = sinkRecordT1;
 
             var syncMs = (syncT1 - syncT0) * TicksToMs;
             var totalMs = (syncT1 - stepT0) * TicksToMs;
@@ -2416,6 +2469,24 @@ namespace UnityKits.Pathfinding.Crowd
             mode = LocomotionMode.Ground;
             localIndex = -1;
             return false;
+        }
+
+        internal void RecordExternalTransformSyncBindingWindow(long stepId, long startTicks, long endTicks)
+        {
+            if (stepId != _transformSyncStepId || endTicks < startTicks)
+            {
+                return;
+            }
+
+            if (LastTransformSyncBindingBeginTick == 0L || startTicks < LastTransformSyncBindingBeginTick)
+            {
+                LastTransformSyncBindingBeginTick = startTicks;
+            }
+
+            if (endTicks > LastTransformSyncBindingEndTick)
+            {
+                LastTransformSyncBindingEndTick = endTicks;
+            }
         }
 
         internal void RecordExternalTransformSyncWindow(long stepId, long startTicks, long endTicks)

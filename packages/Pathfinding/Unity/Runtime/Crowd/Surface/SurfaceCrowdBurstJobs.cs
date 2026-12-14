@@ -1286,7 +1286,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         [NativeDisableParallelForRestriction]
         public NativeArray<byte> ScratchPoolRaw;
 
-        [NativeDisableParallelForRestriction]
         public NativeArray<byte> OutUsedCoarseFlags;
 
         public void Execute(int taskIndex)
@@ -1430,7 +1429,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         [NativeDisableParallelForRestriction]
         public NativeArray<byte> ScratchPoolRaw;
 
-        [NativeDisableParallelForRestriction]
         public NativeArray<byte> OutUsedCoarseFlags;
 
         public void Execute()

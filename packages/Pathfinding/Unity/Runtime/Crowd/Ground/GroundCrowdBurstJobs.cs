@@ -1054,8 +1054,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             var spans = view.Spans;
             var minSeedCost = int.MaxValue;
             var seedEnd = task.SeedStart + task.SeedCount;
-            var resolvedIslandMask = 0ul;
-            var anyPrimaryResolved = false;
+            ulong primaryMask0 = 0ul,
+                primaryMask1 = 0ul,
+                primaryMask2 = 0ul,
+                primaryMask3 = 0ul;
 
             for (var i = task.SeedStart; i < seedEnd; i++)
             {
@@ -1070,12 +1072,13 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                anyPrimaryResolved = true;
-                var li = spans[seed.LocalSpanIndex].LocalIslandId;
-                if (li < 64)
-                {
-                    resolvedIslandMask |= 1ul << li;
-                }
+                SetIslandBit(
+                    spans[seed.LocalSpanIndex].LocalIslandId,
+                    ref primaryMask0,
+                    ref primaryMask1,
+                    ref primaryMask2,
+                    ref primaryMask3
+                );
 
                 if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
                 {
@@ -1093,7 +1096,10 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
-            var anyAfterIslandFallback = anyPrimaryResolved;
+            var resolvedAfterPortal0 = primaryMask0;
+            var resolvedAfterPortal1 = primaryMask1;
+            var resolvedAfterPortal2 = primaryMask2;
+            var resolvedAfterPortal3 = primaryMask3;
             for (var i = task.SeedStart; i < seedEnd; i++)
             {
                 var seed = AllSeeds[i];
@@ -1103,7 +1109,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
 
                 var li = spans[seed.LocalSpanIndex].LocalIslandId;
-                if (li < 64 && (resolvedIslandMask & (1ul << li)) != 0ul)
+                if (HasIslandBit(li, primaryMask0, primaryMask1, primaryMask2, primaryMask3))
                 {
                     continue;
                 }
@@ -1113,7 +1119,13 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                anyAfterIslandFallback = true;
+                SetIslandBit(
+                    li,
+                    ref resolvedAfterPortal0,
+                    ref resolvedAfterPortal1,
+                    ref resolvedAfterPortal2,
+                    ref resolvedAfterPortal3
+                );
                 if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
                 {
                     slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
@@ -1130,34 +1142,46 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
-            if (!anyAfterIslandFallback)
+            // Per-island surrogate activation: seeds resolved on other islands never suppress an unresolved island's surrogate.
+            for (var i = task.SeedStart; i < seedEnd; i++)
             {
-                for (var i = task.SeedStart; i < seedEnd; i++)
+                var seed = AllSeeds[i];
+                if (seed.IsIslandFallback != 2 || (uint)seed.LocalSpanIndex >= (uint)spanCount)
                 {
-                    var seed = AllSeeds[i];
-                    if (seed.IsIslandFallback != 2 || (uint)seed.LocalSpanIndex >= (uint)spanCount)
-                    {
-                        continue;
-                    }
+                    continue;
+                }
 
-                    if (!TryResolveSeedCost(in seed, out var resolvedCost))
-                    {
-                        continue;
-                    }
+                var li = spans[seed.LocalSpanIndex].LocalIslandId;
+                if (
+                    HasIslandBit(
+                        li,
+                        resolvedAfterPortal0,
+                        resolvedAfterPortal1,
+                        resolvedAfterPortal2,
+                        resolvedAfterPortal3
+                    )
+                )
+                {
+                    continue;
+                }
 
-                    if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                if (!TryResolveSeedCost(in seed, out var resolvedCost))
+                {
+                    continue;
+                }
+
+                if (resolvedCost < slotCells[seed.LocalSpanIndex].IntegrationCost)
+                {
+                    slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
                     {
-                        slotCells[seed.LocalSpanIndex] = new GroundFlowSlotCell
-                        {
-                            IntegrationCost = resolvedCost,
-                            FlowX = 0,
-                            FlowZ = 0,
-                        };
-                        queue.PushOrDecrease(seed.LocalSpanIndex, resolvedCost);
-                        if (resolvedCost < minSeedCost)
-                        {
-                            minSeedCost = resolvedCost;
-                        }
+                        IntegrationCost = resolvedCost,
+                        FlowX = 0,
+                        FlowZ = 0,
+                    };
+                    queue.PushOrDecrease(seed.LocalSpanIndex, resolvedCost);
+                    if (resolvedCost < minSeedCost)
+                    {
+                        minSeedCost = resolvedCost;
                     }
                 }
             }
@@ -1354,14 +1378,26 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 if (seed.IsIslandFallback == 1)
                 {
                     var li = spans[seed.LocalSpanIndex].LocalIslandId;
-                    if (li < 64 && (resolvedIslandMask & (1ul << li)) != 0ul)
+                    if (HasIslandBit(li, primaryMask0, primaryMask1, primaryMask2, primaryMask3))
                     {
                         continue;
                     }
                 }
-                else if (seed.IsIslandFallback == 2 && anyAfterIslandFallback)
+                else if (seed.IsIslandFallback == 2)
                 {
-                    continue;
+                    var li = spans[seed.LocalSpanIndex].LocalIslandId;
+                    if (
+                        HasIslandBit(
+                            li,
+                            resolvedAfterPortal0,
+                            resolvedAfterPortal1,
+                            resolvedAfterPortal2,
+                            resolvedAfterPortal3
+                        )
+                    )
+                    {
+                        continue;
+                    }
                 }
 
                 if (!TryResolveSeedCost(in seed, out var resolvedCost))
@@ -1378,6 +1414,48 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     slotCells[seed.LocalSpanIndex] = cell;
                 }
             }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static void SetIslandBit(byte li, ref ulong m0, ref ulong m1, ref ulong m2, ref ulong m3)
+        {
+            if (li < 64)
+            {
+                m0 |= 1ul << li;
+            }
+            else if (li < 128)
+            {
+                m1 |= 1ul << (li - 64);
+            }
+            else if (li < 192)
+            {
+                m2 |= 1ul << (li - 128);
+            }
+            else
+            {
+                m3 |= 1ul << (li - 192);
+            }
+        }
+
+        [MethodImpl(MethodImplOptions.AggressiveInlining)]
+        private static bool HasIslandBit(byte li, ulong m0, ulong m1, ulong m2, ulong m3)
+        {
+            if (li < 64)
+            {
+                return (m0 & (1ul << li)) != 0ul;
+            }
+
+            if (li < 128)
+            {
+                return (m1 & (1ul << (li - 64))) != 0ul;
+            }
+
+            if (li < 192)
+            {
+                return (m2 & (1ul << (li - 128))) != 0ul;
+            }
+
+            return (m3 & (1ul << (li - 192))) != 0ul;
         }
 
         [MethodImpl(MethodImplOptions.AggressiveInlining)]

@@ -354,6 +354,8 @@ namespace UnityKits.Pathfinding.Crowd
             JobHandle.CombineDependencies(hG, hS, hA).Complete();
 
             var endTicks = Stopwatch.GetTimestamp();
+            var bindingStartTicks = endTicks;
+            var bindingEndTicks = endTicks;
             if (sink != null)
             {
                 CrowdMeasurementMarkers.End(CrowdMeasurementMarkers.TransformSyncMarker);
@@ -368,6 +370,7 @@ namespace UnityKits.Pathfinding.Crowd
                     endTicks,
                     gCount + sCount + aCount
                 );
+                bindingStartTicks = Stopwatch.GetTimestamp();
                 RecordModeSyncFact(
                     sink,
                     world,
@@ -389,10 +392,12 @@ namespace UnityKits.Pathfinding.Crowd
                     endTicks
                 );
                 RecordModeSyncFact(sink, world, LocomotionMode.Air, airTransforms, frame, spanId, startTicks, endTicks);
+                bindingEndTicks = Stopwatch.GetTimestamp();
             }
 
             var ms = (endTicks - startTicks) * TicksToMs;
             world.RecordExternalTransformSyncWindow(world.CurrentStepId, startTicks, endTicks);
+            world.RecordExternalTransformSyncBindingWindow(world.CurrentStepId, bindingStartTicks, bindingEndTicks);
             return ms;
         }
 

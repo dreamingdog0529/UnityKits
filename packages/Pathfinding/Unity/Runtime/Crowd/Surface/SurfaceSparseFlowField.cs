@@ -240,7 +240,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private readonly Dictionary<int3, byte> _requestedChunkSlotMasks = new(512);
         private readonly List<int3> _rebuildCandidates = new(512);
         private readonly List<(int3 Chunk, ushort Dist)> _chunkDijkstraPqScratch = new(512);
-        private readonly List<(StaticSurfaceChunk Chunk, int Slot)> _pendingInvalidateScratch = new(16);
+        private readonly List<(StaticSurfaceChunk Chunk, int Slot)> _pendingInvalidateScratch;
         private bool _newChunkSeenThisFrame;
         private bool _anyDensityDirty;
         private int _lastUpdatedChunkCount;
@@ -256,7 +256,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private NativeList<SurfaceChunkSeed> _seedScratch;
         private NativeList<SurfaceChunkIntegrateTask> _batchTasksScratch;
         private NativeList<byte> _batchUsedCoarseScratch;
-        private readonly List<(DynamicSurfaceChunk Dyn, int Slot)> _pendingCoarseTargetsScratch = new(32);
+        private readonly List<(DynamicSurfaceChunk Dyn, int Slot)> _pendingCoarseTargetsScratch;
         private NativeParallelHashMap<int3, SurfaceChunkBurstView> _burstChunkViews;
         private NativeList<int3> _extractTargetsScratch;
         private NativeArray<int3> _extractBatchTargetsScratch;
@@ -271,6 +271,27 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         public int StaticChunkCount => _staticChunks.Count;
         public int ActiveDynamicChunkCount => _lruPool.ActiveCount;
+
+        internal bool TryGetDynamicChunkSlotState(
+            int3 chunkCoord,
+            int slot,
+            out uint integratedVersion,
+            out bool usedCoarseSeed
+        )
+        {
+            integratedVersion = 0u;
+            usedCoarseSeed = false;
+            var clampedSlot = math.clamp(slot, 0, SlotCount - 1);
+            if (!_dynamicChunks.TryGetValue(chunkCoord, out var dyn))
+            {
+                return false;
+            }
+
+            integratedVersion = dyn.IntegratedSlotVersions[clampedSlot];
+            usedCoarseSeed = (dyn.UsedCoarseSeedMask & (byte)(1 << clampedSlot)) != 0;
+            return true;
+        }
+
         public int MaxLruChunks => _lruPool.MaxEntries;
         public int LastUpdatedChunkCount => _lastUpdatedChunkCount;
         public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
@@ -286,7 +307,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             CrowdScratchPool scratchPool,
             CrowdTierCaps caps,
             bool enablePhysicsRaycast,
-            int physicsLayerMask
+            int physicsLayerMask,
+            int maxChunkRebuildsPerFrame = CrowdWorldSettings.DefaultMaxSurfaceChunkRebuildsPerFrame
         )
         {
             _volume = volume ?? throw new ArgumentNullException(nameof(volume));
@@ -295,6 +317,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             _caps = caps;
             _enablePhysicsRaycast = enablePhysicsRaycast;
             _physicsLayerMask = physicsLayerMask;
+
+            var maxPendingTasks = math.max(32, math.max(1, maxChunkRebuildsPerFrame) * SlotCount);
+            _pendingInvalidateScratch = new List<(StaticSurfaceChunk Chunk, int Slot)>(maxPendingTasks);
+            _pendingCoarseTargetsScratch = new List<(DynamicSurfaceChunk Dyn, int Slot)>(maxPendingTasks);
 
             var maxLruChunks = math.max(16, (int)(_caps.SurfaceLruMaxBytes / (24L * 1024L)));
             _lruPool = new CrowdLruPool<int3>(maxLruChunks, _caps.SurfaceLruMaxBytes);
@@ -739,13 +765,6 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 resultHandle = ScheduleSurfaceIntegrateSequence(dependency);
             }
 
-            for (var i = 0; i < _pendingInvalidateScratch.Count; i++)
-            {
-                var (st, slot) = _pendingInvalidateScratch[i];
-                InvalidateUpstreamCoarseNeighbors(st, slot);
-            }
-
-            _pendingInvalidateScratch.Clear();
             return resultHandle;
         }
 
@@ -829,6 +848,13 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         {
             _lastIntegrateHandle.Complete();
             ApplyPendingCoarseSeedResults();
+            for (var i = 0; i < _pendingInvalidateScratch.Count; i++)
+            {
+                var (st, slot) = _pendingInvalidateScratch[i];
+                InvalidateUpstreamCoarseNeighbors(st, slot);
+            }
+
+            _pendingInvalidateScratch.Clear();
         }
 
         private void ApplyPendingCoarseSeedResults()
