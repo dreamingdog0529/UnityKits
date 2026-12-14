@@ -1100,9 +1100,9 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 denseCluster: denseClusterSpawn
             );
 
-            GameObject[]? goG = null;
-            GameObject[]? goS = null;
-            GameObject[]? goA = null;
+            GameObject[] goG = null;
+            GameObject[] goS = null;
+            GameObject[] goA = null;
             var xfG = default(TransformAccessArray);
             var xfS = default(TransformAccessArray);
             var xfA = default(TransformAccessArray);
@@ -1421,7 +1421,7 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             return new TransformAccessArray(transforms);
         }
 
-        private static void DestroyGameObjects(GameObject[]? objects)
+        private static void DestroyGameObjects(GameObject[] objects)
         {
             if (objects == null)
             {

@@ -53,8 +53,8 @@ def _make_env() -> dict:
     }
 
 
-def _make_native_ledger(entries: list[dict], snapshots: list[dict]) -> dict:
-    return {"hz": 10_000_000, "entries": entries, "snapshots": snapshots}
+def _make_native_ledger(events: list[dict], snapshots: list[dict]) -> dict:
+    return {"hz": 10_000_000, "events": events, "snapshots": snapshots}
 
 
 def _make_valid_calibration() -> tuple[dict, dict]:
@@ -76,9 +76,32 @@ def _make_valid_calibration() -> tuple[dict, dict]:
     single_meta = []
     site_meta = []
 
-    frame = 0
+    # Frame 0: 接続境界フレーム (群衆なし、プロファイラメタデータ収集のみ)
+    path_c_samples.append({"sample_index": 0, "bytes": 192, "count": 1})
+    events.append(
+        {
+            "frame": 0,
+            "thread_name": "Main Thread",
+            "bytes": 192,
+            "start_ns": 500,
+            "span_id": 0,
+            "active_marker": "",
+            "parent_chain": "Main Thread > Profiler.CollectMethodsMetadata",
+            "flow_ids": [],
+            "callstack": [
+                "0x413271dc",
+                "UnityKits.Pathfinding.Tests.PlayMode.dll!::<Stage1_Calibration>d__4.MoveNext()",
+            ],
+        }
+    )
+
+    frame = 1
     span = 10
-    # 5 zero-alloc loops
+    session_begin_span = span
+    markers.append({"name": "Crowd.SessionBegin", "frame": frame, "thread_name": "Main Thread", "span_id": session_begin_span})
+    span += 1
+
+    # 5 zero-alloc loops (frames 1..5)
     for i in range(5):
         markers.append({"name": "Crowd.CalibrationSentinel", "frame": frame, "thread_name": "Main Thread", "span_id": span})
         path_c_samples.append({"sample_index": frame, "bytes": 0, "count": 0})
@@ -204,6 +227,13 @@ def _make_valid_calibration() -> tuple[dict, dict]:
         }
     )
     path_c_samples.append({"sample_index": drn_frame, "bytes": 96, "count": 1})
+    span += 1
+    session_end_span = span
+    markers.append({"name": "Crowd.SessionEnd", "frame": drn_frame, "thread_name": "Main Thread", "span_id": session_end_span})
+    frame += 1
+
+    # 切断境界フレーム (群衆なし)
+    path_c_samples.append({"sample_index": frame, "bytes": 0, "count": 0})
     frame += 1
 
     # Real crowd job samples (3 distinct non-main workers overlapping Ground/Surface/Air)
@@ -219,6 +249,8 @@ def _make_valid_calibration() -> tuple[dict, dict]:
         "environment": _make_env(),
         "hz": 10_000_000,
         "main_thread_id": 1,
+        "session_begin_span_id": session_begin_span,
+        "session_end_span_id": session_end_span,
         "path_c_capacity": 512,
         "raw_profile_sha256": DUMMY_RAW_SHA,
         "zero_alloc_meta": zero_meta,
@@ -315,6 +347,8 @@ def _make_valid_h() -> tuple[dict, dict]:
             {"sample_index": 1, "bytes": 0, "count": 0},
             {"sample_index": 2, "bytes": 0, "count": 0},
             {"sample_index": 3, "bytes": 0, "count": 0},
+            {"sample_index": 4, "bytes": 0, "count": 0},
+            {"sample_index": 5, "bytes": 0, "count": 0},
         ],
         "solve_returns": [{"iteration": i, "status": "Complete", "waypoint_count": 5} for i in range(20)],
         "channel_returns": [{"iteration": i, "found": True, "chunk_count": 4} for i in range(1000)],
@@ -322,13 +356,13 @@ def _make_valid_h() -> tuple[dict, dict]:
     pb_raw = {
         "raw_profile_sha256": DUMMY_RAW_SHA,
         "first_frame": 0,
-        "last_frame": 3,
-        "frame_count": 4,
+        "last_frame": 5,
+        "frame_count": 6,
         "markers": [
-            {"name": "HpaStar.EmptySolve", "frame": 0, "thread_name": "Main Thread", "span_id": 0},
-            {"name": "HpaStar.Solve20", "frame": 1, "thread_name": "Main Thread", "span_id": 0},
-            {"name": "HpaStar.EmptyChannel", "frame": 2, "thread_name": "Main Thread", "span_id": 0},
-            {"name": "HpaStar.Channel1000", "frame": 3, "thread_name": "Main Thread", "span_id": 0},
+            {"name": "HpaStar.EmptySolve", "frame": 1, "thread_name": "Main Thread", "span_id": 0},
+            {"name": "HpaStar.Solve20", "frame": 2, "thread_name": "Main Thread", "span_id": 0},
+            {"name": "HpaStar.EmptyChannel", "frame": 3, "thread_name": "Main Thread", "span_id": 0},
+            {"name": "HpaStar.Channel1000", "frame": 4, "thread_name": "Main Thread", "span_id": 0},
         ],
         "events": [],
     }
@@ -494,36 +528,271 @@ class CheckCrowdGatesTests(unittest.TestCase):
         res = MOD.evaluate_benchmark_case(b_raw, self.config)
         self.assertTrue(res["passed"], f"Expected valid B to pass, got {res['violations']}")
 
-    # === 必須負例 1: 境界フレームの不明イベントを拒否 ===
-    def test_boundary_unknown_rejected(self) -> None:
+    # === 新規正常例: 境界のB/C件数差だけ・境界の空チェーン割当だけ・段2前の三重重なり0だけでは段1締め判定が落ちない ===
+    def test_stage1_closeout_allows_boundary_diff_and_pre_stage2_zero_overlap(self) -> None:
+        pm, pb = _make_valid_calibration()
+        # 境界フレーム0に B/C 差と空チェーン割当を追加 (群衆マーカー・対象コードなし)
+        pm["path_c_samples"][0]["bytes"] += 527
+        pm["path_c_samples"][0]["count"] += 11
+        pb["events"].append(
+            {
+                "frame": 0,
+                "thread_name": "Timer-Scheduler",
+                "bytes": 64,
+                "start_ns": 510,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "",
+                "flow_ids": [],
+                "callstack": ["0x40c6405f", "0x40c634fb"],
+            }
+        )
+        # 切断境界フレームに B 側のみの背景割当
+        last_fr = pb["last_frame"]
+        pb["events"].append(
+            {
+                "frame": last_fr,
+                "thread_name": "Main Thread",
+                "bytes": 128,
+                "start_ns": 999999,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "Main Thread > Profiler.FlushCounters",
+                "flow_ids": [],
+                "callstack": [],
+            }
+        )
+        # 段2前の逐次本体: 実群衆Jobが時間的に重ならない (三重重なり0)
+        pb["job_samples"] = [
+            {"name": "BurstGroundCrowdAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 0", "thread_id": 101, "start_ns": 1000, "end_ns": 2000},
+            {"name": "BurstSurfaceOrcaAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 1", "thread_id": 102, "start_ns": 2000, "end_ns": 3000},
+            {"name": "BurstAirCrowdAvoidanceJob (Burst)", "frame": 10, "thread_name": "Worker 2", "thread_id": 103, "start_ns": 3000, "end_ns": 4000},
+        ]
+        res = MOD.evaluate_calibration(pm, pb, self.config)
+        self.assertTrue(res["passed"], f"Expected stage1 closeout to pass, got {res['violations']}")
+        self.assertEqual(res["boundary_summary"]["connect"]["unproven_count"], 1)
+        self.assertEqual(res["boundary_summary"]["connect"]["unproven_threads"], ["Timer-Scheduler"])
+        self.assertTrue(any(d["id"] == "PARALLEL_MISSING" for d in res["diagnostics"]))
+
+        # 段2以降の並列化検証モード (require_crowd_triple_overlap=True) では同じ入力が PARALLEL_MISSING で落ちること
+        res_s2 = MOD.evaluate_calibration(pm, pb, self.config, require_crowd_triple_overlap=True)
+        self.assertFalse(res_s2["passed"])
+        self.assertTrue(any(v["id"] == "PARALLEL_MISSING" for v in res_s2["violations"]))
+
+    # === 必須負例 1: 境界へかかる群衆区間 (マーカー・実群衆Job・Hマーカー) を拒否 ===
+    def test_boundary_crowd_marker_and_job_rejected(self) -> None:
+        pm, pb = _make_valid_calibration()
+        pb["markers"].append({"name": "Crowd.Warmup", "frame": 0, "thread_name": "Main Thread", "span_id": 999})
+        res = MOD.evaluate_calibration(pm, pb, self.config)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "BOUNDARY_CONTAMINATION" for v in res["violations"]))
+
+        pm2, pb2 = _make_valid_calibration()
+        pb2["job_samples"].append(
+            {"name": "BurstGroundCrowdAvoidanceJob (Burst)", "frame": 0, "thread_name": "Worker 0", "thread_id": 101, "start_ns": 100, "end_ns": 200}
+        )
+        res2 = MOD.evaluate_calibration(pm2, pb2, self.config)
+        self.assertFalse(res2["passed"])
+        self.assertTrue(any(v["id"] == "BOUNDARY_CONTAMINATION" for v in res2["violations"]))
+
+        h_raw, h_pb = _make_valid_h()
+        h_pb["markers"][0]["frame"] = 0
+        res_h = MOD.evaluate_h_case(h_raw, h_pb, self.config)
+        self.assertFalse(res_h["passed"])
+        self.assertTrue(any(v["id"] == "BOUNDARY_CONTAMINATION" for v in res_h["violations"]))
+
+    # === 必須負例 2: 境界の対象割当 (対象コード呼出列) を拒否 ===
+    def test_boundary_target_allocation_rejected(self) -> None:
         pm, pb = _make_valid_calibration()
         pb["events"].append(
             {
                 "frame": 0,
                 "thread_name": "Main Thread",
-                "bytes": 40,
-                "start_ns": 500,
+                "bytes": 64,
+                "start_ns": 550,
                 "span_id": 0,
                 "active_marker": "",
                 "parent_chain": "Main Thread",
                 "flow_ids": [],
-                "callstack": [],
+                "callstack": ["UnityKits.Pathfinding.dll!UnityKits.Pathfinding.Crowd::CrowdNavigationWorld.Step()"],
             }
         )
-        pm["path_c_samples"][0]["bytes"] += 40
-        pm["path_c_samples"][0]["count"] += 1
+        res = MOD.evaluate_calibration(pm, pb, self.config)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "BOUNDARY_CONTAMINATION" for v in res["violations"]))
+
+    # === 必須負例 3: 内側の Path-B / Path-C 不一致を拒否 (境界差分で救済しない) ===
+    def test_interior_pathb_missing_rejected(self) -> None:
+        pm, pb = _make_valid_calibration()
+        pm["path_c_samples"][2]["bytes"] += 128
+        pm["path_c_samples"][2]["count"] += 1
+        res = MOD.evaluate_calibration(pm, pb, self.config)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "GC_INCOMPLETE" for v in res["violations"]))
+
+    # === 必須負例 4: 内側の空チェーン不明 (16進のみ呼出列) を証明済み背景にせず GC_UNKNOWN で拒否 ===
+    def test_interior_empty_chain_hex_unknown_rejected(self) -> None:
+        pm, pb = _make_valid_calibration()
+        pb["events"].append(
+            {
+                "frame": 2,
+                "thread_name": "Timer-Scheduler",
+                "bytes": 40,
+                "start_ns": 2500,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "",
+                "flow_ids": [],
+                "callstack": ["0x40c6405f", "0x40c634fb"],
+            }
+        )
+        pm["path_c_samples"][2]["bytes"] += 40
+        pm["path_c_samples"][2]["count"] += 1
         res = MOD.evaluate_calibration(pm, pb, self.config)
         self.assertFalse(res["passed"])
         self.assertTrue(any(v["id"] == "GC_UNKNOWN" for v in res["violations"]))
 
-    # === 必須負例 2: 境界含む Path-B 欠落 (Path-C と不一致) を拒否 ===
-    def test_pathb_missing_rejected(self) -> None:
+    # === 必須負例 5: 背景規則へ吸収されそうな対象割当 (Profiler/Finalizer/GI配下でも対象コード・マーカーなら対象として拒否) ===
+    def test_target_alloc_not_absorbed_by_background_rules(self) -> None:
+        for ev in (
+            {
+                "frame": 2,
+                "thread_name": "Main Thread",
+                "bytes": 64,
+                "start_ns": 2600,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "Main Thread > Profiler.CollectMethodsMetadata",
+                "flow_ids": [],
+                "callstack": ["UnityKits.Pathfinding.dll!UnityKits.Pathfinding.Crowd::CrowdNavigationWorld.Step()"],
+            },
+            {
+                "frame": 2,
+                "thread_name": "Finalizer",
+                "bytes": 64,
+                "start_ns": 2600,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": " > GC.Finalizer",
+                "flow_ids": [],
+                "callstack": ["UnityKits.Pathfinding.dll!UnityKits.Pathfinding.Crowd::CrowdTransformSyncUtility.Sync()"],
+            },
+            {
+                "frame": 2,
+                "thread_name": "Main Thread",
+                "bytes": 64,
+                "start_ns": 2600,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "Main Thread > GI.Tick > Crowd.GroundStep",
+                "flow_ids": [],
+                "callstack": ["UnityEditor.CoreModule.dll!UnityEditor::Lightmapping.ShouldBakeInteractively()"],
+            },
+        ):
+            attr, _ = MOD.classify_pathb_event(ev)
+            self.assertIn(attr, ("target_main", "target_job"), f"Target alloc wrongly classified as {attr}: {ev}")
+
         pm, pb = _make_valid_calibration()
-        pm["path_c_samples"][0]["bytes"] += 527
-        pm["path_c_samples"][0]["count"] += 11
+        pb["events"].append(
+            {
+                "frame": 2,
+                "thread_name": "Main Thread",
+                "bytes": 64,
+                "start_ns": 2600,
+                "span_id": 0,
+                "active_marker": "",
+                "parent_chain": "Main Thread > Profiler.CollectMethodsMetadata",
+                "flow_ids": [],
+                "callstack": ["UnityKits.Pathfinding.dll!UnityKits.Pathfinding.Crowd::CrowdNavigationWorld.Step()"],
+            }
+        )
+        pm["path_c_samples"][2]["bytes"] += 64
+        pm["path_c_samples"][2]["count"] += 1
         res = MOD.evaluate_calibration(pm, pb, self.config)
         self.assertFalse(res["passed"])
-        self.assertTrue(any(v["id"] == "GC_INCOMPLETE" for v in res["violations"]))
+        self.assertTrue(any(v["id"] == "GC_TARGET" for v in res["violations"]))
+
+    # === 必須負例 6: Native のキー不一致 (entries のみで events 欠落) を拒否 ===
+    def test_native_key_mismatch_rejected(self) -> None:
+        bad_ledger = {
+            "hz": 10_000_000,
+            "entries": [
+                {"order": 1, "tick": 100, "event": "alloc", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+                {"order": 2, "tick": 200, "event": "free", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+            ],
+            "snapshots": [
+                {"order": 2, "tick": 201, "total_bytes": 0, "active_block_count": 0, "active_alias_count": 0, "active_physical_ids": []},
+            ],
+        }
+        res = MOD.evaluate_native_ledger(bad_ledger, require_snapshots=True)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "EVIDENCE" for v in res["violations"]))
+
+    # === 必須負例 7: Native の alias_id 欠落・重複を拒否 ===
+    def test_native_missing_and_duplicate_alias_id_rejected(self) -> None:
+        missing_alias = _make_native_ledger(
+            [
+                {"order": 1, "tick": 500, "event": "alloc", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+                {"order": 2, "tick": 510, "event": "alias_add", "owner": "ChildAlias", "physical_id": 1, "bytes": 0},
+                {"order": 3, "tick": 520, "event": "alias_remove", "owner": "ChildAlias", "physical_id": 1, "bytes": 0},
+                {"order": 4, "tick": 530, "event": "free", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+            ],
+            [
+                {"order": 4, "tick": 531, "total_bytes": 0, "active_block_count": 0, "active_alias_count": 0, "active_physical_ids": []},
+            ],
+        )
+        res_m = MOD.evaluate_native_ledger(missing_alias, require_snapshots=True, require_alias_events=True)
+        self.assertFalse(res_m["passed"])
+        self.assertTrue(any(v["id"] == "EVIDENCE" for v in res_m["violations"]))
+
+        dup_alias = _make_native_ledger(
+            [
+                {"order": 1, "tick": 500, "event": "alloc", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+                {"order": 2, "tick": 510, "event": "alias_add", "owner": "ChildAlias", "physical_id": 1, "alias_id": 1, "bytes": 0},
+                {"order": 3, "tick": 515, "event": "alias_add", "owner": "ChildAlias", "physical_id": 1, "alias_id": 1, "bytes": 0},
+                {"order": 4, "tick": 520, "event": "alias_remove", "owner": "ChildAlias", "physical_id": 1, "alias_id": 1, "bytes": 0},
+                {"order": 5, "tick": 530, "event": "free", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+            ],
+            [
+                {"order": 5, "tick": 531, "total_bytes": 0, "active_block_count": 0, "active_alias_count": 0, "active_physical_ids": []},
+            ],
+        )
+        res_d = MOD.evaluate_native_ledger(dup_alias, require_snapshots=True, require_alias_events=True)
+        self.assertFalse(res_d["passed"])
+        self.assertTrue(any(v["id"] == "EVIDENCE" for v in res_d["violations"]))
+
+    # === 必須負例 8: Native の snapshot 欠落を拒否 ===
+    def test_native_snapshot_missing_rejected(self) -> None:
+        no_snap = _make_native_ledger(
+            [
+                {"order": 1, "tick": 100, "event": "alloc", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+                {"order": 2, "tick": 200, "event": "free", "owner": "Shared", "physical_id": 1, "bytes": 1024},
+            ],
+            [],
+        )
+        res = MOD.evaluate_native_ledger(no_snap, require_snapshots=True)
+        self.assertFalse(res["passed"])
+        self.assertTrue(any(v["id"] == "EVIDENCE" for v in res["violations"]))
+
+    # === 必須負例 9: Native の同時実体ピーク超過 (実時刻重なり 80 MiB) を拒否 ===
+    def test_native_simultaneous_peak_exceeded_rejected(self) -> None:
+        overlap_ledger = _make_native_ledger(
+            [
+                {"order": 1, "tick": 700, "event": "alloc", "owner": "Ground", "physical_id": 1, "bytes": 40 * 1024 * 1024},
+                {"order": 2, "tick": 710, "event": "alloc", "owner": "Surface", "physical_id": 2, "bytes": 40 * 1024 * 1024},
+                {"order": 3, "tick": 720, "event": "free", "owner": "Ground", "physical_id": 1, "bytes": 40 * 1024 * 1024},
+                {"order": 4, "tick": 730, "event": "free", "owner": "Surface", "physical_id": 2, "bytes": 40 * 1024 * 1024},
+            ],
+            [
+                {"order": 2, "tick": 711, "total_bytes": 80 * 1024 * 1024, "active_block_count": 2, "active_alias_count": 0, "active_physical_ids": [1, 2]},
+                {"order": 4, "tick": 731, "total_bytes": 0, "active_block_count": 0, "active_alias_count": 0, "active_physical_ids": []},
+            ],
+        )
+        res = MOD.evaluate_native_ledger(overlap_ledger, limit_bytes=64 * 1024 * 1024, require_snapshots=True)
+        self.assertFalse(res["passed"])
+        self.assertEqual(res["total_peak_bytes"], 80 * 1024 * 1024)
+        self.assertEqual(res["tick_peak_bytes"], 80 * 1024 * 1024)
+        self.assertTrue(any(v["id"] == "NATIVE_PEAK" for v in res["violations"]))
 
     # === 必須負例 3: スピンJobの三区間を群衆三重実働として拒否 ===
     def test_spin_job_triple_overlap_rejected(self) -> None:

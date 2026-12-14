@@ -28,6 +28,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
     {
         public ulong Order;
         public ulong PhysicalId;
+        public ulong AliasId;
         public long Tick;
         public long Bytes;
         public CrowdMemoryOwner Owner;
@@ -178,7 +179,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
                 Owner = aliasOwner,
             };
             // Alias adds 0 physical bytes (references existing parent backing).
-            AppendEvent(physicalId, 0L, aliasOwner, CrowdNativeEventKind.AliasAdd);
+            AppendEvent(physicalId, 0L, aliasOwner, CrowdNativeEventKind.AliasAdd, aliasId);
             return aliasId;
         }
 
@@ -202,7 +203,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             var rec = _aliases[foundIdx];
             _aliases[foundIdx] = _aliases[_aliasCount - 1];
             _aliasCount--;
-            AppendEvent(rec.PhysicalId, 0L, rec.Owner, CrowdNativeEventKind.AliasRemove);
+            AppendEvent(rec.PhysicalId, 0L, rec.Owner, CrowdNativeEventKind.AliasRemove, rec.AliasId);
         }
 
         public void FreeRaw(IntPtr ptr)
@@ -323,7 +324,13 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             };
         }
 
-        private void AppendEvent(ulong physicalId, long bytes, CrowdMemoryOwner owner, CrowdNativeEventKind kind)
+        private void AppendEvent(
+            ulong physicalId,
+            long bytes,
+            CrowdMemoryOwner owner,
+            CrowdNativeEventKind kind,
+            ulong aliasId = 0UL
+        )
         {
             if (_eventCount >= _events.Length)
             {
@@ -335,6 +342,7 @@ namespace UnityKits.Pathfinding.Crowd.Internal
             {
                 Order = ++_nextOrder,
                 PhysicalId = physicalId,
+                AliasId = aliasId,
                 Tick = Stopwatch.GetTimestamp(),
                 Bytes = bytes,
                 Owner = owner,

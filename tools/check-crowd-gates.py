@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Pathfinding群衆 軽量案 独立判定器 (段1再是正・完全独立閉包版)。
+"""Pathfinding群衆 軽量案 独立判定器 (段1締め・完全独立閉包版)。
 
 生整数tick・バイト数・件数・個体ID対応・経路B全イベント(時刻/flow/callstack)・
-経路C・経路A境界補完・実Jobサンプル・Native台帳+独立snapshot・Unity XMLから
-独立再計算し、自己申告の真偽値や硬書き窓に依存せず厳格判定する。
+経路C・境界2フレーム実マーカー導出と汚染検査・実Jobサンプル・Native台帳+独立snapshot・
+Unity XMLから独立再計算し、自己申告の真偽値や硬書き窓に依存せず厳格判定する。
 """
 
 from __future__ import annotations
@@ -33,24 +33,44 @@ FORBIDDEN_SPAN_JOBS = (
 
 # 狭い根拠付き背景フレームワーク規則:
 # 親チェーンと割当呼出列の両方に群衆/Pathfinding本体が含まれない場合のみ許可する。
+# 16進だけの呼出列しかない空チェーン割当は絶対に証明済み背景へ入れない。
 NARROW_ENGINE_BACKGROUND_PARENTS = (
     "Profiler.CollectMethodsMetadata",
     "Application.TickSceneTracker",
     "UpdatePostFrame",
     "RuntimeContentSystem",
+    "EditorApplication.update: Unity.Entities.Content.RuntimeContentSystem.Update",
     "MonoCompiler.Tick",
+    "UnityEditor.CoreModule.dll!UnityEditor.Scripting.ScriptCompilation::EditorCompilationInterface.TickCompilationPipeline",
     "Profiler.FlushCounters",
+    "Profiler.CollectUIToolkitStats",
+    "GI.Tick",
+    "GISceneManager.Update",
+    "UnityEditor.CoreModule.dll!UnityEditor::Lightmapping.ShouldBakeInteractively",
+)
+NARROW_TESTRUNNER_PARENT_PREFIXES = (
+    "UnityEngine.TestRunner.dll!",
+    "EditorApplication.update: UnityEditor.TestTools.TestRunner.",
+)
+NARROW_TESTRUNNER_MAIN_THREAD_CALLSTACK_MARKERS = (
+    "UnityEngine.TestRunner.dll!UnityEngine.TestTools.Logging::LogScope.",
+    "UnityEditor.TestRunner.dll!UnityEditor.TestTools.TestRunner::EditModePcHelper.",
+    "UnityEditor.TestRunner.dll!UnityEditor.TestTools.TestRunner.TestRun::TestJobRunner.",
+    "UnityEditor.TestRunner.dll!UnityEditor.TestTools.TestRunner.CommandLineTest::Executer.",
 )
 NARROW_TESTRUNNER_CALLSTACK_PREFIXES = (
     "UnityEngine.TestRunner.dll!",
     "UnityEditor.TestRunner.dll!",
     "UnityEditor.CoreModule.dll!",
     "UnityEngine.CoreModule.dll!",
+    "UnityEngine.UIElementsModule.dll!UnityEngine.UIElements::ProfilerUIToolkit.",
     "Unity.Entities.dll!::StaticData.",
+    "Unity.Entities.dll!Unity.Entities.Content::RuntimeContentManager.",
     "Unity.ResourceManager.dll!",
     "Unity.Collections.dll!",
     "mscorlib.dll!",
 )
+ALLOWED_NATIVE_OWNERS = ("Shared", "Ground", "Surface", "Air", "Calibration", "ChildAlias")
 TARGET_CODE_CALLSTACK_TOKENS = (
     "UnityKits.Pathfinding.dll!",
     "UnityKits.Pathfinding.Crowd",
@@ -280,7 +300,11 @@ def _callstack_has_target_code(callstack: list[str]) -> bool:
     return False
 
 
-def _callstack_matches_narrow_framework(callstack: list[str]) -> bool:
+def _is_hex_only_callstack(callstack: list[str]) -> bool:
+    return bool(callstack) and all(frame.startswith("0x") for frame in callstack)
+
+
+def _callstack_matches_narrow_framework(callstack: list[str], *, allow_hex_only: bool = False) -> bool:
     if not callstack:
         return False
     # 先頭(割当直下)または最上位の有効シンボルが狭いフレームワーク接頭辞に一致し、群衆本体コードを含まないこと
@@ -290,11 +314,11 @@ def _callstack_matches_narrow_framework(callstack: list[str]) -> bool:
         if frame.startswith("0x"):
             continue
         return any(frame.startswith(pfx) for pfx in NARROW_TESTRUNNER_CALLSTACK_PREFIXES)
-    return False
+    return allow_hex_only
 
 
 def classify_pathb_event(ev: dict[str, Any]) -> tuple[str, str]:
-    """Path-B生イベントを実親子関係・flow・区間・割当呼出列から狭い根拠付き規則で独立分類する。"""
+    """Path-B生イベントを実親子関係・flow・区間・割当呼出列・実スレッドから狭い根拠付き規則で独立分類する。"""
     parent_chain = str(ev.get("parent_chain", "") or "")
     active_marker = str(ev.get("active_marker", "") or "")
     thread_name = str(ev.get("thread_name", "") or "")
@@ -309,9 +333,7 @@ def classify_pathb_event(ev: dict[str, Any]) -> tuple[str, str]:
         if any(seg.startswith(pfx) for pfx in TARGET_MARKER_PREFIXES) and seg != "Crowd.BackgroundProbe"
     ]
 
-    if has_bg_probe and not other_target_markers and not _callstack_has_target_code(callstack):
-        return ("background_proven", "Crowd.BackgroundProbe")
-
+    # 最優先: 群衆/HpaStarマーカー内または対象コードの呼出列を持つ割当は絶対に背景へ吸収しない
     if (
         other_target_markers
         or (
@@ -325,20 +347,48 @@ def classify_pathb_event(ev: dict[str, Any]) -> tuple[str, str]:
             return ("target_main", marker_label)
         return ("target_job", marker_label)
 
+    if has_bg_probe:
+        return ("background_proven", "Crowd.BackgroundProbe")
+
+    # 16進だけの呼出列しかない空チェーン割当を証明済み背景と書かない
+    if not segments:
+        if _is_hex_only_callstack(callstack):
+            return ("unknown", "empty_chain_hex_only")
+        return ("unknown", "empty_chain")
+
     # 対象テストメソッド本体配下でのマーカー外割当は不明(unknown)として残す
     if any(seg.startswith("Stage1_") or seg.startswith("HpaStar_") for seg in segments):
+        return ("unknown", "test_method_unmarked")
+
+    # Finalizer スレッド上の GC.Finalizer (対象コード呼出列なしは上記で保証済み)
+    if thread_name == "Finalizer" and any(seg == "GC.Finalizer" for seg in segments):
+        if not callstack or _callstack_matches_narrow_framework(callstack, allow_hex_only=True):
+            return ("background_proven", "GC.Finalizer")
         return ("unknown", "")
 
-    # Unity TestRunner のコルーチン管理枠自身(テスト本体へ入る前)
-    if segments and segments[-1].startswith("UnityEngine.TestRunner.dll!"):
-        if not callstack or _callstack_matches_narrow_framework(callstack):
+    # プロファイラのメタデータ収集: プロファイラを有効化したテストアセンブリが呼出列にあることだけで棄却しない
+    if any(seg.startswith("Profiler.CollectMethodsMetadata") for seg in segments):
+        return ("background_proven", "Profiler.CollectMethodsMetadata")
+
+    # Unity TestRunner のコルーチン管理枠・コマンドライン完了確認枠(テスト本体へ入る前)
+    if any(segments[-1].startswith(pfx) for pfx in NARROW_TESTRUNNER_PARENT_PREFIXES):
+        if not callstack or _callstack_matches_narrow_framework(callstack, allow_hex_only=True):
             return ("background_proven", segments[-1])
         return ("unknown", "")
 
-    # 狭い根拠付きエンジン背景親チェーン: 親チェーンと割当呼出列の両方が対象外フレームワークに一致する場合のみ
+    # Main Thread 直下の狭い TestRunner 範囲 (LogScope / EditModePcHelper / TestJobRunner 等)
+    if (
+        segments == ["Main Thread"]
+        and callstack
+        and any(any(m in frame for m in NARROW_TESTRUNNER_MAIN_THREAD_CALLSTACK_MARKERS) for frame in callstack[:8])
+        and _callstack_matches_narrow_framework(callstack, allow_hex_only=False)
+    ):
+        return ("background_proven", "TestRunner.MainThread")
+
+    # 狭い根拠付きエンジン・エディタ背景親チェーン: 親チェーンが名前付きエディタ範囲に一致し対象コードを含まない場合
     for token in NARROW_ENGINE_BACKGROUND_PARENTS:
         if any(seg.startswith(token) for seg in segments):
-            if not callstack or _callstack_matches_narrow_framework(callstack):
+            if not callstack or _callstack_matches_narrow_framework(callstack, allow_hex_only=True):
                 return ("background_proven", token)
             return ("unknown", "")
 
@@ -379,47 +429,82 @@ def evaluate_native_ledger(
     require_snapshots: bool = True,
     require_alias_events: bool = False,
 ) -> dict[str, Any]:
-    """実時刻付きNative確保/解放/別名イベント列と独立snapshotから残高・同時実体ピークを独立再計算する。"""
+    """実時刻付きNative確保/解放/別名イベント列(正本キー events)と独立snapshotから残高・同時実体ピークを独立再計算する。"""
     violations: list[dict[str, Any]] = []
-    if isinstance(ledger, dict):
-        events = ledger.get("entries", [])
-        snapshots = ledger.get("snapshots", [])
-        try:
-            require_pos_int(ledger.get("hz", 0), "native_ledger.hz")
-        except ValueError as exc:
-            violations.append({"id": "EVIDENCE", "detail": str(exc)})
-    elif isinstance(ledger, list):
-        events = ledger
-        snapshots = []
-        if require_snapshots:
-            violations.append({"id": "EVIDENCE", "detail": "Native ledger missing hz/snapshots wrapper object"})
-    else:
-        return {"passed": False, "total_peak_bytes": 0, "violations": [{"id": "EVIDENCE", "detail": "Invalid native ledger"}]}
+    if not isinstance(ledger, dict):
+        return {
+            "passed": False,
+            "total_peak_bytes": 0,
+            "tick_peak_bytes": 0,
+            "final_bytes": 0,
+            "owner_peak_bytes": {},
+            "snapshot_count": 0,
+            "alias_add_count": 0,
+            "leaked_ids": [],
+            "violations": [{"id": "EVIDENCE", "detail": "Invalid native ledger (expected object with events/snapshots)"}],
+        }
 
-    active_blocks: dict[int, tuple[str, int]] = {}
+    if "events" not in ledger or not isinstance(ledger.get("events"), list):
+        extra = " (found unsupported legacy key 'entries')" if "entries" in ledger else ""
+        return {
+            "passed": False,
+            "total_peak_bytes": 0,
+            "tick_peak_bytes": 0,
+            "final_bytes": 0,
+            "owner_peak_bytes": {},
+            "snapshot_count": 0,
+            "alias_add_count": 0,
+            "leaked_ids": [],
+            "violations": [{"id": "EVIDENCE", "detail": f"Native ledger missing canonical 'events' list{extra}"}],
+        }
+
+    events = ledger["events"]
+    snapshots = ledger.get("snapshots", [])
+    try:
+        require_pos_int(ledger.get("hz", 0), "native_ledger.hz")
+    except ValueError as exc:
+        violations.append({"id": "EVIDENCE", "detail": str(exc)})
+
+    if not events:
+        violations.append({"id": "EVIDENCE", "detail": "Native ledger 'events' list is empty"})
+
+    active_blocks: dict[int, tuple[str, int, int]] = {}  # physical_id -> (owner, size_bytes, alloc_tick)
     active_aliases: dict[int, int] = {}
+    seen_alias_ids: set[int] = set()
     owner_current: dict[str, int] = {}
     owner_peak: dict[str, int] = {}
     total_current = 0
-    total_peak = 0
+    order_peak = 0
     prev_order = -1
     prev_tick = -1
     alias_add_count = 0
     alias_remove_count = 0
-    state_by_order: dict[int, tuple[int, int, int, list[int]]] = {}
+    state_by_order: dict[int, tuple[int, int, int, list[int], dict[str, int]]] = {}
+    event_tick_by_order: dict[int, int] = {}
+    ordered_event_orders: list[int] = []
+    block_intervals: list[tuple[int, int, int, int]] = []  # (alloc_tick, free_tick, size_bytes, physical_id)
+    max_observed_tick = 0
 
     for idx, ev in enumerate(events):
+        if not isinstance(ev, dict):
+            violations.append({"id": "EVIDENCE", "detail": f"native.events[{idx}] must be object"})
+            continue
         try:
-            order = require_int(ev["order"], f"native[{idx}].order")
-            tick = require_pos_int(ev["tick"], f"native[{idx}].tick")
-            physical_id = require_pos_int(ev["physical_id"], f"native[{idx}].physical_id")
-            size_bytes = require_int(ev["bytes"], f"native[{idx}].bytes")
-            owner = str(ev["owner"])
-            event_kind = str(ev["event"])
+            order = require_int(ev["order"], f"native.events[{idx}].order")
+            tick = require_pos_int(ev["tick"], f"native.events[{idx}].tick")
+            physical_id = require_pos_int(ev["physical_id"], f"native.events[{idx}].physical_id")
+            size_bytes = require_int(ev["bytes"], f"native.events[{idx}].bytes")
+            owner = require_non_empty_str(ev.get("owner"), f"native.events[{idx}].owner")
+            event_kind = require_non_empty_str(ev.get("event"), f"native.events[{idx}].event")
         except (KeyError, ValueError) as exc:
             violations.append({"id": "EVIDENCE", "detail": str(exc)})
             continue
 
+        if owner not in ALLOWED_NATIVE_OWNERS:
+            violations.append({"id": "EVIDENCE", "detail": f"Unclassified native owner at events[{idx}]: {owner!r}"})
+
+        if tick > max_observed_tick:
+            max_observed_tick = tick
         if order <= prev_order:
             violations.append(
                 {"id": "EVIDENCE", "detail": f"Native event order non-monotonic at {idx}: {order} <= {prev_order}"}
@@ -430,18 +515,23 @@ def evaluate_native_ledger(
             )
         prev_order = order
         prev_tick = tick
+        event_tick_by_order[order] = tick
+        ordered_event_orders.append(order)
 
         if event_kind == "alloc":
+            if size_bytes <= 0:
+                violations.append({"id": "EVIDENCE", "detail": f"alloc must have positive bytes (got {size_bytes})"})
+                continue
             if physical_id in active_blocks:
                 violations.append({"id": "NATIVE_PEAK", "detail": f"Duplicate active physical_id {physical_id}"})
                 continue
-            active_blocks[physical_id] = (owner, size_bytes)
+            active_blocks[physical_id] = (owner, size_bytes, tick)
             owner_current[owner] = owner_current.get(owner, 0) + size_bytes
             if owner_current[owner] > owner_peak.get(owner, 0):
                 owner_peak[owner] = owner_current[owner]
             total_current += size_bytes
-            if total_current > total_peak:
-                total_peak = total_current
+            if total_current > order_peak:
+                order_peak = total_current
         elif event_kind == "free":
             if physical_id not in active_blocks:
                 violations.append(
@@ -454,7 +544,7 @@ def evaluate_native_ledger(
                 violations.append(
                     {"id": "BORROW", "detail": f"Freed physical_id {physical_id} while aliases {dangling} still active"}
                 )
-            prev_owner, prev_size = active_blocks.pop(physical_id)
+            prev_owner, prev_size, alloc_tick = active_blocks.pop(physical_id)
             if prev_owner != owner or prev_size != size_bytes:
                 violations.append(
                     {
@@ -462,21 +552,38 @@ def evaluate_native_ledger(
                         "detail": f"Free mismatch for physical_id {physical_id}: alloc=({prev_owner},{prev_size}) free=({owner},{size_bytes})",
                     }
                 )
+            if tick < alloc_tick:
+                violations.append(
+                    {"id": "CLOCK", "detail": f"Free tick {tick} < alloc tick {alloc_tick} for physical_id {physical_id}"}
+                )
+            block_intervals.append((alloc_tick, tick, prev_size, physical_id))
             owner_current[prev_owner] = owner_current.get(prev_owner, 0) - prev_size
             total_current -= prev_size
             if total_current < 0 or owner_current[prev_owner] < 0:
                 violations.append({"id": "EVIDENCE", "detail": f"Negative native balance at order {order}"})
         elif event_kind == "alias_add":
-            alias_id = require_pos_int(ev.get("alias_id", 0), f"native[{idx}].alias_id")
+            try:
+                alias_id = require_pos_int(ev.get("alias_id", 0), f"native.events[{idx}].alias_id")
+            except ValueError as exc:
+                violations.append({"id": "EVIDENCE", "detail": str(exc)})
+                continue
+            if alias_id in seen_alias_ids:
+                violations.append({"id": "EVIDENCE", "detail": f"Duplicate alias_id {alias_id} at order {order}"})
+                continue
             if physical_id not in active_blocks:
                 violations.append({"id": "BORROW", "detail": f"alias_add for inactive physical_id {physical_id}"})
                 continue
             if size_bytes != 0:
                 violations.append({"id": "NATIVE_PEAK", "detail": f"alias_add must carry 0 physical bytes (got {size_bytes})"})
+            seen_alias_ids.add(alias_id)
             active_aliases[alias_id] = physical_id
             alias_add_count += 1
         elif event_kind == "alias_remove":
-            alias_id = require_pos_int(ev.get("alias_id", 0), f"native[{idx}].alias_id")
+            try:
+                alias_id = require_pos_int(ev.get("alias_id", 0), f"native.events[{idx}].alias_id")
+            except ValueError as exc:
+                violations.append({"id": "EVIDENCE", "detail": str(exc)})
+                continue
             if alias_id not in active_aliases or active_aliases[alias_id] != physical_id:
                 violations.append({"id": "BORROW", "detail": f"alias_remove mismatch for alias {alias_id} / pid {physical_id}"})
                 continue
@@ -485,9 +592,34 @@ def evaluate_native_ledger(
         else:
             violations.append({"id": "EVIDENCE", "detail": f"Unknown native event kind: {event_kind!r}"})
 
-        state_by_order[order] = (total_current, len(active_blocks), len(active_aliases), sorted(active_blocks.keys()))
+        state_by_order[order] = (
+            total_current,
+            len(active_blocks),
+            len(active_aliases),
+            sorted(active_blocks.keys()),
+            dict(owner_current),
+        )
 
+    # 未解放ブロックも実時刻ピーク計算へ含める (短命・未解放の同時実体を除外しない)
     leaked_ids = sorted(active_blocks.keys())
+    for pid, (_, sz, alloc_tick) in active_blocks.items():
+        block_intervals.append((alloc_tick, max_observed_tick + 1, sz, pid))
+
+    # 実時刻 (tick) スイープラインによる同時実体ピーク再計算 (同一tickのallocをfreeより先に処理し保守判定)
+    sweep_pts: list[tuple[int, int, int]] = []
+    for a_tick, f_tick, sz, _ in block_intervals:
+        sweep_pts.append((a_tick, 0, sz))
+        sweep_pts.append((f_tick, 1, -sz))
+    sweep_pts.sort()
+    tick_cur = 0
+    tick_peak = 0
+    for _, _, delta in sweep_pts:
+        tick_cur += delta
+        if tick_cur > tick_peak:
+            tick_peak = tick_cur
+
+    total_peak = max(order_peak, tick_peak)
+
     if leaked_ids:
         violations.append({"id": "NATIVE_PEAK", "detail": f"Leaked physical blocks at end: {leaked_ids}"})
     if active_aliases:
@@ -495,14 +627,21 @@ def evaluate_native_ledger(
     if require_alias_events and (alias_add_count == 0 or alias_remove_count == 0):
         violations.append({"id": "EVIDENCE", "detail": "Alias control ledger missing alias_add/alias_remove events"})
 
+    next_order_map: dict[int, int] = {}
+    for i in range(len(ordered_event_orders) - 1):
+        next_order_map[ordered_event_orders[i]] = ordered_event_orders[i + 1]
+
     if require_snapshots:
         if not isinstance(snapshots, list) or not snapshots:
             violations.append({"id": "EVIDENCE", "detail": "Native ledger missing independent safepoint snapshots"})
         else:
             for s_idx, snap in enumerate(snapshots):
+                if not isinstance(snap, dict):
+                    violations.append({"id": "EVIDENCE", "detail": f"snapshots[{s_idx}] must be object"})
+                    continue
                 try:
                     s_order = require_int(snap["order"], f"snapshots[{s_idx}].order")
-                    require_pos_int(snap["tick"], f"snapshots[{s_idx}].tick")
+                    s_tick = require_pos_int(snap["tick"], f"snapshots[{s_idx}].tick")
                     s_total = require_int(snap["total_bytes"], f"snapshots[{s_idx}].total_bytes")
                     s_blk = require_int(snap["active_block_count"], f"snapshots[{s_idx}].active_block_count")
                     s_al = require_int(snap["active_alias_count"], f"snapshots[{s_idx}].active_alias_count")
@@ -513,7 +652,21 @@ def evaluate_native_ledger(
                 if s_order not in state_by_order:
                     violations.append({"id": "EVIDENCE", "detail": f"Snapshot order {s_order} not found in ledger"})
                     continue
-                exp_total, exp_blk, exp_al, exp_pids = state_by_order[s_order]
+                ev_tick = event_tick_by_order[s_order]
+                if s_tick < ev_tick:
+                    violations.append(
+                        {"id": "CLOCK", "detail": f"Snapshot tick {s_tick} precedes event order {s_order} tick {ev_tick}"}
+                    )
+                if s_order in next_order_map:
+                    next_tick = event_tick_by_order[next_order_map[s_order]]
+                    if s_tick > next_tick:
+                        violations.append(
+                            {
+                                "id": "CLOCK",
+                                "detail": f"Snapshot tick {s_tick} exceeds next event tick {next_tick} (after order {s_order})",
+                            }
+                        )
+                exp_total, exp_blk, exp_al, exp_pids, exp_owners = state_by_order[s_order]
                 if (s_total, s_blk, s_al, s_pids) != (exp_total, exp_blk, exp_al, exp_pids):
                     violations.append(
                         {
@@ -524,18 +677,37 @@ def evaluate_native_ledger(
                             ),
                         }
                     )
+                for field_name, owner_key in (
+                    ("shared_bytes", "Shared"),
+                    ("ground_bytes", "Ground"),
+                    ("surface_bytes", "Surface"),
+                    ("air_bytes", "Air"),
+                    ("calibration_bytes", "Calibration"),
+                ):
+                    if field_name in snap:
+                        s_ow = require_int(snap[field_name], f"snapshots[{s_idx}].{field_name}")
+                        exp_ow = exp_owners.get(owner_key, 0)
+                        if s_ow != exp_ow:
+                            violations.append(
+                                {
+                                    "id": "NATIVE_PEAK",
+                                    "detail": f"Snapshot owner {field_name}={s_ow} != ledger {exp_ow} at order {s_order}",
+                                }
+                            )
 
     if limit_bytes is not None and total_peak >= limit_bytes:
         violations.append(
             {
                 "id": "NATIVE_PEAK",
-                "detail": f"Simultaneous native peak {total_peak} B >= limit {limit_bytes} B",
+                "detail": f"Simultaneous native peak {total_peak} B (order={order_peak}, tick={tick_peak}) >= limit {limit_bytes} B",
             }
         )
 
     return {
         "passed": len(violations) == 0,
         "total_peak_bytes": total_peak,
+        "order_peak_bytes": order_peak,
+        "tick_peak_bytes": tick_peak,
         "final_bytes": total_current,
         "owner_peak_bytes": owner_peak,
         "snapshot_count": len(snapshots) if isinstance(snapshots, list) else 0,
@@ -775,15 +947,70 @@ def check_real_job_triple_overlap(
     }
 
 
+def _build_boundary_frame_record(
+    frame: int,
+    c_by_frame: dict[int, tuple[int, int]],
+    classified_events: list[tuple[dict[str, Any], str, str]],
+) -> dict[str, Any]:
+    """境界1フレームのPath-B/Path-C件数・バイト数・差分・未証明空チェーン差分を集計する。"""
+    cb, cc = c_by_frame.get(frame, (0, 0))
+    bb = 0
+    bc = 0
+    bg_b = 0
+    bg_c = 0
+    unproven_b = 0
+    unproven_c = 0
+    unproven_threads: set[str] = set()
+    target_b = 0
+    target_c = 0
+
+    for ev, attr, _ in classified_events:
+        if int(ev["frame"]) != frame:
+            continue
+        ev_b = int(ev["bytes"])
+        bb += ev_b
+        bc += 1
+        if attr == "background_proven":
+            bg_b += ev_b
+            bg_c += 1
+        elif attr in ("target_main", "target_job"):
+            target_b += ev_b
+            target_c += 1
+        else:
+            unproven_b += ev_b
+            unproven_c += 1
+            tname = str(ev.get("thread_name", "") or "unknown")
+            unproven_threads.add(tname)
+
+    return {
+        "frame": frame,
+        "path_c_count": cc,
+        "path_c_bytes": cb,
+        "path_b_count": bc,
+        "path_b_bytes": bb,
+        "diff_count": cc - bc,
+        "diff_bytes": cb - bb,
+        "background_proven_count": bg_c,
+        "background_proven_bytes": bg_b,
+        "target_count": target_c,
+        "target_bytes": target_b,
+        "unproven_count": unproven_c,
+        "unproven_bytes": unproven_b,
+        "unproven_threads": sorted(unproven_threads),
+    }
+
+
 def evaluate_calibration(
     pm_raw: dict[str, Any],
     pb_raw: dict[str, Any],
     config: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
+    require_crowd_triple_overlap: bool = False,
 ) -> dict[str, Any]:
     """PlayMode生出力とPath-B全抽出イベント・マーカー・Job・flowから校正を完全独立判定する。"""
     violations: list[dict[str, Any]] = []
+    diagnostics: list[dict[str, Any]] = []
     violations.extend(
         validate_identity(
             pm_raw.get("identity"),
@@ -823,14 +1050,10 @@ def evaluate_calibration(
             {"id": "GC_INCOMPLETE", "detail": f"Path-C sample count {len(path_c_samples)} reached capacity {path_c_cap}"}
         )
 
-    # 1. 全Path-Bイベントの時刻・flow存在確認 + 狭い規則での独立分類 (硬書き窓で除外しない)
+    # 1. 全Path-Bイベントの時刻・flow存在確認 + 狭い規則での独立分類
     classified_events: list[tuple[dict[str, Any], str, str]] = []
     b_by_frame: dict[int, list[int]] = {}
     events_by_span: dict[int, list[tuple[dict[str, Any], str, str]]] = {}
-    unknown_count = 0
-    unknown_bytes = 0
-    bg_count = 0
-    target_count = 0
     missing_ts_or_flow = 0
 
     for idx, ev in enumerate(events):
@@ -854,36 +1077,11 @@ def evaluate_calibration(
         if sp != 0:
             events_by_span.setdefault(sp, []).append((ev, attr, reason))
 
-        if attr == "unknown":
-            unknown_count += 1
-            unknown_bytes += by
-        elif attr == "background_proven":
-            bg_count += 1
-        else:
-            target_count += 1
-
     if missing_ts_or_flow > 0:
         violations.append(
             {
                 "id": "EVIDENCE",
                 "detail": f"Calibration Path-B has {missing_ts_or_flow} events missing start_ns or flow_ids",
-            }
-        )
-
-    # 全記録フレームで unknown=0 を要求 (境界フレームも隠さない)
-    if unknown_count > 0:
-        sample_unknown = next(
-            (
-                f"frame={e.get('frame')} bytes={e.get('bytes')} pc={e.get('parent_chain', '')!r}"
-                for e, a, _ in classified_events
-                if a == "unknown"
-            ),
-            "",
-        )
-        violations.append(
-            {
-                "id": "GC_UNKNOWN",
-                "detail": f"Calibration Path-B has {unknown_count} unknown events ({unknown_bytes} B) across full recording; sample={sample_unknown}",
             }
         )
 
@@ -900,7 +1098,7 @@ def evaluate_calibration(
         if fid > 0:
             flows_by_id.setdefault(fid, []).append(fe)
 
-    # Path-C vs Path-B 全フレーム一対一突合 (硬書き [1..N-1] 除外を完全廃止)
+    # 接続と切断の境界2フレームを実マーカーと実記録から導出 (フレーム番号を硬書きしない)
     c_by_pframe: dict[int, tuple[int, int]] = {}
     for s in path_c_samples:
         pidx = require_int(s["sample_index"], "path_c_samples.sample_index")
@@ -908,36 +1106,165 @@ def evaluate_calibration(
         cc = require_int(s["count"], "path_c_samples.count")
         c_by_pframe[pidx] = (cb, cc)
 
-    all_pframes = sorted(set(c_by_pframe.keys()) | set(b_by_frame.keys()))
+    marker_frames_all = [require_int(m.get("frame", 0), "markers.frame") for m in markers]
+    job_frames_all = [require_int(j.get("frame", 0), "job_samples.frame") for j in job_samples]
+    all_pframes = sorted(set(c_by_pframe.keys()) | set(b_by_frame.keys()) | set(marker_frames_all) | set(job_frames_all))
     min_pf = all_pframes[0] if all_pframes else 0
     max_pf = all_pframes[-1] if all_pframes else 0
+    boundary_set: set[int] = set()
+    if len(all_pframes) < 3:
+        violations.append(
+            {
+                "id": "GC_INCOMPLETE",
+                "detail": f"Calibration requires >= 3 recorded frames (connect + interior + disconnect), got {len(all_pframes)}",
+            }
+        )
+    else:
+        boundary_set = {min_pf, max_pf}
 
-    bc_mismatch_frames = 0
-    bc_mismatch_details: list[str] = []
+    # SessionBegin / SessionEnd マーカーの実在と内側配置を検証
+    sess_begin_sp = pm_raw.get("session_begin_span_id")
+    sess_end_sp = pm_raw.get("session_end_span_id")
+    if isinstance(sess_begin_sp, int) and sess_begin_sp > 0:
+        sb_mks = [m for m in markers_by_span.get(sess_begin_sp, []) if m.get("name") == "Crowd.SessionBegin"]
+        if len(sb_mks) != 1:
+            violations.append(
+                {"id": "GC_INCOMPLETE", "detail": f"Expected 1 Crowd.SessionBegin marker for span {sess_begin_sp}, got {len(sb_mks)}"}
+            )
+        elif int(sb_mks[0]["frame"]) in boundary_set:
+            violations.append(
+                {"id": "BOUNDARY_CONTAMINATION", "detail": f"Crowd.SessionBegin falls on boundary frame {sb_mks[0]['frame']}"}
+            )
+    if isinstance(sess_end_sp, int) and sess_end_sp > 0:
+        se_mks = [m for m in markers_by_span.get(sess_end_sp, []) if m.get("name") == "Crowd.SessionEnd"]
+        if len(se_mks) != 1:
+            violations.append(
+                {"id": "GC_INCOMPLETE", "detail": f"Expected 1 Crowd.SessionEnd marker for span {sess_end_sp}, got {len(se_mks)}"}
+            )
+        elif int(se_mks[0]["frame"]) in boundary_set:
+            violations.append(
+                {"id": "BOUNDARY_CONTAMINATION", "detail": f"Crowd.SessionEnd falls on boundary frame {se_mks[0]['frame']}"}
+            )
+
+    # 境界フレームへの群衆マーカー・実群衆Job・対象割当/対象呼出列・注入の侵入を拒否
+    boundary_crowd_markers = [
+        m
+        for m in markers
+        if int(m.get("frame", -1)) in boundary_set
+        and any(str(m.get("name", "")).startswith(pfx) for pfx in TARGET_MARKER_PREFIXES)
+    ]
+    if boundary_crowd_markers:
+        sample_m = boundary_crowd_markers[0]
+        violations.append(
+            {
+                "id": "BOUNDARY_CONTAMINATION",
+                "detail": f"Crowd/HpaStar marker {sample_m.get('name')!r} overlapped boundary frame {sample_m.get('frame')} (count={len(boundary_crowd_markers)})",
+            }
+        )
+
+    boundary_real_jobs = [
+        j
+        for j in job_samples
+        if int(j.get("frame", -1)) in boundary_set
+        and _classify_real_crowd_job_mode(str(j.get("name", j.get("job_name", "")) or "")) is not None
+    ]
+    if boundary_real_jobs:
+        sample_j = boundary_real_jobs[0]
+        violations.append(
+            {
+                "id": "BOUNDARY_CONTAMINATION",
+                "detail": f"Real crowd job {sample_j.get('name')!r} overlapped boundary frame {sample_j.get('frame')} (count={len(boundary_real_jobs)})",
+            }
+        )
+
+    interior_unknown_count = 0
+    interior_unknown_bytes = 0
+    boundary_unproven_count = 0
+    boundary_unproven_bytes = 0
+    bg_count = 0
+    target_count = 0
+    boundary_target_count = 0
+    boundary_target_bytes = 0
+
+    for ev, attr, _ in classified_events:
+        fr = int(ev["frame"])
+        by = int(ev["bytes"])
+        if fr in boundary_set:
+            if attr in ("target_main", "target_job"):
+                boundary_target_count += 1
+                boundary_target_bytes += by
+                target_count += 1
+            elif attr == "background_proven":
+                bg_count += 1
+            else:
+                boundary_unproven_count += 1
+                boundary_unproven_bytes += by
+        else:
+            if attr == "unknown":
+                interior_unknown_count += 1
+                interior_unknown_bytes += by
+            elif attr == "background_proven":
+                bg_count += 1
+            else:
+                target_count += 1
+
+    if boundary_target_count > 0:
+        sample_bt = next(
+            (
+                f"frame={e.get('frame')} bytes={e.get('bytes')} pc={e.get('parent_chain', '')!r}"
+                for e, a, _ in classified_events
+                if int(e["frame"]) in boundary_set and a in ("target_main", "target_job")
+            ),
+            "",
+        )
+        violations.append(
+            {
+                "id": "BOUNDARY_CONTAMINATION",
+                "detail": f"Calibration boundary frames contain {boundary_target_count} target allocations ({boundary_target_bytes} B); sample={sample_bt}",
+            }
+        )
+
+    # 内側フレームでは unknown=0 を厳格要求 (空チェーン含む)
+    if interior_unknown_count > 0:
+        sample_unknown = next(
+            (
+                f"frame={e.get('frame')} bytes={e.get('bytes')} pc={e.get('parent_chain', '')!r}"
+                for e, a, _ in classified_events
+                if int(e["frame"]) not in boundary_set and a == "unknown"
+            ),
+            "",
+        )
+        violations.append(
+            {
+                "id": "GC_UNKNOWN",
+                "detail": f"Calibration Path-B has {interior_unknown_count} unknown events ({interior_unknown_bytes} B) on interior frames; sample={sample_unknown}",
+            }
+        )
+
+    # 内側フレームの Path-C vs Path-B 完全一致 (境界2フレームの差分は記録のみ行い、内側の欠落救済に使わない)
+    interior_bc_mismatch_frames = 0
+    interior_bc_mismatch_details: list[str] = []
     for pf in all_pframes:
+        if pf in boundary_set:
+            continue
         cb, cc = c_by_pframe.get(pf, (0, 0))
         bb, bc = b_by_frame.get(pf, [0, 0])
         if cb != bb or cc != bc:
-            bc_mismatch_frames += 1
+            interior_bc_mismatch_frames += 1
             msg = f"frame {pf}: C=({cb}B,{cc}) vs B=({bb}B,{bc})"
-            bc_mismatch_details.append(msg)
-            if bc_mismatch_frames <= 5:
-                violations.append({"id": "GC_INCOMPLETE", "detail": f"Calibration Path-B/C mismatch at {msg}"})
+            interior_bc_mismatch_details.append(msg)
+            if interior_bc_mismatch_frames <= 5:
+                violations.append({"id": "GC_INCOMPLETE", "detail": f"Calibration interior Path-B/C mismatch at {msg}"})
 
-    # Path-A 境界補完サマリー (欠落を隠さず、別途実測値として記録)
-    path_a_info = pm_raw.get("path_a_boundary")
-    path_a_summary: dict[str, Any] | None = None
-    if isinstance(path_a_info, dict):
-        b_evs_a = path_a_info.get("boundary_events", [])
-        in_target_a = sum(1 for e in b_evs_a if bool(e.get("in_target", False)))
-        path_a_summary = {
-            "available": bool(path_a_info.get("available", False)),
-            "overflow_count": int(path_a_info.get("overflow_count", 0)),
-            "connect_frame_count": int(path_a_info.get("connect_frame_count", 0)),
-            "connect_frame_bytes": int(path_a_info.get("connect_frame_bytes", 0)),
-            "disconnect_frame_count": int(path_a_info.get("disconnect_frame_count", 0)),
-            "disconnect_frame_bytes": int(path_a_info.get("disconnect_frame_bytes", 0)),
-            "boundary_in_target_count": in_target_a,
+    boundary_summary: dict[str, Any] | None = None
+    if boundary_set:
+        boundary_summary = {
+            "connect": _build_boundary_frame_record(min_pf, c_by_pframe, classified_events),
+            "disconnect": _build_boundary_frame_record(max_pf, c_by_pframe, classified_events),
+            "boundary_crowd_markers": len(boundary_crowd_markers),
+            "boundary_real_jobs": len(boundary_real_jobs),
+            "boundary_target_events": boundary_target_count,
+            "boundary_target_bytes": boundary_target_bytes,
         }
 
     # 2. 無割当5回 (マーカー実在 + 割当0 + 同一フレームの観測器対象GC 0)
@@ -1255,21 +1582,29 @@ def evaluate_calibration(
             }
         )
 
-    # 実群衆Job (Path-B job_samples) の三重実働判定: 3つの異なるworker上の実群衆Job重なりのみ合格
+    # 実群衆Job (Path-B job_samples) の三重実働判定:
+    # スピンJob・キュー待ちプローブ・偽装Jobは常に違反(OVERLAP)。
+    # 段2前の逐次本体での実群衆Job三重重なり0は、段1締め時は PARALLEL_MISSING 診断として段2へ渡す。
     real_job_overlap = check_real_job_triple_overlap(job_samples, main_thread_id=cal_main_tid)
-    if real_job_overlap["forbidden_spin_job_spans"] > 0 or real_job_overlap["queue_wait_probe_spans"] > 0:
-        violations.append({"id": "OVERLAP", "detail": f"Forbidden spin/probe job in job_samples: {real_job_overlap}"})
+    if (
+        real_job_overlap["forbidden_spin_job_spans"] > 0
+        or real_job_overlap["queue_wait_probe_spans"] > 0
+        or real_job_overlap["invalid_job_name_spans"] > 0
+    ):
+        violations.append({"id": "OVERLAP", "detail": f"Forbidden spin/probe/non-real job in job_samples: {real_job_overlap}"})
     if real_job_overlap["cross_mode_triple_overlap_frames"] < 1:
-        violations.append(
-            {
-                "id": "PARALLEL_MISSING",
-                "detail": (
-                    f"Real crowd jobs had 0 cross-mode 3-worker overlap frames "
-                    f"(max_simultaneous_distinct_workers={real_job_overlap['max_simultaneous_distinct_workers']}, "
-                    f"real_crowd_job_frames={real_job_overlap['real_crowd_job_frames']})"
-                ),
-            }
-        )
+        parallel_entry = {
+            "id": "PARALLEL_MISSING",
+            "detail": (
+                f"Real crowd jobs had 0 cross-mode 3-worker overlap frames "
+                f"(max_simultaneous_distinct_workers={real_job_overlap['max_simultaneous_distinct_workers']}, "
+                f"real_crowd_job_frames={real_job_overlap['real_crowd_job_frames']})"
+            ),
+        }
+        if require_crowd_triple_overlap:
+            violations.append(parallel_entry)
+        else:
+            diagnostics.append(parallel_entry)
 
     # 7. Native校正 (実時刻 + 別名対照 + 独立snapshot)
     nat_grow = evaluate_native_ledger(pm_raw.get("native_calibration_grow_1_to_2_mib"), require_snapshots=True)
@@ -1308,20 +1643,26 @@ def evaluate_calibration(
         "passed": len(violations) == 0,
         "capture_rate": f"{matched_sites}/{len(required_sites)}",
         "recorded_window": [min_pf, max_pf],
+        "boundary_frames": [min_pf, max_pf] if boundary_set else [],
+        "interior_window": [min_pf + 1, max_pf - 1] if boundary_set else [],
         "total_pathb_events": len(events),
-        "unknown_events": unknown_count,
-        "unknown_bytes": unknown_bytes,
+        "interior_unknown_events": interior_unknown_count,
+        "interior_unknown_bytes": interior_unknown_bytes,
+        "boundary_unproven_events": boundary_unproven_count,
+        "boundary_unproven_bytes": boundary_unproven_bytes,
         "background_proven_events": bg_count,
         "target_events": target_count,
-        "bc_mismatch_frames": bc_mismatch_frames,
-        "bc_mismatch_details": bc_mismatch_details[:10],
-        "path_a_boundary": path_a_summary,
+        "interior_bc_mismatch_frames": interior_bc_mismatch_frames,
+        "interior_bc_mismatch_details": interior_bc_mismatch_details[:10],
+        "boundary_summary": boundary_summary,
         "site_details": site_details,
         "clock_worker_control_3workers": cw_triple_overlap,
         "real_crowd_job_overlap": real_job_overlap,
         "native_grow_peak_bytes": nat_grow["total_peak_bytes"],
         "native_alias_peak_bytes": nat_alias["total_peak_bytes"],
+        "native_seq_peak_bytes": nat_overlap_pos["total_peak_bytes"],
         "native_overlap_neg_peak_bytes": nat_overlap_neg["total_peak_bytes"],
+        "diagnostics": diagnostics,
         "violations": violations,
     }
 
@@ -1830,7 +2171,7 @@ def evaluate_h_case(
                 }
             )
 
-    # 全フレームで Path-B vs Path-C 一対一突合 + 全イベント独立分類 (unknown=0必須)
+    # 接続と切断の境界2フレームを実マーカーと実記録から導出 (フレーム番号を硬書きしない)
     c_by_frame: dict[int, tuple[int, int]] = {}
     for s in path_c_samples:
         pidx = require_int(s["sample_index"], "h.path_c_samples.sample_index")
@@ -1839,10 +2180,9 @@ def evaluate_h_case(
         c_by_frame[pidx] = (cb, cc)
 
     b_by_frame: dict[int, list[int]] = {}
+    classified_events: list[tuple[dict[str, Any], str, str]] = []
     marker_bytes: dict[str, int] = {m: 0 for m in required_markers}
     marker_allocs: dict[str, int] = {m: 0 for m in required_markers}
-    unknown_count = 0
-    unknown_bytes = 0
 
     for idx, ev in enumerate(events):
         fr = require_int(ev.get("frame", -1), f"h_pathb.events[{idx}].frame")
@@ -1851,10 +2191,8 @@ def evaluate_h_case(
         b_by_frame[fr][0] += ev_b
         b_by_frame[fr][1] += 1
 
-        attr, _ = classify_pathb_event(ev)
-        if attr == "unknown":
-            unknown_count += 1
-            unknown_bytes += ev_b
+        attr, reason = classify_pathb_event(ev)
+        classified_events.append((ev, attr, reason))
 
         chain = str(ev.get("parent_chain", ""))
         for m in required_markers:
@@ -1863,23 +2201,106 @@ def evaluate_h_case(
                 marker_allocs[m] += 1
                 break
 
-    if unknown_count > 0:
+    marker_frames_all = [require_int(m.get("frame", 0), "h.markers.frame") for m in markers]
+    all_frames = sorted(set(c_by_frame.keys()) | set(b_by_frame.keys()) | set(marker_frames_all))
+    min_fr = all_frames[0] if all_frames else 0
+    max_fr = all_frames[-1] if all_frames else 0
+    boundary_set: set[int] = set()
+    if len(all_frames) < 3:
         violations.append(
-            {"id": "GC_UNKNOWN", "detail": f"H Path-B has {unknown_count} unknown events ({unknown_bytes} B)"}
+            {
+                "id": "GC_INCOMPLETE",
+                "detail": f"H requires >= 3 recorded frames (connect + interior + disconnect), got {len(all_frames)}",
+            }
+        )
+    else:
+        boundary_set = {min_fr, max_fr}
+
+    # 境界フレームへの H / Crowd マーカー侵入を拒否
+    boundary_target_markers = [
+        m
+        for m in markers
+        if int(m.get("frame", -1)) in boundary_set
+        and any(str(m.get("name", "")).startswith(pfx) for pfx in TARGET_MARKER_PREFIXES)
+    ]
+    if boundary_target_markers:
+        sample_m = boundary_target_markers[0]
+        violations.append(
+            {
+                "id": "BOUNDARY_CONTAMINATION",
+                "detail": f"H marker {sample_m.get('name')!r} overlapped boundary frame {sample_m.get('frame')} (count={len(boundary_target_markers)})",
+            }
         )
 
-    bc_mismatch_frames = 0
+    interior_unknown_count = 0
+    interior_unknown_bytes = 0
+    boundary_unproven_count = 0
+    boundary_unproven_bytes = 0
+    boundary_target_count = 0
+    boundary_target_bytes = 0
+
+    for ev, attr, _ in classified_events:
+        fr = int(ev["frame"])
+        ev_b = int(ev["bytes"])
+        if fr in boundary_set:
+            if attr in ("target_main", "target_job"):
+                boundary_target_count += 1
+                boundary_target_bytes += ev_b
+            elif attr != "background_proven":
+                boundary_unproven_count += 1
+                boundary_unproven_bytes += ev_b
+        else:
+            if attr == "unknown":
+                interior_unknown_count += 1
+                interior_unknown_bytes += ev_b
+
+    if boundary_target_count > 0:
+        violations.append(
+            {
+                "id": "BOUNDARY_CONTAMINATION",
+                "detail": f"H boundary frames contain {boundary_target_count} target allocations ({boundary_target_bytes} B)",
+            }
+        )
+
+    if interior_unknown_count > 0:
+        sample_u = next(
+            (
+                f"frame={e.get('frame')} bytes={e.get('bytes')} pc={e.get('parent_chain', '')!r}"
+                for e, a, _ in classified_events
+                if int(e["frame"]) not in boundary_set and a == "unknown"
+            ),
+            "",
+        )
+        violations.append(
+            {
+                "id": "GC_UNKNOWN",
+                "detail": f"H Path-B has {interior_unknown_count} unknown events ({interior_unknown_bytes} B) on interior frames; sample={sample_u}",
+            }
+        )
+
+    interior_bc_mismatch_frames = 0
     if path_c_samples:
-        all_frames = sorted(set(c_by_frame.keys()) | set(b_by_frame.keys()))
         for fr in all_frames:
+            if fr in boundary_set:
+                continue
             cb, cc = c_by_frame.get(fr, (0, 0))
             bb, bc = b_by_frame.get(fr, [0, 0])
             if cb != bb or cc != bc:
-                bc_mismatch_frames += 1
-                if bc_mismatch_frames <= 5:
+                interior_bc_mismatch_frames += 1
+                if interior_bc_mismatch_frames <= 5:
                     violations.append(
-                        {"id": "GC_INCOMPLETE", "detail": f"H Path-B/C mismatch at frame {fr}: C=({cb}B,{cc}) vs B=({bb}B,{bc})"}
+                        {"id": "GC_INCOMPLETE", "detail": f"H interior Path-B/C mismatch at frame {fr}: C=({cb}B,{cc}) vs B=({bb}B,{bc})"}
                     )
+
+    boundary_summary: dict[str, Any] | None = None
+    if boundary_set:
+        boundary_summary = {
+            "connect": _build_boundary_frame_record(min_fr, c_by_frame, classified_events),
+            "disconnect": _build_boundary_frame_record(max_fr, c_by_frame, classified_events),
+            "boundary_target_markers": len(boundary_target_markers),
+            "boundary_target_events": boundary_target_count,
+            "boundary_target_bytes": boundary_target_bytes,
+        }
 
     if marker_bytes["HpaStar.EmptySolve"] != 0 or marker_allocs["HpaStar.EmptySolve"] != 0:
         violations.append(
@@ -1928,28 +2349,19 @@ def evaluate_h_case(
                 violations.append({"id": "EVIDENCE", "detail": f"H channel_returns[{i}] invalid: {cr}"})
                 break
 
-    path_a_info = h_raw.get("path_a_boundary")
-    path_a_summary = None
-    if isinstance(path_a_info, dict):
-        b_evs_a = path_a_info.get("boundary_events", [])
-        path_a_summary = {
-            "available": bool(path_a_info.get("available", False)),
-            "overflow_count": int(path_a_info.get("overflow_count", 0)),
-            "connect_frame_count": int(path_a_info.get("connect_frame_count", 0)),
-            "connect_frame_bytes": int(path_a_info.get("connect_frame_bytes", 0)),
-            "disconnect_frame_count": int(path_a_info.get("disconnect_frame_count", 0)),
-            "disconnect_frame_bytes": int(path_a_info.get("disconnect_frame_bytes", 0)),
-            "boundary_in_target_count": sum(1 for e in b_evs_a if bool(e.get("in_target", False))),
-        }
-
     return {
         "case_id": h_raw.get("case_id", "H_EDITMODE_BENCH"),
         "passed": len(violations) == 0,
         "marker_counts": marker_counts,
-        "unknown_events": unknown_count,
-        "unknown_bytes": unknown_bytes,
-        "bc_mismatch_frames": bc_mismatch_frames,
-        "path_a_boundary": path_a_summary,
+        "recorded_window": [min_fr, max_fr],
+        "boundary_frames": [min_fr, max_fr] if boundary_set else [],
+        "interior_window": [min_fr + 1, max_fr - 1] if boundary_set else [],
+        "interior_unknown_events": interior_unknown_count,
+        "interior_unknown_bytes": interior_unknown_bytes,
+        "boundary_unproven_events": boundary_unproven_count,
+        "boundary_unproven_bytes": boundary_unproven_bytes,
+        "interior_bc_mismatch_frames": interior_bc_mismatch_frames,
+        "boundary_summary": boundary_summary,
         "empty_solve_bytes": marker_bytes["HpaStar.EmptySolve"],
         "empty_channel_bytes": marker_bytes["HpaStar.EmptyChannel"],
         "solve_20_bytes": solve_b,

@@ -148,23 +148,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             long[] pathCCount;
             bool pathCWrapped;
             int pathCCapacity;
-            var pathAAvailable = CrowdPathABoundaryCapture.IsAvailable();
-            var pathAConnectNativeFrame = -1L;
-            var pathADisconnectNativeFrame = -1L;
-            var pathAEvents = new List<CrowdPathAEventRow>();
-            var pathAOverflow = 0;
-
-            if (pathAAvailable)
-            {
-                CrowdPathABoundaryCapture.Start();
-            }
-
-            // Allow one clean frame before connecting profiler so Path-A covers connect frame from start
-            yield return null;
-            if (pathAAvailable)
-            {
-                pathAConnectNativeFrame = CrowdPathABoundaryCapture.GetNativeFrameIndex();
-            }
 
             using (var pathC = new PathCFrameCapture(512))
             {
@@ -321,11 +304,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 }
                 finally
                 {
-                    if (pathAAvailable)
-                    {
-                        pathADisconnectNativeFrame = CrowdPathABoundaryCapture.GetNativeFrameIndex();
-                    }
-
                     Profiler.enabled = false;
                     Profiler.enableBinaryLog = false;
                     Profiler.logFile = string.Empty;
@@ -336,15 +314,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                 }
 
                 pathC.StopAndRead(out pathCBytes, out pathCCount, out pathCWrapped);
-            }
-
-            if (pathAAvailable)
-            {
-                // Complete the disconnect frame so Path-A records its full boundary interval
-                yield return null;
-                CrowdPathABoundaryCapture.Stop();
-                pathAOverflow = CrowdPathABoundaryCapture.GetOverflowCount();
-                pathAEvents = CrowdPathABoundaryCapture.ReadEvents();
             }
 
             // 5. Clock / worker calibration control (NO Ground/Surface/Air labels; pure clock/worker proof)
@@ -566,55 +535,6 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             sb.AppendLine("  ],");
             sb.AppendLine("  \"recorded_unity_frames\": [" + string.Join(", ", recordedUnityFrames) + "],");
 
-            // Path-A boundary supplement (Linux Editor only, connect & disconnect boundary frames)
-            var pathABoundaryRows = new List<CrowdPathAEventRow>();
-            long pathAConnectCount = 0;
-            long pathAConnectBytes = 0;
-            long pathADisconnectCount = 0;
-            long pathADisconnectBytes = 0;
-            for (var i = 0; i < pathAEvents.Count; i++)
-            {
-                var row = pathAEvents[i];
-                if (row.Frame == pathAConnectNativeFrame || row.Frame == pathADisconnectNativeFrame)
-                {
-                    pathABoundaryRows.Add(row);
-                    if (row.Frame == pathAConnectNativeFrame)
-                    {
-                        pathAConnectCount++;
-                        pathAConnectBytes += row.Bytes;
-                    }
-                    else
-                    {
-                        pathADisconnectCount++;
-                        pathADisconnectBytes += row.Bytes;
-                    }
-                }
-            }
-
-            sb.AppendLine("  \"path_a_boundary\": {");
-            sb.AppendLine($"    \"available\": {(pathAAvailable ? "true" : "false")},");
-            sb.AppendLine($"    \"overflow_count\": {pathAOverflow},");
-            sb.AppendLine($"    \"total_captured_events\": {pathAEvents.Count},");
-            sb.AppendLine($"    \"connect_native_frame\": {pathAConnectNativeFrame},");
-            sb.AppendLine($"    \"disconnect_native_frame\": {pathADisconnectNativeFrame},");
-            sb.AppendLine($"    \"connect_frame_count\": {pathAConnectCount},");
-            sb.AppendLine($"    \"connect_frame_bytes\": {pathAConnectBytes},");
-            sb.AppendLine($"    \"disconnect_frame_count\": {pathADisconnectCount},");
-            sb.AppendLine($"    \"disconnect_frame_bytes\": {pathADisconnectBytes},");
-            sb.AppendLine("    \"boundary_events\": [");
-            for (var i = 0; i < pathABoundaryRows.Count; i++)
-            {
-                var row = pathABoundaryRows[i];
-                var c = i + 1 < pathABoundaryRows.Count ? "," : string.Empty;
-                var mkEsc = (row.TopMarker ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
-                sb.AppendLine(
-                    $"      {{\"native_frame\": {row.Frame}, \"timestamp_ns\": {row.TimestampNs}, \"thread_id\": {row.ThreadId}, \"bytes\": {row.Bytes}, \"in_target\": {(row.InTarget ? "true" : "false")}, \"top_marker\": \"{mkEsc}\"}}{c}"
-                );
-            }
-
-            sb.AppendLine("    ]");
-            sb.AppendLine("  },");
-
             sb.AppendLine("  \"clock_calibration\": {");
             sb.AppendLine($"    \"hz\": {hz},");
             sb.AppendLine($"    \"main_thread_id\": {sink.MainThreadId},");
@@ -690,8 +610,12 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     CrowdNativeEventKind.AliasRemove => "alias_remove",
                     _ => "unknown",
                 };
+                var aliasField =
+                    e.Event == CrowdNativeEventKind.AliasAdd || e.Event == CrowdNativeEventKind.AliasRemove
+                        ? $", \"alias_id\": {e.AliasId}"
+                        : string.Empty;
                 sb.AppendLine(
-                    $"      {{\"order\": {e.Order}, \"tick\": {e.Tick}, \"event\": \"{kindStr}\", \"owner\": \"{e.Owner}\", \"physical_id\": {e.PhysicalId}, \"bytes\": {e.Bytes}}}{c}"
+                    $"      {{\"order\": {e.Order}, \"tick\": {e.Tick}, \"event\": \"{kindStr}\", \"owner\": \"{e.Owner}\", \"physical_id\": {e.PhysicalId}{aliasField}, \"bytes\": {e.Bytes}}}{c}"
                 );
             }
 

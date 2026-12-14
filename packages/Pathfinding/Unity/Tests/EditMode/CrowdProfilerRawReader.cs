@@ -275,7 +275,7 @@ namespace UnityKits.Pathfinding.Tests
                         flowEvents.Clear();
                         frameData.GetSampleFlowEvents(i, flowEvents);
                         uint firstFlowId = 0u;
-                        List<uint>? sampleFlowIds = null;
+                        List<uint> sampleFlowIds = null;
                         if (flowEvents.Count > 0)
                         {
                             sampleFlowIds = new List<uint>(flowEvents.Count);

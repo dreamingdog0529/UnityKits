@@ -435,19 +435,6 @@ namespace UnityKits.Pathfinding.Tests
             var pathCCountList = new List<ProfilerRecorderSample>(64);
             bool pathCValid;
             bool pathCWrapped;
-            var pathAAvailable = IsPathAAvailable();
-            var pathAConnectFrame = -1L;
-            var pathADisconnectFrame = -1L;
-            var pathAOverflow = 0;
-            var pathABoundaryEvents =
-                new List<(long Frame, long TimestampNs, ulong ThreadId, long Bytes, bool InTarget, string TopMarker)>();
-
-            if (pathAAvailable)
-            {
-                StartPathACapture();
-                yield return null;
-                pathAConnectFrame = GetPathAFrameIndex();
-            }
 
             var bytesRec = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocated In Frame", 256);
             var countRec = ProfilerRecorder.StartNew(ProfilerCategory.Memory, "GC Allocation In Frame Count", 256);
@@ -534,11 +521,6 @@ namespace UnityKits.Pathfinding.Tests
                 }
                 finally
                 {
-                    if (pathAAvailable)
-                    {
-                        pathADisconnectFrame = GetPathAFrameIndex();
-                    }
-
                     Profiler.enabled = false;
                     Profiler.enableBinaryLog = false;
                     Profiler.logFile = string.Empty;
@@ -565,14 +547,6 @@ namespace UnityKits.Pathfinding.Tests
                 {
                     countRec.Dispose();
                 }
-            }
-
-            if (pathAAvailable)
-            {
-                yield return null;
-                StopPathACapture();
-                pathAOverflow = GetPathAOverflowCount();
-                ReadPathABoundaryEvents(pathAConnectFrame, pathADisconnectFrame, pathABoundaryEvents);
             }
 
             // Verify all return values outside measured loops
@@ -662,46 +636,6 @@ namespace UnityKits.Pathfinding.Tests
             }
 
             sb.AppendLine("  ],");
-            long pathAConnectCount = 0;
-            long pathAConnectBytes = 0;
-            long pathADisconnectCount = 0;
-            long pathADisconnectBytes = 0;
-            for (var i = 0; i < pathABoundaryEvents.Count; i++)
-            {
-                var row = pathABoundaryEvents[i];
-                if (row.Frame == pathAConnectFrame)
-                {
-                    pathAConnectCount++;
-                    pathAConnectBytes += row.Bytes;
-                }
-                else
-                {
-                    pathADisconnectCount++;
-                    pathADisconnectBytes += row.Bytes;
-                }
-            }
-
-            sb.AppendLine("  \"path_a_boundary\": {");
-            sb.AppendLine($"    \"available\": {(pathAAvailable ? "true" : "false")},");
-            sb.AppendLine($"    \"overflow_count\": {pathAOverflow},");
-            sb.AppendLine($"    \"connect_native_frame\": {pathAConnectFrame},");
-            sb.AppendLine($"    \"disconnect_native_frame\": {pathADisconnectFrame},");
-            sb.AppendLine($"    \"connect_frame_count\": {pathAConnectCount},");
-            sb.AppendLine($"    \"connect_frame_bytes\": {pathAConnectBytes},");
-            sb.AppendLine($"    \"disconnect_frame_count\": {pathADisconnectCount},");
-            sb.AppendLine($"    \"disconnect_frame_bytes\": {pathADisconnectBytes},");
-            sb.AppendLine("    \"boundary_events\": [");
-            for (var i = 0; i < pathABoundaryEvents.Count; i++)
-            {
-                var row = pathABoundaryEvents[i];
-                var c = i + 1 < pathABoundaryEvents.Count ? "," : string.Empty;
-                sb.AppendLine(
-                    $"      {{\"native_frame\": {row.Frame}, \"timestamp_ns\": {row.TimestampNs}, \"thread_id\": {row.ThreadId}, \"bytes\": {row.Bytes}, \"in_target\": {(row.InTarget ? "true" : "false")}, \"top_marker\": \"{EscapeJson(row.TopMarker)}\"}}{c}"
-                );
-            }
-
-            sb.AppendLine("    ]");
-            sb.AppendLine("  },");
             sb.AppendLine("  \"solve_returns\": [");
             for (var i = 0; i < solveIters; i++)
             {
@@ -818,159 +752,6 @@ namespace UnityKits.Pathfinding.Tests
         private static string EscapeJson(string s)
         {
             return (s ?? string.Empty).Replace("\\", "\\\\").Replace("\"", "\\\"");
-        }
-
-#if UNITY_EDITOR_LINUX
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern int CrowdPathA_IsLoaded();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern long CrowdPathA_GetFrameIndex();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern void CrowdPathA_StartCapture();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern void CrowdPathA_StopCapture();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern int CrowdPathA_GetEventCount();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern int CrowdPathA_GetOverflowCount();
-
-        [System.Runtime.InteropServices.DllImport("CrowdPathAProfiler")]
-        private static extern int CrowdPathA_GetEvent(
-            int index,
-            out long frame,
-            out long timestampNs,
-            out ulong threadId,
-            out long bytes,
-            out int inTarget,
-            byte[] markerBuf,
-            int markerBufLen
-        );
-#endif
-
-        private static bool IsPathAAvailable()
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                return CrowdPathA_IsLoaded() != 0;
-            }
-            catch
-            {
-                return false;
-            }
-#else
-            return false;
-#endif
-        }
-
-        private static long GetPathAFrameIndex()
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                return CrowdPathA_GetFrameIndex();
-            }
-            catch
-            {
-                return -1;
-            }
-#else
-            return -1;
-#endif
-        }
-
-        private static void StartPathACapture()
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                CrowdPathA_StartCapture();
-            }
-            catch
-            {
-                // unavailable
-            }
-#endif
-        }
-
-        private static void StopPathACapture()
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                CrowdPathA_StopCapture();
-            }
-            catch
-            {
-                // unavailable
-            }
-#endif
-        }
-
-        private static int GetPathAOverflowCount()
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                return CrowdPathA_GetOverflowCount();
-            }
-            catch
-            {
-                return 0;
-            }
-#else
-            return 0;
-#endif
-        }
-
-        private static void ReadPathABoundaryEvents(
-            long connectFrame,
-            long disconnectFrame,
-            List<(long Frame, long TimestampNs, ulong ThreadId, long Bytes, bool InTarget, string TopMarker)> dst
-        )
-        {
-#if UNITY_EDITOR_LINUX
-            try
-            {
-                var count = CrowdPathA_GetEventCount();
-                var buf = new byte[96];
-                for (var i = 0; i < count; i++)
-                {
-                    if (
-                        CrowdPathA_GetEvent(
-                            i,
-                            out var frame,
-                            out var ts,
-                            out var tid,
-                            out var bytes,
-                            out var inTarget,
-                            buf,
-                            buf.Length
-                        ) != 0
-                        && (frame == connectFrame || frame == disconnectFrame)
-                    )
-                    {
-                        var len = 0;
-                        while (len < buf.Length && buf[len] != 0)
-                        {
-                            len++;
-                        }
-
-                        var marker = len > 0 ? Encoding.UTF8.GetString(buf, 0, len) : string.Empty;
-                        dst.Add((frame, ts, tid, bytes, inTarget != 0, marker));
-                    }
-                }
-            }
-            catch
-            {
-                // unavailable
-            }
-#endif
         }
     }
 }
