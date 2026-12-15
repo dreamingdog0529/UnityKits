@@ -2626,6 +2626,144 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
 
         [UnityTest]
         [Category("CrowdStage2Correction2")]
+        public IEnumerator Stage2Correction2_Rep_GroundGoalChangeClearsStaleSurrogateCheckedBit()
+        {
+            yield return null;
+
+            using var gcVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var gcRefVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            var settings = new CrowdWorldSettings()
+                .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
+                .WithInitialAgentCapacity(32)
+                .WithPhysicsFootholdRaycast(false);
+            using var gcWorld = new CrowdNavigationWorld(gcVol, ownsVolume: false, settings);
+            using var gcRefWorld = new CrowdNavigationWorld(gcRefVol, ownsVolume: false, settings);
+
+            void BuildIsolatedRoom(CrowdNavigationWorld w)
+            {
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 2f), new Vector3(22f, 6f, 3f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 21f), new Vector3(22f, 6f, 22f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 2f), new Vector3(3f, 6f, 22f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(21f, 1f, 2f), new Vector3(22f, 6f, 22f), solid: true);
+            }
+
+            BuildIsolatedRoom(gcWorld);
+            BuildIsolatedRoom(gcRefWorld);
+            for (var s = 0; s < 4; s++)
+            {
+                gcWorld.Step(FixedDt);
+                gcRefWorld.Step(FixedDt);
+            }
+
+            var isolatedPos = new float3(10.5f, 1.5f, 10.5f);
+            var isolatedSamplePos = new float3(6.5f, 1.5f, 6.5f);
+
+            // Phase 1: Goal 1 inside isolated room tile (0,0) with an outside slot-1 agent in tile (3,3).
+            // Both tiles (0,0) and (3,3) are extracted and tile (0,0) is marked surrogate-checked for slot 1.
+            gcWorld.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(10.5f, 1.5f, 10.5f), radius: 2.0f) });
+            gcWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(56.5f, 1.5f, 56.5f)).WithGoalId(1)
+            );
+            for (var s = 0; s < 3; s++)
+            {
+                gcWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                gcWorld.GroundField.HasSlotPortalDistance(1, isolatedPos),
+                Is.True,
+                "Tile (0,0) isolated island must be resolved while Goal 1 is inside tile (0,0)"
+            );
+            var portalVerBeforeGoalChange = gcWorld.GroundField.PortalGraphVersion;
+
+            // Phase 2: Move Goal 1 to already-extracted outside tile (3,3) without changing portal graph version.
+            // Tile (0,0) is no longer requested, so its isolated inside island becomes unresolved in distMap.
+            var movedGoal = new[] { new CrowdGoalDescriptor(1, new NavVec3(56.5f, 1.5f, 56.5f), radius: 2.0f) };
+            gcWorld.SetGoals(movedGoal);
+            for (var s = 0; s < 2; s++)
+            {
+                gcWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                gcWorld.GroundField.PortalGraphVersion,
+                Is.EqualTo(portalVerBeforeGoalChange),
+                "Goal change between already-extracted tiles must keep PortalGraphVersion unchanged"
+            );
+            Assert.That(
+                gcWorld.GroundField.HasSlotPortalDistance(1, isolatedPos),
+                Is.False,
+                "Tile (0,0) isolated island must be unresolved immediately after Goal 1 moves to outside tile (3,3)"
+            );
+
+            // Phase 3: Add a slot-1 agent inside already-extracted tile (0,0) without changing goal or portal version.
+            // Without clearing stale checked bits on goal change, RequestTileActive would skip tile (0,0) and leave it unresolved.
+            gcWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            gcRefWorld.SetGoals(movedGoal);
+            gcRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(56.5f, 1.5f, 56.5f)).WithGoalId(1)
+            );
+            gcRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            for (var s = 0; s < 4; s++)
+            {
+                gcWorld.Step(FixedDt);
+                gcRefWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                gcWorld.GroundField.PortalGraphVersion,
+                Is.EqualTo(portalVerBeforeGoalChange),
+                "Requesting already-extracted tile (0,0) must not trigger a portal graph rebuild"
+            );
+            Assert.That(
+                gcWorld.GroundField.HasSlotPortalDistance(1, isolatedPos),
+                Is.True,
+                "Stale surrogate-checked bit from previous goal must be cleared so unresolved tile (0,0) retries and resolves"
+            );
+
+            Assert.That(
+                gcWorld.GroundField.TryGetSpanIntegrationCell(
+                    isolatedSamplePos,
+                    goalSlot: 1,
+                    out var gcCost,
+                    out var gcFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                gcRefWorld.GroundField.TryGetSpanIntegrationCell(
+                    isolatedSamplePos,
+                    goalSlot: 1,
+                    out var gcRefCost,
+                    out var gcRefFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                gcCost,
+                Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
+                "Resolved isolated tile (0,0) after goal change must have reachable surrogate integration cost"
+            );
+            Assert.That(
+                gcCost,
+                Is.EqualTo(gcRefCost),
+                "Resolved isolated tile (0,0) cost after goal change must match fresh full recomputation"
+            );
+            Assert.That(
+                math.distance(gcFlow, gcRefFlow),
+                Is.LessThanOrEqualTo(1e-3f),
+                $"Resolved isolated tile (0,0) flow after goal change must match fresh full recomputation (actual={gcFlow}, ref={gcRefFlow})"
+            );
+        }
+
+        [UnityTest]
+        [Category("CrowdStage2Correction2")]
         public IEnumerator Stage2Correction2_Rep_SurfaceCoarseSeedEquivalenceAndUniqueRequests()
         {
             // Representative real case (seed 41) for Surface:

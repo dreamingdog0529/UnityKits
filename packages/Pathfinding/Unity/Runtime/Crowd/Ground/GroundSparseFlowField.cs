@@ -623,6 +623,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         }
 
         internal int DijkstraSlotCursor => _dijkstraSlotCursor;
+        internal uint PortalGraphVersion => _portalGraphVersion;
 
         public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
         public int PortalCount => _portals.IsCreated ? _portals.Length : 0;
@@ -2159,6 +2160,8 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 entry.IsClearTile = res.IsClearTile;
                 entry.LocalIslandCount = res.LocalIslandCount;
                 entry.Version = nextVersion;
+                entry.SurrogateCheckedPortalVersion = 0u;
+                entry.SurrogateCheckedSlotMask = 0;
                 _staticTiles[tileCoord] = entry;
                 _totalStaticBytes += entry.StaticBytes;
                 _dynamicTiles.TryGetValue(tileCoord, out var curDyn);
@@ -2565,13 +2568,19 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             list.Add(portalId);
         }
 
+        private void ClearSlotSurrogateChecked(int slot)
+        {
+            var clearSlotMask = (byte)~(1 << slot);
+            foreach (var st in _staticTiles.Values)
+            {
+                st.SurrogateCheckedSlotMask &= clearSlotMask;
+            }
+        }
+
         private void MarkRequestedTilesSurrogateChecked(int slot, byte slotBit)
         {
-            if ((_slotHasGoalSeedMask & slotBit) == 0)
-            {
-                return;
-            }
-
+            var clearSlotMask = (byte)~slotBit;
+            var hasGoalSeed = (_slotHasGoalSeedMask & slotBit) != 0;
             var distMap = _slotIslandDistances[slot];
             foreach (var reqKvp in _requestedTileSlotMasks)
             {
@@ -2585,6 +2594,18 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
+                if (reqSt.SurrogateCheckedPortalVersion != _portalGraphVersion)
+                {
+                    reqSt.SurrogateCheckedPortalVersion = _portalGraphVersion;
+                    reqSt.SurrogateCheckedSlotMask = 0;
+                }
+
+                if (!hasGoalSeed)
+                {
+                    reqSt.SurrogateCheckedSlotMask &= clearSlotMask;
+                    continue;
+                }
+
                 var allResolved = true;
                 for (byte li = 0; li < reqSt.LocalIslandCount; li++)
                 {
@@ -2595,18 +2616,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     }
                 }
 
-                if (!allResolved)
+                if (allResolved)
                 {
-                    continue;
+                    reqSt.SurrogateCheckedSlotMask |= slotBit;
                 }
-
-                if (reqSt.SurrogateCheckedPortalVersion != _portalGraphVersion)
+                else
                 {
-                    reqSt.SurrogateCheckedPortalVersion = _portalGraphVersion;
-                    reqSt.SurrogateCheckedSlotMask = 0;
+                    reqSt.SurrogateCheckedSlotMask &= clearSlotMask;
                 }
-
-                reqSt.SurrogateCheckedSlotMask |= slotBit;
             }
         }
 
@@ -2616,6 +2633,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             var bestPortalMap = _slotBestPortalToGoal[slot];
             distMap.Clear();
             bestPortalMap.Clear();
+            ClearSlotSurrogateChecked(slot);
 
             _dijkstraGoalsScratch.Clear();
             _dijkstraReachedIslandsScratch.Clear();
