@@ -9,7 +9,7 @@ using System.Threading.Tasks;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class CompressedSaveBackend : ISaveBackend, IDisposable
+public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAsyncDisposable
 {
     private const byte FormatTag = 0x01;
     private const int HeaderSize = 1 + 4;
@@ -19,8 +19,12 @@ public sealed class CompressedSaveBackend : ISaveBackend, IDisposable
 
     private readonly ISaveBackend _inner;
     private readonly CompressionLevel _compressionLevel;
+    private readonly object _lifecycleGate = new();
     private Dictionary<string, byte[]>? _writeScratch;
-    private bool _disposed;
+    private int _activeOperations;
+    private bool _disposeRequested;
+    private bool _cleanupCompleted;
+    private TaskCompletionSource<bool>? _drainTcs;
 
     public CompressedSaveBackend(ISaveBackend inner)
         : this(inner, CompressionLevel.Fastest) { }
@@ -35,41 +39,292 @@ public sealed class CompressedSaveBackend : ISaveBackend, IDisposable
 
     public void Dispose()
     {
-        if (_disposed)
+        var shouldCleanup = false;
+        TaskCompletionSource<bool>? drainTcs = null;
+
+        lock (_lifecycleGate)
+        {
+            _disposeRequested = true;
+            if (!_cleanupCompleted && _activeOperations == 0)
+            {
+                _cleanupCompleted = true;
+                shouldCleanup = true;
+                drainTcs = _drainTcs;
+            }
+        }
+
+        if (shouldCleanup)
+        {
+            try
+            {
+                CleanupResourcesSync();
+            }
+            finally
+            {
+                drainTcs?.TrySetResult(true);
+            }
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        var shouldCleanup = false;
+        TaskCompletionSource<bool>? drainTcs = null;
+
+        lock (_lifecycleGate)
+        {
+            _disposeRequested = true;
+            if (!_cleanupCompleted && _activeOperations == 0)
+            {
+                _cleanupCompleted = true;
+                shouldCleanup = true;
+                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+            }
+            else if (!_cleanupCompleted || (_drainTcs is not null && !_drainTcs.Task.IsCompleted))
+            {
+                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+            }
+        }
+
+        if (shouldCleanup)
+        {
+            try
+            {
+                await CleanupResourcesAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                drainTcs?.TrySetResult(true);
+            }
             return;
-        _disposed = true;
-        (_inner as IDisposable)?.Dispose();
+        }
+
+        if (drainTcs is not null)
+            await drainTcs.Task.ConfigureAwait(false);
     }
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-        if (bundle is null)
-            return null;
+        EnterOperation();
+        try
+        {
+            var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (bundle is null)
+                return null;
 
-        var documents = new Dictionary<string, byte[]>(bundle.Documents.Count);
-        foreach (var pair in bundle.Documents)
-            documents[pair.Key] = Decompress(pair.Key, pair.Value);
+            return DecompressBundle(bundle);
+        }
+        finally
+        {
+            await ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
 
-        return new SaveBundle(bundle.FormatVersion, documents);
+    public async ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        EnterOperation();
+        try
+        {
+            if (verify is null)
+                throw new ArgumentNullException(nameof(verify));
+
+            if (_inner is IGenerationBackend generationInner)
+            {
+                return await generationInner
+                    .ReadVerifiedAsync(
+                        (stamp, bundle) =>
+                        {
+                            var decompressed = DecompressBundle(bundle);
+                            var verified = verify(stamp, decompressed);
+                            if (verified is null)
+                                throw new InvalidOperationException("Verify callback returned null.");
+                            return verified;
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+
+            var rawBundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (rawBundle is null)
+                return null;
+
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
+            var verifiedFallback = verify(fallbackStamp, DecompressBundle(rawBundle));
+            if (verifiedFallback is null)
+                throw new InvalidOperationException("Verify callback returned null.");
+            return verifiedFallback;
+        }
+        finally
+        {
+            await ExitOperationAsync().ConfigureAwait(false);
+        }
     }
 
     public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
-        if (bundle is null)
-            throw new ArgumentNullException(nameof(bundle));
+        EnterOperation();
+        try
+        {
+            if (bundle is null)
+                throw new ArgumentNullException(nameof(bundle));
 
-        var documents = Interlocked.Exchange(ref _writeScratch, null)
-            ?? new Dictionary<string, byte[]>(bundle.Documents.Count);
+            var documents = Interlocked.Exchange(ref _writeScratch, null)
+                ?? new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
+            foreach (var pair in bundle.Documents)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                documents[pair.Key] = Compress(pair.Value);
+            }
+
+            await _inner
+                .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
+                .ConfigureAwait(false);
+
+            documents.Clear();
+            Volatile.Write(ref _writeScratch, documents);
+        }
+        finally
+        {
+            await ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask WritePreparedAsync(
+        bool seal,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        EnterOperation();
+        try
+        {
+            if (prepare is null)
+                throw new ArgumentNullException(nameof(prepare));
+            if (verify is null)
+                throw new ArgumentNullException(nameof(verify));
+
+            if (_inner is IGenerationBackend generationInner)
+            {
+                await generationInner
+                    .WritePreparedAsync(
+                        seal,
+                        stamp =>
+                        {
+                            var prepared = prepare(stamp);
+                            if (prepared is null)
+                                throw new InvalidOperationException("Prepare callback returned null.");
+                            return CompressBundle(prepared);
+                        },
+                        (stamp, written) =>
+                        {
+                            var decompressed = DecompressBundle(written);
+                            var verified = verify(stamp, decompressed);
+                            if (verified is null)
+                                throw new InvalidOperationException("Verify callback returned null.");
+                            return verified;
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return;
+            }
+
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: seal);
+            var preparedFallback = prepare(fallbackStamp);
+            if (preparedFallback is null)
+                throw new InvalidOperationException("Prepare callback returned null.");
+            var compressed = CompressBundle(preparedFallback);
+            await _inner.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
+            var verifiedFallback = verify(fallbackStamp, DecompressBundle(compressed));
+            if (verifiedFallback is null)
+                throw new InvalidOperationException("Verify callback returned null.");
+        }
+        finally
+        {
+            await ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    private void EnterOperation()
+    {
+        lock (_lifecycleGate)
+        {
+            if (_disposeRequested)
+                throw new ObjectDisposedException(nameof(CompressedSaveBackend));
+            _activeOperations++;
+        }
+    }
+
+    private async ValueTask ExitOperationAsync()
+    {
+        var shouldCleanup = false;
+        TaskCompletionSource<bool>? drainTcs = null;
+
+        lock (_lifecycleGate)
+        {
+            _activeOperations--;
+            if (_activeOperations == 0 && _disposeRequested && !_cleanupCompleted)
+            {
+                _cleanupCompleted = true;
+                shouldCleanup = true;
+                drainTcs = _drainTcs;
+            }
+        }
+
+        if (shouldCleanup)
+        {
+            try
+            {
+                await CleanupResourcesAsync().ConfigureAwait(false);
+            }
+            finally
+            {
+                drainTcs?.TrySetResult(true);
+            }
+        }
+    }
+
+    private void CleanupResourcesSync()
+    {
+        Interlocked.Exchange(ref _writeScratch, null);
+        (_inner as IDisposable)?.Dispose();
+    }
+
+    private async ValueTask CleanupResourcesAsync()
+    {
+        Interlocked.Exchange(ref _writeScratch, null);
+        if (_inner is IAsyncDisposable asyncInner)
+        {
+            await asyncInner.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        (_inner as IDisposable)?.Dispose();
+    }
+
+    private SaveBundle CompressBundle(SaveBundle bundle)
+    {
+        var documents = new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
         foreach (var pair in bundle.Documents)
             documents[pair.Key] = Compress(pair.Value);
+        return new SaveBundle(bundle.FormatVersion, documents);
+    }
 
-        await _inner
-            .WriteAsync(new SaveBundle(bundle.FormatVersion, documents), cancellationToken)
-            .ConfigureAwait(false);
-
-        documents.Clear();
-        Volatile.Write(ref _writeScratch, documents);
+    private static SaveBundle DecompressBundle(SaveBundle bundle)
+    {
+        var documents = new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
+        foreach (var pair in bundle.Documents)
+            documents[pair.Key] = Decompress(pair.Key, pair.Value);
+        return new SaveBundle(bundle.FormatVersion, documents);
     }
 
     internal byte[] Compress(byte[] plaintext)

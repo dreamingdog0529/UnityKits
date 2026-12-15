@@ -133,6 +133,14 @@ builder
 session.BindDebug(signalHost).AddTo(disposables);
 ```
 
+## 暗号化と集合認証
+
+`EncryptedSaveBackend` は各文書の暗号化および MAC 検証に加えて、保存束全体を対象とする集合認証レコード `~seal` を生成・検証する。集合タグにはスロット番号、世代番号、物理保護フラグ、`formatVersion`、全論理キーと格納暗号文が織り込まれるため、文書の部分差替え・欠落・追加、別スロットからの丸ごと移植、世代や `formatVersion` の書き換え、`~seal` の除去はすべて `SaveTamperDetectedException` として検知される。
+
+`CompressedSaveBackend` と `EncryptedSaveBackend` はどちらも `IGenerationBackend` を透過転送するため、圧縮を内側にして暗号化を外側にする構成と、暗号化を内側にして圧縮を外側にする構成のどちらでも集合認証が機能する。圧縮効率の観点では `WithCompression().WithEncryption(...)` の順を基本とする。
+
+なお、同一スロットのディレクトリ全体を過去の正当な世代へ丸ごと巻き戻すリプレイ攻撃は、ローカルの MAC 検証単独では検知できない。巻戻し対策が必要な場合は、サーバー側の世代管理や外部の単調増加カウンタと併用する。
+
 ## テスト実行
 
 ```bash

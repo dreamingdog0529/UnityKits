@@ -9,9 +9,9 @@ using UnityKits.SaveData.Persistence;
 
 namespace UnityKits.SaveData.Unity;
 
-public sealed class UnitySaveBackend : ISaveBackend
+public sealed class UnitySaveBackend : IGenerationBackend
 {
-    private readonly ISaveBackend _inner;
+    private readonly IGenerationBackend _inner;
     private readonly ILogger<DirectorySaveBackend>? _logger;
 
     public UnitySaveBackend(
@@ -66,4 +66,30 @@ public sealed class UnitySaveBackend : ISaveBackend
 
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    public ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        return _inner.ReadVerifiedAsync(verify, cancellationToken);
+    }
+
+    public ValueTask WritePreparedAsync(
+        bool seal,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (prepare is null)
+            throw new ArgumentNullException(nameof(prepare));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        return _inner.WritePreparedAsync(seal, prepare, verify, cancellationToken);
+    }
 }

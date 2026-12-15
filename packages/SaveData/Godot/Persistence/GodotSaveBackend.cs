@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -7,9 +8,9 @@ namespace UnityKits.SaveData.Persistence;
 /// <summary>
 /// Godot の <c>user://</c> 配下へ保存する <see cref="ISaveBackend"/> 実装。
 /// </summary>
-public sealed class GodotSaveBackend : ISaveBackend
+public sealed class GodotSaveBackend : IGenerationBackend
 {
-    private readonly ISaveBackend _inner;
+    private readonly IGenerationBackend _inner;
     private readonly ILogger<DirectorySaveBackend>? _logger;
 
     /// <summary>
@@ -70,4 +71,27 @@ public sealed class GodotSaveBackend : ISaveBackend
     /// <inheritdoc />
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.ReadVerifiedAsync(verify, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask WritePreparedAsync(
+        bool seal,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.WritePreparedAsync(seal, prepare, verify, cancellationToken);
+    }
 }
