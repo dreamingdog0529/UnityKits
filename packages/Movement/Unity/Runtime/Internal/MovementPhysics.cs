@@ -128,6 +128,7 @@ namespace UnityKits.Movement
             var resolved = false;
             var colFilter = CreateFilter(filter.CollisionLayers.value);
             var blob = MotorColliderCache.GetOrCreateCollider(
+                world,
                 MotorShapeType.Capsule,
                 new float3(radius, capsuleHeight * 0.5f, radius),
                 radius,
@@ -208,6 +209,7 @@ namespace UnityKits.Movement
             var mask = filter.CollisionLayers.value;
             var colFilter = CreateFilter(mask);
             var blob = MotorColliderCache.GetOrCreateCollider(
+                world,
                 MotorShapeType.Capsule,
                 new float3(radius, height * 0.5f, radius),
                 radius,
@@ -293,6 +295,7 @@ namespace UnityKits.Movement
             var fullHeight = _motor != null ? _motor.State.CurrentHeight : height;
             var colFilter = CreateFilter(mask);
             var blob = MotorColliderCache.GetOrCreateCollider(
+                world,
                 MotorShapeType.Capsule,
                 new float3(fullRadius, fullHeight * 0.5f, fullRadius),
                 fullRadius,
@@ -363,6 +366,7 @@ namespace UnityKits.Movement
 
             var colFilter = CreateFilter(filter.CollisionLayers.value);
             var blob = MotorColliderCache.GetOrCreateCollider(
+                world,
                 MotorShapeType.Sphere,
                 new float3(radius),
                 radius,
@@ -528,6 +532,7 @@ namespace UnityKits.Movement
             var height = Vector3.Distance(top, bottom) + radius * 2f;
             var colFilter = CreateFilter(filter.CollisionLayers.value);
             var blob = MotorColliderCache.GetOrCreateCollider(
+                world,
                 MotorShapeType.Capsule,
                 new float3(radius, height * 0.5f, radius),
                 radius,

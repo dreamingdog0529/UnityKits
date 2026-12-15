@@ -66,54 +66,109 @@ namespace UnityKits.Movement
             }
         }
 
-        private static readonly Dictionary<CacheKey, BlobAssetReference<Collider>> s_Cache =
-            new Dictionary<CacheKey, BlobAssetReference<Collider>>();
-        private static readonly object s_Lock = new object();
-        private static bool s_QuittingHookRegistered;
+        private sealed class CacheEntry
+        {
+            public BlobAssetReference<Collider> Blob;
+            public readonly List<World> Borrowers = new List<World>(2);
+
+            public void AddBorrower(World world)
+            {
+                for (var i = 0; i < Borrowers.Count; i++)
+                {
+                    if (ReferenceEquals(Borrowers[i], world))
+                    {
+                        return;
+                    }
+                }
+
+                Borrowers.Add(world);
+            }
+
+            public void PruneDisposedBorrowers()
+            {
+                for (var i = Borrowers.Count - 1; i >= 0; i--)
+                {
+                    var borrower = Borrowers[i];
+                    if (borrower == null || !borrower.IsCreated)
+                    {
+                        Borrowers.RemoveAt(i);
+                    }
+                }
+            }
+
+            public bool HasLiveBorrower()
+            {
+                for (var i = 0; i < Borrowers.Count; i++)
+                {
+                    var borrower = Borrowers[i];
+                    if (borrower != null && borrower.IsCreated)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        private static readonly Dictionary<CacheKey, CacheEntry> _cache = new Dictionary<CacheKey, CacheEntry>();
+        private static readonly List<CacheKey> _reclaimKeys = new List<CacheKey>();
+        private static readonly object _lock = new object();
+        private static bool _quittingHookRegistered;
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InitializeOnSubsystemRegistration()
         {
-            Clear();
+            ReclaimUnused();
             EnsureQuittingHookRegistered();
         }
 
         [UnityEngine.OnEnteringPlayMode]
         private static void ResetOnEnteringPlayMode()
         {
-            Clear();
+            ReclaimUnused();
             EnsureQuittingHookRegistered();
         }
 
         [UnityEngine.OnExitingPlayMode]
         private static void CleanupOnExitingPlayMode()
         {
-            Clear();
+            ReclaimUnused();
         }
 
         [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
-            Clear();
-            lock (s_Lock)
+            ReclaimUnused();
+            lock (_lock)
             {
-                if (s_QuittingHookRegistered)
+                if (_quittingHookRegistered)
                 {
-                    UnityEngine.Application.quitting -= Clear;
-                    s_QuittingHookRegistered = false;
+                    UnityEngine.Application.quitting -= HandleApplicationQuitting;
+                    _quittingHookRegistered = false;
                 }
             }
         }
 
+        private static void HandleApplicationQuitting()
+        {
+            ReclaimUnused();
+        }
+
         private static void EnsureQuittingHookRegistered()
         {
-            lock (s_Lock)
+            lock (_lock)
             {
-                if (!s_QuittingHookRegistered)
-                {
-                    s_QuittingHookRegistered = true;
-                    UnityEngine.Application.quitting += Clear;
-                }
+                EnsureQuittingHookRegisteredLocked();
+            }
+        }
+
+        private static void EnsureQuittingHookRegisteredLocked()
+        {
+            if (!_quittingHookRegistered)
+            {
+                _quittingHookRegistered = true;
+                UnityEngine.Application.quitting += HandleApplicationQuitting;
             }
         }
 
@@ -121,16 +176,44 @@ namespace UnityKits.Movement
         {
             get
             {
-                lock (s_Lock)
+                lock (_lock)
                 {
-                    return s_Cache.Count;
+                    return _cache.Count;
                 }
             }
         }
 
-        public static MotorColliderSet GetOrCreateSet(in MotorShapeMeta shape, CollisionFilter filter)
+        internal static int ActiveLeaseCount
         {
+            get
+            {
+                lock (_lock)
+                {
+                    var count = 0;
+                    foreach (var kv in _cache)
+                    {
+                        var borrowers = kv.Value.Borrowers;
+                        for (var i = 0; i < borrowers.Count; i++)
+                        {
+                            var borrower = borrowers[i];
+                            if (borrower != null && borrower.IsCreated)
+                            {
+                                count++;
+                            }
+                        }
+                    }
+
+                    return count;
+                }
+            }
+        }
+
+        public static MotorColliderSet GetOrCreateSet(World world, in MotorShapeMeta shape, CollisionFilter filter)
+        {
+            ValidateWorld(world);
+
             var standing = GetOrCreateCollider(
+                world,
                 shape.Type,
                 shape.HalfExtents,
                 shape.Radius,
@@ -140,6 +223,7 @@ namespace UnityKits.Movement
             );
             var crouching = shape.CanCrouch
                 ? GetOrCreateCollider(
+                    world,
                     shape.Type,
                     new float3(shape.HalfExtents.x, shape.CrouchHeight * 0.5f, shape.HalfExtents.z),
                     shape.Radius,
@@ -153,6 +237,7 @@ namespace UnityKits.Movement
         }
 
         public static BlobAssetReference<Collider> GetOrCreateCollider(
+            World world,
             MotorShapeType type,
             float3 halfExtents,
             float radius,
@@ -161,6 +246,7 @@ namespace UnityKits.Movement
             CollisionFilter filter
         )
         {
+            ValidateWorld(world);
             NormalizeDimensions(
                 type,
                 halfExtents,
@@ -172,39 +258,115 @@ namespace UnityKits.Movement
             );
 
             var key = new CacheKey(type, clampedDims, clampedBevel, filter);
-            lock (s_Lock)
+            lock (_lock)
             {
-                if (!s_QuittingHookRegistered)
-                {
-                    s_QuittingHookRegistered = true;
-                    UnityEngine.Application.quitting += Clear;
-                }
+                EnsureQuittingHookRegisteredLocked();
+                ReclaimDisposedEntriesLocked();
 
-                if (s_Cache.TryGetValue(key, out var existing) && existing.IsCreated)
+                if (_cache.TryGetValue(key, out var existing) && existing.Blob.IsCreated)
                 {
-                    return existing;
+                    existing.AddBorrower(world);
+                    return existing.Blob;
                 }
 
                 var created = CreateColliderBlobFromNormalized(type, clampedDims, clampedBevel, filter);
-                s_Cache[key] = created;
+                var entry = new CacheEntry { Blob = created };
+                entry.AddBorrower(world);
+                _cache[key] = entry;
                 return created;
             }
         }
 
         public static void Clear()
         {
-            lock (s_Lock)
+            lock (_lock)
             {
-                foreach (var kv in s_Cache)
+                if (HasAnyLiveBorrowerLocked())
                 {
-                    if (kv.Value.IsCreated)
+                    throw new InvalidOperationException(
+                        "Cannot clear MotorColliderCache while active Worlds are still borrowing cached colliders."
+                    );
+                }
+
+                foreach (var kv in _cache)
+                {
+                    if (kv.Value.Blob.IsCreated)
                     {
-                        kv.Value.Dispose();
+                        kv.Value.Blob.Dispose();
                     }
                 }
 
-                s_Cache.Clear();
+                _cache.Clear();
             }
+        }
+
+        internal static int ReclaimUnused()
+        {
+            lock (_lock)
+            {
+                return ReclaimDisposedEntriesLocked();
+            }
+        }
+
+        private static void ValidateWorld(World world)
+        {
+            if (world == null)
+            {
+                throw new ArgumentNullException(nameof(world));
+            }
+
+            if (!world.IsCreated)
+            {
+                throw new ObjectDisposedException(
+                    nameof(World),
+                    "Cannot borrow a cached collider for a disposed World."
+                );
+            }
+        }
+
+        private static bool HasAnyLiveBorrowerLocked()
+        {
+            foreach (var kv in _cache)
+            {
+                if (kv.Value.HasLiveBorrower())
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private static int ReclaimDisposedEntriesLocked()
+        {
+            _reclaimKeys.Clear();
+            foreach (var kv in _cache)
+            {
+                var entry = kv.Value;
+                entry.PruneDisposedBorrowers();
+                if (entry.Borrowers.Count == 0)
+                {
+                    _reclaimKeys.Add(kv.Key);
+                }
+            }
+
+            var reclaimed = _reclaimKeys.Count;
+            for (var i = 0; i < reclaimed; i++)
+            {
+                var key = _reclaimKeys[i];
+                if (_cache.TryGetValue(key, out var entry))
+                {
+                    if (entry.Blob.IsCreated)
+                    {
+                        entry.Blob.Dispose();
+                    }
+
+                    _cache.Remove(key);
+                }
+            }
+
+            _reclaimKeys.Clear();
+            return reclaimed;
         }
 
         internal static BlobAssetReference<Collider> CreateColliderBlob(

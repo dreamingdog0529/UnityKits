@@ -45,6 +45,14 @@ var npc = MotorEntityFactory.CreateCrowdCharacter(entityManager, new float3(2f, 
 entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new float3(1f, 0f, 0f) });
 ```
 
+### MotorColliderCache の寿命管理
+
+`MotorColliderCache.GetOrCreateSet` と `MotorColliderCache.GetOrCreateCollider` は先頭引数に借用元の `World` を受け取り、正規化済みキーごとの共有 `BlobAssetReference<Collider>` に借用中 `World` を登録する。`MotorEntityFactory` は `entityManager.World` を自動登録するため、複数 `World` 間でも同一形状のコライダーを共有再利用できる。
+
+- 生存中の `World` が借用を保持している間に `MotorColliderCache.Clear()` を呼ぶと、部分解放を行わず `InvalidOperationException` で拒否される。
+- PlayMode 終了やアプリケーション終了などのライフサイクルフックは、破棄が確認された `World` の借用だけを除き、生存中 `World` のコライダーを解放しない。
+- 最後の借用 `World` が破棄された後に `MotorColliderCache.Clear()` を呼ぶことで、すべての共有キャッシュを安全に回収できる。
+
 ### シーン構成（Unity Physics 前提）
 
 `CharacterMotor` および ECS システムはすべて DOTS の Unity Physics（`PhysicsWorldSingleton.CollisionWorld`）へ直接クエリする。PhysX コライダー（`BoxCollider` / `MeshCollider` / `TerrainCollider` / `Rigidbody`）は検知対象外。

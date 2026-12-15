@@ -950,5 +950,200 @@ namespace UnityKits.Movement.Tests
             Assert.That(em.IsComponentEnabled<MotorExternalForce>(entity), Is.False);
             Assert.That(body.IsGrounded, Is.False);
         }
+
+        private static World CreateMotorWorld(string name)
+        {
+            var world = new World(name);
+            world.GetOrCreateSystem<BuildPhysicsWorld>();
+            world.GetOrCreateSystem<StoreKinematicCharacterBodyPropertiesSystem>();
+            world.GetOrCreateSystem<MovementPrepareAndCrouchSystem>();
+            world.GetOrCreateSystem<MovementCharacterPhysicsUpdateSystem>();
+            world.GetOrCreateSystem<KinematicCharacterDeferredImpulsesSystem>();
+            world.GetOrCreateSystem<TrackedTransformFixedSimulationSystem>();
+            world.EntityManager.CreateSingleton(PhysicsStep.Default);
+            return world;
+        }
+
+        private static void CreateStaticFloor(
+            World world,
+            List<BlobAssetReference<Collider>> ownedColliders,
+            float3 center,
+            float3 size
+        )
+        {
+            var blob = BoxCollider.Create(
+                new BoxGeometry
+                {
+                    Center = float3.zero,
+                    Orientation = quaternion.identity,
+                    Size = size,
+                    BevelRadius = 0f,
+                }
+            );
+            ownedColliders.Add(blob);
+
+            var em = world.EntityManager;
+            var entity = em.CreateEntity();
+            em.AddComponentData(entity, LocalTransform.FromPosition(center));
+            em.AddComponentData(entity, new LocalToWorld { Value = float4x4.Translate(center) });
+            em.AddComponentData(entity, new PhysicsCollider { Value = blob });
+            em.AddSharedComponent(entity, new PhysicsWorldIndex());
+        }
+
+        private static void StepWorld(World world, ref double elapsedTime, bool completeJobs)
+        {
+            elapsedTime += FixedDt;
+            world.SetTime(new TimeData(elapsedTime, FixedDt));
+            world.GetExistingSystem<TrackedTransformFixedSimulationSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<BuildPhysicsWorld>().Update(world.Unmanaged);
+            world.GetExistingSystem<StoreKinematicCharacterBodyPropertiesSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<MovementPrepareAndCrouchSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<MovementCharacterPhysicsUpdateSystem>().Update(world.Unmanaged);
+            world.GetExistingSystem<KinematicCharacterDeferredImpulsesSystem>().Update(world.Unmanaged);
+            if (completeJobs)
+            {
+                world.EntityManager.CompleteAllTrackedJobs();
+            }
+        }
+
+        [Test]
+        public void Cache_TwoWorlds_RejectsEarlyClear()
+        {
+            MotorColliderCache.Clear();
+            var localOwnedColliders = new List<BlobAssetReference<Collider>>();
+            World worldA = null;
+            World worldB = null;
+            World worldC = null;
+
+            try
+            {
+                worldA = CreateMotorWorld("MotorCachePlayModeWorldA");
+                worldB = CreateMotorWorld("MotorCachePlayModeWorldB");
+                CreateStaticFloor(worldA, localOwnedColliders, new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+                CreateStaticFloor(worldB, localOwnedColliders, new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+
+                var shape = CreateShape(MotorShapeType.Capsule);
+                var entityA = MotorEntityFactory.CreateCharacter(
+                    worldA.EntityManager,
+                    new float3(0f, 1.05f, 0f),
+                    0f,
+                    in shape,
+                    _defaultSettingsBlob
+                );
+                var entityB = MotorEntityFactory.CreateCharacter(
+                    worldB.EntityManager,
+                    new float3(0f, 1.05f, 0f),
+                    0f,
+                    in shape,
+                    _defaultSettingsBlob
+                );
+
+                var colliderSetA = worldA.EntityManager.GetComponentData<MotorColliderSet>(entityA);
+                var colliderSetB = worldB.EntityManager.GetComponentData<MotorColliderSet>(entityB);
+                Assert.That(colliderSetB.StandingCollider, Is.EqualTo(colliderSetA.StandingCollider));
+                Assert.That(colliderSetB.CrouchingCollider, Is.EqualTo(colliderSetA.CrouchingCollider));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(4));
+
+                var elapsedA = 0d;
+                var elapsedB = 0d;
+                for (var i = 0; i < 10; i++)
+                {
+                    StepWorld(worldA, ref elapsedA, completeJobs: true);
+                    StepWorld(worldB, ref elapsedB, completeJobs: true);
+                }
+
+                // In-flight physics/movement jobs: Clear and early shutdown hook must not release live blobs
+                StepWorld(worldA, ref elapsedA, completeJobs: false);
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+                Assert.That(MotorColliderCache.ReclaimUnused(), Is.EqualTo(0));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+                worldA.EntityManager.CompleteAllTrackedJobs();
+
+                // Dispose worldA while worldB survives: Clear still rejects and shared blobs stay valid
+                worldA.Dispose();
+                worldA = null;
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+                Assert.That(MotorColliderCache.ReclaimUnused(), Is.EqualTo(0));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(2));
+
+                // Surviving worldB continues stepping physics and toggling crouch cleanly
+                var emB = worldB.EntityManager;
+                emB.SetComponentData(entityB, new MotorCrouchState { Desired = 1 });
+                StepWorld(worldB, ref elapsedB, completeJobs: true);
+                Assert.That(emB.GetComponentData<MotorGameplayState>(entityB).IsCrouching, Is.True);
+                Assert.That(
+                    emB.GetComponentData<PhysicsCollider>(entityB).Value,
+                    Is.EqualTo(colliderSetB.CrouchingCollider)
+                );
+
+                var crouchComp = emB.GetComponentData<MotorCrouchState>(entityB);
+                crouchComp.Desired = 0;
+                emB.SetComponentData(entityB, crouchComp);
+                StepWorld(worldB, ref elapsedB, completeJobs: true);
+                Assert.That(emB.GetComponentData<MotorGameplayState>(entityB).IsCrouching, Is.False);
+                Assert.That(
+                    emB.GetComponentData<PhysicsCollider>(entityB).Value,
+                    Is.EqualTo(colliderSetB.StandingCollider)
+                );
+
+                // Dispose last borrowing world -> Clear reclaims all entries with zero residuals
+                worldB.Dispose();
+                worldB = null;
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
+                MotorColliderCache.Clear();
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
+
+                // Re-entry after full cleanup works and leaves zero residuals
+                worldC = CreateMotorWorld("MotorCachePlayModeWorldC");
+                CreateStaticFloor(worldC, localOwnedColliders, new float3(0f, -0.5f, 0f), new float3(50f, 1f, 50f));
+                var entityC = MotorEntityFactory.CreateCharacter(
+                    worldC.EntityManager,
+                    new float3(0f, 1.05f, 0f),
+                    0f,
+                    in shape,
+                    _defaultSettingsBlob
+                );
+                var elapsedC = 0d;
+                StepWorld(worldC, ref elapsedC, completeJobs: true);
+                Assert.That(worldC.EntityManager.GetComponentData<PhysicsCollider>(entityC).Value.IsCreated, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+
+                worldC.Dispose();
+                worldC = null;
+                MotorColliderCache.Clear();
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                if (worldA != null && worldA.IsCreated)
+                {
+                    worldA.Dispose();
+                }
+
+                if (worldB != null && worldB.IsCreated)
+                {
+                    worldB.Dispose();
+                }
+
+                if (worldC != null && worldC.IsCreated)
+                {
+                    worldC.Dispose();
+                }
+
+                for (var i = 0; i < localOwnedColliders.Count; i++)
+                {
+                    if (localOwnedColliders[i].IsCreated)
+                    {
+                        localOwnedColliders[i].Dispose();
+                    }
+                }
+
+                MotorColliderCache.Clear();
+            }
+        }
     }
 }
