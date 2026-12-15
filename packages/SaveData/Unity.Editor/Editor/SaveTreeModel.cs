@@ -23,7 +23,8 @@ namespace UnityKits.SaveData.Editor
             string? storageKey,
             string? sessionName,
             string? propertyName,
-            DocumentState? state = null
+            DocumentState? state = null,
+            long? registrationId = null
         )
         {
             Id = id;
@@ -35,6 +36,7 @@ namespace UnityKits.SaveData.Editor
             SessionName = sessionName;
             PropertyName = propertyName;
             State = state;
+            RegistrationId = registrationId;
         }
 
         public int Id { get; }
@@ -55,16 +57,24 @@ namespace UnityKits.SaveData.Editor
 
         public DocumentState? State { get; }
 
+        public long? RegistrationId { get; }
+
         public bool IsSelectableForDetail => Kind is SaveTreeNodeKind.Document or SaveTreeNodeKind.LiveDocument;
     }
 
     public sealed class SaveTreeLiveSession
     {
         public SaveTreeLiveSession(string name, IReadOnlyList<LiveDocumentDescriptor> documents)
+            : this(0, name, documents) { }
+
+        public SaveTreeLiveSession(long registrationId, string name, IReadOnlyList<LiveDocumentDescriptor> documents)
         {
+            RegistrationId = registrationId;
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Documents = documents ?? throw new ArgumentNullException(nameof(documents));
         }
+
+        public long RegistrationId { get; }
 
         public string Name { get; }
 
@@ -181,7 +191,9 @@ namespace UnityKits.SaveData.Editor
                         location: null,
                         storageKey: null,
                         session.Name,
-                        descriptor.PropertyName
+                        descriptor.PropertyName,
+                        state: null,
+                        registrationId: session.RegistrationId
                     )
                 );
             }
@@ -194,7 +206,9 @@ namespace UnityKits.SaveData.Editor
                 location: null,
                 storageKey: null,
                 session.Name,
-                propertyName: null
+                propertyName: null,
+                state: null,
+                registrationId: session.RegistrationId
             );
         }
 

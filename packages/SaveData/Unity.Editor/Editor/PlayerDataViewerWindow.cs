@@ -94,9 +94,7 @@ namespace UnityKits.SaveData.Editor
         private readonly VisualElement _emptyState;
         private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems =
             new List<TreeViewItemData<SaveTreeNode>>();
-        private readonly Dictionary<string, LiveSessionView> _liveViews = new Dictionary<string, LiveSessionView>(
-            StringComparer.Ordinal
-        );
+        private readonly Dictionary<long, LiveSessionView> _liveViews = new Dictionary<long, LiveSessionView>();
         private readonly Action _registryChangedHandler;
         private readonly Action<PlayModeStateChange> _playModeChangedHandler;
         private bool _disposed;
@@ -104,6 +102,8 @@ namespace UnityKits.SaveData.Editor
         private string _filter = string.Empty;
         private IReadOnlyList<SaveTreeNode> _treeRoots = Array.Empty<SaveTreeNode>();
         private SaveTreeNode? _selectedNode;
+        private long _capturedLiveVersion;
+        private bool _isOrphaned;
         private Type? _payloadType;
         private Type? _entityType;
         private Type? _keyType;
@@ -432,15 +432,90 @@ namespace UnityKits.SaveData.Editor
         private void Rescan()
         {
             SaveTreeNode? previous = _selectedNode;
+            bool hadUnappliedEdits = HasUnappliedEdits();
+
             _controller.Scan(_rootPath);
             _treeRoots = SaveTreeModel.Build(_rootPath, _controller.LoadScannedSaves(), CollectLiveSessions());
             RebuildTree();
-            ClearDetail();
-            if (previous is not null && TryFindSameDocument(_visibleItems, previous, out SaveTreeNode match))
+
+            if (previous is null)
             {
-                _treeView.SetSelectionByIdWithoutNotify(new[] { match.Id });
-                ShowNode(match);
+                ClearDetail();
+                return;
             }
+
+            if (TryFindSameDocumentInRoots(_treeRoots, previous, out SaveTreeNode match))
+            {
+                bool wasOrphaned = _isOrphaned;
+                _isOrphaned = false;
+                _selectedNode = match;
+
+                if (match.Kind == SaveTreeNodeKind.Document && match.Location is not null)
+                    _controller.SelectSave(match.Location);
+
+                if (TryFindSameDocument(_visibleItems, match, out SaveTreeNode visibleMatch))
+                    _treeView.SetSelectionByIdWithoutNotify(new[] { visibleMatch.Id });
+
+                if (!hadUnappliedEdits)
+                {
+                    PopulateDetail();
+                    return;
+                }
+
+                if (match.Kind == SaveTreeNodeKind.LiveDocument && match.PropertyName is not null)
+                    _detailHeader.text = $"{match.PropertyName} ({match.SessionName})";
+
+                if (wasOrphaned)
+                {
+                    _jsonField.isReadOnly = !_editable;
+                    _fieldsSection.SetEnabled(_editable);
+                    HideError();
+                }
+
+                UpdateApplyState();
+                return;
+            }
+
+            if (hadUnappliedEdits)
+            {
+                MarkOrphanedDraft();
+                return;
+            }
+
+            ClearDetail();
+        }
+
+        private void MarkOrphanedDraft()
+        {
+            _isOrphaned = true;
+            _detailContent.style.display = DisplayStyle.Flex;
+            _emptyState.style.display = DisplayStyle.None;
+            _jsonField.isReadOnly = true;
+            _fieldsSection.SetEnabled(false);
+            UpdateApplyState();
+            ShowError("The source document no longer exists. Unapplied edits are kept read-only; revert to discard.");
+        }
+
+        private static bool TryFindSameDocumentInRoots(
+            IEnumerable<SaveTreeNode> nodes,
+            SaveTreeNode previous,
+            out SaveTreeNode match
+        )
+        {
+            foreach (SaveTreeNode node in nodes)
+            {
+                if (node.Kind == previous.Kind && node.IsSelectableForDetail && IsSameDocument(node, previous))
+                {
+                    match = node;
+                    return true;
+                }
+
+                if (TryFindSameDocumentInRoots(node.Children, previous, out match))
+                    return true;
+            }
+
+            match = null!;
+            return false;
         }
 
         private static bool TryFindSameDocument(
@@ -474,6 +549,10 @@ namespace UnityKits.SaveData.Editor
                     && string.Equals(left.Location.Directory, right.Location.Directory, StringComparison.Ordinal)
                     && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal);
 
+            if (left.RegistrationId.HasValue && right.RegistrationId.HasValue)
+                return left.RegistrationId.Value == right.RegistrationId.Value
+                    && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
+
             return string.Equals(left.SessionName, right.SessionName, StringComparison.Ordinal)
                 && string.Equals(left.StorageKey, right.StorageKey, StringComparison.Ordinal)
                 && string.Equals(left.PropertyName, right.PropertyName, StringComparison.Ordinal);
@@ -481,11 +560,35 @@ namespace UnityKits.SaveData.Editor
 
         private IReadOnlyList<SaveTreeLiveSession> CollectLiveSessions()
         {
-            DisposeLiveViews();
-
             IReadOnlyList<LiveSessionEntry> entries = LiveSessionRegistry.Entries;
             if (entries.Count == 0)
+            {
+                DisposeLiveViews();
                 return Array.Empty<SaveTreeLiveSession>();
+            }
+
+            HashSet<long> activeIds = new HashSet<long>();
+            foreach (LiveSessionEntry entry in entries)
+                activeIds.Add(entry.Id);
+
+            List<long>? removedIds = null;
+            foreach (KeyValuePair<long, LiveSessionView> pair in _liveViews)
+            {
+                if (!activeIds.Contains(pair.Key))
+                {
+                    removedIds ??= new List<long>();
+                    removedIds.Add(pair.Key);
+                }
+            }
+
+            if (removedIds is not null)
+            {
+                foreach (long id in removedIds)
+                {
+                    _liveViews[id].Dispose();
+                    _liveViews.Remove(id);
+                }
+            }
 
             Dictionary<string, int> totals = new Dictionary<string, int>(StringComparer.Ordinal);
             foreach (LiveSessionEntry entry in entries)
@@ -496,10 +599,14 @@ namespace UnityKits.SaveData.Editor
             foreach (LiveSessionEntry entry in entries)
             {
                 seen[entry.Name] = seen.TryGetValue(entry.Name, out int occurrence) ? occurrence + 1 : 1;
-                string name = totals[entry.Name] > 1 ? $"{entry.Name} ({seen[entry.Name]})" : entry.Name;
-                LiveSessionView view = new LiveSessionView(entry.Session);
-                _liveViews.Add(name, view);
-                sessions.Add(new SaveTreeLiveSession(name, view.Documents));
+                string displayName = totals[entry.Name] > 1 ? $"{entry.Name} ({seen[entry.Name]})" : entry.Name;
+                if (!_liveViews.TryGetValue(entry.Id, out LiveSessionView view))
+                {
+                    view = new LiveSessionView(entry.Session);
+                    _liveViews.Add(entry.Id, view);
+                }
+
+                sessions.Add(new SaveTreeLiveSession(entry.Id, displayName, view.Documents));
             }
 
             return sessions;
@@ -507,7 +614,7 @@ namespace UnityKits.SaveData.Editor
 
         private void DisposeLiveViews()
         {
-            foreach (KeyValuePair<string, LiveSessionView> pair in _liveViews)
+            foreach (KeyValuePair<long, LiveSessionView> pair in _liveViews)
                 pair.Value.Dispose();
             _liveViews.Clear();
         }
@@ -516,6 +623,8 @@ namespace UnityKits.SaveData.Editor
         {
             _filter = filter ?? string.Empty;
             RebuildTree();
+            if (_selectedNode is not null && TryFindSameDocument(_visibleItems, _selectedNode, out SaveTreeNode match))
+                _treeView.SetSelectionByIdWithoutNotify(new[] { match.Id });
         }
 
         private void RebuildTree()
@@ -561,15 +670,31 @@ namespace UnityKits.SaveData.Editor
                 break;
             }
 
+            if (node is null || !node.IsSelectableForDetail)
+            {
+                if (HasUnappliedEdits())
+                    return;
+                ClearDetail();
+                return;
+            }
+
+            if (_selectedNode is not null && node.Kind == _selectedNode.Kind && IsSameDocument(node, _selectedNode))
+                return;
+
             ShowNode(node);
         }
 
         private void ShowNode(SaveTreeNode? node)
         {
-            ClearDetail();
-            if (node is null)
+            if (node is null || !node.IsSelectableForDetail)
+            {
+                if (HasUnappliedEdits())
+                    return;
+                ClearDetail();
                 return;
+            }
 
+            ClearDetail();
             if (node.Kind == SaveTreeNodeKind.Document && node.Location is not null && node.StorageKey is not null)
             {
                 _controller.SelectSave(node.Location);
@@ -578,7 +703,7 @@ namespace UnityKits.SaveData.Editor
             }
             else if (
                 node.Kind == SaveTreeNodeKind.LiveDocument
-                && node.SessionName is not null
+                && node.RegistrationId.HasValue
                 && node.PropertyName is not null
             )
             {
@@ -639,7 +764,10 @@ namespace UnityKits.SaveData.Editor
             ClearFieldsSurface();
             HideError();
 
-            if (!_liveViews.TryGetValue(node.SessionName!, out LiveSessionView view))
+            if (
+                !node.RegistrationId.HasValue
+                || !_liveViews.TryGetValue(node.RegistrationId.Value, out LiveSessionView view)
+            )
             {
                 ClearDetail();
                 ShowError($"Live session '{node.SessionName}' is gone. Refresh the tree.");
@@ -665,9 +793,10 @@ namespace UnityKits.SaveData.Editor
 
             string? json = null;
             string? jsonError = null;
+            long capturedVersion = 0;
             try
             {
-                json = view.GetJson(descriptor.PropertyName);
+                json = view.GetJsonWithVersion(descriptor.PropertyName, out capturedVersion);
             }
             catch (Exception ex)
             {
@@ -678,6 +807,7 @@ namespace UnityKits.SaveData.Editor
             bool editable = json is not null && view.CanEdit(descriptor.PropertyName, out editBlockReason);
 
             ShowDetailContent();
+            _capturedLiveVersion = capturedVersion;
             _detailHeader.text = $"{descriptor.PropertyName} ({node.SessionName})";
             SetStatusBadge(
                 editable ? DocumentState.Editable : DocumentState.ReadOnlyRoundTrip,
@@ -755,7 +885,18 @@ namespace UnityKits.SaveData.Editor
             if (json)
             {
                 if (_fields is not null)
-                    _jsonField.SetValueWithoutNotify(_fields.ToJson());
+                {
+                    if (!_fields.TryToJson(out string converted, out string? convertError))
+                    {
+                        ShowError(convertError ?? "Fix the highlighted fields before switching to JSON.");
+                        SyncViewToggles();
+                        UpdateApplyState();
+                        return;
+                    }
+
+                    _jsonField.SetValueWithoutNotify(converted);
+                }
+
                 ClearFieldsSurface();
                 HideError();
                 _jsonViewActive = true;
@@ -779,29 +920,29 @@ namespace UnityKits.SaveData.Editor
 
         private bool TryBuildFieldsSurface(string json)
         {
-            ClearFieldsSurface();
-
             Type? surfaceType = _isCollection ? _entityType : _payloadType;
             if (surfaceType is null)
                 return false;
 
+            IFieldsEditor built;
             try
             {
-                _fields = _isCollection
+                built = _isCollection
                     ? new CollectionFieldsEditor(json, surfaceType, _keyType)
                     : (IFieldsEditor)new FieldEditorView(FieldEditorModel.Create(json, surfaceType));
             }
             catch (Exception ex)
             {
-                _fields = null;
                 ShowError($"JSON error: {ex.Message}");
                 return false;
             }
 
+            ClearFieldsSurface();
+            _fields = built;
             HideError();
             _fields.Changed += UpdateApplyState;
             _fieldsSection.Add(_fields.Root);
-            _fieldsSection.SetEnabled(_editable);
+            _fieldsSection.SetEnabled(_editable && !_isOrphaned);
             return true;
         }
 
@@ -811,33 +952,49 @@ namespace UnityKits.SaveData.Editor
             if (node is null)
                 return;
 
+            if (_isOrphaned)
+            {
+                ShowError("Cannot apply an orphaned draft. Revert to discard.");
+                return;
+            }
+
             string payload;
             if (!_jsonViewActive && _fields is not null)
             {
-                if (_fields.HasInvalid)
+                if (!_fields.TryToJson(out payload, out string? convertError))
                 {
-                    ShowError("Fix the highlighted fields before applying.");
+                    ShowError(convertError ?? "Fix the highlighted fields before applying.");
                     return;
                 }
-
-                payload = _fields.ToJson();
             }
             else
             {
                 payload = _jsonField.value;
+                try
+                {
+                    LiveSessionView.ValidateNoDuplicateJsonKeys(payload);
+                }
+                catch (Exception ex)
+                {
+                    ShowError($"JSON error: {ex.Message}");
+                    return;
+                }
             }
 
             bool applied;
             string? error;
             if (node.Kind == SaveTreeNodeKind.LiveDocument)
             {
-                if (!_liveViews.TryGetValue(node.SessionName!, out LiveSessionView view))
+                if (
+                    !node.RegistrationId.HasValue
+                    || !_liveViews.TryGetValue(node.RegistrationId.Value, out LiveSessionView view)
+                )
                 {
-                    ShowError($"Live session '{node.SessionName}' is gone. Refresh the tree.");
+                    MarkOrphanedDraft();
                     return;
                 }
 
-                applied = view.ApplyJson(node.PropertyName!, payload, out error);
+                applied = view.ApplyJson(node.PropertyName!, _capturedLiveVersion, payload, out error);
             }
             else
             {
@@ -862,6 +1019,12 @@ namespace UnityKits.SaveData.Editor
             if (_selectedNode is null)
                 return;
 
+            if (_isOrphaned)
+            {
+                ClearDetail();
+                return;
+            }
+
             HideError();
             if (_selectedNode.Kind != SaveTreeNodeKind.LiveDocument)
                 _controller.Reload();
@@ -870,14 +1033,16 @@ namespace UnityKits.SaveData.Editor
 
         private void UpdateApplyState()
         {
-            bool editable = _selectedNode is not null && _editable;
+            bool editable = _selectedNode is not null && _editable && !_isOrphaned;
             bool dirty = editable && IsDirty();
             bool canApply = dirty;
             if (canApply && !_jsonViewActive && _fields is not null && _fields.HasInvalid)
                 canApply = false;
             _applyButton.SetEnabled(canApply);
-            _revertButton.SetEnabled(dirty);
+            _revertButton.SetEnabled(_isOrphaned || dirty);
         }
+
+        private bool HasUnappliedEdits() => _selectedNode is not null && (_isOrphaned || IsDirty());
 
         private bool IsDirty()
         {
@@ -885,12 +1050,15 @@ namespace UnityKits.SaveData.Editor
                 return false;
 
             if (!_jsonViewActive && _fields is not null)
-                return _fields.HasInvalid
-                    || !string.Equals(
-                        CanonicalJson(_fields.ToJson()),
-                        CanonicalJson(_originalJson),
-                        StringComparison.Ordinal
-                    );
+            {
+                if (_fields.HasInvalid)
+                    return true;
+                return !string.Equals(
+                    CanonicalJson(_fields.ToJson()),
+                    CanonicalJson(_originalJson),
+                    StringComparison.Ordinal
+                );
+            }
 
             return !string.Equals(
                 CanonicalJson(_jsonField.value),
@@ -934,6 +1102,8 @@ namespace UnityKits.SaveData.Editor
         private void ClearDetail()
         {
             _selectedNode = null;
+            _capturedLiveVersion = 0;
+            _isOrphaned = false;
             _originalJson = null;
             _payloadType = null;
             _entityType = null;
@@ -1148,6 +1318,10 @@ namespace UnityKits.SaveData.Editor
         internal void RevertForTests() => OnRevert();
 
         internal bool IsJsonViewActiveForTests => _jsonViewActive;
+
+        internal bool IsOrphanedForTests => _isOrphaned;
+
+        internal SaveTreeNode? SelectedNodeForTests => _selectedNode;
 
         internal FieldEditorModel? FieldsModelForTests => (_fields as FieldEditorView)?.Model;
 

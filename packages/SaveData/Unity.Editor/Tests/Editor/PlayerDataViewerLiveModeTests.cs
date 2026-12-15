@@ -358,5 +358,218 @@ namespace UnityKits.SaveData.Editor.Tests
                 Assert.That(_session.Items.ContainsKey("axe"), Is.False);
             }
         }
+
+        [Test]
+        public void DuplicateKeyAndInvalidField_BlocksTabSwitchAndApplyWithoutMutation()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+                _session.Items.Upsert(new SampleItem { ItemId = "sword", Count = 1 });
+                SelectLiveDocument("Items");
+                _panel.SetViewModeForTests(json: false);
+
+                CollectionFieldsEditor collection = _panel.CollectionFieldsForTests!;
+                collection.EntryViewForTests("sword").SetTextForTests("ItemId", "potion");
+                Assert.That(collection.HasDuplicateKeysForTests, Is.True);
+                Assert.That(ApplyButton.enabledSelf, Is.False);
+
+                // Fields -> JSON 切替はブロックされ、重複警告と入力が保持されること
+                _panel.SetViewModeForTests(json: true);
+                Assert.That(_panel.IsJsonViewActiveForTests, Is.False);
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(ApplyButton.enabledSelf, Is.False);
+                Assert.That(_panel.CollectionFieldsForTests!.HasDuplicateKeysForTests, Is.True);
+
+                // 直接 Apply しても書込 0
+                _panel.ApplyForTests();
+                Assert.That(_session.Items.Count, Is.EqualTo(2));
+                Assert.That(_session.Items.ContainsKey("sword"), Is.True);
+            }
+        }
+
+        [Test]
+        public void JsonDuplicateKeys_BlocksTabSwitchAndApplyWithoutMutation()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+                SelectLiveDocument("Items");
+                _panel.SetViewModeForTests(json: true);
+
+                string duplicateJson =
+                    "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 5 },"
+                    + " \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 } }";
+                _panel.SetJsonTextForTests(duplicateJson);
+
+                _panel.SetViewModeForTests(json: false);
+                Assert.That(_panel.IsJsonViewActiveForTests, Is.True);
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(JsonField.value, Is.EqualTo(duplicateJson));
+
+                _panel.ApplyForTests();
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
+                Assert.That(JsonField.value, Is.EqualTo(duplicateJson));
+            }
+        }
+
+        [Test]
+        public void DuplicateAndCollidingSessionNames_TrackSelectionByRegistrationId()
+        {
+            string dirA = Path.Combine(_root, "sA");
+            string dirB = Path.Combine(_root, "sB");
+            string dirC = Path.Combine(_root, "sC");
+            string dirRaw = Path.Combine(_root, "sRaw");
+            Directory.CreateDirectory(dirA);
+            Directory.CreateDirectory(dirB);
+            Directory.CreateDirectory(dirC);
+            Directory.CreateDirectory(dirRaw);
+
+            SampleEditorSession sessionA = new SampleEditorSession(
+                new DirectorySaveBackend(dirA, NullLogger<DirectorySaveBackend>.Instance)
+            );
+            SampleEditorSession sessionB = new SampleEditorSession(
+                new DirectorySaveBackend(dirB, NullLogger<DirectorySaveBackend>.Instance)
+            );
+            SampleEditorSession sessionC = new SampleEditorSession(
+                new DirectorySaveBackend(dirC, NullLogger<DirectorySaveBackend>.Instance)
+            );
+            SampleEditorSession sessionRaw = new SampleEditorSession(
+                new DirectorySaveBackend(dirRaw, NullLogger<DirectorySaveBackend>.Instance)
+            );
+            try
+            {
+                sessionA.Stats.Replace(new SampleStats { Hp = 10 });
+                sessionB.Stats.Replace(new SampleStats { Hp = 20 });
+                sessionC.Stats.Replace(new SampleStats { Hp = 30 });
+                sessionRaw.Stats.Replace(new SampleStats { Hp = 40 });
+
+                IDisposable tokenA = LiveSessionRegistry.Register("Demo", sessionA);
+                IDisposable tokenB = LiveSessionRegistry.Register("Demo", sessionB);
+                IDisposable tokenC = LiveSessionRegistry.Register("Demo", sessionC);
+                IDisposable tokenRaw = LiveSessionRegistry.Register("Demo (1)", sessionRaw);
+
+                try
+                {
+                    List<SaveTreeNode> statsNodes = new List<SaveTreeNode>();
+                    foreach (SaveTreeNode n in AllNodes())
+                    {
+                        if (n.Kind == SaveTreeNodeKind.LiveDocument && n.PropertyName == "Stats")
+                            statsNodes.Add(n);
+                    }
+
+                    Assert.That(statsNodes.Count, Is.EqualTo(4));
+
+                    // B を選択した状態で A を解除しても B が選択維持され、B にのみ適用されること
+                    SaveTreeNode nodeB = statsNodes[1];
+                    _panel.SelectTreeNodeForTests(nodeB);
+                    _panel.SetViewModeForTests(json: true);
+                    Assert.That(JsonField.value, Does.Contain("\"Hp\": 20"));
+
+                    tokenA.Dispose();
+                    Assert.That(_panel.SelectedNodeForTests, Is.Not.Null);
+                    Assert.That(_panel.SelectedNodeForTests!.RegistrationId, Is.EqualTo(nodeB.RegistrationId));
+
+                    _panel.SetJsonTextForTests("{ \"Hp\": 222 }");
+                    _panel.ApplyForTests();
+                    Assert.That(sessionB.Stats.Value.Hp, Is.EqualTo(222));
+                    Assert.That(sessionA.Stats.Value.Hp, Is.EqualTo(10));
+                    Assert.That(sessionC.Stats.Value.Hp, Is.EqualTo(30));
+                    Assert.That(sessionRaw.Stats.Value.Hp, Is.EqualTo(40));
+
+                    // B を解除すると未選択に戻ること
+                    tokenB.Dispose();
+                    Assert.That(_panel.SelectedNodeForTests, Is.Null);
+                    Assert.That(IsShown(DetailContent), Is.False);
+
+                    // 生の "Demo (1)" を編集しても sessionRaw のみが更新されること
+                    SaveTreeNode nodeRaw = statsNodes[3];
+                    SaveTreeNode? refreshedRaw = null;
+                    foreach (SaveTreeNode n in AllNodes())
+                    {
+                        if (
+                            n.Kind == SaveTreeNodeKind.LiveDocument
+                            && n.PropertyName == "Stats"
+                            && n.RegistrationId == nodeRaw.RegistrationId
+                        )
+                        {
+                            refreshedRaw = n;
+                            break;
+                        }
+                    }
+
+                    Assert.That(refreshedRaw, Is.Not.Null);
+                    _panel.SelectTreeNodeForTests(refreshedRaw);
+                    _panel.SetViewModeForTests(json: true);
+                    Assert.That(JsonField.value, Does.Contain("\"Hp\": 40"));
+                    _panel.SetJsonTextForTests("{ \"Hp\": 444 }");
+                    _panel.ApplyForTests();
+                    Assert.That(sessionRaw.Stats.Value.Hp, Is.EqualTo(444));
+                    Assert.That(sessionC.Stats.Value.Hp, Is.EqualTo(30));
+                }
+                finally
+                {
+                    tokenA.Dispose();
+                    tokenB.Dispose();
+                    tokenC.Dispose();
+                    tokenRaw.Dispose();
+                }
+            }
+            finally
+            {
+                sessionA.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                sessionB.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                sessionC.DisposeAsync().AsTask().GetAwaiter().GetResult();
+                sessionRaw.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
+
+        [Test]
+        public void ConcurrentLiveDocumentMutation_RejectsStaleApplyAndPreservesDraft()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.SampleProfile.Replace(new SampleProfile { Name = "hero", Level = 1 });
+                SelectLiveDocument("SampleProfile");
+                _panel.SetViewModeForTests(json: false);
+
+                _panel.FieldsViewForTests!.SetTextForTests("Name", "draft-name");
+
+                // 編集中にランタイム側が Level を更新
+                _session.SampleProfile.Update(p => new SampleProfile { Name = p.Name, Level = 99 });
+
+                _panel.ApplyForTests();
+
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(_session.SampleProfile.Value.Name, Is.EqualTo("hero"));
+                Assert.That(_session.SampleProfile.Value.Level, Is.EqualTo(99));
+                Assert.That(_panel.FieldsViewForTests!.ToJson(), Does.Contain("draft-name"));
+            }
+        }
+
+        [Test]
+        public void ConcurrentLiveCollectionMutation_RejectsStaleApplyAndPreservesDraft()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+                SelectLiveDocument("Items");
+                _panel.SetViewModeForTests(json: false);
+
+                _panel.CollectionFieldsForTests!.EntryViewForTests("potion").SetTextForTests("Count", "8");
+
+                // 編集中にランタイム側が別アイテムを追加
+                _session.Items.Upsert(new SampleItem { ItemId = "elixir", Count = 2 });
+
+                _panel.ApplyForTests();
+
+                Assert.That(IsShown(ErrorBox), Is.True);
+                Assert.That(_session.Items.Count, Is.EqualTo(2));
+                Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
+                Assert.That(_session.Items.Snapshot["elixir"].Count, Is.EqualTo(2));
+                Assert.That(_panel.CollectionFieldsForTests!.ToJson(), Does.Contain("\"Count\": 8"));
+            }
+        }
     }
 }

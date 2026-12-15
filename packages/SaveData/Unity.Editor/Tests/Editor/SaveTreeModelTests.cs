@@ -251,7 +251,11 @@ namespace UnityKits.SaveData.Editor.Tests
             string path = ViewerPanel.DocumentFilePath(profile)!;
             Assert.That(path, Is.Not.Null);
             Assert.That(File.Exists(path), Is.True, path);
-            Assert.That(Path.GetFileName(path), Is.EqualTo("SampleProfile.bin"));
+            Assert.That(
+                path,
+                Is.EqualTo(DirectorySaveBackend.DocumentFilePath(saveNode.Location!.Directory, "SampleProfile"))
+            );
+            Assert.That(Path.GetFileName(path), Does.StartWith("d-").And.EndWith(".bin"));
 
             Assert.That(ViewerPanel.DocumentFilePath(saveNode), Is.Null);
             Assert.That(ViewerPanel.DocumentFilePath(groups[0]), Is.Null);
@@ -269,7 +273,8 @@ namespace UnityKits.SaveData.Editor.Tests
 
             string path = ViewerPanel.DocumentFilePath(node)!;
             Assert.That(path, Is.Not.Null);
-            Assert.That(Path.GetFileName(path), Is.EqualTo("odd%2Fkey.bin"));
+            Assert.That(path, Is.EqualTo(DirectorySaveBackend.DocumentFilePath(node.Location!.Directory, "odd/key")));
+            Assert.That(Path.GetFileName(path), Does.StartWith("d-").And.EndWith(".bin"));
             Assert.That(File.Exists(path), Is.True, path);
         }
 

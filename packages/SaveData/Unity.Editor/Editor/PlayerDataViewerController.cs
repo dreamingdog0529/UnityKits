@@ -168,6 +168,7 @@ namespace UnityKits.SaveData.Editor
             byte[] newBytes;
             try
             {
+                LiveSessionView.ValidateNoDuplicateJsonKeys(json);
                 newBytes = MemoryPackJsonConverter.FromJson(json, target.Descriptor!.PayloadType);
             }
             catch (Exception ex)

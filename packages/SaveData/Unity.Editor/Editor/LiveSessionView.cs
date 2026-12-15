@@ -1,8 +1,11 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Reflection;
 using System.Threading;
 using MemoryPack;
+using Newtonsoft.Json;
+using Newtonsoft.Json.Linq;
 using UnityKits.SaveData.Documents;
 using UnityKits.SaveData.Schema;
 using UnityKits.SaveData.Sessions;
@@ -114,9 +117,29 @@ namespace UnityKits.SaveData.Editor
             _session.DirtyChanged += _onDirtyChanged;
         }
 
+        internal static readonly JsonLoadSettings StrictJsonLoadSettings = new JsonLoadSettings
+        {
+            DuplicatePropertyNameHandling = DuplicatePropertyNameHandling.Error,
+        };
+
+        internal static void ValidateNoDuplicateJsonKeys(string json)
+        {
+            if (json is null)
+                throw new ArgumentNullException(nameof(json));
+
+            using JsonTextReader reader = new JsonTextReader(new StringReader(json))
+            {
+                DateParseHandling = DateParseHandling.None,
+            };
+            JToken.Load(reader, StrictJsonLoadSettings);
+        }
+
         public IReadOnlyList<LiveDocumentDescriptor> Documents => _documents;
 
         public string GetJson(string propertyName) => GetHandle(propertyName).GetJson();
+
+        public string GetJsonWithVersion(string propertyName, out long version) =>
+            GetHandle(propertyName).GetJsonWithVersion(out version);
 
         public bool CanEdit(string propertyName, out string? failureReason) =>
             GetHandle(propertyName).CanEdit(out failureReason);
@@ -135,7 +158,35 @@ namespace UnityKits.SaveData.Editor
 
             try
             {
+                ValidateNoDuplicateJsonKeys(json);
                 handle.ApplyJson(json);
+                error = null;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                error = ex.Message;
+                return false;
+            }
+        }
+
+        public bool ApplyJson(string propertyName, long expectedVersion, string json, out string? error)
+        {
+            if (json is null)
+                throw new ArgumentNullException(nameof(json));
+
+            Handle handle = GetHandle(propertyName);
+            if (!handle.CanEdit(out string? reason))
+            {
+                error = reason;
+                return false;
+            }
+
+            try
+            {
+                ValidateNoDuplicateJsonKeys(json);
+                if (!handle.TryApplyJson(expectedVersion, json, out error))
+                    return false;
                 error = null;
                 return true;
             }
@@ -261,8 +312,10 @@ namespace UnityKits.SaveData.Editor
         private abstract class Handle : IDisposable
         {
             public abstract string GetJson();
+            public abstract string GetJsonWithVersion(out long version);
             public abstract bool CanEdit(out string? failureReason);
             public abstract void ApplyJson(string json);
+            public abstract bool TryApplyJson(long expectedVersion, string json, out string? error);
             public abstract void Dispose();
         }
 
@@ -279,18 +332,34 @@ namespace UnityKits.SaveData.Editor
             where T : class
         {
             private readonly IDoc<T> _doc;
+            private readonly DocStore<T>? _store;
             private readonly Action _notify;
             private readonly Action<DocChange<T>> _onChanged;
+            private long _fallbackVersion;
 
             public SingleHandle(IDoc<T> doc, Action notify)
             {
                 _doc = doc;
+                _store = doc as DocStore<T>;
                 _notify = notify;
                 _onChanged = OnChanged;
                 _doc.Changed += _onChanged;
             }
 
             public override string GetJson() => MemoryPackJsonConverter.ToJson(_doc.Value, typeof(T));
+
+            public override string GetJsonWithVersion(out long version)
+            {
+                if (_store is not null)
+                {
+                    EditSnapshot snapshot = _store.CaptureForEdit();
+                    version = snapshot.Version;
+                    return MemoryPackJsonConverter.ToJson(snapshot.Value, typeof(T));
+                }
+
+                version = Interlocked.Read(ref _fallbackVersion);
+                return GetJson();
+            }
 
             public override bool CanEdit(out string? failureReason)
             {
@@ -314,9 +383,40 @@ namespace UnityKits.SaveData.Editor
                 _doc.Replace(value);
             }
 
+            public override bool TryApplyJson(long expectedVersion, string json, out string? error)
+            {
+                T value = (T)MemoryPackJsonConverter.ObjectFromJson(json, typeof(T));
+                if (_store is not null)
+                {
+                    if (!_store.TryReplaceForEdit(expectedVersion, value, out Action? notify))
+                    {
+                        error = "Document was modified concurrently. Revert or review changes before applying.";
+                        return false;
+                    }
+
+                    notify?.Invoke();
+                    error = null;
+                    return true;
+                }
+
+                if (Interlocked.Read(ref _fallbackVersion) != expectedVersion)
+                {
+                    error = "Document was modified concurrently. Revert or review changes before applying.";
+                    return false;
+                }
+
+                _doc.Replace(value);
+                error = null;
+                return true;
+            }
+
             public override void Dispose() => _doc.Changed -= _onChanged;
 
-            private void OnChanged(DocChange<T> change) => _notify();
+            private void OnChanged(DocChange<T> change)
+            {
+                Interlocked.Increment(ref _fallbackVersion);
+                _notify();
+            }
         }
 
         private sealed class CollectionHandle<TKey, T> : CollectionHandleBase
@@ -326,13 +426,16 @@ namespace UnityKits.SaveData.Editor
             private static readonly Func<T, TKey>? _keySelector = BuildKeySelector();
 
             private readonly IBag<TKey, T> _bag;
+            private readonly BagStore<TKey, T>? _store;
             private readonly Action _notify;
             private readonly ISaveSession _session;
             private readonly Action<BagChange<TKey, T>> _onChanged;
+            private long _fallbackVersion;
 
             public CollectionHandle(IBag<TKey, T> bag, Action notify, ISaveSession session)
             {
                 _bag = bag;
+                _store = bag as BagStore<TKey, T>;
                 _notify = notify;
                 _session = session;
                 _onChanged = OnChanged;
@@ -341,6 +444,19 @@ namespace UnityKits.SaveData.Editor
 
             public override string GetJson() =>
                 MemoryPackJsonConverter.ToJson(CopySnapshot(), typeof(Dictionary<TKey, T>));
+
+            public override string GetJsonWithVersion(out long version)
+            {
+                if (_store is not null)
+                {
+                    EditSnapshot snapshot = _store.CaptureForEdit();
+                    version = snapshot.Version;
+                    return MemoryPackJsonConverter.ToJson(snapshot.Value, typeof(Dictionary<TKey, T>));
+                }
+
+                version = Interlocked.Read(ref _fallbackVersion);
+                return GetJson();
+            }
 
             public override bool CanEdit(out string? failureReason)
             {
@@ -359,6 +475,54 @@ namespace UnityKits.SaveData.Editor
             }
 
             public override void ApplyJson(string json)
+            {
+                Dictionary<TKey, T> desired = ParseAndValidateCollection(json);
+
+                List<TKey> removed = new List<TKey>();
+                foreach (KeyValuePair<TKey, T> pair in _bag.Snapshot)
+                {
+                    if (!desired.ContainsKey(pair.Key))
+                        removed.Add(pair.Key);
+                }
+
+                using (_session.SuppressNotifications())
+                {
+                    foreach (KeyValuePair<TKey, T> pair in desired)
+                        _bag.Set(pair.Key, pair.Value);
+
+                    foreach (TKey key in removed)
+                        _bag.Remove(key);
+                }
+            }
+
+            public override bool TryApplyJson(long expectedVersion, string json, out string? error)
+            {
+                Dictionary<TKey, T> desired = ParseAndValidateCollection(json);
+                if (_store is not null)
+                {
+                    if (!_store.TryReplaceForEdit(expectedVersion, desired, out Action? notify))
+                    {
+                        error = "Collection was modified concurrently. Revert or review changes before applying.";
+                        return false;
+                    }
+
+                    notify?.Invoke();
+                    error = null;
+                    return true;
+                }
+
+                if (Interlocked.Read(ref _fallbackVersion) != expectedVersion)
+                {
+                    error = "Collection was modified concurrently. Revert or review changes before applying.";
+                    return false;
+                }
+
+                ApplyJson(json);
+                error = null;
+                return true;
+            }
+
+            private static Dictionary<TKey, T> ParseAndValidateCollection(string json)
             {
                 Dictionary<TKey, T>? desired = (Dictionary<TKey, T>?)
                     MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
@@ -379,21 +543,7 @@ namespace UnityKits.SaveData.Editor
                     }
                 }
 
-                List<TKey> removed = new List<TKey>();
-                foreach (KeyValuePair<TKey, T> pair in _bag.Snapshot)
-                {
-                    if (!desired.ContainsKey(pair.Key))
-                        removed.Add(pair.Key);
-                }
-
-                using (_session.SuppressNotifications())
-                {
-                    foreach (KeyValuePair<TKey, T> pair in desired)
-                        _bag.Set(pair.Key, pair.Value);
-
-                    foreach (TKey key in removed)
-                        _bag.Remove(key);
-                }
+                return desired;
             }
 
             private static Func<T, TKey>? BuildKeySelector()
@@ -453,7 +603,11 @@ namespace UnityKits.SaveData.Editor
                 return copy;
             }
 
-            private void OnChanged(BagChange<TKey, T> change) => _notify();
+            private void OnChanged(BagChange<TKey, T> change)
+            {
+                Interlocked.Increment(ref _fallbackVersion);
+                _notify();
+            }
         }
     }
 }

@@ -153,7 +153,7 @@ namespace UnityKits.SaveData.Editor.Tests
         }
 
         [Test]
-        public void Refresh_AfterRescan_DiscardsUnappliedEdits()
+        public void Refresh_AfterRescan_PreservesUnappliedEditsAndOrphansOnDelete()
         {
             string saveRoot = SampleSaveMenu.Create(_root);
             SelectSampleSession();
@@ -164,6 +164,7 @@ namespace UnityKits.SaveData.Editor.Tests
 
             TextField jsonField = _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
             Button applyButton = _rootElement.Q<Button>(ViewerUI.ApplyButtonName);
+            Button revertButton = _rootElement.Q<Button>(ViewerUI.RevertButtonName);
             _panel.SetJsonTextForTests(jsonField.value.Replace("hero", "unapplied-edit"));
             Assert.That(applyButton.enabledSelf, Is.True);
 
@@ -175,23 +176,89 @@ namespace UnityKits.SaveData.Editor.Tests
                 Is.EqualTo(DisplayStyle.Flex),
                 "the document still exists, so its detail stays shown"
             );
-            TextField reloadedField = _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
+            TextField preservedField = _rootElement.Q<TextField>(ViewerUI.JsonTextFieldName);
             Assert.That(
-                reloadedField.value,
-                Does.Contain("hero"),
-                "the rescan reloads from disk, discarding the unapplied edit"
+                preservedField.value,
+                Does.Contain("unapplied-edit"),
+                "manual refresh must preserve unapplied edits"
             );
-            Assert.That(reloadedField.value, Does.Not.Contain("unapplied-edit"));
-            Assert.That(_rootElement.Q<Button>(ViewerUI.ApplyButtonName).enabledSelf, Is.False);
+            Assert.That(applyButton.enabledSelf, Is.True);
+            Assert.That(_panel.IsOrphanedForTests, Is.False);
 
             Directory.Delete(node.Location.Directory, recursive: true);
             _panel.RefreshForTests();
 
             Assert.That(
                 detailContent.style.display.value,
-                Is.EqualTo(DisplayStyle.None),
-                "the document disappeared in the rescan, so the detail stays cleared"
+                Is.EqualTo(DisplayStyle.Flex),
+                "disappeared document with unapplied edits stays visible as an orphaned read-only draft"
             );
+            Assert.That(_panel.IsOrphanedForTests, Is.True);
+            Assert.That(preservedField.value, Does.Contain("unapplied-edit"));
+            Assert.That(preservedField.isReadOnly, Is.True);
+            Assert.That(applyButton.enabledSelf, Is.False);
+            Assert.That(revertButton.enabledSelf, Is.True);
+
+            _panel.ApplyForTests();
+            Assert.That(
+                _rootElement.Q<HelpBox>(ViewerUI.ErrorBoxName).style.display.value,
+                Is.EqualTo(DisplayStyle.Flex)
+            );
+            Assert.That(preservedField.value, Does.Contain("unapplied-edit"));
+
+            _panel.RevertForTests();
+            Assert.That(
+                detailContent.style.display.value,
+                Is.EqualTo(DisplayStyle.None),
+                "explicit discard clears the orphaned draft"
+            );
+            Assert.That(_panel.IsOrphanedForTests, Is.False);
+        }
+
+        [Test]
+        public void OfflineInvalidEdit_PreservedAcrossSearchSelectionClearAndUnrelatedLiveRegistration()
+        {
+            string saveRoot = SampleSaveMenu.Create(_root);
+            SelectSampleSession();
+            _panel.SetRootForTests(saveRoot);
+            SaveTreeNode node = FindDocument("SampleProfile");
+            _panel.SelectTreeNodeForTests(node);
+            _panel.SetViewModeForTests(json: false);
+
+            _panel.FieldsViewForTests.SetTextForTests("Level", "not-a-number");
+            Assert.That(_panel.FieldsViewForTests.HasInvalid, Is.True);
+
+            string liveDir = Path.Combine(_root, "unrelated-live");
+            Directory.CreateDirectory(liveDir);
+            SampleEditorSession liveSession = new SampleEditorSession(
+                new DirectorySaveBackend(liveDir, NullLogger<DirectorySaveBackend>.Instance)
+            );
+            try
+            {
+                using (UnityKits.SaveData.Unity.LiveSessionRegistry.Register("unrelated", liveSession))
+                {
+                    Assert.That(_panel.FieldsViewForTests, Is.Not.Null);
+                    Assert.That(_panel.FieldsViewForTests.HasInvalid, Is.True);
+                }
+
+                // 解除後もオフラインの無効入力が残ること
+                Assert.That(_panel.FieldsViewForTests, Is.Not.Null);
+                Assert.That(_panel.FieldsViewForTests.HasInvalid, Is.True);
+
+                // 検索と選択取消でも残ること
+                _panel.SetSearchFilterForTests("zzz-no-match");
+                _panel.SelectTreeNodeForTests(null);
+                Assert.That(_panel.FieldsViewForTests, Is.Not.Null);
+                Assert.That(_panel.FieldsViewForTests.HasInvalid, Is.True);
+
+                // 明示的な Revert でのみ破棄されること
+                _panel.RevertForTests();
+                Assert.That(_panel.FieldsViewForTests.HasInvalid, Is.False);
+            }
+            finally
+            {
+                liveSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
         }
 
         [Test]

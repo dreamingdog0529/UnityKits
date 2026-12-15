@@ -268,6 +268,43 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(_view.ConsumeChangeFlag(), Is.False);
         }
 
+        [Test]
+        public void ApplyJsonWithExpectedVersion_SucceedsWhenCurrentAndRejectsStaleVersion()
+        {
+            _session.Stats.Replace(new SampleStats { Hp = 10 });
+            string _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
+
+            Assert.That(
+                _view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 20 }", out string? okError),
+                Is.True,
+                okError
+            );
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(20));
+
+            // 古い版の再適用は競合として拒否され、値が保持されること
+            Assert.That(_view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 99 }", out string? staleError), Is.False);
+            Assert.That(staleError, Is.Not.Null.And.Not.Empty);
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(20));
+        }
+
+        [Test]
+        public void ApplyJson_DuplicateCollectionKeys_RejectsWithoutMutation()
+        {
+            _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+            string _ = _view.GetJsonWithVersion("Items", out long capturedVersion);
+
+            bool applied = _view.ApplyJson(
+                "Items",
+                capturedVersion,
+                "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 5 }, \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 } }",
+                out string? error
+            );
+
+            Assert.That(applied, Is.False);
+            Assert.That(error, Is.Not.Null.And.Not.Empty);
+            Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
+        }
+
         private sealed class GateSession : SaveSession
         {
             public GateSession(ISaveBackend backend)

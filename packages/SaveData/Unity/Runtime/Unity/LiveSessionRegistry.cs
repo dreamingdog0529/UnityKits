@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using UnityKits.SaveData.Sessions;
 #if UNITY_EDITOR
 using Unity.Scripting.LifecycleManagement;
@@ -10,11 +11,16 @@ namespace UnityKits.SaveData.Unity;
 
 public readonly struct LiveSessionEntry
 {
+    public long Id { get; }
     public string Name { get; }
     public ISaveSession Session { get; }
 
     public LiveSessionEntry(string name, ISaveSession session)
+        : this(0, name, session) { }
+
+    public LiveSessionEntry(long id, string name, ISaveSession session)
     {
+        Id = id;
         Name = name;
         Session = session;
     }
@@ -25,6 +31,7 @@ public static partial class LiveSessionRegistry
 #if UNITY_EDITOR
     private static readonly object _gate = new();
     private static readonly List<Registration> _registrations = new();
+    private static long _nextId;
 
     public static event Action? Changed;
 #else
@@ -43,7 +50,8 @@ public static partial class LiveSessionRegistry
             throw new ArgumentNullException(nameof(session));
 
 #if UNITY_EDITOR
-        var registration = new Registration(name, session);
+        long id = Interlocked.Increment(ref _nextId);
+        var registration = new Registration(id, name, session);
         lock (_gate)
         {
             _registrations.Add(registration);
@@ -64,7 +72,11 @@ public static partial class LiveSessionRegistry
             {
                 var snapshot = new LiveSessionEntry[_registrations.Count];
                 for (int i = 0; i < snapshot.Length; i++)
-                    snapshot[i] = new LiveSessionEntry(_registrations[i].Name, _registrations[i].Session);
+                    snapshot[i] = new LiveSessionEntry(
+                        _registrations[i].Id,
+                        _registrations[i].Name,
+                        _registrations[i].Session
+                    );
                 return snapshot;
             }
 #else
@@ -107,11 +119,13 @@ public static partial class LiveSessionRegistry
 
     private sealed class Registration : IDisposable
     {
+        public readonly long Id;
         public readonly string Name;
         public readonly ISaveSession Session;
 
-        public Registration(string name, ISaveSession session)
+        public Registration(long id, string name, ISaveSession session)
         {
+            Id = id;
             Name = name;
             Session = session;
         }

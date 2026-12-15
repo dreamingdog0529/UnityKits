@@ -106,7 +106,7 @@ namespace UnityKits.SaveData.Editor
                     DateParseHandling = DateParseHandling.None,
                 }
             )
-                root = JObject.Load(reader);
+                root = JObject.Load(reader, LiveSessionView.StrictJsonLoadSettings);
             return new FieldEditorModel(root, documentType);
         }
 
@@ -374,6 +374,8 @@ namespace UnityKits.SaveData.Editor
 
         string ToJson();
 
+        bool TryToJson(out string json, out string? error);
+
         bool HasInvalid { get; }
 
         event Action Changed;
@@ -408,6 +410,20 @@ namespace UnityKits.SaveData.Editor
         internal FieldEditorModel Model => _model;
 
         public string ToJson() => _model.ToJson();
+
+        public bool TryToJson(out string json, out string? error)
+        {
+            if (_model.HasInvalid)
+            {
+                json = string.Empty;
+                error = "Fix the highlighted fields before continuing.";
+                return false;
+            }
+
+            json = _model.ToJson();
+            error = null;
+            return true;
+        }
 
         public bool HasInvalid => _model.HasInvalid;
 
@@ -609,7 +625,7 @@ namespace UnityKits.SaveData.Editor
                     DateParseHandling = DateParseHandling.None,
                 }
             )
-                dictionary = JObject.Load(reader);
+                dictionary = JObject.Load(reader, LiveSessionView.StrictJsonLoadSettings);
 
             Root = new VisualElement();
             _entriesContainer = new VisualElement();
@@ -662,9 +678,40 @@ namespace UnityKits.SaveData.Editor
 
         public string ToJson()
         {
+            if (!TryToJson(out string json, out string? error))
+                throw new InvalidOperationException(error ?? "Collection has invalid or duplicate entries.");
+            return json;
+        }
+
+        public bool TryToJson(out string json, out string? error)
+        {
+            if (_hasDuplicate)
+            {
+                json = string.Empty;
+                error = "Duplicate collection keys are not allowed.";
+                return false;
+            }
+
+            foreach (Entry entry in _entries)
+            {
+                if (entry.Model is not null && entry.Model.HasInvalid)
+                {
+                    json = string.Empty;
+                    error = "Fix the highlighted fields before continuing.";
+                    return false;
+                }
+            }
+
             JObject root = new JObject();
             foreach (Entry entry in _entries)
             {
+                if (root.ContainsKey(entry.DerivedKey))
+                {
+                    json = string.Empty;
+                    error = $"Duplicate collection key '{entry.DerivedKey}' is not allowed.";
+                    return false;
+                }
+
                 if (entry.Model is not null)
                     root[entry.DerivedKey] = JsonConvert.DeserializeObject<JToken>(
                         entry.Model.ToJson(),
@@ -674,7 +721,9 @@ namespace UnityKits.SaveData.Editor
                     root[entry.DerivedKey] = entry.RawValue.DeepClone();
             }
 
-            return root.ToString(Formatting.Indented);
+            json = root.ToString(Formatting.Indented);
+            error = null;
+            return true;
         }
 
         internal static string EntrySectionName(string key) => "collection-entry-" + key;
