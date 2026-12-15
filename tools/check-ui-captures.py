@@ -9,10 +9,12 @@ UnityKits の UI キャプチャ出力（<output_dir>/<Target>/<WxH>.png）を�
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
 import re
+import shutil
 import sys
 import tempfile
 from dataclasses import dataclass
@@ -122,9 +124,674 @@ def parse_csv_tokens(values: list[str] | None) -> list[str]:
 def validate_target_name(name: str) -> bool:
     if not name or name in (".", ".."):
         return False
-    if "/" in name or "\\" in name or os.sep in name:
+    if "/" in name or "\\" in name or os.sep in name or "\x00" in name:
         return False
     return True
+
+
+def validate_target_and_resolution_args(
+    raw_targets: list[str] | None,
+    raw_resolutions: list[str] | None,
+) -> tuple[list[str], list[tuple[str, tuple[int, int]]], str | None]:
+    targets: list[str] = []
+    if raw_targets is not None:
+        seen_targets_folded: set[str] = set()
+        for raw in raw_targets:
+            tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+            if not tokens:
+                return [], [], "--target に空の値が指定された"
+            for tok in tokens:
+                if not validate_target_name(tok):
+                    return [], [], f"--target に不正なパス要素が含まれている: {tok}"
+                folded = tok.casefold()
+                if folded not in seen_targets_folded:
+                    seen_targets_folded.add(folded)
+                    targets.append(tok)
+
+    parsed_resolutions: list[tuple[str, tuple[int, int]]] = []
+    if raw_resolutions is not None:
+        seen_resolutions: set[str] = set()
+        for raw in raw_resolutions:
+            tokens = [tok.strip() for tok in raw.split(",") if tok.strip()]
+            if not tokens:
+                return [], [], "--resolution に空の値が指定された"
+            for tok in tokens:
+                parsed = parse_resolution(tok)
+                if parsed is None:
+                    return [], [], f"--resolution の形式が不正: {tok}"
+                normalized = f"{parsed[0]}x{parsed[1]}"
+                if normalized not in seen_resolutions:
+                    seen_resolutions.add(normalized)
+                    parsed_resolutions.append((normalized, parsed))
+
+    return targets, parsed_resolutions, None
+
+
+@dataclass(frozen=True)
+class ResolvedPathInfo:
+    label: str
+    raw_path: Path
+    canonical_path: Path
+    existing_ancestor: Path
+    tail_parts: tuple[str, ...]
+    exists: bool
+    is_dir: bool
+    is_symlink: bool
+    dev_ino: tuple[int, int] | None
+    parts_folded: tuple[str, ...]
+
+
+def resolve_path_strict(raw_path: Path, label: str = "パス") -> ResolvedPathInfo:
+    raw_str = str(raw_path)
+    if not raw_str or "\x00" in raw_str:
+        raise ValueError(f"{label} が空または不正な文字を含んでいる: {raw_path!r}")
+
+    abs_input = raw_path if raw_path.is_absolute() else (Path.cwd() / raw_path)
+    parts = list(abs_input.parts)
+    if not parts:
+        raise ValueError(f"{label} を解決できない: {raw_path}")
+
+    try:
+        current = Path(parts[0]).resolve(strict=True)
+    except (OSError, RuntimeError) as exc:
+        raise ValueError(f"{label} のルートを解決できない: {raw_path} ({exc})") from exc
+
+    tail: list[str] = []
+    has_symlink = False
+
+    for part in parts[1:]:
+        if part in ("", "."):
+            continue
+        if part == "..":
+            if tail:
+                tail.pop()
+            else:
+                try:
+                    current = (current / "..").resolve(strict=True)
+                except (OSError, RuntimeError) as exc:
+                    raise ValueError(f"{label} の親パスを解決できない: {raw_path} ({exc})") from exc
+            continue
+
+        if tail:
+            tail.append(part)
+            continue
+
+        if not current.is_dir():
+            raise ValueError(
+                f"{label} の途中要素がディレクトリではないため解決できない: {current} ({raw_path})"
+            )
+
+        candidate = current / part
+        try:
+            lexists = os.path.lexists(candidate)
+        except OSError as exc:
+            raise ValueError(f"{label} の参照に失敗: {candidate} ({exc})") from exc
+
+        if not lexists:
+            tail.append(part)
+            continue
+
+        is_link = os.path.islink(candidate)
+        if is_link:
+            has_symlink = True
+        try:
+            current = candidate.resolve(strict=True)
+        except FileNotFoundError as exc:
+            if is_link:
+                raise ValueError(
+                    f"{label} に切れた symlink が含まれている: {candidate}"
+                ) from exc
+            raise ValueError(f"{label} を解決できない: {candidate} ({exc})") from exc
+        except (OSError, RuntimeError) as exc:
+            kind = "解決不能な symlink" if is_link else "解決不能パス"
+            raise ValueError(f"{label} に {kind} が含まれている: {candidate} ({exc})") from exc
+
+    if tail:
+        canonical = current.joinpath(*tail)
+        return ResolvedPathInfo(
+            label=label,
+            raw_path=raw_path,
+            canonical_path=canonical,
+            existing_ancestor=current,
+            tail_parts=tuple(tail),
+            exists=False,
+            is_dir=False,
+            is_symlink=has_symlink,
+            dev_ino=None,
+            parts_folded=tuple(p.casefold() for p in canonical.parts),
+        )
+
+    try:
+        st = os.stat(current)
+    except OSError as exc:
+        raise ValueError(f"{label} の実体情報を取得できない: {current} ({exc})") from exc
+
+    return ResolvedPathInfo(
+        label=label,
+        raw_path=raw_path,
+        canonical_path=current,
+        existing_ancestor=current,
+        tail_parts=(),
+        exists=True,
+        is_dir=os.path.isdir(current),
+        is_symlink=has_symlink or os.path.islink(abs_input),
+        dev_ino=(st.st_dev, st.st_ino),
+        parts_folded=tuple(p.casefold() for p in current.parts),
+    )
+
+
+def is_same_or_descendant_folded(
+    child_folded: tuple[str, ...], parent_folded: tuple[str, ...]
+) -> bool:
+    if len(child_folded) < len(parent_folded):
+        return False
+    return child_folded[: len(parent_folded)] == parent_folded
+
+
+def paths_overlap_folded(a: ResolvedPathInfo, b: ResolvedPathInfo) -> bool:
+    return is_same_or_descendant_folded(
+        a.parts_folded, b.parts_folded
+    ) or is_same_or_descendant_folded(b.parts_folded, a.parts_folded)
+
+
+def sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(65536), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def collect_baseline_inventory(
+    baseline_dir: Path,
+) -> tuple[ResolvedPathInfo, list[ResolvedPathInfo]]:
+    root_info = resolve_path_strict(baseline_dir, label="--baseline-dir")
+    if not root_info.exists or not root_info.is_dir:
+        raise ValueError(f"--baseline-dir が存在しないかディレクトリではない: {baseline_dir}")
+
+    entries: list[ResolvedPathInfo] = [root_info]
+    for dirpath, dirnames, filenames in os.walk(root_info.canonical_path, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        current_dir = Path(dirpath)
+        for name in dirnames:
+            entries.append(
+                resolve_path_strict(current_dir / name, label="基準ディレクトリ配下")
+            )
+        for name in filenames:
+            entries.append(
+                resolve_path_strict(current_dir / name, label="基準ファイル")
+            )
+    return root_info, entries
+
+
+def capture_output_anchor(
+    capture_dir: Path, targets: list[str]
+) -> dict[str, Any]:
+    root_info = resolve_path_strict(capture_dir, label="--capture-dir")
+    ancestor_stat = os.stat(root_info.existing_ancestor)
+    target_anchors: dict[str, dict[str, Any]] = {}
+    for target in targets:
+        target_path = capture_dir / target
+        t_info = resolve_path_strict(target_path, label=f"出力先ターゲット({target})")
+        t_anc_stat = os.stat(t_info.existing_ancestor)
+        target_anchors[target] = {
+            "canonical_path": str(t_info.canonical_path),
+            "existing_ancestor": str(t_info.existing_ancestor),
+            "ancestor_dev": t_anc_stat.st_dev,
+            "ancestor_ino": t_anc_stat.st_ino,
+            "exists": t_info.exists,
+            "is_symlink": t_info.is_symlink,
+            "dev": t_info.dev_ino[0] if t_info.dev_ino else None,
+            "ino": t_info.dev_ino[1] if t_info.dev_ino else None,
+        }
+    return {
+        "canonical_path": str(root_info.canonical_path),
+        "existing_ancestor": str(root_info.existing_ancestor),
+        "ancestor_dev": ancestor_stat.st_dev,
+        "ancestor_ino": ancestor_stat.st_ino,
+        "exists": root_info.exists,
+        "is_symlink": root_info.is_symlink,
+        "dev": root_info.dev_ino[0] if root_info.dev_ino else None,
+        "ino": root_info.dev_ino[1] if root_info.dev_ino else None,
+        "targets": target_anchors,
+    }
+
+
+def verify_output_anchor(
+    expected_anchor: dict[str, Any], capture_dir: Path, targets: list[str]
+) -> list[str]:
+    errors: list[str] = []
+    try:
+        current = capture_output_anchor(capture_dir, targets)
+    except ValueError as exc:
+        return [f"出力先の再解決に失敗: {exc}"]
+
+    if current["canonical_path"] != expected_anchor.get("canonical_path"):
+        errors.append(
+            f"出力先の実体パスが事前検査から変化した: "
+            f"expected={expected_anchor.get('canonical_path')} actual={current['canonical_path']}"
+        )
+    if expected_anchor.get("exists"):
+        if (current["dev"], current["ino"]) != (
+            expected_anchor.get("dev"),
+            expected_anchor.get("ino"),
+        ):
+            errors.append("出力先ディレクトリの inode が事前検査から差し替わった")
+        if current["is_symlink"] != expected_anchor.get("is_symlink"):
+            errors.append("出力先ディレクトリの symlink 状態が事前検査から変化した")
+    else:
+        if current["existing_ancestor"] == expected_anchor.get("existing_ancestor"):
+            if (current["ancestor_dev"], current["ancestor_ino"]) != (
+                expected_anchor.get("ancestor_dev"),
+                expected_anchor.get("ancestor_ino"),
+            ):
+                errors.append("出力先親ディレクトリの inode が事前検査から差し替わった")
+        elif current["is_symlink"]:
+            errors.append("出力先ディレクトリが symlink に差し替わった")
+
+    expected_targets = expected_anchor.get("targets", {})
+    for target in targets:
+        exp_t = expected_targets.get(target)
+        cur_t = current["targets"].get(target)
+        if exp_t is None or cur_t is None:
+            continue
+        if cur_t["canonical_path"] != exp_t.get("canonical_path"):
+            errors.append(
+                f"出力先ターゲット({target})の実体パスが事前検査から変化した: "
+                f"expected={exp_t.get('canonical_path')} actual={cur_t['canonical_path']}"
+            )
+        if cur_t["is_symlink"] and not exp_t.get("is_symlink"):
+            errors.append(f"出力先ターゲット({target})が symlink に差し替わった")
+        if exp_t.get("exists") and (cur_t["dev"], cur_t["ino"]) != (
+            exp_t.get("dev"),
+            exp_t.get("ino"),
+        ):
+            errors.append(f"出力先ターゲット({target})の inode が事前検査から差し替わった")
+    return errors
+
+
+def capture_baseline_snapshot(
+    baseline_dir: Path,
+    capture_anchor: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    root_info = resolve_path_strict(baseline_dir, label="--baseline-dir")
+    if not root_info.exists or not root_info.is_dir or root_info.dev_ino is None:
+        raise ValueError(f"--baseline-dir が存在しないかディレクトリではない: {baseline_dir}")
+
+    root_path = root_info.canonical_path
+    entries: list[dict[str, Any]] = []
+    for dirpath, dirnames, filenames in os.walk(root_path, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        current_dir = Path(dirpath)
+        for name in dirnames:
+            full = current_dir / name
+            info = resolve_path_strict(full, label="基準ディレクトリ配下")
+            if info.dev_ino is None:
+                raise ValueError(f"基準ディレクトリ配下の実体 ID を取得できない: {full}")
+            rel = full.relative_to(root_path).as_posix()
+            entries.append(
+                {
+                    "rel_path": rel,
+                    "kind": "dir",
+                    "exists": True,
+                    "is_symlink": os.path.islink(full),
+                    "dev": info.dev_ino[0],
+                    "ino": info.dev_ino[1],
+                }
+            )
+        for name in filenames:
+            full = current_dir / name
+            info = resolve_path_strict(full, label="基準ファイル")
+            if info.dev_ino is None:
+                raise ValueError(f"基準ファイルの実体 ID を取得できない: {full}")
+            st = os.stat(info.canonical_path)
+            rel = full.relative_to(root_path).as_posix()
+            entries.append(
+                {
+                    "rel_path": rel,
+                    "kind": "file",
+                    "exists": True,
+                    "is_symlink": os.path.islink(full),
+                    "dev": info.dev_ino[0],
+                    "ino": info.dev_ino[1],
+                    "size": st.st_size,
+                    "sha256": sha256_file(info.canonical_path),
+                }
+            )
+
+    entries.sort(key=lambda item: (item["rel_path"], item["kind"]))
+    snapshot: dict[str, Any] = {
+        "schema_version": SCHEMA_VERSION,
+        "baseline_dir": str(root_path),
+        "root_exists": True,
+        "root_dev": root_info.dev_ino[0],
+        "root_ino": root_info.dev_ino[1],
+        "entries": entries,
+    }
+    if capture_anchor is not None:
+        snapshot["capture_anchor"] = capture_anchor
+    return snapshot
+
+
+def load_baseline_manifest(manifest_path: Path) -> dict[str, Any]:
+    try:
+        data = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise ValueError(f"--baseline-manifest の読み込みに失敗: {manifest_path} ({exc})") from exc
+    if not isinstance(data, dict) or data.get("schema_version") != SCHEMA_VERSION:
+        raise ValueError(f"--baseline-manifest のスキーマが不正: {manifest_path}")
+    if not isinstance(data.get("entries"), list):
+        raise ValueError(f"--baseline-manifest の entries が不正: {manifest_path}")
+    return data
+
+
+def verify_baseline_snapshot(
+    expected: dict[str, Any], baseline_dir: Path
+) -> list[str]:
+    try:
+        actual = capture_baseline_snapshot(baseline_dir)
+    except ValueError as exc:
+        return [f"基準ディレクトリの再検証に失敗: {exc}"]
+
+    diffs: list[str] = []
+    if actual["baseline_dir"] != expected.get("baseline_dir"):
+        diffs.append(
+            f"基準ディレクトリ実体パスが変化: expected={expected.get('baseline_dir')} actual={actual['baseline_dir']}"
+        )
+    if (actual["root_dev"], actual["root_ino"]) != (
+        expected.get("root_dev"),
+        expected.get("root_ino"),
+    ):
+        diffs.append(
+            f"基準ディレクトリの実体 ID が変化: "
+            f"expected=({expected.get('root_dev')},{expected.get('root_ino')}) "
+            f"actual=({actual['root_dev']},{actual['root_ino']})"
+        )
+
+    exp_map = {e["rel_path"]: e for e in expected.get("entries", [])}
+    act_map = {e["rel_path"]: e for e in actual.get("entries", [])}
+
+    for missing in sorted(set(exp_map) - set(act_map)):
+        diffs.append(f"基準エントリが消失: {missing}")
+    for added in sorted(set(act_map) - set(exp_map)):
+        diffs.append(f"基準エントリが新規追加された: {added}")
+
+    for rel in sorted(set(exp_map) & set(act_map)):
+        exp_e = exp_map[rel]
+        act_e = act_map[rel]
+        for key in ("kind", "exists", "is_symlink", "dev", "ino", "size", "sha256"):
+            if exp_e.get(key) != act_e.get(key):
+                diffs.append(
+                    f"基準エントリが変化 ({rel}, {key}): expected={exp_e.get(key)!r} actual={act_e.get(key)!r}"
+                )
+    return diffs
+
+
+def _collect_existing_png_infos(root: Path, label_prefix: str) -> list[ResolvedPathInfo]:
+    found: list[ResolvedPathInfo] = []
+    if not os.path.lexists(root):
+        return found
+    root_info = resolve_path_strict(root, label=label_prefix)
+    if not root_info.exists or not root_info.is_dir:
+        return found
+    for dirpath, dirnames, filenames in os.walk(root_info.canonical_path, followlinks=False):
+        dirnames.sort()
+        filenames.sort()
+        current_dir = Path(dirpath)
+        for name in dirnames:
+            found.append(
+                resolve_path_strict(current_dir / name, label=f"{label_prefix} 配下ディレクトリ")
+            )
+        for name in filenames:
+            if name.lower().endswith(".png"):
+                found.append(
+                    resolve_path_strict(current_dir / name, label=f"{label_prefix} 既存 PNG")
+                )
+    return found
+
+
+def validate_entity_separation(
+    capture_dir: str | None,
+    positional_paths: list[str],
+    targets_filter: list[str],
+    parsed_resolutions: list[tuple[str, tuple[int, int]]],
+    baseline_dir: str | None,
+    json_out: str | None,
+    write_baseline_manifest: str | None = None,
+) -> tuple[str | None, int]:
+    output_entries: list[ResolvedPathInfo] = []
+
+    try:
+        if capture_dir is not None:
+            cap_path = Path(capture_dir)
+            cap_info = resolve_path_strict(cap_path, label="--capture-dir")
+            if cap_info.exists and not cap_info.is_dir:
+                return f"--capture-dir がディレクトリではない: {capture_dir}", EXIT_ARG_ERROR
+            output_entries.append(cap_info)
+
+            for target_name in targets_filter:
+                t_dir = cap_path / target_name
+                t_info = resolve_path_strict(t_dir, label=f"出力先ターゲット({target_name})")
+                if t_info.exists and not t_info.is_dir:
+                    return f"出力先ターゲットがディレクトリではない: {t_dir}", EXIT_ARG_ERROR
+                output_entries.append(t_info)
+                for res_str, _ in parsed_resolutions:
+                    png_path = t_dir / f"{res_str}.png"
+                    png_info = resolve_path_strict(
+                        png_path, label=f"出力予定 PNG({target_name}/{res_str}.png)"
+                    )
+                    if png_info.exists and png_info.is_dir:
+                        return f"出力予定 PNG パスがディレクトリである: {png_path}", EXIT_ARG_ERROR
+                    output_entries.append(png_info)
+
+            output_entries.extend(_collect_existing_png_infos(cap_path, "--capture-dir"))
+
+        for raw_pos in positional_paths:
+            pos_path = Path(raw_pos)
+            pos_info = resolve_path_strict(pos_path, label=f"指定パス({raw_pos})")
+            output_entries.append(pos_info)
+            if pos_info.exists and pos_info.is_dir:
+                output_entries.extend(_collect_existing_png_infos(pos_path, f"指定ディレクトリ({raw_pos})"))
+
+        report_info: ResolvedPathInfo | None = None
+        report_parent_info: ResolvedPathInfo | None = None
+        if json_out is not None:
+            report_path = Path(json_out)
+            report_info = resolve_path_strict(report_path, label="JSON レポート出力先")
+            if report_info.exists and report_info.is_dir:
+                return f"JSON レポート出力先がディレクトリである: {json_out}", EXIT_ARG_ERROR
+            report_parent_info = resolve_path_strict(
+                report_path.parent, label="JSON レポート親ディレクトリ"
+            )
+            output_entries.append(report_info)
+
+        manifest_out_info: ResolvedPathInfo | None = None
+        manifest_parent_info: ResolvedPathInfo | None = None
+        if write_baseline_manifest is not None:
+            manifest_path = Path(write_baseline_manifest)
+            manifest_out_info = resolve_path_strict(
+                manifest_path, label="基準マニフェスト出力先"
+            )
+            if manifest_out_info.exists and manifest_out_info.is_dir:
+                return (
+                    f"基準マニフェスト出力先がディレクトリである: {write_baseline_manifest}",
+                    EXIT_ARG_ERROR,
+                )
+            manifest_parent_info = resolve_path_strict(
+                manifest_path.parent, label="基準マニフェスト親ディレクトリ"
+            )
+            output_entries.append(manifest_out_info)
+
+        if baseline_dir is None:
+            return None, EXIT_OK
+
+        base_root_info, baseline_entries = collect_baseline_inventory(Path(baseline_dir))
+    except ValueError as exc:
+        return str(exc), EXIT_ARG_ERROR
+    except OSError as exc:
+        return f"実体分離検査のファイル参照に失敗: {exc}", EXIT_ENV_ERROR
+
+    # 出力先群 × 基準ディレクトリ・基準全件 の直積で衝突を検査する
+    for out_info in output_entries:
+        for base_info in baseline_entries:
+            if paths_overlap_folded(out_info, base_info):
+                return (
+                    f"出力先と基準が衝突している（同一/包含/大小同一視）: "
+                    f"{out_info.label}={out_info.canonical_path} <-> "
+                    f"{base_info.label}={base_info.canonical_path}",
+                    EXIT_ARG_ERROR,
+                )
+            if (
+                out_info.dev_ino is not None
+                and base_info.dev_ino is not None
+                and out_info.dev_ino == base_info.dev_ino
+            ):
+                return (
+                    f"出力先と基準が同一実体（inode/hardlink/symlink）を指している: "
+                    f"{out_info.label}={out_info.raw_path} <-> "
+                    f"{base_info.label}={base_info.raw_path}",
+                    EXIT_ARG_ERROR,
+                )
+
+    for parent_info in (report_parent_info, manifest_parent_info):
+        if parent_info is None:
+            continue
+        if is_same_or_descendant_folded(
+            parent_info.parts_folded, base_root_info.parts_folded
+        ):
+            return (
+                f"{parent_info.label} が基準ディレクトリ配下に位置している: "
+                f"{parent_info.canonical_path} <-> {base_root_info.canonical_path}",
+                EXIT_ARG_ERROR,
+            )
+        if (
+            parent_info.dev_ino is not None
+            and base_root_info.dev_ino is not None
+            and parent_info.dev_ino == base_root_info.dev_ino
+        ):
+            return (
+                f"{parent_info.label} が基準ディレクトリと同一実体を指している: "
+                f"{parent_info.raw_path}",
+                EXIT_ARG_ERROR,
+            )
+
+    return None, EXIT_OK
+
+
+def publish_from_stage(
+    stage_dir: Path,
+    capture_dir: Path,
+    targets: list[str],
+    parsed_resolutions: list[tuple[str, tuple[int, int]]],
+    baseline_dir: Path | None,
+    baseline_manifest_path: Path | None,
+    json_out: str | None,
+) -> tuple[str | None, int]:
+    if not targets or not parsed_resolutions:
+        return "--publish-from には --target と --resolution の指定が必要", EXIT_ARG_ERROR
+
+    try:
+        stage_info = resolve_path_strict(stage_dir, label="--publish-from")
+    except ValueError as exc:
+        return str(exc), EXIT_ARG_ERROR
+    if not stage_info.exists or not stage_info.is_dir:
+        return f"--publish-from が存在しないかディレクトリではない: {stage_dir}", EXIT_ARG_ERROR
+
+    # 1. 出力対象・出力先・基準の実体分離を再検査
+    sep_err, sep_code = validate_entity_separation(
+        capture_dir=str(capture_dir),
+        positional_paths=[],
+        targets_filter=targets,
+        parsed_resolutions=parsed_resolutions,
+        baseline_dir=str(baseline_dir) if baseline_dir is not None else None,
+        json_out=json_out,
+    )
+    if sep_err is not None:
+        return sep_err, sep_code
+
+    expected_manifest: dict[str, Any] | None = None
+    if baseline_manifest_path is not None:
+        try:
+            expected_manifest = load_baseline_manifest(baseline_manifest_path)
+        except ValueError as exc:
+            return str(exc), EXIT_ARG_ERROR
+        if "capture_anchor" in expected_manifest:
+            anchor_errs = verify_output_anchor(
+                expected_manifest["capture_anchor"], capture_dir, targets
+            )
+            if anchor_errs:
+                return "; ".join(anchor_errs), EXIT_FAIL
+        if baseline_dir is not None:
+            pre_diffs = verify_baseline_snapshot(expected_manifest, baseline_dir)
+            if pre_diffs:
+                return f"公開前の基準不変性検証に失敗: {'; '.join(pre_diffs[:5])}", EXIT_FAIL
+    elif baseline_dir is not None:
+        try:
+            expected_manifest = capture_baseline_snapshot(baseline_dir)
+        except ValueError as exc:
+            return str(exc), EXIT_ARG_ERROR
+
+    # ステージ側 PNG の存在確認
+    publish_pairs: list[tuple[Path, Path]] = []
+    for target_name in targets:
+        for res_str, _ in parsed_resolutions:
+            src_png = stage_info.canonical_path / target_name / f"{res_str}.png"
+            if not src_png.is_file() or src_png.stat().st_size <= 0:
+                return f"ステージ出力 PNG が存在しないか空: {src_png}", EXIT_FAIL
+            dst_png = capture_dir / target_name / f"{res_str}.png"
+            publish_pairs.append((src_png, dst_png))
+
+    # 2. 同一親の新規一時ファイルから os.replace（rename）で原子的に公開する
+    for src_png, dst_png in publish_pairs:
+        dst_parent = dst_png.parent
+        try:
+            dst_parent.mkdir(parents=True, exist_ok=True)
+            # 作成直後にも親リンク差替えや基準衝突がないことを再確認
+            parent_info = resolve_path_strict(dst_parent, label="公開先親ディレクトリ")
+            if not parent_info.is_dir:
+                return f"公開先親がディレクトリではない: {dst_parent}", EXIT_FAIL
+            if baseline_dir is not None:
+                base_root_info = resolve_path_strict(baseline_dir, label="--baseline-dir")
+                if paths_overlap_folded(parent_info, base_root_info):
+                    return (
+                        f"公開先親ディレクトリが基準と衝突した: {parent_info.canonical_path}",
+                        EXIT_FAIL,
+                    )
+        except (ValueError, OSError) as exc:
+            return f"公開先親ディレクトリの検証に失敗: {dst_parent} ({exc})", EXIT_FAIL
+
+        tmp_name: str | None = None
+        try:
+            fd, tmp_name = tempfile.mkstemp(
+                prefix=".ui-capture-publish-",
+                suffix=".tmp",
+                dir=str(parent_info.canonical_path),
+            )
+            with os.fdopen(fd, "wb") as out_handle:
+                with src_png.open("rb") as in_handle:
+                    shutil.copyfileobj(in_handle, out_handle)
+                out_handle.flush()
+                os.fsync(out_handle.fileno())
+            os.replace(tmp_name, parent_info.canonical_path / dst_png.name)
+            tmp_name = None
+        except OSError as exc:
+            return f"公開先 PNG の原子的配置に失敗: {dst_png} ({exc})", EXIT_ENV_ERROR
+        finally:
+            if tmp_name is not None and os.path.exists(tmp_name):
+                try:
+                    os.unlink(tmp_name)
+                except OSError:
+                    pass
+
+    # 3. 公開後の基準不変性照合
+    if baseline_dir is not None and expected_manifest is not None:
+        post_diffs = verify_baseline_snapshot(expected_manifest, baseline_dir)
+        if post_diffs:
+            return f"公開後の基準不変性検証に失敗: {'; '.join(post_diffs[:5])}", EXIT_FAIL
+
+    return None, EXIT_OK
 
 
 def load_pillow() -> tuple[Any, Any, Any]:
@@ -713,7 +1380,26 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--json-out",
+        "--report",
+        dest="json_out",
         help="後段 VLM 検査向けの構造化 JSON レポート出力先パス",
+    )
+    parser.add_argument(
+        "--preflight-only",
+        action="store_true",
+        help="画像比較を行わず、入力正規化と出力先・基準の実体分離検査のみを実行する",
+    )
+    parser.add_argument(
+        "--write-baseline-manifest",
+        help="基準ディレクトリのスナップショット（相対名・存在・実体ID・SHA-256）を保存する JSON パス",
+    )
+    parser.add_argument(
+        "--baseline-manifest",
+        help="事前記録した基準マニフェスト JSON と基準ディレクトリの不変性を照合する",
+    )
+    parser.add_argument(
+        "--publish-from",
+        help="隔離ステージディレクトリから出力先へ再検査・原子的 rename 公開・基準不変性照合を実行する",
     )
     parser.add_argument(
         "--black-max-luma",
@@ -835,6 +1521,13 @@ def main(argv: list[str]) -> int:
     parser = build_parser()
     args = parser.parse_args(argv)
 
+    if args.preflight_only and args.publish_from is not None:
+        print(
+            "check-ui-captures: --preflight-only と --publish-from は同時に指定できない",
+            file=sys.stderr,
+        )
+        return EXIT_ARG_ERROR
+
     thresholds, err = validate_thresholds(args)
     if err is not None or thresholds is None:
         print(f"check-ui-captures: {err}", file=sys.stderr)
@@ -850,26 +1543,13 @@ def main(argv: list[str]) -> int:
             )
             return EXIT_ARG_ERROR
 
-    baseline_dir: Path | None = None
-    if args.baseline_dir is not None:
-        baseline_dir = Path(args.baseline_dir).resolve()
-        try:
-            valid_baseline = baseline_dir.exists() and baseline_dir.is_dir()
-        except OSError as exc:
-            print(
-                f"check-ui-captures: --baseline-dir の参照に失敗: {args.baseline_dir} ({exc})",
-                file=sys.stderr,
-            )
-            return EXIT_ENV_ERROR
-        if not valid_baseline:
-            print(
-                f"check-ui-captures: --baseline-dir が存在しないかディレクトリではない: {args.baseline_dir}",
-                file=sys.stderr,
-            )
-            return EXIT_ARG_ERROR
-
-    targets_filter = parse_csv_tokens(args.target)
-    resolutions_filter = parse_csv_tokens(args.resolution)
+    targets_filter, parsed_resolutions, arg_err = validate_target_and_resolution_args(
+        args.target,
+        args.resolution,
+    )
+    if arg_err is not None:
+        print(f"check-ui-captures: {arg_err}", file=sys.stderr)
+        return EXIT_ARG_ERROR
 
     if not args.paths and args.capture_dir is None:
         print(
@@ -878,6 +1558,144 @@ def main(argv: list[str]) -> int:
         )
         return EXIT_ARG_ERROR
 
+    baseline_dir: Path | None = None
+    if args.baseline_dir is not None:
+        try:
+            baseline_info = resolve_path_strict(Path(args.baseline_dir), label="--baseline-dir")
+        except ValueError as exc:
+            print(f"check-ui-captures: {exc}", file=sys.stderr)
+            return EXIT_ARG_ERROR
+        if not baseline_info.exists or not baseline_info.is_dir:
+            print(
+                f"check-ui-captures: --baseline-dir が存在しないかディレクトリではない: {args.baseline_dir}",
+                file=sys.stderr,
+            )
+            return EXIT_ARG_ERROR
+        baseline_dir = baseline_info.canonical_path
+
+    if args.write_baseline_manifest is not None and baseline_dir is None:
+        print(
+            "check-ui-captures: --write-baseline-manifest には --baseline-dir の指定が必要",
+            file=sys.stderr,
+        )
+        return EXIT_ARG_ERROR
+
+    if args.baseline_manifest is not None and baseline_dir is None:
+        print(
+            "check-ui-captures: --baseline-manifest には --baseline-dir の指定が必要",
+            file=sys.stderr,
+        )
+        return EXIT_ARG_ERROR
+
+    # 読取・公開・レポート作成の前に必ず実体分離検査を実行する
+    sep_err, sep_code = validate_entity_separation(
+        capture_dir=args.capture_dir,
+        positional_paths=args.paths,
+        targets_filter=targets_filter,
+        parsed_resolutions=parsed_resolutions,
+        baseline_dir=args.baseline_dir,
+        json_out=args.json_out,
+        write_baseline_manifest=args.write_baseline_manifest,
+    )
+    if sep_err is not None:
+        print(f"check-ui-captures: {sep_err}", file=sys.stderr)
+        return sep_code
+
+    if args.preflight_only:
+        if baseline_dir is not None and args.baseline_manifest is not None:
+            try:
+                expected_manifest = load_baseline_manifest(Path(args.baseline_manifest))
+            except ValueError as exc:
+                print(f"check-ui-captures: {exc}", file=sys.stderr)
+                return EXIT_ARG_ERROR
+            diffs = verify_baseline_snapshot(expected_manifest, baseline_dir)
+            if diffs:
+                print(
+                    f"check-ui-captures: 基準不変性検証に失敗: {'; '.join(diffs[:5])}",
+                    file=sys.stderr,
+                )
+                return EXIT_FAIL
+
+        if args.write_baseline_manifest is not None and baseline_dir is not None:
+            try:
+                anchor = (
+                    capture_output_anchor(Path(args.capture_dir), targets_filter)
+                    if args.capture_dir is not None
+                    else None
+                )
+                snapshot = capture_baseline_snapshot(baseline_dir, capture_anchor=anchor)
+                write_json_atomic(Path(args.write_baseline_manifest).resolve(), snapshot)
+            except (ValueError, OSError) as exc:
+                print(
+                    f"check-ui-captures: 基準マニフェストの保存に失敗: {exc}",
+                    file=sys.stderr,
+                )
+                return EXIT_ENV_ERROR
+
+        preflight_payload = {
+            "schema_version": SCHEMA_VERSION,
+            "stage": "preflight",
+            "overall_status": "PASS",
+            "capture_dir": str(resolve_path_strict(Path(args.capture_dir), "--capture-dir").canonical_path)
+            if args.capture_dir is not None
+            else None,
+            "baseline_dir": str(baseline_dir) if baseline_dir is not None else None,
+            "targets": targets_filter,
+            "resolutions": [r for r, _ in parsed_resolutions],
+        }
+        if args.format == "json":
+            print(json.dumps(preflight_payload, ensure_ascii=False, indent=2))
+        else:
+            print("check-ui-captures: preflight OK")
+        return EXIT_OK
+
+    if args.publish_from is not None:
+        if args.capture_dir is None:
+            print(
+                "check-ui-captures: --publish-from には --capture-dir の指定が必要",
+                file=sys.stderr,
+            )
+            return EXIT_ARG_ERROR
+        pub_err, pub_code = publish_from_stage(
+            stage_dir=Path(args.publish_from),
+            capture_dir=Path(args.capture_dir),
+            targets=targets_filter,
+            parsed_resolutions=parsed_resolutions,
+            baseline_dir=baseline_dir,
+            baseline_manifest_path=(
+                Path(args.baseline_manifest) if args.baseline_manifest is not None else None
+            ),
+            json_out=args.json_out,
+        )
+        if pub_err is not None:
+            print(f"check-ui-captures: {pub_err}", file=sys.stderr)
+            return pub_code
+        return EXIT_OK
+
+    # 通常比較モード: 比較前の基準スナップショット検証 / 取得
+    baseline_snapshot: dict[str, Any] | None = None
+    if baseline_dir is not None:
+        if args.baseline_manifest is not None:
+            try:
+                baseline_snapshot = load_baseline_manifest(Path(args.baseline_manifest))
+            except ValueError as exc:
+                print(f"check-ui-captures: {exc}", file=sys.stderr)
+                return EXIT_ARG_ERROR
+            pre_diffs = verify_baseline_snapshot(baseline_snapshot, baseline_dir)
+            if pre_diffs:
+                print(
+                    f"check-ui-captures: 比較前の基準不変性検証に失敗: {'; '.join(pre_diffs[:5])}",
+                    file=sys.stderr,
+                )
+                return EXIT_FAIL
+        else:
+            try:
+                baseline_snapshot = capture_baseline_snapshot(baseline_dir)
+            except ValueError as exc:
+                print(f"check-ui-captures: {exc}", file=sys.stderr)
+                return EXIT_ARG_ERROR
+
+    resolutions_filter = [r for r, _ in parsed_resolutions]
     capture_targets, collect_err, collect_code = collect_targets(
         args.paths,
         args.capture_dir,
@@ -919,15 +1737,6 @@ def main(argv: list[str]) -> int:
         "results": results,
     }
 
-    if args.format == "json":
-        print(json.dumps(report, ensure_ascii=False, indent=2))
-    else:
-        stdout_text, stderr_text = format_text_report(report)
-        if stdout_text:
-            print(stdout_text)
-        if stderr_text:
-            print(stderr_text, file=sys.stderr)
-
     if args.json_out is not None:
         try:
             write_json_atomic(Path(args.json_out).resolve(), report)
@@ -937,6 +1746,35 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return EXIT_ENV_ERROR
+
+    if args.write_baseline_manifest is not None and baseline_dir is not None and baseline_snapshot is not None:
+        try:
+            write_json_atomic(Path(args.write_baseline_manifest).resolve(), baseline_snapshot)
+        except OSError as exc:
+            print(
+                f"check-ui-captures: 基準マニフェストの保存に失敗: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_ENV_ERROR
+
+    # 比較・レポート出力後の基準不変性検証
+    if baseline_dir is not None and baseline_snapshot is not None:
+        post_diffs = verify_baseline_snapshot(baseline_snapshot, baseline_dir)
+        if post_diffs:
+            print(
+                f"check-ui-captures: 比較後の基準不変性検証に失敗: {'; '.join(post_diffs[:5])}",
+                file=sys.stderr,
+            )
+            return EXIT_FAIL
+
+    if args.format == "json":
+        print(json.dumps(report, ensure_ascii=False, indent=2))
+    else:
+        stdout_text, stderr_text = format_text_report(report)
+        if stdout_text:
+            print(stdout_text)
+        if stderr_text:
+            print(stderr_text, file=sys.stderr)
 
     return EXIT_OK if failed == 0 else EXIT_FAIL
 

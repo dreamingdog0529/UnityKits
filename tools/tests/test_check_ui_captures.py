@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import stat
@@ -561,6 +562,426 @@ report_path.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
 
         proc_glob = self._run_shell(mock_unity, "-t", "*")
         self.assertEqual(proc_glob.returncode, 2)
+
+    def test_preflight_conflict_rejects_before_launching_unity(self) -> None:
+        baseline_dir = self.tmp_dir / "baseline"
+        create_ui_sample_image(baseline_dir / "DebugPanel" / "320x180.png", (320, 180))
+        marker_file = self.tmp_dir / "unity-was-launched.marker"
+
+        # Unity が 1 度でも呼ばれたらマーカーを作るモック
+        mock_bin = self.tmp_dir / "mock-unity-marker.py"
+        mock_bin.write_text(
+            f"""#!/usr/bin/env python3
+from pathlib import Path
+Path({str(marker_file)!r}).write_text("launched", encoding="utf-8")
+raise SystemExit(0)
+""",
+            encoding="utf-8",
+        )
+        mock_bin.chmod(mock_bin.stat().st_mode | stat.S_IXUSR)
+
+        proc = self._run_shell(
+            mock_bin,
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--output-dir",
+            str(baseline_dir),
+            "--verify-baseline",
+            str(baseline_dir),
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertFalse(
+            marker_file.exists(),
+            msg="衝突検知時は Unity 解決・起動より前に終了しなければならない",
+        )
+
+    def test_isolated_capture_atomic_publish_preserves_baseline_integrity(self) -> None:
+        baseline_dir = self.tmp_dir / "baseline"
+        baseline_png = baseline_dir / "DebugPanel" / "320x180.png"
+        mock_unity = self._create_mock_unity("valid")
+        seed = self._run_shell(
+            mock_unity,
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--output-dir",
+            str(baseline_dir),
+        )
+        self.assertEqual(seed.returncode, 0, msg=seed.stdout + seed.stderr)
+        before_stat = os.stat(baseline_png)
+        before_sha = hashlib.sha256(baseline_png.read_bytes()).hexdigest()
+
+        out_dir = self.tmp_dir / "new"
+        report_path = self.tmp_dir / "report.json"
+
+        proc = self._run_shell(
+            mock_unity,
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--output-dir",
+            str(out_dir),
+            "--verify-baseline",
+            str(baseline_dir),
+            "--verify-report",
+            str(report_path),
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stdout + proc.stderr)
+        self.assertTrue((out_dir / "DebugPanel" / "320x180.png").is_file())
+        self.assertTrue(report_path.is_file())
+
+        after_stat = os.stat(baseline_png)
+        after_sha = hashlib.sha256(baseline_png.read_bytes()).hexdigest()
+        self.assertEqual((before_stat.st_dev, before_stat.st_ino), (after_stat.st_dev, after_stat.st_ino))
+        self.assertEqual(before_sha, after_sha)
+
+        data = json.loads(report_path.read_text(encoding="utf-8"))
+        self.assertEqual(data["overall_status"], "PASS")
+        self.assertEqual(data["results"][0]["target"], "DebugPanel")
+
+
+class EntitySeparationAndPreflightTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_preflight_rejects_same_directory(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "1280x720.png", (320, 180))
+
+        proc = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(base),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "1280x720",
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.returncode, 2)
+
+    def test_standalone_compare_also_rejects_same_directory_before_reading(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        report_path = self.tmp_dir / "out-report.json"
+
+        proc = run_check(
+            "--capture-dir",
+            str(base),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(report_path),
+        )
+        self.assertNotEqual(proc.returncode, 0)
+        self.assertEqual(proc.returncode, 2)
+        self.assertFalse(report_path.exists())
+
+    def test_preflight_rejects_parent_child_containment(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+
+        # capture が baseline 配下（未作成末尾でも拒否）
+        proc_child = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(base / "nested" / "new"),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_child.returncode, 2, msg=proc_child.stderr)
+
+        # baseline が capture 配下
+        proc_parent = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(self.tmp_dir),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_parent.returncode, 2, msg=proc_parent.stderr)
+
+    def test_preflight_rejects_symlink_alias_and_broken_symlink(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+
+        # symlink による別名衝突（ディレクトリ）
+        cap_link = self.tmp_dir / "cap-link"
+        os.symlink(base, cap_link)
+        proc_alias = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap_link),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_alias.returncode, 2, msg=proc_alias.stderr)
+
+        # ターゲットディレクトリが symlink で基準内を指す衝突
+        cap_target_link = self.tmp_dir / "cap-target-link"
+        cap_target_link.mkdir()
+        os.symlink(base / "DebugPanel", cap_target_link / "DebugPanel")
+        proc_target_alias = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap_target_link),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_target_alias.returncode, 2, msg=proc_target_alias.stderr)
+
+        # 切れた symlink（capture 側）
+        broken_cap = self.tmp_dir / "broken-cap"
+        os.symlink(self.tmp_dir / "does-not-exist", broken_cap)
+        proc_broken = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(broken_cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_broken.returncode, 2, msg=proc_broken.stderr)
+
+        # 切れた symlink（出力予定 PNG）
+        cap_broken_png = self.tmp_dir / "cap-broken-png"
+        (cap_broken_png / "DebugPanel").mkdir(parents=True)
+        os.symlink(self.tmp_dir / "missing.png", cap_broken_png / "DebugPanel" / "320x180.png")
+        proc_broken_png = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap_broken_png),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_broken_png.returncode, 2, msg=proc_broken_png.stderr)
+
+    def test_preflight_rejects_cross_target_hardlink_collision(self) -> None:
+        base = self.tmp_dir / "base"
+        base_other = base / "LogViewer" / "320x180.png"
+        create_ui_sample_image(base_other, (320, 180))
+
+        cap = self.tmp_dir / "cap"
+        (cap / "DebugPanel").mkdir(parents=True)
+        os.link(base_other, cap / "DebugPanel" / "320x180.png")
+
+        proc = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+
+    def test_preflight_rejects_report_collision_with_baseline(self) -> None:
+        base = self.tmp_dir / "base"
+        base_png = base / "DebugPanel" / "320x180.png"
+        create_ui_sample_image(base_png, (320, 180))
+        cap = self.tmp_dir / "cap"
+
+        # --report が基準ディレクトリ配下
+        proc_inside = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--report",
+            str(base / "report.json"),
+        )
+        self.assertEqual(proc_inside.returncode, 2, msg=proc_inside.stderr)
+
+        # --report が基準ファイルへの hardlink
+        report_link = self.tmp_dir / "report-hardlink.json"
+        os.link(base_png, report_link)
+        proc_hardlink = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--report",
+            str(report_link),
+        )
+        self.assertEqual(proc_hardlink.returncode, 2, msg=proc_hardlink.stderr)
+
+    def test_preflight_rejects_case_insensitive_collision(self) -> None:
+        base = self.tmp_dir / "BaselineDir"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        cap_case = self.tmp_dir / "baselinedir"
+
+        proc = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap_case),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+
+        proc_report_case = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(self.tmp_dir / "clean-cap"),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--report",
+            str(self.tmp_dir / "baselinedir" / "report.json"),
+        )
+        self.assertEqual(proc_report_case.returncode, 2, msg=proc_report_case.stderr)
+
+    def test_baseline_manifest_detects_tampering(self) -> None:
+        base = self.tmp_dir / "base"
+        base_png = base / "DebugPanel" / "320x180.png"
+        create_ui_sample_image(base_png, (320, 180), accent_shift=0)
+
+        cap = self.tmp_dir / "cap"
+        create_ui_sample_image(cap / "DebugPanel" / "320x180.png", (320, 180), accent_shift=0)
+        manifest = self.tmp_dir / "baseline-manifest.json"
+
+        # 事前スナップショット保存
+        pre = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--write-baseline-manifest",
+            str(manifest),
+        )
+        self.assertEqual(pre.returncode, 0, msg=pre.stderr)
+        self.assertTrue(manifest.is_file())
+
+        # 基準画像を改ざん
+        create_ui_sample_image(base_png, (320, 180), accent_shift=20)
+
+        # 改ざん後は比較器が非 0 で失敗すること
+        post = run_check(
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--baseline-manifest",
+            str(manifest),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(post.returncode, 1, msg=post.stdout + post.stderr)
+
+    def test_preflight_passes_for_clean_separated_paths_and_normalizes_duplicates(self) -> None:
+        base = self.tmp_dir / "baseline"
+        create_ui_sample_image(base / "DebugPanel" / "1280x720.png", (320, 180))
+        cap = self.tmp_dir / "new"
+        report = self.tmp_dir / "report.json"
+
+        proc = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel,DebugPanel,debugpanel",
+            "--resolution",
+            "1280x720,1280X720",
+            "--report",
+            str(report),
+            "--format",
+            "json",
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        payload = json.loads(proc.stdout)
+        self.assertEqual(payload["stage"], "preflight")
+        self.assertEqual(payload["overall_status"], "PASS")
+        self.assertEqual(payload["targets"], ["DebugPanel"])
+        self.assertEqual(payload["resolutions"], ["1280x720"])
+
+    def test_preflight_rejects_empty_target_and_invalid_resolution(self) -> None:
+        base = self.tmp_dir / "baseline"
+        base.mkdir()
+        cap = self.tmp_dir / "new"
+
+        for bad_args in (
+            ("--target", "", "--resolution", "1280x720"),
+            ("--target", " , ", "--resolution", "1280x720"),
+            ("--target", "DebugPanel", "--resolution", ""),
+            ("--target", "DebugPanel", "--resolution", "0x720"),
+            ("--target", "DebugPanel", "--resolution", "1280x-1"),
+        ):
+            with self.subTest(bad_args=bad_args):
+                proc = run_check(
+                    "--preflight-only",
+                    "--capture-dir",
+                    str(cap),
+                    "--baseline-dir",
+                    str(base),
+                    *bad_args,
+                )
+                self.assertEqual(proc.returncode, 2, msg=proc.stderr)
 
 
 if __name__ == "__main__":
