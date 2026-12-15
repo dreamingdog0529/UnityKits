@@ -338,6 +338,86 @@ namespace UnityKits.Destruction.Tests.PlayMode
         }
 
         [Test]
+        public void OwnerRetainsHandleThroughFieldStep()
+        {
+            var isolatedWorld = new DestructionPlayModeTestWorld("OwnerRetainsHandleWorld");
+            RuntimeClusterHandle ownedHandle = null;
+            try
+            {
+                isolatedWorld.CreateStaticFloor(
+                    -2f,
+                    new float3(FloorHalfExtentXZ, FloorHalfExtentY, FloorHalfExtentXZ)
+                );
+
+                // 初期化関数を抜けても所有者がハンドルを保持し続ける構成を検証する
+                ownedHandle = CreateGridAndEnqueueField(isolatedWorld);
+
+                var em = isolatedWorld.EntityManager;
+                Assert.That(ownedHandle, Is.Not.Null);
+                Assert.That(em.Exists(ownedHandle.ClusterEntity), Is.True);
+                Assert.That(
+                    em.GetComponentData<DestructibleCluster>(ownedHandle.ClusterEntity).Graph.IsCreated,
+                    Is.True
+                );
+                Assert.That(ownedHandle.OwnedColliderCount, Is.EqualTo(ExpectedSharedGridOwnedColliders));
+
+                // 初期化関数復帰後の後続ステップで破壊力場が消費され分離が進むこと
+                isolatedWorld.StepWithPhysics(FixedDt);
+                isolatedWorld.StepWithPhysics(FixedDt);
+
+                using (var fieldQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructionFieldRequest>()))
+                {
+                    Assert.That(fieldQuery.CalculateEntityCount(), Is.EqualTo(0));
+                }
+
+                var chunks = em.GetBuffer<ClusterChunkElement>(ownedHandle.ClusterEntity);
+                var detachedCount = 0;
+                for (var i = 0; i < chunks.Length; i++)
+                {
+                    if (chunks[i].State == ChunkState.Detached)
+                    {
+                        detachedCount++;
+                    }
+                }
+
+                Assert.That(detachedCount, Is.GreaterThan(0));
+
+                // 1. Job 完了 -> 2. World 破棄 -> 3. ハンドル解放の順で安全に解放できること
+                em.CompleteAllTrackedJobs();
+                isolatedWorld.Dispose();
+                Assert.DoesNotThrow(() => ownedHandle.Dispose());
+                Assert.DoesNotThrow(() => ownedHandle.Dispose());
+                Assert.That(ownedHandle.OwnedColliderCount, Is.EqualTo(0));
+                ownedHandle = null;
+            }
+            finally
+            {
+                isolatedWorld.Dispose();
+                ownedHandle?.Dispose();
+            }
+        }
+
+        private static RuntimeClusterHandle CreateGridAndEnqueueField(DestructionPlayModeTestWorld testWorld)
+        {
+            var settings = ClusterCreationSettings.Default;
+            settings.WorldPosition = new float3(0f, 1.5f, 0f);
+            settings.IsStaticCluster = true;
+            settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
+
+            var handle = DestructionFactory.CreateGridCluster(
+                testWorld.EntityManager,
+                new int3(GridDimension, GridDimension, GridDimension),
+                new float3(1f),
+                settings,
+                anchorBottomLayer: true
+            );
+
+            testWorld.SpawnSphereField(new float3(0f, 1.5f, 0f), 1.8f, 25f, 8f, 1f);
+
+            return handle;
+        }
+
+        [Test]
         public void Demo5x5x5CenterBlast_Radius292_SubClusterBreakHasNoAbnormalEjection()
         {
             using var isolatedWorld = new DestructionPlayModeTestWorld("Demo5x5x5ReproWorld");
