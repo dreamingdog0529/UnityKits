@@ -45,10 +45,15 @@ internal static class Program
 
         try
         {
-            using var client = new DebugHttpClient(baseUri, token);
+            using var client = new DebugHttpClient(baseUri, token, options.AllowRemote);
             return await CliCommandRunner
                 .ExecuteAsync(client, options, stdout, stderr, cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            await stderr.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 2;
         }
         catch (HttpRequestException ex)
         {
@@ -66,9 +71,10 @@ internal static class Program
         unitykits-debug - UnityKits.Debug unified observability and remote control CLI
 
         Global options:
-          --url <uri>                  Server base URL (or UNITYKITS_DEBUG_URL)
-          --token <token>              Bearer token (or UNITYKITS_DEBUG_TOKEN)
-          --connection-file <path>     Connection JSON path (or UNITYKITS_DEBUG_CONNECTION_FILE)
+          --url <uri>                  Server base URL (or UNITYKITS_DEBUG_URL; must pair with --token)
+          --token <token>              Bearer token (or UNITYKITS_DEBUG_TOKEN; must pair with --url)
+          --connection-file <path>     Local connection JSON path (or UNITYKITS_DEBUG_CONNECTION_FILE)
+          --allow-remote               Allow explicit remote HTTPS endpoint (requires --url and --token)
           --no-wait                    Return immediately after enqueueing commands
           --pretty                     Pretty-print JSON responses
           --version                    Show version

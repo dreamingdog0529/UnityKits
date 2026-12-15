@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Net;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -31,24 +32,270 @@ namespace UnityKits.Debug.Http
     public sealed class DebugHttpClient : IDisposable
     {
         private readonly HttpClient _httpClient;
+        private readonly Uri _baseAddress;
         private readonly string _token;
         private readonly bool _ownsHttpClient;
+        private readonly bool _allowRemote;
         private int _disposed;
 
-        public DebugHttpClient(Uri baseAddress, string token)
-            : this(CreateHttpClient(baseAddress), token, ownsHttpClient: true) { }
+        public DebugHttpClient(Uri baseAddress, string token, bool allowRemote = false)
+            : this(CreateHttpClient(baseAddress, allowRemote), token, ownsHttpClient: true, allowRemote: allowRemote)
+        { }
 
-        public DebugHttpClient(HttpClient httpClient, string token, bool ownsHttpClient = false)
+        public DebugHttpClient(
+            HttpClient httpClient,
+            string token,
+            bool ownsHttpClient = false,
+            bool allowRemote = false
+        )
         {
-            _httpClient = httpClient ?? throw new ArgumentNullException(nameof(httpClient));
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(httpClient);
+#else
+            if (httpClient is null)
+            {
+                throw new ArgumentNullException(nameof(httpClient));
+            }
+#endif
+
+            if (httpClient.BaseAddress is null)
+            {
+                throw new ArgumentException("HttpClient.BaseAddress must be set.", nameof(httpClient));
+            }
+
             if (string.IsNullOrWhiteSpace(token))
             {
                 throw new ArgumentException("Bearer token must not be empty or whitespace.", nameof(token));
             }
 
+            _baseAddress = ValidateEndpoint(httpClient.BaseAddress, allowRemote);
+            _httpClient = httpClient;
             _token = token;
             _ownsHttpClient = ownsHttpClient;
+            _allowRemote = allowRemote;
         }
+
+        public static Uri ValidateEndpoint(Uri endpoint, bool allowRemote)
+        {
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(endpoint);
+#else
+            if (endpoint is null)
+            {
+                throw new ArgumentNullException(nameof(endpoint));
+            }
+#endif
+
+            if (!endpoint.IsAbsoluteUri)
+            {
+                throw new ArgumentException("Endpoint URI must be absolute.", nameof(endpoint));
+            }
+
+            if (!string.IsNullOrEmpty(endpoint.UserInfo))
+            {
+                throw new ArgumentException("Endpoint URI must not contain userinfo.", nameof(endpoint));
+            }
+
+            if (!string.IsNullOrEmpty(endpoint.Query))
+            {
+                throw new ArgumentException("Endpoint URI must not contain a query string.", nameof(endpoint));
+            }
+
+            if (!string.IsNullOrEmpty(endpoint.Fragment))
+            {
+                throw new ArgumentException("Endpoint URI must not contain a fragment.", nameof(endpoint));
+            }
+
+            if (!string.Equals(endpoint.AbsolutePath, "/", StringComparison.Ordinal))
+            {
+                throw new ArgumentException("Endpoint URI must have a root path ('/').", nameof(endpoint));
+            }
+
+            var isHttp = string.Equals(endpoint.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+            var isHttps = string.Equals(endpoint.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            if (!isHttp && !isHttps)
+            {
+                throw new ArgumentException("Endpoint URI scheme must be 'http' or 'https'.", nameof(endpoint));
+            }
+
+            if (endpoint.Port < 1 || endpoint.Port > 65535)
+            {
+                throw new ArgumentException("Endpoint URI must specify a valid port (1-65535).", nameof(endpoint));
+            }
+
+            var rawHost = endpoint.Host;
+            if (string.IsNullOrWhiteSpace(rawHost))
+            {
+                throw new ArgumentException("Endpoint URI host must not be empty.", nameof(endpoint));
+            }
+
+            if (IsWildcardHost(rawHost))
+            {
+                throw new ArgumentException("Wildcard hosts are not allowed.", nameof(endpoint));
+            }
+
+            var isLoopback = TryNormalizeLoopbackHost(rawHost, isHttp, out var normalizedHost);
+            if (isHttp && !isLoopback)
+            {
+                throw new ArgumentException(
+                    "Plaintext HTTP is only allowed for loopback endpoints. Use HTTPS for remote endpoints.",
+                    nameof(endpoint)
+                );
+            }
+
+            if (isHttps && !isLoopback && !allowRemote)
+            {
+                throw new ArgumentException(
+                    "Remote HTTPS endpoints require allowRemote to be enabled.",
+                    nameof(endpoint)
+                );
+            }
+
+            var scheme = isHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+            var hostForUri = isLoopback ? normalizedHost : NormalizeNonLoopbackHost(rawHost);
+            var formattedHost =
+                hostForUri.Contains(':', StringComparison.Ordinal) && hostForUri[0] != '['
+                    ? $"[{hostForUri}]"
+                    : hostForUri;
+
+            var portText = endpoint.Port.ToString(CultureInfo.InvariantCulture);
+            return new Uri($"{scheme}://{formattedHost}:{portText}/", UriKind.Absolute);
+        }
+
+        internal static Uri ResolveRequest(Uri endpoint, string relativePath)
+        {
+#if NET6_0_OR_GREATER
+            ArgumentNullException.ThrowIfNull(endpoint);
+#else
+            if (endpoint is null)
+            {
+                throw new ArgumentNullException(nameof(endpoint));
+            }
+#endif
+
+            if (!endpoint.IsAbsoluteUri)
+            {
+                throw new ArgumentException("Endpoint URI must be absolute.", nameof(endpoint));
+            }
+
+            if (string.IsNullOrWhiteSpace(relativePath))
+            {
+                throw new ArgumentException("Request path must not be empty or whitespace.", nameof(relativePath));
+            }
+
+            for (var i = 0; i < relativePath.Length; i++)
+            {
+                var c = relativePath[i];
+                if (c == '\\' || char.IsControl(c))
+                {
+                    throw new ArgumentException(
+                        "Request path must not contain backslashes or control characters.",
+                        nameof(relativePath)
+                    );
+                }
+            }
+
+            if (relativePath[0] != '/' || (relativePath.Length > 1 && relativePath[1] == '/'))
+            {
+                throw new ArgumentException(
+                    "Request path must be a single-slash-rooted relative path.",
+                    nameof(relativePath)
+                );
+            }
+
+            if (Uri.TryCreate(relativePath, UriKind.Absolute, out var absoluteCandidate) && !absoluteCandidate.IsFile)
+            {
+                throw new ArgumentException("Request path must not be an absolute URI.", nameof(relativePath));
+            }
+
+            if (!Uri.TryCreate(endpoint, relativePath, out var resolved) || !resolved.IsAbsoluteUri)
+            {
+                throw new ArgumentException(
+                    "Request path could not be resolved against the endpoint.",
+                    nameof(relativePath)
+                );
+            }
+
+            if (!string.IsNullOrEmpty(resolved.UserInfo))
+            {
+                throw new ArgumentException("Resolved request URI must not contain userinfo.", nameof(relativePath));
+            }
+
+            if (!HasSameOrigin(endpoint, resolved))
+            {
+                throw new ArgumentException(
+                    "Resolved request URI origin does not match the configured endpoint.",
+                    nameof(relativePath)
+                );
+            }
+
+            return resolved;
+        }
+
+        internal static bool IsWildcardHost(string host)
+        {
+            if (
+                string.Equals(host, "*", StringComparison.Ordinal)
+                || string.Equals(host, "+", StringComparison.Ordinal)
+                || string.Equals(host, "[::]", StringComparison.Ordinal)
+            )
+            {
+                return true;
+            }
+
+            var trimmed =
+                host.Length >= 2 && host[0] == '[' && host[host.Length - 1] == ']'
+                    ? host.Substring(1, host.Length - 2)
+                    : host;
+
+            if (IPAddress.TryParse(trimmed, out var ip))
+            {
+                return ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any);
+            }
+
+            return false;
+        }
+
+        internal static bool TryNormalizeLoopbackHost(
+            string host,
+            bool normalizeLocalhostToIp,
+            out string normalizedHost
+        )
+        {
+            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
+            {
+                normalizedHost = normalizeLocalhostToIp ? "127.0.0.1" : "localhost";
+                return true;
+            }
+
+            var trimmed =
+                host.Length >= 2 && host[0] == '[' && host[host.Length - 1] == ']'
+                    ? host.Substring(1, host.Length - 2)
+                    : host;
+
+            if (IPAddress.TryParse(trimmed, out var ip))
+            {
+                if (ip.Equals(IPAddress.Loopback))
+                {
+                    normalizedHost = "127.0.0.1";
+                    return true;
+                }
+
+                if (ip.Equals(IPAddress.IPv6Loopback))
+                {
+                    normalizedHost = "::1";
+                    return true;
+                }
+            }
+
+            normalizedHost = string.Empty;
+            return false;
+        }
+
+        internal static bool HasSameOrigin(Uri left, Uri right) =>
+            string.Equals(left.Scheme, right.Scheme, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(left.Host, right.Host, StringComparison.OrdinalIgnoreCase)
+            && left.Port == right.Port;
 
         public Task<DebugHttpResponse> GetHealthAsync(CancellationToken cancellationToken = default) =>
             SendAsync(HttpMethod.Get, "/v1/health", cancellationToken: cancellationToken);
@@ -257,7 +504,10 @@ namespace UnityKits.Debug.Http
             }
 #endif
 
-            using var request = new HttpRequestMessage(method, relativePath);
+            EnsureBaseAddressUnchanged();
+            var requestUri = ResolveRequest(_baseAddress, relativePath);
+
+            using var request = new HttpRequestMessage(method, requestUri);
             request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", _token);
             if (jsonBody is not null)
             {
@@ -281,18 +531,62 @@ namespace UnityKits.Debug.Http
             }
         }
 
-        private static HttpClient CreateHttpClient(Uri baseAddress)
+        private void EnsureBaseAddressUnchanged()
         {
-#if NET6_0_OR_GREATER
-            ArgumentNullException.ThrowIfNull(baseAddress);
-#else
-            if (baseAddress is null)
+            var current = _httpClient.BaseAddress;
+            if (current is null)
             {
-                throw new ArgumentNullException(nameof(baseAddress));
+                throw new InvalidOperationException("HttpClient.BaseAddress was cleared after initialization.");
             }
-#endif
 
-            return new HttpClient { BaseAddress = baseAddress };
+            Uri validatedCurrent;
+            try
+            {
+                validatedCurrent = ValidateEndpoint(current, _allowRemote);
+            }
+            catch (ArgumentException ex)
+            {
+                throw new InvalidOperationException("HttpClient.BaseAddress was changed to an invalid endpoint.", ex);
+            }
+
+            if (!HasSameOrigin(validatedCurrent, _baseAddress))
+            {
+                throw new InvalidOperationException(
+                    "HttpClient.BaseAddress no longer matches the configured endpoint."
+                );
+            }
+        }
+
+        private static string NormalizeNonLoopbackHost(string rawHost)
+        {
+            var trimmed =
+                rawHost.Length >= 2 && rawHost[0] == '[' && rawHost[rawHost.Length - 1] == ']'
+                    ? rawHost.Substring(1, rawHost.Length - 2)
+                    : rawHost;
+
+            if (IPAddress.TryParse(trimmed, out var ip))
+            {
+                return ip.ToString();
+            }
+
+            return rawHost.ToLowerInvariant();
+        }
+
+        private static HttpClient CreateHttpClient(Uri baseAddress, bool allowRemote)
+        {
+            var validated = ValidateEndpoint(baseAddress, allowRemote);
+            HttpClientHandler? handler = null;
+            try
+            {
+                handler = new HttpClientHandler { UseProxy = false, AllowAutoRedirect = false };
+                var client = new HttpClient(handler, disposeHandler: true) { BaseAddress = validated };
+                handler = null;
+                return client;
+            }
+            finally
+            {
+                handler?.Dispose();
+            }
         }
     }
 }

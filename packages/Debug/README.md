@@ -79,11 +79,13 @@ unitykits-debug --connection-file .unitykits-debug.json record stop
 unitykits-debug --connection-file .unitykits-debug.json replay --id smoke
 ```
 
-接続先は `--url` / `--token`、環境変数 `UNITYKITS_DEBUG_URL` / `UNITYKITS_DEBUG_TOKEN`、`--connection-file` / `UNITYKITS_DEBUG_CONNECTION_FILE` で解決する。
+接続先は「`--url` + `--token` → `--connection-file` → `UNITYKITS_DEBUG_URL` + `UNITYKITS_DEBUG_TOKEN` → `UNITYKITS_DEBUG_CONNECTION_FILE` → 既定の `unitykits-debug.json`」の順で同一出所から解決する（片側のみの指定や異出所からの補完はエラー）。接続ファイルはユーザー専用の安全なディレクトリに作成し、ローカル接続専用として扱う。
+
+遠隔サーバーへ接続する場合は平文 HTTP を使用できない。サーバー側で `WithAllowNonLoopback(true)`・明示 HTTPS・固定ポート・64 桁 hex の Bearer トークン・`WithAuthFailureLimit(...)` をすべて設定し、CLI 側で `--allow-remote` と HTTPS の `--url` / `--token` を明示する。
 
 ## HTTP API (`/v1/*`)
 
-すべてのエンドポイントは `Authorization: Bearer <token>` を必須とし、ループバック限定・`Origin` 拒否・`Host` 検証・`Cache-Control: no-store`・ボディサイズ上限・キュー上限・リクエストタイムアウトを強制する。
+すべてのエンドポイントは `Authorization: Bearer <token>` を必須とし、`Origin` 拒否・`Host` 検証・`Cache-Control: no-store`・ボディサイズ上限・キュー上限・リクエストタイムアウトを強制する。平文 HTTP はループバック限定で、非ループバックでは明示 HTTPS・64 桁 hex トークン・認証失敗回数制限（超過時は `429 Too Many Requests`）が必須となる。
 
 | メソッド | パス | 用途 |
 | --- | --- | --- |
