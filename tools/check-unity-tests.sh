@@ -1,10 +1,9 @@
 #!/bin/bash
 # Unity EditMode / PlayMode テストの実行・結果検証スクリプト。
 # sandbox プロジェクトに対して Unity Test Runner をバッチモード実行し、
-# コンパイルエラー・Unity 終了コード・NUnit XML の実行件数および失敗件数を検証する。
+# コンパイルエラー・警告・Unity 終了コード・NUnit XML の必須 leaf・許可 skip を検証する。
 # 使い方: tools/check-unity-tests.sh [--platform <EditMode|PlayMode>] [--assembly <name>] [--filter <expr>] [Unity引数...]
 
-# sh 起動時の構文エラー防止のため bash で再実行
 if [ -z "${BASH_VERSION:-}" ]; then
   exec bash "$0" "$@"
 fi
@@ -26,14 +25,27 @@ usage() {
 
 環境変数:
   UNITY_BIN                       Unity Editor 実行ファイルのパス
+  UK_PLAN                         事前確定した plan.json のパス
+  UK_REQUIREMENT                  plan.json 内の requirement id
+  UK_EVIDENCE                     証跡を保全するベースディレクトリ
 EOF
 }
 
+raw_argv=("$@")
 platform="EditMode"
 declare -a assemblies=()
 declare -a filters=()
 declare -a extra_args=()
+
 while [ "$#" -gt 0 ]; do
+  arg_lower="${1,,}"
+  arg_key="${arg_lower%%=*}"
+  case "$arg_key" in
+    -logfile | -testresults | -projectpath | -testplatform | -assemblynames | -testfilter | -testcategory | -runtests | -testfilterfile)
+      echo "check-unity-tests: $1 はスクリプト管理項目のため生引数で指定できない" >&2
+      exit 2
+      ;;
+  esac
   case "$1" in
     --platform)
       if [ "$#" -lt 2 ] || [ -z "$2" ] || [[ "$2" == -* ]]; then
@@ -86,10 +98,6 @@ while [ "$#" -gt 0 ]; do
       filters+=("$val")
       shift
       ;;
-    -logFile | -testResults | -projectPath | -testPlatform)
-      echo "check-unity-tests: $1 はスクリプト管理項目のため指定できない" >&2
-      exit 2
-      ;;
     -h | --help)
       usage
       exit 0
@@ -106,6 +114,14 @@ if [ "$platform" != "EditMode" ] && [ "$platform" != "PlayMode" ]; then
   exit 2
 fi
 
+if [ -n "${UK_PLAN:-}" ] && [ -z "${UK_REQUIREMENT:-}" ]; then
+  echo "check-unity-tests: UK_PLAN を指定する場合は UK_REQUIREMENT も必須" >&2
+  exit 2
+fi
+if [ -z "${UK_PLAN:-}" ] && [ -n "${UK_REQUIREMENT:-}" ] && [ -z "${UK_EVIDENCE:-}" ]; then
+  :
+fi
+
 if [ "${#assemblies[@]}" -gt 0 ]; then
   joined_assemblies=$(IFS=';'; echo "${assemblies[*]}")
   extra_args+=("-assemblyNames" "$joined_assemblies")
@@ -115,13 +131,25 @@ if [ "${#filters[@]}" -gt 0 ]; then
   extra_args+=("-testFilter" "$joined_filters")
 fi
 
-unity_check_lockfile "sandbox" "check-unity-tests" || exit 1
-unity_resolve_bin "sandbox" "check-unity-tests" || exit 1
+unity_check_lockfile "sandbox" "check-unity-tests" || exit 3
+unity_resolve_bin "sandbox" "check-unity-tests" || exit 3
 
 tmpdir=$(mktemp -d) || exit 1
+chmod 700 "$tmpdir"
 log="$tmpdir/unity.log"
 results="$tmpdir/results.xml"
 unity_pid=""
+started_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
+run_id="unity-test-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+
+evidence_dir=""
+if [ -n "${UK_EVIDENCE:-}" ]; then
+  mkdir -p "$UK_EVIDENCE" || exit 1
+  req_label="${UK_REQUIREMENT:-local}"
+  req_label="${req_label//[^A-Za-z0-9._-]/_}"
+  evidence_dir=$(mktemp -d "${UK_EVIDENCE%/}/${req_label}-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX") || exit 1
+  chmod 700 "$evidence_dir"
+fi
 
 cleanup() {
   if [ -n "$unity_pid" ] && kill -0 "$unity_pid" 2> /dev/null; then
@@ -140,57 +168,42 @@ wait "$unity_pid"
 status=$?
 unity_pid=""
 
-if grep -qE '(: error CS[0-9]{4}:|Compilation failed|Scripts have compiler errors)' "$log"; then
-  echo "check-unity-tests: コンパイルエラーがある" >&2
-  grep -E '(: error CS[0-9]{4}:|Compilation failed|Scripts have compiler errors)' "$log" | head -20 >&2
-  exit 1
-fi
+argv_json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${raw_argv[@]+"${raw_argv[@]}"}")
+tool_version="${UNITY_ACTUAL_VERSION}${UNITY_ACTUAL_REVISION:+ ($UNITY_ACTUAL_REVISION)}"
 
-if [ ! -s "$results" ]; then
-  echo "check-unity-tests: テスト結果 XML が生成されなかった（Unity 終了コード $status）" >&2
-  grep -E "Exception|Error:|Aborting" "$log" | head -20 >&2
-  exit 1
-fi
-
-summary=$(python3 - "$results" <<'PY'
-import sys
-import xml.etree.ElementTree as ET
-
-root = ET.parse(sys.argv[1]).getroot()
-result = root.attrib.get("result", "")
-total = int(root.attrib.get("total", 0))
-passed = int(root.attrib.get("passed", 0))
-failed = int(root.attrib.get("failed", 0))
-inconclusive = int(root.attrib.get("inconclusive", 0))
-skipped = int(root.attrib.get("skipped", 0))
-print(f"{result} {total} {passed} {failed} {inconclusive} {skipped}")
-if failed > 0 or inconclusive > 0 or result != "Passed":
-    for elem in root.iter():
-        if elem.tag in ("test-case", "test-suite") and elem.attrib.get("result") in ("Failed", "Inconclusive"):
-            name = elem.attrib.get("fullname") or elem.attrib.get("name") or "(unknown)"
-            msg_elem = elem.find("./failure/message")
-            msg = f" - {msg_elem.text.strip()}" if msg_elem is not None and msg_elem.text else ""
-            if elem.tag == "test-case" or msg:
-                print(f"{elem.attrib.get('result').upper()}: {name}{msg}", file=sys.stderr)
-PY
+declare -a verify_args=(
+  "tools/check-engine-evidence.py"
+  "verify-unity-test"
+  "--xml" "$results"
+  "--log" "$log"
+  "--platform" "$platform"
+  "--exit-code" "$status"
+  "--argv-json" "$argv_json"
+  "--tool-version" "$tool_version"
+  "--run-id" "$run_id"
+  "--started-at" "$started_at"
 )
-parse_status=$?
-if [ "$parse_status" -ne 0 ]; then
-  echo "check-unity-tests: テスト結果 XML の解析に失敗した" >&2
-  exit 1
+
+for asm in "${assemblies[@]+"${assemblies[@]}"}"; do
+  verify_args+=("--assembly" "$asm")
+done
+for flt in "${filters[@]+"${filters[@]}"}"; do
+  verify_args+=("--filter" "$flt")
+done
+
+if [ -n "${UK_PLAN:-}" ]; then
+  verify_args+=("--plan" "$UK_PLAN" "--requirement" "$UK_REQUIREMENT")
+elif [ -f "tools/verification-allowed-skips.json" ]; then
+  verify_args+=("--allowed-skips" "tools/verification-allowed-skips.json")
 fi
 
-read -r run_result total passed failed inconclusive skipped <<< "$summary"
-
-if [ "$total" -eq 0 ]; then
-  echo "check-unity-tests: 実行されたテストが 0 件のため失敗扱いとする（--assembly / --filter を確認）" >&2
-  exit 1
+if [ -n "$evidence_dir" ]; then
+  verify_args+=("--evidence-dir" "$evidence_dir")
 fi
 
-if [ "$status" -ne 0 ] || [ "$failed" -gt 0 ] || [ "$inconclusive" -gt 0 ] || [ "$run_result" != "Passed" ]; then
-  echo "check-unity-tests: $platform テストが失敗した（Unity 終了コード $status, result=$run_result, total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped）" >&2
-  exit 1
+python3 "${verify_args[@]}"
+verify_status=$?
+if [ "$verify_status" -ne 0 ]; then
+  exit "$verify_status"
 fi
-
-echo "check-unity-tests: OK (platform=$platform, total=$total, passed=$passed, failed=$failed, inconclusive=$inconclusive, skipped=$skipped)"
 exit 0
