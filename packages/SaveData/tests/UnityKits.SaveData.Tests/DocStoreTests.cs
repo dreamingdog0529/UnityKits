@@ -193,6 +193,41 @@ public class DocStoreTests
         Assert.That(a, Is.EqualTo(1));
         Assert.That(b, Is.EqualTo(1));
     }
+
+    [Test]
+    public void CaptureForEdit_AndTryReplaceForEdit_AppliesOnMatchingVersionAndDefersNotification()
+    {
+        var store = new DocStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
+        DocChange<SamplePlayerData>? observed = null;
+        store.Changed += change => observed = change;
+
+        var snapshot = store.CaptureForEdit();
+        Assert.That(snapshot.Value, Is.EqualTo(new SamplePlayerData(1, "New")));
+
+        var applied = store.TryReplaceForEdit(snapshot.Version, new SamplePlayerData(5, "Edited"), out var notify);
+        Assert.That(applied, Is.True);
+        Assert.That(store.Value, Is.EqualTo(new SamplePlayerData(5, "Edited")));
+        Assert.That(observed, Is.Null, "notification must be returned to execute outside the mutation lock");
+        Assert.That((object?)notify, Is.Not.Null);
+
+        notify!();
+        Assert.That(observed, Is.Not.Null);
+        Assert.That(observed!.Value.Previous, Is.EqualTo(new SamplePlayerData(1, "New")));
+        Assert.That(observed.Value.Current, Is.EqualTo(new SamplePlayerData(5, "Edited")));
+    }
+
+    [Test]
+    public void TryReplaceForEdit_StaleVersion_ReturnsFalseWithoutMutating()
+    {
+        var store = new DocStore<SamplePlayerData>(() => new SamplePlayerData(1, "New"));
+        var snapshot = store.CaptureForEdit();
+        store.Replace(new SamplePlayerData(2, "Newer"));
+
+        var applied = store.TryReplaceForEdit(snapshot.Version, new SamplePlayerData(9, "Stale"), out var notify);
+        Assert.That(applied, Is.False);
+        Assert.That((object?)notify, Is.Null);
+        Assert.That(store.Value, Is.EqualTo(new SamplePlayerData(2, "Newer")));
+    }
 }
 
 [MemoryPackable(GenerateType.VersionTolerant)]

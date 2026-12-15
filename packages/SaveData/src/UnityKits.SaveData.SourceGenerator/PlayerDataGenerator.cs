@@ -34,10 +34,12 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
         "Committed",
         "DirtyChanged",
         "LoadAsync",
+        "ReloadDiscardingChangesAsync",
         "CommitAsync",
         "SuppressNotifications",
         "AddValidator",
         "DisposeAsync",
+        "AutoCommitOnDispose",
         "OpenAsync",
         "AddDocument",
         "AddCollection",
@@ -445,18 +447,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 $"{indent}    /// 破棄時に未保存の変更があればコミットする。PlayerDataSession 属性の AutoCommitOnDispose で宣言された動作"
             );
             sb.AppendLine($"{indent}    /// </summary>");
-            sb.AppendLine($"{indent}    public override async {valueTaskName} DisposeAsync()");
-            sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        try");
-            sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            if (IsDirty)");
-            sb.AppendLine($"{indent}                await CommitAsync().ConfigureAwait(false);");
-            sb.AppendLine($"{indent}        }}");
-            sb.AppendLine($"{indent}        finally");
-            sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            await base.DisposeAsync().ConfigureAwait(false);");
-            sb.AppendLine($"{indent}        }}");
-            sb.AppendLine($"{indent}    }}");
+            sb.AppendLine($"{indent}    protected override bool AutoCommitOnDispose => true;");
         }
 
         sb.AppendLine($"{indent}}}");

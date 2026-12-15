@@ -39,7 +39,7 @@ public static class SaveDataDebugExtensions
             ),
             SignalNode.Button(
                 $"{controlPrefix}.reload",
-                () => actionGate.Run(async () => await session.LoadAsync().ConfigureAwait(false)),
+                () => actionGate.Run(() => session.ReloadDiscardingChangesAsync()),
                 label: "Reload",
                 isEnabled: () => !actionGate.IsRunning
             ),

@@ -1,4 +1,6 @@
 #if UNITYKITS_SAVEDATA_DEBUG
+using System;
+using System.Threading;
 using System.Threading.Tasks;
 using NUnit.Framework;
 using UnityKits.Debug.Signals;
@@ -68,6 +70,76 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
             Assert.That((await hub.InvokeAsync("savedata.commit")).IsSuccess, Is.False);
             Assert.That((await hub.InvokeAsync("savedata.reload")).IsSuccess, Is.False);
             Assert.That((await hub.InvokeAsync("savedata.resetToDefaults")).IsSuccess, Is.False);
+        }
+
+        [Test]
+        public async Task DebugAdapter_ReloadControl_DiscardsDirtyChangesWhileNormalLoadRejectsDirty()
+        {
+            using var hub = SignalHost.Create().Build();
+            var backend = SaveBackend.InMemory();
+            var session = new UnityTestSession(backend);
+            using var binding = session.BindDebug(hub, sectionName: "savedata", controlPrefix: "savedata");
+
+            session.Profile.Replace(new UnityTestProfile { Name = "SavedHero", Level = 10 });
+            await session.CommitAsync();
+
+            session.Profile.Replace(new UnityTestProfile { Name = "DirtyHero", Level = 99 });
+            Assert.That(session.IsDirty, Is.True);
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await session.LoadAsync());
+            Assert.That(session.Profile.Value.Name, Is.EqualTo("DirtyHero"));
+            Assert.That(session.IsDirty, Is.True);
+
+            var reloadResult = await hub.InvokeAsync("savedata.reload");
+            Assert.That(reloadResult.IsSuccess, Is.True);
+            await Task.Delay(50);
+
+            Assert.That(session.IsDirty, Is.False);
+            Assert.That(session.Profile.Value.Name, Is.EqualTo("SavedHero"));
+            Assert.That(session.Profile.Value.Level, Is.EqualTo(10));
+        }
+
+        [Test]
+        public async Task DebugAdapter_ReloadControl_PreparationFailurePreservesDirtyChanges()
+        {
+            using var hub = SignalHost.Create().Build();
+            var inner = SaveBackend.InMemory();
+            var backend = new FailingReadBackend(inner);
+            var session = new UnityTestSession(backend);
+            using var binding = session.BindDebug(hub, sectionName: "savedata", controlPrefix: "savedata");
+
+            session.Profile.Replace(new UnityTestProfile { Name = "SavedHero", Level = 10 });
+            await session.CommitAsync();
+
+            session.Profile.Replace(new UnityTestProfile { Name = "UnsavedHero", Level = 77 });
+            backend.FailNextRead = true;
+
+            var reloadResult = await hub.InvokeAsync("savedata.reload");
+            Assert.That(reloadResult.IsSuccess, Is.True);
+            await Task.Delay(50);
+
+            Assert.That(session.IsDirty, Is.True);
+            Assert.That(session.Profile.Value.Name, Is.EqualTo("UnsavedHero"));
+            Assert.That(session.Profile.Value.Level, Is.EqualTo(77));
+        }
+
+        private sealed class FailingReadBackend : ISaveBackend
+        {
+            private readonly ISaveBackend _inner;
+
+            public FailingReadBackend(ISaveBackend inner) => _inner = inner;
+
+            public bool FailNextRead { get; set; }
+
+            public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+            {
+                if (FailNextRead)
+                    throw new InvalidOperationException("Simulated read failure.");
+                return _inner.ReadAsync(cancellationToken);
+            }
+
+            public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
+                _inner.WriteAsync(bundle, cancellationToken);
         }
     }
 }

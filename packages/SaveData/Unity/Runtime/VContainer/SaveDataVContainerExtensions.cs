@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO.Compression;
 using System.Threading;
 using System.Threading.Tasks;
@@ -150,6 +151,7 @@ internal sealed class SaveDataSessionScope<TSession> : IDisposable
 {
     private readonly ISaveBackend _backend;
     private int _disposed;
+    private Task? _pendingDispose;
 
     public SaveDataSessionScope(TSession session, ISaveBackend backend)
     {
@@ -159,27 +161,59 @@ internal sealed class SaveDataSessionScope<TSession> : IDisposable
 
     public TSession Session { get; }
 
+    internal Task? PendingDispose => Volatile.Read(ref _pendingDispose);
+
     public void Dispose()
     {
         if (Interlocked.Exchange(ref _disposed, 1) != 0)
             return;
 
+        ValueTask disposeTask;
         try
         {
-            var disposeTask = Session.DisposeAsync();
-            if (disposeTask.IsCompletedSuccessfully)
+            disposeTask = Session.DisposeAsync();
+        }
+        catch
+        {
+            DisposeBackend();
+            throw;
+        }
+
+        if (disposeTask.IsCompleted)
+        {
+            try
             {
                 disposeTask.GetAwaiter().GetResult();
             }
-            else
+            finally
             {
-                Task.Run(async () => await disposeTask.ConfigureAwait(false)).GetAwaiter().GetResult();
+                DisposeBackend();
             }
+            return;
+        }
+
+        Volatile.Write(ref _pendingDispose, CompleteDisposeAsync(disposeTask));
+    }
+
+    private async Task CompleteDisposeAsync(ValueTask disposeTask)
+    {
+        try
+        {
+            await disposeTask.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"[SaveData] Async session dispose failed: {ex}");
         }
         finally
         {
-            (_backend as IDisposable)?.Dispose();
+            DisposeBackend();
         }
+    }
+
+    private void DisposeBackend()
+    {
+        (_backend as IDisposable)?.Dispose();
     }
 }
 

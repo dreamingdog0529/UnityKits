@@ -1,5 +1,5 @@
 using System;
-using System.Threading;
+using UnityKits.SaveData.Sessions;
 
 namespace UnityKits.SaveData.Documents;
 
@@ -8,23 +8,39 @@ public sealed class DocStore<T> : IDoc<T>
 {
     private readonly Func<T> _initialValueFactory;
     private readonly Func<bool>? _onMutated;
-    private readonly object _pendingGate = new();
+    private readonly SaveSession? _owner;
+    private readonly object _mutationLock;
     private T _current;
     private long _version;
     private long _cleanVersion;
     private DocChange<T>? _pendingChange;
 
     public DocStore(Func<T> initialValueFactory, Func<bool>? onMutated = null)
+        : this(initialValueFactory, onMutated, owner: null, mutationLock: new object()) { }
+
+    internal DocStore(Func<T> initialValueFactory, SaveSession owner, object mutationLock)
+        : this(initialValueFactory, onMutated: null, owner, mutationLock) { }
+
+    private DocStore(Func<T> initialValueFactory, Func<bool>? onMutated, SaveSession? owner, object mutationLock)
     {
         _initialValueFactory = initialValueFactory ?? throw new ArgumentNullException(nameof(initialValueFactory));
         _current = _initialValueFactory()
             ?? throw new InvalidOperationException("initialValueFactory must not return null.");
         _onMutated = onMutated;
+        _owner = owner;
+        _mutationLock = mutationLock ?? throw new ArgumentNullException(nameof(mutationLock));
         _version = 0;
         _cleanVersion = 0;
     }
 
-    public T Value => Volatile.Read(ref _current)!;
+    public T Value
+    {
+        get
+        {
+            lock (_mutationLock)
+                return _current;
+        }
+    }
 
     public event Action<DocChange<T>>? Changed;
 
@@ -32,12 +48,25 @@ public sealed class DocStore<T> : IDoc<T>
     {
         get
         {
-            var version = Volatile.Read(ref _version);
-            return version != Volatile.Read(ref _cleanVersion);
+            lock (_mutationLock)
+                return _version != _cleanVersion;
         }
     }
 
-    internal long Version => Volatile.Read(ref _version);
+    internal long Version
+    {
+        get
+        {
+            lock (_mutationLock)
+                return _version;
+        }
+    }
+
+    internal T ValueUnsafe => _current;
+
+    internal long VersionUnsafe => _version;
+
+    internal bool IsDirtyUnsafe => _version != _cleanVersion;
 
     public T Update(Func<T, T> updater)
     {
@@ -51,17 +80,35 @@ public sealed class DocStore<T> : IDoc<T>
         if (updater is null)
             throw new ArgumentNullException(nameof(updater));
 
-        T before,
-            after;
-        do
+        T before;
+        T after;
+        long beforeVersion;
+        Action? notify;
+        while (true)
         {
-            before = Volatile.Read(ref _current)!;
-            after = updater(state, before) ?? throw new InvalidOperationException("updater must not return null.");
-        } while (Interlocked.CompareExchange(ref _current, after, before) != before);
+            lock (_mutationLock)
+            {
+                _owner?.ThrowIfClosingOrClosedLocked();
+                before = _current;
+                beforeVersion = _version;
+            }
 
-        Interlocked.Increment(ref _version);
-        var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new DocChange<T>(before, after), suppressed);
+            after = updater(state, before) ?? throw new InvalidOperationException("updater must not return null.");
+
+            lock (_mutationLock)
+            {
+                _owner?.ThrowIfClosingOrClosedLocked();
+                if (!ReferenceEquals(_current, before) || _version != beforeVersion)
+                    continue;
+
+                _current = after;
+                _version++;
+                notify = PrepareMutationNotificationLocked(new DocChange<T>(before, after));
+                break;
+            }
+        }
+
+        notify?.Invoke();
         return after;
     }
 
@@ -70,46 +117,87 @@ public sealed class DocStore<T> : IDoc<T>
         if (value is null)
             throw new ArgumentNullException(nameof(value));
 
-        var before = Interlocked.Exchange(ref _current, value)!;
-        Interlocked.Increment(ref _version);
-        var suppressed = _onMutated?.Invoke() ?? false;
-        RaiseChanged(new DocChange<T>(before, value), suppressed);
+        Action? notify;
+        lock (_mutationLock)
+        {
+            _owner?.ThrowIfClosingOrClosedLocked();
+            var before = _current;
+            _current = value;
+            _version++;
+            notify = PrepareMutationNotificationLocked(new DocChange<T>(before, value));
+        }
+
+        notify?.Invoke();
         return value;
     }
 
+    internal EditSnapshot CaptureForEdit()
+    {
+        lock (_mutationLock)
+            return new EditSnapshot(_version, _current);
+    }
+
+    internal bool TryReplaceForEdit(long expected, object prepared, out Action? notify)
+    {
+        if (prepared is null)
+            throw new ArgumentNullException(nameof(prepared));
+        if (prepared is not T typed)
+            throw new ArgumentException($"Expected value of type '{typeof(T).FullName}'.", nameof(prepared));
+
+        lock (_mutationLock)
+        {
+            _owner?.ThrowIfClosingOrClosedLocked();
+            if (_version != expected)
+            {
+                notify = null;
+                return false;
+            }
+
+            var before = _current;
+            _current = typed;
+            _version++;
+            notify = PrepareMutationNotificationLocked(new DocChange<T>(before, typed));
+            return true;
+        }
+    }
+
+    internal T CreateInitialValue() =>
+        _initialValueFactory() ?? throw new InvalidOperationException("initialValueFactory must not return null.");
+
     internal void ResetToDefault()
     {
-        var initial = _initialValueFactory()
-            ?? throw new InvalidOperationException("initialValueFactory must not return null.");
+        var initial = CreateInitialValue();
         Replace(initial);
     }
 
-    internal void ReplaceFromLoad(T value)
+    internal void ApplyLoadedLocked(T value)
     {
-        if (value is null)
-            throw new ArgumentNullException(nameof(value));
-        Volatile.Write(ref _current, value);
-        var v = Interlocked.Increment(ref _version);
-        Volatile.Write(ref _cleanVersion, v);
-        lock (_pendingGate)
-            _pendingChange = null;
+        _current = value;
+        _version++;
+        _cleanVersion = _version;
+        _pendingChange = null;
     }
 
-    internal void MarkCleanAt(long version)
+    internal bool MarkCleanAtLocked(long version)
     {
-        if (Volatile.Read(ref _version) == version)
-            Volatile.Write(ref _cleanVersion, version);
+        if (_version == version)
+        {
+            _cleanVersion = version;
+            return true;
+        }
+        return false;
     }
 
-    internal void MarkClean()
+    internal void MarkCleanLocked()
     {
-        Volatile.Write(ref _cleanVersion, Volatile.Read(ref _version));
+        _cleanVersion = _version;
+        _pendingChange = null;
     }
 
     internal void FlushPendingNotifications()
     {
         DocChange<T>? pending;
-        lock (_pendingGate)
+        lock (_mutationLock)
         {
             pending = _pendingChange;
             if (pending is null)
@@ -119,20 +207,55 @@ public sealed class DocStore<T> : IDoc<T>
         Changed?.Invoke(pending.Value);
     }
 
-    private void RaiseChanged(DocChange<T> change, bool suppressed)
+    private Action? PrepareMutationNotificationLocked(DocChange<T> change)
     {
-        if (suppressed)
+        Action? dirtyNotify = null;
+        bool suppressed;
+        if (_owner is not null)
         {
-            lock (_pendingGate)
+            suppressed = _owner.RecordMutationLocked(out dirtyNotify);
+        }
+        else if (_onMutated is not null)
+        {
+            var onMutated = _onMutated;
+            return () =>
             {
-                if (_pendingChange is { } existing)
-                    _pendingChange = new DocChange<T>(existing.Previous, change.Current);
-                else
-                    _pendingChange = change;
-            }
-            return;
+                var isSuppressed = onMutated();
+                if (isSuppressed)
+                {
+                    lock (_mutationLock)
+                        RecordPendingChangeLocked(change);
+                    return;
+                }
+                Changed?.Invoke(change);
+            };
+        }
+        else
+        {
+            suppressed = false;
         }
 
-        Changed?.Invoke(change);
+        if (suppressed)
+        {
+            RecordPendingChangeLocked(change);
+            return null;
+        }
+
+        if (dirtyNotify is null && Changed is null)
+            return null;
+
+        return () =>
+        {
+            dirtyNotify?.Invoke();
+            Changed?.Invoke(change);
+        };
+    }
+
+    private void RecordPendingChangeLocked(DocChange<T> change)
+    {
+        if (_pendingChange is { } existing)
+            _pendingChange = new DocChange<T>(existing.Previous, change.Current);
+        else
+            _pendingChange = change;
     }
 }

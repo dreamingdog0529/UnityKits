@@ -677,8 +677,37 @@ public class PlayerDataGeneratorTests
             text.IndexOf("Profile =>", StringComparison.Ordinal),
             Is.LessThan(text.IndexOf("OpenAsync", StringComparison.Ordinal))
         );
-        Assert.That(text, Does.Contain("AutoCommitOnDispose"));
-        Assert.That(text, Does.Contain("public override async ValueTask DisposeAsync()"));
+        Assert.That(text, Does.Contain("protected override bool AutoCommitOnDispose => true;"));
+        Assert.That(text, Does.Not.Contain("DisposeAsync"));
+    }
+
+    [Test]
+    public void ReservedPropertyName_NewSessionMembers_ReportPD0010()
+    {
+        const string source = """
+            using MemoryPack;
+            using UnityKits.SaveData;
+            using UnityKits.SaveData.Schema;
+
+            namespace Sample;
+
+            [PlayerDataSession]
+            [PlayerDataSingle(typeof(PlayerProfile), "AutoCommitOnDispose")]
+            [PlayerDataSingle(typeof(PlayerProfile), "ReloadDiscardingChangesAsync")]
+            public partial class GameSave
+            {
+            }
+
+            [MemoryPackable(GenerateType.VersionTolerant)]
+            public partial class PlayerProfile
+            {
+                [MemoryPackOrder(0)] public int Level { get; set; }
+            }
+            """;
+
+        var (diagnostics, _) = RunGenerator(source);
+
+        Assert.That(diagnostics.Count(d => d.Id == "PD0010"), Is.EqualTo(2));
     }
 
     [Test]
