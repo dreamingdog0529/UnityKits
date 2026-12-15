@@ -87,6 +87,13 @@ namespace UnityKits.Destruction
         }
     }
 
+    internal enum ClusterCreationFaultPoint
+    {
+        AfterChunkEntityCreated,
+        AfterCompoundColliderCreated,
+        AfterPhysicsColliderAdded,
+    }
+
     public static class DestructionFactory
     {
         public static RuntimeClusterHandle CreateCluster(
@@ -95,7 +102,31 @@ namespace UnityKits.Destruction
             ClusterCreationSettings settings
         )
         {
-            return CreateClusterInternal(entityManager, chunks, settings, default, ownsSharedCollider: false);
+            return CreateClusterInternal(
+                entityManager,
+                chunks,
+                settings,
+                default,
+                ownsSharedCollider: false,
+                faultInjector: null
+            );
+        }
+
+        internal static RuntimeClusterHandle CreateCluster(
+            EntityManager entityManager,
+            NativeArray<ChunkBuildInput> chunks,
+            ClusterCreationSettings settings,
+            Action<ClusterCreationFaultPoint> faultInjector
+        )
+        {
+            return CreateClusterInternal(
+                entityManager,
+                chunks,
+                settings,
+                default,
+                ownsSharedCollider: false,
+                faultInjector: faultInjector
+            );
         }
 
         public static RuntimeClusterHandle CreateGridCluster(
@@ -108,15 +139,42 @@ namespace UnityKits.Destruction
             float strainThreshold = DestructionConstants.DefaultStrainThreshold
         )
         {
+            return CreateGridCluster(
+                entityManager,
+                dimensions,
+                chunkSize,
+                settings,
+                anchorBottomLayer,
+                chunkMass,
+                strainThreshold,
+                faultInjector: null
+            );
+        }
+
+        internal static RuntimeClusterHandle CreateGridCluster(
+            EntityManager entityManager,
+            int3 dimensions,
+            float3 chunkSize,
+            ClusterCreationSettings settings,
+            bool anchorBottomLayer,
+            float chunkMass,
+            float strainThreshold,
+            Action<ClusterCreationFaultPoint> faultInjector
+        )
+        {
             var dim = math.max(new int3(1), dimensions);
             var size = math.max(new float3(DestructionConstants.MinColliderExtent * 2f), chunkSize);
             var halfExtents = size * 0.5f;
             var total = dim.x * dim.y * dim.z;
             var offset = new float3(dim.x - 1, dim.y - 1, dim.z - 1) * size * 0.5f;
 
-            var inputs = new NativeArray<ChunkBuildInput>(total, Allocator.Temp);
+            var inputs = default(NativeArray<ChunkBuildInput>);
+            BlobAssetReference<Collider> sharedBoxCollider = default;
+            var sharedColliderTransferred = false;
+
             try
             {
+                inputs = new NativeArray<ChunkBuildInput>(total, Allocator.Temp);
                 var idx = 0;
                 for (var y = 0; y < dim.y; y++)
                 {
@@ -137,23 +195,37 @@ namespace UnityKits.Destruction
                     }
                 }
 
-                var sharedBoxCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
+                sharedBoxCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
                     DestructibleGraphBuilder.ComputeInsetHalfExtents(halfExtents),
                     CollisionFilter.Default,
                     DestructibleGraphBuilder.CreateCollisionEventMaterial()
                 );
 
+                sharedColliderTransferred = true;
                 return CreateClusterInternal(
                     entityManager,
                     inputs,
                     settings,
                     sharedBoxCollider,
-                    ownsSharedCollider: true
+                    ownsSharedCollider: true,
+                    faultInjector: faultInjector
                 );
+            }
+            catch
+            {
+                if (!sharedColliderTransferred && sharedBoxCollider.IsCreated)
+                {
+                    sharedBoxCollider.Dispose();
+                }
+
+                throw;
             }
             finally
             {
-                inputs.Dispose();
+                if (inputs.IsCreated)
+                {
+                    inputs.Dispose();
+                }
             }
         }
 
@@ -162,7 +234,8 @@ namespace UnityKits.Destruction
             NativeArray<ChunkBuildInput> chunks,
             ClusterCreationSettings settings,
             BlobAssetReference<Collider> sharedChunkCollider,
-            bool ownsSharedCollider
+            bool ownsSharedCollider,
+            Action<ClusterCreationFaultPoint> faultInjector
         )
         {
             var count = chunks.Length;
@@ -176,17 +249,27 @@ namespace UnityKits.Destruction
                 throw new ArgumentException("At least one chunk is required.", nameof(chunks));
             }
 
-            var ownedColliders = new List<BlobAssetReference<Collider>>(ownsSharedCollider ? 2 : count + 1);
-            if (ownsSharedCollider && sharedChunkCollider.IsCreated)
-            {
-                ownedColliders.Add(sharedChunkCollider);
-            }
-
+            Entity[] createdEntities = null;
+            var createdEntityCount = 0;
+            List<BlobAssetReference<Collider>> ownedColliders = null;
+            var sharedColliderTracked = false;
             BlobAssetReference<DestructibleGraphBlob> graphBlob = default;
-            var compoundChildren = new NativeArray<CompoundCollider.ColliderBlobInstance>(count, Allocator.Temp);
+            var compoundChildren = default(NativeArray<CompoundCollider.ColliderBlobInstance>);
+            var chunkElements = default(NativeArray<ClusterChunkElement>);
+            var ownershipTransferred = false;
 
             try
             {
+                createdEntities = new Entity[count + 1];
+                ownedColliders = new List<BlobAssetReference<Collider>>(ownsSharedCollider ? 2 : count + 1);
+                if (ownsSharedCollider && sharedChunkCollider.IsCreated)
+                {
+                    ownedColliders.Add(sharedChunkCollider);
+                    sharedColliderTracked = true;
+                }
+
+                compoundChildren = new NativeArray<CompoundCollider.ColliderBlobInstance>(count, Allocator.Temp);
+
                 graphBlob = DestructibleGraphBuilder.Build(
                     chunks,
                     settings.ProximityTolerance,
@@ -197,6 +280,8 @@ namespace UnityKits.Destruction
                 var filter = CollisionFilter.Default;
                 var material = DestructibleGraphBuilder.CreateCollisionEventMaterial();
                 var clusterEntity = entityManager.CreateEntity();
+                createdEntities[createdEntityCount++] = clusterEntity;
+
                 var worldRot = math.normalizesafe(settings.WorldRotation);
                 var clusterTransform = LocalTransform.FromPositionRotation(settings.WorldPosition, worldRot);
                 var clusterLtw = new LocalToWorld { Value = float4x4.TRS(settings.WorldPosition, worldRot, 1f) };
@@ -204,79 +289,81 @@ namespace UnityKits.Destruction
                 entityManager.AddComponentData(clusterEntity, clusterTransform);
                 entityManager.AddComponentData(clusterEntity, clusterLtw);
 
-                var chunkElements = new NativeArray<ClusterChunkElement>(count, Allocator.Temp);
+                chunkElements = new NativeArray<ClusterChunkElement>(count, Allocator.Temp);
                 var totalMass = 0f;
 
-                try
+                for (var i = 0; i < count; i++)
                 {
-                    for (var i = 0; i < count; i++)
+                    ref var node = ref graphBlob.Value.Nodes[i];
+                    totalMass += node.Mass;
+
+                    var chunkEntity = entityManager.CreateEntity();
+                    createdEntities[createdEntityCount++] = chunkEntity;
+
+                    var chunkWorldPos = settings.WorldPosition + math.rotate(worldRot, node.LocalPosition);
+                    var chunkWorldRot = math.mul(worldRot, node.LocalRotation);
+
+                    entityManager.AddComponentData(
+                        chunkEntity,
+                        LocalTransform.FromPositionRotation(node.LocalPosition, node.LocalRotation)
+                    );
+                    entityManager.AddComponentData(
+                        chunkEntity,
+                        new LocalToWorld { Value = float4x4.TRS(chunkWorldPos, chunkWorldRot, 1f) }
+                    );
+                    entityManager.AddComponentData(chunkEntity, new Parent { Value = clusterEntity });
+                    entityManager.AddComponentData(
+                        chunkEntity,
+                        new ChunkTag { ClusterEntity = clusterEntity, ChunkIndex = i }
+                    );
+
+                    BlobAssetReference<Collider> chunkCollider;
+                    if (chunks[i].CustomCollider.IsCreated)
                     {
-                        ref var node = ref graphBlob.Value.Nodes[i];
-                        totalMass += node.Mass;
-
-                        var chunkEntity = entityManager.CreateEntity();
-                        var chunkWorldPos = settings.WorldPosition + math.rotate(worldRot, node.LocalPosition);
-                        var chunkWorldRot = math.mul(worldRot, node.LocalRotation);
-
-                        entityManager.AddComponentData(
-                            chunkEntity,
-                            LocalTransform.FromPositionRotation(node.LocalPosition, node.LocalRotation)
+                        chunkCollider = chunks[i].CustomCollider;
+                    }
+                    else if (sharedChunkCollider.IsCreated)
+                    {
+                        chunkCollider = sharedChunkCollider;
+                    }
+                    else
+                    {
+                        chunkCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
+                            DestructibleGraphBuilder.ComputeInsetHalfExtents(node.HalfExtents),
+                            filter,
+                            material
                         );
-                        entityManager.AddComponentData(
-                            chunkEntity,
-                            new LocalToWorld { Value = float4x4.TRS(chunkWorldPos, chunkWorldRot, 1f) }
-                        );
-                        entityManager.AddComponentData(chunkEntity, new Parent { Value = clusterEntity });
-                        entityManager.AddComponentData(
-                            chunkEntity,
-                            new ChunkTag { ClusterEntity = clusterEntity, ChunkIndex = i }
-                        );
-
-                        BlobAssetReference<Collider> chunkCollider;
-                        if (chunks[i].CustomCollider.IsCreated)
-                        {
-                            chunkCollider = chunks[i].CustomCollider;
-                        }
-                        else if (sharedChunkCollider.IsCreated)
-                        {
-                            chunkCollider = sharedChunkCollider;
-                        }
-                        else
-                        {
-                            chunkCollider = DestructibleGraphBuilder.CreateChunkBoxCollider(
-                                DestructibleGraphBuilder.ComputeInsetHalfExtents(node.HalfExtents),
-                                filter,
-                                material
-                            );
-                            ownedColliders.Add(chunkCollider);
-                        }
-
-                        compoundChildren[i] = new CompoundCollider.ColliderBlobInstance
-                        {
-                            Collider = chunkCollider,
-                            CompoundFromChild = new RigidTransform(node.LocalRotation, node.LocalPosition),
-                            Entity = chunkEntity,
-                        };
-
-                        chunkElements[i] = new ClusterChunkElement
-                        {
-                            ChunkEntity = chunkEntity,
-                            ChunkCollider = chunkCollider,
-                            AccumulatedStrain = 0f,
-                            AccumulatedLinearImpulse = float3.zero,
-                            AccumulatedAngularImpulse = float3.zero,
-                            State = ChunkState.Attached,
-                            DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId,
-                        };
+                        ownedColliders.Add(chunkCollider);
                     }
 
-                    var chunkBuffer = entityManager.AddBuffer<ClusterChunkElement>(clusterEntity);
-                    chunkBuffer.CopyFrom(chunkElements);
+                    compoundChildren[i] = new CompoundCollider.ColliderBlobInstance
+                    {
+                        Collider = chunkCollider,
+                        CompoundFromChild = new RigidTransform(node.LocalRotation, node.LocalPosition),
+                        Entity = chunkEntity,
+                    };
+
+                    chunkElements[i] = new ClusterChunkElement
+                    {
+                        ChunkEntity = chunkEntity,
+                        ChunkCollider = chunkCollider,
+                        AccumulatedStrain = 0f,
+                        AccumulatedLinearImpulse = float3.zero,
+                        AccumulatedAngularImpulse = float3.zero,
+                        State = ChunkState.Attached,
+                        DetachmentGroupId = DestructionConstants.UnassignedDetachmentGroupId,
+                    };
+
+                    if (faultInjector != null)
+                    {
+                        faultInjector(ClusterCreationFaultPoint.AfterChunkEntityCreated);
+                    }
                 }
-                finally
-                {
-                    chunkElements.Dispose();
-                }
+
+                var chunkBuffer = entityManager.AddBuffer<ClusterChunkElement>(clusterEntity);
+                chunkBuffer.CopyFrom(chunkElements);
+                chunkElements.Dispose();
+                chunkElements = default;
 
                 var edgeCount = graphBlob.Value.Edges.Length;
                 var edgeBuffer = entityManager.AddBuffer<ActiveEdgeElement>(clusterEntity);
@@ -288,6 +375,11 @@ namespace UnityKits.Destruction
 
                 var compoundCollider = CompoundCollider.Create(compoundChildren);
                 ownedColliders.Add(compoundCollider);
+
+                if (faultInjector != null)
+                {
+                    faultInjector(ClusterCreationFaultPoint.AfterCompoundColliderCreated);
+                }
 
                 entityManager.AddComponentData(
                     clusterEntity,
@@ -310,6 +402,12 @@ namespace UnityKits.Destruction
                 );
 
                 entityManager.AddComponentData(clusterEntity, new PhysicsCollider { Value = compoundCollider });
+
+                if (faultInjector != null)
+                {
+                    faultInjector(ClusterCreationFaultPoint.AfterPhysicsColliderAdded);
+                }
+
                 entityManager.AddSharedComponent(clusterEntity, new PhysicsWorldIndex());
 
                 if (!settings.IsStaticCluster)
@@ -321,31 +419,147 @@ namespace UnityKits.Destruction
                             PhysicsMass.CreateDynamic(compoundCollider.Value.MassProperties, totalMass)
                         );
                     }
+
                     entityManager.AddComponentData(clusterEntity, new PhysicsVelocity());
                 }
 
-                return new RuntimeClusterHandle(clusterEntity, graphBlob, ownedColliders);
+                var handle = new RuntimeClusterHandle(clusterEntity, graphBlob, ownedColliders);
+                ownershipTransferred = true;
+                return handle;
             }
-            catch
+            catch (Exception originalException)
             {
-                if (graphBlob.IsCreated)
+                if (!ownershipTransferred)
                 {
-                    graphBlob.Dispose();
-                }
-
-                for (var i = 0; i < ownedColliders.Count; i++)
-                {
-                    if (ownedColliders[i].IsCreated)
-                    {
-                        ownedColliders[i].Dispose();
-                    }
+                    RollbackCreatedCluster(
+                        entityManager,
+                        createdEntities,
+                        createdEntityCount,
+                        graphBlob,
+                        ownedColliders,
+                        sharedChunkCollider,
+                        ownsSharedCollider && !sharedColliderTracked,
+                        originalException
+                    );
                 }
 
                 throw;
             }
             finally
             {
-                compoundChildren.Dispose();
+                if (chunkElements.IsCreated)
+                {
+                    chunkElements.Dispose();
+                }
+
+                if (compoundChildren.IsCreated)
+                {
+                    compoundChildren.Dispose();
+                }
+            }
+        }
+
+        private static void RollbackCreatedCluster(
+            EntityManager entityManager,
+            Entity[] createdEntities,
+            int createdEntityCount,
+            BlobAssetReference<DestructibleGraphBlob> graphBlob,
+            List<BlobAssetReference<Collider>> ownedColliders,
+            BlobAssetReference<Collider> untrackedSharedCollider,
+            bool ownsUntrackedSharedCollider,
+            Exception originalException
+        )
+        {
+            if (createdEntities != null && createdEntityCount > 0)
+            {
+                try
+                {
+                    entityManager.CompleteAllTrackedJobs();
+
+                    for (var i = createdEntityCount - 1; i >= 0; i--)
+                    {
+                        var entity = createdEntities[i];
+                        if (entity == Entity.Null || !entityManager.Exists(entity))
+                        {
+                            continue;
+                        }
+
+                        if (entityManager.HasComponent<PhysicsCollider>(entity))
+                        {
+                            entityManager.RemoveComponent<PhysicsCollider>(entity);
+                        }
+
+                        if (entityManager.HasComponent<Parent>(entity))
+                        {
+                            entityManager.RemoveComponent<Parent>(entity);
+                        }
+
+                        if (entityManager.HasComponent<DestructibleCluster>(entity))
+                        {
+                            entityManager.RemoveComponent<DestructibleCluster>(entity);
+                        }
+
+                        if (entityManager.HasComponent<ClusterChunkElement>(entity))
+                        {
+                            entityManager.RemoveComponent<ClusterChunkElement>(entity);
+                        }
+
+                        entityManager.DestroyEntity(entity);
+                    }
+
+                    for (var i = 0; i < createdEntityCount; i++)
+                    {
+                        var entity = createdEntities[i];
+                        if (entity != Entity.Null && entityManager.Exists(entity))
+                        {
+                            throw new InvalidOperationException(
+                                "Rollback failed to destroy one or more created entities."
+                            );
+                        }
+                    }
+                }
+                catch (Exception rollbackException)
+                {
+                    throw new AggregateException(
+                        "Cluster creation failed and entity rollback did not complete; owned blobs were retained to prevent dangling references.",
+                        originalException,
+                        rollbackException
+                    );
+                }
+            }
+
+            try
+            {
+                if (ownedColliders != null)
+                {
+                    for (var i = ownedColliders.Count - 1; i >= 0; i--)
+                    {
+                        if (ownedColliders[i].IsCreated)
+                        {
+                            ownedColliders[i].Dispose();
+                        }
+                    }
+
+                    ownedColliders.Clear();
+                }
+
+                if (ownsUntrackedSharedCollider && untrackedSharedCollider.IsCreated)
+                {
+                    untrackedSharedCollider.Dispose();
+                }
+
+                if (graphBlob.IsCreated)
+                {
+                    graphBlob.Dispose();
+                }
+            }
+            catch (Exception disposeException)
+            {
+                throw new AggregateException(
+                    "Cluster creation failed and owned blob disposal threw an exception during rollback.",
+                    originalException,
+                    disposeException
+                );
             }
         }
     }

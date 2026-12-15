@@ -1,3 +1,4 @@
+using System;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Entities;
@@ -1317,6 +1318,182 @@ namespace UnityKits.Destruction.Tests
             Assert.That(minClamped.x, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
             Assert.That(minClamped.y, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
             Assert.That(minClamped.z, Is.EqualTo(DestructionConstants.MinColliderExtent).Within(1e-6f));
+        }
+
+        [Test]
+        public void CreateCluster_FaultAfterChunkEntityCreated_RollsBackEntitiesKeepsBorrowedColliderAndExistingEntities()
+        {
+            AssertCreateClusterRollbackOnFault(ClusterCreationFaultPoint.AfterChunkEntityCreated);
+        }
+
+        [Test]
+        public void CreateCluster_FaultAfterCompoundColliderCreated_RollsBackEntitiesKeepsBorrowedColliderAndExistingEntities()
+        {
+            AssertCreateClusterRollbackOnFault(ClusterCreationFaultPoint.AfterCompoundColliderCreated);
+        }
+
+        [Test]
+        public void CreateCluster_FaultAfterPhysicsColliderAdded_RollsBackEntitiesKeepsBorrowedColliderAndExistingEntities()
+        {
+            AssertCreateClusterRollbackOnFault(ClusterCreationFaultPoint.AfterPhysicsColliderAdded);
+        }
+
+        [Test]
+        public void CreateGridCluster_FaultAfterPhysicsColliderAdded_RollsBackEntitiesAndKeepsExistingEntities()
+        {
+            var em = _testWorld.EntityManager;
+            var existingPosition = new float3(-4f, 2f, 1f);
+            var existingVelocity = new float3(0.5f, 0f, -0.25f);
+            var existingEntity = _testWorld.CreateDynamicProjectileBox(
+                position: existingPosition,
+                halfExtents: new float3(0.5f),
+                mass: 3f,
+                linearVelocity: existingVelocity,
+                gravityFactor: 0f
+            );
+            var existingCollider = em.GetComponentData<PhysicsCollider>(existingEntity).Value;
+            var baselineEntityCount = em.UniversalQuery.CalculateEntityCount();
+            const string expectedMessage = "Injected grid cluster creation failure.";
+
+            var thrown = Assert.Throws<InvalidOperationException>(() =>
+                DestructionFactory.CreateGridCluster(
+                    em,
+                    new int3(2, 2, 1),
+                    new float3(1f),
+                    ClusterCreationSettings.Default,
+                    anchorBottomLayer: true,
+                    chunkMass: 1f,
+                    strainThreshold: 10f,
+                    faultInjector: point =>
+                    {
+                        if (point == ClusterCreationFaultPoint.AfterPhysicsColliderAdded)
+                        {
+                            throw new InvalidOperationException(expectedMessage);
+                        }
+                    }
+                )
+            );
+
+            Assert.That(thrown.Message, Is.EqualTo(expectedMessage));
+            Assert.That(em.UniversalQuery.CalculateEntityCount(), Is.EqualTo(baselineEntityCount));
+
+            using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+            using var chunkQuery = em.CreateEntityQuery(ComponentType.ReadOnly<ChunkTag>());
+            Assert.That(clusterQuery.CalculateEntityCount(), Is.EqualTo(0));
+            Assert.That(chunkQuery.CalculateEntityCount(), Is.EqualTo(0));
+
+            Assert.That(em.Exists(existingEntity), Is.True);
+            Assert.That(em.GetComponentData<LocalTransform>(existingEntity).Position, Is.EqualTo(existingPosition));
+            Assert.That(em.GetComponentData<PhysicsVelocity>(existingEntity).Linear, Is.EqualTo(existingVelocity));
+            Assert.That(em.GetComponentData<PhysicsCollider>(existingEntity).Value == existingCollider, Is.True);
+            Assert.That(existingCollider.IsCreated, Is.True);
+        }
+
+        private void AssertCreateClusterRollbackOnFault(ClusterCreationFaultPoint targetFaultPoint)
+        {
+            var em = _testWorld.EntityManager;
+            var existingPosition = new float3(5f, 1f, -2f);
+            var existingVelocity = new float3(1f, 0f, 0f);
+            var existingEntity = _testWorld.CreateDynamicProjectileBox(
+                position: existingPosition,
+                halfExtents: new float3(0.4f),
+                mass: 2f,
+                linearVelocity: existingVelocity,
+                gravityFactor: 0f
+            );
+            var existingCollider = em.GetComponentData<PhysicsCollider>(existingEntity).Value;
+
+            var material = DestructibleGraphBuilder.CreateCollisionEventMaterial();
+            var borrowedCollider = _testWorld.TrackBlob(
+                DestructibleGraphBuilder.CreateChunkBoxCollider(new float3(0.45f), CollisionFilter.Default, material)
+            );
+            Assert.That(borrowedCollider.IsCreated, Is.True);
+
+            var baselineEntityCount = em.UniversalQuery.CalculateEntityCount();
+            var expectedMessage = "Injected fault at " + targetFaultPoint;
+            var chunkFaultTriggerCount = 0;
+
+            var inputs = new NativeArray<ChunkBuildInput>(3, Allocator.Temp);
+            try
+            {
+                inputs[0] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                    IsAnchor = true,
+                    CustomCollider = borrowedCollider,
+                };
+                inputs[1] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(1f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+                inputs[2] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(2f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+
+                var thrown = Assert.Throws<InvalidOperationException>(() =>
+                    DestructionFactory.CreateCluster(
+                        em,
+                        inputs,
+                        ClusterCreationSettings.Default,
+                        faultInjector: point =>
+                        {
+                            if (point != targetFaultPoint)
+                            {
+                                return;
+                            }
+
+                            if (point == ClusterCreationFaultPoint.AfterChunkEntityCreated)
+                            {
+                                chunkFaultTriggerCount++;
+                                if (chunkFaultTriggerCount < 2)
+                                {
+                                    return;
+                                }
+                            }
+
+                            throw new InvalidOperationException(expectedMessage);
+                        }
+                    )
+                );
+
+                Assert.That(thrown.Message, Is.EqualTo(expectedMessage));
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+
+            Assert.That(em.UniversalQuery.CalculateEntityCount(), Is.EqualTo(baselineEntityCount));
+
+            using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+            using var chunkQuery = em.CreateEntityQuery(ComponentType.ReadOnly<ChunkTag>());
+            Assert.That(clusterQuery.CalculateEntityCount(), Is.EqualTo(0));
+            Assert.That(chunkQuery.CalculateEntityCount(), Is.EqualTo(0));
+
+            Assert.That(borrowedCollider.IsCreated, Is.True);
+            unsafe
+            {
+                Assert.That(borrowedCollider.Value.Type, Is.EqualTo(ColliderType.Box));
+            }
+
+            Assert.That(em.Exists(existingEntity), Is.True);
+            Assert.That(em.GetComponentData<LocalTransform>(existingEntity).Position, Is.EqualTo(existingPosition));
+            Assert.That(em.GetComponentData<PhysicsVelocity>(existingEntity).Linear, Is.EqualTo(existingVelocity));
+            Assert.That(em.GetComponentData<PhysicsCollider>(existingEntity).Value == existingCollider, Is.True);
+            Assert.That(existingCollider.IsCreated, Is.True);
         }
 
         private static Entity FindSingleSubCluster(EntityManager em, Entity parentClusterEntity)
