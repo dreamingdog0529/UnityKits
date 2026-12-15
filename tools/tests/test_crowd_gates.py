@@ -1433,6 +1433,296 @@ class CheckCrowdGatesTests(unittest.TestCase):
                 f"Expected sync_unclassified SPAN_COVERAGE, got {res_uncl['violations']}",
             )
 
+    def test_three_window_max_steps_and_sync_control_window_validation(self) -> None:
+        # 1. B主要6指標・sync内訳の三窓max/step/窓名と、門判定不変の確認
+        b_raw = _make_valid_b()
+
+        def _set_frame_profile(
+            fr: dict,
+            *,
+            shared_t: int,
+            ground_t: int,
+            surface_t: int,
+            air_t: int,
+            jp_t: int,
+            mem_t: int,
+            sr_t: int,
+            ts_t: int,
+            br_t: int,
+            uncl_t: int,
+        ) -> None:
+            base = fr["step_id"] * 10_000_000
+            dest_t = 20_000
+            fr["outer_begin_tick"] = base
+            fr["shared_begin_tick"] = base
+            fr["shared_end_tick"] = base + shared_t
+            fr["destruction_begin_tick"] = base + shared_t
+            fr["destruction_end_tick"] = base + shared_t + dest_t
+            mode_start = base + shared_t + dest_t
+            fr["ground_pre_begin_tick"] = mode_start
+            fr["ground_pre_end_tick"] = mode_start + 20_000
+            fr["ground_begin_tick"] = mode_start
+            fr["ground_end_tick"] = mode_start + ground_t
+            fr["surface_pre_begin_tick"] = mode_start
+            fr["surface_pre_end_tick"] = mode_start + 20_000
+            fr["surface_begin_tick"] = mode_start
+            fr["surface_end_tick"] = mode_start + surface_t
+            fr["surface_post_begin_tick"] = mode_start + surface_t - 20_000
+            fr["surface_post_end_tick"] = mode_start + surface_t
+            fr["air_pre_begin_tick"] = mode_start
+            fr["air_pre_end_tick"] = mode_start + 20_000
+            fr["air_begin_tick"] = mode_start
+            fr["air_end_tick"] = mode_start + air_t
+            sync_start = mode_start + max(ground_t, surface_t, air_t)
+            t = sync_start
+            fr["sync_window_begin_tick"] = sync_start
+            fr["internal_sync_begin_tick"] = t
+            fr["sync_join_post_begin_tick"] = t
+            t += jp_t
+            fr["sync_join_post_end_tick"] = t
+            fr["sync_memory_begin_tick"] = t
+            t += mem_t
+            fr["sync_memory_end_tick"] = t
+            fr["internal_sync_end_tick"] = t
+            fr["sync_sink_record_begin_tick"] = t
+            t += sr_t
+            fr["sync_sink_record_end_tick"] = t
+            fr["transform_sync_begin_tick"] = t
+            t += ts_t
+            fr["transform_sync_end_tick"] = t
+            fr["sync_binding_record_begin_tick"] = t
+            t += br_t
+            fr["sync_binding_record_end_tick"] = t
+            sync_end = t + uncl_t
+            fr["sync_window_end_tick"] = sync_end
+            fr["outer_end_tick"] = sync_end
+
+        # 冷間(step 12)・定常(step 180)・tail(step 405)へそれぞれ既知spikeを配置 (全門通過範囲内)
+        _set_frame_profile(
+            b_raw["frames"][11],
+            shared_t=250_000,
+            ground_t=1_800_000,
+            surface_t=1_100_000,
+            air_t=700_000,
+            jp_t=40_000,
+            mem_t=30_000,
+            sr_t=35_000,
+            ts_t=110_000,
+            br_t=65_000,
+            uncl_t=10_000,
+        )
+        _set_frame_profile(
+            b_raw["frames"][179],
+            shared_t=300_000,
+            ground_t=1_500_000,
+            surface_t=900_000,
+            air_t=450_000,
+            jp_t=30_000,
+            mem_t=45_000,
+            sr_t=25_000,
+            ts_t=100_000,
+            br_t=75_000,
+            uncl_t=5_000,
+        )
+        _set_frame_profile(
+            b_raw["frames"][404],
+            shared_t=220_000,
+            ground_t=1_950_000,
+            surface_t=1_250_000,
+            air_t=850_000,
+            jp_t=35_000,
+            mem_t=25_000,
+            sr_t=40_000,
+            ts_t=120_000,
+            br_t=68_000,
+            uncl_t=12_000,
+        )
+
+        res = MOD.evaluate_benchmark_case(b_raw, self.config)
+        self.assertTrue(res["passed"], f"Expected known-spike B within gates to pass, got {res['violations']}")
+        rm = res["recomputed_ms"]
+
+        expected_main = {
+            "outer": ("2.3600", 12, "2.1000", 180, "2.4900", 405, "2.4900", 405),
+            "shared": ("0.2500", 12, "0.3000", 180, "0.2200", 405, "0.3000", 180),
+            "sync": ("0.2900", 12, "0.2800", 180, "0.3000", 405, "0.3000", 405),
+            "ground": ("1.8000", 12, "1.5000", 180, "1.9500", 405, "1.9500", 405),
+            "surface": ("1.1000", 12, "0.9000", 180, "1.2500", 405, "1.2500", 405),
+            "air": ("0.7000", 12, "0.4500", 180, "0.8500", 405, "0.8500", 405),
+        }
+        for key, (cm, cs, sm, ss, tm, ts, am, a_s) in expected_main.items():
+            entry = rm[key]
+            self.assertEqual(entry["cold_window"], "1..60 (N=60)")
+            self.assertEqual(entry["steady_window"], "61..360 (N=300)")
+            self.assertEqual(entry["tail_window"], "361..421 (N=61)")
+            self.assertEqual(entry["max_window"], "1..421 (N=421)")
+            self.assertEqual(entry["cold_max_ms"], cm, f"{key} cold_max_ms")
+            self.assertEqual(entry["cold_max_step"], cs, f"{key} cold_max_step")
+            self.assertEqual(entry["steady_max_ms"], sm, f"{key} steady_max_ms")
+            self.assertEqual(entry["steady_max_step"], ss, f"{key} steady_max_step")
+            self.assertEqual(entry["tail_max_ms"], tm, f"{key} tail_max_ms")
+            self.assertEqual(entry["tail_max_step"], ts, f"{key} tail_max_step")
+            self.assertEqual(entry["max_ms"], am, f"{key} max_ms")
+            self.assertEqual(entry["max_step"], a_s, f"{key} max_step")
+
+        bd = rm["sync_breakdown"]
+        expected_bd = {
+            "join_post": ("0.0400", 12, "0.0300", 180, "0.0350", 405, "0.0400", 12),
+            "memory_update": ("0.0300", 12, "0.0450", 180, "0.0250", 405, "0.0450", 180),
+            "sink_record": ("0.0350", 12, "0.0250", 180, "0.0400", 405, "0.0400", 405),
+            "transform_sync": ("0.1100", 12, "0.1000", 180, "0.1200", 405, "0.1200", 405),
+            "binding_record": ("0.0650", 12, "0.0750", 180, "0.0680", 405, "0.0750", 180),
+            "unclassified": ("0.0100", 12, "0.0050", 180, "0.0120", 405, "0.0120", 405),
+        }
+        for key, (cm, cs, sm, ss, tm, ts, am, a_s) in expected_bd.items():
+            entry = bd[key]
+            self.assertEqual(entry["cold_window"], "1..60 (N=60)")
+            self.assertEqual(entry["steady_window"], "61..360 (N=300)")
+            self.assertEqual(entry["tail_window"], "361..421 (N=61)")
+            self.assertEqual(entry["max_window"], "1..421 (N=421)")
+            self.assertEqual(entry["cold_max_ms"], cm, f"sync_breakdown.{key} cold_max_ms")
+            self.assertEqual(entry["cold_max_step"], cs, f"sync_breakdown.{key} cold_max_step")
+            self.assertEqual(entry["steady_max_ms"], sm, f"sync_breakdown.{key} steady_max_ms")
+            self.assertEqual(entry["steady_max_step"], ss, f"sync_breakdown.{key} steady_max_step")
+            self.assertEqual(entry["tail_max_ms"], tm, f"sync_breakdown.{key} tail_max_ms")
+            self.assertEqual(entry["tail_max_step"], ts, f"sync_breakdown.{key} tail_max_step")
+            self.assertEqual(entry["max_ms"], am, f"sync_breakdown.{key} max_ms")
+            self.assertEqual(entry["max_step"], a_s, f"sync_breakdown.{key} max_step")
+
+        # 門判定不変の確認: 冷間のみの shared > 0.50ms 超過でも全窓 max 門により従来通り CPU_LIMIT 不合格
+        b_cold_fail = copy.deepcopy(b_raw)
+        _set_frame_profile(
+            b_cold_fail["frames"][11],
+            shared_t=550_000,
+            ground_t=1_800_000,
+            surface_t=1_100_000,
+            air_t=700_000,
+            jp_t=40_000,
+            mem_t=30_000,
+            sr_t=35_000,
+            ts_t=110_000,
+            br_t=65_000,
+            uncl_t=10_000,
+        )
+        res_cold_fail = MOD.evaluate_benchmark_case(b_cold_fail, self.config)
+        self.assertFalse(res_cold_fail["passed"])
+        self.assertTrue(
+            any(v["id"] == "CPU_LIMIT" and "shared max" in v["detail"] for v in res_cold_fail["violations"]),
+            f"Expected shared max CPU_LIMIT, got {res_cold_fail['violations']}",
+        )
+        self.assertEqual(res_cold_fail["recomputed_ms"]["shared"]["cold_max_ms"], "0.5500")
+        self.assertEqual(res_cold_fail["recomputed_ms"]["shared"]["cold_max_step"], 12)
+        self.assertEqual(res_cold_fail["recomputed_ms"]["shared"]["steady_max_ms"], "0.3000")
+        self.assertEqual(res_cold_fail["recomputed_ms"]["shared"]["max_ms"], "0.5500")
+        self.assertEqual(res_cold_fail["recomputed_ms"]["shared"]["max_step"], 12)
+
+        # tail のみの ground > 2.40ms 超過でも全窓 max 門により従来通り CPU_LIMIT 不合格
+        b_tail_fail = copy.deepcopy(b_raw)
+        _set_frame_profile(
+            b_tail_fail["frames"][404],
+            shared_t=220_000,
+            ground_t=2_550_000,
+            surface_t=1_250_000,
+            air_t=850_000,
+            jp_t=35_000,
+            mem_t=25_000,
+            sr_t=40_000,
+            ts_t=120_000,
+            br_t=68_000,
+            uncl_t=12_000,
+        )
+        res_tail_fail = MOD.evaluate_benchmark_case(b_tail_fail, self.config)
+        self.assertFalse(res_tail_fail["passed"])
+        self.assertTrue(
+            any(v["id"] == "CPU_LIMIT" and "ground max" in v["detail"] for v in res_tail_fail["violations"]),
+            f"Expected ground max CPU_LIMIT, got {res_tail_fail['violations']}",
+        )
+        self.assertEqual(res_tail_fail["recomputed_ms"]["ground"]["tail_max_ms"], "2.5500")
+        self.assertEqual(res_tail_fail["recomputed_ms"]["ground"]["tail_max_step"], 405)
+        self.assertEqual(res_tail_fail["recomputed_ms"]["ground"]["steady_max_ms"], "1.5000")
+        self.assertEqual(res_tail_fail["recomputed_ms"]["ground"]["max_ms"], "2.5500")
+        self.assertEqual(res_tail_fail["recomputed_ms"]["ground"]["max_step"], 405)
+
+        # 2. sync対照の三窓max/step/窓名と、自己申告窓 (total_steps / steady_start_step / steady_end_step) の設定照合
+        sc_raw = {
+            "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+            "identity": _make_identity("SYNC_WRITEBACK_CONTROL_1000"),
+            "environment": _make_env(),
+            "hz": 10_000_000,
+            "total_steps": 421,
+            "steady_start_step": 61,
+            "steady_end_step": 360,
+            "modes": {
+                m: {
+                    "join_post_ticks": [200] * 421,
+                    "memory_ticks": [30] * 421,
+                    "sink_record_ticks": [400] * 421,
+                    "writeback_ticks": [2000 if "world" in m else 900] * 421,
+                    "binding_record_ticks": [1300] * 421,
+                    "sync_window_ticks": [3950 if "world" in m else 2850] * 421,
+                }
+                for m in ("current_16root_world", "current_16root_local", "merged_16root_local_single_job")
+            },
+        }
+        w_mode = sc_raw["modes"]["current_16root_world"]
+        # cold step 7 (index 6), steady step 200 (index 199), tail step 410 (index 409)
+        w_mode["writeback_ticks"][6] = 3500
+        w_mode["sync_window_ticks"][6] = 200 + 30 + 400 + 3500 + 1300 + 40
+        w_mode["writeback_ticks"][199] = 4200
+        w_mode["sync_window_ticks"][199] = 200 + 30 + 400 + 4200 + 1300 + 50
+        w_mode["writeback_ticks"][409] = 3800
+        w_mode["sync_window_ticks"][409] = 200 + 30 + 400 + 3800 + 1300 + 60
+
+        res_sc = MOD.evaluate_sync_control(sc_raw, config=self.config)
+        self.assertTrue(res_sc["passed"], f"Expected sync_control with known spikes to pass, got {res_sc['violations']}")
+        wb = res_sc["modes"]["current_16root_world"]["writeback"]
+        self.assertEqual(wb["cold_window"], "1..60 (N=60)")
+        self.assertEqual(wb["steady_window"], "61..360 (N=300)")
+        self.assertEqual(wb["tail_window"], "361..421 (N=61)")
+        self.assertEqual(wb["max_window"], "1..421 (N=421)")
+        self.assertEqual(wb["cold_max_ms"], "0.3500")
+        self.assertEqual(wb["cold_max_step"], 7)
+        self.assertEqual(wb["steady_max_ms"], "0.4200")
+        self.assertEqual(wb["steady_max_step"], 200)
+        self.assertEqual(wb["tail_max_ms"], "0.3800")
+        self.assertEqual(wb["tail_max_step"], 410)
+        self.assertEqual(wb["all_max_ms"], "0.4200")
+        self.assertEqual(wb["all_max_step"], 200)
+
+        su = res_sc["modes"]["current_16root_world"]["sync_unclassified"]
+        self.assertEqual(su["cold_max_ms"], "0.0040")
+        self.assertEqual(su["cold_max_step"], 7)
+        self.assertEqual(su["steady_max_ms"], "0.0050")
+        self.assertEqual(su["steady_max_step"], 200)
+        self.assertEqual(su["tail_max_ms"], "0.0060")
+        self.assertEqual(su["tail_max_step"], 410)
+        self.assertEqual(su["all_max_ms"], "0.0060")
+        self.assertEqual(su["all_max_step"], 410)
+
+        # 自己申告窓の改ざんは設定側と照合して EVIDENCE 違反で拒否される
+        sc_bad_win = copy.deepcopy(sc_raw)
+        sc_bad_win["steady_start_step"] = 2
+        sc_bad_win["steady_end_step"] = 420
+        res_bad_win = MOD.evaluate_sync_control(sc_bad_win, config=self.config)
+        self.assertFalse(res_bad_win["passed"])
+        self.assertTrue(
+            any(v["id"] == "EVIDENCE" and "steady_start_step" in v["detail"] for v in res_bad_win["violations"]),
+            f"Expected steady_start_step mismatch, got {res_bad_win['violations']}",
+        )
+        self.assertTrue(
+            any(v["id"] == "EVIDENCE" and "steady_end_step" in v["detail"] for v in res_bad_win["violations"]),
+            f"Expected steady_end_step mismatch, got {res_bad_win['violations']}",
+        )
+
+        sc_bad_total = copy.deepcopy(sc_raw)
+        sc_bad_total["total_steps"] = 400
+        res_bad_total = MOD.evaluate_sync_control(sc_bad_total, config=self.config)
+        self.assertFalse(res_bad_total["passed"])
+        self.assertTrue(
+            any(v["id"] == "EVIDENCE" and "total_steps" in v["detail"] for v in res_bad_total["violations"]),
+            f"Expected total_steps mismatch, got {res_bad_total['violations']}",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

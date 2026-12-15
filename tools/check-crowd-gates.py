@@ -1721,6 +1721,35 @@ def _lookup_case_config(config: dict[str, Any], case_id: str) -> dict[str, Any] 
     return None
 
 
+def _max_with_step(samples: list[tuple[int, Fraction]]) -> tuple[Fraction, int | None]:
+    if not samples:
+        return Fraction(0), None
+    best_step, best_val = samples[0]
+    for st, val in samples[1:]:
+        if val > best_val:
+            best_step, best_val = st, val
+    return best_val, best_step
+
+
+def _window_labels(
+    steady_start: int,
+    steady_end: int,
+    expected_total_frames: int,
+    cold_n: int,
+    steady_n: int,
+    tail_n: int,
+    all_n: int,
+) -> dict[str, str]:
+    return {
+        "cold_window": f"1..{steady_start - 1} (N={cold_n})" if steady_start > 1 else f"none (N={cold_n})",
+        "steady_window": f"{steady_start}..{steady_end} (N={steady_n})",
+        "tail_window": f"{steady_end + 1}..{expected_total_frames} (N={tail_n})"
+        if expected_total_frames > steady_end
+        else f"none (N={tail_n})",
+        "max_window": f"1..{all_n} (N={all_n})",
+    }
+
+
 def evaluate_benchmark_case(
     raw: dict[str, Any],
     config: dict[str, Any],
@@ -1777,6 +1806,10 @@ def evaluate_benchmark_case(
     metrics_keys = ("outer", "shared", "sync", "ground", "surface", "air")
     steady_series: dict[str, list[Fraction]] = {k: [] for k in metrics_keys}
     all_series: dict[str, list[Fraction]] = {k: [] for k in metrics_keys}
+    cold_step_series: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in metrics_keys}
+    steady_step_series: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in metrics_keys}
+    tail_step_series: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in metrics_keys}
+    all_step_series: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in metrics_keys}
     transform_sync_steady_series: list[Fraction] = []
     transform_sync_all_series: list[Fraction] = []
     destruction_steady_series: list[Fraction] = []
@@ -1792,10 +1825,18 @@ def evaluate_benchmark_case(
     sync_breakdown_keys = ("join_post", "memory_update", "sink_record", "transform_sync", "binding_record")
     sync_bd_steady: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
     sync_bd_all: dict[str, list[Fraction]] = {k: [] for k in sync_breakdown_keys}
+    sync_bd_cold_steps: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in sync_breakdown_keys}
+    sync_bd_steady_steps: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in sync_breakdown_keys}
+    sync_bd_tail_steps: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in sync_breakdown_keys}
+    sync_bd_all_steps: dict[str, list[tuple[int, Fraction]]] = {k: [] for k in sync_breakdown_keys}
     sync_unclassified_cold_series: list[Fraction] = []
     sync_unclassified_steady_series: list[Fraction] = []
     sync_unclassified_tail_series: list[Fraction] = []
     sync_unclassified_all_series: list[Fraction] = []
+    sync_unclassified_cold_steps: list[tuple[int, Fraction]] = []
+    sync_unclassified_steady_steps: list[tuple[int, Fraction]] = []
+    sync_unclassified_tail_steps: list[tuple[int, Fraction]] = []
+    sync_unclassified_all_steps: list[tuple[int, Fraction]] = []
     surface_post_steady_series: list[Fraction] = []
     surface_post_all_series: list[Fraction] = []
     step_ids_seen: list[int] = []
@@ -2038,12 +2079,17 @@ def evaluate_benchmark_case(
             outer_uncovered_all_series.append(outer_uncovered_ms)
             destruction_all_series.append(dest_ms)
             sync_unclassified_all_series.append(sync_unclassified_ms)
+            sync_unclassified_all_steps.append((step_id, sync_unclassified_ms))
             for bd_k, bd_v in frame_sync_bd.items():
                 sync_bd_all[bd_k].append(bd_v)
+                sync_bd_all_steps[bd_k].append((step_id, bd_v))
             if step_id < steady_start:
                 pre_uncovered_cold_series.append(pre_uncovered_ms)
                 outer_uncovered_cold_series.append(outer_uncovered_ms)
                 sync_unclassified_cold_series.append(sync_unclassified_ms)
+                sync_unclassified_cold_steps.append((step_id, sync_unclassified_ms))
+                for bd_k, bd_v in frame_sync_bd.items():
+                    sync_bd_cold_steps[bd_k].append((step_id, bd_v))
             elif steady_start <= step_id <= steady_end:
                 transform_sync_steady_series.append(ts_ms)
                 surface_post_steady_series.append(surface_post_ms)
@@ -2051,12 +2097,17 @@ def evaluate_benchmark_case(
                 outer_uncovered_steady_series.append(outer_uncovered_ms)
                 destruction_steady_series.append(dest_ms)
                 sync_unclassified_steady_series.append(sync_unclassified_ms)
+                sync_unclassified_steady_steps.append((step_id, sync_unclassified_ms))
                 for bd_k, bd_v in frame_sync_bd.items():
                     sync_bd_steady[bd_k].append(bd_v)
+                    sync_bd_steady_steps[bd_k].append((step_id, bd_v))
             else:
                 pre_uncovered_tail_series.append(pre_uncovered_ms)
                 outer_uncovered_tail_series.append(outer_uncovered_ms)
                 sync_unclassified_tail_series.append(sync_unclassified_ms)
+                sync_unclassified_tail_steps.append((step_id, sync_unclassified_ms))
+                for bd_k, bd_v in frame_sync_bd.items():
+                    sync_bd_tail_steps[bd_k].append((step_id, bd_v))
             per_key = {
                 "outer": outer_ms,
                 "shared": shared_ms,
@@ -2067,8 +2118,14 @@ def evaluate_benchmark_case(
             }
             for k, val_ms in per_key.items():
                 all_series[k].append(val_ms)
-                if steady_start <= step_id <= steady_end:
+                all_step_series[k].append((step_id, val_ms))
+                if step_id < steady_start:
+                    cold_step_series[k].append((step_id, val_ms))
+                elif steady_start <= step_id <= steady_end:
                     steady_series[k].append(val_ms)
+                    steady_step_series[k].append((step_id, val_ms))
+                else:
+                    tail_step_series[k].append((step_id, val_ms))
 
     expected_steps = list(range(1, expected_total_frames + 1))
     if step_ids_seen != expected_steps:
@@ -2251,9 +2308,9 @@ def evaluate_benchmark_case(
                 }
             )
 
-    # 要約との独立再計算照合 (steady 300 p50/p95 vs all 421 max を明示分離)
+    # 要約との独立再計算照合 (steady 300 p50/p95 vs all 421 max を明示分離し、三窓maxとstepを併記)
     reported = raw.get("reported_summary_ticks")
-    recomputed: dict[str, dict[str, str]] = {}
+    recomputed: dict[str, dict[str, Any]] = {}
     scale_key = "scale_3000" if (exp_g + exp_s + exp_a) >= 3000 else "scale_1000"
     gates = config["cpu_gates_ms"][scale_key]
 
@@ -2263,13 +2320,31 @@ def evaluate_benchmark_case(
             continue
         p50 = percentile_ceil_1indexed(steady_series[k], 50, 100)
         p95 = percentile_ceil_1indexed(steady_series[k], 95, 100)
-        mx = max(all_series[k])
+        cold_mx, cold_mx_step = _max_with_step(cold_step_series[k])
+        steady_mx, steady_mx_step = _max_with_step(steady_step_series[k])
+        tail_mx, tail_mx_step = _max_with_step(tail_step_series[k])
+        mx, mx_step = _max_with_step(all_step_series[k])
+        win_labels = _window_labels(
+            steady_start,
+            steady_end,
+            expected_total_frames,
+            len(cold_step_series[k]),
+            len(steady_step_series[k]),
+            len(tail_step_series[k]),
+            len(all_step_series[k]),
+        )
         recomputed[k] = {
-            "steady_window": f"{steady_start}..{steady_end} (N={len(steady_series[k])})",
-            "max_window": f"1..{len(all_series[k])} (N={len(all_series[k])})",
+            **win_labels,
             "p50_ms": fraction_to_float_str(p50, 4),
             "p95_ms": fraction_to_float_str(p95, 4),
+            "cold_max_ms": fraction_to_float_str(cold_mx, 4),
+            "cold_max_step": cold_mx_step,
+            "steady_max_ms": fraction_to_float_str(steady_mx, 4),
+            "steady_max_step": steady_mx_step,
+            "tail_max_ms": fraction_to_float_str(tail_mx, 4),
+            "tail_max_step": tail_mx_step,
             "max_ms": fraction_to_float_str(mx, 4),
+            "max_step": mx_step,
         }
 
         if isinstance(reported, dict) and k in reported:
@@ -2333,28 +2408,61 @@ def evaluate_benchmark_case(
     sync_bd_report: dict[str, Any] = {}
     for bd_k in sync_breakdown_keys:
         if sync_bd_steady[bd_k] and sync_bd_all[bd_k]:
+            bd_cold_mx, bd_cold_step = _max_with_step(sync_bd_cold_steps[bd_k])
+            bd_steady_mx, bd_steady_step = _max_with_step(sync_bd_steady_steps[bd_k])
+            bd_tail_mx, bd_tail_step = _max_with_step(sync_bd_tail_steps[bd_k])
+            bd_all_mx, bd_all_step = _max_with_step(sync_bd_all_steps[bd_k])
+            bd_win_labels = _window_labels(
+                steady_start,
+                steady_end,
+                expected_total_frames,
+                len(sync_bd_cold_steps[bd_k]),
+                len(sync_bd_steady_steps[bd_k]),
+                len(sync_bd_tail_steps[bd_k]),
+                len(sync_bd_all_steps[bd_k]),
+            )
             sync_bd_report[bd_k] = {
-                "steady_window": f"{steady_start}..{steady_end} (N={len(sync_bd_steady[bd_k])})",
+                **bd_win_labels,
                 "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(sync_bd_steady[bd_k], 50, 100), 4),
                 "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(sync_bd_steady[bd_k], 95, 100), 4),
-                "max_ms": fraction_to_float_str(max(sync_bd_all[bd_k]), 4),
+                "cold_max_ms": fraction_to_float_str(bd_cold_mx, 4),
+                "cold_max_step": bd_cold_step,
+                "steady_max_ms": fraction_to_float_str(bd_steady_mx, 4),
+                "steady_max_step": bd_steady_step,
+                "tail_max_ms": fraction_to_float_str(bd_tail_mx, 4),
+                "tail_max_step": bd_tail_step,
+                "max_ms": fraction_to_float_str(bd_all_mx, 4),
+                "max_step": bd_all_step,
             }
     if sync_unclassified_steady_series and sync_unclassified_all_series:
         su_p50 = percentile_ceil_1indexed(sync_unclassified_steady_series, 50, 100)
         su_p95 = percentile_ceil_1indexed(sync_unclassified_steady_series, 95, 100)
-        su_cold_max = max(sync_unclassified_cold_series) if sync_unclassified_cold_series else Fraction(0)
-        su_steady_max = max(sync_unclassified_steady_series)
-        su_tail_max = max(sync_unclassified_tail_series) if sync_unclassified_tail_series else Fraction(0)
-        su_max = max(sync_unclassified_all_series)
+        su_cold_max, su_cold_step = _max_with_step(sync_unclassified_cold_steps)
+        su_steady_max, su_steady_step = _max_with_step(sync_unclassified_steady_steps)
+        su_tail_max, su_tail_step = _max_with_step(sync_unclassified_tail_steps)
+        su_max, su_max_step = _max_with_step(sync_unclassified_all_steps)
+        su_win_labels = _window_labels(
+            steady_start,
+            steady_end,
+            expected_total_frames,
+            len(sync_unclassified_cold_steps),
+            len(sync_unclassified_steady_steps),
+            len(sync_unclassified_tail_steps),
+            len(sync_unclassified_all_steps),
+        )
         su_obj = {
             "definition": "sync_window_ticks - sum(join_post, memory_update, sink_record, transform_sync, binding_record)",
-            "steady_window": f"{steady_start}..{steady_end} (N={len(sync_unclassified_steady_series)})",
+            **su_win_labels,
             "p50_ms": fraction_to_float_str(su_p50, 4),
             "p95_ms": fraction_to_float_str(su_p95, 4),
             "cold_max_ms": fraction_to_float_str(su_cold_max, 4),
+            "cold_max_step": su_cold_step,
             "steady_max_ms": fraction_to_float_str(su_steady_max, 4),
+            "steady_max_step": su_steady_step,
             "tail_max_ms": fraction_to_float_str(su_tail_max, 4),
+            "tail_max_step": su_tail_step,
             "max_ms": fraction_to_float_str(su_max, 4),
+            "max_step": su_max_step,
         }
         sync_bd_report["unclassified"] = su_obj
         recomputed["sync_unclassified"] = su_obj
@@ -2970,6 +3078,7 @@ def evaluate_h_case(
 def evaluate_sync_control(
     raw: dict[str, Any],
     *,
+    config: dict[str, Any] | None = None,
     expected_ticket: dict[str, Any] | None = None,
     expected_case_id: str | None = None,
 ) -> dict[str, Any]:
@@ -3003,10 +3112,56 @@ def evaluate_sync_control(
     )
     violations.extend(validate_environment(raw.get("environment"), case_id))
 
+    cfg = config if config is not None else load_strict_json(Path(__file__).with_name("crowd-gates-config.json"))
+    case_cfg = _lookup_case_config(cfg, case_id)
+    win_name = str(case_cfg.get("window", "standard_or_mutation")) if case_cfg is not None else "standard_or_mutation"
+    win = cfg["windows"][win_name]
+    expected_warmup = int(win["warmup_steps"])
+    expected_steady = int(win["steady_steps"])
+    expected_tail = int(win["tail_steps"])
+    expected_total_steps = expected_warmup + expected_steady + expected_tail
+    expected_steady_start = expected_warmup + 1
+    expected_steady_end = expected_warmup + expected_steady
+
     hz = require_pos_int(raw.get("hz", 0), "sync_control.hz")
-    total_steps = require_pos_int(raw.get("total_steps", 0), "sync_control.total_steps")
-    steady_start = require_pos_int(raw.get("steady_start_step", 61), "sync_control.steady_start_step")
-    steady_end = require_pos_int(raw.get("steady_end_step", 360), "sync_control.steady_end_step")
+    try:
+        total_steps = require_pos_int(raw.get("total_steps", 0), "sync_control.total_steps")
+    except ValueError as exc:
+        violations.append({"id": "EVIDENCE", "detail": str(exc)})
+        total_steps = 0
+    try:
+        steady_start = require_pos_int(raw.get("steady_start_step", 0), "sync_control.steady_start_step")
+    except ValueError as exc:
+        violations.append({"id": "EVIDENCE", "detail": str(exc)})
+        steady_start = 0
+    try:
+        steady_end = require_pos_int(raw.get("steady_end_step", 0), "sync_control.steady_end_step")
+    except ValueError as exc:
+        violations.append({"id": "EVIDENCE", "detail": str(exc)})
+        steady_end = 0
+
+    if total_steps != expected_total_steps:
+        violations.append(
+            {
+                "id": "EVIDENCE",
+                "detail": f"sync_control.total_steps={total_steps} != config expected {expected_total_steps} (window={win_name})",
+            }
+        )
+    if steady_start != expected_steady_start:
+        violations.append(
+            {
+                "id": "EVIDENCE",
+                "detail": f"sync_control.steady_start_step={steady_start} != config expected {expected_steady_start} (window={win_name})",
+            }
+        )
+    if steady_end != expected_steady_end:
+        violations.append(
+            {
+                "id": "EVIDENCE",
+                "detail": f"sync_control.steady_end_step={steady_end} != config expected {expected_steady_end} (window={win_name})",
+            }
+        )
+
     modes = raw.get("modes")
     if not isinstance(modes, dict) or not modes:
         violations.append({"id": "EVIDENCE", "detail": "sync_control missing 'modes' object"})
@@ -3032,11 +3187,11 @@ def evaluate_sync_control(
             "sync_window_ticks",
         ):
             arr = mobj.get(sk)
-            if not isinstance(arr, list) or len(arr) != total_steps:
+            if not isinstance(arr, list) or len(arr) != expected_total_steps:
                 violations.append(
                     {
                         "id": "EVIDENCE",
-                        "detail": f"sync_control.{mname}.{sk} missing or len != {total_steps}",
+                        "detail": f"sync_control.{mname}.{sk} missing or len != {expected_total_steps}",
                     }
                 )
                 continue
@@ -3061,7 +3216,7 @@ def evaluate_sync_control(
             "sync_non_writeback": [],
             "sync_unclassified": [],
         }
-        for i in range(total_steps):
+        for i in range(expected_total_steps):
             jp = series_ticks["join_post_ticks"][i]
             mem = series_ticks["memory_ticks"][i]
             sr = series_ticks["sink_record_ticks"][i]
@@ -3084,24 +3239,43 @@ def evaluate_sync_control(
 
         mode_summary: dict[str, Any] = {}
         for dname, ticks in derived_ticks.items():
-            all_ms = [Fraction(t * 1000, hz) for t in ticks]
-            cold_ms = all_ms[: steady_start - 1]
-            steady_ms = all_ms[steady_start - 1 : steady_end]
-            tail_ms = all_ms[steady_end:]
+            all_samples = [(i + 1, Fraction(t * 1000, hz)) for i, t in enumerate(ticks)]
+            cold_samples = all_samples[: expected_steady_start - 1]
+            steady_samples = all_samples[expected_steady_start - 1 : expected_steady_end]
+            tail_samples = all_samples[expected_steady_end:]
+            steady_ms = [v for _, v in steady_samples]
+            cold_mx, cold_mx_step = _max_with_step(cold_samples)
+            steady_mx, steady_mx_step = _max_with_step(steady_samples)
+            tail_mx, tail_mx_step = _max_with_step(tail_samples)
+            all_mx, all_mx_step = _max_with_step(all_samples)
+            sc_win_labels = _window_labels(
+                expected_steady_start,
+                expected_steady_end,
+                expected_total_steps,
+                len(cold_samples),
+                len(steady_samples),
+                len(tail_samples),
+                len(all_samples),
+            )
             mode_summary[dname] = {
+                **sc_win_labels,
                 "p50_ms": fraction_to_float_str(percentile_ceil_1indexed(steady_ms, 50, 100), 4),
                 "p95_ms": fraction_to_float_str(percentile_ceil_1indexed(steady_ms, 95, 100), 4),
-                "cold_max_ms": fraction_to_float_str(max(cold_ms), 4) if cold_ms else "0.0000",
-                "steady_max_ms": fraction_to_float_str(max(steady_ms), 4),
-                "tail_max_ms": fraction_to_float_str(max(tail_ms), 4) if tail_ms else "0.0000",
-                "all_max_ms": fraction_to_float_str(max(all_ms), 4),
+                "cold_max_ms": fraction_to_float_str(cold_mx, 4),
+                "cold_max_step": cold_mx_step,
+                "steady_max_ms": fraction_to_float_str(steady_mx, 4),
+                "steady_max_step": steady_mx_step,
+                "tail_max_ms": fraction_to_float_str(tail_mx, 4),
+                "tail_max_step": tail_mx_step,
+                "all_max_ms": fraction_to_float_str(all_mx, 4),
+                "all_max_step": all_mx_step,
             }
             if dname == "sync_unclassified":
                 su_p50 = percentile_ceil_1indexed(steady_ms, 50, 100)
                 su_p95 = percentile_ceil_1indexed(steady_ms, 95, 100)
-                su_cold_max = max(cold_ms) if cold_ms else Fraction(0)
-                su_steady_max = max(steady_ms)
-                su_tail_max = max(tail_ms) if tail_ms else Fraction(0)
+                su_cold_max = cold_mx
+                su_steady_max = steady_mx
+                su_tail_max = tail_mx
                 # B ケースと同一の既存 sync_unclassified 上限を適用 (新規数値は発明しない)
                 if (
                     su_p50 > Fraction(2, 100)
@@ -3241,7 +3415,7 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
             else:
                 res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=entry_ticket)
         elif role == "sync_control":
-            res = evaluate_sync_control(raw_data, expected_ticket=entry_ticket, expected_case_id=case_id)
+            res = evaluate_sync_control(raw_data, config=config, expected_ticket=entry_ticket, expected_case_id=case_id)
         else:
             pb_data_opt: dict[str, Any] | None = None
             pb_rel = entry.get("pathb_extracted_path")
