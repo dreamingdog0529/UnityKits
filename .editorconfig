@@ -12,19 +12,9 @@ trim_trailing_whitespace = true
 [*.cs]
 indent_size = 4
 charset = utf-8-bom
-end_of_line = unset
 
-# Solution files
-[*.{sln,slnx}]
-end_of_line = unset
-
-# MSBuild project files
-[*.{csproj,props,targets}]
-end_of_line = unset
-
-# Xml config files
-[*.{ruleset,config,nuspec,resx,runsettings,DotSettings}]
-end_of_line = unset
+[*.{ps1,cmd,bat}]
+end_of_line = crlf
 
 [*{_AssemblyInfo.cs,.notsupported.cs}]
 generated_code = true

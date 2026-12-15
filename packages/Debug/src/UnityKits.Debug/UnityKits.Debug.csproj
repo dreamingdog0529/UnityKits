@@ -10,8 +10,12 @@
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Debug</PackageId>
     <Description>診断状態の収集・操作コントロール登録および決定論的シグナル遠隔制御・録画再生を担う Pure C# 基盤。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="Microsoft.Bcl.TimeProvider" />
     <PackageReference Include="Microsoft.Extensions.Logging.Abstractions" />

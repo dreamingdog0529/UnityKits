@@ -10,8 +10,12 @@
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Debug.Http</PackageId>
     <Description>SignalHost の診断・操作・遠隔制御・待機・録画再生を統合提供する HTTP サーバおよびクライアント。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="System.Text.Json" />
   </ItemGroup>

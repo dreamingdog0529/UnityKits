@@ -139,10 +139,6 @@ for f in "${all_paths[@]}"; do
       kit="${kit%%/*}"
       if [ -f "packages/$kit/$kit.slnx" ]; then
         mark "packages/$kit/$kit.slnx"
-      elif [ "$kit" = "Core" ]; then
-        while IFS= read -r c; do
-          [ -n "$c" ] && mark "$c"
-        done < <(find packages/Core/src packages/Core/Godot packages/Core/tests packages/Core/benchmarks -name '*.csproj' 2>/dev/null | sort)
       fi
       # Debug.Adapters.Tests が横断参照するキットの変更は Debug.slnx も再ビルド
       case "$kit" in
