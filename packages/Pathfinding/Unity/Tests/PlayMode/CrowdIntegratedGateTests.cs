@@ -2311,7 +2311,10 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             );
 
             // Direct edge checks (item D):
-            // 1. Destruction amortization freeze (dijkstraLimit=1) round-robins across slots 0..4 without starving slots 1..2.
+            // 1. Destruction amortization freeze (dijkstraLimit=1) round-robins across slots 0..2 without starving slots 1..2.
+            //    During active destruction, groundTileRebuildBudget is frozen to 1 tile/frame while _portalGraphVersion bumps,
+            //    so we verify slot round-robin directly during the destruction frames via portal distance / cursor progression,
+            //    and then allow 2 quiet frames for dynamic tile allocation before asserting TryGetSpanIntegrationCell.
             using var rrVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
             var rrSettings = new CrowdWorldSettings()
                 .WithMemoryTier(CrowdMemoryTier.Tier1Budget64MiB)
@@ -2334,7 +2337,10 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             rrWorld.AddAgent(
                 CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(8.5f, 1.5f, 50.5f)).WithGoalId(2)
             );
-            // Keep destruction queue pending across multiple frames so AmortizationFrozenForDestruction (dijkstraLimit=1) is active
+
+            var sawSlot0CursorAdvance = false;
+            var sawSlot1CursorAdvance = false;
+            var sawSlot2CursorAdvance = false;
             for (var f = 0; f < 6; f++)
             {
                 rrWorld.ApplyBoxDestructionImmediate(
@@ -2342,6 +2348,47 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
                     new Vector3(34f, 3f, 4f + f * 4f),
                     solid: (f & 1) == 0
                 );
+                rrWorld.Step(FixedDt);
+                var cursor = rrWorld.GroundField.DijkstraSlotCursor;
+                if (cursor == 1)
+                {
+                    sawSlot0CursorAdvance = true;
+                }
+                else if (cursor == 2)
+                {
+                    sawSlot1CursorAdvance = true;
+                }
+                else if (cursor == 3)
+                {
+                    sawSlot2CursorAdvance = true;
+                }
+            }
+
+            Assert.That(sawSlot0CursorAdvance, Is.True, "Slot 0 must run under dijkstraLimit=1 during destruction");
+            Assert.That(
+                sawSlot1CursorAdvance,
+                Is.True,
+                "Slot 1 must not starve under dijkstraLimit=1 during destruction"
+            );
+            Assert.That(
+                sawSlot2CursorAdvance,
+                Is.True,
+                "Slot 2 must not starve under dijkstraLimit=1 during destruction"
+            );
+            Assert.That(
+                rrWorld.GroundField.HasSlotPortalDistance(1, new float3(8.5f, 1.5f, 26.5f)),
+                Is.True,
+                "Slot 1 portal distance must be populated during destruction round-robin"
+            );
+            Assert.That(
+                rrWorld.GroundField.HasSlotPortalDistance(2, new float3(8.5f, 1.5f, 50.5f)),
+                Is.True,
+                "Slot 2 portal distance must be populated during destruction round-robin"
+            );
+
+            // Allow 2 quiet frames so groundTileRebuildBudget (4/frame) allocates all 5 requested dynamic tiles
+            for (var q = 0; q < 2; q++)
+            {
                 rrWorld.Step(FixedDt);
             }
 
@@ -2368,47 +2415,212 @@ namespace UnityKits.Pathfinding.Tests.PlayMode
             Assert.That(
                 rrSlot1Cost,
                 Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
-                "Slot 1 must not starve under dijkstraLimit=1 during destruction"
+                "Slot 1 must have reachable integration cost after destruction round-robin"
             );
             Assert.That(
                 rrSlot2Cost,
                 Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
-                "Slot 2 must not starve under dijkstraLimit=1 during destruction"
+                "Slot 2 must have reachable integration cost after destruction round-robin"
             );
 
-            // 2. Zero-seed goal step (goal inside solid block) must NOT mark tiles as surrogate-checked,
-            //    so moving the goal onto a valid walkable span resolves cleanly without waiting for a portal version bump.
+            // 2. Zero-seed goal step (goal inside solid block) must NOT bump _slotInterDijkstraVersions or mark tiles
+            //    as surrogate-checked, so moving the goal onto a valid walkable span in the SAME tile produces exact
+            //    flow/cost equivalence against a fresh full recomputation world (not a surrogate-only field).
             using var zsVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var zsRefVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
             using var zsWorld = new CrowdNavigationWorld(zsVol, ownsVolume: false, rrSettings);
+            using var zsRefWorld = new CrowdNavigationWorld(zsRefVol, ownsVolume: false, rrSettings);
             zsWorld.ApplyBoxDestructionImmediate(new Vector3(48f, 1f, 48f), new Vector3(54f, 6f, 54f), solid: true);
+            zsRefWorld.ApplyBoxDestructionImmediate(new Vector3(48f, 1f, 48f), new Vector3(54f, 6f, 54f), solid: true);
             zsWorld.Step(FixedDt);
+            zsRefWorld.Step(FixedDt);
+
+            // Sample at a cell in tile (0,0) away from the agent's density stamp so cost/flow comparison is exact
+            var zsSamplePos = new float3(4.5f, 1.5f, 4.5f);
             zsWorld.AddAgent(
                 CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
             );
-            // Place goal inside solid block (0 walkable goal spans)
+            zsRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            // Place goal inside solid block in tile (3,3) -> 0 walkable goal spans
             zsWorld.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(50.5f, 2.5f, 50.5f), radius: 2.0f) });
             zsWorld.Step(FixedDt);
-            // Now move goal to a valid walkable cell inside the same tile (same goalTileHash if same tile, or walkable cell)
-            zsWorld.SetGoals(new[] { new CrowdGoalDescriptor(1, new NavVec3(56.5f, 1.5f, 56.5f), radius: 2.0f) });
+            // Move goal to a valid walkable cell inside the SAME tile (3,3) (same goalTileHash)
+            var zsValidGoal = new[] { new CrowdGoalDescriptor(1, new NavVec3(56.5f, 1.5f, 56.5f), radius: 2.0f) };
+            zsWorld.SetGoals(zsValidGoal);
+            zsRefWorld.SetGoals(zsValidGoal);
             for (var s = 0; s < 4; s++)
             {
                 zsWorld.Step(FixedDt);
+                zsRefWorld.Step(FixedDt);
             }
 
             Assert.That(
                 zsWorld.GroundField.TryGetSpanIntegrationCell(
-                    new float3(10.5f, 1.5f, 10.5f),
+                    zsSamplePos,
                     goalSlot: 1,
                     out var zsCost,
-                    out _,
+                    out var zsFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                zsRefWorld.GroundField.TryGetSpanIntegrationCell(
+                    zsSamplePos,
+                    goalSlot: 1,
+                    out var zsRefCost,
+                    out var zsRefFlow,
                     out _
                 ),
                 Is.True
             );
             Assert.That(
                 zsCost,
+                Is.EqualTo(zsRefCost),
+                "After zero-seed goal moves to walkable span in same tile, integration cost must match fresh full recomputation"
+            );
+            Assert.That(
+                zsCost,
                 Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
-                "Tile must resolve cleanly after a prior zero-seed goal step"
+                "After zero-seed goal moves to walkable span in same tile, cost must be reachable"
+            );
+            Assert.That(
+                math.distance(zsFlow, zsRefFlow),
+                Is.LessThanOrEqualTo(1e-3f),
+                $"After zero-seed goal moves to walkable span in same tile, flow must match fresh full recomputation (actual={zsFlow}, ref={zsRefFlow})"
+            );
+
+            // 3. Incremental surrogate path (ResolveMissingSurrogatesForSlot on an already-current slot when a
+            //    previously extracted tile's isolated island is newly requested by that slot) must produce identical
+            //    flow/cost to full recomputation on both the isolated island and the goal's connected island.
+            using var incVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var incRefVol = CrowdBenchmarkScenarios.BuildOpenSkyWithSparseTowers(64, 16, 64, 1.0f);
+            using var incWorld = new CrowdNavigationWorld(incVol, ownsVolume: false, rrSettings);
+            using var incRefWorld = new CrowdNavigationWorld(incRefVol, ownsVolume: false, rrSettings);
+
+            void BuildIsolatedRoom(CrowdNavigationWorld w)
+            {
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 2f), new Vector3(22f, 6f, 3f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 21f), new Vector3(22f, 6f, 22f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(2f, 1f, 2f), new Vector3(3f, 6f, 22f), solid: true);
+                w.ApplyBoxDestructionImmediate(new Vector3(21f, 1f, 2f), new Vector3(22f, 6f, 22f), solid: true);
+            }
+
+            BuildIsolatedRoom(incWorld);
+            BuildIsolatedRoom(incRefWorld);
+            for (var s = 0; s < 4; s++)
+            {
+                incWorld.Step(FixedDt);
+                incRefWorld.Step(FixedDt);
+            }
+
+            var incGoals = new[]
+            {
+                new CrowdGoalDescriptor(1, new NavVec3(50.5f, 1.5f, 50.5f), radius: 2.0f, priority: 200),
+                new CrowdGoalDescriptor(2, new NavVec3(50.5f, 1.5f, 10.5f), radius: 2.0f, priority: 190),
+            };
+            incWorld.SetGoals(incGoals);
+            incRefWorld.SetGoals(incGoals);
+
+            // Sample away from agent density stamps inside tiles (2,2) and (0,0) for exact flow/cost equivalence
+            var incConnPos = new float3(34.5f, 1.5f, 34.5f);
+            var incIsoPos = new float3(6.5f, 1.5f, 6.5f);
+
+            // In incWorld: step first with slot 2 inside isolated tile (0,0) (so static tile (0,0) is already extracted)
+            // and slot 1 only on the connected floor (so slot 1 is current without tile (0,0)'s isolated island).
+            incWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(40.5f, 1.5f, 40.5f)).WithGoalId(1)
+            );
+            incWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(2)
+            );
+            for (var s = 0; s < 3; s++)
+            {
+                incWorld.Step(FixedDt);
+            }
+
+            // Now add a slot-1 agent inside already-extracted tile (0,0) -> triggers incremental ResolveMissingSurrogatesForSlot(1)
+            incWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            // In incRefWorld: all agents present from the start -> full ComputeInterTilePortalFieldForSlot(1)
+            incRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(40.5f, 1.5f, 40.5f)).WithGoalId(1)
+            );
+            incRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(2)
+            );
+            incRefWorld.AddAgent(
+                CrowdAgentDescriptor.Create(AgentProfile.Ground(), new NavVec3(10.5f, 1.5f, 10.5f)).WithGoalId(1)
+            );
+            for (var s = 0; s < 4; s++)
+            {
+                incWorld.Step(FixedDt);
+                incRefWorld.Step(FixedDt);
+            }
+
+            Assert.That(
+                incWorld.GroundField.TryGetSpanIntegrationCell(
+                    incIsoPos,
+                    goalSlot: 1,
+                    out var incIsoCost,
+                    out var incIsoFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                incRefWorld.GroundField.TryGetSpanIntegrationCell(
+                    incIsoPos,
+                    goalSlot: 1,
+                    out var incRefIsoCost,
+                    out var incRefIsoFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                incIsoCost,
+                Is.EqualTo(incRefIsoCost),
+                "Incremental surrogate cost on isolated island must match full recomputation"
+            );
+            Assert.That(
+                math.distance(incIsoFlow, incRefIsoFlow),
+                Is.LessThanOrEqualTo(1e-3f),
+                $"Incremental surrogate flow on isolated island must match full recomputation (actual={incIsoFlow}, ref={incRefIsoFlow})"
+            );
+
+            Assert.That(
+                incWorld.GroundField.TryGetSpanIntegrationCell(
+                    incConnPos,
+                    goalSlot: 1,
+                    out var incConnCost,
+                    out var incConnFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                incRefWorld.GroundField.TryGetSpanIntegrationCell(
+                    incConnPos,
+                    goalSlot: 1,
+                    out var incRefConnCost,
+                    out var incRefConnFlow,
+                    out _
+                ),
+                Is.True
+            );
+            Assert.That(
+                incConnCost,
+                Is.EqualTo(incRefConnCost),
+                "Incremental surrogate must not perturb connected goal-island cost"
+            );
+            Assert.That(
+                math.distance(incConnFlow, incRefConnFlow),
+                Is.LessThanOrEqualTo(1e-3f),
+                $"Incremental surrogate must not perturb connected goal-island flow (actual={incConnFlow}, ref={incRefConnFlow})"
             );
         }
 

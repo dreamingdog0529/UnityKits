@@ -536,6 +536,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private int _dijkstraSlotCursor;
         private bool _newTileExtractedThisFrame;
         private byte _surrogateMissingSlotMaskThisFrame;
+        private byte _slotHasGoalSeedMask;
         private bool _globalIslandsDirty;
         private readonly Dictionary<(int2 Tile, byte LocalIsland), int> _globalIslandIds = new(1024);
         private readonly Dictionary<int, List<(int2 Tile, byte LocalIsland)>> _globalIslandMembers = new(128);
@@ -600,6 +601,28 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             flowDirXZ = math.normalizesafe(new float2(cell.FlowX, cell.FlowZ), float2.zero);
             return true;
         }
+
+        internal bool HasSlotPortalDistance(int goalSlot, float3 worldPos)
+        {
+            var ro = _volume.AsReadOnly();
+            var voxel = ro.WorldToVoxel(worldPos);
+            var tileCoord = VoxelToTile(voxel);
+            if (!_staticTiles.TryGetValue(tileCoord, out var st) || st.Spans.Length == 0)
+            {
+                return false;
+            }
+
+            var spanIdx = FindSpanInStaticTile(st, voxel);
+            if (spanIdx < 0)
+            {
+                return false;
+            }
+
+            var clampedSlot = math.clamp(goalSlot, 0, SlotCount - 1);
+            return _slotIslandDistances[clampedSlot].ContainsKey((tileCoord, st.Spans[spanIdx].LocalIslandId));
+        }
+
+        internal int DijkstraSlotCursor => _dijkstraSlotCursor;
 
         public int LruEvictionsThisFrame => _lruPool.EvictionsThisFrame;
         public int PortalCount => _portals.IsCreated ? _portals.Length : 0;
@@ -832,9 +855,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                         {
                             _surrogateMissingSlotMaskThisFrame |= slotBit;
                         }
-                        else if (distMap.Count > 0)
+                        else if ((_slotHasGoalSeedMask & slotBit) != 0 && distMap.Count > 0)
                         {
-                            // All local islands in this tile are already resolved in distMap at current _portalGraphVersion.
+                            // All local islands in this tile are already resolved in a goal-seeded distMap at current _portalGraphVersion.
                             st.SurrogateCheckedSlotMask |= slotBit;
                         }
                     }
@@ -1040,6 +1063,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             {
                 RebuildPortalGraph();
                 Array.Clear(_slotInterDijkstraVersions, 0, _slotInterDijkstraVersions.Length);
+                _slotHasGoalSeedMask = 0;
             }
 
             if (goalManager.ActiveGoalCount == 0)
@@ -1093,10 +1117,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     if (_newTileExtractedThisFrame || versionMismatch)
                     {
                         var seededGoal = ComputeInterTilePortalFieldForSlot(slot, goalManager);
-                        _slotInterDijkstraVersions[slot] = interVer;
                         if (seededGoal)
                         {
-                            MarkRequestedTilesSurrogateChecked(slotBit);
+                            _slotHasGoalSeedMask |= slotBit;
+                            _slotInterDijkstraVersions[slot] = interVer;
+                            MarkRequestedTilesSurrogateChecked(slot, slotBit);
+                        }
+                        else
+                        {
+                            _slotHasGoalSeedMask = (byte)(_slotHasGoalSeedMask & ~slotBit);
+                            _slotInterDijkstraVersions[slot] = 0u;
                         }
 
                         _dijkstraSlotCursor = (slot + 1) % SlotCount;
@@ -1107,7 +1137,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                         var resolved = ResolveMissingSurrogatesForSlot(slot, goalManager);
                         if (resolved)
                         {
-                            MarkRequestedTilesSurrogateChecked(slotBit);
+                            MarkRequestedTilesSurrogateChecked(slot, slotBit);
                         }
 
                         _dijkstraSlotCursor = (slot + 1) % SlotCount;
@@ -2535,8 +2565,14 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             list.Add(portalId);
         }
 
-        private void MarkRequestedTilesSurrogateChecked(byte slotBit)
+        private void MarkRequestedTilesSurrogateChecked(int slot, byte slotBit)
         {
+            if ((_slotHasGoalSeedMask & slotBit) == 0)
+            {
+                return;
+            }
+
+            var distMap = _slotIslandDistances[slot];
             foreach (var reqKvp in _requestedTileSlotMasks)
             {
                 if ((reqKvp.Value & slotBit) == 0)
@@ -2544,16 +2580,33 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                if (_staticTiles.TryGetValue(reqKvp.Key, out var reqSt))
+                if (!_staticTiles.TryGetValue(reqKvp.Key, out var reqSt) || reqSt.LocalIslandCount == 0)
                 {
-                    if (reqSt.SurrogateCheckedPortalVersion != _portalGraphVersion)
-                    {
-                        reqSt.SurrogateCheckedPortalVersion = _portalGraphVersion;
-                        reqSt.SurrogateCheckedSlotMask = 0;
-                    }
-
-                    reqSt.SurrogateCheckedSlotMask |= slotBit;
+                    continue;
                 }
+
+                var allResolved = true;
+                for (byte li = 0; li < reqSt.LocalIslandCount; li++)
+                {
+                    if (!distMap.ContainsKey((reqKvp.Key, li)))
+                    {
+                        allResolved = false;
+                        break;
+                    }
+                }
+
+                if (!allResolved)
+                {
+                    continue;
+                }
+
+                if (reqSt.SurrogateCheckedPortalVersion != _portalGraphVersion)
+                {
+                    reqSt.SurrogateCheckedPortalVersion = _portalGraphVersion;
+                    reqSt.SurrogateCheckedSlotMask = 0;
+                }
+
+                reqSt.SurrogateCheckedSlotMask |= slotBit;
             }
         }
 
@@ -2633,10 +2686,22 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private bool ResolveMissingSurrogatesForSlot(int slot, CrowdGoalSlotManager goalManager)
         {
             var distMap = _slotIslandDistances[slot];
-            if (distMap.Count == 0)
+            var slotBit = (byte)(1 << slot);
+            if ((_slotHasGoalSeedMask & slotBit) == 0 || distMap.Count == 0)
             {
                 // Slot has no goal-seeded portal distances yet; run full solve instead.
-                return ComputeInterTilePortalFieldForSlot(slot, goalManager);
+                var seeded = ComputeInterTilePortalFieldForSlot(slot, goalManager);
+                if (seeded)
+                {
+                    _slotHasGoalSeedMask |= slotBit;
+                }
+                else
+                {
+                    _slotHasGoalSeedMask = (byte)(_slotHasGoalSeedMask & ~slotBit);
+                    _slotInterDijkstraVersions[slot] = 0u;
+                }
+
+                return seeded;
             }
 
             var bestPortalMap = _slotBestPortalToGoal[slot];
@@ -2660,6 +2725,31 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             if (goalPositions.Count == 0)
             {
                 return false;
+            }
+
+            // Pre-exclude the goal's global island(s) identically to ComputeInterTilePortalFieldForSlot
+            // so a directed-unreached tile inside the goal island never injects surrogate distance 0 over real distances.
+            if (_globalIslandsDirty)
+            {
+                RebuildGlobalIslandIds();
+            }
+
+            var ro = _volume.AsReadOnly();
+            for (var i = 0; i < goalPositions.Count; i++)
+            {
+                var gVoxel = ro.WorldToVoxel(goalPositions[i]);
+                var gTile = VoxelToTile(gVoxel);
+                if (_staticTiles.TryGetValue(gTile, out var gSt) && gSt.Spans.Length > 0)
+                {
+                    var gSpanIdx = FindSpanInStaticTile(gSt, gVoxel);
+                    if (
+                        gSpanIdx >= 0
+                        && _globalIslandIds.TryGetValue((gTile, gSt.Spans[gSpanIdx].LocalIslandId), out var goalGid)
+                    )
+                    {
+                        _dijkstraSurrogateIslandsScratch.Add(goalGid);
+                    }
+                }
             }
 
             var baseTileStepCost = _tileDim * BurstGroundTileIntegrateJob.CardinalCostBase;
@@ -2819,6 +2909,11 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             distMap[key] = 0;
             bestPortalMap[key] = -1;
             PushPortalHeap(pq, (key, 0));
+            if (_globalIslandsDirty)
+            {
+                RebuildGlobalIslandIds();
+            }
+
             if (_globalIslandIds.TryGetValue(key, out var gid))
             {
                 reachedGlobalIslands.Add(gid);
