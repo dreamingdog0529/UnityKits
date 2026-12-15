@@ -1,4 +1,3 @@
-#nullable enable
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
@@ -103,6 +102,49 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(found[0].Slot, Is.Null);
             Assert.That(found[1].Directory, Does.EndWith("slot_2"));
             Assert.That(found[1].Slot, Is.EqualTo(2));
+        }
+
+        [Test]
+        public void FindSaves_V2GenerationWithoutPointerFile_IsDiscovered()
+        {
+            string dir = Path.Combine(_root, "v2Only");
+            WriteSave(dir, SaveSession.CurrentFormatVersion, DefaultDocuments());
+            File.Delete(Path.Combine(dir, "current.bin"));
+
+            List<SaveLocation> found = SaveDataStore.FindSaves(_root);
+
+            Assert.That(found, Has.Count.EqualTo(1));
+            Assert.That(found[0].Directory, Is.EqualTo(dir));
+        }
+
+        [Test]
+        public void TryLoad_SealedSave_MarksDocumentsReadOnlyAndRejectsWrite()
+        {
+            string dir = Path.Combine(_root, "sealedSave");
+            DirectorySaveBackend backend = new DirectorySaveBackend(dir, NullLogger<DirectorySaveBackend>.Instance);
+            backend
+                .WritePreparedAsync(
+                    seal: true,
+                    prepare: _ => new SaveBundle(
+                        SaveSession.CurrentFormatVersion,
+                        new Dictionary<string, byte[]> { ["SampleProfile"] = ProfileBytes("sealed", 10) }
+                    ),
+                    verify: (_, bundle) => bundle
+                )
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
+
+            LoadedSave save = LoadOrFail(dir);
+
+            Assert.That(save.IsSealed, Is.True);
+            DocumentEntry entry = save.Documents.Single();
+            Assert.That(entry.State, Is.EqualTo(DocumentState.ReadOnlyRoundTrip));
+            Assert.That(entry.StateReason, Is.Not.Null);
+            Assert.That(
+                () => SaveDataStore.WriteDocument(save, "SampleProfile", ProfileBytes("edited", 99), _schema),
+                Throws.InvalidOperationException
+            );
         }
 
         [Test]

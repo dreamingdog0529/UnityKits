@@ -94,4 +94,41 @@ public class SlotSaveBackendTests
         var result = await reader.ReadAsync();
         Assert.That(result!.Documents["player"], Is.EqualTo(new byte[] { 10, 20, 30 }));
     }
+
+    [Test]
+    public async Task GenerationBackend_ForwardsSlotInPrepareAndVerifyStamps()
+    {
+        var backend = new SlotSaveBackend(_directory, 4, NullLogger<DirectorySaveBackend>.Instance);
+        SaveStamp? prepareStamp = null;
+        SaveStamp? writeVerifyStamp = null;
+        SaveStamp? readVerifyStamp = null;
+
+        await backend.WritePreparedAsync(
+            seal: true,
+            prepare: stamp =>
+            {
+                prepareStamp = stamp;
+                return new SaveBundle(2, new Dictionary<string, byte[]> { ["player"] = new byte[] { 7, 8 } });
+            },
+            verify: (stamp, bundle) =>
+            {
+                writeVerifyStamp = stamp;
+                return bundle;
+            }
+        );
+
+        var loaded = await backend.ReadVerifiedAsync(
+            (stamp, bundle) =>
+            {
+                readVerifyStamp = stamp;
+                return bundle;
+            }
+        );
+
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.Documents["player"], Is.EqualTo(new byte[] { 7, 8 }));
+        Assert.That(prepareStamp, Is.EqualTo(new SaveStamp(4, 1, false, true)));
+        Assert.That(writeVerifyStamp, Is.EqualTo(new SaveStamp(4, 1, false, true)));
+        Assert.That(readVerifyStamp, Is.EqualTo(new SaveStamp(4, 1, false, true)));
+    }
 }

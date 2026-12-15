@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class SlotSaveBackend : ISaveBackend
+public sealed class SlotSaveBackend : IGenerationBackend
 {
     private readonly DirectorySaveBackend _inner;
 
@@ -33,4 +33,40 @@ public sealed class SlotSaveBackend : ISaveBackend
 
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    public ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        var slot = Slot;
+        return _inner.ReadVerifiedAsync(
+            (stamp, bundle) => verify(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed), bundle),
+            cancellationToken
+        );
+    }
+
+    public ValueTask WritePreparedAsync(
+        bool seal,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (prepare is null)
+            throw new ArgumentNullException(nameof(prepare));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        var slot = Slot;
+        return _inner.WritePreparedAsync(
+            seal,
+            stamp => prepare(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed)),
+            (stamp, bundle) => verify(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed), bundle),
+            cancellationToken
+        );
+    }
 }
