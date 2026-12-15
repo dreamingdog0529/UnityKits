@@ -5,7 +5,7 @@
 - バージョン: `0.3.0`
 - Unity 前提: `6000.6`
 - 構成と範囲:
-  - **純 .NET パッケージ（`netstandard2.1` コア）**: `UnityKits.Audio` にチャネル階層・`AudioDefinition`・`AudioPlayRequest`・`AudioPosition`・`IAudioPositionSource`・`AudioSpatialSettings`・`AudioPlaybackHandle`・`NullAudioBackend`・ソースジェネレータを収録し、`UnityKits.Audio.R3` で R3 購読アダプタを提供する。Unity ランタイム非依存で単体テストやヘッドレス環境でも利用できる。
+  - **純 .NET パッケージ（`netstandard2.1` コア）**: `UnityKits.Audio` にチャネル階層・`AudioDefinition`・`AudioPlayRequest`・`AudioPosition`・`IAudioPositionSource`・`AudioSpatialSettings`・`AudioPlaybackHandle`・`NullAudioBackend`・ソースジェネレータを収録し、`UnityKits.Audio.R3` で R3 購読アダプタを提供する。Unity ランタイム非依存で単体テストやヘッドレス環境でも利用できる。プロジェクトは `packages/Audio/src/UnityKits.Audio/UnityKits.Audio.csproj` と `packages/Audio/src/UnityKits.Audio.R3/UnityKits.Audio.R3.csproj` と `packages/Audio/src/UnityKits.Audio.SourceGenerator/UnityKits.Audio.SourceGenerator.csproj`。
   - **Unity 再生層（UPM アセンブリ `UnityKits.Audio`）**: 純 C# コアに Unity 再生バックエンドとして `UnityAudio`・`UnityAudioBuilder<TChannels>`・`IAudioResourceLoader`・`AudioResourceLease`・`AudioUnityExtensions`・ボイスプールを統合している。**`Microsoft.Extensions.Logging.Abstractions.dll` の導入が前提**。
   - **Godot 4 .NET 再生層（NuGet `UnityKits.Audio.Godot`）**: `packages/Audio/Godot/UnityKits.Audio.Godot.csproj` として提供する。`GodotAudio`・`GodotAudioBuilder<TChannels>`・`GodotAudioBackend`・`IGodotAudioStreamLoader`・`GodotAudioStreamLease`・`GodotResourceAudioStreamLoader`・`Node3DPositionSource`・`AudioGodotExtensions` を収録し、Godot の `AudioStreamPlayer` / `AudioStreamPlayer3D` と `AudioServer` バスへ接続する。`UnityKits.AssetLoading` には依存しない。
   - **任意アダプタ**: R3 / VContainer / AssetLoading / Debug は `versionDefines` により導入済みパッケージに応じて自動有効化される。

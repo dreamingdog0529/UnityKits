@@ -10,6 +10,7 @@
 | --- | --- | --- |
 | Pure C# コア | `packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj` | `IDoc<T>`・`IBag<TKey, T>`・`SaveSession`・`ISaveBackend` 群・Fluent パイプライン・マイグレーション・バリデーションを提供 |
 | Source Generator | `packages/SaveData/src/UnityKits.SaveData.SourceGenerator/UnityKits.SaveData.SourceGenerator.csproj` | `[PlayerDataSession]`・`[PlayerDataSingle]`・`[PlayerDataCollection]`・`[PlayerDataKey]` から型安全なセッションクラスを自動生成 |
+| R3 アダプタ | `packages/SaveData/src/UnityKits.SaveData.R3/UnityKits.SaveData.R3.csproj` | Pure C# 向けの R3 購読アダプタ |
 | Unity アダプタ | `packages/SaveData/Unity/` | コア統合ランタイムと `UnitySaveBackend`・`PlayerDataAutoSave`・`LiveSessionRegistry`、任意アダプタ、Analyzer DLL を同梱 |
 | Unity エディタ拡張 | `packages/SaveData/Unity.Editor/` | `com.dreamingdog0529.savedata.editor` としてセーブデータビューアとライブ編集機能を提供 |
 | Godot アダプタ | `packages/SaveData/Godot/UnityKits.SaveData.Godot.csproj` | `user://` パス解決とトラバーサル防止を担う `GodotSavePaths` および `GodotSaveBackend` を提供 |

@@ -10,8 +10,12 @@
     <IsPackable>true</IsPackable>
     <PackageId>UnityKits.Debug.R3</PackageId>
     <Description>UnityKits.Debug 向けの R3 購読アダプタ。</Description>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
     <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
   </PropertyGroup>
+  <ItemGroup>
+    <None Include="..\..\README.md" Pack="true" PackagePath="\" />
+  </ItemGroup>
   <ItemGroup>
     <PackageReference Include="R3" />
   </ItemGroup>

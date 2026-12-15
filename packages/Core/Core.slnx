@@ -1,0 +1,18 @@
+<Solution>
+  <Folder Name="/Godot/">
+    <Project Path="Godot/UnityKits.Core.Godot.csproj" />
+  </Folder>
+  <Folder Name="/src/">
+    <Project Path="src/UnityKits.Core/UnityKits.Core.csproj" />
+    <Project Path="src/UnityKits.Core.R3/UnityKits.Core.R3.csproj" />
+    <Project Path="src/UnityKits.Time.SourceGenerator/UnityKits.Time.SourceGenerator.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/UnityKits.Core.Tests/UnityKits.Core.Tests.csproj" />
+    <Project Path="tests/UnityKits.Core.R3.Tests/UnityKits.Core.R3.Tests.csproj" />
+    <Project Path="tests/UnityKits.Time.SourceGenerator.Tests/UnityKits.Time.SourceGenerator.Tests.csproj" />
+  </Folder>
+  <Folder Name="/benchmarks/">
+    <Project Path="benchmarks/UnityKits.Time.Benchmarks/UnityKits.Time.Benchmarks.csproj" />
+  </Folder>
+</Solution>

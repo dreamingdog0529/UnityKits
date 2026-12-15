@@ -94,4 +94,6 @@ public sealed partial class BootstrapNode : Node
 
 ```bash
 dotnet test packages/Core/tests/UnityKits.Core.Tests/UnityKits.Core.Tests.csproj -c Release
+dotnet test packages/Core/tests/UnityKits.Core.R3.Tests/UnityKits.Core.R3.Tests.csproj -c Release
+dotnet test packages/Core/tests/UnityKits.Time.SourceGenerator.Tests/UnityKits.Time.SourceGenerator.Tests.csproj -c Release
 ```
