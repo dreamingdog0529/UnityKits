@@ -2571,9 +2571,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private void ClearSlotSurrogateChecked(int slot)
         {
             var clearSlotMask = (byte)~(1 << slot);
-            foreach (var st in _staticTiles.Values)
+            foreach (var kvp in _staticTiles)
             {
-                st.SurrogateCheckedSlotMask &= clearSlotMask;
+                kvp.Value.SurrogateCheckedSlotMask &= clearSlotMask;
             }
         }
 

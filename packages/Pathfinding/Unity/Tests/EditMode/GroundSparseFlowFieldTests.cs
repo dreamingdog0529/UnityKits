@@ -1,8 +1,13 @@
 using System;
+using System.Collections;
 using System.Collections.Generic;
+using System.IO;
 using NUnit.Framework;
 using Unity.Collections;
 using Unity.Mathematics;
+using Unity.Profiling;
+using UnityEngine.Profiling;
+using UnityEngine.TestTools;
 using UnityKits.Pathfinding.Crowd.Ground;
 using UnityKits.Pathfinding.Crowd.Internal;
 using UnityKits.Pathfinding.Internal;
@@ -384,6 +389,322 @@ namespace UnityKits.Pathfinding.Tests
             var overlay = new List<(float3 Position, float3 Direction, float Cost)>();
             ground.CopySampleFlowVectorsForOverlay(1, overlay, stride: 4);
             Assert.That(overlay.Count, Is.GreaterThan(0));
+        }
+
+        [UnityTest]
+        public IEnumerator GroundSparseFlowField_ClearSlotSurrogateChecked_FirstUpdateZeroGcAndClearsStaleBit()
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(3, 0, 3));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(63, 0, 63), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(2, 1, 2), new int3(13, 5, 3), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(2, 1, 12), new int3(13, 5, 13), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(2, 1, 2), new int3(3, 5, 13), VoxelOccupancy.SolidStatic);
+            vol.SetStaticBox(new int3(12, 1, 2), new int3(13, 5, 13), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var caps = CrowdMemoryTracker.ResolveCaps(CrowdMemoryTier.Tier1Budget64MiB, useGround32x32Fallback: false);
+            var isolatedPos = new float3(8.5f, 1.0f, 8.5f);
+            var outsidePos = new float3(56.5f, 1.0f, 56.5f);
+            var isolatedTile = new int2(0, 0);
+            var outsideTile = new int2(3, 3);
+            const byte slot1Mask = 1 << 1;
+
+            var goalInIsolated = new[]
+            {
+                CrowdGoalDescriptor
+                    .Create(1, new NavVec3(isolatedPos.x, isolatedPos.y, isolatedPos.z))
+                    .WithPriority(200),
+            };
+            var goalOutside = new[]
+            {
+                CrowdGoalDescriptor.Create(1, new NavVec3(outsidePos.x, outsidePos.y, outsidePos.z)).WithPriority(200),
+            };
+
+            // Warm JIT and Burst job caches on a separate instance so the measured instance keeps a brand-new untouched _staticTiles dictionary.
+            using (var warmupScratch = new CrowdScratchPool())
+            using (var warmupGoals = new CrowdGoalSlotManager(16))
+            using (
+                var warmupGround = new GroundSparseFlowField(
+                    vol,
+                    AgentProfile.Ground(),
+                    warmupScratch,
+                    caps,
+                    use32x32Fallback: false
+                )
+            )
+            {
+                warmupGround.BuildInitialAllStaticTiles();
+                warmupGoals.SetGoals(goalInIsolated);
+                warmupGround.BeginFrame();
+                warmupGround.RequestTileActive(isolatedTile, slot1Mask);
+                warmupGround.RequestTileActive(outsideTile, slot1Mask);
+                warmupGround.UpdateFields(warmupGoals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+
+                warmupGoals.SetGoals(goalOutside);
+                warmupGround.BeginFrame();
+                warmupGround.RequestTileActive(outsideTile, slot1Mask);
+                warmupGround.UpdateFields(warmupGoals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+
+                warmupGround.BeginFrame();
+                warmupGround.RequestTileActive(outsideTile, slot1Mask);
+                warmupGround.RequestTileActive(isolatedTile, slot1Mask);
+                warmupGround.UpdateFields(warmupGoals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+            }
+
+            using var scratch = new CrowdScratchPool();
+            using var goals = new CrowdGoalSlotManager(16);
+            using var ground = new GroundSparseFlowField(
+                vol,
+                AgentProfile.Ground(),
+                scratch,
+                caps,
+                use32x32Fallback: false
+            );
+            ground.BuildInitialAllStaticTiles();
+
+            const string probeMarkerName = "Crowd.Ground.TestAllocProbe";
+            const string firstUpdateMarkerName = "Crowd.Ground.TestFirstUpdate";
+            const string goalChangeMarkerName = "Crowd.Ground.TestGoalChangeUpdate";
+            const string retryMarkerName = "Crowd.Ground.TestRetryUpdate";
+
+            var probeMarker = new ProfilerMarker(probeMarkerName);
+            var firstUpdateMarker = new ProfilerMarker(firstUpdateMarkerName);
+            var goalChangeMarker = new ProfilerMarker(goalChangeMarkerName);
+            var retryMarker = new ProfilerMarker(retryMarkerName);
+
+            var rawPath = Path.Combine(Path.GetTempPath(), $"ground_clear_surrogate_gc_{Guid.NewGuid():N}.raw");
+            var prevEnabled = Profiler.enabled;
+            var prevBin = Profiler.enableBinaryLog;
+            var prevLog = Profiler.logFile;
+            var prevCallstacks = Profiler.enableAllocationCallstacks;
+
+            bool hasDistAfterPhase1;
+            uint portalVerBeforeGoalChange;
+            uint portalVerAfterGoalChange;
+            bool hasDistAfterPhase2;
+            uint portalVerAfterPhase3;
+            bool hasDistAfterPhase3;
+            bool gotResolvedCell;
+            ushort resolvedCost;
+
+            try
+            {
+                try
+                {
+                    Profiler.enableAllocationCallstacks = true;
+                    Profiler.logFile = rawPath;
+                    Profiler.enableBinaryLog = true;
+                    Profiler.enabled = true;
+                    yield return null;
+
+                    // Positive control proves GC.Alloc capture is active in this profile.
+                    using (probeMarker.Auto())
+                    {
+                        var probeBuf = new byte[32];
+                        probeBuf[0] = 1;
+                        GC.KeepAlive(probeBuf);
+                    }
+
+                    yield return null;
+
+                    // Phase 1: First UpdateFields on the fresh instance invokes ClearSlotSurrogateChecked on an untouched _staticTiles dictionary.
+                    goals.SetGoals(goalInIsolated);
+                    ground.BeginFrame();
+                    ground.RequestTileActive(isolatedTile, slot1Mask);
+                    ground.RequestTileActive(outsideTile, slot1Mask);
+                    using (firstUpdateMarker.Auto())
+                    {
+                        ground.UpdateFields(goals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+                    }
+
+                    hasDistAfterPhase1 = ground.HasSlotPortalDistance(1, isolatedPos);
+                    portalVerBeforeGoalChange = ground.PortalGraphVersion;
+                    yield return null;
+
+                    // Phase 2: Move Goal 1 to already-extracted outside tile (3,3) without requesting tile (0,0).
+                    goals.SetGoals(goalOutside);
+                    ground.BeginFrame();
+                    ground.RequestTileActive(outsideTile, slot1Mask);
+                    using (goalChangeMarker.Auto())
+                    {
+                        ground.UpdateFields(goals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+                    }
+
+                    portalVerAfterGoalChange = ground.PortalGraphVersion;
+                    hasDistAfterPhase2 = ground.HasSlotPortalDistance(1, isolatedPos);
+                    yield return null;
+
+                    // Phase 3: Request tile (0,0) again with unchanged goal and portal graph so stale-bit clearing is proven on the same path.
+                    ground.BeginFrame();
+                    ground.RequestTileActive(outsideTile, slot1Mask);
+                    ground.RequestTileActive(isolatedTile, slot1Mask);
+                    using (retryMarker.Auto())
+                    {
+                        ground.UpdateFields(goals, tileRebuildBudget: 8, activeSlotMask: slot1Mask);
+                    }
+
+                    portalVerAfterPhase3 = ground.PortalGraphVersion;
+                    hasDistAfterPhase3 = ground.HasSlotPortalDistance(1, isolatedPos);
+                    gotResolvedCell = ground.TryGetSpanIntegrationCell(
+                        isolatedPos,
+                        goalSlot: 1,
+                        out resolvedCost,
+                        out _,
+                        out _
+                    );
+                    yield return null;
+                }
+                finally
+                {
+                    Profiler.enabled = false;
+                    Profiler.enableBinaryLog = false;
+                    Profiler.logFile = string.Empty;
+                    Profiler.logFile = prevLog;
+                    Profiler.enableBinaryLog = prevBin;
+                    Profiler.enableAllocationCallstacks = prevCallstacks;
+                    Profiler.enabled = prevEnabled;
+                }
+
+                Assert.That(File.Exists(rawPath), Is.True, $"Profiler raw log missing: {rawPath}");
+                var extracted = CrowdProfilerRawReader.ExtractRawProfile(rawPath);
+
+                int CountMarkers(string name)
+                {
+                    var count = 0;
+                    for (var i = 0; i < extracted.Markers.Count; i++)
+                    {
+                        if (string.Equals(extracted.Markers[i].Name, name, StringComparison.Ordinal))
+                        {
+                            count++;
+                        }
+                    }
+
+                    return count;
+                }
+
+                (int Count, long Bytes, string Detail) SumMarkerGc(string name)
+                {
+                    var count = 0;
+                    var bytes = 0L;
+                    var detail = string.Empty;
+                    for (var i = 0; i < extracted.Events.Count; i++)
+                    {
+                        var ev = extracted.Events[i];
+                        if (!string.Equals(ev.ActiveMarker, name, StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        count++;
+                        bytes += ev.Bytes;
+                        if (string.IsNullOrEmpty(detail))
+                        {
+                            detail = ev.Callstack.Count > 0 ? string.Join(" <- ", ev.Callstack) : ev.ParentChain;
+                        }
+                    }
+
+                    return (count, bytes, detail);
+                }
+
+                Assert.That(CountMarkers(probeMarkerName), Is.EqualTo(1), "Positive control marker must be captured");
+                var probeGc = SumMarkerGc(probeMarkerName);
+                Assert.That(
+                    probeGc.Count,
+                    Is.GreaterThanOrEqualTo(1),
+                    "Positive control probe must record at least one GC.Alloc event"
+                );
+                Assert.That(
+                    probeGc.Bytes,
+                    Is.GreaterThanOrEqualTo(32L),
+                    $"Positive control probe must record >= 32 B GC.Alloc (got {probeGc.Bytes} B)"
+                );
+
+                Assert.That(
+                    CountMarkers(firstUpdateMarkerName),
+                    Is.EqualTo(1),
+                    "Phase 1 FirstUpdate marker must be captured"
+                );
+                var firstUpdateGc = SumMarkerGc(firstUpdateMarkerName);
+                Assert.That(
+                    firstUpdateGc.Count,
+                    Is.EqualTo(0),
+                    $"First UpdateFields on fresh GroundSparseFlowField must record 0 GC.Alloc events (got {firstUpdateGc.Count} allocs, {firstUpdateGc.Bytes} B; first={firstUpdateGc.Detail})"
+                );
+                Assert.That(
+                    firstUpdateGc.Bytes,
+                    Is.EqualTo(0L),
+                    $"First UpdateFields on fresh GroundSparseFlowField must allocate 0 B (got {firstUpdateGc.Bytes} B; first={firstUpdateGc.Detail})"
+                );
+
+                Assert.That(
+                    CountMarkers(goalChangeMarkerName),
+                    Is.EqualTo(1),
+                    "Phase 2 GoalChangeUpdate marker must be captured"
+                );
+                var goalChangeGc = SumMarkerGc(goalChangeMarkerName);
+                Assert.That(
+                    goalChangeGc.Bytes,
+                    Is.EqualTo(0L),
+                    $"Goal-change UpdateFields must allocate 0 B (got {goalChangeGc.Bytes} B; first={goalChangeGc.Detail})"
+                );
+
+                Assert.That(
+                    CountMarkers(retryMarkerName),
+                    Is.EqualTo(1),
+                    "Phase 3 RetryUpdate marker must be captured"
+                );
+                var retryGc = SumMarkerGc(retryMarkerName);
+                Assert.That(
+                    retryGc.Bytes,
+                    Is.EqualTo(0L),
+                    $"Surrogate retry UpdateFields must allocate 0 B (got {retryGc.Bytes} B; first={retryGc.Detail})"
+                );
+            }
+            finally
+            {
+                if (File.Exists(rawPath))
+                {
+                    File.Delete(rawPath);
+                }
+
+                var rawDataPath = rawPath + ".data";
+                if (File.Exists(rawDataPath))
+                {
+                    File.Delete(rawDataPath);
+                }
+            }
+
+            Assert.That(
+                hasDistAfterPhase1,
+                Is.True,
+                "Isolated room tile (0,0) must be resolved while Goal 1 is inside tile (0,0)"
+            );
+            Assert.That(
+                portalVerAfterGoalChange,
+                Is.EqualTo(portalVerBeforeGoalChange),
+                "Goal change between already-extracted tiles must keep PortalGraphVersion unchanged"
+            );
+            Assert.That(
+                hasDistAfterPhase2,
+                Is.False,
+                "Unrequested isolated tile (0,0) must be unresolved immediately after Goal 1 moves outside"
+            );
+            Assert.That(
+                portalVerAfterPhase3,
+                Is.EqualTo(portalVerBeforeGoalChange),
+                "Requesting already-extracted tile (0,0) must keep PortalGraphVersion unchanged"
+            );
+            Assert.That(
+                hasDistAfterPhase3,
+                Is.True,
+                "ClearSlotSurrogateChecked must clear stale checked bit so isolated tile (0,0) retries and resolves"
+            );
+            Assert.That(gotResolvedCell, Is.True);
+            Assert.That(
+                resolvedCost,
+                Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost),
+                "Resolved isolated tile (0,0) must have reachable surrogate integration cost"
+            );
         }
     }
 }
