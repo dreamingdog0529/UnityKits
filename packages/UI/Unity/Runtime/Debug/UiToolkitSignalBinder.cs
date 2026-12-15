@@ -99,6 +99,8 @@ namespace UnityKits.UI.Debug
             ThrowIfDisposed();
             if (target is null)
                 throw new ArgumentNullException(nameof(target));
+            if (target.isPasswordField)
+                throw new ArgumentException("Masked TextField cannot be bound to SignalHost.", nameof(target));
 
             return Register(new TextFieldNode(id, target, label, _logger));
         }
@@ -619,8 +621,14 @@ namespace UnityKits.UI.Debug
                 _logger = logger;
             }
 
-            public override SignalNodeSnapshot CaptureSnapshot() =>
-                new(
+            public override SignalNodeSnapshot CaptureSnapshot()
+            {
+                if (_target.isPasswordField)
+                {
+                    return new(Id, SignalNodeKind.Input, false, Array.Empty<string>(), SignalValue.None, _label);
+                }
+
+                return new(
                     Id,
                     SignalNodeKind.Input,
                     _target.AcceptsInput(),
@@ -628,9 +636,17 @@ namespace UnityKits.UI.Debug
                     SignalValue.From(_target.value),
                     _label
                 );
+            }
 
             protected override SignalResult OnSetValue(SignalValue value)
             {
+                if (_target.isPasswordField)
+                {
+                    var reason = "Control '" + Id + "' is masked and cannot be modified.";
+                    _logOperationRefused(_logger, Id, reason, null);
+                    return SignalResult.Rejected("NotInteractable", reason);
+                }
+
                 if (!value.TryGetString(out var requested))
                 {
                     var reason = "Control '" + Id + "' requires a string value.";
