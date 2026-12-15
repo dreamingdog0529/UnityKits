@@ -199,6 +199,40 @@ public sealed class MasterDataProviderTests
     }
 
     [Test]
+    public async Task ConcurrentLoadReloadAndUnload_WithSynchronousLoader_CompletesWithoutException()
+    {
+        using var provider = MasterDataProvider
+            .Create(ParseDb)
+            .WithKey("ConcurrentSync")
+            .WithBytes(Encoding.UTF8.GetBytes("sync-payload"))
+            .Build();
+
+        var tasks = new List<Task>();
+        for (var i = 0; i < 4; i++)
+        {
+            tasks.Add(
+                Task.Run(async () =>
+                {
+                    for (var j = 0; j < 50; j++)
+                    {
+                        var loaded = await provider.LoadAsync();
+                        Assert.That(loaded.Content, Is.EqualTo("sync-payload"));
+                        if ((j & 1) == 0)
+                        {
+                            var reloaded = await provider.ReloadAsync();
+                            Assert.That(reloaded.Content, Is.EqualTo("sync-payload"));
+                        }
+
+                        provider.Unload();
+                    }
+                })
+            );
+        }
+
+        await Task.WhenAll(tasks);
+    }
+
+    [Test]
     public void LoadAsync_NullBytesOrFactoryNullOrThrow_WrapsInMasterDataLoadException()
     {
         using var nullBytesProvider = MasterDataProvider
