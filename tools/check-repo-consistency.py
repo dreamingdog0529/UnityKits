@@ -11,6 +11,9 @@
 7. sandbox-godot/ の Godot SDK 版数・project.godot 整合・Pure C# / Godot アダプタ参照境界
 8. packages/*/Godot/ の Pure C# のみ依存制約・Unity 側への逆依存禁止・Godot 版数整合
 9. 3 層依存境界（Layer 1 Core の独立性、Layer 2 の Debug 任意参照ガード、廃止パッケージ不在）
+10. キット単位 slnx の存在と自キット内 csproj の収録網羅性
+11. csproj を記載する README の src と Godot と tests の記載網羅性
+12. 配布対象ライブラリのビルド時パッケージ生成と README 同梱
 """
 
 import json
@@ -451,6 +454,99 @@ def check_layer_boundaries(errors: list[str]) -> int:
     return checked_asmdefs
 
 
+def _kit_dirs() -> list[pathlib.Path]:
+    return sorted(d for d in (ROOT / "packages").iterdir() if d.is_dir())
+
+
+def check_kit_slnx_coverage(errors: list[str]) -> int:
+    checked = 0
+    for kit_dir in _kit_dirs():
+        csprojs = sorted(c.relative_to(kit_dir).as_posix() for c in kit_dir.rglob("*.csproj"))
+        if not csprojs:
+            continue
+        checked += 1
+        slnx = kit_dir / f"{kit_dir.name}.slnx"
+        if not slnx.exists():
+            errors.append(f"{slnx.relative_to(ROOT).as_posix()} が存在しない")
+            continue
+        listed = [
+            el.attrib["Path"].replace("\\", "/")
+            for el in ET.parse(slnx).getroot().iter("Project")
+        ]
+        rel = slnx.relative_to(ROOT).as_posix()
+        for missing in sorted(set(csprojs) - set(listed)):
+            errors.append(f"{rel} に {missing} が未収録")
+        for extra in sorted(set(listed) - set(csprojs)):
+            errors.append(f"{rel} に実在しない {extra} が収録されている")
+        if len(listed) != len(set(listed)):
+            errors.append(f"{rel} に重複した収録がある")
+    return checked
+
+
+def _readme_mentions(text: str, csproj: pathlib.Path) -> bool:
+    return re.search(re.escape(csproj.name) + r"(?![A-Za-z0-9_.-])", text) is not None
+
+
+def check_readme_csproj_coverage(errors: list[str]) -> int:
+    checked = 0
+    for kit_dir in _kit_dirs():
+        readme = kit_dir / "README.md"
+        if not readme.exists():
+            continue
+        text = readme.read_text(encoding="utf-8")
+        csprojs = sorted(kit_dir.rglob("*.csproj"))
+        groups = [
+            [c for c in csprojs if c.relative_to(kit_dir).parts[0] in ("src", "Godot")],
+            [c for c in csprojs if c.relative_to(kit_dir).parts[0] == "tests"],
+        ]
+        for group in groups:
+            # Why not: csproj を1件も書かない書式の README へ表の新設を強制しない
+            if not any(_readme_mentions(text, c) for c in group):
+                continue
+            checked += 1
+            for csproj in group:
+                if not _readme_mentions(text, csproj):
+                    errors.append(
+                        f"{readme.relative_to(ROOT).as_posix()} に "
+                        f"{csproj.relative_to(ROOT).as_posix()} が未記載"
+                    )
+    return checked
+
+
+def _property(root_el: ET.Element, name: str) -> str:
+    values = [(el.text or "").strip() for el in root_el.findall(f".//PropertyGroup/{name}")]
+    return values[-1] if values else ""
+
+
+def check_packable_libraries(errors: list[str]) -> int:
+    checked = 0
+    for csproj in sorted(ROOT.glob("packages/**/*.csproj")):
+        root_el = ET.parse(csproj).getroot()
+        if _property(root_el, "IsPackable").lower() != "true":
+            continue
+        # Why not: PackAsTool のツール配布形は意図の確認なしにビルド時生成へ変えない
+        if _property(root_el, "PackAsTool").lower() == "true":
+            continue
+        checked += 1
+        rel = csproj.relative_to(ROOT).as_posix()
+        if _property(root_el, "GeneratePackageOnBuild").lower() != "true":
+            errors.append(f"{rel} に GeneratePackageOnBuild=true がない")
+        readme_file = _property(root_el, "PackageReadmeFile")
+        if not readme_file:
+            errors.append(f"{rel} に PackageReadmeFile がない")
+            continue
+        packed = [
+            el
+            for tag in ("None", "Content")
+            for el in root_el.findall(f".//{tag}")
+            if (el.attrib.get("Pack") or "").strip().lower() == "true"
+            and pathlib.PureWindowsPath(el.attrib.get("Include") or "").name == readme_file
+        ]
+        if not packed:
+            errors.append(f"{rel} に {readme_file} を同梱する項目がない")
+    return checked
+
+
 def main() -> int:
     errors: list[str] = []
     csproj_count = check_slnx_coverage(errors)
@@ -462,6 +558,9 @@ def main() -> int:
     godot_ref_count = check_godot_sandbox_boundaries(errors)
     godot_adapter_count = check_godot_adapter_boundaries(errors)
     asmdef_count = check_layer_boundaries(errors)
+    kit_slnx_count = check_kit_slnx_coverage(errors)
+    readme_group_count = check_readme_csproj_coverage(errors)
+    packable_count = check_packable_libraries(errors)
 
     if errors:
         for err in errors:
@@ -472,7 +571,8 @@ def main() -> int:
         f"check-repo-consistency: OK ({csproj_count} プロジェクト収録一致 / "
         f"{ver_count} キット版数一致・重複なし / {upm_url_count} UPM URL記載確認 / {tf_count} 非SGプロジェクト TFM 適合 / "
         f"CPM 構成正常 / Godot参照 {godot_ref_count} 件・Godotアダプタ {godot_adapter_count} 件境界適合 / "
-        f"{asmdef_count} asmdef 3層境界適合)"
+        f"{asmdef_count} asmdef 3層境界適合 / {kit_slnx_count} キット slnx 収録一致 / "
+        f"README 記載 {readme_group_count} 群網羅 / 配布ライブラリ {packable_count} 件同梱形一致)"
     )
     return 0
 
