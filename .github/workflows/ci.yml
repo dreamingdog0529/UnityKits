@@ -1,4 +1,4 @@
-name: CI
+name: CI (.NET・静的チェック)
 
 on:
   push:
@@ -15,10 +15,49 @@ concurrency:
 
 jobs:
   build-and-test:
+    name: .NET（14 キット）・静的チェック・要求計画生成（Unity/Godot 未実走）
     runs-on: ubuntu-latest
     steps:
-      - name: チェックアウト
+      - name: チェックアウト（全履歴取得）
         uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: 実チェックアウト SHA・Tree・比較基点の記録
+        id: revision
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          TREE_SHA="$(git rev-parse HEAD^{tree})"
+          ZERO_SHA="0000000000000000000000000000000000000000"
+
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE_SHA="$PR_BASE_SHA"
+            BASE_SOURCE="pull_request.base.sha"
+          else
+            BASE_SHA="$PUSH_BEFORE_SHA"
+            BASE_SOURCE="push.before"
+            if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
+                BASE_SHA="$(git rev-parse HEAD~1)"
+                BASE_SOURCE="push.before(fallback:HEAD~1)"
+              fi
+            fi
+          fi
+
+          echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
+          echo "tree_sha=${TREE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "base_sha=${BASE_SHA}" >> "$GITHUB_OUTPUT"
+          echo "base_source=${BASE_SOURCE}" >> "$GITHUB_OUTPUT"
+
+          echo "Checkout HEAD: ${HEAD_SHA}"
+          echo "Checkout Tree: ${TREE_SHA}"
+          echo "Diff Base (${BASE_SOURCE}): ${BASE_SHA}"
 
       - name: .NET SDK セットアップ
         uses: actions/setup-dotnet@v6
@@ -39,7 +78,7 @@ jobs:
           python-version: "3.x"
 
       - name: ローカルフィード準備
-        run: mkdir -p .local-feed
+        run: mkdir -p .local-feed .ci-artifacts/trx
 
       - name: ローカルツール復元
         run: dotnet tool restore
@@ -53,13 +92,104 @@ jobs:
       - name: リポジトリ整合性検証
         run: python3 tools/check-repo-consistency.py
 
+      - name: 許可 skip 一覧スキーマ検証
+        run: python3 tools/check-engine-evidence.py validate-allowed-skips --file tools/verification-allowed-skips.json
+
+      - name: 検証判定器の単体テスト
+        run: python3 -m unittest tools/tests/test_engine_evidence.py tools/tests/test_candidate.py
+
       - name: 統合テスト用ローカルフィード生成
         run: |
           dotnet build packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj --nologo
           dotnet build packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj --nologo
 
-      - name: ビルド
+      - name: .NET ビルド（UnityKits.slnx 収録 14 キット）
         run: dotnet build UnityKits.slnx --nologo
 
-      - name: テスト
-        run: dotnet test UnityKits.slnx --no-build --nologo
+      - name: .NET テスト（プロジェクト別 TRX 出力）
+        run: dotnet test UnityKits.slnx --no-build --nologo --logger "trx" --results-directory .ci-artifacts/trx
+
+      - name: 検証要求計画（plan.json）生成および実範囲サマリー出力
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.revision.outputs.base_sha }}
+          BASE_SOURCE: ${{ steps.revision.outputs.base_source }}
+          HEAD_SHA: ${{ steps.revision.outputs.head_sha }}
+          TREE_SHA: ${{ steps.revision.outputs.tree_sha }}
+          RUN_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          PLAN_PATH=".ci-artifacts/plan.json"
+          python3 tools/check-candidate.py plan \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --out "$PLAN_PATH" \
+            --run "$RUN_ID"
+
+          python3 - "$PLAN_PATH" "$BASE_SOURCE" "$HEAD_SHA" "$TREE_SHA" <<'PY'
+          import json
+          import os
+          import sys
+          from pathlib import Path
+
+          plan_path = Path(sys.argv[1])
+          base_source = sys.argv[2]
+          head_sha = sys.argv[3]
+          tree_sha = sys.argv[4]
+          plan = json.loads(plan_path.read_text(encoding="utf-8"))
+
+          ci_verified_kinds = {"dotnet-test", "static-check"}
+          lines = [
+              "## CI 検証実範囲サマリー（.NET・静的チェックのみ）",
+              "",
+              f"- 検査対象コミット (`HEAD`): `{head_sha}`",
+              f"- 検査対象ツリー (`HEAD^{{tree}}`): `{tree_sha}`",
+              f"- 比較基点 (`{base_source}`): `{plan['base']}`",
+              "- 本 CI の実走範囲: `.NET`（`UnityKits.slnx` 収録 14 キット）・静的チェック（CSharpier / USS / リポジトリ整合性）・判定器単体テスト",
+              "- `UnityKits.slnx` 外（Unity 専用 6 キット）: `Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI`",
+              "- **重要**: Unity（EditMode / PlayMode / Player Build）および Godot（`sandbox-godot`）は本 CI では未実走であり、`required/unverified` 扱いとなる。本 job の成功だけで候補全体の PASS は確定しない。",
+              "",
+              "### 差分から導出された requirement 一覧",
+              "",
+              "| Requirement ID | Kind | CI 状態 | 対象詳細 |",
+              "| --- | --- | --- | --- |",
+          ]
+
+          unverified_count = 0
+          for req in plan.get("requirements", []):
+              rid = req.get("id", "")
+              kind = req.get("kind", "")
+              if kind in ci_verified_kinds:
+                  status = "verified (CI)"
+              else:
+                  status = "required/unverified"
+                  unverified_count += 1
+              if kind == "unity-test":
+                  detail = f"{req.get('platform', '')}: {', '.join(req.get('assemblies', []))}"
+              elif kind == "player-build":
+                  detail = f"target={req.get('target', '')}"
+              elif kind == "godot-test":
+                  detail = req.get("project", "sandbox-godot")
+              elif kind == "dotnet-test":
+                  projs = req.get("projects", [])
+                  detail = f"UnityKits.slnx ({len(projs)} test projects)"
+              else:
+                  detail = ", ".join(req.get("checks", []))
+              lines.append(f"| `{rid}` | `{kind}` | `{status}` | {detail} |")
+
+          lines.append("")
+          if unverified_count > 0:
+              lines.append(
+                  f"> 未実走のエンジン要件が **{unverified_count} 件**（`required/unverified`）ある。"
+                  "ローカル環境で該当エンジン検証を実行し、`python3 tools/check-candidate.py verify --plan <UK_PLAN> --evidence <UK_EVIDENCE>` で全体合格を確認すること。"
+              )
+          else:
+              lines.append("> 導出された要件はすべて本 CI の .NET・静的チェック範囲内で確認済み。")
+
+          summary_text = "\n".join(lines) + "\n"
+          print(summary_text)
+          summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary_file:
+              with open(summary_file, "a", encoding="utf-8") as f:
+                  f.write(summary_text)
+          PY

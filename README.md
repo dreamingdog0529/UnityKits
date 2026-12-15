@@ -46,6 +46,20 @@ UnityKits/
 
 ## 開発者向け
 
+### CI とローカル検証の実範囲
+
+GitHub Actions CI（`build-and-test`）が実走する範囲は **.NET（`UnityKits.slnx` 収録 14 キット）・静的チェック・検証判定器の単体テスト・要求一覧（`plan.json`）生成のみ** に限定される。`UnityKits.slnx` に含まれない 6 キット（`Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI`）は Unity 専用キットであり、CI の `.NET` ビルド・テスト対象外となる。
+
+| 検証領域 | 対象範囲 | GitHub Actions CI (`build-and-test`) | ローカル実行コマンド |
+| --- | --- | --- | --- |
+| 静的チェック・判定器試験 | CSharpier / USS / リポジトリ整合性 / `test_engine_evidence.py` / `test_candidate.py` | 実走（`verified`） | `bash tools/lint.sh`, `python3 -m unittest tools/tests/test_engine_evidence.py tools/tests/test_candidate.py` |
+| .NET ビルド・テスト | `UnityKits.slnx` 収録 14 キット（プロジェクト別 TRX 出力） | 実走（`verified`） | `dotnet build UnityKits.slnx && dotnet test UnityKits.slnx` |
+| Unity EditMode / PlayMode | `sandbox` 経由の全 20 キット（`Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI` を含む） | 未実走（`required/unverified`） | `tools/check-unity-tests.sh [--platform <EditMode\|PlayMode>] [--assembly <name>]` |
+| Unity プレイヤービルド | `sandbox` 全 UPM パッケージのプレイヤー向けコンパイル | 未実走（`required/unverified`） | `bash tools/check-player-build.sh` |
+| Godot ヘッドレステスト | `sandbox-godot`（Godot アダプタ対応 7 キット） | 未実走（`required/unverified`） | `bash tools/check-godot-tests.sh` |
+
+Unity / Godot の未実走要件は `required/unverified` 扱いとなり、CI の job 成功だけで候補全体の PASS とはみなさない。最終検証では `tools/check-candidate.py plan` で変更差分から要求一覧（`plan.json`）を生成し、各エンジン検証スクリプトに `UK_PLAN` / `UK_REQUIREMENT` / `UK_EVIDENCE` を渡して証跡を保全したうえで、`tools/check-candidate.py verify` で全要件の合格を確認する。
+
 ### Git フックの有効化
 
 clone 後に一度だけコミット時フックを有効化する。テストはコミット時には実行しない。
@@ -74,13 +88,18 @@ clone 後に一度だけコミット時フックを有効化する。テスト�
 | `tools/check-player-build.sh` | `sandbox` でプレイヤービルドを実行し実行時・エディタ向けアセンブリのコンパイルを検証。`bash tools/check-player-build.sh` |
 | `tools/build-android-apk.sh` | `sandbox` デモの Android 署名済み APK をビルドし `apksigner` で署名を検証。署名情報はリポジトリ外のプロパティファイルで渡す。`--app-id` で applicationId を上書きでき、`--skip-verify` で署名検証を省略できる。`bash tools/build-android-apk.sh [--output <path>] [--signing-properties <path>] [--app-id <id>] [--skip-verify]` |
 | `tools/setup-godot.sh` | ピン留めされた Godot .NET バイナリの取得・ハッシュ検証・キャッシュ展開・`sandbox-godot` ビルド確認を実行。`bash tools/setup-godot.sh [--check \| --no-build]` |
-| `tools/check-godot-tests.sh` | `sandbox-godot` の警告ゼロビルドと `Godot --headless` 結合テストを実行し結果 JSON・ランタイムエラー・0 件実行を検証。`bash tools/check-godot-tests.sh [--filter <expr>] [--timeout <sec>] [--quit-after <frames>]` |
+| `tools/check-godot-tests.sh` | `sandbox-godot` の警告ゼロビルドと `Godot --headless` 結合テストを実行し結果 JSON 再集計・フィルタ一致・ランタイムエラー・0 件実行を検証。`UK_PLAN` / `UK_REQUIREMENT` / `UK_EVIDENCE` 指定時はログ・結果 JSON・`attempt.json` を保全。`bash tools/check-godot-tests.sh [--filter <expr>] [--timeout <sec>] [--quit-after <frames>]` |
+| `tools/check-engine-evidence.py` | Unity テスト・プレイヤービルドの実行証跡（NUnit XML・BuildReport・警告・許可 skip・`attempt.json`）を検証。`python3 tools/check-engine-evidence.py <validate-allowed-skips\|verify-unity-test\|verify-player-build> ...` |
+| `tools/check-candidate.py` | 変更差分から要求一覧 `plan.json` を導出し（`plan`）、保全された証跡束全体の SHA・ハッシュ・要件網羅性を検証（`verify`）。`python3 tools/check-candidate.py <plan\|verify> ...` |
+| `tools/verification-allowed-skips.json` | Unity テストで許可する明示的 skip（完全一致 leaf と理由）の正本定義 |
 | `tools/godot-version.txt` | Godot .NET のピン留めバージョン・ダウンロード URL・SHA256 / SHA512 チェックサム定義 |
 | `tools/lib/resolve-unity.sh` | Unity 実行ファイル解決・バージョン一致確認・`UnityLockfile` 検査の共通ライブラリ。各スクリプトから `source` して利用 |
 | `tools/lib/resolve-godot.sh` | Godot .NET 実行ファイル解決とバージョン定義検証の共通ライブラリ。各スクリプトから `source` して利用 |
 | `tools/run-ui-captures.sh` | `LogViewer`・`DebugPanel`・`UiShowcase` を指定解像度で撮影し検証を実行。`tools/run-ui-captures.sh [-t <target>] [-r <WxH>] [-o <dir>] [--verify]` |
 | `tools/check-ui-captures.py` | UI キャプチャ画像の決定論的検査を実行し後段 VLM 検査向けの JSON を出力。Python 3 と Pillow が必要。`python3 tools/check-ui-captures.py --capture-dir <dir>` |
 | `tools/tests/test_check_ui_captures.py` | `tools/check-ui-captures.py` と `tools/run-ui-captures.sh --verify` の自動テストスイート。`python3 -m unittest tools/tests/test_check_ui_captures.py` |
+| `tools/tests/test_engine_evidence.py` | `tools/check-engine-evidence.py` の単体テストスイート。`python3 -m unittest tools/tests/test_engine_evidence.py` |
+| `tools/tests/test_candidate.py` | `tools/check-candidate.py` の `plan` / `verify` 正常系・陰性系単体テストスイート。`python3 -m unittest tools/tests/test_candidate.py` |
 
 ### Unity 側のテストとサンドボックス
 
