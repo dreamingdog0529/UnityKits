@@ -1898,6 +1898,13 @@ def evaluate_benchmark_case(
                 sp_e = require_int(fr["surface_post_end_tick"], f"frames[{idx}].surface_post_end_tick", allow_negative=False)
                 if sp_e < sp_b:
                     raise ValueError(f"CLOCK: surface_post end_tick ({sp_e}) < begin_tick ({sp_b})")
+                if sp_b < outer_b or sp_e > outer_e:
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": f"Step {step_id}: surface_post [{sp_b},{sp_e}] outside outer [{outer_b},{outer_e}]",
+                        }
+                    )
                 surface_post_ms = Fraction((sp_e - sp_b) * 1000, hz)
                 a_b = require_int(fr["air_begin_tick"], f"frames[{idx}].air_begin_tick", allow_negative=False)
                 a_e = require_int(fr["air_end_tick"], f"frames[{idx}].air_end_tick", allow_negative=False)
@@ -1936,6 +1943,13 @@ def evaluate_benchmark_case(
                 d_e = require_int(fr["destruction_end_tick"], f"frames[{idx}].destruction_end_tick", allow_negative=False)
                 if d_e < d_b:
                     raise ValueError(f"CLOCK: destruction end_tick ({d_e}) < begin_tick ({d_b})")
+                if d_b < outer_b or d_e > outer_e:
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": f"Step {step_id}: destruction [{d_b},{d_e}] outside outer [{outer_b},{outer_e}]",
+                        }
+                    )
                 d_interval = (d_b, d_e)
                 dest_ms = Fraction((d_e - d_b) * 1000, hz)
                 pre_anchor = max(sh_e, d_e)
@@ -2957,16 +2971,34 @@ def evaluate_sync_control(
     raw: dict[str, Any],
     *,
     expected_ticket: dict[str, Any] | None = None,
+    expected_case_id: str | None = None,
 ) -> dict[str, Any]:
     """方式別分離試行による sync 対照の生 tick 列を独立再計算し、identity・窓実測・枠ごと合算を検証する。"""
     violations: list[dict[str, Any]] = []
-    case_id = str(raw.get("case_id", "SYNC_WRITEBACK_CONTROL_1000"))
+    raw_case_id = str(raw.get("case_id", ""))
+    target_case_id = (
+        expected_case_id
+        if expected_case_id is not None
+        else (
+            str(expected_ticket["case_id"])
+            if expected_ticket is not None and expected_ticket.get("case_id")
+            else (raw_case_id or "SYNC_WRITEBACK_CONTROL_1000")
+        )
+    )
+    if expected_case_id is not None and raw_case_id != expected_case_id:
+        violations.append(
+            {
+                "id": "EVIDENCE",
+                "detail": f"sync_control.case_id={raw_case_id!r} != expected ticket case_id {expected_case_id!r}",
+            }
+        )
+    case_id = target_case_id
     violations.extend(
         validate_identity(
             raw.get("identity"),
             case_id,
             expected_ticket=expected_ticket,
-            expected_case_id=case_id,
+            expected_case_id=target_case_id,
         )
     )
     violations.extend(validate_environment(raw.get("environment"), case_id))
@@ -3064,6 +3096,31 @@ def evaluate_sync_control(
                 "tail_max_ms": fraction_to_float_str(max(tail_ms), 4) if tail_ms else "0.0000",
                 "all_max_ms": fraction_to_float_str(max(all_ms), 4),
             }
+            if dname == "sync_unclassified":
+                su_p50 = percentile_ceil_1indexed(steady_ms, 50, 100)
+                su_p95 = percentile_ceil_1indexed(steady_ms, 95, 100)
+                su_cold_max = max(cold_ms) if cold_ms else Fraction(0)
+                su_steady_max = max(steady_ms)
+                su_tail_max = max(tail_ms) if tail_ms else Fraction(0)
+                # B ケースと同一の既存 sync_unclassified 上限を適用 (新規数値は発明しない)
+                if (
+                    su_p50 > Fraction(2, 100)
+                    or su_p95 > Fraction(5, 100)
+                    or su_cold_max > Fraction(25, 100)
+                    or su_steady_max > Fraction(15, 100)
+                    or su_tail_max > Fraction(15, 100)
+                ):
+                    violations.append(
+                        {
+                            "id": "SPAN_COVERAGE",
+                            "detail": (
+                                f"sync_control.{mname}: unclassified gap inside sync window "
+                                f"(p50={float(su_p50):.4f} ms, p95={float(su_p95):.4f} ms, "
+                                f"cold_max={float(su_cold_max):.4f} ms, steady_max={float(su_steady_max):.4f} ms, "
+                                f"tail_max={float(su_tail_max):.4f} ms)"
+                            ),
+                        }
+                    )
         recomputed_modes[mname] = mode_summary
 
     return {
@@ -3184,7 +3241,7 @@ def evaluate_ticket(ticket_path: Path, config_path: Path) -> dict[str, Any]:
             else:
                 res = evaluate_h_case(raw_data, pb_data, config, expected_ticket=entry_ticket)
         elif role == "sync_control":
-            res = evaluate_sync_control(raw_data, expected_ticket=entry_ticket)
+            res = evaluate_sync_control(raw_data, expected_ticket=entry_ticket, expected_case_id=case_id)
         else:
             pb_data_opt: dict[str, Any] | None = None
             pb_rel = entry.get("pathb_extracted_path")

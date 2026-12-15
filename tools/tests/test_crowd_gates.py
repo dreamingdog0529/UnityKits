@@ -1330,6 +1330,109 @@ class CheckCrowdGatesTests(unittest.TestCase):
             self.assertFalse(rep_bad["cases"][0]["passed"])
             self.assertTrue(any("trial" in v["detail"] for v in rep_bad["cases"][0]["violations"]))
 
+    def test_destruction_and_surface_post_outside_outer_rejected(self) -> None:
+        b_ok = _make_valid_b()
+        # destruction が outer 開始前に飛び出している場合、他スパンが outer を覆っていても SPAN_COVERAGE で拒否
+        b_dest_out = copy.deepcopy(b_ok)
+        b_dest_out["frames"][100]["destruction_begin_tick"] = b_dest_out["frames"][100]["outer_begin_tick"] - 10_000
+        res_dest = MOD.evaluate_benchmark_case(b_dest_out, self.config)
+        self.assertFalse(res_dest["passed"])
+        self.assertTrue(
+            any(v["id"] == "SPAN_COVERAGE" and "destruction" in v["detail"] and "outside outer" in v["detail"] for v in res_dest["violations"]),
+            f"Expected destruction outside outer SPAN_COVERAGE, got {res_dest['violations']}",
+        )
+
+        # surface_post が outer 終了後に飛び出している場合も SPAN_COVERAGE で拒否
+        b_sp_out = copy.deepcopy(b_ok)
+        b_sp_out["frames"][100]["surface_post_end_tick"] = b_sp_out["frames"][100]["outer_end_tick"] + 10_000
+        res_sp = MOD.evaluate_benchmark_case(b_sp_out, self.config)
+        self.assertFalse(res_sp["passed"])
+        self.assertTrue(
+            any(v["id"] == "SPAN_COVERAGE" and "surface_post" in v["detail"] and "outside outer" in v["detail"] for v in res_sp["violations"]),
+            f"Expected surface_post outside outer SPAN_COVERAGE, got {res_sp['violations']}",
+        )
+
+    def test_sync_control_ticket_case_id_mismatch_and_unclassified_limit(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            td = Path(tmp)
+            xml_path = td / "results.xml"
+            xml_path.write_text(
+                '<test-run total="1" passed="1" failed="0" skipped="0" inconclusive="0"></test-run>',
+                encoding="utf-8",
+            )
+            cfg_sha = MOD.sha256_file(CONFIG_PATH)
+            sc_raw = {
+                "case_id": "WRONG_SYNC_CASE",
+                "identity": {
+                    "run_id": "test-ticket-sync-mismatch",
+                    "boot_id": "boot-1",
+                    "candidate_sha": DUMMY_SHA,
+                    "config_sha256": cfg_sha,
+                    "comparison_set": "stage2-closeout",
+                    "scheduled_count": 1,
+                    "case_id": "WRONG_SYNC_CASE",
+                    "trial": 2,
+                    "seed": 41,
+                    "actual_input_id": "input-sync-1",
+                },
+                "environment": _make_env(),
+                "hz": 10_000_000,
+                "total_steps": 421,
+                "steady_start_step": 61,
+                "steady_end_step": 360,
+                "modes": {
+                    m: {
+                        "join_post_ticks": [200] * 421,
+                        "memory_ticks": [30] * 421,
+                        "sink_record_ticks": [400] * 421,
+                        "writeback_ticks": [2000 if "world" in m else 900] * 421,
+                        "binding_record_ticks": [1300] * 421,
+                        "sync_window_ticks": [3950 if "world" in m else 2850] * 421,
+                    }
+                    for m in ("current_16root_world", "current_16root_local", "merged_16root_local_single_job")
+                },
+            }
+            (td / "sync.json").write_text(json.dumps(sc_raw), encoding="utf-8")
+            ticket = {
+                "run_id": "test-ticket-sync-mismatch",
+                "candidate_sha": DUMMY_SHA,
+                "config_sha256": cfg_sha,
+                "comparison_set": "stage2-closeout",
+                "scheduled_count": 1,
+                "trial": 1,
+                "seed": 41,
+                "environment": _make_env(),
+                "cases": [
+                    {
+                        "case_id": "SYNC_WRITEBACK_CONTROL_1000",
+                        "role": "sync_control",
+                        "trial": 2,
+                        "raw_path": "sync.json",
+                        "unity_xml_path": "results.xml",
+                    }
+                ],
+            }
+            t_path = td / "ticket.json"
+            t_path.write_text(json.dumps(ticket), encoding="utf-8")
+            rep_mis = MOD.evaluate_ticket(t_path, CONFIG_PATH)
+            self.assertFalse(rep_mis["cases"][0]["passed"])
+            self.assertTrue(
+                any("case_id" in v["detail"] for v in rep_mis["cases"][0]["violations"]),
+                f"Expected case_id mismatch violation, got {rep_mis['cases'][0]['violations']}",
+            )
+
+            # sync_unclassified が既存上限 (cold_max > 0.25ms) を超える場合は SPAN_COVERAGE で拒否
+            sc_uncl = copy.deepcopy(sc_raw)
+            sc_uncl["case_id"] = "SYNC_WRITEBACK_CONTROL_1000"
+            sc_uncl["identity"]["case_id"] = "SYNC_WRITEBACK_CONTROL_1000"
+            sc_uncl["modes"]["current_16root_world"]["sync_window_ticks"][0] = 3930 + 2823  # 0.2823 ms unclassified
+            res_uncl = MOD.evaluate_sync_control(sc_uncl, expected_case_id="SYNC_WRITEBACK_CONTROL_1000")
+            self.assertFalse(res_uncl["passed"])
+            self.assertTrue(
+                any(v["id"] == "SPAN_COVERAGE" and "unclassified gap inside sync window" in v["detail"] for v in res_uncl["violations"]),
+                f"Expected sync_unclassified SPAN_COVERAGE, got {res_uncl['violations']}",
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
