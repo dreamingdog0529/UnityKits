@@ -508,5 +508,53 @@ namespace UnityKits.SaveData.Editor.Tests
 
             Assert.That(changed, Is.EqualTo(2));
         }
+
+        private sealed class IntKeyItem
+        {
+            [PlayerDataKey]
+            public int Id { get; set; }
+
+            public int Count { get; set; }
+        }
+
+        [Test]
+        public void NumberField_InvalidInput_PreservesRawTextAndBlocksApplyUntilFixed()
+        {
+            FieldEditorModel model = CreateMatrixModel();
+            FieldEditorView view = new FieldEditorView(model);
+            TextField field = view.Root.Q<TextField>(FieldEditorView.FieldName("IntValue"));
+
+            view.SetTextForTests("IntValue", "42xyz");
+
+            Assert.That(view.HasInvalid, Is.True);
+            Assert.That(model.HasInvalid, Is.True);
+            Assert.That(field.value, Is.EqualTo("42xyz"));
+            Assert.That((int)JObject.Parse(model.ToJson())["IntValue"], Is.EqualTo(3));
+
+            view.SetTextForTests("IntValue", "42");
+            Assert.That(view.HasInvalid, Is.False);
+            Assert.That(model.HasInvalid, Is.False);
+            Assert.That((int)JObject.Parse(model.ToJson())["IntValue"], Is.EqualTo(42));
+        }
+
+        [Test]
+        public void CollectionJson_LogicalKeyCollision_IntKeys1And01_IsRejected()
+        {
+            const string collidingJson = @"{ ""1"": { ""Id"": 1, ""Count"": 3 }, ""01"": { ""Id"": 1, ""Count"": 5 } }";
+
+            Assert.Throws<Newtonsoft.Json.JsonSerializationException>(() =>
+                MemoryPackJsonConverter.ObjectFromJson(collidingJson, typeof(Dictionary<int, IntKeyItem>))
+            );
+
+            CollectionFieldsEditor editor = new CollectionFieldsEditor(
+                @"{ ""1"": { ""Id"": 1, ""Count"": 3 }, ""2"": { ""Id"": 2, ""Count"": 5 } }",
+                typeof(IntKeyItem),
+                typeof(int)
+            );
+            editor.EntryViewForTests("2").SetTextForTests("Id", "01");
+
+            Assert.That(editor.HasDuplicateKeysForTests, Is.True);
+            Assert.That(editor.HasInvalid, Is.True);
+        }
     }
 }

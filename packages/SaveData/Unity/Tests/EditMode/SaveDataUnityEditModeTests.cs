@@ -667,6 +667,155 @@ namespace UnityKits.SaveData.Unity.Tests.EditMode
             }
         }
 
+        [Test]
+        public void PlayerDataAutoSave_FlushAsync_UnboundThrowsInvalidOperationAndDestroyedThrowsObjectDisposed()
+        {
+            var go = new GameObject("AutoSaveFlushStateTest");
+            try
+            {
+                var autoSave = go.AddComponent<PlayerDataAutoSave>();
+                Assert.ThrowsAsync<InvalidOperationException>(async () =>
+                    await WaitWithTimeoutAsync(autoSave.FlushAsync())
+                );
+
+                UnityEngine.Object.DestroyImmediate(go);
+                go = null!;
+
+                Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+                    await WaitWithTimeoutAsync(autoSave.FlushAsync())
+                );
+            }
+            finally
+            {
+                if (go != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public async Task PlayerDataAutoSave_ZeroInterval_PauseInFlightThenResume_RetriesAfterFailure()
+        {
+            var go = new GameObject("AutoSaveZeroIntervalPauseResumeTest");
+            try
+            {
+                var attempt1Started = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+                var releaseAttempt1 = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+                var attempt2Completed = new TaskCompletionSource<bool>(
+                    TaskCreationOptions.RunContinuationsAsynchronously
+                );
+
+                var backend = new ControllableSaveBackend(
+                    async (attempt, _) =>
+                    {
+                        if (attempt == 1)
+                        {
+                            attempt1Started.TrySetResult(true);
+                            await releaseAttempt1.Task.ConfigureAwait(false);
+                            throw new IOException("Simulated pause commit failure.");
+                        }
+                    },
+                    () => attempt2Completed.TrySetResult(true)
+                );
+
+                var session = new UnityTestSession(backend);
+                var autoSave = go.AddComponent<PlayerDataAutoSave>();
+                autoSave.IntervalSeconds = 0f;
+                autoSave.CommitOnPause = true;
+                autoSave.Bind(session);
+
+                session.Profile.Replace(new UnityTestProfile { Name = "PauseRetryHero", Level = 15 });
+                autoSave.SimulateApplicationPauseForTests(true);
+                await WaitWithTimeoutAsync(attempt1Started.Task);
+
+                // Resume arrives while the pause commit is still in flight; zero interval must still retry.
+                autoSave.SimulateApplicationPauseForTests(false);
+                releaseAttempt1.TrySetResult(true);
+
+                await WaitWithTimeoutAsync(attempt2Completed.Task);
+                var inFlight = autoSave.GetInFlightCommitTaskForTests();
+                if (inFlight is not null)
+                    await WaitWithTimeoutAsync(inFlight);
+
+                Assert.That(backend.WriteAttemptCount, Is.EqualTo(2));
+                Assert.That(backend.SuccessfulWriteCount, Is.EqualTo(1));
+                Assert.That(session.IsDirty, Is.False);
+            }
+            finally
+            {
+                if (go != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        [Test]
+        public void PlayerDataAutoSave_FlushAsync_TerminatesEvenWhenLoggerAndSubscribersThrow()
+        {
+            var go = new GameObject("AutoSaveThrowingLoggerAndSubscriberTest");
+            try
+            {
+                var failWrite = true;
+                var backend = new ControllableSaveBackend(
+                    (attempt, _) =>
+                    {
+                        if (failWrite)
+                            throw new IOException("Simulated backend error.");
+                        return Task.CompletedTask;
+                    }
+                );
+
+                var session = new UnityTestSession(backend);
+                var autoSave = go.AddComponent<PlayerDataAutoSave>();
+                autoSave.IntervalSeconds = 0f;
+                autoSave.CommitFailed += _ => throw new InvalidOperationException("CommitFailed subscriber threw.");
+                autoSave.CommitNotificationFailed += _ =>
+                    throw new InvalidOperationException("CommitNotificationFailed subscriber threw.");
+                autoSave.Bind(session, new ThrowingAutoSaveLogger());
+
+                session.Profile.Replace(new UnityTestProfile { Name = "FailPath", Level = 1 });
+                Assert.ThrowsAsync<IOException>(async () => await WaitWithTimeoutAsync(autoSave.FlushAsync()));
+                Assert.That(autoSave.LastCommitFailed, Is.True);
+
+                failWrite = false;
+                session.Committed += () => throw new InvalidOperationException("Session Committed subscriber threw.");
+                Assert.ThrowsAsync<SaveNotificationException>(async () =>
+                    await WaitWithTimeoutAsync(autoSave.FlushAsync())
+                );
+                Assert.That(session.IsDirty, Is.False);
+            }
+            finally
+            {
+                if (go != null)
+                    UnityEngine.Object.DestroyImmediate(go);
+            }
+        }
+
+        private sealed class ThrowingAutoSaveLogger : Microsoft.Extensions.Logging.ILogger<PlayerDataAutoSave>
+        {
+            public IDisposable BeginScope<TState>(TState state)
+                where TState : notnull => NullScope.Instance;
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+            public void Log<TState>(
+                Microsoft.Extensions.Logging.LogLevel logLevel,
+                Microsoft.Extensions.Logging.EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter
+            ) => throw new InvalidOperationException("Logger threw during Log.");
+
+            private sealed class NullScope : IDisposable
+            {
+                public static readonly NullScope Instance = new();
+
+                public void Dispose() { }
+            }
+        }
+
         private static async Task WaitWithTimeoutAsync(Task task, int timeoutMilliseconds = 5000)
         {
             var timeout = Task.Delay(timeoutMilliseconds);

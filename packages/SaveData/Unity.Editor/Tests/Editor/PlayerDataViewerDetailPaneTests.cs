@@ -587,5 +587,99 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(_panel.IsJsonViewActiveForTests, Is.False);
             Assert.That(FieldsToggle.value, Is.True);
         }
+
+        [Test]
+        public void EncryptedUnreadableSave_SyntheticMaskToken_NeverExposedAcrossInitialRenderRedrawAndErrors()
+        {
+            const string syntheticSecret = "SYNTHETIC-MASK-SECRET-999";
+            string encryptedDir = Path.Combine(_root, "encrypted-mask-save");
+            Directory.CreateDirectory(encryptedDir);
+
+            using (
+                EncryptedSaveBackend encrypted = new EncryptedSaveBackend(
+                    new DirectorySaveBackend(encryptedDir, NullLogger<DirectorySaveBackend>.Instance),
+                    syntheticSecret
+                )
+            )
+            {
+                byte[] profileBytes = MemoryPackSerializer.Serialize(
+                    new SampleProfile { Name = syntheticSecret, Level = 7 }
+                );
+                encrypted
+                    .WriteAsync(
+                        new SaveBundle(
+                            SaveSession.CurrentFormatVersion,
+                            new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["SampleProfile"] = profileBytes }
+                        )
+                    )
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult();
+            }
+
+            List<string> capturedLogs = new List<string>();
+            UnityEngine.Application.LogCallback logHandler = (condition, stackTrace, _) =>
+            {
+                capturedLogs.Add(condition ?? string.Empty);
+                if (!string.IsNullOrEmpty(stackTrace))
+                    capturedLogs.Add(stackTrace);
+            };
+            UnityEngine.Application.logMessageReceived += logHandler;
+            try
+            {
+                SelectSampleSession();
+                _panel.SetRootForTests(encryptedDir);
+                SaveTreeNode node = FindDocument("SampleProfile");
+                _panel.SelectTreeNodeForTests(node);
+
+                AssertSyntheticSecretNotExposed(syntheticSecret, capturedLogs);
+
+                // Redraw via view mode switches, refresh, and error-path Apply must not leak the synthetic token.
+                _panel.SetViewModeForTests(json: true);
+                _panel.SetViewModeForTests(json: false);
+                _panel.RefreshForTests();
+                _panel.SelectTreeNodeForTests(FindDocument("SampleProfile"));
+                _panel.ApplyForTests();
+
+                AssertSyntheticSecretNotExposed(syntheticSecret, capturedLogs);
+            }
+            finally
+            {
+                UnityEngine.Application.logMessageReceived -= logHandler;
+            }
+        }
+
+        [Test]
+        public void JsonToFieldsSwitch_InvalidNumericJson_RejectsSwitchPreservesRawTextAndBlocksApply()
+        {
+            ShowSampleSaves();
+            SaveTreeNode node = FindDocument("SampleProfile");
+            _panel.SelectTreeNodeForTests(node);
+            _panel.SetViewModeForTests(json: true);
+
+            const string invalidNumericJson = "{ \"Name\": \"hero\", \"Level\": 12abc }";
+            _panel.SetJsonTextForTests(invalidNumericJson);
+
+            _panel.SetViewModeForTests(json: false);
+
+            Assert.That(_panel.IsJsonViewActiveForTests, Is.True);
+            Assert.That(JsonField.value, Is.EqualTo(invalidNumericJson));
+            Assert.That(IsShown(ErrorBox), Is.True);
+
+            _panel.ApplyForTests();
+            Assert.That(IsShown(ErrorBox), Is.True);
+            Assert.That(ReadProfileFromDisk(node.Location!).Level, Is.Not.EqualTo(12));
+        }
+
+        private void AssertSyntheticSecretNotExposed(string syntheticSecret, List<string> capturedLogs)
+        {
+            Assert.That(Header.text, Does.Not.Contain(syntheticSecret));
+            Assert.That(StateLabel.text, Does.Not.Contain(syntheticSecret));
+            Assert.That(PathLabel.text, Does.Not.Contain(syntheticSecret));
+            Assert.That(JsonField.value ?? string.Empty, Does.Not.Contain(syntheticSecret));
+            Assert.That(ErrorBox.text ?? string.Empty, Does.Not.Contain(syntheticSecret));
+            foreach (string log in capturedLogs)
+                Assert.That(log, Does.Not.Contain(syntheticSecret));
+        }
     }
 }

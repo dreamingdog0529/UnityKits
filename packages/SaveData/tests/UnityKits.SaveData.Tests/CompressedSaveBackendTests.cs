@@ -517,6 +517,81 @@ public class CompressedSaveBackendTests
         Assert.That(probe.DisposeCount, Is.EqualTo(1));
     }
 
+    [Test]
+    public async Task WithCompressionAndEncryption_TamperedCiphertext_AuthenticatesBeforeDecompressing()
+    {
+        var plaintext = MakeCompressible(512);
+        using (var writer = SaveBackend.Directory(_directory).WithCompressionAndEncryption(_key))
+        {
+            await writer.WriteAsync(
+                new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = plaintext })
+            );
+        }
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var bytes = await File.ReadAllBytesAsync(path);
+        bytes[bytes.Length - 1] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, bytes);
+
+        using var reader = SaveBackend.Directory(_directory).WithCompressionAndEncryption(_key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task DisposeAsync_InnerDisposeFailure_SharedAcrossAllWaiters()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var probe = new FailingDisposeProbeBackend();
+        var backend = new CompressedSaveBackend(probe);
+
+        var inFlight = backend.ReadAsync().AsTask();
+        await probe.ReadEntered.Task.WaitAsync(timeout);
+
+        var waiter1 = backend.DisposeAsync().AsTask();
+        var waiter2 = backend.DisposeAsync().AsTask();
+
+        probe.ReleaseRead.TrySetResult(null);
+        await inFlight.WaitAsync(timeout);
+
+        var ex1 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter1.WaitAsync(timeout));
+        var ex2 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter2.WaitAsync(timeout));
+        var ex3 = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await backend.DisposeAsync().AsTask().WaitAsync(timeout)
+        );
+
+        Assert.That(ex1!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex2!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex3!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(probe.DisposeCount, Is.EqualTo(1));
+    }
+
+    private sealed class FailingDisposeProbeBackend : ISaveBackend, IAsyncDisposable
+    {
+        private int _disposeCount;
+
+        public TaskCompletionSource<bool> ReadEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<SaveBundle?> ReleaseRead { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int DisposeCount => Volatile.Read(ref _disposeCount);
+
+        public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            ReadEntered.TrySetResult(true);
+            return await ReleaseRead.Task.ConfigureAwait(false);
+        }
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) => default;
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposeCount);
+            return ValueTask.FromException(new InvalidOperationException("inner dispose failed"));
+        }
+    }
+
     private static void CopyDirectory(string sourceDir, string destinationDir)
     {
         Directory.CreateDirectory(destinationDir);

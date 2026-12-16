@@ -868,6 +868,102 @@ public class EncryptedSaveBackendTests
         Assert.That(probe.DisposeCount, Is.EqualTo(1));
     }
 
+    [Test]
+    public async Task Constructor_NaiveNonGenerationWrapper_RejectedUnlessAllowStandaloneOptIn()
+    {
+        var naive = new NaiveSaveBackendWrapper(new InMemorySaveBackend());
+
+        Assert.Throws<ArgumentException>(() => new EncryptedSaveBackend(naive, _key));
+        Assert.Throws<ArgumentException>(() => naive.WithEncryption(_key));
+
+        using var standalone = new EncryptedSaveBackend(naive, _key, allowStandalone: true);
+        Assert.That(standalone.IsGenerationBound, Is.False);
+
+        var plaintext = MakePlaintext(24);
+        await standalone.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = plaintext })
+        );
+        var loaded = await standalone.ReadAsync();
+        Assert.That(loaded, Is.Not.Null);
+        Assert.That(loaded!.Documents["doc"], Is.EqualTo(plaintext));
+
+        using var viaFluent = naive.WithStandaloneEncryption(_key);
+        Assert.That(viaFluent.IsGenerationBound, Is.False);
+        var loadedFluent = await viaFluent.ReadAsync();
+        Assert.That(loadedFluent!.Documents["doc"], Is.EqualTo(plaintext));
+    }
+
+    [Test]
+    public async Task DisposeAsync_InnerDisposeFailure_SharedAcrossAllWaiters()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var probe = new FailingDisposeProbeBackend();
+        var backend = new EncryptedSaveBackend(probe, _key, allowStandalone: true);
+
+        var inFlight = backend.ReadAsync().AsTask();
+        await probe.ReadEntered.Task.WaitAsync(timeout);
+
+        var waiter1 = backend.DisposeAsync().AsTask();
+        var waiter2 = backend.DisposeAsync().AsTask();
+
+        probe.ReleaseRead.TrySetResult(null);
+        await inFlight.WaitAsync(timeout);
+
+        var ex1 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter1.WaitAsync(timeout));
+        var ex2 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter2.WaitAsync(timeout));
+        var ex3 = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await backend.DisposeAsync().AsTask().WaitAsync(timeout)
+        );
+
+        Assert.That(ex1!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex2!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex3!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(probe.DisposeCount, Is.EqualTo(1));
+    }
+
+    private sealed class NaiveSaveBackendWrapper : ISaveBackend
+    {
+        private readonly ISaveBackend _inner;
+
+        public NaiveSaveBackendWrapper(ISaveBackend inner)
+        {
+            _inner = inner;
+        }
+
+        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(cancellationToken);
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
+            _inner.WriteAsync(bundle, cancellationToken);
+    }
+
+    private sealed class FailingDisposeProbeBackend : ISaveBackend, IAsyncDisposable
+    {
+        private int _disposeCount;
+
+        public TaskCompletionSource<bool> ReadEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<SaveBundle?> ReleaseRead { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int DisposeCount => Volatile.Read(ref _disposeCount);
+
+        public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            ReadEntered.TrySetResult(true);
+            return await ReleaseRead.Task.ConfigureAwait(false);
+        }
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) => default;
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposeCount);
+            return ValueTask.FromException(new InvalidOperationException("inner dispose failed"));
+        }
+    }
+
     private static void CopyDirectory(string sourceDir, string destinationDir)
     {
         Directory.CreateDirectory(destinationDir);

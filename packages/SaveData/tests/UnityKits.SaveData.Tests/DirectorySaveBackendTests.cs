@@ -920,6 +920,226 @@ public class DirectorySaveBackendTests
         Assert.That(result!.Documents["doc"], Is.EqualTo(_byte1));
     }
 
+    [Test]
+    public async Task ConcurrentHandles_SynchronizedLockBarrier_SerializesWritesAndPreservesGenerationConsistency()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var writerA = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance, timeout);
+        var writerB = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance, timeout);
+        var lockPath = Path.Combine(_directory, ".lock");
+
+        var writerAEnteredLock = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseWriterA = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var docsA = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc0"] = _byte1, ["doc1"] = _byte1 };
+        var docsB = new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc0"] = _byte2, ["doc1"] = _byte2 };
+
+        var writeATask = Task.Run(async () =>
+            await writerA
+                .WritePreparedConditionalAsync(
+                    seal: false,
+                    expectedGeneration: null,
+                    _ =>
+                    {
+                        writerAEnteredLock.TrySetResult(true);
+                        if (!releaseWriterA.Task.Wait(timeout))
+                            throw new TimeoutException("Timed out waiting to release writer A.");
+                        return new SaveBundle(1, docsA);
+                    },
+                    (_, written) => written
+                )
+                .ConfigureAwait(false)
+        );
+
+        Task<SaveWriteResult>? writeBTask = null;
+        try
+        {
+            await writerAEnteredLock.Task.WaitAsync(timeout);
+
+            // Lock contention must be observable on the physical .lock file while writer A holds it.
+            Assert.Throws<IOException>(() =>
+            {
+                using var _ = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            });
+
+            writeBTask = Task.Run(async () =>
+                await writerB
+                    .WriteConditionalAsync(new SaveBundle(1, docsB), expectedGeneration: 1)
+                    .ConfigureAwait(false)
+            );
+
+            Assert.That(writeBTask.IsCompleted, Is.False);
+            releaseWriterA.TrySetResult(true);
+
+            var resultA = await writeATask.WaitAsync(timeout);
+            var resultB = await writeBTask.WaitAsync(timeout);
+
+            Assert.That(resultA.Stamp.Generation, Is.EqualTo(1));
+            Assert.That(resultB.Stamp.Generation, Is.EqualTo(2));
+        }
+        finally
+        {
+            releaseWriterA.TrySetResult(true);
+            await writeATask.WaitAsync(timeout);
+            if (writeBTask is not null)
+                await writeBTask.WaitAsync(timeout);
+        }
+
+        var detailed = await writerA.ReadDetailedAsync();
+        Assert.That(detailed.Outcome, Is.EqualTo(SaveReadOutcome.Loaded));
+        Assert.That(detailed.Metadata, Is.Not.Null);
+        Assert.That(detailed.Metadata!.Generation, Is.EqualTo(2));
+        Assert.That(detailed.Bundle!.Documents["doc0"], Is.EqualTo(_byte2));
+        Assert.That(detailed.Bundle.Documents["doc1"], Is.EqualTo(_byte2));
+    }
+
+    [Test]
+    public async Task LockContention_AfterShortTimeoutExpires_SubsequentReleaseAllowsRecoveryAndNextGeneration()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        Directory.CreateDirectory(_directory);
+        var lockPath = Path.Combine(_directory, ".lock");
+        var lockAcquired = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseLock = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        var holderTask = Task.Run(async () =>
+        {
+            using var held = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            lockAcquired.TrySetResult(true);
+            await releaseLock.Task.WaitAsync(timeout).ConfigureAwait(false);
+        });
+
+        try
+        {
+            await lockAcquired.Task.WaitAsync(timeout);
+
+            var shortBackend = new DirectorySaveBackend(
+                _directory,
+                NullLogger<DirectorySaveBackend>.Instance,
+                TimeSpan.FromMilliseconds(50)
+            );
+            Assert.ThrowsAsync<IOException>(async () =>
+                await shortBackend.WriteAsync(
+                    new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte1 })
+                )
+            );
+
+            var recoveryBackend = new DirectorySaveBackend(
+                _directory,
+                NullLogger<DirectorySaveBackend>.Instance,
+                timeout
+            );
+            var recoveryWrite = Task.Run(async () =>
+                await recoveryBackend
+                    .WriteConditionalAsync(
+                        new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte7 }),
+                        expectedGeneration: null
+                    )
+                    .ConfigureAwait(false)
+            );
+
+            releaseLock.TrySetResult(true);
+            var writeResult = await recoveryWrite.WaitAsync(timeout);
+            Assert.That(writeResult.Stamp.Generation, Is.EqualTo(1));
+
+            var loaded = await recoveryBackend.ReadDetailedAsync();
+            Assert.That(loaded.Outcome, Is.EqualTo(SaveReadOutcome.Loaded));
+            Assert.That(loaded.Metadata!.Generation, Is.EqualTo(1));
+            Assert.That(loaded.Bundle!.Documents["doc"], Is.EqualTo(_byte7));
+        }
+        finally
+        {
+            releaseLock.TrySetResult(true);
+            await holderTask.WaitAsync(timeout);
+        }
+    }
+
+    [Test]
+    public async Task WritePreparedConditionalAsync_PrepareFailureAndVerifyFailure_PreservesPreviousGenerationAndAllowsSubsequentWrite()
+    {
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        var initial = await backend.WriteConditionalAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte1 }),
+            expectedGeneration: null
+        );
+        Assert.That(initial.Stamp.Generation, Is.EqualTo(1));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await backend.WritePreparedConditionalAsync(
+                seal: false,
+                expectedGeneration: 1,
+                _ => throw new InvalidOperationException("prepare boom"),
+                (_, written) => written
+            )
+        );
+
+        var afterPrepareFailure = await backend.ReadDetailedAsync();
+        Assert.That(afterPrepareFailure.Outcome, Is.EqualTo(SaveReadOutcome.Loaded));
+        Assert.That(afterPrepareFailure.Metadata!.Generation, Is.EqualTo(1));
+        Assert.That(afterPrepareFailure.Bundle!.Documents["doc"], Is.EqualTo(_byte1));
+
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () =>
+            await backend.WritePreparedConditionalAsync(
+                seal: false,
+                expectedGeneration: 1,
+                _ => new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte2 }),
+                (stamp, written) =>
+                {
+                    if (stamp.Generation == 2)
+                        throw new SaveTamperDetectedException("verify boom");
+                    return written;
+                }
+            )
+        );
+
+        var afterVerifyFailure = await backend.ReadDetailedAsync();
+        Assert.That(afterVerifyFailure.Outcome, Is.EqualTo(SaveReadOutcome.Loaded));
+        Assert.That(afterVerifyFailure.Metadata!.Generation, Is.EqualTo(1));
+        Assert.That(afterVerifyFailure.Bundle!.Documents["doc"], Is.EqualTo(_byte1));
+
+        var conflict = Assert.ThrowsAsync<SaveGenerationConflictException>(async () =>
+            await backend.WriteConditionalAsync(
+                new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte3 }),
+                expectedGeneration: 0
+            )
+        );
+        Assert.That(conflict!.ExpectedGeneration, Is.EqualTo(0));
+        Assert.That(conflict.ActualGeneration, Is.EqualTo(1));
+
+        var recovered = await backend.WriteConditionalAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte2 }),
+            expectedGeneration: 1
+        );
+        Assert.That(recovered.Stamp.Generation, Is.EqualTo(2));
+
+        var finalRead = await backend.ReadDetailedAsync();
+        Assert.That(finalRead.Outcome, Is.EqualTo(SaveReadOutcome.Loaded));
+        Assert.That(finalRead.Metadata!.Generation, Is.EqualTo(2));
+        Assert.That(finalRead.Bundle!.Documents["doc"], Is.EqualTo(_byte2));
+    }
+
+    [Test]
+    public async Task ReadDetailedAsync_CorruptedLatestGeneration_ReportsFallbackAndSkippedGenerations()
+    {
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte1 })
+        );
+        await backend.WriteAsync(
+            new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = _byte2 })
+        );
+
+        File.Delete(DirectorySaveBackend.DocumentFilePath(_directory, "doc"));
+
+        var result = await backend.ReadDetailedAsync();
+        Assert.That(result.Outcome, Is.EqualTo(SaveReadOutcome.LoadedFallback));
+        Assert.That(result.Metadata, Is.Not.Null);
+        Assert.That(result.Metadata!.FellBack, Is.True);
+        Assert.That(result.Metadata.Generation, Is.EqualTo(1));
+        Assert.That(result.Metadata.SkippedGenerations, Does.Contain(2L));
+        Assert.That(result.Bundle!.Documents["doc"], Is.EqualTo(_byte1));
+    }
+
     private static async Task WritePointerAsync(string root, long generation)
     {
         var bytes = new byte[sizeof(long)];

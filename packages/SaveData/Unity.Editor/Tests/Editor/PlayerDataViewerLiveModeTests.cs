@@ -571,5 +571,58 @@ namespace UnityKits.SaveData.Editor.Tests
                 Assert.That(_panel.CollectionFieldsForTests!.ToJson(), Does.Contain("\"Count\": 8"));
             }
         }
+
+        [Test]
+        public void LiveMode_SyntheticMaskPassphrase_NeverExposedAcrossInitialRenderRedrawAndErrorLogs()
+        {
+            const string syntheticSecret = "SYNTHETIC-MASK-SECRET-999";
+            string encryptedLiveDir = Path.Combine(_root, "encrypted-live");
+            Directory.CreateDirectory(encryptedLiveDir);
+
+            using EncryptedSaveBackend encryptedBackend = new EncryptedSaveBackend(
+                new DirectorySaveBackend(encryptedLiveDir, NullLogger<DirectorySaveBackend>.Instance),
+                syntheticSecret
+            );
+            SampleEditorSession encryptedSession = new SampleEditorSession(encryptedBackend);
+
+            List<string> capturedLogs = new List<string>();
+            UnityEngine.Application.LogCallback logHandler = (condition, stackTrace, _) =>
+            {
+                capturedLogs.Add(condition ?? string.Empty);
+                if (!string.IsNullOrEmpty(stackTrace))
+                    capturedLogs.Add(stackTrace);
+            };
+            UnityEngine.Application.logMessageReceived += logHandler;
+            try
+            {
+                using (LiveSessionRegistry.Register("encrypted-live", encryptedSession))
+                {
+                    encryptedSession.SampleProfile.Replace(new SampleProfile { Name = "HeroVisible", Level = 3 });
+                    SelectLiveDocument("SampleProfile");
+
+                    Assert.That(JsonField.value ?? string.Empty, Does.Not.Contain(syntheticSecret));
+                    Assert.That(ErrorBox.text ?? string.Empty, Does.Not.Contain(syntheticSecret));
+
+                    // Switch tabs, refresh, and trigger a JSON validation error; synthetic passphrase must never leak.
+                    _panel.SetViewModeForTests(json: true);
+                    _panel.SetViewModeForTests(json: false);
+                    _panel.RefreshForTests();
+                    _panel.SetViewModeForTests(json: true);
+                    _panel.SetJsonTextForTests("{ invalid json }");
+                    _panel.ApplyForTests();
+
+                    Assert.That(IsShown(ErrorBox), Is.True);
+                    Assert.That(JsonField.value ?? string.Empty, Does.Not.Contain(syntheticSecret));
+                    Assert.That(ErrorBox.text ?? string.Empty, Does.Not.Contain(syntheticSecret));
+                    foreach (string log in capturedLogs)
+                        Assert.That(log, Does.Not.Contain(syntheticSecret));
+                }
+            }
+            finally
+            {
+                UnityEngine.Application.logMessageReceived -= logHandler;
+                encryptedSession.DisposeAsync().AsTask().GetAwaiter().GetResult();
+            }
+        }
     }
 }
