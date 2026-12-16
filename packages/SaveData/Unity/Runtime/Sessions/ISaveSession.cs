@@ -58,6 +58,10 @@ public interface ISaveSession : IAsyncDisposable
 
     ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// 受付時点で既に存在していた未保存の変更を明示的に破棄して保存先から再読み込みする。
+    /// 受付後に発生した新規変更は破棄せず、競合として中断する。
+    /// </summary>
     ValueTask ReloadDiscardingChangesAsync(CancellationToken cancellationToken = default);
 
     ValueTask CommitAsync(CancellationToken cancellationToken = default);

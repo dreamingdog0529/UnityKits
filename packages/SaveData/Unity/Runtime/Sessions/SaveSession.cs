@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -28,16 +29,70 @@ public abstract class SaveSession : ISaveSession
         Closed = 2,
     }
 
+    private sealed class OperationNotificationWork
+    {
+        public OperationNotificationWork(
+            SaveSession session,
+            string operation,
+            Action? primaryHandlers,
+            LoadResult? loadResult,
+            TaskCompletionSource<bool> completion
+        )
+        {
+            Session = session;
+            Operation = operation;
+            PrimaryHandlers = primaryHandlers;
+            LoadResult = loadResult;
+            Completion = completion;
+        }
+
+        public SaveSession Session { get; }
+        public string Operation { get; }
+        public Action? PrimaryHandlers { get; }
+        public LoadResult? LoadResult { get; }
+        public TaskCompletionSource<bool> Completion { get; }
+    }
+
+    private static readonly SendOrPostCallback _dispatchOperationNotificationsCallback = static state =>
+    {
+        var work = (OperationNotificationWork)state!;
+        try
+        {
+            work.Session.InvokeOperationNotifications(work.Operation, work.PrimaryHandlers, work.LoadResult);
+            work.Completion.TrySetResult(true);
+        }
+        catch (Exception ex)
+        {
+            work.Completion.TrySetException(ex);
+        }
+    };
+
+    private static readonly SendOrPostCallback _flushDirtyOnContextCallback = static state =>
+    {
+        var session = (SaveSession)state!;
+        List<Exception>? exceptions = null;
+        session.FlushDirtyNotificationsInline(ref exceptions);
+        if (exceptions is not null)
+        {
+            for (var i = 0; i < exceptions.Count; i++)
+                Trace.TraceError($"[SaveData] DirtyChanged subscriber threw an exception: {exceptions[i]}");
+        }
+    };
+
     private readonly ISaveBackend _backend;
     private readonly IReadOnlyList<ISaveMigration> _migrations;
     private readonly object _mutationLock = new();
     private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly SynchronizationContext? _notificationContext;
 
     private Dictionary<string, byte[]> _preservedDocuments = new();
     private int _suppressDepth;
     private bool _isLoaded;
     private int _lastLoadedFormatVersion;
-    private int _lastDirtyNotified;
+    private long? _knownBackendGeneration;
+    private int _dirtyCount;
+    private bool _lastDirtyNotified;
+    private bool _dirtyDispatchActive;
     private SessionLifecycleState _lifecycleState = SessionLifecycleState.Open;
     private int _activeOperations;
     private TaskCompletionSource<bool>? _drainTcs;
@@ -51,18 +106,12 @@ public abstract class SaveSession : ISaveSession
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _migrations = NormalizeMigrations(migrations);
+        _notificationContext = SynchronizationContext.Current;
     }
 
     protected virtual bool AutoCommitOnDispose => false;
 
-    public bool IsDirty
-    {
-        get
-        {
-            lock (_mutationLock)
-                return AnyDirtyUnsafe(_participants);
-        }
-    }
+    public bool IsDirty => Volatile.Read(ref _dirtyCount) > 0;
 
     public bool IsLoaded
     {
@@ -113,16 +162,68 @@ public abstract class SaveSession : ISaveSession
 
     public void ResetToDefaults()
     {
-        ISessionParticipant[] participants;
-        lock (_mutationLock)
+        EnterOperation();
+        try
         {
-            ThrowIfClosingOrClosedLocked();
-            participants = _participants;
-        }
+            ISessionParticipant[] participants;
+            long[] initialVersions;
+            lock (_mutationLock)
+            {
+                ThrowIfClosingOrClosedLocked();
+                participants = _participants;
+                initialVersions = new long[participants.Length];
+                for (var i = 0; i < participants.Length; i++)
+                    initialVersions[i] = participants[i].VersionUnsafe;
+            }
 
-        using var scope = SuppressNotifications();
-        foreach (var p in participants)
-            p.ResetToDefault();
+            var defaults = new object[participants.Length];
+            for (var i = 0; i < participants.Length; i++)
+                defaults[i] = participants[i].CreateDefaultValue();
+
+            var resetTokens = new object?[participants.Length];
+            bool suppressed;
+            lock (_mutationLock)
+            {
+                ThrowIfClosingOrClosedLocked();
+
+                if (!ReferenceEquals(_participants, participants))
+                {
+                    throw new InvalidOperationException(
+                        "The session participant set changed while resetting to defaults; the reset was aborted."
+                    );
+                }
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    if (participants[i].VersionUnsafe != initialVersions[i])
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while resetting to defaults; the reset was aborted."
+                        );
+                    }
+                }
+
+                suppressed = _suppressDepth > 0;
+                for (var i = 0; i < participants.Length; i++)
+                    participants[i].ApplyResetLocked(defaults[i], suppressed, out resetTokens[i]);
+
+                Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
+            }
+
+            if (suppressed)
+                return;
+
+            List<Exception>? exceptions = null;
+            for (var i = 0; i < participants.Length; i++)
+                participants[i].DispatchResetNotification(resetTokens[i], ref exceptions);
+
+            FlushDirtyNotifications(ref exceptions);
+            RethrowIfAny(exceptions);
+        }
+        finally
+        {
+            ExitOperation();
+        }
     }
 
     protected IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
@@ -227,7 +328,7 @@ public abstract class SaveSession : ISaveSession
         }
     }
 
-    public virtual ValueTask DisposeAsync()
+    public ValueTask DisposeAsync()
     {
         Task disposeTask;
         TaskCompletionSource<bool>? drainTcs = null;
@@ -254,27 +355,47 @@ public abstract class SaveSession : ISaveSession
         return new ValueTask(disposeTask);
     }
 
+    protected virtual ValueTask DisposeAsyncCore() => default;
+
     internal void ThrowIfClosingOrClosedLocked()
     {
         if (_lifecycleState != SessionLifecycleState.Open)
             throw new ObjectDisposedException(GetType().Name);
     }
 
-    internal bool RecordMutationLocked(out Action? dirtyNotify)
+    internal bool IsSuppressedLocked => _suppressDepth > 0;
+
+    internal bool NeedsDirtyNotificationLocked() => _suppressDepth == 0 && (_dirtyCount > 0) != _lastDirtyNotified;
+
+    internal void OnParticipantBecameDirtyLocked()
     {
-        var suppressed = _suppressDepth > 0;
-        if (!suppressed && _lastDirtyNotified == 0)
+        Volatile.Write(ref _dirtyCount, _dirtyCount + 1);
+    }
+
+    internal void OnParticipantBecameCleanLocked()
+    {
+        var next = _dirtyCount > 0 ? _dirtyCount - 1 : 0;
+        Volatile.Write(ref _dirtyCount, next);
+    }
+
+    internal void FlushDirtyNotifications(ref List<Exception>? exceptions)
+    {
+        var context = _notificationContext;
+        if (context is not null && !ReferenceEquals(SynchronizationContext.Current, context))
         {
-            _lastDirtyNotified = 1;
-            var handlers = DirtyChanged;
-            dirtyNotify = handlers is not null ? () => handlers.Invoke(true) : null;
-        }
-        else
-        {
-            dirtyNotify = null;
+            try
+            {
+                context.Post(_flushDirtyOnContextCallback, this);
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+            return;
         }
 
-        return suppressed;
+        FlushDirtyNotificationsInline(ref exceptions);
     }
 
     internal void EndSuppress()
@@ -296,40 +417,11 @@ public abstract class SaveSession : ISaveSession
         }
 
         List<Exception>? exceptions = null;
-        try
-        {
-            foreach (var p in participants)
-            {
-                try
-                {
-                    p.FlushPendingNotifications();
-                }
-                catch (Exception ex)
-                {
-                    exceptions ??= new List<Exception>();
-                    exceptions.Add(ex);
-                }
-            }
-        }
-        finally
-        {
-            try
-            {
-                PublishDirtyIfChanged();
-            }
-            catch (Exception ex)
-            {
-                exceptions ??= new List<Exception>();
-                exceptions.Add(ex);
-            }
-        }
+        for (var i = 0; i < participants.Length; i++)
+            participants[i].FlushPendingNotifications(ref exceptions);
 
-        if (exceptions is not null)
-        {
-            if (exceptions.Count == 1)
-                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
-            throw new AggregateException(exceptions);
-        }
+        FlushDirtyNotifications(ref exceptions);
+        RethrowIfAny(exceptions);
     }
 
     private void EnterOperation()
@@ -359,7 +451,7 @@ public abstract class SaveSession : ISaveSession
         TaskCompletionSource<bool> completionTcs
     )
     {
-        Exception? disposeFailure = null;
+        List<Exception>? disposeFailures = null;
         try
         {
             if (drainTcs is not null)
@@ -383,7 +475,18 @@ public abstract class SaveSession : ISaveSession
         }
         catch (Exception ex)
         {
-            disposeFailure = ex;
+            disposeFailures ??= new List<Exception>();
+            disposeFailures.Add(ex);
+        }
+
+        try
+        {
+            await DisposeAsyncCore().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            disposeFailures ??= new List<Exception>();
+            disposeFailures.Add(ex);
         }
         finally
         {
@@ -396,10 +499,15 @@ public abstract class SaveSession : ISaveSession
             _operationGate.Dispose();
         }
 
-        if (disposeFailure is not null)
-            completionTcs.TrySetException(disposeFailure);
+        if (disposeFailures is not null)
+        {
+            var failure = disposeFailures.Count == 1 ? disposeFailures[0] : new AggregateException(disposeFailures);
+            completionTcs.TrySetException(failure);
+        }
         else
+        {
             completionTcs.TrySetResult(true);
+        }
     }
 
     private async ValueTask<LoadResult> LoadCoreAsync(bool discardUnsavedChanges, CancellationToken cancellationToken)
@@ -408,35 +516,71 @@ public abstract class SaveSession : ISaveSession
         var gateAcquired = false;
         try
         {
-            await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-            gateAcquired = true;
-
             ISessionParticipant[] participants;
             long[] initialVersions;
-            bool wasDirty;
-            bool wasLoaded;
+            bool wasDirtyAtAcceptance;
             lock (_mutationLock)
             {
                 participants = _participants;
                 initialVersions = new long[participants.Length];
-                wasDirty = false;
                 for (var i = 0; i < participants.Length; i++)
-                {
                     initialVersions[i] = participants[i].VersionUnsafe;
-                    if (participants[i].IsDirtyUnsafe)
-                        wasDirty = true;
-                }
-                wasLoaded = _isLoaded;
+                wasDirtyAtAcceptance = _dirtyCount > 0;
             }
 
-            if (!discardUnsavedChanges && wasDirty)
+            if (!discardUnsavedChanges && wasDirtyAtAcceptance)
             {
                 throw new InvalidOperationException(
                     "Cannot load into a session with unsaved changes. Commit or explicitly discard changes first."
                 );
             }
 
-            var bundle = await _backend.ReadAsync(cancellationToken).ConfigureAwait(false);
+            await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
+
+            bool wasLoaded;
+            lock (_mutationLock)
+            {
+                if (!ReferenceEquals(_participants, participants))
+                {
+                    throw new InvalidOperationException(
+                        "The session participant set changed while loading; the load was aborted."
+                    );
+                }
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    if (participants[i].VersionUnsafe != initialVersions[i])
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
+                    }
+                }
+
+                if (!discardUnsavedChanges && _dirtyCount > 0)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot load into a session with unsaved changes. Commit or explicitly discard changes first."
+                    );
+                }
+
+                wasLoaded = _isLoaded;
+            }
+
+            SaveBundle? bundle;
+            long? loadedGeneration = null;
+            if (_backend is IVersionedSaveBackend versionedBackend)
+            {
+                var readResult = await versionedBackend.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+                bundle = readResult.Bundle;
+                loadedGeneration = readResult.Metadata is not null ? readResult.Metadata.Generation : 0L;
+            }
+            else
+            {
+                bundle = await _backend.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+
             var resetMissingToDefault = wasLoaded || discardUnsavedChanges;
             var prepared = new (ISessionParticipant Participant, object? Value, byte[]? Bytes, bool ShouldApply)[
                 participants.Length
@@ -495,9 +639,7 @@ public abstract class SaveSession : ISaveSession
 
             cancellationToken.ThrowIfCancellationRequested();
 
-            bool isDirtyNow;
             Action? loadedHandlers;
-            Action<bool>? dirtyHandlers;
             lock (_mutationLock)
             {
                 cancellationToken.ThrowIfCancellationRequested();
@@ -509,16 +651,20 @@ public abstract class SaveSession : ISaveSession
                     );
                 }
 
-                if (!discardUnsavedChanges)
+                for (var i = 0; i < participants.Length; i++)
                 {
-                    for (var i = 0; i < participants.Length; i++)
+                    if (participants[i].VersionUnsafe != initialVersions[i])
                     {
-                        if (participants[i].VersionUnsafe != initialVersions[i] || participants[i].IsDirtyUnsafe)
-                        {
-                            throw new InvalidOperationException(
-                                "The session was modified while loading; the load was aborted."
-                            );
-                        }
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
+                    }
+
+                    if (!discardUnsavedChanges && participants[i].IsDirtyUnsafe)
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
                     }
                 }
 
@@ -532,30 +678,19 @@ public abstract class SaveSession : ISaveSession
                         item.Participant.MarkCleanLocked();
                 }
 
+                Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
                 _lastLoadedFormatVersion = loadedFormatVersion;
+                _knownBackendGeneration = loadedGeneration;
                 _isLoaded = true;
-                isDirtyNow = AnyDirtyUnsafe(_participants);
-                _lastDirtyNotified = isDirtyNow ? 1 : 0;
                 loadedHandlers = Loaded;
-                dirtyHandlers = DirtyChanged;
             }
 
-            List<Exception>? notificationExceptions = null;
-            InvokeSubscribers(loadedHandlers, notificationExceptions, out notificationExceptions);
-            InvokeSubscribers(dirtyHandlers, isDirtyNow, notificationExceptions, out notificationExceptions);
-            if (notificationExceptions is not null)
-            {
-                var inner =
-                    notificationExceptions.Count == 1
-                        ? notificationExceptions[0]
-                        : new AggregateException(notificationExceptions);
-                throw new SaveNotificationException(
+            await DispatchOperationNotificationsAsync(
                     discardUnsavedChanges ? "ReloadDiscardingChanges" : "Load",
-                    isDirtyNow,
-                    inner,
+                    loadedHandlers,
                     loadResult
-                );
-            }
+                )
+                .ConfigureAwait(false);
 
             return loadResult;
         }
@@ -694,6 +829,7 @@ public abstract class SaveSession : ISaveSession
         long[] capturedVersions;
         bool[] capturedDirty;
         Dictionary<string, byte[]> preservedSnapshot;
+        long? expectedGeneration;
 
         lock (_mutationLock)
         {
@@ -717,6 +853,7 @@ public abstract class SaveSession : ISaveSession
                 return;
 
             preservedSnapshot = new Dictionary<string, byte[]>(_preservedDocuments);
+            expectedGeneration = _knownBackendGeneration;
         }
 
         foreach (var validator in validators)
@@ -725,7 +862,7 @@ public abstract class SaveSession : ISaveSession
             validator.Validate(this);
         }
 
-        var capturedValues = new object[participants.Length];
+        var capturedValues = new object?[participants.Length];
         var capturedCachedBytes = new byte[]?[participants.Length];
         lock (_mutationLock)
         {
@@ -738,8 +875,7 @@ public abstract class SaveSession : ISaveSession
                 if (p.VersionUnsafe != capturedVersions[i] || p.IsDirtyUnsafe != capturedDirty[i])
                     throw new CommitConflictException();
 
-                capturedValues[i] = p.CaptureValueForCommitLocked();
-                capturedCachedBytes[i] = !capturedDirty[i] ? p.CachedBytesUnsafe : null;
+                capturedValues[i] = p.CaptureValueForCommitLocked(capturedDirty[i], out capturedCachedBytes[i]);
             }
         }
 
@@ -843,50 +979,107 @@ public abstract class SaveSession : ISaveSession
         }
 
         var bundle = new SaveBundle(CurrentFormatVersion, allDocuments);
-        await _backend.WriteAsync(bundle, cancellationToken).ConfigureAwait(false);
+        long? committedGeneration = null;
+        if (_backend is IVersionedSaveBackend versionedBackend)
+        {
+            var writeResult = await versionedBackend
+                .WriteConditionalAsync(bundle, expectedGeneration, cancellationToken)
+                .ConfigureAwait(false);
+            committedGeneration = writeResult.Stamp.Generation;
+        }
+        else
+        {
+            await _backend.WriteAsync(bundle, cancellationToken).ConfigureAwait(false);
+        }
 
-        bool isDirtyNow;
         Action? committedHandlers;
-        Action<bool>? dirtyHandlers;
         lock (_mutationLock)
         {
             for (var i = 0; i < participants.Length; i++)
                 participants[i].MarkCleanAtLocked(capturedVersions[i], serializedBytes[i]!);
 
-            isDirtyNow = AnyDirtyUnsafe(_participants);
-            _lastDirtyNotified = isDirtyNow ? 1 : 0;
+            Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
+            if (committedGeneration.HasValue)
+                _knownBackendGeneration = committedGeneration;
             committedHandlers = Committed;
-            dirtyHandlers = DirtyChanged;
         }
 
-        List<Exception>? notificationExceptions = null;
-        InvokeSubscribers(committedHandlers, notificationExceptions, out notificationExceptions);
-        InvokeSubscribers(dirtyHandlers, isDirtyNow, notificationExceptions, out notificationExceptions);
-        if (notificationExceptions is not null)
+        await DispatchOperationNotificationsAsync("Commit", committedHandlers, loadResult: null).ConfigureAwait(false);
+    }
+
+    private ValueTask DispatchOperationNotificationsAsync(
+        string operation,
+        Action? primaryHandlers,
+        LoadResult? loadResult
+    )
+    {
+        var context = _notificationContext;
+        if (context is null || ReferenceEquals(SynchronizationContext.Current, context))
         {
-            var inner =
-                notificationExceptions.Count == 1
-                    ? notificationExceptions[0]
-                    : new AggregateException(notificationExceptions);
-            throw new SaveNotificationException("Commit", isDirtyNow, inner);
+            InvokeOperationNotifications(operation, primaryHandlers, loadResult);
+            return default;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work = new OperationNotificationWork(this, operation, primaryHandlers, loadResult, tcs);
+        try
+        {
+            context.Post(_dispatchOperationNotificationsCallback, work);
+        }
+        catch (Exception ex)
+        {
+            throw new SaveNotificationException(operation, IsDirty, ex, loadResult);
+        }
+
+        return new ValueTask(tcs.Task);
+    }
+
+    private void InvokeOperationNotifications(string operation, Action? primaryHandlers, LoadResult? loadResult)
+    {
+        List<Exception>? exceptions = null;
+        InvokeSubscribers(primaryHandlers, ref exceptions);
+        FlushDirtyNotificationsInline(ref exceptions, forceNotifyIfClean: loadResult.HasValue);
+        if (exceptions is not null)
+        {
+            var isDirtyNow = IsDirty;
+            var inner = exceptions.Count == 1 ? exceptions[0] : new AggregateException(exceptions);
+            throw new SaveNotificationException(operation, isDirtyNow, inner, loadResult);
         }
     }
 
-    private void PublishDirtyIfChanged()
+    private void FlushDirtyNotificationsInline(ref List<Exception>? exceptions, bool forceNotifyIfClean = false)
     {
-        bool isDirty;
-        Action<bool>? handlers;
-        lock (_mutationLock)
+        var forceClean = forceNotifyIfClean;
+        while (true)
         {
-            var dirty = AnyDirtyUnsafe(_participants) ? 1 : 0;
-            if (_lastDirtyNotified == dirty)
-                return;
-            _lastDirtyNotified = dirty;
-            isDirty = dirty != 0;
-            handlers = DirtyChanged;
-        }
+            bool targetDirty;
+            Action<bool>? handlers;
+            lock (_mutationLock)
+            {
+                if (_suppressDepth > 0 || _dirtyDispatchActive)
+                    return;
 
-        handlers?.Invoke(isDirty);
+                var currentDirty = _dirtyCount > 0;
+                if (currentDirty == _lastDirtyNotified && !(forceClean && !currentDirty))
+                    return;
+
+                forceClean = false;
+                _dirtyDispatchActive = true;
+                _lastDirtyNotified = currentDirty;
+                targetDirty = currentDirty;
+                handlers = DirtyChanged;
+            }
+
+            try
+            {
+                InvokeSubscribers(handlers, targetDirty, ref exceptions);
+            }
+            finally
+            {
+                lock (_mutationLock)
+                    _dirtyDispatchActive = false;
+            }
+        }
     }
 
     private void EnsureKeyUniqueLocked(string key)
@@ -916,59 +1109,94 @@ public abstract class SaveSession : ISaveSession
         _documentKeys = nextKeys;
     }
 
-    private static bool AnyDirtyUnsafe(ISessionParticipant[] participants)
+    private static int CountDirtyUnsafe(ISessionParticipant[] participants)
     {
-        foreach (var p in participants)
+        var count = 0;
+        for (var i = 0; i < participants.Length; i++)
         {
-            if (p.IsDirtyUnsafe)
-                return true;
+            if (participants[i].IsDirtyUnsafe)
+                count++;
         }
-        return false;
+        return count;
     }
 
-    private static void InvokeSubscribers(Action? multicast, List<Exception>? exceptions, out List<Exception>? updated)
+    internal static void InvokeSubscribers(Action? multicast, ref List<Exception>? exceptions)
     {
-        updated = exceptions;
         if (multicast is null)
             return;
 
-        foreach (var entry in multicast.GetInvocationList())
+        var list = multicast.GetInvocationList();
+        if (list.Length == 1)
         {
             try
             {
-                ((Action)entry).Invoke();
+                multicast.Invoke();
             }
             catch (Exception ex)
             {
-                updated ??= new List<Exception>();
-                updated.Add(ex);
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+            return;
+        }
+
+        for (var i = 0; i < list.Length; i++)
+        {
+            try
+            {
+                ((Action)list[i]).Invoke();
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
             }
         }
     }
 
-    private static void InvokeSubscribers(
-        Action<bool>? multicast,
-        bool value,
-        List<Exception>? exceptions,
-        out List<Exception>? updated
-    )
+    internal static void InvokeSubscribers<TArg>(Action<TArg>? multicast, TArg arg, ref List<Exception>? exceptions)
     {
-        updated = exceptions;
         if (multicast is null)
             return;
 
-        foreach (var entry in multicast.GetInvocationList())
+        var list = multicast.GetInvocationList();
+        if (list.Length == 1)
         {
             try
             {
-                ((Action<bool>)entry).Invoke(value);
+                multicast.Invoke(arg);
             }
             catch (Exception ex)
             {
-                updated ??= new List<Exception>();
-                updated.Add(ex);
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+            return;
+        }
+
+        for (var i = 0; i < list.Length; i++)
+        {
+            try
+            {
+                ((Action<TArg>)list[i]).Invoke(arg);
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
             }
         }
+    }
+
+    internal static void RethrowIfAny(List<Exception>? exceptions)
+    {
+        if (exceptions is null || exceptions.Count == 0)
+            return;
+
+        if (exceptions.Count == 1)
+            ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+
+        throw new AggregateException(exceptions);
     }
 
 #if !(UNITY_WEBGL && !UNITY_EDITOR)
@@ -1131,21 +1359,33 @@ public abstract class SaveSession : ISaveSession
         string Key { get; }
         bool IsDirtyUnsafe { get; }
         long VersionUnsafe { get; }
-        byte[]? CachedBytesUnsafe { get; }
-        object CaptureValueForCommitLocked();
-        byte[] ValidateAndSerialize(object capturedValue, byte[]? cachedBytes);
+        object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes);
+        byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes);
         object Deserialize(byte[] bytes);
         object CreateDefaultValue();
         void ApplyLoadedLocked(object value, byte[]? bytes);
         void MarkCleanLocked();
         void MarkCleanAtLocked(long version, byte[] committedBytes);
-        void ResetToDefault();
-        void FlushPendingNotifications();
+        void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification);
+        void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions);
+        void FlushPendingNotifications(ref List<Exception>? exceptions);
     }
 
     private sealed class DocumentParticipant<T> : ISessionParticipant
         where T : class
     {
+        private sealed class ResetNotification
+        {
+            public ResetNotification(Action<DocChange<T>> handlers, DocChange<T> change)
+            {
+                Handlers = handlers;
+                Change = change;
+            }
+
+            public Action<DocChange<T>> Handlers { get; }
+            public DocChange<T> Change { get; }
+        }
+
         private static readonly bool _isValidatable = typeof(IValidatable).IsAssignableFrom(typeof(T));
         private readonly DocStore<T> _store;
         private byte[]? _cachedBytes;
@@ -1159,20 +1399,24 @@ public abstract class SaveSession : ISaveSession
         public string Key { get; }
         public bool IsDirtyUnsafe => _store.IsDirtyUnsafe;
         public long VersionUnsafe => _store.VersionUnsafe;
-        public byte[]? CachedBytesUnsafe => _cachedBytes;
 
-        public object CaptureValueForCommitLocked() => _store.ValueUnsafe;
-
-        public byte[] ValidateAndSerialize(object capturedValue, byte[]? cachedBytes)
+        public object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes)
         {
-            var value = (T)capturedValue;
-            if (_isValidatable && value is IValidatable validatable)
+            cachedBytes = !isDirty ? _cachedBytes : null;
+            if (cachedBytes is not null && !_isValidatable)
+                return null;
+            return _store.ValueUnsafe;
+        }
+
+        public byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes)
+        {
+            if (_isValidatable && capturedValue is IValidatable validatable)
                 validatable.Validate();
 
             if (cachedBytes is not null)
                 return cachedBytes;
 
-            return MemoryPackSerializer.Serialize(value);
+            return MemoryPackSerializer.Serialize((T)capturedValue!);
         }
 
         public object Deserialize(byte[] bytes)
@@ -1201,9 +1445,20 @@ public abstract class SaveSession : ISaveSession
                 _cachedBytes = committedBytes;
         }
 
-        public void ResetToDefault() => _store.ResetToDefault();
+        public void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification)
+        {
+            _store.ApplyResetLocked((T)defaultValue, suppressed, out var change, out var handlers);
+            pendingNotification = handlers is not null ? new ResetNotification(handlers, change) : null;
+        }
 
-        public void FlushPendingNotifications() => _store.FlushPendingNotifications();
+        public void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions)
+        {
+            if (pendingNotification is ResetNotification notification)
+                InvokeSubscribers(notification.Handlers, notification.Change, ref exceptions);
+        }
+
+        public void FlushPendingNotifications(ref List<Exception>? exceptions) =>
+            _store.FlushPendingNotifications(ref exceptions);
     }
 
     private sealed class CollectionParticipant<TKey, T> : ISessionParticipant
@@ -1223,16 +1478,20 @@ public abstract class SaveSession : ISaveSession
         public string Key { get; }
         public bool IsDirtyUnsafe => _store.IsDirtyUnsafe;
         public long VersionUnsafe => _store.VersionUnsafe;
-        public byte[]? CachedBytesUnsafe => _cachedBytes;
 
-        public object CaptureValueForCommitLocked() => _store.CreateSnapshotCopyLocked();
-
-        public byte[] ValidateAndSerialize(object capturedValue, byte[]? cachedBytes)
+        public object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes)
         {
-            var items = (ConcurrentDictionary<TKey, T>)capturedValue;
-            if (_isValidatable)
+            cachedBytes = !isDirty ? _cachedBytes : null;
+            if (cachedBytes is not null && !_isValidatable)
+                return null;
+            return _store.CreateSnapshotCopyLocked();
+        }
+
+        public byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes)
+        {
+            if (_isValidatable && capturedValue is ConcurrentDictionary<TKey, T> validatableItems)
             {
-                foreach (var kvp in items)
+                foreach (var kvp in validatableItems)
                 {
                     if (kvp.Value is IValidatable validatable)
                         validatable.Validate();
@@ -1242,7 +1501,7 @@ public abstract class SaveSession : ISaveSession
             if (cachedBytes is not null)
                 return cachedBytes;
 
-            return MemoryPackSerializer.Serialize(items);
+            return MemoryPackSerializer.Serialize((ConcurrentDictionary<TKey, T>)capturedValue!);
         }
 
         public object Deserialize(byte[] bytes)
@@ -1273,8 +1532,30 @@ public abstract class SaveSession : ISaveSession
                 _cachedBytes = committedBytes;
         }
 
-        public void ResetToDefault() => _store.ResetToDefault();
+        public void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification)
+        {
+            _store.ApplyResetLocked(
+                (ConcurrentDictionary<TKey, T>)defaultValue,
+                suppressed,
+                out var hasChange,
+                out var handlers
+            );
+            pendingNotification = hasChange ? handlers : null;
+        }
 
-        public void FlushPendingNotifications() => _store.FlushPendingNotifications();
+        public void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions)
+        {
+            if (pendingNotification is Action<BagChange<TKey, T>> handlers)
+            {
+                InvokeSubscribers(
+                    handlers,
+                    new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null),
+                    ref exceptions
+                );
+            }
+        }
+
+        public void FlushPendingNotifications(ref List<Exception>? exceptions) =>
+            _store.FlushPendingNotifications(ref exceptions);
     }
 }

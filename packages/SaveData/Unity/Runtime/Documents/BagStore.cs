@@ -2,6 +2,7 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Collections.ObjectModel;
 using System.IO;
 using UnityKits.SaveData.Sessions;
 
@@ -11,12 +12,37 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
     where TKey : notnull
     where T : class
 {
+    private readonly struct MutationDispatch
+    {
+        public readonly bool HasWork;
+        public readonly bool NotifyDirty;
+        public readonly bool InvokeOnMutated;
+        public readonly Action<BagChange<TKey, T>>? ChangedHandlers;
+        public readonly BagChange<TKey, T> Change;
+
+        public MutationDispatch(
+            bool notifyDirty,
+            bool invokeOnMutated,
+            Action<BagChange<TKey, T>>? changedHandlers,
+            BagChange<TKey, T> change
+        )
+        {
+            HasWork = notifyDirty || invokeOnMutated || changedHandlers is not null;
+            NotifyDirty = notifyDirty;
+            InvokeOnMutated = invokeOnMutated;
+            ChangedHandlers = changedHandlers;
+            Change = change;
+        }
+    }
+
     private readonly Func<T, TKey> _keySelector;
     private readonly Func<bool>? _onMutated;
     private readonly SaveSession? _owner;
     private readonly object _mutationLock;
 
     private ConcurrentDictionary<TKey, T> _items = new();
+    private ReadOnlyDictionary<TKey, T>? _cachedSnapshot;
+    private long _cachedSnapshotVersion = -1;
     private long _version;
     private long _cleanVersion;
     private List<BagChange<TKey, T>>? _pendingChanges;
@@ -47,12 +73,24 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
         }
     }
 
+    /// <summary>
+    /// 呼び出し時点の内容を固定した読み取り専用スナップショットを返す。後続の更新で内容は変化しない。
+    /// 要素インスタンス自体の直接書き換えは禁止される。
+    /// </summary>
     public IReadOnlyDictionary<TKey, T> Snapshot
     {
         get
         {
             lock (_mutationLock)
-                return _items;
+            {
+                if (_cachedSnapshot is not null && _cachedSnapshotVersion == _version)
+                    return _cachedSnapshot;
+
+                var copy = new Dictionary<TKey, T>(_items);
+                _cachedSnapshot = new ReadOnlyDictionary<TKey, T>(copy);
+                _cachedSnapshotVersion = _version;
+                return _cachedSnapshot;
+            }
         }
     }
 
@@ -163,7 +201,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             var next = updater(state, existing) ?? throw new InvalidOperationException("updater must not return null.");
             EnsureKeyMatches(key, next);
 
-            Action? notify;
+            MutationDispatch dispatch;
             lock (_mutationLock)
             {
                 _owner?.ThrowIfClosingOrClosedLocked();
@@ -176,14 +214,17 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
                     continue;
                 }
 
+                var wasDirty = _version != _cleanVersion;
                 _items[key] = next;
                 _version++;
-                notify = PrepareMutationNotificationLocked(
+                if (!wasDirty)
+                    _owner?.OnParticipantBecameDirtyLocked();
+                dispatch = PrepareMutationDispatchLocked(
                     new BagChange<TKey, T>(key, PlayerDataChangeKind.Upserted, existing, next)
                 );
             }
 
-            notify?.Invoke();
+            DispatchMutation(in dispatch);
             updated = next;
             return true;
         }
@@ -217,71 +258,86 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
         while (true)
         {
+            ConcurrentDictionary<TKey, T> beforeItems;
+            long beforeVersion;
             lock (_mutationLock)
             {
                 _owner?.ThrowIfClosingOrClosedLocked();
                 if (_items.TryGetValue(key, out var existing))
                     return existing;
+                beforeItems = _items;
+                beforeVersion = _version;
             }
 
             var created = factory(key, state) ?? throw new InvalidOperationException("factory must not return null.");
             EnsureKeyMatches(key, created);
 
-            Action? notify;
+            MutationDispatch dispatch;
             lock (_mutationLock)
             {
                 _owner?.ThrowIfClosingOrClosedLocked();
                 if (_items.TryGetValue(key, out var current))
                     return current;
+                if (!ReferenceEquals(_items, beforeItems) || _version != beforeVersion)
+                    continue;
 
+                var wasDirty = _version != _cleanVersion;
                 _items[key] = created;
                 _version++;
-                notify = PrepareMutationNotificationLocked(
+                if (!wasDirty)
+                    _owner?.OnParticipantBecameDirtyLocked();
+                dispatch = PrepareMutationDispatchLocked(
                     new BagChange<TKey, T>(key, PlayerDataChangeKind.Upserted, null, created)
                 );
             }
 
-            notify?.Invoke();
+            DispatchMutation(in dispatch);
             return created;
         }
     }
 
     public bool Remove(TKey key)
     {
-        Action? notify;
+        MutationDispatch dispatch;
         lock (_mutationLock)
         {
             _owner?.ThrowIfClosingOrClosedLocked();
             if (!_items.TryRemove(key, out var previous))
                 return false;
 
+            var wasDirty = _version != _cleanVersion;
             _version++;
-            notify = PrepareMutationNotificationLocked(
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
+            dispatch = PrepareMutationDispatchLocked(
                 new BagChange<TKey, T>(key, PlayerDataChangeKind.Removed, previous, null)
             );
         }
 
-        notify?.Invoke();
+        DispatchMutation(in dispatch);
         return true;
     }
 
     public void Clear()
     {
-        Action? notify;
+        MutationDispatch dispatch;
         lock (_mutationLock)
         {
             _owner?.ThrowIfClosingOrClosedLocked();
             if (_items.IsEmpty)
                 return;
 
+            var wasDirty = _version != _cleanVersion;
             _items.Clear();
             _version++;
-            notify = PrepareMutationNotificationLocked(
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
+            dispatch = PrepareMutationDispatchLocked(
                 new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null)
             );
         }
 
-        notify?.Invoke();
+        DispatchMutation(in dispatch);
     }
 
     internal EditSnapshot CaptureForEdit()
@@ -323,9 +379,12 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
                 return false;
             }
 
+            var wasDirty = _version != _cleanVersion;
             var changes = ComputeEditChanges(_items, nextItems);
             _items = nextItems;
             _version++;
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
             notify = PrepareBatchMutationNotificationLocked(changes);
             return true;
         }
@@ -349,13 +408,42 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
     internal ConcurrentDictionary<TKey, T> CreateSnapshotCopyLocked() => new(_items);
 
-    internal void ResetToDefault()
+    internal void ApplyResetLocked(
+        ConcurrentDictionary<TKey, T> emptyItems,
+        bool suppressed,
+        out bool hasChange,
+        out Action<BagChange<TKey, T>>? handlers
+    )
     {
-        Clear();
+        if (_items.IsEmpty)
+        {
+            hasChange = false;
+            handlers = null;
+            return;
+        }
+
+        var wasDirty = _version != _cleanVersion;
+        _items = emptyItems;
+        _version++;
+        if (!wasDirty)
+            _owner?.OnParticipantBecameDirtyLocked();
+
+        var change = new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null);
+        if (suppressed)
+        {
+            RecordPendingChangeLocked(change);
+            hasChange = false;
+            handlers = null;
+            return;
+        }
+
+        hasChange = true;
+        handlers = Changed;
     }
 
     internal void ApplyLoadedLocked(ConcurrentDictionary<TKey, T> items)
     {
+        var wasDirty = _version != _cleanVersion;
         _items = items;
         _version++;
         _cleanVersion = _version;
@@ -365,13 +453,18 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             _pendingChangesSpare ??= dropped;
             _pendingChanges = null;
         }
+        if (wasDirty)
+            _owner?.OnParticipantBecameCleanLocked();
     }
 
     internal bool MarkCleanAtLocked(long version)
     {
         if (_version == version)
         {
+            var wasDirty = _version != _cleanVersion;
             _cleanVersion = version;
+            if (wasDirty)
+                _owner?.OnParticipantBecameCleanLocked();
             return true;
         }
         return false;
@@ -385,6 +478,7 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
 
     internal void MarkCleanLocked()
     {
+        var wasDirty = _version != _cleanVersion;
         _cleanVersion = _version;
         if (_pendingChanges is { } dropped)
         {
@@ -392,9 +486,18 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             _pendingChangesSpare ??= dropped;
             _pendingChanges = null;
         }
+        if (wasDirty)
+            _owner?.OnParticipantBecameCleanLocked();
     }
 
     internal void FlushPendingNotifications()
+    {
+        List<Exception>? exceptions = null;
+        FlushPendingNotifications(ref exceptions);
+        SaveSession.RethrowIfAny(exceptions);
+    }
+
+    internal void FlushPendingNotifications(ref List<Exception>? exceptions)
     {
         List<BagChange<TKey, T>>? pending;
         lock (_mutationLock)
@@ -405,12 +508,17 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             _pendingChanges = null;
         }
 
-        foreach (var change in pending)
-            Changed?.Invoke(change);
-
-        pending.Clear();
-        lock (_mutationLock)
-            _pendingChangesSpare ??= pending;
+        try
+        {
+            for (var i = 0; i < pending.Count; i++)
+                SaveSession.InvokeSubscribers(Changed, pending[i], ref exceptions);
+        }
+        finally
+        {
+            pending.Clear();
+            lock (_mutationLock)
+                _pendingChangesSpare ??= pending;
+        }
     }
 
     private T SetCore(TKey key, T entity, bool validateKeyMatch)
@@ -418,19 +526,22 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
         if (validateKeyMatch)
             EnsureKeyMatches(key, entity);
 
-        Action? notify;
+        MutationDispatch dispatch;
         lock (_mutationLock)
         {
             _owner?.ThrowIfClosingOrClosedLocked();
+            var wasDirty = _version != _cleanVersion;
             _items.TryGetValue(key, out var previous);
             _items[key] = entity;
             _version++;
-            notify = PrepareMutationNotificationLocked(
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
+            dispatch = PrepareMutationDispatchLocked(
                 new BagChange<TKey, T>(key, PlayerDataChangeKind.Upserted, previous, entity)
             );
         }
 
-        notify?.Invoke();
+        DispatchMutation(in dispatch);
         return entity;
     }
 
@@ -441,59 +552,86 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
             throw new InvalidOperationException($"Entity key '{entityKey}' does not match the provided key '{key}'.");
     }
 
-    private Action? PrepareMutationNotificationLocked(BagChange<TKey, T> change)
+    private MutationDispatch PrepareMutationDispatchLocked(BagChange<TKey, T> change)
     {
-        Action? dirtyNotify = null;
-        bool suppressed;
         if (_owner is not null)
         {
-            suppressed = _owner.RecordMutationLocked(out dirtyNotify);
-        }
-        else if (_onMutated is not null)
-        {
-            var onMutated = _onMutated;
-            return () =>
+            if (_owner.IsSuppressedLocked)
             {
-                var isSuppressed = onMutated();
-                if (isSuppressed)
-                {
-                    lock (_mutationLock)
-                        RecordPendingChangeLocked(change);
-                    return;
-                }
-                Changed?.Invoke(change);
-            };
-        }
-        else
-        {
-            suppressed = false;
+                RecordPendingChangeLocked(change);
+                return default;
+            }
+
+            return new MutationDispatch(
+                notifyDirty: _owner.NeedsDirtyNotificationLocked(),
+                invokeOnMutated: false,
+                Changed,
+                change
+            );
         }
 
-        if (suppressed)
+        if (_onMutated is not null)
+            return new MutationDispatch(notifyDirty: false, invokeOnMutated: true, Changed, change);
+
+        return new MutationDispatch(notifyDirty: false, invokeOnMutated: false, Changed, change);
+    }
+
+    private void DispatchMutation(in MutationDispatch dispatch)
+    {
+        if (!dispatch.HasWork)
+            return;
+
+        if (dispatch.InvokeOnMutated)
         {
-            RecordPendingChangeLocked(change);
-            return null;
+            var isSuppressed = _onMutated!();
+            if (isSuppressed)
+            {
+                lock (_mutationLock)
+                    RecordPendingChangeLocked(dispatch.Change);
+                return;
+            }
+
+            List<Exception>? standaloneExceptions = null;
+            SaveSession.InvokeSubscribers(Changed, dispatch.Change, ref standaloneExceptions);
+            SaveSession.RethrowIfAny(standaloneExceptions);
+            return;
         }
 
-        if (dirtyNotify is null && Changed is null)
-            return null;
-
-        return () =>
-        {
-            dirtyNotify?.Invoke();
-            Changed?.Invoke(change);
-        };
+        List<Exception>? exceptions = null;
+        if (dispatch.NotifyDirty)
+            _owner!.FlushDirtyNotifications(ref exceptions);
+        SaveSession.InvokeSubscribers(dispatch.ChangedHandlers, dispatch.Change, ref exceptions);
+        SaveSession.RethrowIfAny(exceptions);
     }
 
     private Action? PrepareBatchMutationNotificationLocked(List<BagChange<TKey, T>> changes)
     {
-        Action? dirtyNotify = null;
-        bool suppressed;
         if (_owner is not null)
         {
-            suppressed = _owner.RecordMutationLocked(out dirtyNotify);
+            if (_owner.IsSuppressedLocked)
+            {
+                for (var i = 0; i < changes.Count; i++)
+                    RecordPendingChangeLocked(changes[i]);
+                return null;
+            }
+
+            var notifyDirty = _owner.NeedsDirtyNotificationLocked();
+            var changedHandlers = changes.Count > 0 ? Changed : null;
+            if (!notifyDirty && changedHandlers is null)
+                return null;
+
+            return () =>
+            {
+                List<Exception>? exceptions = null;
+                if (notifyDirty)
+                    _owner.FlushDirtyNotifications(ref exceptions);
+                for (var i = 0; i < changes.Count; i++)
+                    SaveSession.InvokeSubscribers(changedHandlers, changes[i], ref exceptions);
+                SaveSession.RethrowIfAny(exceptions);
+            };
         }
-        else if (_onMutated is not null)
+
+        if (_onMutated is not null)
         {
             var onMutated = _onMutated;
             return () =>
@@ -509,30 +647,23 @@ public sealed class BagStore<TKey, T> : IBag<TKey, T>
                     return;
                 }
 
+                List<Exception>? exceptions = null;
                 for (var i = 0; i < changes.Count; i++)
-                    Changed?.Invoke(changes[i]);
+                    SaveSession.InvokeSubscribers(Changed, changes[i], ref exceptions);
+                SaveSession.RethrowIfAny(exceptions);
             };
         }
-        else
-        {
-            suppressed = false;
-        }
 
-        if (suppressed)
-        {
-            for (var i = 0; i < changes.Count; i++)
-                RecordPendingChangeLocked(changes[i]);
-            return null;
-        }
-
-        if (dirtyNotify is null && (Changed is null || changes.Count == 0))
+        var handlers = changes.Count > 0 ? Changed : null;
+        if (handlers is null)
             return null;
 
         return () =>
         {
-            dirtyNotify?.Invoke();
+            List<Exception>? exceptions = null;
             for (var i = 0; i < changes.Count; i++)
-                Changed?.Invoke(changes[i]);
+                SaveSession.InvokeSubscribers(handlers, changes[i], ref exceptions);
+            SaveSession.RethrowIfAny(exceptions);
         };
     }
 

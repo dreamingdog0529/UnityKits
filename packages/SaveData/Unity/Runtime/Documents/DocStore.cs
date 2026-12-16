@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using UnityKits.SaveData.Sessions;
 
 namespace UnityKits.SaveData.Documents;
@@ -6,6 +7,29 @@ namespace UnityKits.SaveData.Documents;
 public sealed class DocStore<T> : IDoc<T>
     where T : class
 {
+    private readonly struct MutationDispatch
+    {
+        public readonly bool HasWork;
+        public readonly bool NotifyDirty;
+        public readonly bool InvokeOnMutated;
+        public readonly Action<DocChange<T>>? ChangedHandlers;
+        public readonly DocChange<T> Change;
+
+        public MutationDispatch(
+            bool notifyDirty,
+            bool invokeOnMutated,
+            Action<DocChange<T>>? changedHandlers,
+            DocChange<T> change
+        )
+        {
+            HasWork = notifyDirty || invokeOnMutated || changedHandlers is not null;
+            NotifyDirty = notifyDirty;
+            InvokeOnMutated = invokeOnMutated;
+            ChangedHandlers = changedHandlers;
+            Change = change;
+        }
+    }
+
     private readonly Func<T> _initialValueFactory;
     private readonly Func<bool>? _onMutated;
     private readonly SaveSession? _owner;
@@ -33,6 +57,9 @@ public sealed class DocStore<T> : IDoc<T>
         _cleanVersion = 0;
     }
 
+    /// <summary>
+    /// 現在の値参照を返す。返却されたインスタンスを直接書き換えてはならない。
+    /// </summary>
     public T Value
     {
         get
@@ -83,7 +110,7 @@ public sealed class DocStore<T> : IDoc<T>
         T before;
         T after;
         long beforeVersion;
-        Action? notify;
+        MutationDispatch dispatch;
         while (true)
         {
             lock (_mutationLock)
@@ -101,14 +128,17 @@ public sealed class DocStore<T> : IDoc<T>
                 if (!ReferenceEquals(_current, before) || _version != beforeVersion)
                     continue;
 
+                var wasDirty = _version != _cleanVersion;
                 _current = after;
                 _version++;
-                notify = PrepareMutationNotificationLocked(new DocChange<T>(before, after));
+                if (!wasDirty)
+                    _owner?.OnParticipantBecameDirtyLocked();
+                dispatch = PrepareMutationDispatchLocked(new DocChange<T>(before, after));
                 break;
             }
         }
 
-        notify?.Invoke();
+        DispatchMutation(in dispatch);
         return after;
     }
 
@@ -117,17 +147,20 @@ public sealed class DocStore<T> : IDoc<T>
         if (value is null)
             throw new ArgumentNullException(nameof(value));
 
-        Action? notify;
+        MutationDispatch dispatch;
         lock (_mutationLock)
         {
             _owner?.ThrowIfClosingOrClosedLocked();
+            var wasDirty = _version != _cleanVersion;
             var before = _current;
             _current = value;
             _version++;
-            notify = PrepareMutationNotificationLocked(new DocChange<T>(before, value));
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
+            dispatch = PrepareMutationDispatchLocked(new DocChange<T>(before, value));
         }
 
-        notify?.Invoke();
+        DispatchMutation(in dispatch);
         return value;
     }
 
@@ -144,6 +177,7 @@ public sealed class DocStore<T> : IDoc<T>
         if (prepared is not T typed)
             throw new ArgumentException($"Expected value of type '{typeof(T).FullName}'.", nameof(prepared));
 
+        MutationDispatch dispatch;
         lock (_mutationLock)
         {
             _owner?.ThrowIfClosingOrClosedLocked();
@@ -153,36 +187,66 @@ public sealed class DocStore<T> : IDoc<T>
                 return false;
             }
 
+            var wasDirty = _version != _cleanVersion;
             var before = _current;
             _current = typed;
             _version++;
-            notify = PrepareMutationNotificationLocked(new DocChange<T>(before, typed));
-            return true;
+            if (!wasDirty)
+                _owner?.OnParticipantBecameDirtyLocked();
+            dispatch = PrepareMutationDispatchLocked(new DocChange<T>(before, typed));
         }
+
+        notify = dispatch.HasWork ? () => DispatchMutation(in dispatch) : null;
+        return true;
     }
 
     internal T CreateInitialValue() =>
         _initialValueFactory() ?? throw new InvalidOperationException("initialValueFactory must not return null.");
 
-    internal void ResetToDefault()
+    internal void ApplyResetLocked(
+        T initial,
+        bool suppressed,
+        out DocChange<T> change,
+        out Action<DocChange<T>>? handlers
+    )
     {
-        var initial = CreateInitialValue();
-        Replace(initial);
+        var wasDirty = _version != _cleanVersion;
+        var before = _current;
+        _current = initial;
+        _version++;
+        if (!wasDirty)
+            _owner?.OnParticipantBecameDirtyLocked();
+
+        change = new DocChange<T>(before, initial);
+        if (suppressed)
+        {
+            RecordPendingChangeLocked(change);
+            handlers = null;
+            return;
+        }
+
+        handlers = Changed;
     }
 
     internal void ApplyLoadedLocked(T value)
     {
+        var wasDirty = _version != _cleanVersion;
         _current = value;
         _version++;
         _cleanVersion = _version;
         _pendingChange = null;
+        if (wasDirty)
+            _owner?.OnParticipantBecameCleanLocked();
     }
 
     internal bool MarkCleanAtLocked(long version)
     {
         if (_version == version)
         {
+            var wasDirty = _version != _cleanVersion;
             _cleanVersion = version;
+            if (wasDirty)
+                _owner?.OnParticipantBecameCleanLocked();
             return true;
         }
         return false;
@@ -190,65 +254,86 @@ public sealed class DocStore<T> : IDoc<T>
 
     internal void MarkCleanLocked()
     {
+        var wasDirty = _version != _cleanVersion;
         _cleanVersion = _version;
         _pendingChange = null;
+        if (wasDirty)
+            _owner?.OnParticipantBecameCleanLocked();
     }
 
     internal void FlushPendingNotifications()
     {
+        List<Exception>? exceptions = null;
+        FlushPendingNotifications(ref exceptions);
+        SaveSession.RethrowIfAny(exceptions);
+    }
+
+    internal void FlushPendingNotifications(ref List<Exception>? exceptions)
+    {
         DocChange<T>? pending;
+        Action<DocChange<T>>? handlers;
         lock (_mutationLock)
         {
             pending = _pendingChange;
             if (pending is null)
                 return;
             _pendingChange = null;
+            handlers = Changed;
         }
-        Changed?.Invoke(pending.Value);
+
+        SaveSession.InvokeSubscribers(handlers, pending.Value, ref exceptions);
     }
 
-    private Action? PrepareMutationNotificationLocked(DocChange<T> change)
+    private MutationDispatch PrepareMutationDispatchLocked(DocChange<T> change)
     {
-        Action? dirtyNotify = null;
-        bool suppressed;
         if (_owner is not null)
         {
-            suppressed = _owner.RecordMutationLocked(out dirtyNotify);
-        }
-        else if (_onMutated is not null)
-        {
-            var onMutated = _onMutated;
-            return () =>
+            if (_owner.IsSuppressedLocked)
             {
-                var isSuppressed = onMutated();
-                if (isSuppressed)
-                {
-                    lock (_mutationLock)
-                        RecordPendingChangeLocked(change);
-                    return;
-                }
-                Changed?.Invoke(change);
-            };
-        }
-        else
-        {
-            suppressed = false;
+                RecordPendingChangeLocked(change);
+                return default;
+            }
+
+            return new MutationDispatch(
+                notifyDirty: _owner.NeedsDirtyNotificationLocked(),
+                invokeOnMutated: false,
+                Changed,
+                change
+            );
         }
 
-        if (suppressed)
+        if (_onMutated is not null)
+            return new MutationDispatch(notifyDirty: false, invokeOnMutated: true, Changed, change);
+
+        return new MutationDispatch(notifyDirty: false, invokeOnMutated: false, Changed, change);
+    }
+
+    private void DispatchMutation(in MutationDispatch dispatch)
+    {
+        if (!dispatch.HasWork)
+            return;
+
+        if (dispatch.InvokeOnMutated)
         {
-            RecordPendingChangeLocked(change);
-            return null;
+            var isSuppressed = _onMutated!();
+            if (isSuppressed)
+            {
+                lock (_mutationLock)
+                    RecordPendingChangeLocked(dispatch.Change);
+                return;
+            }
+
+            List<Exception>? standaloneExceptions = null;
+            SaveSession.InvokeSubscribers(Changed, dispatch.Change, ref standaloneExceptions);
+            SaveSession.RethrowIfAny(standaloneExceptions);
+            return;
         }
 
-        if (dirtyNotify is null && Changed is null)
-            return null;
-
-        return () =>
-        {
-            dirtyNotify?.Invoke();
-            Changed?.Invoke(change);
-        };
+        List<Exception>? exceptions = null;
+        if (dispatch.NotifyDirty)
+            _owner!.FlushDirtyNotifications(ref exceptions);
+        SaveSession.InvokeSubscribers(dispatch.ChangedHandlers, dispatch.Change, ref exceptions);
+        SaveSession.RethrowIfAny(exceptions);
     }
 
     private void RecordPendingChangeLocked(DocChange<T> change)
