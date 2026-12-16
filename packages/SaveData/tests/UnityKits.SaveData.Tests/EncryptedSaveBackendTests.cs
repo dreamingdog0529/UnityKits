@@ -832,7 +832,7 @@ public class EncryptedSaveBackendTests
     public async Task Dispose_ZeroForwardsAfterDispose_AndDefersInnerDisposeUntilInFlightCompletes()
     {
         var probe = new BlockingProbeBackend();
-        var backend = new EncryptedSaveBackend(probe, _key);
+        var backend = new EncryptedSaveBackend(probe, _key, allowStandalone: true);
 
         var inFlight = backend.ReadAsync().AsTask();
         await probe.ReadEntered.Task;

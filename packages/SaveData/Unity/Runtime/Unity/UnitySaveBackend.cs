@@ -9,9 +9,9 @@ using UnityKits.SaveData.Persistence;
 
 namespace UnityKits.SaveData.Unity;
 
-public sealed class UnitySaveBackend : IGenerationBackend
+public sealed class UnitySaveBackend : IVersionedGenerationBackend
 {
-    private readonly IGenerationBackend _inner;
+    private readonly IVersionedGenerationBackend _inner;
     private readonly ILogger<DirectorySaveBackend>? _logger;
 
     public UnitySaveBackend(
@@ -64,8 +64,17 @@ public sealed class UnitySaveBackend : IGenerationBackend
     public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
         _inner.ReadAsync(cancellationToken);
 
+    public ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default) =>
+        _inner.ReadDetailedAsync(cancellationToken);
+
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    public ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    ) => _inner.WriteConditionalAsync(bundle, expectedGeneration, cancellationToken);
 
     public ValueTask<SaveBundle?> ReadVerifiedAsync(
         Func<SaveStamp, SaveBundle, SaveBundle> verify,
@@ -76,6 +85,17 @@ public sealed class UnitySaveBackend : IGenerationBackend
             throw new ArgumentNullException(nameof(verify));
 
         return _inner.ReadVerifiedAsync(verify, cancellationToken);
+    }
+
+    public ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        return _inner.ReadVerifiedDetailedAsync(verify, cancellationToken);
     }
 
     public ValueTask WritePreparedAsync(
@@ -91,5 +111,21 @@ public sealed class UnitySaveBackend : IGenerationBackend
             throw new ArgumentNullException(nameof(verify));
 
         return _inner.WritePreparedAsync(seal, prepare, verify, cancellationToken);
+    }
+
+    public ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (prepare is null)
+            throw new ArgumentNullException(nameof(prepare));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        return _inner.WritePreparedConditionalAsync(seal, expectedGeneration, prepare, verify, cancellationToken);
     }
 }

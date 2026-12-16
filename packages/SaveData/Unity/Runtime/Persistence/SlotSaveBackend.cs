@@ -7,7 +7,7 @@ using Microsoft.Extensions.Logging;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class SlotSaveBackend : IGenerationBackend
+public sealed class SlotSaveBackend : IVersionedGenerationBackend
 {
     private readonly DirectorySaveBackend _inner;
 
@@ -31,8 +31,26 @@ public sealed class SlotSaveBackend : IGenerationBackend
     public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
         _inner.ReadAsync(cancellationToken);
 
+    public async ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await _inner.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+        return AttachSlot(result, Slot);
+    }
+
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    public async ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        var result = await _inner
+            .WriteConditionalAsync(bundle, expectedGeneration, cancellationToken)
+            .ConfigureAwait(false);
+        return new SaveWriteResult(WithSlot(result.Stamp, Slot));
+    }
 
     public ValueTask<SaveBundle?> ReadVerifiedAsync(
         Func<SaveStamp, SaveBundle, SaveBundle> verify,
@@ -43,10 +61,22 @@ public sealed class SlotSaveBackend : IGenerationBackend
             throw new ArgumentNullException(nameof(verify));
 
         var slot = Slot;
-        return _inner.ReadVerifiedAsync(
-            (stamp, bundle) => verify(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed), bundle),
-            cancellationToken
-        );
+        return _inner.ReadVerifiedAsync((stamp, bundle) => verify(WithSlot(stamp, slot), bundle), cancellationToken);
+    }
+
+    public async ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        var slot = Slot;
+        var result = await _inner
+            .ReadVerifiedDetailedAsync((stamp, bundle) => verify(WithSlot(stamp, slot), bundle), cancellationToken)
+            .ConfigureAwait(false);
+        return AttachSlot(result, slot);
     }
 
     public ValueTask WritePreparedAsync(
@@ -64,9 +94,51 @@ public sealed class SlotSaveBackend : IGenerationBackend
         var slot = Slot;
         return _inner.WritePreparedAsync(
             seal,
-            stamp => prepare(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed)),
-            (stamp, bundle) => verify(new SaveStamp(slot, stamp.Generation, stamp.Legacy, stamp.Sealed), bundle),
+            stamp => prepare(WithSlot(stamp, slot)),
+            (stamp, bundle) => verify(WithSlot(stamp, slot), bundle),
             cancellationToken
         );
+    }
+
+    public async ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (prepare is null)
+            throw new ArgumentNullException(nameof(prepare));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        var slot = Slot;
+        var result = await _inner
+            .WritePreparedConditionalAsync(
+                seal,
+                expectedGeneration,
+                stamp => prepare(WithSlot(stamp, slot)),
+                (stamp, bundle) => verify(WithSlot(stamp, slot), bundle),
+                cancellationToken
+            )
+            .ConfigureAwait(false);
+        return new SaveWriteResult(WithSlot(result.Stamp, slot));
+    }
+
+    private static SaveStamp WithSlot(SaveStamp stamp, int slot) =>
+        new(slot, stamp.Generation, stamp.Legacy, stamp.Sealed);
+
+    private static SaveReadResult AttachSlot(SaveReadResult result, int slot)
+    {
+        if (result.Metadata is null)
+            return result;
+
+        var metadata = new SaveGenerationMetadata(
+            WithSlot(result.Metadata.Stamp, slot),
+            result.Metadata.FellBack,
+            result.Metadata.SkippedGenerations
+        );
+        return new SaveReadResult(result.Outcome, result.Bundle, metadata);
     }
 }

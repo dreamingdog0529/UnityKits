@@ -12,7 +12,11 @@ namespace UnityKits.SaveData.Persistence;
 
 // AesGcm は Unity IL2CPP で PlatformNotSupportedException が起きる環境があるため、
 // AES-256-CBC と PKCS7 と Encrypt-then-MAC を組み合わせた方式を採用する。
-public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsyncDisposable
+public sealed class EncryptedSaveBackend
+    : IVersionedGenerationBackend,
+        ISaveBackendCapabilities,
+        IDisposable,
+        IAsyncDisposable
 {
     private const string SealControlKey = "~seal";
     private const byte FormatTagKey = 0x01;
@@ -44,18 +48,26 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
     );
 
     private readonly ISaveBackend _inner;
+    private readonly bool _supportsGeneration;
     private readonly byte[]? _aesKey;
     private readonly byte[]? _hmacKey;
     private readonly byte[]? _sealKey;
     private readonly string? _passphrase;
-
-    private readonly object _lifecycleGate = new();
-    private int _activeOperations;
-    private bool _disposeRequested;
-    private bool _cleanupCompleted;
-    private TaskCompletionSource<bool>? _drainTcs;
+    private readonly DecoratorLifecycle _lifecycle;
 
     public EncryptedSaveBackend(ISaveBackend inner, byte[] key)
+        : this(inner, key, allowStandalone: null) { }
+
+    public EncryptedSaveBackend(ISaveBackend inner, byte[] key, bool allowStandalone)
+        : this(inner, key, allowStandalone: (bool?)allowStandalone) { }
+
+    public EncryptedSaveBackend(ISaveBackend inner, string passphrase)
+        : this(inner, passphrase, allowStandalone: null) { }
+
+    public EncryptedSaveBackend(ISaveBackend inner, string passphrase, bool allowStandalone)
+        : this(inner, passphrase, allowStandalone: (bool?)allowStandalone) { }
+
+    private EncryptedSaveBackend(ISaveBackend inner, byte[] key, bool? allowStandalone)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         if (key is null)
@@ -63,10 +75,12 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         if (key.Length == 0)
             throw new ArgumentException("Key must not be empty.", nameof(key));
 
+        _supportsGeneration = ValidateInnerBackend(inner, allowStandalone);
         (_aesKey, _hmacKey, _sealKey) = DeriveKeys(key);
+        _lifecycle = new DecoratorLifecycle(nameof(EncryptedSaveBackend), _inner, ZeroMasterKeys);
     }
 
-    public EncryptedSaveBackend(ISaveBackend inner, string passphrase)
+    private EncryptedSaveBackend(ISaveBackend inner, string passphrase, bool? allowStandalone)
     {
         _inner = inner ?? throw new ArgumentNullException(nameof(inner));
         if (passphrase is null)
@@ -74,176 +88,92 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         if (passphrase.Length == 0)
             throw new ArgumentException("Passphrase must not be empty.", nameof(passphrase));
 
+        _supportsGeneration = ValidateInnerBackend(inner, allowStandalone);
         _passphrase = passphrase;
+        _lifecycle = new DecoratorLifecycle(nameof(EncryptedSaveBackend), _inner, ZeroMasterKeys);
     }
 
-    public void Dispose()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
+    public bool IsGenerationBound => _supportsGeneration;
 
-        lock (_lifecycleGate)
-        {
-            _disposeRequested = true;
-            if (!_cleanupCompleted && _activeOperations == 0)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs;
-            }
-        }
+    bool ISaveBackendCapabilities.SupportsGeneration => _supportsGeneration;
 
-        if (shouldCleanup)
-        {
-            try
-            {
-                CleanupResourcesSync();
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-        }
-    }
+    bool ISaveBackendCapabilities.SupportsVersioning => SaveBackendCapabilities.SupportsVersioning(_inner);
 
-    public async ValueTask DisposeAsync()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
+    bool ISaveBackendCapabilities.RequiresSealedWrites => true;
 
-        lock (_lifecycleGate)
-        {
-            _disposeRequested = true;
-            if (!_cleanupCompleted && _activeOperations == 0)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-            }
-            else if (!_cleanupCompleted || (_drainTcs is not null && !_drainTcs.Task.IsCompleted))
-            {
-                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-            }
-        }
+    ISaveBackend? ISaveBackendCapabilities.InnerBackend => _inner;
 
-        if (shouldCleanup)
-        {
-            try
-            {
-                await CleanupResourcesAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-            return;
-        }
+    public void Dispose() => _lifecycle.Dispose();
 
-        if (drainTcs is not null)
-            await drainTcs.Task.ConfigureAwait(false);
-    }
+    public ValueTask DisposeAsync() => _lifecycle.DisposeAsync();
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        EnterOperation();
-        try
-        {
-            if (_inner is IGenerationBackend generationInner)
-            {
-                return await generationInner
-                    .ReadVerifiedAsync(
-                        (stamp, rawBundle) =>
-                            VerifyAndUnprotectBundle(stamp, DomainGeneration, rawBundle, cachedKeys: null),
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
-            }
-
-            var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (bundle is null)
-                return null;
-
-            var standaloneStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
-            return VerifyAndUnprotectBundle(standaloneStamp, DomainStandalone, bundle, cachedKeys: null);
-        }
-        finally
-        {
-            await ExitOperationAsync().ConfigureAwait(false);
-        }
+        var result = await ReadCoreAsync(verify: null, cancellationToken).ConfigureAwait(false);
+        return result.Bundle;
     }
+
+    public ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default) =>
+        ReadCoreAsync(verify: null, cancellationToken);
 
     public async ValueTask<SaveBundle?> ReadVerifiedAsync(
         Func<SaveStamp, SaveBundle, SaveBundle> verify,
         CancellationToken cancellationToken = default
     )
     {
-        EnterOperation();
-        try
-        {
-            if (verify is null)
-                throw new ArgumentNullException(nameof(verify));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
 
-            if (_inner is IGenerationBackend generationInner)
-            {
-                return await generationInner
-                    .ReadVerifiedAsync(
-                        (stamp, rawBundle) =>
-                        {
-                            var decrypted = VerifyAndUnprotectBundle(
-                                stamp,
-                                DomainGeneration,
-                                rawBundle,
-                                cachedKeys: null
-                            );
-                            var verified = verify(stamp, decrypted);
-                            if (verified is null)
-                                throw new InvalidOperationException("Verify callback returned null.");
-                            return verified;
-                        },
-                        cancellationToken
-                    )
-                    .ConfigureAwait(false);
-            }
+        var result = await ReadCoreAsync(verify, cancellationToken).ConfigureAwait(false);
+        return result.Bundle;
+    }
 
-            var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (bundle is null)
-                return null;
+    public ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
 
-            var standaloneStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
-            var decryptedStandalone = VerifyAndUnprotectBundle(
-                standaloneStamp,
-                DomainStandalone,
-                bundle,
-                cachedKeys: null
-            );
-            var verifiedStandalone = verify(standaloneStamp, decryptedStandalone);
-            if (verifiedStandalone is null)
-                throw new InvalidOperationException("Verify callback returned null.");
-            return verifiedStandalone;
-        }
-        finally
-        {
-            await ExitOperationAsync().ConfigureAwait(false);
-        }
+        return ReadCoreAsync(verify, cancellationToken);
     }
 
     public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (bundle is null)
                 throw new ArgumentNullException(nameof(bundle));
 
-            await WriteCoreAsync(_ => bundle, verify: null, cancellationToken).ConfigureAwait(false);
+            await WriteCoreAsync(expectedGeneration: null, _ => bundle, verify: null, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+            if (bundle is null)
+                throw new ArgumentNullException(nameof(bundle));
+
+            return await WriteCoreAsync(expectedGeneration, _ => bundle, verify: null, cancellationToken)
+                .ConfigureAwait(false);
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
@@ -254,7 +184,7 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         CancellationToken cancellationToken = default
     )
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (!seal)
@@ -264,15 +194,181 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
             if (verify is null)
                 throw new ArgumentNullException(nameof(verify));
 
-            await WriteCoreAsync(prepare, verify, cancellationToken).ConfigureAwait(false);
+            await WriteCoreAsync(expectedGeneration: null, prepare, verify, cancellationToken).ConfigureAwait(false);
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
-    private async ValueTask WriteCoreAsync(
+    public async ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+            if (!seal)
+                throw new ArgumentException("EncryptedSaveBackend requires sealed writes.", nameof(seal));
+            if (prepare is null)
+                throw new ArgumentNullException(nameof(prepare));
+            if (verify is null)
+                throw new ArgumentNullException(nameof(verify));
+
+            return await WriteCoreAsync(expectedGeneration, prepare, verify, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    private static bool ValidateInnerBackend(ISaveBackend inner, bool? allowStandalone)
+    {
+        var supportsGeneration = SaveBackendCapabilities.SupportsGeneration(inner);
+        if (supportsGeneration)
+            return true;
+
+        if (allowStandalone == true)
+            return false;
+
+        if (allowStandalone is null && SaveBackendCapabilities.IsKnownStandaloneBackend(inner))
+            return false;
+
+        throw new ArgumentException(
+            string.Format(
+                CultureInfo.InvariantCulture,
+                "Inner backend '{0}' does not support generation binding (IGenerationBackend). "
+                    + "Implement IGenerationBackend on wrapper backends, or explicitly opt into standalone mode with allowStandalone: true.",
+                inner.GetType().Name
+            ),
+            nameof(inner)
+        );
+    }
+
+    private async ValueTask<SaveReadResult> ReadCoreAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle>? verify,
+        CancellationToken cancellationToken
+    )
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+#if !UNITY_WEBGL || UNITY_EDITOR
+            // 同期完了し得る保存先で PBKDF2 鍵導出が呼出スレッドを占有しないようワーカーへ逃がす。
+            if (_passphrase is not null)
+            {
+                return await Task.Run(
+                        () => ReadCoreInternalAsync(verify, cancellationToken).AsTask(),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+#endif
+            return await ReadCoreInternalAsync(verify, cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    private async ValueTask<SaveReadResult> ReadCoreInternalAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle>? verify,
+        CancellationToken cancellationToken
+    )
+    {
+        if (_supportsGeneration)
+        {
+            if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+            {
+                return await versionedGenerationInner
+                    .ReadVerifiedDetailedAsync(
+                        (stamp, rawBundle) =>
+                            VerifyAndChain(stamp, DomainGeneration, rawBundle, cachedKeys: null, verify),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+
+            SaveStamp lastStamp = default;
+            var verifiedGeneration = await ((IGenerationBackend)_inner)
+                .ReadVerifiedAsync(
+                    (stamp, rawBundle) =>
+                    {
+                        lastStamp = stamp;
+                        return VerifyAndChain(stamp, DomainGeneration, rawBundle, cachedKeys: null, verify);
+                    },
+                    cancellationToken
+                )
+                .ConfigureAwait(false);
+            return verifiedGeneration is null
+                ? SaveReadResult.NotFound
+                : SaveReadResult.Loaded(verifiedGeneration, lastStamp);
+        }
+
+        var standaloneStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
+        if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
+        {
+            var innerResult = await versionedInner.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+            if (!innerResult.Found)
+                return innerResult;
+
+            var decryptedVersioned = VerifyAndChain(
+                standaloneStamp,
+                DomainStandalone,
+                innerResult.Bundle!,
+                cachedKeys: null,
+                verify
+            );
+            var metadata = innerResult.Metadata is null
+                ? new SaveGenerationMetadata(standaloneStamp, fellBack: false, Array.Empty<long>())
+                : new SaveGenerationMetadata(
+                    new SaveStamp(
+                        innerResult.Metadata.Stamp.Slot,
+                        innerResult.Metadata.Stamp.Generation,
+                        innerResult.Metadata.Stamp.Legacy,
+                        isSealed: true
+                    ),
+                    innerResult.Metadata.FellBack,
+                    innerResult.Metadata.SkippedGenerations
+                );
+            return new SaveReadResult(innerResult.Outcome, decryptedVersioned, metadata);
+        }
+
+        var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+        if (bundle is null)
+            return SaveReadResult.NotFound;
+
+        var decryptedStandalone = VerifyAndChain(standaloneStamp, DomainStandalone, bundle, cachedKeys: null, verify);
+        return SaveReadResult.Loaded(decryptedStandalone, standaloneStamp);
+    }
+
+    private SaveBundle VerifyAndChain(
+        SaveStamp stamp,
+        byte expectedDomain,
+        SaveBundle rawBundle,
+        OperationKeys? cachedKeys,
+        Func<SaveStamp, SaveBundle, SaveBundle>? verify
+    )
+    {
+        var decrypted = VerifyAndUnprotectBundle(stamp, expectedDomain, rawBundle, cachedKeys);
+        if (verify is null)
+            return decrypted;
+
+        var verified = verify(stamp, decrypted);
+        if (verified is null)
+            throw new InvalidOperationException("Verify callback returned null.");
+        return verified;
+    }
+
+    private async ValueTask<SaveWriteResult> WriteCoreAsync(
+        long? expectedGeneration,
         Func<SaveStamp, SaveBundle> prepare,
         Func<SaveStamp, SaveBundle, SaveBundle>? verify,
         CancellationToken cancellationToken
@@ -315,13 +411,48 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
                 sealKey = _sealKey!;
             }
 
-            if (_inner is IGenerationBackend generationInner)
+            if (_supportsGeneration)
             {
-                await generationInner
+                if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+                {
+                    return await versionedGenerationInner
+                        .WritePreparedConditionalAsync(
+                            seal: true,
+                            expectedGeneration,
+                            stamp =>
+                            {
+                                var plaintextBundle = prepare(stamp);
+                                if (plaintextBundle is null)
+                                    throw new InvalidOperationException("Prepare callback returned null.");
+                                return PrepareSealedBundle(
+                                    stamp,
+                                    DomainGeneration,
+                                    plaintextBundle,
+                                    bundleId,
+                                    salt,
+                                    aesKey,
+                                    hmacKey,
+                                    sealKey,
+                                    cancellationToken
+                                );
+                            },
+                            (stamp, writtenBundle) =>
+                                VerifyAndChain(stamp, DomainGeneration, writtenBundle, passphraseKeys, verify),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                if (expectedGeneration.HasValue)
+                    throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+                SaveStamp lastStamp = default;
+                await ((IGenerationBackend)_inner)
                     .WritePreparedAsync(
                         seal: true,
                         stamp =>
                         {
+                            lastStamp = stamp;
                             var plaintextBundle = prepare(stamp);
                             if (plaintextBundle is null)
                                 throw new InvalidOperationException("Prepare callback returned null.");
@@ -338,25 +469,11 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
                             );
                         },
                         (stamp, writtenBundle) =>
-                        {
-                            var decrypted = VerifyAndUnprotectBundle(
-                                stamp,
-                                DomainGeneration,
-                                writtenBundle,
-                                passphraseKeys
-                            );
-                            if (verify is null)
-                                return decrypted;
-
-                            var verified = verify(stamp, decrypted);
-                            if (verified is null)
-                                throw new InvalidOperationException("Verify callback returned null.");
-                            return verified;
-                        },
+                            VerifyAndChain(stamp, DomainGeneration, writtenBundle, passphraseKeys, verify),
                         cancellationToken
                     )
                     .ConfigureAwait(false);
-                return;
+                return new SaveWriteResult(lastStamp);
             }
 
             var standaloneStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
@@ -375,20 +492,33 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
                 sealKey,
                 cancellationToken
             );
-            await _inner.WriteAsync(sealedBundle, cancellationToken).ConfigureAwait(false);
 
-            var decryptedStandalone = VerifyAndUnprotectBundle(
-                standaloneStamp,
-                DomainStandalone,
-                sealedBundle,
-                passphraseKeys
-            );
-            if (verify is not null)
+            SaveWriteResult writeResult;
+            if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
             {
-                var verifiedStandalone = verify(standaloneStamp, decryptedStandalone);
-                if (verifiedStandalone is null)
-                    throw new InvalidOperationException("Verify callback returned null.");
+                var innerWrite = await versionedInner
+                    .WriteConditionalAsync(sealedBundle, expectedGeneration, cancellationToken)
+                    .ConfigureAwait(false);
+                writeResult = new SaveWriteResult(
+                    new SaveStamp(
+                        innerWrite.Stamp.Slot,
+                        innerWrite.Stamp.Generation,
+                        innerWrite.Stamp.Legacy,
+                        isSealed: true
+                    )
+                );
             }
+            else
+            {
+                if (expectedGeneration.HasValue)
+                    throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+                await _inner.WriteAsync(sealedBundle, cancellationToken).ConfigureAwait(false);
+                writeResult = new SaveWriteResult(standaloneStamp);
+            }
+
+            VerifyAndChain(standaloneStamp, DomainStandalone, sealedBundle, passphraseKeys, verify);
+            return writeResult;
         }
         finally
         {
@@ -397,97 +527,11 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         }
     }
 
-    private void EnterOperation()
-    {
-        lock (_lifecycleGate)
-        {
-            if (_disposeRequested)
-                throw new ObjectDisposedException(nameof(EncryptedSaveBackend));
-            _activeOperations++;
-        }
-    }
-
-    private void ExitOperationSync()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
-
-        lock (_lifecycleGate)
-        {
-            _activeOperations--;
-            if (_activeOperations == 0 && _disposeRequested && !_cleanupCompleted)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs;
-            }
-        }
-
-        if (shouldCleanup)
-        {
-            try
-            {
-                CleanupResourcesSync();
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-        }
-    }
-
-    private async ValueTask ExitOperationAsync()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
-
-        lock (_lifecycleGate)
-        {
-            _activeOperations--;
-            if (_activeOperations == 0 && _disposeRequested && !_cleanupCompleted)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs;
-            }
-        }
-
-        if (shouldCleanup)
-        {
-            try
-            {
-                await CleanupResourcesAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-        }
-    }
-
     private void ZeroMasterKeys()
     {
         ZeroMemoryIfNotNull(_aesKey);
         ZeroMemoryIfNotNull(_hmacKey);
         ZeroMemoryIfNotNull(_sealKey);
-    }
-
-    private void CleanupResourcesSync()
-    {
-        ZeroMasterKeys();
-        (_inner as IDisposable)?.Dispose();
-    }
-
-    private async ValueTask CleanupResourcesAsync()
-    {
-        ZeroMasterKeys();
-        if (_inner is IAsyncDisposable asyncInner)
-        {
-            await asyncInner.DisposeAsync().ConfigureAwait(false);
-            return;
-        }
-
-        (_inner as IDisposable)?.Dispose();
     }
 
     private static void ZeroMemoryIfNotNull(byte[]? buffer)
@@ -526,7 +570,7 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
 
     internal byte[] Protect(int formatVersion, string documentKey, byte[] plaintext)
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (_passphrase is not null)
@@ -576,13 +620,13 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         }
         finally
         {
-            ExitOperationSync();
+            _lifecycle.ExitOperationSync();
         }
     }
 
     internal byte[] Unprotect(int formatVersion, string documentKey, byte[] payload)
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (payload is null)
@@ -603,7 +647,7 @@ public sealed class EncryptedSaveBackend : IGenerationBackend, IDisposable, IAsy
         }
         finally
         {
-            ExitOperationSync();
+            _lifecycle.ExitOperationSync();
         }
     }
 

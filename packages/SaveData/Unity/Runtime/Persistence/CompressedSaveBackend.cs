@@ -9,22 +9,23 @@ using System.Threading.Tasks;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAsyncDisposable
+public sealed class CompressedSaveBackend
+    : IVersionedGenerationBackend,
+        ISaveBackendCapabilities,
+        IDisposable,
+        IAsyncDisposable
 {
     private const byte FormatTag = 0x01;
     private const int HeaderSize = 1 + 4;
     private const int MaxUncompressedLength = 512 * 1024 * 1024;
+    internal const long MaxTotalUncompressedBytes = MaxUncompressedLength;
     private const int MaxInitialCompressionBufferSize = 64 * 1024;
     private const int DecompressChunkSize = 8192;
 
     private readonly ISaveBackend _inner;
     private readonly CompressionLevel _compressionLevel;
-    private readonly object _lifecycleGate = new();
+    private readonly DecoratorLifecycle _lifecycle;
     private Dictionary<string, byte[]>? _writeScratch;
-    private int _activeOperations;
-    private bool _disposeRequested;
-    private bool _cleanupCompleted;
-    private TaskCompletionSource<bool>? _drainTcs;
 
     public CompressedSaveBackend(ISaveBackend inner)
         : this(inner, CompressionLevel.Fastest) { }
@@ -35,92 +36,102 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         if (!Enum.IsDefined(typeof(CompressionLevel), compressionLevel))
             throw new ArgumentOutOfRangeException(nameof(compressionLevel));
         _compressionLevel = compressionLevel;
+        _lifecycle = new DecoratorLifecycle(nameof(CompressedSaveBackend), _inner, () =>
+            Interlocked.Exchange(ref _writeScratch, null)
+        );
     }
 
-    public void Dispose()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
+    bool ISaveBackendCapabilities.SupportsGeneration => SaveBackendCapabilities.SupportsGeneration(_inner);
 
-        lock (_lifecycleGate)
-        {
-            _disposeRequested = true;
-            if (!_cleanupCompleted && _activeOperations == 0)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs;
-            }
-        }
+    bool ISaveBackendCapabilities.SupportsVersioning => SaveBackendCapabilities.SupportsVersioning(_inner);
 
-        if (shouldCleanup)
-        {
-            try
-            {
-                CleanupResourcesSync();
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-        }
-    }
+    bool ISaveBackendCapabilities.RequiresSealedWrites => SaveBackendCapabilities.RequiresSealedWrites(_inner);
 
-    public async ValueTask DisposeAsync()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
+    ISaveBackend? ISaveBackendCapabilities.InnerBackend => _inner;
 
-        lock (_lifecycleGate)
-        {
-            _disposeRequested = true;
-            if (!_cleanupCompleted && _activeOperations == 0)
-            {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-            }
-            else if (!_cleanupCompleted || (_drainTcs is not null && !_drainTcs.Task.IsCompleted))
-            {
-                drainTcs = _drainTcs ??= new TaskCompletionSource<bool>(
-                    TaskCreationOptions.RunContinuationsAsynchronously
-                );
-            }
-        }
+    public void Dispose() => _lifecycle.Dispose();
 
-        if (shouldCleanup)
-        {
-            try
-            {
-                await CleanupResourcesAsync().ConfigureAwait(false);
-            }
-            finally
-            {
-                drainTcs?.TrySetResult(true);
-            }
-            return;
-        }
-
-        if (drainTcs is not null)
-            await drainTcs.Task.ConfigureAwait(false);
-    }
+    public ValueTask DisposeAsync() => _lifecycle.DisposeAsync();
 
     public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
-            var bundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (bundle is null)
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
+            {
+                return await ((IGenerationBackend)_inner)
+                    .ReadVerifiedAsync((_, bundle) => DecompressBundle(bundle), cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            var rawBundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (rawBundle is null)
                 return null;
 
-            return DecompressBundle(bundle);
+            return DecompressBundle(rawBundle);
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default)
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
+            {
+                if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+                {
+                    return await versionedGenerationInner
+                        .ReadVerifiedDetailedAsync((_, bundle) => DecompressBundle(bundle), cancellationToken)
+                        .ConfigureAwait(false);
+                }
+
+                SaveStamp lastStamp = default;
+                var verifiedBundle = await ((IGenerationBackend)_inner)
+                    .ReadVerifiedAsync(
+                        (stamp, bundle) =>
+                        {
+                            lastStamp = stamp;
+                            return DecompressBundle(bundle);
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return verifiedBundle is null
+                    ? SaveReadResult.NotFound
+                    : SaveReadResult.Loaded(verifiedBundle, lastStamp);
+            }
+
+            if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
+            {
+                var innerResult = await versionedInner.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+                if (!innerResult.Found)
+                    return innerResult;
+
+                return new SaveReadResult(
+                    innerResult.Outcome,
+                    DecompressBundle(innerResult.Bundle!),
+                    innerResult.Metadata
+                );
+            }
+
+            var rawBundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (rawBundle is null)
+                return SaveReadResult.NotFound;
+
+            return SaveReadResult.Loaded(
+                DecompressBundle(rawBundle),
+                new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false)
+            );
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
@@ -129,15 +140,15 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         CancellationToken cancellationToken = default
     )
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (verify is null)
                 throw new ArgumentNullException(nameof(verify));
 
-            if (_inner is IGenerationBackend generationInner)
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
             {
-                return await generationInner
+                return await ((IGenerationBackend)_inner)
                     .ReadVerifiedAsync(
                         (stamp, bundle) =>
                         {
@@ -156,7 +167,7 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
             if (rawBundle is null)
                 return null;
 
-            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: true);
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false);
             var verifiedFallback = verify(fallbackStamp, DecompressBundle(rawBundle));
             if (verifiedFallback is null)
                 throw new InvalidOperationException("Verify callback returned null.");
@@ -164,17 +175,109 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+            if (verify is null)
+                throw new ArgumentNullException(nameof(verify));
+
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
+            {
+                if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+                {
+                    return await versionedGenerationInner
+                        .ReadVerifiedDetailedAsync(
+                            (stamp, bundle) =>
+                            {
+                                var decompressed = DecompressBundle(bundle);
+                                var verified = verify(stamp, decompressed);
+                                if (verified is null)
+                                    throw new InvalidOperationException("Verify callback returned null.");
+                                return verified;
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                SaveStamp lastStamp = default;
+                var verifiedBundle = await ((IGenerationBackend)_inner)
+                    .ReadVerifiedAsync(
+                        (stamp, bundle) =>
+                        {
+                            lastStamp = stamp;
+                            var decompressed = DecompressBundle(bundle);
+                            var verified = verify(stamp, decompressed);
+                            if (verified is null)
+                                throw new InvalidOperationException("Verify callback returned null.");
+                            return verified;
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return verifiedBundle is null
+                    ? SaveReadResult.NotFound
+                    : SaveReadResult.Loaded(verifiedBundle, lastStamp);
+            }
+
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false);
+            if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
+            {
+                var innerResult = await versionedInner.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+                if (!innerResult.Found)
+                    return innerResult;
+
+                var effectiveStamp = innerResult.Metadata?.Stamp ?? fallbackStamp;
+                var verifiedVersioned = verify(effectiveStamp, DecompressBundle(innerResult.Bundle!));
+                if (verifiedVersioned is null)
+                    throw new InvalidOperationException("Verify callback returned null.");
+                return new SaveReadResult(innerResult.Outcome, verifiedVersioned, innerResult.Metadata);
+            }
+
+            var rawBundle = await _inner.ReadAsync(cancellationToken).ConfigureAwait(false);
+            if (rawBundle is null)
+                return SaveReadResult.NotFound;
+
+            var verifiedFallback = verify(fallbackStamp, DecompressBundle(rawBundle));
+            if (verifiedFallback is null)
+                throw new InvalidOperationException("Verify callback returned null.");
+            return SaveReadResult.Loaded(verifiedFallback, fallbackStamp);
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
     public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (bundle is null)
                 throw new ArgumentNullException(nameof(bundle));
+
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
+            {
+                await ((IGenerationBackend)_inner)
+                    .WritePreparedAsync(
+                        seal: SaveBackendCapabilities.RequiresSealedWrites(_inner),
+                        _ => CompressBundle(bundle, cancellationToken),
+                        (_, written) => DecompressBundle(written),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return;
+            }
 
             var documents = Interlocked.Exchange(ref _writeScratch, null)
                 ?? new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
@@ -193,7 +296,74 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
+        }
+    }
+
+    public async ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        _lifecycle.EnterOperation();
+        try
+        {
+            if (bundle is null)
+                throw new ArgumentNullException(nameof(bundle));
+
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
+            {
+                if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+                {
+                    return await versionedGenerationInner
+                        .WritePreparedConditionalAsync(
+                            seal: SaveBackendCapabilities.RequiresSealedWrites(_inner),
+                            expectedGeneration,
+                            _ => CompressBundle(bundle, cancellationToken),
+                            (_, written) => DecompressBundle(written),
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
+
+                if (expectedGeneration.HasValue)
+                    throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+                SaveStamp lastStamp = default;
+                await ((IGenerationBackend)_inner)
+                    .WritePreparedAsync(
+                        seal: SaveBackendCapabilities.RequiresSealedWrites(_inner),
+                        stamp =>
+                        {
+                            lastStamp = stamp;
+                            return CompressBundle(bundle, cancellationToken);
+                        },
+                        (_, written) => DecompressBundle(written),
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return new SaveWriteResult(lastStamp);
+            }
+
+            if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
+            {
+                var compressed = CompressBundle(bundle, cancellationToken);
+                return await versionedInner
+                    .WriteConditionalAsync(compressed, expectedGeneration, cancellationToken)
+                    .ConfigureAwait(false);
+            }
+
+            if (expectedGeneration.HasValue)
+                throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+            var compressedFallback = CompressBundle(bundle, cancellationToken);
+            await _inner.WriteAsync(compressedFallback, cancellationToken).ConfigureAwait(false);
+            return new SaveWriteResult(new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false));
+        }
+        finally
+        {
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
@@ -204,7 +374,7 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         CancellationToken cancellationToken = default
     )
     {
-        EnterOperation();
+        _lifecycle.EnterOperation();
         try
         {
             if (prepare is null)
@@ -212,9 +382,9 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
             if (verify is null)
                 throw new ArgumentNullException(nameof(verify));
 
-            if (_inner is IGenerationBackend generationInner)
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
             {
-                await generationInner
+                await ((IGenerationBackend)_inner)
                     .WritePreparedAsync(
                         seal,
                         stamp =>
@@ -222,7 +392,7 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
                             var prepared = prepare(stamp);
                             if (prepared is null)
                                 throw new InvalidOperationException("Prepare callback returned null.");
-                            return CompressBundle(prepared);
+                            return CompressBundle(prepared, cancellationToken);
                         },
                         (stamp, written) =>
                         {
@@ -238,11 +408,11 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
                 return;
             }
 
-            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: seal);
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false);
             var preparedFallback = prepare(fallbackStamp);
             if (preparedFallback is null)
                 throw new InvalidOperationException("Prepare callback returned null.");
-            var compressed = CompressBundle(preparedFallback);
+            var compressed = CompressBundle(preparedFallback, cancellationToken);
             await _inner.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
             var verifiedFallback = verify(fallbackStamp, DecompressBundle(compressed));
             if (verifiedFallback is null)
@@ -250,80 +420,137 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         }
         finally
         {
-            await ExitOperationAsync().ConfigureAwait(false);
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
     }
 
-    private void EnterOperation()
+    public async ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
     {
-        lock (_lifecycleGate)
+        _lifecycle.EnterOperation();
+        try
         {
-            if (_disposeRequested)
-                throw new ObjectDisposedException(nameof(CompressedSaveBackend));
-            _activeOperations++;
-        }
-    }
+            if (prepare is null)
+                throw new ArgumentNullException(nameof(prepare));
+            if (verify is null)
+                throw new ArgumentNullException(nameof(verify));
 
-    private async ValueTask ExitOperationAsync()
-    {
-        var shouldCleanup = false;
-        TaskCompletionSource<bool>? drainTcs = null;
-
-        lock (_lifecycleGate)
-        {
-            _activeOperations--;
-            if (_activeOperations == 0 && _disposeRequested && !_cleanupCompleted)
+            if (SaveBackendCapabilities.SupportsGeneration(_inner))
             {
-                _cleanupCompleted = true;
-                shouldCleanup = true;
-                drainTcs = _drainTcs;
-            }
-        }
+                if (_inner is IVersionedGenerationBackend versionedGenerationInner)
+                {
+                    return await versionedGenerationInner
+                        .WritePreparedConditionalAsync(
+                            seal,
+                            expectedGeneration,
+                            stamp =>
+                            {
+                                var prepared = prepare(stamp);
+                                if (prepared is null)
+                                    throw new InvalidOperationException("Prepare callback returned null.");
+                                return CompressBundle(prepared, cancellationToken);
+                            },
+                            (stamp, written) =>
+                            {
+                                var decompressed = DecompressBundle(written);
+                                var verified = verify(stamp, decompressed);
+                                if (verified is null)
+                                    throw new InvalidOperationException("Verify callback returned null.");
+                                return verified;
+                            },
+                            cancellationToken
+                        )
+                        .ConfigureAwait(false);
+                }
 
-        if (shouldCleanup)
-        {
-            try
+                if (expectedGeneration.HasValue)
+                    throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+                SaveStamp lastStamp = default;
+                await ((IGenerationBackend)_inner)
+                    .WritePreparedAsync(
+                        seal,
+                        stamp =>
+                        {
+                            lastStamp = stamp;
+                            var prepared = prepare(stamp);
+                            if (prepared is null)
+                                throw new InvalidOperationException("Prepare callback returned null.");
+                            return CompressBundle(prepared, cancellationToken);
+                        },
+                        (stamp, written) =>
+                        {
+                            var decompressed = DecompressBundle(written);
+                            var verified = verify(stamp, decompressed);
+                            if (verified is null)
+                                throw new InvalidOperationException("Verify callback returned null.");
+                            return verified;
+                        },
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+                return new SaveWriteResult(lastStamp);
+            }
+
+            var fallbackStamp = new SaveStamp(slot: null, generation: 0, legacy: false, isSealed: false);
+            var preparedFallback = prepare(fallbackStamp);
+            if (preparedFallback is null)
+                throw new InvalidOperationException("Prepare callback returned null.");
+            var compressed = CompressBundle(preparedFallback, cancellationToken);
+
+            SaveWriteResult writeResult;
+            if (SaveBackendCapabilities.SupportsVersioning(_inner) && _inner is IVersionedSaveBackend versionedInner)
             {
-                await CleanupResourcesAsync().ConfigureAwait(false);
+                writeResult = await versionedInner
+                    .WriteConditionalAsync(compressed, expectedGeneration, cancellationToken)
+                    .ConfigureAwait(false);
             }
-            finally
+            else
             {
-                drainTcs?.TrySetResult(true);
+                if (expectedGeneration.HasValue)
+                    throw new NotSupportedException("Inner backend does not support conditional generation writes.");
+
+                await _inner.WriteAsync(compressed, cancellationToken).ConfigureAwait(false);
+                writeResult = new SaveWriteResult(fallbackStamp);
             }
+
+            var verifiedFallback = verify(fallbackStamp, DecompressBundle(compressed));
+            if (verifiedFallback is null)
+                throw new InvalidOperationException("Verify callback returned null.");
+            return writeResult;
         }
-    }
-
-    private void CleanupResourcesSync()
-    {
-        Interlocked.Exchange(ref _writeScratch, null);
-        (_inner as IDisposable)?.Dispose();
-    }
-
-    private async ValueTask CleanupResourcesAsync()
-    {
-        Interlocked.Exchange(ref _writeScratch, null);
-        if (_inner is IAsyncDisposable asyncInner)
+        finally
         {
-            await asyncInner.DisposeAsync().ConfigureAwait(false);
-            return;
+            await _lifecycle.ExitOperationAsync().ConfigureAwait(false);
         }
-
-        (_inner as IDisposable)?.Dispose();
     }
 
-    private SaveBundle CompressBundle(SaveBundle bundle)
+    private SaveBundle CompressBundle(SaveBundle bundle, CancellationToken cancellationToken)
     {
         var documents = new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
         foreach (var pair in bundle.Documents)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             documents[pair.Key] = Compress(pair.Value);
+        }
         return new SaveBundle(bundle.FormatVersion, documents);
     }
 
     private static SaveBundle DecompressBundle(SaveBundle bundle)
     {
         var documents = new Dictionary<string, byte[]>(bundle.Documents.Count, StringComparer.Ordinal);
+        var remainingBudget = MaxTotalUncompressedBytes;
         foreach (var pair in bundle.Documents)
-            documents[pair.Key] = Decompress(pair.Key, pair.Value);
+        {
+            var decompressed = Decompress(pair.Key, pair.Value, remainingBudget);
+            remainingBudget -= decompressed.LongLength;
+            documents[pair.Key] = decompressed;
+        }
         return new SaveBundle(bundle.FormatVersion, documents);
     }
 
@@ -357,7 +584,10 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         return output.ToArray();
     }
 
-    internal static byte[] Decompress(string documentKey, byte[] payload)
+    internal static byte[] Decompress(string documentKey, byte[] payload) =>
+        Decompress(documentKey, payload, MaxUncompressedLength);
+
+    internal static byte[] Decompress(string documentKey, byte[] payload, long maxAllowedBytes)
     {
         if (payload is null)
             throw new ArgumentNullException(nameof(payload));
@@ -374,6 +604,10 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
         if (uncompressedLength > MaxUncompressedLength)
             throw new InvalidDataException(
                 $"Compressed document '{documentKey}' claims an uncompressed length of {uncompressedLength} bytes, which exceeds the {MaxUncompressedLength}-byte safety cap."
+            );
+        if (uncompressedLength > maxAllowedBytes)
+            throw new InvalidDataException(
+                $"Compressed document '{documentKey}' claims an uncompressed length of {uncompressedLength} bytes, which exceeds the remaining bundle budget of {maxAllowedBytes} bytes."
             );
 
         if (uncompressedLength == 0)
@@ -400,6 +634,10 @@ public sealed class CompressedSaveBackend : IGenerationBackend, IDisposable, IAs
                 if (totalRead > MaxUncompressedLength)
                     throw new InvalidDataException(
                         $"Compressed document '{documentKey}' inflated past the {MaxUncompressedLength}-byte safety cap."
+                    );
+                if (totalRead > maxAllowedBytes)
+                    throw new InvalidDataException(
+                        $"Compressed document '{documentKey}' inflated past the remaining bundle budget of {maxAllowedBytes} bytes."
                     );
                 if (totalRead > uncompressedLength)
                     throw new InvalidDataException(
