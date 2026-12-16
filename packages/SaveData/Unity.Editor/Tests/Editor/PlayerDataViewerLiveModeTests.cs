@@ -298,6 +298,79 @@ namespace UnityKits.SaveData.Editor.Tests
         }
 
         [Test]
+        public void LiveCollection_VersionConflict_ShowsCurrentAndDraftWithoutDiscardingEdits()
+        {
+            using (LiveSessionRegistry.Register("game", _session))
+            {
+                _session.Items.Upsert(new SampleItem { ItemId = "herb", Count = 3 });
+                _session.Items.Upsert(new SampleItem { ItemId = "milk", Count = 1 });
+                SelectLiveDocument("Items");
+                _panel.SetViewModeForTests(json: true);
+                const string draft =
+                    "{\"herb\":{\"ItemId\":\"herb\",\"Count\":5},"
+                    + "\"ink\":{\"ItemId\":\"ink\",\"Count\":2},"
+                    + "\"milk\":{\"ItemId\":\"milk\",\"Count\":1}}";
+                _panel.SetJsonTextForTests(draft);
+                _session.Items.Upsert(new SampleItem { ItemId = "herb", Count = 4 });
+                _session.Items.Upsert(new SampleItem { ItemId = "milk", Count = 3 });
+                _session.Items.Upsert(new SampleItem { ItemId = "tea,<b>hot</b>", Count = 6 });
+
+                _panel.ApplyForTests();
+
+                VisualElement section = _panel.ConflictSectionForTests;
+                Assert.That(IsShown(section), Is.True, ErrorBox.text);
+                Assert.That(JsonField.value, Is.EqualTo(draft));
+                Assert.That(_session.Items.ContainsKey("tea,<b>hot</b>"), Is.True);
+                DocumentConflictInfo conflict = _panel.ActiveConflictForTests!;
+                Assert.That(
+                    section.Q<Label>(ViewerUI.ConflictSummaryName).text,
+                    Is.EqualTo(
+                        $"Save conflict   /   Items (game)     ·     Draft based on version {conflict.ExpectedVersion}     ·     Current {conflict.CurrentVersion}"
+                    )
+                );
+                VisualElement rows = section.Q(ViewerUI.ConflictEntriesName).contentContainer;
+                Assert.That(rows.childCount, Is.EqualTo(5));
+                List<Label> Cells(int row) => rows[row].Query<Label>().ToList();
+
+                Assert.That(
+                    Cells(0).ConvertAll(cell => cell.text),
+                    Is.EqualTo(new[] { "Item  (4)", "Current", "Draft" })
+                );
+                List<Label> modified = Cells(1);
+                Assert.That(modified[1].text, Is.EqualTo("Modified"));
+                Assert.That(modified[2].text, Does.Contain("\"Count\":4"));
+                Assert.That(modified[3].text, Does.Contain("\"Count\":5"));
+                List<Label> added = Cells(2);
+                Assert.That(added[1].text, Is.EqualTo("Added in draft"));
+                Assert.That(added[2].text, Is.EqualTo("Absent"));
+                Assert.That(Cells(3)[1].text, Is.EqualTo("External change"));
+                List<Label> deletion = Cells(4);
+                Label key = deletion[0];
+                Label kind = deletion[1];
+                Label current = deletion[2];
+                Label removed = deletion[3];
+                Assert.That(key.text, Is.EqualTo("tea,<b>hot</b>"));
+                Assert.That(key.enableRichText, Is.False);
+                Assert.That(kind.text, Is.EqualTo("Deletion candidate"));
+                Assert.That(current.text, Is.EqualTo("{\"ItemId\":\"tea,<b>hot</b>\", \"Count\":6}"));
+                Assert.That(current.enableRichText, Is.False);
+                Assert.That(removed.text, Is.EqualTo("Removed"));
+                Assert.That(removed.style.color.value, Is.EqualTo(kind.style.color.value));
+                Assert.That(removed.style.color.value, Is.Not.EqualTo(section.style.borderLeftColor.value));
+                Assert.That(
+                    section.Q<Button>(ViewerUI.ConflictReloadButtonName).text,
+                    Is.EqualTo("Reload latest (discard draft)")
+                );
+
+                _panel.RevertForTests();
+
+                Assert.That(IsShown(section), Is.False);
+                Assert.That(rows.childCount, Is.Zero);
+                Assert.That(JsonField.value, Does.Contain("tea,<b>hot</b>"));
+            }
+        }
+
+        [Test]
         public void LiveCollection_JsonEdit_Apply_RemovesEntriesMissingFromJson()
         {
             using (LiveSessionRegistry.Register("game", _session))

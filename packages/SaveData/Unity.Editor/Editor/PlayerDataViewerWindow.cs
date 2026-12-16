@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Threading;
 using UnityEditor;
 using UnityEditor.UIElements;
@@ -139,7 +140,7 @@ namespace UnityKits.SaveData.Editor
         private readonly HelpBox _errorBox;
         private readonly VisualElement _conflictSection;
         private readonly Label _conflictSummaryLabel;
-        private readonly VisualElement _conflictEntriesContainer;
+        private readonly ScrollView _conflictEntriesContainer;
         private readonly VisualElement _emptyState;
         private readonly List<TreeViewItemData<SaveTreeNode>> _visibleItems =
             new List<TreeViewItemData<SaveTreeNode>>();
@@ -349,27 +350,19 @@ namespace UnityKits.SaveData.Editor
             viewModeBar.Add(_revertButton);
             _detailContent.Add(viewModeBar);
 
-            _conflictSection = new VisualElement();
-            _conflictSection.name = ViewerUI.ConflictSectionName;
+            _conflictSection = new VisualElement { name = ViewerUI.ConflictSectionName };
             _conflictSection.style.display = DisplayStyle.None;
-            _conflictSection.style.marginTop = 4;
-            _conflictSection.style.marginBottom = 4;
-            _conflictSection.style.paddingTop = 4;
-            _conflictSection.style.paddingBottom = 4;
-            _conflictSection.style.paddingLeft = 6;
-            _conflictSection.style.paddingRight = 6;
-            _conflictSummaryLabel = new Label();
-            _conflictSummaryLabel.name = ViewerUI.ConflictSummaryName;
-            _conflictSummaryLabel.style.whiteSpace = WhiteSpace.Normal;
+            _conflictSummaryLabel = new Label { name = ViewerUI.ConflictSummaryName, enableRichText = false };
             _conflictSection.Add(_conflictSummaryLabel);
-            _conflictEntriesContainer = new VisualElement();
-            _conflictEntriesContainer.name = ViewerUI.ConflictEntriesName;
+            _conflictEntriesContainer = new ScrollView { name = ViewerUI.ConflictEntriesName };
             _conflictSection.Add(_conflictEntriesContainer);
-            Button conflictReloadButton = new Button(OnRevert) { text = "Reload latest (discard draft)" };
-            conflictReloadButton.name = ViewerUI.ConflictReloadButtonName;
-            conflictReloadButton.style.marginTop = 4;
-            conflictReloadButton.style.alignSelf = Align.FlexStart;
-            _conflictSection.Add(conflictReloadButton);
+            _conflictSection.Add(
+                new Button(OnRevert)
+                {
+                    name = ViewerUI.ConflictReloadButtonName,
+                    text = "Reload latest (discard draft)",
+                }
+            );
             _detailContent.Add(_conflictSection);
 
             _fieldsScroll = new ScrollView();
@@ -1522,34 +1515,99 @@ namespace UnityKits.SaveData.Editor
             _activeConflict = conflict;
             _conflictEntriesContainer.Clear();
 
-            string currentVersionText = conflict.CurrentVersion.HasValue
-                ? conflict.CurrentVersion.Value.ToString(CultureInfo.InvariantCulture)
-                : "unknown";
-            string versionLabel = conflict.IsLive ? "version" : "generation";
-            _conflictSummaryLabel.text = string.Format(
-                CultureInfo.InvariantCulture,
-                "Conflict on {0}: draft based on {1} {2}, current is {3}. Diffs: {4}, deletion candidates: {5}.",
-                conflict.DocumentLabel,
-                versionLabel,
-                conflict.ExpectedVersion,
-                currentVersionText,
-                conflict.Entries.Count,
-                conflict.DeletionCandidates.Count
+            _conflictEntriesContainer.scrollOffset = Vector2.zero;
+            bool dark = EditorGUIUtility.isProSkin;
+            Color accent = dark ? new Color32(255, 200, 104, 255) : new Color32(123, 70, 0, 255);
+            Color danger = dark ? new Color32(255, 156, 149, 255) : new Color32(148, 32, 32, 255);
+            Color divider = dark ? new Color(1, 1, 1, 0.13f) : new Color(0, 0, 0, 0.15f);
+            _conflictSection.style.borderLeftColor = accent;
+            _conflictSection.style.backgroundColor = new Color(accent.r, accent.g, accent.b, 0.06f);
+            _conflictSummaryLabel.style.color = accent;
+            string current = conflict.CurrentVersion?.ToString(CultureInfo.InvariantCulture) ?? "unknown";
+            string unit = conflict.IsLive ? "version" : "generation";
+            _conflictSummaryLabel.text = FormattableString.Invariant(
+                $"Save conflict   /   {conflict.DocumentLabel}     ·     Draft based on {unit} {conflict.ExpectedVersion}     ·     Current {current}"
             );
 
+            VisualElement header = AddConflictRow(divider);
+            header.AddToClassList("savedata-viewer__conflict-heading");
+            AddConflictCell(header, $"Item  ({conflict.Entries.Count})", accent)
+                .AddToClassList("savedata-viewer__conflict-key");
+            AddConflictCell(header, "Current", accent);
+            AddConflictCell(header, "Draft", accent);
             foreach (ConflictDiffEntry entry in conflict.Entries)
             {
-                string prefix = entry.IsDeletionCandidate ? "[Deletion candidate] " : string.Empty;
-                string line =
-                    $"{prefix}{entry.Path} ({entry.Kind}) | current: {entry.CurrentValue ?? "<absent>"} | draft: {entry.DraftValue ?? "<removed>"}";
-                Label row = new Label(line);
-                row.style.whiteSpace = WhiteSpace.Normal;
-                _conflictEntriesContainer.Add(row);
+                VisualElement row = AddConflictRow(divider);
+                VisualElement item = new VisualElement();
+                item.AddToClassList("savedata-viewer__conflict-item");
+                row.Add(item);
+                AddConflictCell(item, entry.Path).AddToClassList("savedata-viewer__conflict-key");
+                string kind = entry.Kind switch
+                {
+                    ConflictDiffKind.RemovedByDraft => "Deletion candidate",
+                    ConflictDiffKind.AddedInDraft => "Added in draft",
+                    ConflictDiffKind.ChangedExternally => "External change",
+                    _ => "Modified",
+                };
+                AddConflictCell(item, kind, entry.IsDeletionCandidate ? danger : accent)
+                    .AddToClassList("savedata-viewer__conflict-kind");
+                AddConflictCell(row, FormatConflictValue(entry.CurrentValue, "Absent"));
+                AddConflictCell(
+                        row,
+                        FormatConflictValue(entry.DraftValue, "Removed"),
+                        entry.IsDeletionCandidate ? danger : null
+                    )
+                    .AddToClassList("savedata-viewer__conflict-draft");
             }
 
             _conflictSection.style.display = DisplayStyle.Flex;
             ShowError(conflict.Message, HelpBoxMessageType.Warning);
             UpdateApplyState();
+        }
+
+        private VisualElement AddConflictRow(Color divider)
+        {
+            VisualElement row = new VisualElement();
+            row.AddToClassList("savedata-viewer__conflict-row");
+            row.style.borderTopColor = divider;
+            _conflictEntriesContainer.Add(row);
+            return row;
+        }
+
+        private static Label AddConflictCell(VisualElement parent, string text, Color? color = null)
+        {
+            Label cell = new Label(text) { enableRichText = false, parseEscapeSequences = false };
+            cell.AddToClassList("savedata-viewer__conflict-cell");
+            if (color.HasValue)
+                cell.style.color = color.Value;
+            parent.Add(cell);
+            return cell;
+        }
+
+        private static string FormatConflictValue(string? json, string missing)
+        {
+            if (json is null)
+                return missing;
+
+            // 一律の置換では文字列中のカンマまで変わり、実際には異なる値が同じに見える。
+            StringBuilder? formatted = null;
+            bool quoted = false;
+            int start = 0;
+            for (int i = 0; i < json.Length; i++)
+            {
+                if (quoted && json[i] == '\\')
+                    i++;
+                else if (json[i] == '"')
+                    quoted = !quoted;
+                else if (!quoted && json[i] == ',' && i + 1 < json.Length && !char.IsWhiteSpace(json[i + 1]))
+                {
+                    formatted ??= new StringBuilder(json.Length);
+                    formatted.Append(json, start, i + 1 - start).Append(' ');
+                    start = i + 1;
+                }
+            }
+
+            return formatted is null ? json : formatted.Append(json, start, json.Length - start).ToString();
         }
 
         private void ClearConflictState()
