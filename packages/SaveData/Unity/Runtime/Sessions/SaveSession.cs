@@ -67,18 +67,6 @@ public abstract class SaveSession : ISaveSession
         }
     };
 
-    private static readonly SendOrPostCallback _flushDirtyOnContextCallback = static state =>
-    {
-        var session = (SaveSession)state!;
-        List<Exception>? exceptions = null;
-        session.FlushDirtyNotificationsInline(ref exceptions);
-        if (exceptions is not null)
-        {
-            for (var i = 0; i < exceptions.Count; i++)
-                Trace.TraceError($"[SaveData] DirtyChanged subscriber threw an exception: {exceptions[i]}");
-        }
-    };
-
     private readonly ISaveBackend _backend;
     private readonly IReadOnlyList<ISaveMigration> _migrations;
     private readonly object _mutationLock = new();
@@ -380,21 +368,6 @@ public abstract class SaveSession : ISaveSession
 
     internal void FlushDirtyNotifications(ref List<Exception>? exceptions)
     {
-        var context = _notificationContext;
-        if (context is not null && !ReferenceEquals(SynchronizationContext.Current, context))
-        {
-            try
-            {
-                context.Post(_flushDirtyOnContextCallback, this);
-            }
-            catch (Exception ex)
-            {
-                exceptions ??= new List<Exception>();
-                exceptions.Add(ex);
-            }
-            return;
-        }
-
         FlushDirtyNotificationsInline(ref exceptions);
     }
 
