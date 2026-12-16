@@ -6,6 +6,15 @@
 #
 # 描画にはグラフィックスデバイスが要るため -nographics は付けない。その代わり、サーバーの
 # デスクトップセッション（DISPLAY=:0 等）と XAUTHORITY を自動検出して利用する。
+#
+# 公開・検証契約:
+# - --verify-baseline 指定時の出力公開は、隔離ステージから出力先へ各 PNG を
+#   ファイル単位で原子置換（os.replace）する方式であり、ディレクトリ全体の一括世代交代ではない。
+#   途中の入出力失敗時は置換済みファイルが残り得る。
+# - --verify / --verify-baseline 実行時に基準画像が欠落している項目は、第 1 段決定論的検査では
+#   FAIL とせず初回撮影扱い（vlm_handoff.needs_vlm=true, trigger="initial_capture"）で PASS する。
+#   呼び出し側は終了コード 0 のみで基準一致とみなさず、必ず --verify-report の needs_vlm を
+#   消費して後段 VLM 検査または初回基準承認を実施すること。
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 INVOKED_PWD="$(pwd)"
@@ -44,10 +53,15 @@ usage() {
       PNG の保存先ルートディレクトリを指定する（既定: 環境変数 UI_CAPTURE_DIR または ../ui-captures）。
   --verify
       撮影成功後に tools/check-ui-captures.py で第 1 段（決定論的）検査を実行する。
+      基準画像欠落時は FAIL にせず初回撮影扱い（needs_vlm=true, trigger=initial_capture）で
+      通過するため、呼び出し側は必ず --verify-report の vlm_handoff.needs_vlm を消費すること。
   --verify-baseline <ディレクトリ>
       --verify 時の基準画像ルートディレクトリを指定する（指定時は --verify を自動有効化、既定: 環境変数 UI_CAPTURE_BASELINE_DIR）。
+      隔離ステージで撮影後、各 PNG をファイル単位の原子的置換（os.replace）で出力先へ配置する
+      （ディレクトリ全体の一括世代交代ではない）。
   --verify-report <ファイル>
       --verify 時の後段 VLM 検査向け JSON レポート出力先を指定する（指定時は --verify を自動有効化）。
+      呼び出し側は各結果の vlm_handoff.needs_vlm を必ず消費し、初回撮影・差分あり項目を後段 VLM 検査へ回すこと。
   --list
       利用可能な対象と既定解像度の一覧を表示して終了する。
   -h, --help
@@ -298,6 +312,15 @@ fi
 if [ -n "$verify_report_path" ]; then
   verify_report_path="$(resolve_invoked_path "$verify_report_path")"
 fi
+targets_csv=$(IFS=','; echo "${selected_targets[*]}")
+resolutions_csv=$(IFS=','; echo "${selected_resolutions[*]}")
+
+log=""
+report=""
+stage_dir=""
+baseline_manifest=""
+trap 'rm -rf "${log:-}" "${report:-}" "${stage_dir:-}" "${baseline_manifest:-}"' EXIT INT TERM
+
 if [ "$verify_enabled" -eq 1 ]; then
   if [ -n "$verify_baseline_dir" ] && [ ! -d "$verify_baseline_dir" ]; then
     echo "run-ui-captures: --verify-baseline が存在しないかディレクトリではない: '$verify_baseline_dir'" >&2
@@ -314,6 +337,33 @@ if [ "$verify_enabled" -eq 1 ]; then
   if [ ! -f "tools/check-ui-captures.py" ]; then
     echo "run-ui-captures: tools/check-ui-captures.py が見つからない" >&2
     exit 3
+  fi
+
+  preflight_cmd=(
+    python3 tools/check-ui-captures.py
+    --preflight-only
+    --capture-dir "$output_dir"
+    --target "$targets_csv"
+    --resolution "$resolutions_csv"
+  )
+  if [ -n "$verify_baseline_dir" ]; then
+    baseline_manifest=$(mktemp) || {
+      echo "run-ui-captures: 基準マニフェスト一時ファイルの作成に失敗" >&2
+      exit 3
+    }
+    preflight_cmd+=(
+      --baseline-dir "$verify_baseline_dir"
+      --write-baseline-manifest "$baseline_manifest"
+    )
+  fi
+  if [ -n "$verify_report_path" ]; then
+    preflight_cmd+=(--json-out "$verify_report_path")
+  fi
+  "${preflight_cmd[@]}"
+  preflight_status=$?
+  if [ "$preflight_status" -ne 0 ]; then
+    echo "run-ui-captures: 事前検査（実体分離・入力検証）に失敗したため Unity を起動せず終了する（終了コード $preflight_status）" >&2
+    exit "$preflight_status"
   fi
 fi
 
@@ -350,20 +400,24 @@ if [ -z "${DISPLAY:-}" ]; then
   exit 3
 fi
 
-targets_csv=$(IFS=','; echo "${selected_targets[*]}")
-resolutions_csv=$(IFS=','; echo "${selected_resolutions[*]}")
+capture_run_dir="$output_dir"
+if [ -n "$verify_baseline_dir" ]; then
+  stage_dir=$(mktemp -d) || {
+    echo "run-ui-captures: 隔離ステージディレクトリの作成に失敗" >&2
+    exit 3
+  }
+  capture_run_dir="$stage_dir"
+fi
+
 echo "run-ui-captures: targets=$targets_csv resolutions=$resolutions_csv output=$output_dir"
 echo "run-ui-captures: DISPLAY=$DISPLAY XAUTHORITY=${XAUTHORITY:-（なし）}"
 
-log=""
-report=""
-trap 'rm -f "${log:-}" "${report:-}"' EXIT INT TERM
 log=$(mktemp) || { echo "run-ui-captures: 一時ログファイルの作成に失敗" >&2; exit 3; }
 report=$(mktemp) || { echo "run-ui-captures: 一時レポートファイルの作成に失敗" >&2; exit 3; }
 
 "$UNITY_BIN" -batchmode -projectPath sandbox \
   -executeMethod UnityKits.Sandbox.Editor.UiCaptureRunner.Run \
-  -uiCaptureDir "$output_dir" \
+  -uiCaptureDir "$capture_run_dir" \
   -uiCaptureTargets "$targets_csv" \
   -uiCaptureResolutions "$resolutions_csv" \
   -uiCaptureReport "$report" \
@@ -413,7 +467,7 @@ declare -a failed_entries=()
 for t in "${selected_targets[@]}"; do
   for r in "${selected_resolutions[@]}"; do
     key="${t}|${r}"
-    png_path="$output_dir/$t/$r.png"
+    png_path="$capture_run_dir/$t/$r.png"
     st="${report_status[$key]:-}"
     if [ "$st" = "OK" ]; then
       if [ -s "$png_path" ]; then
@@ -458,6 +512,36 @@ if [ "${#global_errors[@]}" -gt 0 ] || [ "${#failed_entries[@]}" -gt 0 ] || [ "$
   exit 1
 fi
 
+if [ -n "$verify_baseline_dir" ] && [ -n "$stage_dir" ]; then
+  publish_cmd=(
+    python3 tools/check-ui-captures.py
+    --publish-from "$stage_dir"
+    --capture-dir "$output_dir"
+    --baseline-dir "$verify_baseline_dir"
+    --baseline-manifest "$baseline_manifest"
+    --target "$targets_csv"
+    --resolution "$resolutions_csv"
+  )
+  if [ -n "$verify_report_path" ]; then
+    publish_cmd+=(--json-out "$verify_report_path")
+  fi
+  "${publish_cmd[@]}"
+  publish_status=$?
+  if [ "$publish_status" -ne 0 ]; then
+    echo "run-ui-captures: 隔離出力のファイル単位原子的置換または基準不変性検証に失敗した（終了コード $publish_status）" >&2
+    if [ "$publish_status" -eq 2 ] || [ "$publish_status" -eq 3 ]; then
+      exit "$publish_status"
+    fi
+    exit 1
+  fi
+  succeeded_paths=()
+  for t in "${selected_targets[@]}"; do
+    for r in "${selected_resolutions[@]}"; do
+      succeeded_paths+=("$output_dir/$t/$r.png")
+    done
+  done
+fi
+
 echo "run-ui-captures: 生成された PNG (${#succeeded_paths[@]} 件)"
 for p in "${succeeded_paths[@]}"; do
   size=$(stat -c '%s' "$p" 2>/dev/null || wc -c < "$p")
@@ -473,6 +557,9 @@ if [ "$verify_enabled" -eq 1 ]; then
   )
   if [ -n "$verify_baseline_dir" ]; then
     verify_cmd+=(--baseline-dir "$verify_baseline_dir")
+  fi
+  if [ -n "$baseline_manifest" ]; then
+    verify_cmd+=(--baseline-manifest "$baseline_manifest")
   fi
   if [ -n "$verify_report_path" ]; then
     verify_cmd+=(--json-out "$verify_report_path")

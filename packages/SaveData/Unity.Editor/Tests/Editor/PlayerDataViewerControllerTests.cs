@@ -1,7 +1,12 @@
 #nullable enable
 using System;
+using System.Collections.Concurrent;
+using System.Collections.Generic;
 using System.IO;
+using MemoryPack;
+using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
+using UnityKits.SaveData.Persistence;
 
 namespace UnityKits.SaveData.Editor.Tests
 {
@@ -122,6 +127,75 @@ namespace UnityKits.SaveData.Editor.Tests
             Assert.That(unreadableError, Does.Contain("not editable"));
             Assert.That(_controller.ApplyJson("no-such-key", "{}", out string? missingError), Is.False);
             Assert.That(missingError, Does.Contain("does not exist"));
+        }
+
+        [Test]
+        public void ApplyJsonDetailed_ExternalGenerationAdvance_ReturnsGenerationConflictAndDeletionCandidates()
+        {
+            DocumentView? initialItems = _controller.GetDocumentView("items-v1");
+            Assert.That(initialItems, Is.Not.Null);
+            string baseJson = initialItems!.Json!;
+
+            // Advance the save generation on disk with a new item so the viewer's draft becomes stale.
+            DirectorySaveBackend externalBackend = new DirectorySaveBackend(
+                _controller.CurrentSave!.Location.Directory,
+                NullLogger<DirectorySaveBackend>.Instance
+            );
+            SaveBundle? existing = externalBackend.ReadAsync().AsTask().GetAwaiter().GetResult();
+            Assert.That(existing, Is.Not.Null);
+
+            ConcurrentDictionary<string, SampleItem> externalItems = MemoryPackSerializer.Deserialize<
+                ConcurrentDictionary<string, SampleItem>
+            >(existing!.Documents["items-v1"])!;
+            externalItems["elixir"] = new SampleItem { ItemId = "elixir", Count = 4 };
+
+            Dictionary<string, byte[]> updatedDocs = new Dictionary<string, byte[]>(
+                existing.Documents,
+                StringComparer.Ordinal
+            )
+            {
+                ["items-v1"] = MemoryPackSerializer.Serialize(externalItems),
+            };
+            externalBackend
+                .WriteAsync(new SaveBundle(existing.FormatVersion, updatedDocs))
+                .AsTask()
+                .GetAwaiter()
+                .GetResult();
+
+            string draftJson = baseJson.Replace("\"Count\": 3", "\"Count\": 99");
+            OfflineApplyResult result = _controller.ApplyJsonDetailed("items-v1", draftJson);
+
+            Assert.That(result.Status, Is.EqualTo(OfflineApplyStatus.GenerationConflict));
+            Assert.That(result.WasApplied, Is.False);
+            Assert.That(result.ExpectedGeneration, Is.Not.Null);
+            Assert.That(result.ActualGeneration, Is.GreaterThan(result.ExpectedGeneration!.Value));
+            Assert.That(result.CurrentJson, Is.Not.Null);
+            Assert.That(result.CurrentJson, Does.Contain("elixir"));
+
+            DocumentConflictInfo conflict = DocumentConflictInfo.Build(
+                isLive: false,
+                documentLabel: "Items",
+                expectedVersion: result.ExpectedGeneration.Value,
+                currentVersion: result.ActualGeneration,
+                baseJson: baseJson,
+                currentJson: result.CurrentJson,
+                draftJson: draftJson,
+                message: result.Error ?? "Generation conflict"
+            );
+
+            Assert.That(conflict.DeletionCandidates, Has.Count.GreaterThanOrEqualTo(1));
+            bool foundElixirDeletion = false;
+            foreach (ConflictDiffEntry entry in conflict.DeletionCandidates)
+            {
+                if (entry.Path == "elixir")
+                {
+                    foundElixirDeletion = true;
+                    Assert.That(entry.IsDeletionCandidate, Is.True);
+                    Assert.That(entry.Kind, Is.EqualTo(ConflictDiffKind.RemovedByDraft));
+                }
+            }
+
+            Assert.That(foundElixirDeletion, Is.True);
         }
     }
 }

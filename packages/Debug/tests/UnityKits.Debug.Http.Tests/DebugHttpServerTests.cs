@@ -16,8 +16,46 @@ namespace UnityKits.Debug.Http.Tests
 {
     public sealed class DebugHttpServerTests
     {
+        private const string CliSecretToken = "top-secret-cli-token-value-9999";
         private static readonly string[] _helpArgs = { "--help" };
         private static readonly string[] _versionArgs = { "--version" };
+        private static readonly string[] _statusArgs = { "status" };
+        private static readonly string[] _conflictingTokenArgs =
+        {
+            "--url",
+            "http://127.0.0.1:18081/",
+            "--token",
+            CliSecretToken,
+            "--token",
+            "other-secret",
+            "status",
+        };
+        private static readonly string[] _remoteHttpsNoFlagArgs =
+        {
+            "--url",
+            "https://debug.example.com:8443/",
+            "--token",
+            CliSecretToken,
+            "status",
+        };
+        private static readonly string[] _remoteHttpsWithFlagArgs =
+        {
+            "--allow-remote",
+            "--url",
+            "https://debug.example.com:8443/",
+            "--token",
+            CliSecretToken,
+            "status",
+        };
+        private static readonly string[] _remotePlainHttpArgs =
+        {
+            "--allow-remote",
+            "--url",
+            "http://debug.example.com:8080/",
+            "--token",
+            CliSecretToken,
+            "status",
+        };
 
         private static HttpClient CreateAuthorizedClient(DebugHttpServer server)
         {
@@ -177,7 +215,8 @@ namespace UnityKits.Debug.Http.Tests
                 .AddDialog("ui.modal", () => closed = true, "Modal")
                 .Build();
 
-            var connFile = Path.Combine(Path.GetTempPath(), $"unitykits-debug-test-{Guid.NewGuid():N}.json");
+            var connDir = Path.Combine(Path.GetTempPath(), $"unitykits-debug-test-{Guid.NewGuid():N}");
+            var connFile = Path.Combine(connDir, DebugConnectionFile.DefaultFileName);
             try
             {
                 using var server = DebugHttpServer
@@ -275,6 +314,11 @@ namespace UnityKits.Debug.Http.Tests
                 if (File.Exists(connFile))
                 {
                     File.Delete(connFile);
+                }
+
+                if (Directory.Exists(connDir))
+                {
+                    Directory.Delete(connDir, recursive: true);
                 }
             }
 
@@ -733,6 +777,424 @@ namespace UnityKits.Debug.Http.Tests
             Assert.That(resp.StatusCode, Is.EqualTo(HttpStatusCode.Conflict));
             var body = await resp.Content.ReadAsStringAsync();
             Assert.That(body, Does.Contain("AlreadyRecording"));
+        }
+
+        [Test]
+        public async Task Cli_PartialCredentialsAndConflictingOptions_ReturnExitCode2WithoutLeakingToken()
+        {
+            var connDir = Path.Combine(Path.GetTempPath(), $"unitykits-cli-test-{Guid.NewGuid():N}");
+            var connFile = Path.Combine(connDir, DebugConnectionFile.DefaultFileName);
+            try
+            {
+                DebugConnectionFile.Write(
+                    connFile,
+                    new DebugConnectionInfo
+                    {
+                        ProtocolVersion = DebugConnectionFile.CurrentProtocolVersion,
+                        ProcessId = Environment.ProcessId,
+                        Url = "http://127.0.0.1:18081/",
+                        Port = 18081,
+                        Token = "file-token-value",
+                        StartedAtUtc = DateTimeOffset.UtcNow,
+                    }
+                );
+
+                // Env token only + connection file URL must fail without falling back.
+                Assert.That(CliOptions.TryParse(_statusArgs, out var envTokenOnly, out _), Is.True);
+                var envTokenResolved = envTokenOnly.TryResolveConnection(out _, out _, out var envTokenError, name =>
+                    name switch
+                    {
+                        "UNITYKITS_DEBUG_TOKEN" => CliSecretToken,
+                        "UNITYKITS_DEBUG_CONNECTION_FILE" => connFile,
+                        _ => null,
+                    }
+                );
+                Assert.That(envTokenResolved, Is.False);
+                Assert.That(envTokenError, Is.Not.Null.And.Not.Empty);
+                Assert.That(envTokenError, Does.Not.Contain(CliSecretToken));
+
+                // Env URL only + connection file token must fail without falling back.
+                Assert.That(CliOptions.TryParse(_statusArgs, out var envUrlOnly, out _), Is.True);
+                var envUrlResolved = envUrlOnly.TryResolveConnection(out _, out _, out var envUrlError, name =>
+                    name switch
+                    {
+                        "UNITYKITS_DEBUG_URL" => "http://127.0.0.1:18081/",
+                        "UNITYKITS_DEBUG_CONNECTION_FILE" => connFile,
+                        _ => null,
+                    }
+                );
+                Assert.That(envUrlResolved, Is.False);
+                Assert.That(envUrlError, Is.Not.Null.And.Not.Empty);
+
+                // CLI --token only + --connection-file must fail with exit code 2 and never print token.
+                using (var stdout = new StringWriter())
+                using (var stderr = new StringWriter())
+                {
+                    var code = await Program.RunAsync(
+                        new[] { "--token", CliSecretToken, "--connection-file", connFile, "status" },
+                        stdout,
+                        stderr
+                    );
+                    Assert.That(code, Is.EqualTo(2));
+                    Assert.That(stderr.ToString(), Does.Not.Contain(CliSecretToken));
+                }
+
+                // Conflicting duplicate --token options must fail with exit code 2 and never print token.
+                using (var stdout = new StringWriter())
+                using (var stderr = new StringWriter())
+                {
+                    var code = await Program.RunAsync(_conflictingTokenArgs, stdout, stderr);
+                    Assert.That(code, Is.EqualTo(2));
+                    Assert.That(stderr.ToString(), Does.Not.Contain(CliSecretToken));
+                    Assert.That(stderr.ToString(), Does.Not.Contain("other-secret"));
+                }
+
+                // Connection file containing a remote HTTPS URL is rejected even with --allow-remote.
+                DebugConnectionFile.Write(
+                    connFile,
+                    new DebugConnectionInfo
+                    {
+                        ProtocolVersion = DebugConnectionFile.CurrentProtocolVersion,
+                        ProcessId = Environment.ProcessId,
+                        Url = "https://debug.example.com:8443/",
+                        Port = 8443,
+                        Token = CliSecretToken,
+                        StartedAtUtc = DateTimeOffset.UtcNow,
+                    }
+                );
+                using (var stdout = new StringWriter())
+                using (var stderr = new StringWriter())
+                {
+                    var code = await Program.RunAsync(
+                        new[] { "--allow-remote", "--connection-file", connFile, "status" },
+                        stdout,
+                        stderr
+                    );
+                    Assert.That(code, Is.EqualTo(2));
+                    Assert.That(stderr.ToString(), Does.Not.Contain(CliSecretToken));
+                }
+
+                // Explicit remote HTTPS without --allow-remote fails; with --allow-remote resolves; remote HTTP always fails.
+                Assert.That(CliOptions.TryParse(_remoteHttpsNoFlagArgs, out var remoteNoFlag, out _), Is.True);
+                Assert.That(remoteNoFlag.TryResolveConnection(out _, out _, out var noFlagErr, _ => null), Is.False);
+                Assert.That(noFlagErr, Does.Not.Contain(CliSecretToken));
+
+                Assert.That(CliOptions.TryParse(_remoteHttpsWithFlagArgs, out var remoteWithFlag, out _), Is.True);
+                Assert.That(
+                    remoteWithFlag.TryResolveConnection(out var remoteUri, out var resolvedToken, out _, _ => null),
+                    Is.True
+                );
+                Assert.That(remoteUri.AbsoluteUri, Is.EqualTo("https://debug.example.com:8443/"));
+                Assert.That(resolvedToken, Is.EqualTo(CliSecretToken));
+
+                Assert.That(CliOptions.TryParse(_remotePlainHttpArgs, out var remotePlainHttp, out _), Is.True);
+                Assert.That(
+                    remotePlainHttp.TryResolveConnection(out _, out _, out var plainHttpErr, _ => null),
+                    Is.False
+                );
+                Assert.That(plainHttpErr, Does.Not.Contain(CliSecretToken));
+            }
+            finally
+            {
+                if (Directory.Exists(connDir))
+                {
+                    Directory.Delete(connDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Interoperability",
+            "CA1416",
+            Justification = "The test explicitly ignores non-Unix platforms before invoking Unix file mode APIs."
+        )]
+        public void ConnectionFile_UnsafeParentDirectoryAndSymlink_FailClosed()
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                Assert.Ignore("Unix directory permission and symlink checks apply only on Unix platforms.");
+            }
+
+            var info = new DebugConnectionInfo
+            {
+                ProtocolVersion = DebugConnectionFile.CurrentProtocolVersion,
+                ProcessId = Environment.ProcessId,
+                Url = "http://127.0.0.1:18080/",
+                Port = 18080,
+                Token = "local-token",
+                StartedAtUtc = DateTimeOffset.UtcNow,
+            };
+
+            // Explicitly create world-writable and group-readable directories rather than assuming /tmp permissions.
+            var worldWritableDir = Path.Combine(Path.GetTempPath(), $"unitykits-open-dir-{Guid.NewGuid():N}");
+            var groupReadableDir = Path.Combine(Path.GetTempPath(), $"unitykits-group-dir-{Guid.NewGuid():N}");
+            var privateDir = Path.Combine(Path.GetTempPath(), $"unitykits-private-dir-{Guid.NewGuid():N}");
+            try
+            {
+                Directory.CreateDirectory(worldWritableDir);
+                File.SetUnixFileMode(
+                    worldWritableDir,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupWrite
+                        | UnixFileMode.GroupExecute
+                        | UnixFileMode.OtherRead
+                        | UnixFileMode.OtherWrite
+                        | UnixFileMode.OtherExecute
+                );
+
+                var worldWritableFile = Path.Combine(worldWritableDir, DebugConnectionFile.DefaultFileName);
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(worldWritableFile, info));
+                Assert.That(File.Exists(worldWritableFile), Is.False);
+
+                Directory.CreateDirectory(groupReadableDir);
+                File.SetUnixFileMode(
+                    groupReadableDir,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupExecute
+                );
+
+                var groupReadableFile = Path.Combine(groupReadableDir, DebugConnectionFile.DefaultFileName);
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(groupReadableFile, info));
+                Assert.That(File.Exists(groupReadableFile), Is.False);
+
+                // A private 0700 directory must succeed for regular files while rejecting symlinks.
+                Directory.CreateDirectory(
+                    privateDir,
+                    UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
+                );
+                var realFile = Path.Combine(privateDir, "real.json");
+                DebugConnectionFile.Write(realFile, info);
+                var loaded = DebugConnectionFile.Read(realFile);
+                Assert.That(loaded.Token, Is.EqualTo(info.Token));
+
+                var linkFile = Path.Combine(privateDir, "link.json");
+                File.CreateSymbolicLink(linkFile, realFile);
+
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(linkFile, info));
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Read(linkFile));
+            }
+            finally
+            {
+                if (Directory.Exists(worldWritableDir))
+                {
+                    Directory.Delete(worldWritableDir, recursive: true);
+                }
+
+                if (Directory.Exists(groupReadableDir))
+                {
+                    Directory.Delete(groupReadableDir, recursive: true);
+                }
+
+                if (Directory.Exists(privateDir))
+                {
+                    Directory.Delete(privateDir, recursive: true);
+                }
+            }
+        }
+
+        [Test]
+        public void RemoteBindValidation_RejectsPlaintextHttpWeakTokenPortZeroMissingLimitAndConnectionFile()
+        {
+            const string strongHexToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+            const string weakToken = "weak-secret-token";
+            using var host = SignalHost.Create().Build();
+
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                DebugHttpServer.Create(host).WithAuthFailureLimit(0, TimeSpan.FromSeconds(10))
+            );
+            Assert.Throws<ArgumentOutOfRangeException>(() =>
+                DebugHttpServer.Create(host).WithAuthFailureLimit(3, TimeSpan.Zero)
+            );
+
+            // Plaintext HTTP on non-loopback is completely forbidden even with all flags set.
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("http://192.168.1.10:8080/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(strongHexToken)
+                    .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                    .Build()
+            );
+
+            // Non-loopback HTTPS with weak token must fail before start and never expose token.
+            var weakEx = Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("https://192.168.1.10:8443/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(weakToken)
+                    .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                    .Build()
+            );
+            Assert.That(weakEx!.Message, Does.Not.Contain(weakToken));
+
+            // Degenerate 64-char repeated hex token must also be rejected.
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("https://192.168.1.10:8443/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(new string('a', 64))
+                    .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                    .Build()
+            );
+
+            // Non-loopback HTTPS with ephemeral port 0 must fail.
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("https://192.168.1.10:0/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(strongHexToken)
+                    .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                    .Build()
+            );
+
+            // Non-loopback HTTPS without WithAuthFailureLimit must fail.
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("https://192.168.1.10:8443/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(strongHexToken)
+                    .Build()
+            );
+
+            // Non-loopback HTTPS with connection file must fail (connection files are local-only).
+            var connDir = Path.Combine(Path.GetTempPath(), $"unitykits-remote-conn-{Guid.NewGuid():N}");
+            var connFile = Path.Combine(connDir, DebugConnectionFile.DefaultFileName);
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpServer
+                    .Create(host)
+                    .WithBindAddress("https://192.168.1.10:8443/")
+                    .WithAllowNonLoopback(true)
+                    .WithBearerToken(strongHexToken)
+                    .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                    .WithConnectionFile(connFile)
+                    .Build()
+            );
+            Assert.That(File.Exists(connFile), Is.False);
+        }
+
+        [Test]
+        public async Task AuthFailureLimit_Returns429BeforeBodyReadAndRecoversAfterWindow()
+        {
+            using var host = SignalHost.Create().Build();
+            using var server = DebugHttpServer
+                .Create(host)
+                .WithAutoDispatch()
+                .WithMaxRequestBodyBytes(64)
+                .WithAuthFailureLimit(2, TimeSpan.FromMilliseconds(250))
+                .Build()
+                .Start();
+
+            using var badClient = new HttpClient { BaseAddress = server.Endpoint };
+            badClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token");
+
+            var fail1 = await badClient.GetAsync("/v1/health");
+            Assert.That(fail1.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            var fail2 = await badClient.GetAsync("/v1/health");
+            Assert.That(fail2.StatusCode, Is.EqualTo(HttpStatusCode.Unauthorized));
+
+            // Exceeding the limit must return 429 before reading an oversized body (not 413).
+            using var oversizedContent = new StringContent(
+                "{\"padding\":\"" + new string('x', 256) + "\"}",
+                Encoding.UTF8,
+                "application/json"
+            );
+            var throttled = await badClient.PostAsync("/v1/commands", oversizedContent);
+            Assert.That((int)throttled.StatusCode, Is.EqualTo(429));
+
+            // Wait for the monotonic window to elapse, then verify a valid request succeeds.
+            await Task.Delay(320);
+            using var goodClient = CreateAuthorizedClient(server);
+            var recovered = await goodClient.GetAsync("/v1/health");
+            Assert.That(recovered.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
+        public async Task AuthFailureLimit_ConcurrentBurstAtBoundary_ReturnsExact401And429Counts()
+        {
+            var timeout = TimeSpan.FromSeconds(5);
+            using var host = SignalHost.Create().Build();
+            using var server = DebugHttpServer
+                .Create(host)
+                .WithAutoDispatch()
+                .WithAuthFailureLimit(2, TimeSpan.FromSeconds(30))
+                .Build()
+                .Start();
+
+            using var badClient = new HttpClient { BaseAddress = server.Endpoint };
+            badClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token");
+
+            var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requests = new Task<HttpResponseMessage>[5];
+            for (var i = 0; i < requests.Length; i++)
+            {
+                requests[i] = Task.Run(async () =>
+                {
+                    await startGate.Task.WaitAsync(timeout).ConfigureAwait(false);
+                    return await badClient.GetAsync("/v1/health").ConfigureAwait(false);
+                });
+            }
+
+            startGate.TrySetResult(true);
+            var responses = await Task.WhenAll(requests).WaitAsync(timeout);
+
+            var unauthorizedCount = 0;
+            var throttledCount = 0;
+            foreach (var response in responses)
+            {
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    unauthorizedCount++;
+                }
+                else if ((int)response.StatusCode == 429)
+                {
+                    throttledCount++;
+                }
+
+                response.Dispose();
+            }
+
+            Assert.That(unauthorizedCount, Is.EqualTo(2));
+            Assert.That(throttledCount, Is.EqualTo(3));
+
+            using var goodClient = CreateAuthorizedClient(server);
+            using var blockedGood = await goodClient.GetAsync("/v1/health").WaitAsync(timeout);
+            Assert.That((int)blockedGood.StatusCode, Is.EqualTo(429));
+        }
+
+        [Test]
+        public void RemoteClientEndpointValidation_RequiresAllowRemoteAndHttpsForNonLoopback()
+        {
+            var loopbackHttp = DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:18080/"), allowRemote: false);
+            Assert.That(loopbackHttp.Host, Is.EqualTo("127.0.0.1"));
+
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("http://192.168.1.10:8080/"), allowRemote: false)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("http://192.168.1.10:8080/"), allowRemote: true)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("https://192.168.1.10:8443/"), allowRemote: false)
+            );
+
+            var allowedRemoteHttps = DebugHttpClient.ValidateEndpoint(
+                new Uri("https://192.168.1.10:8443/"),
+                allowRemote: true
+            );
+            Assert.That(allowedRemoteHttps.Scheme, Is.EqualTo(Uri.UriSchemeHttps));
         }
     }
 }

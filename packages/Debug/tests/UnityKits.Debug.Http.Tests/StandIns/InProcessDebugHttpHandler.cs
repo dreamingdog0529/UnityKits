@@ -13,7 +13,7 @@ namespace UnityKits.Debug.Http.Tests.StandIns;
 // Provides in-process wiring between DebugHttpClient and DebugHttpRouter without TCP sockets.
 internal sealed class InProcessDebugHttpHandler : HttpMessageHandler
 {
-    public static readonly Uri DefaultBaseAddress = new("http://in-process.debug.test/", UriKind.Absolute);
+    public static readonly Uri DefaultBaseAddress = new("http://127.0.0.1:18080/", UriKind.Absolute);
 
     private readonly DebugHttpRouter _router;
     private readonly string _bearerToken;

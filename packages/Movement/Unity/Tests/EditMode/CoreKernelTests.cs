@@ -101,12 +101,15 @@ namespace UnityKits.Movement.Tests
         public void MotorColliderCache_HitClampAndClear_BehavesDeterministically()
         {
             MotorColliderCache.Clear();
+            var world = new World("MotorColliderCacheDeterministicTest");
             try
             {
                 Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
 
                 var filter = CollisionFilter.Default;
                 var first = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Capsule,
                     new float3(0.5f, 1.0f, 0.5f),
                     0.5f,
@@ -115,6 +118,7 @@ namespace UnityKits.Movement.Tests
                     filter
                 );
                 var hit = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Capsule,
                     new float3(0.5f, 1.0f, 0.5f),
                     0.5f,
@@ -125,9 +129,11 @@ namespace UnityKits.Movement.Tests
                 Assert.That(first.IsCreated, Is.True);
                 Assert.That(hit, Is.EqualTo(first));
                 Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(1));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(1));
 
                 // Clamped capsule inputs collapse to the same normalized cache key
                 var clampedA = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Capsule,
                     float3.zero,
                     -5f,
@@ -136,6 +142,7 @@ namespace UnityKits.Movement.Tests
                     filter
                 );
                 var clampedB = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Capsule,
                     float3.zero,
                     0.005f,
@@ -148,6 +155,7 @@ namespace UnityKits.Movement.Tests
 
                 // Clamped box bevel collapses to the same key
                 var boxA = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Box,
                     new float3(0.5f, 0.5f, 0.5f),
                     0.5f,
@@ -156,6 +164,7 @@ namespace UnityKits.Movement.Tests
                     filter
                 );
                 var boxB = MotorColliderCache.GetOrCreateCollider(
+                    world,
                     MotorShapeType.Box,
                     new float3(0.5f, 0.5f, 0.5f),
                     0.5f,
@@ -165,12 +174,192 @@ namespace UnityKits.Movement.Tests
                 );
                 Assert.That(boxA, Is.EqualTo(boxB));
                 Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(3));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(3));
+
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(3));
+
+                world.Dispose();
+                world = null;
 
                 MotorColliderCache.Clear();
                 Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
             }
             finally
             {
+                if (world != null && world.IsCreated)
+                {
+                    world.Dispose();
+                }
+
+                MotorColliderCache.Clear();
+            }
+        }
+
+        [Test]
+        public void MotorColliderCache_WorldValidation_RejectsNullAndDisposedWorld()
+        {
+            var shape = MotorShapeMeta.CreateCapsule(0.5f, 2.0f, 1.25f);
+            var filter = CollisionFilter.Default;
+
+            Assert.Throws<ArgumentNullException>(() => MotorColliderCache.GetOrCreateSet(null, in shape, filter));
+            Assert.Throws<ArgumentNullException>(() =>
+                MotorColliderCache.GetOrCreateCollider(
+                    null,
+                    MotorShapeType.Capsule,
+                    shape.HalfExtents,
+                    shape.Radius,
+                    shape.StandingHeight,
+                    0f,
+                    filter
+                )
+            );
+
+            var disposedWorld = new World("MotorColliderCacheDisposedWorldTest");
+            disposedWorld.Dispose();
+
+            Assert.Throws<ObjectDisposedException>(() =>
+                MotorColliderCache.GetOrCreateSet(disposedWorld, in shape, filter)
+            );
+            Assert.Throws<ObjectDisposedException>(() =>
+                MotorColliderCache.GetOrCreateCollider(
+                    disposedWorld,
+                    MotorShapeType.Capsule,
+                    shape.HalfExtents,
+                    shape.Radius,
+                    shape.StandingHeight,
+                    0f,
+                    filter
+                )
+            );
+        }
+
+        [Test]
+        public void MotorColliderCache_TwoWorlds_SharesBlobRejectsEarlyClearAndReclaimsAfterLastWorld()
+        {
+            MotorColliderCache.Clear();
+            World worldA = null;
+            World worldB = null;
+            World worldC = null;
+            try
+            {
+                worldA = new World("MotorColliderCacheWorldA");
+                worldB = new World("MotorColliderCacheWorldB");
+                var filter = CollisionFilter.Default;
+
+                var sharedA = MotorColliderCache.GetOrCreateCollider(
+                    worldA,
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0f,
+                    filter
+                );
+                var sharedB = MotorColliderCache.GetOrCreateCollider(
+                    worldB,
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0f,
+                    filter
+                );
+                var uniqueB = MotorColliderCache.GetOrCreateCollider(
+                    worldB,
+                    MotorShapeType.Sphere,
+                    new float3(0.5f),
+                    0.5f,
+                    1.0f,
+                    0f,
+                    filter
+                );
+
+                Assert.That(sharedA.IsCreated, Is.True);
+                Assert.That(sharedB, Is.EqualTo(sharedA));
+                Assert.That(uniqueB.IsCreated, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(3));
+
+                // Early Clear rejects without partial disposal while both worlds are alive
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(3));
+
+                // Early shutdown hook reclaims nothing while both worlds are alive
+                Assert.That(MotorColliderCache.ReclaimUnused(), Is.EqualTo(0));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+
+                // Dispose worldB only: Clear still rejects without partial disposal
+                worldB.Dispose();
+                worldB = null;
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(2));
+
+                // Shutdown reclamation drops only worldB's unreferenced entry and preserves worldA's shared blob
+                Assert.That(MotorColliderCache.ReclaimUnused(), Is.EqualTo(1));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(1));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(1));
+
+                var stillSharedA = MotorColliderCache.GetOrCreateCollider(
+                    worldA,
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0f,
+                    filter
+                );
+                Assert.That(stillSharedA, Is.EqualTo(sharedA));
+
+                // Dispose the last borrowing world -> Clear reclaims all entries cleanly
+                worldA.Dispose();
+                worldA = null;
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
+                MotorColliderCache.Clear();
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                MotorColliderCache.Clear();
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+
+                // Re-entry after full reclamation leaves zero residuals after disposal
+                worldC = new World("MotorColliderCacheWorldC");
+                var reentry = MotorColliderCache.GetOrCreateCollider(
+                    worldC,
+                    MotorShapeType.Capsule,
+                    new float3(0.5f, 1.0f, 0.5f),
+                    0.5f,
+                    2.0f,
+                    0f,
+                    filter
+                );
+                Assert.That(reentry.IsCreated, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(1));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(1));
+
+                worldC.Dispose();
+                worldC = null;
+                Assert.That(MotorColliderCache.ReclaimUnused(), Is.EqualTo(1));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(0));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(0));
+            }
+            finally
+            {
+                if (worldA != null && worldA.IsCreated)
+                {
+                    worldA.Dispose();
+                }
+
+                if (worldB != null && worldB.IsCreated)
+                {
+                    worldB.Dispose();
+                }
+
+                if (worldC != null && worldC.IsCreated)
+                {
+                    worldC.Dispose();
+                }
+
                 MotorColliderCache.Clear();
             }
         }
@@ -288,6 +477,75 @@ namespace UnityKits.Movement.Tests
             jump.TickAfterStep(0.02f, true, in settings);
             Assert.That(jump.TryTakeJumpImpulse(in settings, out var bufferedImpulse), Is.True);
             Assert.That(bufferedImpulse, Is.EqualTo(settings.Impulse).Within(1e-4f));
+        }
+
+        [Test]
+        public void MotorColliderCache_BlobOwnershipBalance_ProtectsWarmHitAndReclaimsAfterWorldDisposeAndRejectsDuringShutdown()
+        {
+            MotorColliderCache.ReclaimUnused();
+            var baselineCached = MotorColliderCache.CachedCount;
+            var baselineLeases = MotorColliderCache.ActiveLeaseCount;
+
+            var worldA = new World("MotorColliderCacheBalanceWorldA");
+            var worldB = new World("MotorColliderCacheBalanceWorldB");
+            try
+            {
+                var shape = MotorShapeMeta.CreateCapsule(0.41f, 1.87f, 1.13f);
+                var setA = MotorColliderCache.GetOrCreateSet(worldA, in shape, CollisionFilter.Default);
+                Assert.That(setA.StandingCollider.IsCreated, Is.True);
+                Assert.That(setA.CrouchingCollider.IsCreated, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 2));
+
+                // Warm cache hit from a second World must share the blobs without increasing CachedCount.
+                var setB = MotorColliderCache.GetOrCreateSet(worldB, in shape, CollisionFilter.Default);
+                Assert.That(setB.StandingCollider == setA.StandingCollider, Is.True);
+                Assert.That(setB.CrouchingCollider == setA.CrouchingCollider, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 4));
+
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+
+                // A shutting-down World must reject new borrows while keeping warm-hit blobs alive for live borrowers.
+                MotorColliderCache.NotifyWorldShuttingDown(worldA);
+                Assert.That(MotorColliderCache.IsWorldShuttingDown(worldA), Is.True);
+                Assert.Throws<ObjectDisposedException>(() =>
+                    MotorColliderCache.GetOrCreateSet(worldA, in shape, CollisionFilter.Default)
+                );
+                Assert.That(setB.StandingCollider.IsCreated, Is.True);
+                Assert.That(setB.CrouchingCollider.IsCreated, Is.True);
+
+                worldA.Dispose();
+                worldA = null;
+                MotorColliderCache.ReclaimUnused();
+
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 2));
+                Assert.That(setB.StandingCollider.IsCreated, Is.True);
+                Assert.That(setB.CrouchingCollider.IsCreated, Is.True);
+
+                worldB.Dispose();
+                worldB = null;
+                var reclaimed = MotorColliderCache.ReclaimUnused();
+
+                Assert.That(reclaimed, Is.GreaterThanOrEqualTo(2));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases));
+            }
+            finally
+            {
+                if (worldA != null && worldA.IsCreated)
+                {
+                    worldA.Dispose();
+                }
+
+                if (worldB != null && worldB.IsCreated)
+                {
+                    worldB.Dispose();
+                }
+
+                MotorColliderCache.ReclaimUnused();
+            }
         }
     }
 }

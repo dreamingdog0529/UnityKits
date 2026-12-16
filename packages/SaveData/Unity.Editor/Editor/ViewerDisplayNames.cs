@@ -115,34 +115,56 @@ namespace UnityKits.SaveData.Editor
             return $"{name}  ·  {state}  ·  {typeName}  ·  {entry.StorageKey}  ·  {entry.SizeBytes} B";
         }
 
+        public static List<string> DisambiguatedNames(IReadOnlyList<string> rawNames)
+        {
+            if (rawNames is null)
+                throw new ArgumentNullException(nameof(rawNames));
+
+            Dictionary<string, int> totals = new Dictionary<string, int>(StringComparer.Ordinal);
+            HashSet<string> reserved = new HashSet<string>(StringComparer.Ordinal);
+            foreach (string name in rawNames)
+            {
+                string safeName = name ?? string.Empty;
+                totals[safeName] = totals.TryGetValue(safeName, out int count) ? count + 1 : 1;
+                reserved.Add(safeName);
+            }
+
+            List<string> labels = new List<string>(rawNames.Count);
+            Dictionary<string, int> nextNumber = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string name in rawNames)
+            {
+                string safeName = name ?? string.Empty;
+                if (totals[safeName] == 1)
+                {
+                    labels.Add(safeName);
+                    continue;
+                }
+
+                int suffix = nextNumber.TryGetValue(safeName, out int current) ? current : 1;
+                string candidate = $"{safeName} ({suffix})";
+                while (!reserved.Add(candidate))
+                {
+                    suffix++;
+                    candidate = $"{safeName} ({suffix})";
+                }
+
+                nextNumber[safeName] = suffix + 1;
+                labels.Add(candidate);
+            }
+
+            return labels;
+        }
+
         public static List<string> DisambiguatedShortNames(IReadOnlyList<Type> types)
         {
             if (types is null)
                 throw new ArgumentNullException(nameof(types));
 
-            Dictionary<string, int> totals = new Dictionary<string, int>(StringComparer.Ordinal);
+            List<string> rawNames = new List<string>(types.Count);
             foreach (Type type in types)
-            {
-                string shortName = ShortTypeName(type);
-                totals[shortName] = totals.TryGetValue(shortName, out int count) ? count + 1 : 1;
-            }
+                rawNames.Add(ShortTypeName(type));
 
-            List<string> labels = new List<string>(types.Count);
-            Dictionary<string, int> seen = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (Type type in types)
-            {
-                string shortName = ShortTypeName(type);
-                if (totals[shortName] == 1)
-                {
-                    labels.Add(shortName);
-                    continue;
-                }
-
-                seen[shortName] = seen.TryGetValue(shortName, out int occurrence) ? occurrence + 1 : 1;
-                labels.Add($"{shortName} ({seen[shortName]})");
-            }
-
-            return labels;
+            return DisambiguatedNames(rawNames);
         }
 
         public static bool TryCreateDefaultJson(Type entityType, out string json, out string? error)

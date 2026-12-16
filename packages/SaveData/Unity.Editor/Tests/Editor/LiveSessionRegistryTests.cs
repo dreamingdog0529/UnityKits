@@ -166,5 +166,17 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             Assert.Throws<ArgumentNullException>(() => LiveSessionRegistry.Register("main", null));
         }
+
+        [Test]
+        public void Register_AssignsUniqueMonotonicIdsEvenForDuplicateNames()
+        {
+            using IDisposable a = LiveSessionRegistry.Register("dup", _session);
+            using IDisposable b = LiveSessionRegistry.Register("dup", _session);
+
+            IReadOnlyList<LiveSessionEntry> entries = LiveSessionRegistry.Entries;
+            Assert.That(entries.Count, Is.EqualTo(2));
+            Assert.That(entries[0].Id, Is.GreaterThan(0));
+            Assert.That(entries[1].Id, Is.GreaterThan(entries[0].Id));
+        }
     }
 }

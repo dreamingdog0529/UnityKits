@@ -5,12 +5,20 @@ namespace UnityKits.Debug.Cli;
 
 internal static class Program
 {
-    public static Task<int> Main(string[] args) => RunAsync(args, Console.Out, Console.Error);
+    public static Task<int> Main(string[] args) => RunAsync(args, Console.Out, Console.Error, Console.In);
+
+    internal static Task<int> RunAsync(
+        string[] args,
+        TextWriter stdout,
+        TextWriter stderr,
+        CancellationToken cancellationToken = default
+    ) => RunAsync(args, stdout, stderr, Console.In, cancellationToken);
 
     internal static async Task<int> RunAsync(
         string[] args,
         TextWriter stdout,
         TextWriter stderr,
+        TextReader stdin,
         CancellationToken cancellationToken = default
     )
     {
@@ -37,7 +45,16 @@ internal static class Program
             return options.ShowHelp ? 0 : 2;
         }
 
-        if (!options.TryResolveConnection(out var baseUri, out var token, out var connectionError))
+        if (
+            !options.TryResolveConnection(
+                out var baseUri,
+                out var token,
+                out var allowRemoteEffective,
+                out var connectionError,
+                Environment.GetEnvironmentVariable,
+                stdin
+            )
+        )
         {
             await stderr.WriteLineAsync(connectionError).ConfigureAwait(false);
             return 2;
@@ -45,10 +62,15 @@ internal static class Program
 
         try
         {
-            using var client = new DebugHttpClient(baseUri, token);
+            using var client = new DebugHttpClient(baseUri, token, allowRemoteEffective);
             return await CliCommandRunner
                 .ExecuteAsync(client, options, stdout, stderr, cancellationToken)
                 .ConfigureAwait(false);
+        }
+        catch (ArgumentException ex)
+        {
+            await stderr.WriteLineAsync(ex.Message).ConfigureAwait(false);
+            return 2;
         }
         catch (HttpRequestException ex)
         {
@@ -66,9 +88,11 @@ internal static class Program
         unitykits-debug - UnityKits.Debug unified observability and remote control CLI
 
         Global options:
-          --url <uri>                  Server base URL (or UNITYKITS_DEBUG_URL)
-          --token <token>              Bearer token (or UNITYKITS_DEBUG_TOKEN)
-          --connection-file <path>     Connection JSON path (or UNITYKITS_DEBUG_CONNECTION_FILE)
+          --url <uri>                  Server base URL (or UNITYKITS_DEBUG_URL; pair with --token or --token-stdin)
+          --token <token>              Bearer token (exposes token in process list; prefer --token-stdin, env, or connection file)
+          --token-stdin                Read Bearer token from the first line of standard input (pairs with --url)
+          --connection-file <path>     Local connection JSON path (or UNITYKITS_DEBUG_CONNECTION_FILE; defaults to user-private dir)
+          --allow-remote               Allow explicit remote HTTPS via --url/--token(-stdin) or env vars (ignored for connection files)
           --no-wait                    Return immediately after enqueueing commands
           --pretty                     Pretty-print JSON responses
           --version                    Show version

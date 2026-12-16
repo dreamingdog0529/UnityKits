@@ -65,13 +65,58 @@ namespace UnityKits.SaveData.Editor
         public int SizeBytes => Bytes.Length;
     }
 
+    public enum SaveLoadStatus
+    {
+        Loaded = 0,
+        NotFound = 1,
+        Failed = 2,
+    }
+
+    public sealed class SaveLoadResult
+    {
+        public SaveLoadResult(SaveLocation location, SaveLoadStatus status, LoadedSave? save, string? error)
+        {
+            Location = location ?? throw new ArgumentNullException(nameof(location));
+            Status = status;
+            Save = save;
+            Error = error;
+        }
+
+        public SaveLocation Location { get; }
+
+        public SaveLoadStatus Status { get; }
+
+        public LoadedSave? Save { get; }
+
+        public string? Error { get; }
+
+        public static SaveLoadResult Loaded(SaveLocation location, LoadedSave save) =>
+            new SaveLoadResult(location, SaveLoadStatus.Loaded, save, error: null);
+
+        public static SaveLoadResult NotFound(SaveLocation location) =>
+            new SaveLoadResult(location, SaveLoadStatus.NotFound, save: null, error: null);
+
+        public static SaveLoadResult Failed(SaveLocation location, string error) =>
+            new SaveLoadResult(location, SaveLoadStatus.Failed, save: null, error: error);
+    }
+
     public sealed class LoadedSave
     {
-        public LoadedSave(SaveLocation location, int formatVersion, IReadOnlyList<DocumentEntry> documents)
+        public LoadedSave(
+            SaveLocation location,
+            int formatVersion,
+            IReadOnlyList<DocumentEntry> documents,
+            bool isSealed = false,
+            SaveStamp? stamp = null,
+            SaveGenerationMetadata? generationMetadata = null
+        )
         {
             Location = location;
             FormatVersion = formatVersion;
             Documents = documents;
+            IsSealed = isSealed;
+            Stamp = stamp;
+            GenerationMetadata = generationMetadata;
         }
 
         public SaveLocation Location { get; }
@@ -80,6 +125,12 @@ namespace UnityKits.SaveData.Editor
 
         public IReadOnlyList<DocumentEntry> Documents { get; }
 
+        public bool IsSealed { get; }
+
+        public SaveStamp? Stamp { get; }
+
+        public SaveGenerationMetadata? GenerationMetadata { get; }
+
         public bool IsFormatVersionCurrent => FormatVersion == SaveSession.CurrentFormatVersion;
     }
 
@@ -87,6 +138,8 @@ namespace UnityKits.SaveData.Editor
     {
         private const string ManifestFileName = "manifest.bin";
         private const string PointerFileName = "current.bin";
+        private const string GenerationsDirectoryName = "generations";
+        private static readonly TimeSpan _viewerReadLockTimeout = TimeSpan.FromMilliseconds(150);
 
         public static List<SaveLocation> FindSaves(string rootDirectory, int maxDepth = 3)
         {
@@ -99,38 +152,54 @@ namespace UnityKits.SaveData.Editor
             return found;
         }
 
-        public static LoadedSave? TryLoad(SaveLocation location, SessionSchema schema, out string? error)
+        public static SaveLoadResult Load(SaveLocation location, SessionSchema schema)
         {
             if (location is null)
                 throw new ArgumentNullException(nameof(location));
             if (schema is null)
                 throw new ArgumentNullException(nameof(schema));
 
-            error = null;
-            SaveBundle? bundle;
+            SaveReadResult readResult;
             try
             {
-                bundle = new DirectorySaveBackend(location.Directory, NullLogger<DirectorySaveBackend>.Instance)
-                    .ReadAsync()
+                // ビューアの読取が保存ロックでエディタのメインスレッドを長時間止めないよう短い待機上限を使う。
+                DirectorySaveBackend backend = new DirectorySaveBackend(
+                    location.Directory,
+                    NullLogger<DirectorySaveBackend>.Instance,
+                    _viewerReadLockTimeout
+                );
+                readResult = backend
+                    .ReadVerifiedDetailedAsync(static (_, loadedBundle) => loadedBundle)
                     .AsTask()
                     .GetAwaiter()
                     .GetResult();
             }
             catch (Exception ex)
             {
-                error = ex.Message;
-                return null;
+                return SaveLoadResult.Failed(location, ex.Message);
             }
 
-            if (bundle is null)
-                return null;
+            if (readResult.Outcome == SaveReadOutcome.NotFound || readResult.Bundle is null)
+                return SaveLoadResult.NotFound(location);
 
+            SaveBundle bundle = readResult.Bundle;
+            SaveGenerationMetadata? metadata = readResult.Metadata;
+            SaveStamp? stamp = metadata?.Stamp;
             bool formatCurrent = bundle.FormatVersion == SaveSession.CurrentFormatVersion;
+            bool isSealed = metadata?.IsSealed ?? false;
             List<DocumentEntry> documents = new List<DocumentEntry>();
             foreach (KeyValuePair<string, byte[]> pair in bundle.Documents)
-                documents.Add(Classify(pair.Key, pair.Value, schema, formatCurrent));
+                documents.Add(Classify(pair.Key, pair.Value, schema, formatCurrent, isSealed));
 
-            return new LoadedSave(location, bundle.FormatVersion, documents);
+            LoadedSave loaded = new LoadedSave(location, bundle.FormatVersion, documents, isSealed, stamp, metadata);
+            return SaveLoadResult.Loaded(location, loaded);
+        }
+
+        public static LoadedSave? TryLoad(SaveLocation location, SessionSchema schema, out string? error)
+        {
+            SaveLoadResult result = Load(location, schema);
+            error = result.Error;
+            return result.Save;
         }
 
         public static LoadedSave WriteDocument(
@@ -148,6 +217,12 @@ namespace UnityKits.SaveData.Editor
                 throw new ArgumentNullException(nameof(newBytes));
             if (schema is null)
                 throw new ArgumentNullException(nameof(schema));
+
+            if (save.IsSealed)
+                throw new InvalidOperationException("Sealed saves are read-only in the viewer.");
+
+            if (!save.Stamp.HasValue)
+                throw new InvalidOperationException("Loaded save has no generation metadata; reload before writing.");
 
             DocumentEntry? target = null;
             foreach (DocumentEntry entry in save.Documents)
@@ -176,8 +251,9 @@ namespace UnityKits.SaveData.Editor
                     : entry.Bytes;
 
             SaveBundle bundle = new SaveBundle(save.FormatVersion, documents);
+            // 読込世代を条件に書込を行い、外部更新があった古い束の無条件上書きを防ぐ。
             new DirectorySaveBackend(save.Location.Directory, NullLogger<DirectorySaveBackend>.Instance)
-                .WriteAsync(bundle)
+                .WriteConditionalAsync(bundle, save.Stamp.Value.Generation)
                 .AsTask()
                 .GetAwaiter()
                 .GetResult();
@@ -193,6 +269,7 @@ namespace UnityKits.SaveData.Editor
             if (
                 File.Exists(Path.Combine(directory, PointerFileName))
                 || File.Exists(Path.Combine(directory, ManifestFileName))
+                || HasPublishedV2Generation(directory)
             )
             {
                 found.Add(new SaveLocation(directory, ParseSlot(directory)));
@@ -239,6 +316,36 @@ namespace UnityKits.SaveData.Editor
             }
         }
 
+        private static bool HasPublishedV2Generation(string directory)
+        {
+            string generationsDir = Path.Combine(directory, GenerationsDirectoryName);
+            if (!System.IO.Directory.Exists(generationsDir))
+                return false;
+
+            string[] entries;
+            try
+            {
+                entries = System.IO.Directory.GetDirectories(generationsDir);
+            }
+            catch (UnauthorizedAccessException)
+            {
+                return false;
+            }
+            catch (IOException)
+            {
+                return false;
+            }
+
+            foreach (string entry in entries)
+            {
+                string name = Path.GetFileName(entry);
+                if (DirectorySaveBackend.IsCanonicalV2GenerationName(name, out _))
+                    return true;
+            }
+
+            return false;
+        }
+
         private static int? ParseSlot(string directory)
         {
             string name = Path.GetFileName(directory);
@@ -253,7 +360,13 @@ namespace UnityKits.SaveData.Editor
             return null;
         }
 
-        private static DocumentEntry Classify(string storageKey, byte[] bytes, SessionSchema schema, bool formatCurrent)
+        private static DocumentEntry Classify(
+            string storageKey,
+            byte[] bytes,
+            SessionSchema schema,
+            bool formatCurrent,
+            bool isSealed
+        )
         {
             DocumentDescriptor? descriptor = null;
             foreach (DocumentDescriptor candidate in schema.Documents)
@@ -276,6 +389,17 @@ namespace UnityKits.SaveData.Editor
                 );
             }
 
+            if (isSealed)
+            {
+                return new DocumentEntry(
+                    storageKey,
+                    descriptor,
+                    bytes,
+                    DocumentState.ReadOnlyRoundTrip,
+                    "Save is sealed and read-only in the viewer."
+                );
+            }
+
             try
             {
                 MemoryPackSerializer.Deserialize(descriptor.PayloadType, bytes);
@@ -287,7 +411,7 @@ namespace UnityKits.SaveData.Editor
                     descriptor,
                     bytes,
                     DocumentState.Unreadable,
-                    $"MemoryPack deserialization failed (encrypted, obfuscated or corrupt): {ex.Message}"
+                    $"MemoryPack deserialization failed: {ex.Message}"
                 );
             }
 

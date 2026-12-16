@@ -60,6 +60,93 @@ public class FluentAndExtensionsTests
     }
 
     [Test]
+    public async Task SaveBackend_FluentPipeline_RoundTripsEncryptedThenCompressedSlot()
+    {
+        using var writerBackend = SaveBackend
+            .Directory(_directory)
+            .WithSlot(2)
+            .WithEncryption(_key)
+            .WithCompression(CompressionLevel.Fastest);
+
+        var writer = new FluentSession(writerBackend);
+        writer.Profile.Update(p => p with { Name = "ReverseOrderHero", Level = 42 });
+        writer.Inventory.Upsert(new SampleItem("elixir", 3));
+        await writer.CommitAsync();
+
+        using var readerBackend = SaveBackend
+            .Directory(_directory)
+            .WithSlot(2)
+            .WithEncryption(_key)
+            .WithCompression(CompressionLevel.Fastest);
+
+        var reader = new FluentSession(readerBackend);
+        var loadResult = await reader.LoadAsync();
+
+        Assert.That(loadResult.Found, Is.True);
+        Assert.That(reader.Profile.Value.Name, Is.EqualTo("ReverseOrderHero"));
+        Assert.That(reader.Profile.Value.Level, Is.EqualTo(42));
+        Assert.That(reader.Inventory["elixir"].Count, Is.EqualTo(3));
+    }
+
+    [Test]
+    public async Task SaveBackend_FluentPipeline_InMemoryBothOrders_RoundTrip()
+    {
+        var memoryA = SaveBackend.InMemory();
+        using (var backendA = memoryA.WithCompression().WithEncryption(_key))
+        {
+            var sessionA = new FluentSession(backendA);
+            sessionA.Profile.Update(p => p with { Name = "OrderA", Level = 11 });
+            await sessionA.CommitAsync();
+
+            var readerA = new FluentSession(backendA);
+            var resultA = await readerA.LoadAsync();
+            Assert.That(resultA.Found, Is.True);
+            Assert.That(readerA.Profile.Value.Name, Is.EqualTo("OrderA"));
+            Assert.That(readerA.Profile.Value.Level, Is.EqualTo(11));
+        }
+
+        var memoryB = SaveBackend.InMemory();
+        using (var backendB = memoryB.WithEncryption(_key).WithCompression())
+        {
+            var sessionB = new FluentSession(backendB);
+            sessionB.Profile.Update(p => p with { Name = "OrderB", Level = 22 });
+            await sessionB.CommitAsync();
+
+            var readerB = new FluentSession(backendB);
+            var resultB = await readerB.LoadAsync();
+            Assert.That(resultB.Found, Is.True);
+            Assert.That(readerB.Profile.Value.Name, Is.EqualTo("OrderB"));
+            Assert.That(readerB.Profile.Value.Level, Is.EqualTo(22));
+        }
+    }
+
+    [Test]
+    public async Task SaveBackend_FluentPipeline_CrossSlotCopy_ThrowsSaveTamperDetectedException()
+    {
+        using (var writerBackend = SaveBackend.Directory(_directory).WithSlot(2).WithCompression().WithEncryption(_key))
+        {
+            var writer = new FluentSession(writerBackend);
+            writer.Profile.Update(p => p with { Name = "SlotBound", Level = 99 });
+            await writer.CommitAsync();
+        }
+
+        CopyDirectory(Path.Combine(_directory, "slot_2"), Path.Combine(_directory, "slot_3"));
+
+        using var wrongSlot = SaveBackend.Directory(_directory).WithSlot(3).WithCompression().WithEncryption(_key);
+        var reader = new FluentSession(wrongSlot);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.LoadAsync());
+    }
+
+    private static void CopyDirectory(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), overwrite: true);
+        foreach (var subDir in Directory.GetDirectories(sourceDir))
+            CopyDirectory(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+    }
+
+    [Test]
     public async Task InMemorySaveBackend_IsolatesSnapshotsAndSupportsClear()
     {
         var backend = SaveBackend.InMemory();

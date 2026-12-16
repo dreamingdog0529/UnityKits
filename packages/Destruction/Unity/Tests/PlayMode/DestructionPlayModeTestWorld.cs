@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Unity.Collections;
 using Unity.Core;
 using Unity.Entities;
 using Unity.Mathematics;
@@ -64,12 +65,39 @@ namespace UnityKits.Destruction.Tests.PlayMode
 
         public RuntimeClusterHandle Track(RuntimeClusterHandle handle)
         {
-            if (handle != null)
+            if (handle != null && !_clusterHandles.Contains(handle))
             {
                 _clusterHandles.Add(handle);
             }
 
             return handle;
+        }
+
+        public RuntimeClusterHandle CreateCluster(NativeArray<ChunkBuildInput> chunks, ClusterCreationSettings settings)
+        {
+            var handle = DestructionFactory.CreateCluster(EntityManager, chunks, settings);
+            return TrackOrDisposeOnFailure(handle);
+        }
+
+        public RuntimeClusterHandle CreateGridCluster(
+            int3 dimensions,
+            float3 chunkSize,
+            ClusterCreationSettings settings,
+            bool anchorBottomLayer = true,
+            float chunkMass = DestructionConstants.DefaultChunkMass,
+            float strainThreshold = DestructionConstants.DefaultStrainThreshold
+        )
+        {
+            var handle = DestructionFactory.CreateGridCluster(
+                EntityManager,
+                dimensions,
+                chunkSize,
+                settings,
+                anchorBottomLayer,
+                chunkMass,
+                strainThreshold
+            );
+            return TrackOrDisposeOnFailure(handle);
         }
 
         public BlobAssetReference<Collider> TrackBlob(BlobAssetReference<Collider> blob)
@@ -192,30 +220,105 @@ namespace UnityKits.Destruction.Tests.PlayMode
                 return;
             }
 
-            _disposed = true;
-
             if (World != null && World.IsCreated)
             {
                 EntityManager.CompleteAllTrackedJobs();
                 World.Dispose();
             }
 
-            for (var i = 0; i < _clusterHandles.Count; i++)
+            if (World != null && World.IsCreated)
             {
-                _clusterHandles[i]?.Dispose();
+                // Do not free tracked blobs while the owned World is still alive.
+                return;
             }
 
-            _clusterHandles.Clear();
+            List<Exception> errors = null;
 
-            for (var i = 0; i < _blobs.Count; i++)
+            for (var i = _clusterHandles.Count - 1; i >= 0; i--)
             {
-                if (_blobs[i].IsCreated)
+                var handle = _clusterHandles[i];
+                if (handle == null || handle.IsDisposed)
                 {
-                    _blobs[i].Dispose();
+                    _clusterHandles.RemoveAt(i);
+                    continue;
+                }
+
+                try
+                {
+                    handle.Dispose();
+                    if (handle.IsDisposed)
+                    {
+                        _clusterHandles.RemoveAt(i);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (handle.IsDisposed)
+                    {
+                        _clusterHandles.RemoveAt(i);
+                    }
+
+                    errors ??= new List<Exception>();
+                    errors.Add(ex);
                 }
             }
 
-            _blobs.Clear();
+            for (var i = _blobs.Count - 1; i >= 0; i--)
+            {
+                var blob = _blobs[i];
+                if (!blob.IsCreated)
+                {
+                    _blobs.RemoveAt(i);
+                    continue;
+                }
+
+                try
+                {
+                    blob.Dispose();
+                    _blobs.RemoveAt(i);
+                }
+                catch (Exception ex)
+                {
+                    if (!blob.IsCreated)
+                    {
+                        _blobs.RemoveAt(i);
+                    }
+
+                    errors ??= new List<Exception>();
+                    errors.Add(ex);
+                }
+            }
+
+            if (_clusterHandles.Count == 0 && _blobs.Count == 0)
+            {
+                _disposed = true;
+            }
+
+            if (errors != null && errors.Count > 0)
+            {
+                if (errors.Count == 1)
+                {
+                    throw errors[0];
+                }
+
+                throw new AggregateException(
+                    "One or more errors occurred while disposing DestructionPlayModeTestWorld resources.",
+                    errors
+                );
+            }
+        }
+
+        private RuntimeClusterHandle TrackOrDisposeOnFailure(RuntimeClusterHandle handle)
+        {
+            try
+            {
+                return Track(handle);
+            }
+            catch
+            {
+                handle?.Dispose();
+                throw;
+            }
         }
 
         private void RegisterPhysicsSimulationSystems()

@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "allowedSkips": [
+    {
+      "platform": "EditMode",
+      "assembly": "UnityKits.Input.Tests.EditMode",
+      "fullname": "UnityKits.Input.Tests.InputAdjustmentsTests.GlobalDeadzoneConflict_LogsWarningWhenDefaultDeadzoneIsNarrower",
+      "parameterCase": "",
+      "reason": "InputSystem.settings が利用できません。"
+    }
+  ]
+}

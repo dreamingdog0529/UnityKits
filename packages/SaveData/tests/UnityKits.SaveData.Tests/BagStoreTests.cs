@@ -851,6 +851,59 @@ public class BagStoreTests
         Assert.That(changes[2].Previous, Is.EqualTo(new SampleItem("sword", 50)));
         Assert.That(changes[2].Value, Is.EqualTo(new SampleItem("sword", 51)));
     }
+
+    [Test]
+    public void CaptureForEdit_AndTryReplaceForEdit_AppliesDiffOnMatchingVersionAndDefersNotification()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 1));
+        store.Upsert(new SampleItem("shield", 2));
+
+        var changes = new List<BagChange<string, SampleItem>>();
+        store.Changed += changes.Add;
+
+        var snapshot = store.CaptureForEdit();
+        var next = new Dictionary<string, SampleItem>
+        {
+            ["sword"] = new SampleItem("sword", 5),
+            ["potion"] = new SampleItem("potion", 3),
+        };
+
+        var applied = store.TryReplaceForEdit(snapshot.Version, next, out var notify);
+        Assert.That(applied, Is.True);
+        Assert.That(store.Count, Is.EqualTo(2));
+        Assert.That(store["sword"].Count, Is.EqualTo(5));
+        Assert.That(store["potion"].Count, Is.EqualTo(3));
+        Assert.That(store.ContainsKey("shield"), Is.False);
+        Assert.That(changes, Is.Empty, "notification must be returned to execute outside the mutation lock");
+        Assert.That((object?)notify, Is.Not.Null);
+
+        notify!();
+        Assert.That(changes.Any(c => c.Kind == PlayerDataChangeKind.Removed && c.Key == "shield"), Is.True);
+        Assert.That(
+            changes.Any(c => c.Kind == PlayerDataChangeKind.Upserted && c.Key == "sword" && c.Value!.Count == 5),
+            Is.True
+        );
+        Assert.That(
+            changes.Any(c => c.Kind == PlayerDataChangeKind.Upserted && c.Key == "potion" && c.Value!.Count == 3),
+            Is.True
+        );
+    }
+
+    [Test]
+    public void TryReplaceForEdit_StaleVersion_ReturnsFalseWithoutMutating()
+    {
+        var store = CreateStore();
+        store.Upsert(new SampleItem("sword", 1));
+        var snapshot = store.CaptureForEdit();
+        store.Upsert(new SampleItem("sword", 2));
+
+        var next = new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 99) };
+        var applied = store.TryReplaceForEdit(snapshot.Version, next, out var notify);
+        Assert.That(applied, Is.False);
+        Assert.That((object?)notify, Is.Null);
+        Assert.That(store["sword"].Count, Is.EqualTo(2));
+    }
 }
 
 [MemoryPackable(GenerateType.VersionTolerant)]

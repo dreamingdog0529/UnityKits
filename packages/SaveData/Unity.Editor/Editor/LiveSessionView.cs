@@ -3,12 +3,72 @@ using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
 using MemoryPack;
+using Newtonsoft.Json.Linq;
 using UnityKits.SaveData.Documents;
-using UnityKits.SaveData.Schema;
 using UnityKits.SaveData.Sessions;
+using UnityKits.SaveData.Unity;
 
 namespace UnityKits.SaveData.Editor
 {
+    public enum LiveApplyStatus
+    {
+        Applied = 0,
+        AppliedWithNotificationError = 1,
+        VersionConflict = 2,
+        ValidationError = 3,
+        ReadOnly = 4,
+        RegistrationExpired = 5,
+        Failed = 6,
+    }
+
+    public sealed class LiveApplyResult
+    {
+        public LiveApplyResult(
+            LiveApplyStatus status,
+            string? error,
+            long? currentVersion = null,
+            string? currentJson = null
+        )
+        {
+            Status = status;
+            Error = error;
+            CurrentVersion = currentVersion;
+            CurrentJson = currentJson;
+        }
+
+        public LiveApplyStatus Status { get; }
+
+        public string? Error { get; }
+
+        public long? CurrentVersion { get; }
+
+        public string? CurrentJson { get; }
+
+        public bool WasApplied => Status is LiveApplyStatus.Applied or LiveApplyStatus.AppliedWithNotificationError;
+
+        public static LiveApplyResult Applied() => new LiveApplyResult(LiveApplyStatus.Applied, error: null);
+
+        public static LiveApplyResult AppliedWithNotificationError(
+            long? currentVersion,
+            string? currentJson,
+            string error
+        ) => new LiveApplyResult(LiveApplyStatus.AppliedWithNotificationError, error, currentVersion, currentJson);
+
+        public static LiveApplyResult VersionConflict(long? currentVersion, string? currentJson, string error) =>
+            new LiveApplyResult(LiveApplyStatus.VersionConflict, error, currentVersion, currentJson);
+
+        public static LiveApplyResult ValidationError(string error) =>
+            new LiveApplyResult(LiveApplyStatus.ValidationError, error);
+
+        public static LiveApplyResult ReadOnly(string? error) =>
+            new LiveApplyResult(LiveApplyStatus.ReadOnly, error ?? "Document is read-only.");
+
+        public static LiveApplyResult RegistrationExpired(string error) =>
+            new LiveApplyResult(LiveApplyStatus.RegistrationExpired, error);
+
+        public static LiveApplyResult Failed(string error) => new LiveApplyResult(LiveApplyStatus.Failed, error);
+    }
+
     public sealed class LiveDocumentDescriptor
     {
         public LiveDocumentDescriptor(string propertyName, bool isCollection, Type entityType, Type? keyType)
@@ -30,7 +90,11 @@ namespace UnityKits.SaveData.Editor
 
     public sealed class LiveSessionView : IDisposable
     {
+        private const string UnsupportedAtomicStoreReason =
+            "This live store does not support atomic version-checked edits and is view-only.";
+
         private readonly ISaveSession _session;
+        private readonly long? _registrationId;
         private readonly List<LiveDocumentDescriptor> _documents = new List<LiveDocumentDescriptor>();
         private readonly Dictionary<string, Handle> _handles = new Dictionary<string, Handle>(StringComparer.Ordinal);
         private readonly Action _onSessionEvent;
@@ -39,8 +103,21 @@ namespace UnityKits.SaveData.Editor
         private bool _disposed;
 
         public LiveSessionView(ISaveSession session)
+            : this(session, registrationId: null) { }
+
+        public LiveSessionView(ISaveSession session, long? registrationId)
         {
             _session = session ?? throw new ArgumentNullException(nameof(session));
+            if (registrationId.HasValue && registrationId.Value <= 0)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(registrationId),
+                    registrationId.Value,
+                    "Registration id must be positive."
+                );
+            }
+
+            _registrationId = registrationId;
 
             Action notify = SetChangeFlag;
             try
@@ -114,36 +191,147 @@ namespace UnityKits.SaveData.Editor
             _session.DirtyChanged += _onDirtyChanged;
         }
 
+        internal static JsonLoadSettings StrictJsonLoadSettings => MemoryPackJsonConverter.StrictJsonLoadSettings;
+
+        internal static void ValidateNoDuplicateJsonKeys(string json) => MemoryPackJsonConverter.ParseStrictToken(json);
+
+        internal ISaveSession Session => _session;
+
+        internal long? RegistrationId => _registrationId;
+
         public IReadOnlyList<LiveDocumentDescriptor> Documents => _documents;
 
         public string GetJson(string propertyName) => GetHandle(propertyName).GetJson();
 
-        public bool CanEdit(string propertyName, out string? failureReason) =>
-            GetHandle(propertyName).CanEdit(out failureReason);
+        public string GetJsonWithVersion(string propertyName, out long version) =>
+            GetHandle(propertyName).GetJsonWithVersion(out version);
 
-        public bool ApplyJson(string propertyName, string json, out string? error)
+        public bool CanEdit(string propertyName, out string? failureReason)
+        {
+            if (_disposed)
+            {
+                failureReason = "Live session view has been disposed.";
+                return false;
+            }
+
+            if (_registrationId.HasValue && !LiveSessionRegistry.IsRegistered(_registrationId.Value, _session))
+            {
+                failureReason = "Live session registration has expired.";
+                return false;
+            }
+
+            return GetHandle(propertyName).CanEdit(out failureReason);
+        }
+
+        public bool ApplyJson(string propertyName, long expectedVersion, string json, out string? error)
+        {
+            LiveApplyResult result = ApplyJsonDetailed(propertyName, expectedVersion, json);
+            error = result.Error;
+            return result.WasApplied;
+        }
+
+        public LiveApplyResult ApplyJsonDetailed(string propertyName, long expectedVersion, string json)
         {
             if (json is null)
                 throw new ArgumentNullException(nameof(json));
 
+            if (_disposed)
+                return LiveApplyResult.RegistrationExpired("Live session view has been disposed.");
+
             Handle handle = GetHandle(propertyName);
             if (!handle.CanEdit(out string? reason))
-            {
-                error = reason;
-                return false;
-            }
+                return LiveApplyResult.ReadOnly(reason);
 
+            object prepared;
             try
             {
-                handle.ApplyJson(json);
-                error = null;
-                return true;
+                prepared = handle.PrepareValue(json);
             }
             catch (Exception ex)
             {
-                error = ex.Message;
-                return false;
+                return LiveApplyResult.ValidationError(ex.Message);
             }
+
+            bool committed;
+            Action? notify = null;
+            bool registrationExpired = false;
+            try
+            {
+                if (_registrationId.HasValue)
+                {
+                    // 登録の生存とストアの版照合を同一クリティカルセクションで確定し、失効後の書込を防ぐ。
+                    bool alive = LiveSessionRegistry.TryExecuteWhileRegistered(
+                        _registrationId.Value,
+                        _session,
+                        () => handle.TryCommitPrepared(expectedVersion, prepared, out notify),
+                        out committed
+                    );
+                    if (!alive)
+                        registrationExpired = true;
+                }
+                else
+                {
+                    committed = handle.TryCommitPrepared(expectedVersion, prepared, out notify);
+                }
+            }
+            catch (Exception ex)
+            {
+                return LiveApplyResult.Failed(ex.Message);
+            }
+
+            if (registrationExpired)
+            {
+                return LiveApplyResult.RegistrationExpired(
+                    "Live session registration has expired. Unapplied edits are kept read-only."
+                );
+            }
+
+            if (!committed)
+            {
+                string? currentJson = null;
+                long? currentVersion = null;
+                try
+                {
+                    currentJson = handle.GetJsonWithVersion(out long v);
+                    currentVersion = v;
+                }
+                catch
+                {
+                    // 現在値の再取得に失敗しても競合事実自体は返す。
+                }
+
+                return LiveApplyResult.VersionConflict(currentVersion, currentJson, handle.ConflictMessage);
+            }
+
+            if (notify is not null)
+            {
+                try
+                {
+                    notify();
+                }
+                catch (Exception ex)
+                {
+                    string? latestJson = null;
+                    long? latestVersion = null;
+                    try
+                    {
+                        latestJson = handle.GetJsonWithVersion(out long v);
+                        latestVersion = v;
+                    }
+                    catch
+                    {
+                        // 反映済み通知失敗の分類自体は維持する。
+                    }
+
+                    return LiveApplyResult.AppliedWithNotificationError(
+                        latestVersion,
+                        latestJson,
+                        $"Changes were applied to the live session, but a notification subscriber threw an error: {ex.Message}"
+                    );
+                }
+            }
+
+            return LiveApplyResult.Applied();
         }
 
         public IReadOnlyList<object> GetEntryKeys(string propertyName) => GetCollection(propertyName).GetEntryKeys();
@@ -154,6 +342,18 @@ namespace UnityKits.SaveData.Editor
         {
             if (json is null)
                 throw new ArgumentNullException(nameof(json));
+
+            if (_disposed)
+            {
+                error = "Live session view has been disposed.";
+                return false;
+            }
+
+            if (_registrationId.HasValue && !LiveSessionRegistry.IsRegistered(_registrationId.Value, _session))
+            {
+                error = "Live session registration has expired.";
+                return false;
+            }
 
             CollectionHandleBase handle = GetCollection(propertyName);
             if (!handle.CanEdit(out string? reason))
@@ -180,6 +380,18 @@ namespace UnityKits.SaveData.Editor
             if (json is null)
                 throw new ArgumentNullException(nameof(json));
 
+            if (_disposed)
+            {
+                error = "Live session view has been disposed.";
+                return false;
+            }
+
+            if (_registrationId.HasValue && !LiveSessionRegistry.IsRegistered(_registrationId.Value, _session))
+            {
+                error = "Live session registration has expired.";
+                return false;
+            }
+
             CollectionHandleBase handle = GetCollection(propertyName);
             if (!handle.CanEdit(out string? reason))
             {
@@ -200,7 +412,14 @@ namespace UnityKits.SaveData.Editor
             }
         }
 
-        public bool RemoveEntry(string propertyName, object key) => GetCollection(propertyName).RemoveEntry(key);
+        public bool RemoveEntry(string propertyName, object key)
+        {
+            if (_disposed)
+                return false;
+            if (_registrationId.HasValue && !LiveSessionRegistry.IsRegistered(_registrationId.Value, _session))
+                return false;
+            return GetCollection(propertyName).RemoveEntry(key);
+        }
 
         public bool ConsumeChangeFlag() => Interlocked.Exchange(ref _changeFlag, 0) != 0;
 
@@ -223,10 +442,10 @@ namespace UnityKits.SaveData.Editor
 
         private static Handle CreateHandle(Type handleType, ISaveSession session, PropertyInfo property, Action notify)
         {
-            object store = property.GetValue(session);
+            object? store = property.GetValue(session);
             if (store is null)
                 throw new InvalidOperationException($"Live document property '{property.Name}' returned null.");
-            return (Handle)Activator.CreateInstance(handleType, store, notify);
+            return (Handle)Activator.CreateInstance(handleType, store, notify)!;
         }
 
         private static Handle CreateCollectionHandle(
@@ -236,10 +455,10 @@ namespace UnityKits.SaveData.Editor
             Action notify
         )
         {
-            object store = property.GetValue(session);
+            object? store = property.GetValue(session);
             if (store is null)
                 throw new InvalidOperationException($"Live document property '{property.Name}' returned null.");
-            return (Handle)Activator.CreateInstance(handleType, store, notify, session);
+            return (Handle)Activator.CreateInstance(handleType, store, notify)!;
         }
 
         private CollectionHandleBase GetCollection(string propertyName)
@@ -260,9 +479,12 @@ namespace UnityKits.SaveData.Editor
 
         private abstract class Handle : IDisposable
         {
+            public abstract string ConflictMessage { get; }
             public abstract string GetJson();
+            public abstract string GetJsonWithVersion(out long version);
             public abstract bool CanEdit(out string? failureReason);
-            public abstract void ApplyJson(string json);
+            public abstract object PrepareValue(string json);
+            public abstract bool TryCommitPrepared(long expectedVersion, object prepared, out Action? notify);
             public abstract void Dispose();
         }
 
@@ -279,21 +501,45 @@ namespace UnityKits.SaveData.Editor
             where T : class
         {
             private readonly IDoc<T> _doc;
+            private readonly DocStore<T>? _store;
             private readonly Action _notify;
             private readonly Action<DocChange<T>> _onChanged;
 
             public SingleHandle(IDoc<T> doc, Action notify)
             {
                 _doc = doc;
+                _store = doc as DocStore<T>;
                 _notify = notify;
                 _onChanged = OnChanged;
                 _doc.Changed += _onChanged;
             }
 
+            public override string ConflictMessage =>
+                "Document was modified concurrently. Review the differences or reload the latest value before applying.";
+
             public override string GetJson() => MemoryPackJsonConverter.ToJson(_doc.Value, typeof(T));
+
+            public override string GetJsonWithVersion(out long version)
+            {
+                if (_store is not null)
+                {
+                    EditSnapshot snapshot = _store.CaptureForEdit();
+                    version = snapshot.Version;
+                    return MemoryPackJsonConverter.ToJson(snapshot.Value, typeof(T));
+                }
+
+                version = 0;
+                return GetJson();
+            }
 
             public override bool CanEdit(out string? failureReason)
             {
+                if (_store is null)
+                {
+                    failureReason = UnsupportedAtomicStoreReason;
+                    return false;
+                }
+
                 byte[] bytes;
                 try
                 {
@@ -308,10 +554,14 @@ namespace UnityKits.SaveData.Editor
                 return MemoryPackJsonConverter.CanRoundTrip(bytes, typeof(T), out failureReason);
             }
 
-            public override void ApplyJson(string json)
+            public override object PrepareValue(string json) => MemoryPackJsonConverter.ObjectFromJson(json, typeof(T));
+
+            public override bool TryCommitPrepared(long expectedVersion, object prepared, out Action? notify)
             {
-                T value = (T)MemoryPackJsonConverter.ObjectFromJson(json, typeof(T));
-                _doc.Replace(value);
+                if (_store is null)
+                    throw new InvalidOperationException(UnsupportedAtomicStoreReason);
+
+                return _store.TryReplaceForEdit(expectedVersion, prepared, out notify);
             }
 
             public override void Dispose() => _doc.Changed -= _onChanged;
@@ -323,27 +573,47 @@ namespace UnityKits.SaveData.Editor
             where TKey : notnull
             where T : class
         {
-            private static readonly Func<T, TKey>? _keySelector = BuildKeySelector();
-
             private readonly IBag<TKey, T> _bag;
+            private readonly BagStore<TKey, T>? _store;
             private readonly Action _notify;
-            private readonly ISaveSession _session;
             private readonly Action<BagChange<TKey, T>> _onChanged;
 
-            public CollectionHandle(IBag<TKey, T> bag, Action notify, ISaveSession session)
+            public CollectionHandle(IBag<TKey, T> bag, Action notify)
             {
                 _bag = bag;
+                _store = bag as BagStore<TKey, T>;
                 _notify = notify;
-                _session = session;
                 _onChanged = OnChanged;
                 _bag.Changed += _onChanged;
             }
 
+            public override string ConflictMessage =>
+                "Collection was modified concurrently. Review the differences or reload the latest value before applying.";
+
             public override string GetJson() =>
                 MemoryPackJsonConverter.ToJson(CopySnapshot(), typeof(Dictionary<TKey, T>));
 
+            public override string GetJsonWithVersion(out long version)
+            {
+                if (_store is not null)
+                {
+                    EditSnapshot snapshot = _store.CaptureForEdit();
+                    version = snapshot.Version;
+                    return MemoryPackJsonConverter.ToJson(snapshot.Value, typeof(Dictionary<TKey, T>));
+                }
+
+                version = 0;
+                return GetJson();
+            }
+
             public override bool CanEdit(out string? failureReason)
             {
+                if (_store is null)
+                {
+                    failureReason = UnsupportedAtomicStoreReason;
+                    return false;
+                }
+
                 byte[] bytes;
                 try
                 {
@@ -358,64 +628,15 @@ namespace UnityKits.SaveData.Editor
                 return MemoryPackJsonConverter.CanRoundTrip(bytes, typeof(Dictionary<TKey, T>), out failureReason);
             }
 
-            public override void ApplyJson(string json)
+            public override object PrepareValue(string json) =>
+                MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
+
+            public override bool TryCommitPrepared(long expectedVersion, object prepared, out Action? notify)
             {
-                Dictionary<TKey, T>? desired = (Dictionary<TKey, T>?)
-                    MemoryPackJsonConverter.ObjectFromJson(json, typeof(Dictionary<TKey, T>));
-                if (desired is null)
-                    throw new InvalidOperationException("The JSON must be an object with one entry per key.");
+                if (_store is null)
+                    throw new InvalidOperationException(UnsupportedAtomicStoreReason);
 
-                foreach (KeyValuePair<TKey, T> pair in desired)
-                {
-                    if (pair.Value is null)
-                        throw new InvalidOperationException($"Collection entry '{pair.Key}' must not be null.");
-                    if (_keySelector is not null)
-                    {
-                        TKey entityKey = _keySelector(pair.Value);
-                        if (!EqualityComparer<TKey>.Default.Equals(pair.Key, entityKey))
-                            throw new InvalidOperationException(
-                                $"Entity key '{entityKey}' does not match the provided key '{pair.Key}'."
-                            );
-                    }
-                }
-
-                List<TKey> removed = new List<TKey>();
-                foreach (KeyValuePair<TKey, T> pair in _bag.Snapshot)
-                {
-                    if (!desired.ContainsKey(pair.Key))
-                        removed.Add(pair.Key);
-                }
-
-                using (_session.SuppressNotifications())
-                {
-                    foreach (KeyValuePair<TKey, T> pair in desired)
-                        _bag.Set(pair.Key, pair.Value);
-
-                    foreach (TKey key in removed)
-                        _bag.Remove(key);
-                }
-            }
-
-            private static Func<T, TKey>? BuildKeySelector()
-            {
-                const BindingFlags declaredInstance =
-                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-                foreach (PropertyInfo property in typeof(T).GetProperties(declaredInstance))
-                {
-                    if (
-                        property.IsDefined(typeof(PlayerDataKeyAttribute), inherit: false)
-                        && property.GetMethod is not null
-                    )
-                        return entity => (TKey)property.GetValue(entity);
-                }
-
-                foreach (FieldInfo field in typeof(T).GetFields(declaredInstance))
-                {
-                    if (field.IsDefined(typeof(PlayerDataKeyAttribute), inherit: false))
-                        return entity => (TKey)field.GetValue(entity);
-                }
-
-                return null;
+                return _store.TryReplaceForEdit(expectedVersion, prepared, out notify);
             }
 
             public override IReadOnlyList<object> GetEntryKeys()
@@ -431,17 +652,29 @@ namespace UnityKits.SaveData.Editor
 
             public override void ApplyEntryJson(object key, string json)
             {
+                if (_store is null)
+                    throw new InvalidOperationException(UnsupportedAtomicStoreReason);
+
                 T entity = (T)MemoryPackJsonConverter.ObjectFromJson(json, typeof(T));
-                _bag.Set((TKey)key, entity);
+                _store.Set((TKey)key, entity);
             }
 
             public override void AddEntryJson(string json)
             {
+                if (_store is null)
+                    throw new InvalidOperationException(UnsupportedAtomicStoreReason);
+
                 T entity = (T)MemoryPackJsonConverter.ObjectFromJson(json, typeof(T));
-                _bag.Upsert(entity);
+                _store.Upsert(entity);
             }
 
-            public override bool RemoveEntry(object key) => _bag.Remove((TKey)key);
+            public override bool RemoveEntry(object key)
+            {
+                if (_store is null)
+                    throw new InvalidOperationException(UnsupportedAtomicStoreReason);
+
+                return _store.Remove((TKey)key);
+            }
 
             public override void Dispose() => _bag.Changed -= _onChanged;
 

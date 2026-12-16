@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
@@ -13,44 +14,119 @@ using UnityKits.SaveData.Validation;
 
 namespace UnityKits.SaveData.Sessions;
 
+internal readonly record struct EditSnapshot(long Version, object Value);
+
 public abstract class SaveSession : ISaveSession
 {
     public const int CurrentFormatVersion = 1;
 
     private const int MaxCommitAttempts = 3;
 
+    private enum SessionLifecycleState
+    {
+        Open = 0,
+        Closing = 1,
+        Closed = 2,
+    }
+
+    private sealed class OperationNotificationWork
+    {
+        public OperationNotificationWork(
+            SaveSession session,
+            string operation,
+            Action? primaryHandlers,
+            LoadResult? loadResult,
+            TaskCompletionSource<bool> completion
+        )
+        {
+            Session = session;
+            Operation = operation;
+            PrimaryHandlers = primaryHandlers;
+            LoadResult = loadResult;
+            Completion = completion;
+        }
+
+        public SaveSession Session { get; }
+        public string Operation { get; }
+        public Action? PrimaryHandlers { get; }
+        public LoadResult? LoadResult { get; }
+        public TaskCompletionSource<bool> Completion { get; }
+    }
+
+    private static readonly SendOrPostCallback _dispatchOperationNotificationsCallback = static state =>
+    {
+        var work = (OperationNotificationWork)state!;
+        try
+        {
+            work.Session.InvokeOperationNotifications(work.Operation, work.PrimaryHandlers, work.LoadResult);
+            work.Completion.TrySetResult(true);
+        }
+        catch (Exception ex)
+        {
+            work.Completion.TrySetException(ex);
+        }
+    };
+
     private readonly ISaveBackend _backend;
     private readonly IReadOnlyList<ISaveMigration> _migrations;
-    private readonly object _gate = new();
-    private readonly SemaphoreSlim _commitGate = new(1, 1);
+    private readonly object _mutationLock = new();
+    private readonly SemaphoreSlim _operationGate = new(1, 1);
+    private readonly SynchronizationContext? _notificationContext;
 
     private Dictionary<string, byte[]> _preservedDocuments = new();
     private int _suppressDepth;
     private bool _isLoaded;
     private int _lastLoadedFormatVersion;
-    private int _lastDirtyNotified;
-    private int _disposed;
+    private long? _knownBackendGeneration;
+    private int _dirtyCount;
+    private bool _lastDirtyNotified;
+    private bool _dirtyDispatchActive;
+    private SessionLifecycleState _lifecycleState = SessionLifecycleState.Open;
+    private int _activeOperations;
+    private TaskCompletionSource<bool>? _drainTcs;
+    private Task? _disposeTask;
 
     private ISessionParticipant[] _participants = Array.Empty<ISessionParticipant>();
     private string[] _documentKeys = Array.Empty<string>();
     private ISaveValidator[] _validators = Array.Empty<ISaveValidator>();
 
-    private (ISessionParticipant Participant, long Version, byte[] Bytes)[]? _snapshotScratch;
-    private Dictionary<string, byte[]>? _documentsScratch;
-
     protected SaveSession(ISaveBackend backend, IEnumerable<ISaveMigration>? migrations = null)
     {
         _backend = backend ?? throw new ArgumentNullException(nameof(backend));
         _migrations = NormalizeMigrations(migrations);
+        _notificationContext = SynchronizationContext.Current;
     }
 
-    public bool IsDirty => AnyDirty(Volatile.Read(ref _participants));
+    protected virtual bool AutoCommitOnDispose => false;
 
-    public bool IsLoaded => _isLoaded;
+    public bool IsDirty => Volatile.Read(ref _dirtyCount) > 0;
 
-    public int LastLoadedFormatVersion => Volatile.Read(ref _lastLoadedFormatVersion);
+    public bool IsLoaded
+    {
+        get
+        {
+            lock (_mutationLock)
+                return _isLoaded;
+        }
+    }
 
-    public IReadOnlyList<string> DocumentKeys => Volatile.Read(ref _documentKeys);
+    public int LastLoadedFormatVersion
+    {
+        get
+        {
+            lock (_mutationLock)
+                return _lastLoadedFormatVersion;
+        }
+    }
+
+    public IReadOnlyList<string> DocumentKeys
+    {
+        get
+        {
+            lock (_mutationLock)
+                return _documentKeys;
+        }
+    }
 
     public event Action? Loaded;
 
@@ -60,21 +136,82 @@ public abstract class SaveSession : ISaveSession
 
     public IReadOnlyList<string> GetDirtyDocumentKeys()
     {
-        var participants = Volatile.Read(ref _participants);
-        var dirty = new List<string>();
-        foreach (var p in participants)
+        lock (_mutationLock)
         {
-            if (p.IsDirty)
-                dirty.Add(p.Key);
+            var dirty = new List<string>();
+            foreach (var p in _participants)
+            {
+                if (p.IsDirtyUnsafe)
+                    dirty.Add(p.Key);
+            }
+            return dirty;
         }
-        return dirty;
     }
 
     public void ResetToDefaults()
     {
-        using var scope = SuppressNotifications();
-        foreach (var p in Volatile.Read(ref _participants))
-            p.ResetToDefault();
+        EnterOperation();
+        try
+        {
+            ISessionParticipant[] participants;
+            long[] initialVersions;
+            lock (_mutationLock)
+            {
+                ThrowIfClosingOrClosedLocked();
+                participants = _participants;
+                initialVersions = new long[participants.Length];
+                for (var i = 0; i < participants.Length; i++)
+                    initialVersions[i] = participants[i].VersionUnsafe;
+            }
+
+            var defaults = new object[participants.Length];
+            for (var i = 0; i < participants.Length; i++)
+                defaults[i] = participants[i].CreateDefaultValue();
+
+            var resetTokens = new object?[participants.Length];
+            bool suppressed;
+            lock (_mutationLock)
+            {
+                ThrowIfClosingOrClosedLocked();
+
+                if (!ReferenceEquals(_participants, participants))
+                {
+                    throw new InvalidOperationException(
+                        "The session participant set changed while resetting to defaults; the reset was aborted."
+                    );
+                }
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    if (participants[i].VersionUnsafe != initialVersions[i])
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while resetting to defaults; the reset was aborted."
+                        );
+                    }
+                }
+
+                suppressed = _suppressDepth > 0;
+                for (var i = 0; i < participants.Length; i++)
+                    participants[i].ApplyResetLocked(defaults[i], suppressed, out resetTokens[i]);
+
+                Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
+            }
+
+            if (suppressed)
+                return;
+
+            List<Exception>? exceptions = null;
+            for (var i = 0; i < participants.Length; i++)
+                participants[i].DispatchResetNotification(resetTokens[i], ref exceptions);
+
+            FlushDirtyNotifications(ref exceptions);
+            RethrowIfAny(exceptions);
+        }
+        finally
+        {
+            ExitOperation();
+        }
     }
 
     protected IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
@@ -85,12 +222,13 @@ public abstract class SaveSession : ISaveSession
         if (initialValueFactory is null)
             throw new ArgumentNullException(nameof(initialValueFactory));
 
-        var store = new DocStore<T>(initialValueFactory, OnMutated);
+        var store = new DocStore<T>(initialValueFactory, this, _mutationLock);
         var participant = new DocumentParticipant<T>(key, store);
-        lock (_gate)
+        lock (_mutationLock)
         {
-            EnsureKeyUnique(key);
-            AppendParticipant(participant);
+            ThrowIfClosingOrClosedLocked();
+            EnsureKeyUniqueLocked(key);
+            AppendParticipantLocked(participant);
         }
         return store;
     }
@@ -104,19 +242,24 @@ public abstract class SaveSession : ISaveSession
         if (keySelector is null)
             throw new ArgumentNullException(nameof(keySelector));
 
-        var store = new BagStore<TKey, T>(keySelector, OnMutated);
+        var store = new BagStore<TKey, T>(keySelector, this, _mutationLock);
         var participant = new CollectionParticipant<TKey, T>(key, store);
-        lock (_gate)
+        lock (_mutationLock)
         {
-            EnsureKeyUnique(key);
-            AppendParticipant(participant);
+            ThrowIfClosingOrClosedLocked();
+            EnsureKeyUniqueLocked(key);
+            AppendParticipantLocked(participant);
         }
         return store;
     }
 
     public SuppressionScope SuppressNotifications()
     {
-        Interlocked.Increment(ref _suppressDepth);
+        lock (_mutationLock)
+        {
+            ThrowIfClosingOrClosedLocked();
+            _suppressDepth++;
+        }
         return new SuppressionScope(this);
     }
 
@@ -124,13 +267,14 @@ public abstract class SaveSession : ISaveSession
     {
         if (validator is null)
             throw new ArgumentNullException(nameof(validator));
-        lock (_gate)
+        lock (_mutationLock)
         {
+            ThrowIfClosingOrClosedLocked();
             var current = _validators;
             var next = new ISaveValidator[current.Length + 1];
             Array.Copy(current, next, current.Length);
             next[current.Length] = validator;
-            Volatile.Write(ref _validators, next);
+            _validators = next;
         }
         return this;
     }
@@ -142,207 +286,510 @@ public abstract class SaveSession : ISaveSession
         return AddValidator(new DelegateSaveValidator(validate));
     }
 
-    public async ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default)
+    public ValueTask<LoadResult> LoadAsync(CancellationToken cancellationToken = default) =>
+        LoadCoreAsync(discardUnsavedChanges: false, cancellationToken);
+
+    public async ValueTask ReloadDiscardingChangesAsync(CancellationToken cancellationToken = default)
     {
-        await _commitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+        await LoadCoreAsync(discardUnsavedChanges: true, cancellationToken).ConfigureAwait(false);
+    }
+
+    public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
+    {
+        EnterOperation();
+        var gateAcquired = false;
         try
         {
-            var bundle = await _backend.ReadAsync(cancellationToken).ConfigureAwait(false);
-            if (bundle is null)
+            if (!IsDirty)
+                return;
+
+            await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
+
+            await CommitWithRetriesAsync(cancellationToken).ConfigureAwait(false);
+        }
+        finally
+        {
+            if (gateAcquired)
+                _operationGate.Release();
+            ExitOperation();
+        }
+    }
+
+    public ValueTask DisposeAsync()
+    {
+        Task disposeTask;
+        TaskCompletionSource<bool>? drainTcs = null;
+        TaskCompletionSource<bool>? completionTcs;
+
+        lock (_mutationLock)
+        {
+            if (_disposeTask is not null)
+                return new ValueTask(_disposeTask);
+
+            _lifecycleState = SessionLifecycleState.Closing;
+            if (_activeOperations > 0)
             {
-                Volatile.Write(ref _preservedDocuments, new Dictionary<string, byte[]>());
-                foreach (var p in Volatile.Read(ref _participants))
-                    p.MarkClean();
-                Volatile.Write(ref _lastLoadedFormatVersion, 0);
-                _isLoaded = true;
-                Loaded?.Invoke();
-                PublishDirty(force: true);
-                return LoadResult.NotFound;
+                drainTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _drainTcs = drainTcs;
             }
 
-            bundle = ApplyMigrations(bundle);
+            completionTcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _disposeTask = completionTcs.Task;
+            disposeTask = _disposeTask;
+        }
 
-            var participants = Volatile.Read(ref _participants);
+        _ = RunDisposeCoreAsync(drainTcs, completionTcs);
+        return new ValueTask(disposeTask);
+    }
 
-            var participantKeys = new HashSet<string>(participants.Length);
-            foreach (var p in participants)
-                participantKeys.Add(p.Key);
+    protected virtual ValueTask DisposeAsyncCore() => default;
 
-            var preserved = new Dictionary<string, byte[]>(bundle.Documents.Count);
-            foreach (var pair in bundle.Documents)
+    internal void ThrowIfClosingOrClosedLocked()
+    {
+        if (_lifecycleState != SessionLifecycleState.Open)
+            throw new ObjectDisposedException(GetType().Name);
+    }
+
+    internal bool IsSuppressedLocked => _suppressDepth > 0;
+
+    internal bool NeedsDirtyNotificationLocked() => _suppressDepth == 0 && (_dirtyCount > 0) != _lastDirtyNotified;
+
+    internal void OnParticipantBecameDirtyLocked()
+    {
+        Volatile.Write(ref _dirtyCount, _dirtyCount + 1);
+    }
+
+    internal void OnParticipantBecameCleanLocked()
+    {
+        var next = _dirtyCount > 0 ? _dirtyCount - 1 : 0;
+        Volatile.Write(ref _dirtyCount, next);
+    }
+
+    internal void FlushDirtyNotifications(ref List<Exception>? exceptions)
+    {
+        FlushDirtyNotificationsInline(ref exceptions);
+    }
+
+    internal void EndSuppress()
+    {
+        ISessionParticipant[] participants;
+        lock (_mutationLock)
+        {
+            var depth = --_suppressDepth;
+            if (depth < 0)
             {
-                if (!participantKeys.Contains(pair.Key))
-                    preserved[pair.Key] = pair.Value;
+                _suppressDepth = 0;
+                throw new InvalidOperationException("SuppressNotifications dispose called too many times.");
             }
 
-            var prepared = new (ISessionParticipant Participant, object? Deserialized, byte[]? Bytes)[
+            if (depth != 0)
+                return;
+
+            participants = _participants;
+        }
+
+        List<Exception>? exceptions = null;
+        for (var i = 0; i < participants.Length; i++)
+            participants[i].FlushPendingNotifications(ref exceptions);
+
+        FlushDirtyNotifications(ref exceptions);
+        RethrowIfAny(exceptions);
+    }
+
+    private void EnterOperation()
+    {
+        lock (_mutationLock)
+        {
+            ThrowIfClosingOrClosedLocked();
+            _activeOperations++;
+        }
+    }
+
+    private void ExitOperation()
+    {
+        TaskCompletionSource<bool>? drainToComplete = null;
+        lock (_mutationLock)
+        {
+            _activeOperations--;
+            if (_activeOperations == 0 && _lifecycleState == SessionLifecycleState.Closing)
+                drainToComplete = _drainTcs;
+        }
+
+        drainToComplete?.TrySetResult(true);
+    }
+
+    private async Task RunDisposeCoreAsync(
+        TaskCompletionSource<bool>? drainTcs,
+        TaskCompletionSource<bool> completionTcs
+    )
+    {
+        List<Exception>? disposeFailures = null;
+        try
+        {
+            if (drainTcs is not null)
+                await drainTcs.Task.ConfigureAwait(false);
+
+            if (AutoCommitOnDispose && IsDirty)
+            {
+                var gateAcquired = false;
+                try
+                {
+                    await _operationGate.WaitAsync().ConfigureAwait(false);
+                    gateAcquired = true;
+                    await CommitWithRetriesAsync(CancellationToken.None).ConfigureAwait(false);
+                }
+                finally
+                {
+                    if (gateAcquired)
+                        _operationGate.Release();
+                }
+            }
+        }
+        catch (Exception ex)
+        {
+            disposeFailures ??= new List<Exception>();
+            disposeFailures.Add(ex);
+        }
+
+        try
+        {
+            await DisposeAsyncCore().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            disposeFailures ??= new List<Exception>();
+            disposeFailures.Add(ex);
+        }
+        finally
+        {
+            lock (_mutationLock)
+            {
+                _lifecycleState = SessionLifecycleState.Closed;
+                _drainTcs = null;
+            }
+
+            _operationGate.Dispose();
+        }
+
+        if (disposeFailures is not null)
+        {
+            var failure = disposeFailures.Count == 1 ? disposeFailures[0] : new AggregateException(disposeFailures);
+            completionTcs.TrySetException(failure);
+        }
+        else
+        {
+            completionTcs.TrySetResult(true);
+        }
+    }
+
+    private async ValueTask<LoadResult> LoadCoreAsync(bool discardUnsavedChanges, CancellationToken cancellationToken)
+    {
+        EnterOperation();
+        var gateAcquired = false;
+        try
+        {
+            ISessionParticipant[] participants;
+            long[] initialVersions;
+            bool wasDirtyAtAcceptance;
+            lock (_mutationLock)
+            {
+                participants = _participants;
+                initialVersions = new long[participants.Length];
+                for (var i = 0; i < participants.Length; i++)
+                    initialVersions[i] = participants[i].VersionUnsafe;
+                wasDirtyAtAcceptance = _dirtyCount > 0;
+            }
+
+            if (!discardUnsavedChanges && wasDirtyAtAcceptance)
+            {
+                throw new InvalidOperationException(
+                    "Cannot load into a session with unsaved changes. Commit or explicitly discard changes first."
+                );
+            }
+
+            await _operationGate.WaitAsync(cancellationToken).ConfigureAwait(false);
+            gateAcquired = true;
+
+            bool wasLoaded;
+            lock (_mutationLock)
+            {
+                if (!ReferenceEquals(_participants, participants))
+                {
+                    throw new InvalidOperationException(
+                        "The session participant set changed while loading; the load was aborted."
+                    );
+                }
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    if (participants[i].VersionUnsafe != initialVersions[i])
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
+                    }
+                }
+
+                if (!discardUnsavedChanges && _dirtyCount > 0)
+                {
+                    throw new InvalidOperationException(
+                        "Cannot load into a session with unsaved changes. Commit or explicitly discard changes first."
+                    );
+                }
+
+                wasLoaded = _isLoaded;
+            }
+
+            SaveBundle? bundle;
+            long? loadedGeneration = null;
+            if (_backend is IVersionedSaveBackend versionedBackend)
+            {
+                var readResult = await versionedBackend.ReadDetailedAsync(cancellationToken).ConfigureAwait(false);
+                bundle = readResult.Bundle;
+                loadedGeneration = readResult.Metadata is not null ? readResult.Metadata.Generation : 0L;
+            }
+            else
+            {
+                bundle = await _backend.ReadAsync(cancellationToken).ConfigureAwait(false);
+            }
+
+            var resetMissingToDefault = wasLoaded || discardUnsavedChanges;
+            var prepared = new (ISessionParticipant Participant, object? Value, byte[]? Bytes, bool ShouldApply)[
                 participants.Length
             ];
 
+            Dictionary<string, byte[]> preserved;
+            int loadedFormatVersion;
+            LoadResult loadResult;
+
+            if (bundle is null)
+            {
+                preserved = new Dictionary<string, byte[]>();
+                loadedFormatVersion = 0;
+                loadResult = LoadResult.NotFound;
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (resetMissingToDefault)
+                    {
+                        var defaultValue = participants[i].CreateDefaultValue();
+                        prepared[i] = (participants[i], defaultValue, null, true);
+                    }
+                    else
+                    {
+                        prepared[i] = (participants[i], null, null, false);
+                    }
+                }
+            }
+            else
+            {
+                bundle = ApplyMigrations(bundle);
+                loadedFormatVersion = bundle.FormatVersion;
+                loadResult = new LoadResult(Found: true, FormatVersion: loadedFormatVersion);
+
+                var participantKeys = new HashSet<string>(participants.Length);
+                foreach (var p in participants)
+                    participantKeys.Add(p.Key);
+
+                preserved = new Dictionary<string, byte[]>(bundle.Documents.Count);
+                foreach (var pair in bundle.Documents)
+                {
+                    if (!participantKeys.Contains(pair.Key))
+                        preserved[pair.Key] = pair.Value;
+                }
+
+                await PrepareLoadedParticipantsAsync(
+                        participants,
+                        bundle,
+                        resetMissingToDefault,
+                        prepared,
+                        cancellationToken
+                    )
+                    .ConfigureAwait(false);
+            }
+
+            cancellationToken.ThrowIfCancellationRequested();
+
+            Action? loadedHandlers;
+            lock (_mutationLock)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+
+                if (!ReferenceEquals(_participants, participants))
+                {
+                    throw new InvalidOperationException(
+                        "The session participant set changed while loading; the load was aborted."
+                    );
+                }
+
+                for (var i = 0; i < participants.Length; i++)
+                {
+                    if (participants[i].VersionUnsafe != initialVersions[i])
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
+                    }
+
+                    if (!discardUnsavedChanges && participants[i].IsDirtyUnsafe)
+                    {
+                        throw new InvalidOperationException(
+                            "The session was modified while loading; the load was aborted."
+                        );
+                    }
+                }
+
+                _preservedDocuments = preserved;
+                for (var i = 0; i < prepared.Length; i++)
+                {
+                    var item = prepared[i];
+                    if (item.ShouldApply)
+                        item.Participant.ApplyLoadedLocked(item.Value!, item.Bytes);
+                    else
+                        item.Participant.MarkCleanLocked();
+                }
+
+                Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
+                _lastLoadedFormatVersion = loadedFormatVersion;
+                _knownBackendGeneration = loadedGeneration;
+                _isLoaded = true;
+                loadedHandlers = Loaded;
+            }
+
+            await DispatchOperationNotificationsAsync(
+                    discardUnsavedChanges ? "ReloadDiscardingChanges" : "Load",
+                    loadedHandlers,
+                    loadResult
+                )
+                .ConfigureAwait(false);
+
+            return loadResult;
+        }
+        finally
+        {
+            if (gateAcquired)
+                _operationGate.Release();
+            ExitOperation();
+        }
+    }
+
+    private static async Task PrepareLoadedParticipantsAsync(
+        ISessionParticipant[] participants,
+        SaveBundle bundle,
+        bool resetMissingToDefault,
+        (ISessionParticipant Participant, object? Value, byte[]? Bytes, bool ShouldApply)[] prepared,
+        CancellationToken cancellationToken
+    )
+    {
 #if UNITY_WEBGL && !UNITY_EDITOR
+        for (var i = 0; i < participants.Length; i++)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            var participant = participants[i];
+            if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
+                prepared[i] = (participant, participant.Deserialize(bytes), bytes, true);
+            else if (resetMissingToDefault)
+                prepared[i] = (participant, participant.CreateDefaultValue(), null, true);
+            else
+                prepared[i] = (participant, null, null, false);
+        }
+
+        await Task.CompletedTask.ConfigureAwait(false);
+#else
+        var loadableCount = 0;
+        for (var i = 0; i < participants.Length; i++)
+        {
+            if (bundle.Documents.ContainsKey(participants[i].Key))
+                loadableCount++;
+        }
+
+        if (loadableCount <= 1)
+        {
             for (var i = 0; i < participants.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
                 var participant = participants[i];
                 if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
-                    prepared[i] = (participant, participant.Deserialize(bytes), bytes);
+                    prepared[i] = (participant, participant.Deserialize(bytes), bytes, true);
+                else if (resetMissingToDefault)
+                    prepared[i] = (participant, participant.CreateDefaultValue(), null, true);
                 else
-                    prepared[i] = (participant, null, null);
+                    prepared[i] = (participant, null, null, false);
             }
-#else
-            var loadableCount = 0;
+            return;
+        }
+
+        var tasks = new List<Task<(int Index, object Deserialized, byte[] Bytes)>>(loadableCount);
+        Exception? syncFailure = null;
+        try
+        {
             for (var i = 0; i < participants.Length; i++)
             {
-                if (bundle.Documents.ContainsKey(participants[i].Key))
-                    loadableCount++;
-            }
-
-            if (loadableCount <= 1)
-            {
-                for (var i = 0; i < participants.Length; i++)
+                cancellationToken.ThrowIfCancellationRequested();
+                var participant = participants[i];
+                if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
                 {
-                    cancellationToken.ThrowIfCancellationRequested();
-                    var participant = participants[i];
-                    if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
-                        prepared[i] = (participant, participant.Deserialize(bytes), bytes);
-                    else
-                        prepared[i] = (participant, null, null);
+                    var index = i;
+                    var (p, b) = (participant, bytes);
+                    tasks.Add(Task.Run(() => (index, p.Deserialize(b), b), cancellationToken));
                 }
-            }
-            else
-            {
-                var tasks = new List<Task<(int Index, object Deserialized, byte[] Bytes)>>(loadableCount);
-                for (var i = 0; i < participants.Length; i++)
+                else if (resetMissingToDefault)
                 {
-                    var participant = participants[i];
-                    if (bundle.Documents.TryGetValue(participant.Key, out var bytes))
-                    {
-                        var index = i;
-                        var (p, b) = (participant, bytes);
-                        tasks.Add(Task.Run(() => (index, p.Deserialize(b), b), cancellationToken));
-                    }
-                    else
-                    {
-                        prepared[i] = (participant, null, null);
-                    }
+                    prepared[i] = (participant, participant.CreateDefaultValue(), null, true);
                 }
-
-                await Task.WhenAll(tasks).ConfigureAwait(false);
-
-                foreach (var task in tasks)
-                {
-                    var (index, deserialized, bytes) = task.Result;
-                    prepared[index] = (participants[index], deserialized, bytes);
-                }
-            }
-#endif
-
-            Volatile.Write(ref _preservedDocuments, preserved);
-            foreach (var (participant, deserialized, bytes) in prepared)
-            {
-                if (deserialized is not null)
-                    participant.ApplyLoaded(deserialized, bytes!);
                 else
-                    participant.MarkClean();
-            }
-
-            Volatile.Write(ref _lastLoadedFormatVersion, bundle.FormatVersion);
-            _isLoaded = true;
-            Loaded?.Invoke();
-            PublishDirty(force: true);
-            return new LoadResult(Found: true, FormatVersion: bundle.FormatVersion);
-        }
-        finally
-        {
-            _commitGate.Release();
-        }
-    }
-
-    public async ValueTask CommitAsync(CancellationToken cancellationToken = default)
-    {
-        if (!AnyDirty(Volatile.Read(ref _participants)))
-            return;
-
-        await _commitGate.WaitAsync(cancellationToken).ConfigureAwait(false);
-        try
-        {
-            for (var attempt = 1; ; attempt++)
-            {
-                try
                 {
-                    await CommitCoreAsync(cancellationToken).ConfigureAwait(false);
-                    return;
-                }
-                catch (CommitConflictException) when (attempt < MaxCommitAttempts) { }
-                catch (CommitConflictException)
-                {
-                    throw new InvalidOperationException(
-                        "The session kept changing while a commit was being validated; the commit was aborted."
-                    );
+                    prepared[i] = (participant, null, null, false);
                 }
             }
         }
-        finally
+        catch (Exception ex)
         {
-            _commitGate.Release();
-        }
-    }
-
-    public virtual ValueTask DisposeAsync()
-    {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
-            return default;
-
-        _commitGate.Dispose();
-        return default;
-    }
-
-    internal void EndSuppress()
-    {
-        var depth = Interlocked.Decrement(ref _suppressDepth);
-        if (depth < 0)
-        {
-            Interlocked.Exchange(ref _suppressDepth, 0);
-            throw new InvalidOperationException("SuppressNotifications dispose called too many times.");
+            syncFailure = ex;
         }
 
-        if (depth != 0)
-            return;
-
-        List<Exception>? exceptions = null;
-        try
-        {
-            foreach (var p in Volatile.Read(ref _participants))
-            {
-                try
-                {
-                    p.FlushPendingNotifications();
-                }
-                catch (Exception ex)
-                {
-                    exceptions ??= new List<Exception>();
-                    exceptions.Add(ex);
-                }
-            }
-        }
-        finally
+        if (tasks.Count > 0)
         {
             try
             {
-                PublishDirty(force: false);
+                await Task.WhenAll(tasks).ConfigureAwait(false);
             }
-            catch (Exception ex)
+            catch
             {
-                exceptions ??= new List<Exception>();
-                exceptions.Add(ex);
+                var failure = CollectTaskFailure(syncFailure, tasks);
+                ExceptionDispatchInfo.Capture(failure).Throw();
             }
         }
 
-        if (exceptions is not null)
+        if (syncFailure is not null)
+            ExceptionDispatchInfo.Capture(syncFailure).Throw();
+
+        foreach (var task in tasks)
         {
-            if (exceptions.Count == 1)
-                ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
-            throw new AggregateException(exceptions);
+            var (index, deserialized, bytes) = task.Result;
+            prepared[index] = (participants[index], deserialized, bytes, true);
+        }
+#endif
+    }
+
+    private async ValueTask CommitWithRetriesAsync(CancellationToken cancellationToken)
+    {
+        for (var attempt = 1; ; attempt++)
+        {
+            try
+            {
+                await CommitCoreAsync(cancellationToken).ConfigureAwait(false);
+                return;
+            }
+            catch (CommitConflictException) when (attempt < MaxCommitAttempts) { }
+            catch (CommitConflictException)
+            {
+                throw new InvalidOperationException(
+                    "The session kept changing while a commit was being validated; the commit was aborted."
+                );
+            }
         }
     }
 
@@ -350,195 +797,422 @@ public abstract class SaveSession : ISaveSession
     {
         cancellationToken.ThrowIfCancellationRequested();
 
-        var participants = Volatile.Read(ref _participants);
-        if (!AnyDirty(participants))
-            return;
+        ISessionParticipant[] participants;
+        ISaveValidator[] validators;
+        long[] capturedVersions;
+        bool[] capturedDirty;
+        Dictionary<string, byte[]> preservedSnapshot;
+        long? expectedGeneration;
 
-        foreach (var validator in Volatile.Read(ref _validators))
+        lock (_mutationLock)
+        {
+            participants = _participants;
+            validators = _validators;
+            capturedVersions = new long[participants.Length];
+            capturedDirty = new bool[participants.Length];
+
+            var anyDirty = false;
+            for (var i = 0; i < participants.Length; i++)
+            {
+                var p = participants[i];
+                capturedVersions[i] = p.VersionUnsafe;
+                var isDirty = p.IsDirtyUnsafe;
+                capturedDirty[i] = isDirty;
+                if (isDirty)
+                    anyDirty = true;
+            }
+
+            if (!anyDirty)
+                return;
+
+            preservedSnapshot = new Dictionary<string, byte[]>(_preservedDocuments);
+            expectedGeneration = _knownBackendGeneration;
+        }
+
+        foreach (var validator in validators)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
             validator.Validate(this);
+        }
 
-        var current = Volatile.Read(ref _participants);
-        if (!AnyDirty(current))
-            return;
+        var capturedValues = new object?[participants.Length];
+        var capturedCachedBytes = new byte[]?[participants.Length];
+        lock (_mutationLock)
+        {
+            if (!ReferenceEquals(_participants, participants) || !ReferenceEquals(_validators, validators))
+                throw new CommitConflictException();
 
-        var scratch = Interlocked.Exchange(ref _snapshotScratch, null);
-        var snapshot =
-            scratch is not null && scratch.Length == current.Length
-                ? scratch
-                : new (ISessionParticipant, long, byte[])[current.Length];
-        var allDocuments = Interlocked.Exchange(ref _documentsScratch, null)
-            ?? new Dictionary<string, byte[]>(current.Length);
+            for (var i = 0; i < participants.Length; i++)
+            {
+                var p = participants[i];
+                if (p.VersionUnsafe != capturedVersions[i] || p.IsDirtyUnsafe != capturedDirty[i])
+                    throw new CommitConflictException();
 
-        foreach (var pair in Volatile.Read(ref _preservedDocuments))
+                capturedValues[i] = p.CaptureValueForCommitLocked(capturedDirty[i], out capturedCachedBytes[i]);
+            }
+        }
+
+        var serializedBytes = new byte[]?[participants.Length];
+        var allDocuments = new Dictionary<string, byte[]>(preservedSnapshot.Count + participants.Length);
+        foreach (var pair in preservedSnapshot)
             allDocuments[pair.Key] = pair.Value;
 
 #if UNITY_WEBGL && !UNITY_EDITOR
-        for (var i = 0; i < current.Length; i++)
+        for (var i = 0; i < participants.Length; i++)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            var p = current[i];
-            var version = p.Version;
-            p.Validate();
-            var bytes = p.GetBytes();
-            if (p.Version != version)
-                throw new CommitConflictException();
-            snapshot[i] = (p, version, bytes);
-            allDocuments[p.Key] = bytes;
+            var bytes = participants[i].ValidateAndSerialize(capturedValues[i], capturedCachedBytes[i]);
+            serializedBytes[i] = bytes;
+            allDocuments[participants[i].Key] = bytes;
         }
 #else
         var dirtyCount = 0;
-        foreach (var p in current)
+        for (var i = 0; i < capturedDirty.Length; i++)
         {
-            if (p.IsDirty)
+            if (capturedDirty[i])
                 dirtyCount++;
         }
 
         if (dirtyCount <= 1)
         {
-            for (var i = 0; i < current.Length; i++)
+            for (var i = 0; i < participants.Length; i++)
             {
                 cancellationToken.ThrowIfCancellationRequested();
-                var p = current[i];
-                var version = p.Version;
-                p.Validate();
-                var bytes = p.GetBytes();
-                if (p.Version != version)
-                    throw new CommitConflictException();
-                snapshot[i] = (p, version, bytes);
-                allDocuments[p.Key] = bytes;
+                var bytes = participants[i].ValidateAndSerialize(capturedValues[i], capturedCachedBytes[i]);
+                serializedBytes[i] = bytes;
+                allDocuments[participants[i].Key] = bytes;
             }
         }
         else
         {
-            var tasks = new List<Task<(int Index, long Version, byte[] Bytes)>>(dirtyCount);
-            for (var i = 0; i < current.Length; i++)
+            var tasks = new List<Task<(int Index, byte[] Bytes)>>(dirtyCount);
+            Exception? syncFailure = null;
+            try
             {
-                var p = current[i];
-                if (p.IsDirty)
+                for (var i = 0; i < participants.Length; i++)
                 {
-                    var index = i;
-                    tasks.Add(
-                        Task.Run(
-                            () =>
-                            {
-                                var version = p.Version;
-                                p.Validate();
-                                var bytes = p.GetBytes();
-                                if (p.Version != version)
-                                    throw new CommitConflictException();
-                                return (index, version, bytes);
-                            },
-                            cancellationToken
-                        )
-                    );
+                    cancellationToken.ThrowIfCancellationRequested();
+                    var p = participants[i];
+                    var value = capturedValues[i];
+                    var cached = capturedCachedBytes[i];
+                    if (capturedDirty[i])
+                    {
+                        var index = i;
+                        tasks.Add(Task.Run(() => (index, p.ValidateAndSerialize(value, cached)), cancellationToken));
+                    }
+                    else
+                    {
+                        var bytes = p.ValidateAndSerialize(value, cached);
+                        serializedBytes[i] = bytes;
+                        allDocuments[p.Key] = bytes;
+                    }
                 }
-                else
+            }
+            catch (Exception ex)
+            {
+                syncFailure = ex;
+            }
+
+            if (tasks.Count > 0)
+            {
+                try
                 {
-                    var version = p.Version;
-                    p.Validate();
-                    var bytes = p.GetBytes();
-                    if (p.Version != version)
-                        throw new CommitConflictException();
-                    snapshot[i] = (p, version, bytes);
-                    allDocuments[p.Key] = bytes;
+                    await Task.WhenAll(tasks).ConfigureAwait(false);
+                }
+                catch
+                {
+                    var failure = CollectTaskFailure(syncFailure, tasks);
+                    ExceptionDispatchInfo.Capture(failure).Throw();
                 }
             }
 
-            await Task.WhenAll(tasks).ConfigureAwait(false);
+            if (syncFailure is not null)
+                ExceptionDispatchInfo.Capture(syncFailure).Throw();
 
             foreach (var task in tasks)
             {
-                var (index, version, bytes) = task.Result;
-                var p = current[index];
-                snapshot[index] = (p, version, bytes);
-                allDocuments[p.Key] = bytes;
+                var (index, bytes) = task.Result;
+                serializedBytes[index] = bytes;
+                allDocuments[participants[index].Key] = bytes;
             }
         }
 #endif
 
-        foreach (var (participant, version, _) in snapshot)
+        lock (_mutationLock)
         {
-            if (participant.Version != version)
+            if (!ReferenceEquals(_participants, participants) || !ReferenceEquals(_validators, validators))
                 throw new CommitConflictException();
+
+            for (var i = 0; i < participants.Length; i++)
+            {
+                var p = participants[i];
+                if (p.VersionUnsafe != capturedVersions[i] || p.IsDirtyUnsafe != capturedDirty[i])
+                    throw new CommitConflictException();
+            }
         }
 
         var bundle = new SaveBundle(CurrentFormatVersion, allDocuments);
-        await _backend.WriteAsync(bundle, cancellationToken).ConfigureAwait(false);
+        long? committedGeneration = null;
+        if (_backend is IVersionedSaveBackend versionedBackend)
+        {
+            var writeResult = await versionedBackend
+                .WriteConditionalAsync(bundle, expectedGeneration, cancellationToken)
+                .ConfigureAwait(false);
+            committedGeneration = writeResult.Stamp.Generation;
+        }
+        else
+        {
+            await _backend.WriteAsync(bundle, cancellationToken).ConfigureAwait(false);
+        }
 
-        foreach (var (participant, version, bytes) in snapshot)
-            participant.MarkCleanAt(version, bytes);
+        Action? committedHandlers;
+        lock (_mutationLock)
+        {
+            for (var i = 0; i < participants.Length; i++)
+                participants[i].MarkCleanAtLocked(capturedVersions[i], serializedBytes[i]!);
 
-        Array.Clear(snapshot, 0, snapshot.Length);
-        Volatile.Write(ref _snapshotScratch, snapshot);
+            Volatile.Write(ref _dirtyCount, CountDirtyUnsafe(_participants));
+            if (committedGeneration.HasValue)
+                _knownBackendGeneration = committedGeneration;
+            committedHandlers = Committed;
+        }
 
-        allDocuments.Clear();
-        Volatile.Write(ref _documentsScratch, allDocuments);
-
-        Committed?.Invoke();
-        PublishDirty(force: true);
+        await DispatchOperationNotificationsAsync("Commit", committedHandlers, loadResult: null).ConfigureAwait(false);
     }
 
-    private bool IsNotificationSuppressed() => Volatile.Read(ref _suppressDepth) > 0;
-
-    private bool OnMutated()
+    private ValueTask DispatchOperationNotificationsAsync(
+        string operation,
+        Action? primaryHandlers,
+        LoadResult? loadResult
+    )
     {
-        var suppressed = IsNotificationSuppressed();
-        if (!suppressed && Interlocked.Exchange(ref _lastDirtyNotified, 1) == 0)
-            DirtyChanged?.Invoke(true);
-        return suppressed;
+        var context = _notificationContext;
+        if (context is null || ReferenceEquals(SynchronizationContext.Current, context))
+        {
+            InvokeOperationNotifications(operation, primaryHandlers, loadResult);
+            return default;
+        }
+
+        var tcs = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var work = new OperationNotificationWork(this, operation, primaryHandlers, loadResult, tcs);
+        try
+        {
+            context.Post(_dispatchOperationNotificationsCallback, work);
+        }
+        catch (Exception ex)
+        {
+            throw new SaveNotificationException(operation, IsDirty, ex, loadResult);
+        }
+
+        return new ValueTask(tcs.Task);
     }
 
-    private void PublishDirty(bool force)
+    private void InvokeOperationNotifications(string operation, Action? primaryHandlers, LoadResult? loadResult)
     {
-        var dirty = IsDirty ? 1 : 0;
-        var previous = Interlocked.Exchange(ref _lastDirtyNotified, dirty);
-        if (!force && previous == dirty)
-            return;
-        DirtyChanged?.Invoke(dirty != 0);
+        List<Exception>? exceptions = null;
+        InvokeSubscribers(primaryHandlers, ref exceptions);
+        FlushDirtyNotificationsInline(ref exceptions, forceNotifyIfClean: loadResult.HasValue);
+        if (exceptions is not null)
+        {
+            var isDirtyNow = IsDirty;
+            var inner = exceptions.Count == 1 ? exceptions[0] : new AggregateException(exceptions);
+            throw new SaveNotificationException(operation, isDirtyNow, inner, loadResult);
+        }
     }
 
-    private void EnsureKeyUnique(string key)
+    private void FlushDirtyNotificationsInline(ref List<Exception>? exceptions, bool forceNotifyIfClean = false)
+    {
+        var forceClean = forceNotifyIfClean;
+        while (true)
+        {
+            bool targetDirty;
+            Action<bool>? handlers;
+            lock (_mutationLock)
+            {
+                if (_suppressDepth > 0 || _dirtyDispatchActive)
+                    return;
+
+                var currentDirty = _dirtyCount > 0;
+                if (currentDirty == _lastDirtyNotified && !(forceClean && !currentDirty))
+                    return;
+
+                forceClean = false;
+                _dirtyDispatchActive = true;
+                _lastDirtyNotified = currentDirty;
+                targetDirty = currentDirty;
+                handlers = DirtyChanged;
+            }
+
+            try
+            {
+                InvokeSubscribers(handlers, targetDirty, ref exceptions);
+            }
+            finally
+            {
+                lock (_mutationLock)
+                    _dirtyDispatchActive = false;
+            }
+        }
+    }
+
+    private void EnsureKeyUniqueLocked(string key)
     {
         foreach (var p in _participants)
         {
             if (string.Equals(p.Key, key, StringComparison.Ordinal))
+            {
                 throw new InvalidOperationException(
                     $"A document with key '{key}' is already registered on this session."
                 );
+            }
         }
     }
 
-    private void AppendParticipant(ISessionParticipant participant)
+    private void AppendParticipantLocked(ISessionParticipant participant)
     {
         var current = _participants;
         var next = new ISessionParticipant[current.Length + 1];
         Array.Copy(current, next, current.Length);
         next[current.Length] = participant;
-        Volatile.Write(ref _participants, next);
+        _participants = next;
 
         var nextKeys = new string[next.Length];
         for (var i = 0; i < next.Length; i++)
             nextKeys[i] = next[i].Key;
-        Volatile.Write(ref _documentKeys, nextKeys);
+        _documentKeys = nextKeys;
     }
 
-    private static bool AnyDirty(ISessionParticipant[] participants)
+    private static int CountDirtyUnsafe(ISessionParticipant[] participants)
     {
-        foreach (var p in participants)
+        var count = 0;
+        for (var i = 0; i < participants.Length; i++)
         {
-            if (p.IsDirty)
-                return true;
+            if (participants[i].IsDirtyUnsafe)
+                count++;
         }
-        return false;
+        return count;
     }
+
+    internal static void InvokeSubscribers(Action? multicast, ref List<Exception>? exceptions)
+    {
+        if (multicast is null)
+            return;
+
+        var list = multicast.GetInvocationList();
+        if (list.Length == 1)
+        {
+            try
+            {
+                multicast.Invoke();
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+            return;
+        }
+
+        for (var i = 0; i < list.Length; i++)
+        {
+            try
+            {
+                ((Action)list[i]).Invoke();
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+        }
+    }
+
+    internal static void InvokeSubscribers<TArg>(Action<TArg>? multicast, TArg arg, ref List<Exception>? exceptions)
+    {
+        if (multicast is null)
+            return;
+
+        var list = multicast.GetInvocationList();
+        if (list.Length == 1)
+        {
+            try
+            {
+                multicast.Invoke(arg);
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+            return;
+        }
+
+        for (var i = 0; i < list.Length; i++)
+        {
+            try
+            {
+                ((Action<TArg>)list[i]).Invoke(arg);
+            }
+            catch (Exception ex)
+            {
+                exceptions ??= new List<Exception>();
+                exceptions.Add(ex);
+            }
+        }
+    }
+
+    internal static void RethrowIfAny(List<Exception>? exceptions)
+    {
+        if (exceptions is null || exceptions.Count == 0)
+            return;
+
+        if (exceptions.Count == 1)
+            ExceptionDispatchInfo.Capture(exceptions[0]).Throw();
+
+        throw new AggregateException(exceptions);
+    }
+
+#if !(UNITY_WEBGL && !UNITY_EDITOR)
+    private static Exception CollectTaskFailure<TResult>(Exception? syncFailure, List<Task<TResult>> tasks)
+    {
+        Exception? firstRealFailure = syncFailure is not null and not CommitConflictException ? syncFailure : null;
+        Exception? firstConflict = syncFailure as CommitConflictException;
+
+        foreach (var task in tasks)
+        {
+            if (task.IsFaulted)
+            {
+                var agg = task.Exception;
+                if (agg is not null)
+                {
+                    foreach (var inner in agg.InnerExceptions)
+                    {
+                        if (inner is CommitConflictException)
+                            firstConflict ??= inner;
+                        else
+                            firstRealFailure ??= inner;
+                    }
+                }
+            }
+            else if (task.IsCanceled)
+            {
+                firstRealFailure ??= new TaskCanceledException(task);
+            }
+        }
+
+        return firstRealFailure ?? firstConflict ?? new InvalidOperationException("A parallel save operation failed.");
+    }
+#endif
 
     private SaveBundle ApplyMigrations(SaveBundle bundle)
     {
         var version = bundle.FormatVersion;
         if (version > CurrentFormatVersion)
+        {
             throw new InvalidDataException(
                 $"Save format version {version} is newer than supported version {CurrentFormatVersion}."
             );
+        }
 
         while (version < CurrentFormatVersion)
         {
@@ -552,19 +1226,25 @@ public abstract class SaveSession : ISaveSession
             }
 
             if (migration is null)
+            {
                 throw new InvalidDataException(
                     $"No migration registered from save format version {version} to {CurrentFormatVersion}."
                 );
+            }
 
             if (migration.ToVersion <= version)
+            {
                 throw new InvalidOperationException(
                     $"Migration {migration.FromVersion}->{migration.ToVersion} does not advance the format version."
                 );
+            }
 
             if (migration.ToVersion > CurrentFormatVersion)
+            {
                 throw new InvalidOperationException(
                     $"Migration {migration.FromVersion}->{migration.ToVersion} targets version {migration.ToVersion}, which exceeds supported version {CurrentFormatVersion}."
                 );
+            }
 
             bundle = migration.Migrate(bundle)
                 ?? throw new InvalidOperationException(
@@ -572,17 +1252,21 @@ public abstract class SaveSession : ISaveSession
                 );
 
             if (bundle.FormatVersion != migration.ToVersion)
+            {
                 throw new InvalidOperationException(
                     $"Migration {migration.FromVersion}->{migration.ToVersion} produced format version {bundle.FormatVersion}."
                 );
+            }
 
             version = bundle.FormatVersion;
         }
 
         if (version != CurrentFormatVersion)
+        {
             throw new InvalidOperationException(
                 $"Migration chain ended at format version {version}, expected {CurrentFormatVersion}."
             );
+        }
 
         return bundle;
     }
@@ -646,21 +1330,35 @@ public abstract class SaveSession : ISaveSession
     private interface ISessionParticipant
     {
         string Key { get; }
-        bool IsDirty { get; }
-        long Version { get; }
-        byte[] GetBytes();
+        bool IsDirtyUnsafe { get; }
+        long VersionUnsafe { get; }
+        object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes);
+        byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes);
         object Deserialize(byte[] bytes);
-        void ApplyLoaded(object deserialized, byte[] bytes);
-        void MarkClean();
-        void MarkCleanAt(long version, byte[] committedBytes);
-        void ResetToDefault();
-        void Validate();
-        void FlushPendingNotifications();
+        object CreateDefaultValue();
+        void ApplyLoadedLocked(object value, byte[]? bytes);
+        void MarkCleanLocked();
+        void MarkCleanAtLocked(long version, byte[] committedBytes);
+        void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification);
+        void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions);
+        void FlushPendingNotifications(ref List<Exception>? exceptions);
     }
 
     private sealed class DocumentParticipant<T> : ISessionParticipant
         where T : class
     {
+        private sealed class ResetNotification
+        {
+            public ResetNotification(Action<DocChange<T>> handlers, DocChange<T> change)
+            {
+                Handlers = handlers;
+                Change = change;
+            }
+
+            public Action<DocChange<T>> Handlers { get; }
+            public DocChange<T> Change { get; }
+        }
+
         private static readonly bool _isValidatable = typeof(IValidatable).IsAssignableFrom(typeof(T));
         private readonly DocStore<T> _store;
         private byte[]? _cachedBytes;
@@ -672,21 +1370,26 @@ public abstract class SaveSession : ISaveSession
         }
 
         public string Key { get; }
-        public bool IsDirty => _store.IsDirty;
-        public long Version => _store.Version;
+        public bool IsDirtyUnsafe => _store.IsDirtyUnsafe;
+        public long VersionUnsafe => _store.VersionUnsafe;
 
-        public byte[] GetBytes()
+        public object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes)
         {
-            if (!IsDirty && _cachedBytes is not null)
-                return _cachedBytes;
+            cachedBytes = !isDirty ? _cachedBytes : null;
+            if (cachedBytes is not null && !_isValidatable)
+                return null;
+            return _store.ValueUnsafe;
+        }
 
-            var versionBefore = _store.Version;
-            var bytes = MemoryPackSerializer.Serialize(_store.Value);
-            if (_store.Version != versionBefore)
-                throw new CommitConflictException();
+        public byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes)
+        {
+            if (_isValidatable && capturedValue is IValidatable validatable)
+                validatable.Validate();
 
-            _cachedBytes = bytes;
-            return bytes;
+            if (cachedBytes is not null)
+                return cachedBytes;
+
+            return MemoryPackSerializer.Serialize((T)capturedValue!);
         }
 
         public object Deserialize(byte[] bytes)
@@ -695,34 +1398,40 @@ public abstract class SaveSession : ISaveSession
                 ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
         }
 
-        public void ApplyLoaded(object deserialized, byte[] bytes)
+        public object CreateDefaultValue() => _store.CreateInitialValue();
+
+        public void ApplyLoadedLocked(object value, byte[]? bytes)
         {
-            _store.ReplaceFromLoad((T)deserialized);
+            _store.ApplyLoadedLocked((T)value);
             _cachedBytes = bytes;
         }
 
-        public void MarkClean()
+        public void MarkCleanLocked()
         {
-            _store.MarkClean();
+            _store.MarkCleanLocked();
             _cachedBytes = null;
         }
 
-        public void MarkCleanAt(long version, byte[] committedBytes)
+        public void MarkCleanAtLocked(long version, byte[] committedBytes)
         {
-            _store.MarkCleanAt(version);
-            if (!IsDirty)
+            if (_store.MarkCleanAtLocked(version))
                 _cachedBytes = committedBytes;
         }
 
-        public void ResetToDefault() => _store.ResetToDefault();
-
-        public void Validate()
+        public void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification)
         {
-            if (_isValidatable && _store.Value is IValidatable validatable)
-                validatable.Validate();
+            _store.ApplyResetLocked((T)defaultValue, suppressed, out var change, out var handlers);
+            pendingNotification = handlers is not null ? new ResetNotification(handlers, change) : null;
         }
 
-        public void FlushPendingNotifications() => _store.FlushPendingNotifications();
+        public void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions)
+        {
+            if (pendingNotification is ResetNotification notification)
+                InvokeSubscribers(notification.Handlers, notification.Change, ref exceptions);
+        }
+
+        public void FlushPendingNotifications(ref List<Exception>? exceptions) =>
+            _store.FlushPendingNotifications(ref exceptions);
     }
 
     private sealed class CollectionParticipant<TKey, T> : ISessionParticipant
@@ -740,62 +1449,86 @@ public abstract class SaveSession : ISaveSession
         }
 
         public string Key { get; }
-        public bool IsDirty => _store.IsDirty;
-        public long Version => _store.Version;
+        public bool IsDirtyUnsafe => _store.IsDirtyUnsafe;
+        public long VersionUnsafe => _store.VersionUnsafe;
 
-        public byte[] GetBytes()
+        public object? CaptureValueForCommitLocked(bool isDirty, out byte[]? cachedBytes)
         {
-            if (!IsDirty && _cachedBytes is not null)
-                return _cachedBytes;
+            cachedBytes = !isDirty ? _cachedBytes : null;
+            if (cachedBytes is not null && !_isValidatable)
+                return null;
+            return _store.CreateSnapshotCopyLocked();
+        }
 
-            var versionBefore = _store.Version;
-            var bytes = MemoryPackSerializer.Serialize(_store.SnapshotItems);
-            if (_store.Version != versionBefore)
-                throw new CommitConflictException();
+        public byte[] ValidateAndSerialize(object? capturedValue, byte[]? cachedBytes)
+        {
+            if (_isValidatable && capturedValue is ConcurrentDictionary<TKey, T> validatableItems)
+            {
+                foreach (var kvp in validatableItems)
+                {
+                    if (kvp.Value is IValidatable validatable)
+                        validatable.Validate();
+                }
+            }
 
-            _cachedBytes = bytes;
-            return bytes;
+            if (cachedBytes is not null)
+                return cachedBytes;
+
+            return MemoryPackSerializer.Serialize((ConcurrentDictionary<TKey, T>)capturedValue!);
         }
 
         public object Deserialize(byte[] bytes)
         {
-            return MemoryPackSerializer.Deserialize<ConcurrentDictionary<TKey, T>>(bytes)
+            var items = MemoryPackSerializer.Deserialize<ConcurrentDictionary<TKey, T>>(bytes)
                 ?? throw new InvalidDataException($"Save data for key '{Key}' deserialized to null.");
+            _store.ValidateLoadedItems(items);
+            return items;
         }
 
-        public void ApplyLoaded(object deserialized, byte[] bytes)
+        public object CreateDefaultValue() => new ConcurrentDictionary<TKey, T>();
+
+        public void ApplyLoadedLocked(object value, byte[]? bytes)
         {
-            _store.ReplaceFromLoad((ConcurrentDictionary<TKey, T>)deserialized);
+            _store.ApplyLoadedLocked((ConcurrentDictionary<TKey, T>)value);
             _cachedBytes = bytes;
         }
 
-        public void MarkClean()
+        public void MarkCleanLocked()
         {
-            _store.MarkClean();
+            _store.MarkCleanLocked();
             _cachedBytes = null;
         }
 
-        public void MarkCleanAt(long version, byte[] committedBytes)
+        public void MarkCleanAtLocked(long version, byte[] committedBytes)
         {
-            _store.MarkCleanAt(version);
-            if (!IsDirty)
+            if (_store.MarkCleanAtLocked(version))
                 _cachedBytes = committedBytes;
         }
 
-        public void ResetToDefault() => _store.ResetToDefault();
-
-        public void Validate()
+        public void ApplyResetLocked(object defaultValue, bool suppressed, out object? pendingNotification)
         {
-            if (!_isValidatable)
-                return;
+            _store.ApplyResetLocked(
+                (ConcurrentDictionary<TKey, T>)defaultValue,
+                suppressed,
+                out var hasChange,
+                out var handlers
+            );
+            pendingNotification = hasChange ? handlers : null;
+        }
 
-            foreach (var kvp in _store.SnapshotItems)
+        public void DispatchResetNotification(object? pendingNotification, ref List<Exception>? exceptions)
+        {
+            if (pendingNotification is Action<BagChange<TKey, T>> handlers)
             {
-                if (kvp.Value is IValidatable validatable)
-                    validatable.Validate();
+                InvokeSubscribers(
+                    handlers,
+                    new BagChange<TKey, T>(default!, PlayerDataChangeKind.Cleared, null, null),
+                    ref exceptions
+                );
             }
         }
 
-        public void FlushPendingNotifications() => _store.FlushPendingNotifications();
+        public void FlushPendingNotifications(ref List<Exception>? exceptions) =>
+            _store.FlushPendingNotifications(ref exceptions);
     }
 }

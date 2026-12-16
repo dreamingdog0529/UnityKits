@@ -164,4 +164,26 @@ public class GeneratedServiceRoundtripTests
         Assert.That(reader.Profile.Value.Name, Is.EqualTo("AutoCommitted"));
         Assert.That(reader.Inventory["ring"].Count, Is.EqualTo(3));
     }
+
+    [Test]
+    public async Task GeneratedSession_AutoCommitOnDispose_DoubleDisposeIsIdempotentAndRejectsSubsequentWrites()
+    {
+        var save = new AutoCommitGameSave(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
+        save.Profile.Update(_ => new PlayerProfile { Level = 88, Name = "DisposedOnce" });
+
+        await save.DisposeAsync();
+        await save.DisposeAsync();
+
+        Assert.Throws<ObjectDisposedException>(() =>
+            save.Profile.Update(_ => new PlayerProfile { Level = 99, Name = "AfterDispose" })
+        );
+
+        await using var reader = await AutoCommitGameSave.OpenAsync(
+            new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance)
+        );
+        Assert.That(reader.Profile.Value.Level, Is.EqualTo(88));
+        Assert.That(reader.Profile.Value.Name, Is.EqualTo("DisposedOnce"));
+    }
 }

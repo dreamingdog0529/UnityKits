@@ -26,7 +26,7 @@ namespace UnityKits.Movement
 
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
-            var colliderSet = MotorColliderCache.GetOrCreateSet(in shape, filter);
+            var colliderSet = MotorColliderCache.GetOrCreateSet(entityManager.World, in shape, filter);
 
             var entity = entityManager.CreateEntity();
             var rotation = quaternion.RotateY(math.radians(yawDegrees));
@@ -81,7 +81,7 @@ namespace UnityKits.Movement
 
             ref var settings = ref settingsBlob.Value;
             var filter = filterOverride ?? CreateFilter(settings.CollisionLayers);
-            var colliderSet = MotorColliderCache.GetOrCreateSet(in shape, filter);
+            var colliderSet = MotorColliderCache.GetOrCreateSet(entityManager.World, in shape, filter);
 
             var entity = entityManager.CreateEntity();
             var rotation = quaternion.RotateY(math.radians(yawDegrees));

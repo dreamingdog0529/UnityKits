@@ -32,6 +32,8 @@ namespace UnityKits.Debug.Http
         private int _maxRequestsPerStep = DefaultMaxRequestsPerStep;
         private TimeSpan _requestTimeout = TimeSpan.FromSeconds(DefaultRequestTimeoutSeconds);
         private Func<SignalHost>? _replayHostFactory;
+        private int? _authFailureLimitAttempts;
+        private TimeSpan? _authFailureLimitWindow;
 
         internal DebugHttpServerBuilder(SignalHost host)
         {
@@ -49,6 +51,12 @@ namespace UnityKits.Debug.Http
             return this;
         }
 
+        /// <summary>
+        /// 認証用の Bearer トークンを設定する。
+        /// ローカルループバックでは未指定時の暗号学的自動生成（64 桁 hex）を基本とし、
+        /// 明示指定時は強度下限を強制しないため呼び出し側の責任で管理すること。
+        /// 非ループバックでは 64 桁 hex（4 種以上の文字を含む）の明示指定が必須。
+        /// </summary>
         public DebugHttpServerBuilder WithBearerToken(string? bearerToken)
         {
             if (bearerToken is not null && string.IsNullOrWhiteSpace(bearerToken))
@@ -82,6 +90,12 @@ namespace UnityKits.Debug.Http
             _connectionFilePath = path;
             return this;
         }
+
+        /// <summary>
+        /// ユーザー専用ディレクトリ配下の既定パス（<see cref="DebugConnectionFile.GetDefaultFilePath"/>）へ接続ファイルを出力する
+        /// </summary>
+        public DebugHttpServerBuilder WithDefaultConnectionFile() =>
+            WithConnectionFile(DebugConnectionFile.GetDefaultFilePath());
 
         public DebugHttpServerBuilder WithMaxQueuedRequests(int maxQueuedRequests)
         {
@@ -145,22 +159,60 @@ namespace UnityKits.Debug.Http
             return this;
         }
 
+        /// <summary>
+        /// リスナー全体単位での認証失敗回数制限を設定する。
+        /// 送信元ごとではなくリスナー全体でカウントするため、上限に達すると窓期間中は正規利用者にも 429 Too Many Requests が返る。
+        /// </summary>
+        public DebugHttpServerBuilder WithAuthFailureLimit(int attempts, TimeSpan window)
+        {
+            if (attempts < 1)
+            {
+                throw new ArgumentOutOfRangeException(nameof(attempts), attempts, "Must be at least 1.");
+            }
+
+            if (window <= TimeSpan.Zero)
+            {
+                throw new ArgumentOutOfRangeException(nameof(window), window, "Window must be positive.");
+            }
+
+            if (!DebugHttpServer.TryConvertWindowToStopwatchTicks(window, out _))
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(window),
+                    window,
+                    "Window exceeds supported monotonic timer range."
+                );
+            }
+
+            _authFailureLimitAttempts = attempts;
+            _authFailureLimitWindow = window;
+            return this;
+        }
+
         public DebugHttpServer Build()
         {
-            var bindUri = DebugHttpServer.ValidateBindAddress(_bindAddress, _allowNonLoopback, _bearerToken);
+            var bindUri = DebugHttpServer.ValidateBindAddress(
+                _bindAddress,
+                _allowNonLoopback,
+                _bearerToken,
+                _authFailureLimitAttempts,
+                _authFailureLimitWindow,
+                _connectionFilePath
+            );
             var token = string.IsNullOrEmpty(_bearerToken) ? DebugHttpServer.GenerateToken() : _bearerToken!;
             return new DebugHttpServer(
                 _host,
                 bindUri,
                 token,
-                _allowNonLoopback,
                 _autoDispatch,
                 _connectionFilePath,
                 _maxQueuedRequests,
                 _maxRequestBodyBytes,
                 _maxRequestsPerStep,
                 _requestTimeout,
-                _replayHostFactory
+                _replayHostFactory,
+                _authFailureLimitAttempts,
+                _authFailureLimitWindow
             );
         }
     }
@@ -169,12 +221,18 @@ namespace UnityKits.Debug.Http
     {
         private const int EphemeralPortRetries = 8;
         private const int WaitTimeoutMarginSeconds = 5;
+        private const int StateNotStarted = 0;
+        private const int StateStarting = 1;
+        private const int StateRunning = 2;
+        private const int StateDisposing = 3;
+        private const int StateDisposed = 4;
 
         private readonly SignalHost _host;
         private readonly DebugHttpRouter _router;
         private readonly Uri _configuredBindUri;
         private readonly string _token;
-        private readonly bool _allowNonLoopback;
+        private readonly bool _isLoopback;
+        private readonly bool _requireHttps;
         private readonly bool _autoDispatch;
         private readonly string? _connectionFilePath;
         private readonly int _maxQueuedRequests;
@@ -182,7 +240,9 @@ namespace UnityKits.Debug.Http
         private readonly int _maxRequestsPerStep;
         private readonly TimeSpan _requestTimeout;
         private readonly int _maxConcurrentRequests;
+        private readonly AuthFailureLimiter? _authFailureLimiter;
 
+        private readonly object _lifecycleGate = new();
         private readonly object _queueGate = new();
         private readonly Queue<PendingRequest> _pendingQueue = new();
         private readonly CancellationTokenSource _shutdownCts = new();
@@ -192,21 +252,21 @@ namespace UnityKits.Debug.Http
         private Uri? _endpoint;
         private string? _writtenConnectionFile;
         private int _activeRequests;
-        private int _started;
-        private int _disposed;
+        private int _lifecycleState;
 
         public DebugHttpServer(SignalHost host)
             : this(
                 host,
-                ValidateBindAddress(DebugHttpServerBuilder.DefaultBindAddress, false, null),
+                ValidateBindAddress(DebugHttpServerBuilder.DefaultBindAddress, false, null, null, null, null),
                 GenerateToken(),
-                false,
                 true,
                 null,
                 DebugHttpServerBuilder.DefaultMaxQueuedRequests,
                 DebugHttpServerBuilder.DefaultMaxRequestBodyBytes,
                 DebugHttpServerBuilder.DefaultMaxRequestsPerStep,
                 TimeSpan.FromSeconds(DebugHttpServerBuilder.DefaultRequestTimeoutSeconds),
+                null,
+                null,
                 null
             ) { }
 
@@ -214,21 +274,24 @@ namespace UnityKits.Debug.Http
             SignalHost host,
             Uri bindUri,
             string token,
-            bool allowNonLoopback,
             bool autoDispatch,
             string? connectionFilePath,
             int maxQueuedRequests,
             int maxRequestBodyBytes,
             int maxRequestsPerStep,
             TimeSpan requestTimeout,
-            Func<SignalHost>? replayHostFactory
+            Func<SignalHost>? replayHostFactory,
+            int? authFailureLimitAttempts,
+            TimeSpan? authFailureLimitWindow
         )
         {
             _host = host ?? throw new ArgumentNullException(nameof(host));
             _router = new DebugHttpRouter(host, replayHostFactory);
             _configuredBindUri = bindUri;
             _token = token;
-            _allowNonLoopback = allowNonLoopback;
+            _isLoopback = DebugHttpClient.TryNormalizeLoopbackHost(bindUri.Host, normalizeLocalhostToIp: false, out _);
+            _requireHttps =
+                !_isLoopback || string.Equals(bindUri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
             _autoDispatch = autoDispatch;
             _connectionFilePath = connectionFilePath;
             _maxQueuedRequests = maxQueuedRequests;
@@ -236,6 +299,10 @@ namespace UnityKits.Debug.Http
             _maxRequestsPerStep = maxRequestsPerStep;
             _requestTimeout = requestTimeout;
             _maxConcurrentRequests = Math.Max(maxQueuedRequests, DebugHttpServerBuilder.DefaultMaxQueuedRequests);
+            _authFailureLimiter =
+                authFailureLimitAttempts.HasValue && authFailureLimitWindow.HasValue
+                    ? new AuthFailureLimiter(authFailureLimitAttempts.Value, authFailureLimitWindow.Value)
+                    : null;
         }
 
         public static DebugHttpServerBuilder Create(SignalHost host) => new(host);
@@ -250,21 +317,37 @@ namespace UnityKits.Debug.Http
 
         public string? ConnectionFilePath => _writtenConnectionFile;
 
-        public bool IsStarted => Volatile.Read(ref _started) != 0 && Volatile.Read(ref _disposed) == 0;
+        public bool IsStarted => Volatile.Read(ref _lifecycleState) == StateRunning;
 
         public DebugHttpServer Start()
         {
-            ThrowIfDisposed();
-            if (Interlocked.CompareExchange(ref _started, 1, 0) != 0)
+            lock (_lifecycleGate)
             {
-                throw new InvalidOperationException("DebugHttpServer is already started.");
+                if (_lifecycleState >= StateDisposing)
+                {
+                    ThrowDisposed();
+                }
+
+                if (_lifecycleState != StateNotStarted)
+                {
+                    throw new InvalidOperationException("DebugHttpServer is already started.");
+                }
+
+                _lifecycleState = StateStarting;
             }
 
+            HttpListener? listener = null;
+            string? writtenConnectionFile = null;
             try
             {
-                var (listener, endpoint) = StartListener(_configuredBindUri);
-                _listener = listener;
-                _endpoint = endpoint;
+                var (startedListener, endpoint) = StartListener(_configuredBindUri);
+                listener = startedListener;
+
+                // Abort startup before publishing external artifacts if Dispose transitioned the server mid-start.
+                if (IsDisposingOrDisposed())
+                {
+                    ThrowDisposed();
+                }
 
                 if (!string.IsNullOrEmpty(_connectionFilePath))
                 {
@@ -282,16 +365,40 @@ namespace UnityKits.Debug.Http
                         StartedAtUtc = _host.TimeProvider.GetUtcNow(),
                     };
                     DebugConnectionFile.Write(_connectionFilePath!, info);
-                    _writtenConnectionFile = _connectionFilePath;
+                    writtenConnectionFile = _connectionFilePath;
                 }
 
-                _acceptLoopTask = Task.Run(() => AcceptLoopAsync(listener, _shutdownCts.Token));
+                lock (_lifecycleGate)
+                {
+                    if (_lifecycleState != StateStarting)
+                    {
+                        ThrowDisposed();
+                    }
+
+                    var activeListener = listener!;
+                    _listener = activeListener;
+                    _endpoint = endpoint;
+                    _writtenConnectionFile = writtenConnectionFile;
+                    _acceptLoopTask = Task.Run(() => AcceptLoopAsync(activeListener, _shutdownCts.Token));
+                    _lifecycleState = StateRunning;
+                    listener = null;
+                    writtenConnectionFile = null;
+                }
+
                 return this;
             }
             catch
             {
-                Volatile.Write(ref _started, 0);
-                CleanupListenerAndFile();
+                // Clean up local resources before releasing the Starting state so another Start cannot race cleanup.
+                CleanupResources(listener, writtenConnectionFile);
+                lock (_lifecycleGate)
+                {
+                    if (_lifecycleState == StateStarting)
+                    {
+                        _lifecycleState = StateNotStarted;
+                    }
+                }
+
                 throw;
             }
         }
@@ -303,7 +410,7 @@ namespace UnityKits.Debug.Http
                 throw new ArgumentOutOfRangeException(nameof(maxCount), maxCount.Value, "Must be at least 1.");
             }
 
-            if (Volatile.Read(ref _disposed) != 0)
+            if (IsDisposingOrDisposed())
             {
                 return 0;
             }
@@ -311,7 +418,7 @@ namespace UnityKits.Debug.Http
             var limit = maxCount ?? _maxRequestsPerStep;
             var processed = 0;
 
-            while (processed < limit && Volatile.Read(ref _disposed) == 0)
+            while (processed < limit && !IsDisposingOrDisposed())
             {
                 PendingRequest? next;
                 lock (_queueGate)
@@ -339,16 +446,16 @@ namespace UnityKits.Debug.Http
 
         public async ValueTask DisposeAsync()
         {
-            if (!BeginShutdown())
+            if (!BeginShutdown(out var acceptLoopTask))
             {
                 return;
             }
 
-            if (_acceptLoopTask is not null)
+            if (acceptLoopTask is not null)
             {
                 try
                 {
-                    await Task.WhenAny(_acceptLoopTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
+                    await Task.WhenAny(acceptLoopTask, Task.Delay(TimeSpan.FromSeconds(2))).ConfigureAwait(false);
                 }
                 catch
                 {
@@ -356,33 +463,47 @@ namespace UnityKits.Debug.Http
                 }
             }
 
-            _shutdownCts.Dispose();
+            FinishShutdown();
         }
 
         public void Dispose()
         {
-            if (!BeginShutdown())
+            if (!BeginShutdown(out var acceptLoopTask))
             {
                 return;
             }
 
             try
             {
-                _acceptLoopTask?.Wait(TimeSpan.FromSeconds(2));
+                acceptLoopTask?.Wait(TimeSpan.FromSeconds(2));
             }
             catch (AggregateException)
             {
                 // Ignore cancellation/listener teardown exceptions during shutdown.
             }
 
-            _shutdownCts.Dispose();
+            FinishShutdown();
         }
 
-        private bool BeginShutdown()
+        private bool BeginShutdown(out Task? acceptLoopTask)
         {
-            if (Interlocked.Exchange(ref _disposed, 1) != 0)
+            HttpListener? listener;
+            string? writtenConnectionFile;
+            lock (_lifecycleGate)
             {
-                return false;
+                if (_lifecycleState >= StateDisposing)
+                {
+                    acceptLoopTask = null;
+                    return false;
+                }
+
+                _lifecycleState = StateDisposing;
+                listener = _listener;
+                _listener = null;
+                writtenConnectionFile = _writtenConnectionFile;
+                _writtenConnectionFile = null;
+                acceptLoopTask = _acceptLoopTask;
+                _acceptLoopTask = null;
             }
 
             _shutdownCts.Cancel();
@@ -399,40 +520,200 @@ namespace UnityKits.Debug.Http
                 remaining[i].Complete(DebugHttpRouteResponse.Error(503, "ServerDisposed", "Server is shutting down."));
             }
 
-            CleanupListenerAndFile();
+            CleanupResources(listener, writtenConnectionFile);
             return true;
         }
 
-        internal static Uri ValidateBindAddress(string bindAddress, bool allowNonLoopback, string? bearerToken)
+        private void FinishShutdown()
+        {
+            _shutdownCts.Dispose();
+            lock (_lifecycleGate)
+            {
+                _lifecycleState = StateDisposed;
+            }
+        }
+
+        internal static Uri ValidateBindAddress(
+            string bindAddress,
+            bool allowNonLoopback,
+            string? bearerToken,
+            int? authFailureLimitAttempts,
+            TimeSpan? authFailureLimitWindow,
+            string? connectionFilePath
+        )
         {
             if (!Uri.TryCreate(bindAddress, UriKind.Absolute, out var uri))
             {
-                throw new ArgumentException($"Invalid bind address '{bindAddress}'.", nameof(bindAddress));
+                // Omit raw input because malformed strings may include embedded credentials.
+                throw new ArgumentException("Invalid bind address format.", nameof(bindAddress));
             }
 
-            if (!string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase))
-            {
-                throw new ArgumentException("Only 'http' scheme is supported.", nameof(bindAddress));
-            }
-
-            var isLoopback = IsLoopbackHost(uri.Host);
-            if (!isLoopback && !allowNonLoopback)
+            if (
+                !string.IsNullOrEmpty(uri.UserInfo)
+                || !string.IsNullOrEmpty(uri.Query)
+                || !string.IsNullOrEmpty(uri.Fragment)
+                || !string.Equals(uri.AbsolutePath, "/", StringComparison.Ordinal)
+            )
             {
                 throw new ArgumentException(
-                    $"Non-loopback bind address '{bindAddress}' requires WithAllowNonLoopback(true).",
+                    "Bind address must be a root URI without userinfo, query, or fragment.",
                     nameof(bindAddress)
                 );
             }
 
-            if (!isLoopback && string.IsNullOrWhiteSpace(bearerToken))
+            var isHttp = string.Equals(uri.Scheme, Uri.UriSchemeHttp, StringComparison.OrdinalIgnoreCase);
+            var isHttps = string.Equals(uri.Scheme, Uri.UriSchemeHttps, StringComparison.OrdinalIgnoreCase);
+            if (!isHttp && !isHttps)
             {
-                throw new ArgumentException(
-                    "Non-loopback bind address requires an explicit bearer token.",
-                    nameof(bearerToken)
-                );
+                throw new ArgumentException("Only 'http' and 'https' schemes are supported.", nameof(bindAddress));
             }
 
-            return uri;
+            if (string.IsNullOrWhiteSpace(uri.Host) || DebugHttpClient.IsWildcardHost(uri.Host))
+            {
+                throw new ArgumentException("Wildcard bind addresses are not allowed.", nameof(bindAddress));
+            }
+
+            var isLoopback = DebugHttpClient.TryNormalizeLoopbackHost(
+                uri.Host,
+                normalizeLocalhostToIp: isHttp,
+                out var normalizedLoopbackHost
+            );
+            if (!isLoopback)
+            {
+                if (!allowNonLoopback)
+                {
+                    throw new ArgumentException(
+                        "Non-loopback bind address requires WithAllowNonLoopback(true).",
+                        nameof(bindAddress)
+                    );
+                }
+
+                if (!isHttps)
+                {
+                    throw new ArgumentException(
+                        "Non-loopback bind address requires 'https' scheme. Plaintext HTTP is only allowed on loopback.",
+                        nameof(bindAddress)
+                    );
+                }
+
+                if (uri.Port < 1 || uri.Port > 65535)
+                {
+                    throw new ArgumentException(
+                        "Non-loopback bind address requires an explicit fixed port (1-65535).",
+                        nameof(bindAddress)
+                    );
+                }
+
+                if (!IsStrongRemoteToken(bearerToken))
+                {
+                    throw new ArgumentException(
+                        "Non-loopback bind address requires an explicit 64-character hexadecimal bearer token.",
+                        nameof(bearerToken)
+                    );
+                }
+
+                if (
+                    !authFailureLimitAttempts.HasValue
+                    || authFailureLimitAttempts.Value < 1
+                    || !authFailureLimitWindow.HasValue
+                    || authFailureLimitWindow.Value <= TimeSpan.Zero
+                )
+                {
+                    throw new ArgumentException(
+                        "Non-loopback bind address requires WithAuthFailureLimit to be configured.",
+                        nameof(authFailureLimitAttempts)
+                    );
+                }
+
+                if (!TryConvertWindowToStopwatchTicks(authFailureLimitWindow.Value, out _))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(authFailureLimitWindow),
+                        authFailureLimitWindow.Value,
+                        "Window exceeds supported monotonic timer range."
+                    );
+                }
+
+                if (!string.IsNullOrEmpty(connectionFilePath))
+                {
+                    throw new ArgumentException(
+                        "Connection files are restricted to local loopback servers.",
+                        nameof(connectionFilePath)
+                    );
+                }
+
+                return uri;
+            }
+
+            if (uri.Port < 0 || uri.Port > 65535)
+            {
+                throw new ArgumentException("Bind address port is out of range.", nameof(bindAddress));
+            }
+
+            var scheme = isHttps ? Uri.UriSchemeHttps : Uri.UriSchemeHttp;
+            return new Uri(FormatPrefix(scheme, normalizedLoopbackHost, uri.Port), UriKind.Absolute);
+        }
+
+        internal static bool TryConvertWindowToStopwatchTicks(TimeSpan window, out long windowTicks)
+        {
+            if (window <= TimeSpan.Zero)
+            {
+                windowTicks = 0;
+                return false;
+            }
+
+            // Cap at half of Int64.MaxValue so elapsed tick subtraction never overflows on long-running processes.
+            const double maxSupportedTicks = long.MaxValue / 2d;
+            var rawTicks = Math.Ceiling(window.TotalSeconds * Stopwatch.Frequency);
+            if (double.IsNaN(rawTicks) || double.IsInfinity(rawTicks) || rawTicks <= 0d || rawTicks > maxSupportedTicks)
+            {
+                windowTicks = 0;
+                return false;
+            }
+
+            windowTicks = Math.Max(1L, (long)rawTicks);
+            return true;
+        }
+
+        internal static bool IsStrongRemoteToken(string? token)
+        {
+            if (string.IsNullOrEmpty(token) || token!.Length != 64)
+            {
+                return false;
+            }
+
+            var seenMask = 0;
+            var distinctCount = 0;
+            for (var i = 0; i < token.Length; i++)
+            {
+                var c = token[i];
+                int nibble;
+                if (c >= '0' && c <= '9')
+                {
+                    nibble = c - '0';
+                }
+                else if (c >= 'a' && c <= 'f')
+                {
+                    nibble = c - 'a' + 10;
+                }
+                else if (c >= 'A' && c <= 'F')
+                {
+                    nibble = c - 'A' + 10;
+                }
+                else
+                {
+                    return false;
+                }
+
+                var bit = 1 << nibble;
+                if ((seenMask & bit) == 0)
+                {
+                    seenMask |= bit;
+                    distinctCount++;
+                }
+            }
+
+            return distinctCount >= 4;
         }
 
         internal static string GenerateToken()
@@ -714,7 +995,7 @@ namespace UnityKits.Debug.Http
             var pending = new PendingRequest(method, path, query, body, requestToken);
             lock (_queueGate)
             {
-                if (Volatile.Read(ref _disposed) != 0)
+                if (IsDisposingOrDisposed())
                 {
                     return DebugHttpRouteResponse.Error(503, "ServerDisposed", "Server is shutting down.");
                 }
@@ -755,23 +1036,68 @@ namespace UnityKits.Debug.Http
                 return false;
             }
 
-            // Validate Host header to prevent DNS rebinding against loopback listeners.
-            if (!_allowNonLoopback)
+            if (_requireHttps && !request.IsSecureConnection)
             {
-                var hostHeader = request.UserHostName;
+                error = DebugHttpRouteResponse.Error(403, "InsecureTransport", "HTTPS connection is required.");
+                return false;
+            }
+
+            var hostHeader = request.UserHostName;
+            if (_isLoopback)
+            {
+                // Validate Host header to prevent DNS rebinding against loopback listeners.
                 if (string.IsNullOrWhiteSpace(hostHeader) || !IsAllowedLoopbackHostHeader(hostHeader))
                 {
                     error = DebugHttpRouteResponse.Error(403, "InvalidHost", "Host header is not allowed.");
                     return false;
                 }
             }
-
-            var auth = request.Headers["Authorization"];
-            if (
-                string.IsNullOrEmpty(auth)
-                || !auth.StartsWith("Bearer ", StringComparison.Ordinal)
-                || !FixedTimeEquals(auth.Substring("Bearer ".Length), _token)
+            else if (
+                string.IsNullOrWhiteSpace(hostHeader)
+                || _endpoint is null
+                || !IsMatchingEndpointHostHeader(hostHeader, _endpoint)
             )
+            {
+                error = DebugHttpRouteResponse.Error(
+                    403,
+                    "InvalidHost",
+                    "Host header does not match listener endpoint."
+                );
+                return false;
+            }
+
+            if (_authFailureLimiter is not null)
+            {
+                if (!_authFailureLimiter.TryAcquireSlot())
+                {
+                    error = DebugHttpRouteResponse.Error(
+                        429,
+                        "TooManyRequests",
+                        "Too many authentication failures. Try again later."
+                    );
+                    return false;
+                }
+
+                var authFailed = true;
+                try
+                {
+                    if (IsAuthorizedRequest(request))
+                    {
+                        authFailed = false;
+                    }
+                }
+                finally
+                {
+                    _authFailureLimiter.ReleaseSlot(authFailed);
+                }
+
+                if (authFailed)
+                {
+                    error = DebugHttpRouteResponse.Error(401, "Unauthorized", "Valid Bearer token is required.");
+                    return false;
+                }
+            }
+            else if (!IsAuthorizedRequest(request))
             {
                 error = DebugHttpRouteResponse.Error(401, "Unauthorized", "Valid Bearer token is required.");
                 return false;
@@ -779,6 +1105,14 @@ namespace UnityKits.Debug.Http
 
             error = default;
             return true;
+        }
+
+        private bool IsAuthorizedRequest(HttpListenerRequest request)
+        {
+            var auth = request.Headers["Authorization"];
+            return !string.IsNullOrEmpty(auth)
+                && auth.StartsWith("Bearer ", StringComparison.Ordinal)
+                && FixedTimeEquals(auth.Substring("Bearer ".Length), _token);
         }
 
         private async Task<(string Body, DebugHttpRouteResponse? Error)> ReadBodyAsync(
@@ -880,14 +1214,23 @@ namespace UnityKits.Debug.Http
 
         private static (HttpListener Listener, Uri Endpoint) StartListener(Uri configuredUri)
         {
+            var scheme = configuredUri.Scheme.ToLowerInvariant();
             var useEphemeral = configuredUri.Port == 0;
             if (!useEphemeral)
             {
                 var listener = new HttpListener();
-                var prefix = FormatPrefix(configuredUri.Host, configuredUri.Port);
+                var prefix = FormatPrefix(scheme, configuredUri.Host, configuredUri.Port);
                 listener.Prefixes.Add(prefix);
-                listener.Start();
-                return (listener, new Uri(prefix, UriKind.Absolute));
+                try
+                {
+                    listener.Start();
+                    return (listener, new Uri(prefix, UriKind.Absolute));
+                }
+                catch
+                {
+                    listener.Close();
+                    throw;
+                }
             }
 
             Exception? lastError = null;
@@ -895,7 +1238,7 @@ namespace UnityKits.Debug.Http
             {
                 var port = AllocateEphemeralPort(configuredUri.Host);
                 var listener = new HttpListener();
-                var prefix = FormatPrefix(configuredUri.Host, port);
+                var prefix = FormatPrefix(scheme, configuredUri.Host, port);
                 listener.Prefixes.Add(prefix);
                 try
                 {
@@ -914,9 +1257,11 @@ namespace UnityKits.Debug.Http
 
         private static int AllocateEphemeralPort(string host)
         {
-            var address = string.Equals(host, "::1", StringComparison.Ordinal)
-                ? IPAddress.IPv6Loopback
-                : IPAddress.Loopback;
+            var address =
+                string.Equals(host, "::1", StringComparison.Ordinal)
+                || string.Equals(host, "[::1]", StringComparison.Ordinal)
+                    ? IPAddress.IPv6Loopback
+                    : IPAddress.Loopback;
             var tcp = new TcpListener(address, 0);
             tcp.Start();
             try
@@ -929,20 +1274,10 @@ namespace UnityKits.Debug.Http
             }
         }
 
-        private static string FormatPrefix(string host, int port)
+        private static string FormatPrefix(string scheme, string host, int port)
         {
             var formattedHost = host.Contains(':') && (host.Length == 0 || host[0] != '[') ? $"[{host}]" : host;
-            return $"http://{formattedHost}:{port}/";
-        }
-
-        private static bool IsLoopbackHost(string host)
-        {
-            if (string.Equals(host, "localhost", StringComparison.OrdinalIgnoreCase))
-            {
-                return true;
-            }
-
-            return IPAddress.TryParse(host, out var ip) && IPAddress.IsLoopback(ip);
+            return $"{scheme}://{formattedHost}:{port.ToString(CultureInfo.InvariantCulture)}/";
         }
 
         private static bool IsAllowedLoopbackHostHeader(string hostHeader)
@@ -962,7 +1297,31 @@ namespace UnityKits.Debug.Http
                     && string.Equals(parsed.AbsolutePath, "/", StringComparison.Ordinal)
                     && string.IsNullOrEmpty(parsed.Query)
                     && string.IsNullOrEmpty(parsed.Fragment)
-                    && IsLoopbackHost(parsed.Host);
+                    && DebugHttpClient.TryNormalizeLoopbackHost(parsed.Host, normalizeLocalhostToIp: false, out _);
+            }
+
+            return false;
+        }
+
+        private static bool IsMatchingEndpointHostHeader(string hostHeader, Uri endpoint)
+        {
+            for (var i = 0; i < hostHeader.Length; i++)
+            {
+                var c = hostHeader[i];
+                if (c == '@' || c == '/' || c == '?' || c == '#' || char.IsWhiteSpace(c))
+                {
+                    return false;
+                }
+            }
+
+            if (Uri.TryCreate($"{endpoint.Scheme}://{hostHeader}/", UriKind.Absolute, out var parsed))
+            {
+                return string.IsNullOrEmpty(parsed.UserInfo)
+                    && string.Equals(parsed.AbsolutePath, "/", StringComparison.Ordinal)
+                    && string.IsNullOrEmpty(parsed.Query)
+                    && string.IsNullOrEmpty(parsed.Fragment)
+                    && string.Equals(parsed.Host, endpoint.Host, StringComparison.OrdinalIgnoreCase)
+                    && parsed.Port == endpoint.Port;
             }
 
             return false;
@@ -986,9 +1345,8 @@ namespace UnityKits.Debug.Http
 #endif
         }
 
-        private void CleanupListenerAndFile()
+        private void CleanupResources(HttpListener? listener, string? writtenConnectionFile)
         {
-            var listener = Interlocked.Exchange(ref _listener, null);
             if (listener is not null)
             {
                 try
@@ -1005,22 +1363,20 @@ namespace UnityKits.Debug.Http
                 catch (ObjectDisposedException) { }
             }
 
-            var path = Interlocked.Exchange(ref _writtenConnectionFile, null);
-            if (!string.IsNullOrEmpty(path))
+            if (!string.IsNullOrEmpty(writtenConnectionFile))
             {
-                DebugConnectionFile.Delete(path!, _token);
+                DebugConnectionFile.Delete(writtenConnectionFile!, _token);
             }
         }
 
-        private void ThrowIfDisposed()
+        private bool IsDisposingOrDisposed() => Volatile.Read(ref _lifecycleState) >= StateDisposing;
+
+        private void ThrowDisposed()
         {
 #if NET7_0_OR_GREATER
-            ObjectDisposedException.ThrowIf(Volatile.Read(ref _disposed) != 0, this);
+            ObjectDisposedException.ThrowIf(true, this);
 #else
-            if (Volatile.Read(ref _disposed) != 0)
-            {
-                throw new ObjectDisposedException(nameof(DebugHttpServer));
-            }
+            throw new ObjectDisposedException(nameof(DebugHttpServer));
 #endif
         }
 
@@ -1058,6 +1414,73 @@ namespace UnityKits.Debug.Http
             public Task<DebugHttpRouteResponse> Completion => _tcs.Task;
 
             public void Complete(DebugHttpRouteResponse response) => _tcs.TrySetResult(response);
+        }
+
+        private sealed class AuthFailureLimiter
+        {
+            private readonly object _gate = new();
+            private readonly Queue<long> _failureTimestamps = new();
+            private readonly int _maxAttempts;
+            private readonly long _windowTicks;
+            private int _inFlightChecks;
+
+            public AuthFailureLimiter(int maxAttempts, TimeSpan window)
+            {
+                if (!TryConvertWindowToStopwatchTicks(window, out var windowTicks))
+                {
+                    throw new ArgumentOutOfRangeException(
+                        nameof(window),
+                        window,
+                        "Window exceeds supported monotonic timer range."
+                    );
+                }
+
+                _maxAttempts = maxAttempts;
+                _windowTicks = windowTicks;
+            }
+
+            public bool TryAcquireSlot()
+            {
+                lock (_gate)
+                {
+                    // Sample timestamps inside the lock so queued failure timestamps stay monotonically ordered.
+                    var now = Stopwatch.GetTimestamp();
+                    PruneExpiredLocked(now);
+                    if (_failureTimestamps.Count + _inFlightChecks >= _maxAttempts)
+                    {
+                        return false;
+                    }
+
+                    _inFlightChecks++;
+                    return true;
+                }
+            }
+
+            public void ReleaseSlot(bool failed)
+            {
+                lock (_gate)
+                {
+                    var now = Stopwatch.GetTimestamp();
+                    if (_inFlightChecks > 0)
+                    {
+                        _inFlightChecks--;
+                    }
+
+                    PruneExpiredLocked(now);
+                    if (failed)
+                    {
+                        _failureTimestamps.Enqueue(now);
+                    }
+                }
+            }
+
+            private void PruneExpiredLocked(long now)
+            {
+                while (_failureTimestamps.Count > 0 && now - _failureTimestamps.Peek() >= _windowTicks)
+                {
+                    _failureTimestamps.Dequeue();
+                }
+            }
         }
     }
 }

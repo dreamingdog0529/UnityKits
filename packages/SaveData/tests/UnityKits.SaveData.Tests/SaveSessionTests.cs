@@ -18,6 +18,7 @@ public class SaveSessionTests
 {
     private static readonly bool[] _expected2 = new[] { true, false };
     private static readonly bool[] _expected = new[] { true };
+    private static readonly bool[] _expectedFalse = new[] { false };
     private static readonly int[] _deliveredFirst = new[] { 1 };
     private static readonly int[] _deliveredBoth = new[] { 1, 2 };
     private string _directory = null!;
@@ -1223,6 +1224,608 @@ public class SaveSessionTests
             await _inner.WriteAsync(bundle, cancellationToken);
         }
     }
+
+    [Test]
+    public async Task DisposeAsync_WithQueuedCanceledWaiterAndDoubleDispose_DrainsWithNoReleaseException()
+    {
+        var backend = new GatedBackend(SaveBackend.InMemory());
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "Init"));
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+
+        player.Update(p => p with { Level = 2 });
+        var firstCommit = session.CommitAsync().AsTask();
+        await backend.WriteEntered.Task;
+
+        using var waiterCts = new CancellationTokenSource();
+        var secondCommit = session.CommitAsync(waiterCts.Token).AsTask();
+        await Task.Delay(20);
+
+        var dispose1 = session.DisposeAsync().AsTask();
+        var dispose2 = session.DisposeAsync().AsTask();
+
+        Assert.That(dispose1.IsCompleted, Is.False);
+        Assert.That(dispose2.IsCompleted, Is.False);
+
+        Assert.Throws<ObjectDisposedException>(() => player.Update(p => p with { Level = 3 }));
+        Assert.Throws<ObjectDisposedException>(() => items.Upsert(new SampleItem("sword", 1)));
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.LoadAsync());
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.ReloadDiscardingChangesAsync());
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await session.CommitAsync());
+
+        waiterCts.Cancel();
+        Assert.CatchAsync<OperationCanceledException>(async () => await secondCommit);
+
+        backend.ReleaseWrite.TrySetResult(true);
+        await firstCommit;
+        await Task.WhenAll(dispose1, dispose2);
+        await session.DisposeAsync();
+    }
+
+    [Test]
+    public async Task DisposeAsync_AutoCommitFailure_ReturnsSameExceptionToAllCallers()
+    {
+        var session = new AutoCommitTestSaveSession(SaveBackend.InMemory());
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "Init"));
+        session.AddValidator(_ => throw new SaveValidationException("auto-commit blocked"));
+        player.Update(p => p with { Level = 2 });
+
+        var dispose1 = session.DisposeAsync().AsTask();
+        var dispose2 = session.DisposeAsync().AsTask();
+
+        var ex1 = Assert.ThrowsAsync<SaveValidationException>(async () => await dispose1);
+        var ex2 = Assert.ThrowsAsync<SaveValidationException>(async () => await dispose2);
+        var ex3 = Assert.ThrowsAsync<SaveValidationException>(async () => await session.DisposeAsync());
+
+        Assert.That(ex1, Is.SameAs(ex2));
+        Assert.That(ex1, Is.SameAs(ex3));
+    }
+
+    [Test]
+    public void LoadAsync_WhenDirty_ThrowsInvalidOperationExceptionAndPreservesUnsavedChanges()
+    {
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "Init"));
+        player.Update(_ => new SamplePlayerData(9, "Unsaved"));
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await session.LoadAsync());
+        Assert.That(session.IsDirty, Is.True);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(9, "Unsaved")));
+    }
+
+    [TestCase("notfound")]
+    [TestCase("partial")]
+    [TestCase("full")]
+    public async Task LoadAsync_ConcurrentMutationDuringRead_NeverOverwritesOrMarksClean(string mode)
+    {
+        var inner = SaveBackend.InMemory();
+        if (mode == "partial")
+        {
+            await inner.WriteAsync(
+                new SaveBundle(
+                    SaveSession.CurrentFormatVersion,
+                    new Dictionary<string, byte[]>
+                    {
+                        ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(50, "Disk")),
+                    }
+                )
+            );
+        }
+        else if (mode == "full")
+        {
+            await inner.WriteAsync(
+                new SaveBundle(
+                    SaveSession.CurrentFormatVersion,
+                    new Dictionary<string, byte[]>
+                    {
+                        ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(50, "Disk")),
+                        ["items"] = MemoryPackSerializer.Serialize(
+                            new Dictionary<string, SampleItem> { ["disk_item"] = new SampleItem("disk_item", 7) }
+                        ),
+                    }
+                )
+            );
+        }
+
+        var backend = new GatedBackend(inner);
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "Init"));
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+
+        var loadTask = session.LoadAsync().AsTask();
+        await backend.ReadEntered.Task;
+
+        player.Update(_ => new SamplePlayerData(77, "Concurrent"));
+        items.Upsert(new SampleItem("live", 2));
+        backend.ReleaseRead.TrySetResult(true);
+
+        Assert.ThrowsAsync<InvalidOperationException>(async () => await loadTask);
+        Assert.That(session.IsDirty, Is.True);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(77, "Concurrent")));
+        Assert.That(items.ContainsKey("live"), Is.True);
+        Assert.That(items.ContainsKey("disk_item"), Is.False);
+    }
+
+    [Test]
+    public async Task LoadAsync_ReloadWithMissingDocuments_ResetsDocToFactoryAndClearsBag()
+    {
+        var backend = SaveBackend.InMemory();
+        await backend.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(42, "Loaded")),
+                    ["items"] = MemoryPackSerializer.Serialize(
+                        new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 3) }
+                    ),
+                }
+            )
+        );
+
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "FactoryDefault"));
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+        await session.LoadAsync();
+        Assert.That(player.Value.Level, Is.EqualTo(42));
+        Assert.That(items.Count, Is.EqualTo(1));
+
+        await backend.WriteAsync(new SaveBundle(SaveSession.CurrentFormatVersion, new Dictionary<string, byte[]>()));
+        await session.LoadAsync();
+
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(1, "FactoryDefault")));
+        Assert.That(items.Count, Is.EqualTo(0));
+        Assert.That(session.IsDirty, Is.False);
+    }
+
+    [Test]
+    public void CommitAsync_CrossValidatorInvalidatedByLaterMutation_WritesNothingAndThrowsValidation()
+    {
+        var backend = new CountingBackend(SaveBackend.InMemory());
+        var session = new TestSaveSession(backend);
+        var docA = session.AddDocument("a", () => new SamplePlayerData(1, "A"));
+        var docB = session.AddDocument("b", () => new SamplePlayerData(1, "B"));
+        var invalidatedOnce = false;
+
+        session.AddValidator(_ =>
+        {
+            if (docB.Value.Level < 0)
+                throw new SaveValidationException("docB must be non-negative.");
+        });
+        session.AddValidator(_ =>
+        {
+            if (!invalidatedOnce)
+            {
+                invalidatedOnce = true;
+                docB.Update(_ => new SamplePlayerData(-5, "Invalidated"));
+            }
+        });
+
+        docA.Update(_ => new SamplePlayerData(2, "Updated"));
+
+        Assert.ThrowsAsync<SaveValidationException>(async () => await session.CommitAsync());
+        Assert.That(backend.WriteCount, Is.EqualTo(0));
+        Assert.That(session.IsDirty, Is.True);
+    }
+
+    [Test]
+    public async Task CommitAsync_ParallelDelayedA_FaultedB_SyncCFailure_WaitsForABeforeReleaseAndWritesNothing()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var backend = new CountingBackend(SaveBackend.InMemory());
+        var session = new TestSaveSession(backend);
+
+        var aEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var bEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var cEntered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var releaseA = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+        var aCompleted = 0;
+
+        HookedValidatableData.ValidateHook = id =>
+        {
+            if (id == "A")
+            {
+                aEntered.TrySetResult(true);
+                if (!releaseA.Task.Wait(timeout))
+                    throw new TimeoutException("Timed out waiting to release task A.");
+                Interlocked.Exchange(ref aCompleted, 1);
+            }
+            else if (id == "B")
+            {
+                bEntered.TrySetResult(true);
+                throw new SaveValidationException("B failed in parallel task");
+            }
+            else if (id == "C")
+            {
+                cEntered.TrySetResult(true);
+                throw new SaveValidationException("C failed synchronously");
+            }
+        };
+
+        try
+        {
+            var docA = session.AddDocument("a", () => new HookedValidatableData { Id = "A", Value = 1 });
+            var docB = session.AddDocument("b", () => new HookedValidatableData { Id = "B", Value = 1 });
+            var docC = session.AddDocument("c", () => new HookedValidatableData { Id = "C", Value = 1 });
+
+            docA.Update(_ => new HookedValidatableData { Id = "A", Value = 2 });
+            docB.Update(_ => new HookedValidatableData { Id = "B", Value = 2 });
+
+            var commitTask = session.CommitAsync().AsTask();
+            await Task.WhenAll(aEntered.Task, bEntered.Task, cEntered.Task).WaitAsync(timeout);
+
+            Assert.That(commitTask.IsCompleted, Is.False, "commit must not return or release gate before task A exits");
+            Assert.That(Volatile.Read(ref aCompleted), Is.EqualTo(0));
+
+            releaseA.TrySetResult(true);
+            Assert.ThrowsAsync<SaveValidationException>(async () => await commitTask.WaitAsync(timeout));
+            Assert.That(Volatile.Read(ref aCompleted), Is.EqualTo(1));
+            Assert.That(backend.WriteCount, Is.EqualTo(0));
+            Assert.That(session.IsDirty, Is.True);
+
+            // After draining the failed parallel preparation, a subsequent valid commit must adopt the latest state.
+            HookedValidatableData.ValidateHook = null;
+            docC.Update(_ => new HookedValidatableData { Id = "C", Value = 3 });
+            await session.CommitAsync().AsTask().WaitAsync(timeout);
+            Assert.That(backend.WriteCount, Is.EqualTo(1));
+            Assert.That(session.IsDirty, Is.False);
+
+            var reader = new TestSaveSession(backend);
+            var loadedA = reader.AddDocument("a", () => new HookedValidatableData { Id = "A", Value = 0 });
+            var loadedC = reader.AddDocument("c", () => new HookedValidatableData { Id = "C", Value = 0 });
+            await reader.LoadAsync().AsTask().WaitAsync(timeout);
+            Assert.That(loadedA.Value.Value, Is.EqualTo(2));
+            Assert.That(loadedC.Value.Value, Is.EqualTo(3));
+        }
+        finally
+        {
+            releaseA.TrySetResult(true);
+            HookedValidatableData.ValidateHook = null;
+        }
+    }
+
+    [Test]
+    public async Task LoadAsync_PreparationFailureOnSecondDocument_PreservesAllPreviousState()
+    {
+        var backend = SaveBackend.InMemory();
+        await backend.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(10, "Original")),
+                    ["items"] = MemoryPackSerializer.Serialize(
+                        new Dictionary<string, SampleItem> { ["sword"] = new SampleItem("sword", 1) }
+                    ),
+                }
+            )
+        );
+
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+        await session.LoadAsync();
+
+        await backend.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(99, "ShouldNotApply")),
+                    ["items"] = new byte[] { 0xFF, 0xFF, 0xFF },
+                }
+            )
+        );
+
+        Assert.ThrowsAsync<MemoryPackSerializationException>(async () => await session.LoadAsync());
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(10, "Original")));
+        Assert.That(items["sword"].Count, Is.EqualTo(1));
+        Assert.That(session.IsLoaded, Is.True);
+        Assert.That(session.LastLoadedFormatVersion, Is.EqualTo(SaveSession.CurrentFormatVersion));
+        Assert.That(session.IsDirty, Is.False);
+    }
+
+    [Test]
+    public async Task LoadAsync_SubscriberThrows_AppliesNewStateAndThrowsSaveNotificationException()
+    {
+        var backend = SaveBackend.InMemory();
+        await backend.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(42, "Loaded")),
+                }
+            )
+        );
+
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+        var secondLoadedCalled = false;
+        var dirtyObserved = new List<bool>();
+        session.Loaded += () => throw new InvalidOperationException("loaded subscriber boom");
+        session.Loaded += () => secondLoadedCalled = true;
+        session.DirtyChanged += dirtyObserved.Add;
+
+        var ex = Assert.ThrowsAsync<SaveNotificationException>(async () => await session.LoadAsync());
+        Assert.That(ex, Is.Not.Null);
+        Assert.That(ex!.Operation, Is.EqualTo("Load"));
+        Assert.That(ex.IsDirty, Is.False);
+        Assert.That(ex.LoadResult, Is.EqualTo(new LoadResult(true, SaveSession.CurrentFormatVersion)));
+        Assert.That(ex.InnerException, Is.TypeOf<InvalidOperationException>());
+        Assert.That(secondLoadedCalled, Is.True);
+        Assert.That(dirtyObserved, Is.EqualTo(_expectedFalse));
+        Assert.That(session.IsLoaded, Is.True);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(42, "Loaded")));
+    }
+
+    [Test]
+    public async Task CommitAsync_MultipleSubscribersThrow_CommitsStateAndThrowsAggregateSaveNotificationException()
+    {
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+        player.Update(_ => new SamplePlayerData(5, "Committed"));
+
+        session.Committed += () => throw new InvalidOperationException("commit subscriber 1");
+        session.DirtyChanged += _ => throw new ArgumentException("dirty subscriber 2");
+
+        var ex = Assert.ThrowsAsync<SaveNotificationException>(async () => await session.CommitAsync());
+        Assert.That(ex, Is.Not.Null);
+        Assert.That(ex!.Operation, Is.EqualTo("Commit"));
+        Assert.That(ex.IsDirty, Is.False);
+        Assert.That(ex.LoadResult, Is.Null);
+        Assert.That(ex.InnerException, Is.TypeOf<AggregateException>());
+        Assert.That(((AggregateException)ex.InnerException!).InnerExceptions, Has.Count.EqualTo(2));
+        Assert.That(session.IsDirty, Is.False);
+
+        var persisted = await backend.ReadAsync();
+        Assert.That(persisted, Is.Not.Null);
+    }
+
+    [Test]
+    public async Task ReloadDiscardingChangesAsync_SuccessDiscardsDirty_FailurePreservesDirty()
+    {
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+
+        player.Update(_ => new SamplePlayerData(10, "Saved"));
+        items.Upsert(new SampleItem("sword", 2));
+        await session.CommitAsync();
+
+        player.Update(_ => new SamplePlayerData(99, "Dirty"));
+        items.Upsert(new SampleItem("temp", 9));
+        Assert.That(session.IsDirty, Is.True);
+
+        await session.ReloadDiscardingChangesAsync();
+        Assert.That(session.IsDirty, Is.False);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(10, "Saved")));
+        Assert.That(items.ContainsKey("sword"), Is.True);
+        Assert.That(items.ContainsKey("temp"), Is.False);
+
+        player.Update(_ => new SamplePlayerData(77, "UnsavedBeforeCorrupt"));
+        await backend.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(12, "NewDisk")),
+                    ["items"] = new byte[] { 0xFF, 0xFF, 0xFF },
+                }
+            )
+        );
+
+        Assert.ThrowsAsync<MemoryPackSerializationException>(async () => await session.ReloadDiscardingChangesAsync());
+        Assert.That(session.IsDirty, Is.True);
+        Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(77, "UnsavedBeforeCorrupt")));
+        Assert.That(items["sword"].Count, Is.EqualTo(2));
+    }
+
+    [Test]
+    public async Task ReloadDiscardingChangesAsync_MutationAfterAcceptance_RejectsReloadAndPreservesNewChange()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var memory = SaveBackend.InMemory();
+        var gated = new GatedBackend(memory);
+        var session = new TestSaveSession(gated);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "Initial"));
+
+        gated.ReleaseWrite.TrySetResult(true);
+        player.Update(_ => new SamplePlayerData(10, "Saved"));
+        await session.CommitAsync().AsTask().WaitAsync(timeout);
+
+        player.Update(_ => new SamplePlayerData(20, "StaleDirty"));
+        var reloadTask = session.ReloadDiscardingChangesAsync().AsTask();
+        try
+        {
+            await gated.ReadEntered.Task.WaitAsync(timeout);
+
+            // Mutations occurring after reload acceptance must not be silently discarded.
+            player.Update(_ => new SamplePlayerData(30, "MutatedAfterAcceptance"));
+            gated.ReleaseRead.TrySetResult(true);
+
+            Assert.ThrowsAsync<InvalidOperationException>(async () => await reloadTask.WaitAsync(timeout));
+            Assert.That(player.Value, Is.EqualTo(new SamplePlayerData(30, "MutatedAfterAcceptance")));
+            Assert.That(session.IsDirty, Is.True);
+        }
+        finally
+        {
+            gated.ReleaseRead.TrySetResult(true);
+        }
+    }
+
+    [Test]
+    public async Task CommitAsync_ExternalVersionedBackendAdvance_ThrowsSaveGenerationConflictException()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var backend = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+
+        player.Update(_ => new SamplePlayerData(10, "Gen1"));
+        await session.CommitAsync().AsTask().WaitAsync(timeout);
+
+        var externalWriter = new DirectorySaveBackend(_directory, NullLogger<DirectorySaveBackend>.Instance);
+        await externalWriter.WriteAsync(
+            new SaveBundle(
+                SaveSession.CurrentFormatVersion,
+                new Dictionary<string, byte[]>(StringComparer.Ordinal)
+                {
+                    ["player"] = MemoryPackSerializer.Serialize(new SamplePlayerData(20, "ExternalGen2")),
+                }
+            )
+        );
+
+        player.Update(_ => new SamplePlayerData(99, "LocalConflict"));
+        var ex = Assert.ThrowsAsync<SaveGenerationConflictException>(async () =>
+            await session.CommitAsync().AsTask().WaitAsync(timeout)
+        );
+        Assert.That(ex!.ExpectedGeneration, Is.EqualTo(1));
+        Assert.That(ex.ActualGeneration, Is.EqualTo(2));
+        Assert.That(session.IsDirty, Is.True);
+
+        var latest = await externalWriter.ReadDetailedAsync();
+        Assert.That(latest.Metadata!.Generation, Is.EqualTo(2));
+        var storedPlayer = MemoryPackSerializer.Deserialize<SamplePlayerData>(latest.Bundle!.Documents["player"]);
+        Assert.That(storedPlayer, Is.EqualTo(new SamplePlayerData(20, "ExternalGen2")));
+    }
+
+    [Test]
+    public async Task CommitAsync_ReentrantMutationDuringCommittedEvent_DoesNotDeliverStaleDirtyFalse()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var player = session.AddDocument("player", () => new SamplePlayerData(1, "New"));
+        var dirtyEvents = new List<bool>();
+
+        session.DirtyChanged += dirtyEvents.Add;
+        session.Committed += () => player.Update(_ => new SamplePlayerData(2, "ReentrantDirty"));
+
+        player.Update(_ => new SamplePlayerData(1, "FirstDirty"));
+        await session.CommitAsync().AsTask().WaitAsync(timeout);
+
+        Assert.That(session.IsDirty, Is.True);
+        Assert.That(dirtyEvents, Is.EqualTo(_expected));
+    }
+
+    [Test]
+    public void ResetToDefaults_MultipleDocumentsAndSubscriberException_AppliesBatchAtomicallyAndIsolatesFailure()
+    {
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var docA = session.AddDocument("a", () => new SamplePlayerData(0, "DefaultA"));
+        var docB = session.AddDocument("b", () => new SamplePlayerData(0, "DefaultB"));
+
+        docA.Update(_ => new SamplePlayerData(11, "ChangedA"));
+        docB.Update(_ => new SamplePlayerData(22, "ChangedB"));
+
+        SamplePlayerData? observedDocBInsideDocAChanged = null;
+        var secondDocASubscriberCalled = false;
+        var docBSubscriberCalled = false;
+
+        docA.Changed += _ =>
+        {
+            observedDocBInsideDocAChanged = docB.Value;
+            throw new InvalidOperationException("docA subscriber failed");
+        };
+        docA.Changed += _ => secondDocASubscriberCalled = true;
+        docB.Changed += _ => docBSubscriberCalled = true;
+
+        var ex = Assert.Throws<InvalidOperationException>(() => session.ResetToDefaults());
+        Assert.That(ex!.Message, Is.EqualTo("docA subscriber failed"));
+        Assert.That(observedDocBInsideDocAChanged, Is.EqualTo(new SamplePlayerData(0, "DefaultB")));
+        Assert.That(secondDocASubscriberCalled, Is.True);
+        Assert.That(docBSubscriberCalled, Is.True);
+        Assert.That(docA.Value, Is.EqualTo(new SamplePlayerData(0, "DefaultA")));
+        Assert.That(docB.Value, Is.EqualTo(new SamplePlayerData(0, "DefaultB")));
+    }
+
+    [Test]
+    public void BagStore_Snapshot_RemainsFixedAtCaptureTimeAcrossMutations()
+    {
+        var backend = SaveBackend.InMemory();
+        var session = new TestSaveSession(backend);
+        var items = session.AddCollection<string, SampleItem>("items", i => i.ItemId);
+
+        items.Upsert(new SampleItem("sword", 1));
+        var snapshot = items.Snapshot;
+
+        items.Upsert(new SampleItem("shield", 2));
+        items.Remove("sword");
+
+        Assert.That(snapshot.Count, Is.EqualTo(1));
+        Assert.That(snapshot.ContainsKey("sword"), Is.True);
+        Assert.That(snapshot.ContainsKey("shield"), Is.False);
+        Assert.That(items.Count, Is.EqualTo(1));
+        Assert.That(items.ContainsKey("shield"), Is.True);
+    }
+
+    private sealed class AutoCommitTestSaveSession : SaveSession
+    {
+        public AutoCommitTestSaveSession(ISaveBackend backend)
+            : base(backend) { }
+
+        protected override bool AutoCommitOnDispose => true;
+
+        public new IDoc<T> AddDocument<T>(string key, Func<T> initialValueFactory)
+            where T : class => base.AddDocument(key, initialValueFactory);
+    }
+
+    private sealed class GatedBackend : ISaveBackend
+    {
+        private readonly ISaveBackend _inner;
+
+        public GatedBackend(ISaveBackend inner) => _inner = inner;
+
+        public TaskCompletionSource<bool> ReadEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> ReleaseRead { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> WriteEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<bool> ReleaseWrite { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            ReadEntered.TrySetResult(true);
+            await ReleaseRead.Task.WaitAsync(cancellationToken);
+            return await _inner.ReadAsync(cancellationToken);
+        }
+
+        public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+        {
+            WriteEntered.TrySetResult(true);
+            await ReleaseWrite.Task.WaitAsync(cancellationToken);
+            await _inner.WriteAsync(bundle, cancellationToken);
+        }
+    }
+
+    private sealed class CountingBackend : ISaveBackend
+    {
+        private readonly ISaveBackend _inner;
+        private int _writeCount;
+
+        public CountingBackend(ISaveBackend inner) => _inner = inner;
+
+        public int WriteCount => Volatile.Read(ref _writeCount);
+
+        public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
+            _inner.ReadAsync(cancellationToken);
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _writeCount);
+            return _inner.WriteAsync(bundle, cancellationToken);
+        }
+    }
 }
 
 [MemoryPackable(GenerateType.VersionTolerant)]
@@ -1234,4 +1837,18 @@ public partial class ConflictInducingData : IValidatable
     public int Value { get; set; }
 
     public void Validate() => ValidateHook?.Invoke();
+}
+
+[MemoryPackable(GenerateType.VersionTolerant)]
+public partial class HookedValidatableData : IValidatable
+{
+    public static Action<string>? ValidateHook { get; set; }
+
+    [MemoryPackOrder(0)]
+    public string Id { get; set; } = string.Empty;
+
+    [MemoryPackOrder(1)]
+    public int Value { get; set; }
+
+    public void Validate() => ValidateHook?.Invoke(Id);
 }

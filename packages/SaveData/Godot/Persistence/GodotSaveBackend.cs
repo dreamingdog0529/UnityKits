@@ -1,3 +1,4 @@
+using System;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -7,9 +8,9 @@ namespace UnityKits.SaveData.Persistence;
 /// <summary>
 /// Godot の <c>user://</c> 配下へ保存する <see cref="ISaveBackend"/> 実装。
 /// </summary>
-public sealed class GodotSaveBackend : ISaveBackend
+public sealed class GodotSaveBackend : IVersionedGenerationBackend
 {
-    private readonly ISaveBackend _inner;
+    private readonly IVersionedGenerationBackend _inner;
     private readonly ILogger<DirectorySaveBackend>? _logger;
 
     /// <summary>
@@ -68,6 +69,64 @@ public sealed class GodotSaveBackend : ISaveBackend
         _inner.ReadAsync(cancellationToken);
 
     /// <inheritdoc />
+    public ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default) =>
+        _inner.ReadDetailedAsync(cancellationToken);
+
+    /// <inheritdoc />
     public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) =>
         _inner.WriteAsync(bundle, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    ) => _inner.WriteConditionalAsync(bundle, expectedGeneration, cancellationToken);
+
+    /// <inheritdoc />
+    public ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.ReadVerifiedAsync(verify, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.ReadVerifiedDetailedAsync(verify, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask WritePreparedAsync(
+        bool seal,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.WritePreparedAsync(seal, prepare, verify, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        ArgumentNullException.ThrowIfNull(prepare);
+        ArgumentNullException.ThrowIfNull(verify);
+        return _inner.WritePreparedConditionalAsync(seal, expectedGeneration, prepare, verify, cancellationToken);
+    }
 }

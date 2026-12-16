@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging.Abstractions;
 using NUnit.Framework;
@@ -415,5 +416,225 @@ public class CompressedSaveBackendTests
         compressed.Dispose();
 
         Assert.ThrowsAsync<ObjectDisposedException>(async () => await encrypted.ReadAsync());
+    }
+
+    [Test]
+    public async Task StackedWithEncrypted_BothOrders_RoundTripAndBindSlotSeal()
+    {
+        var plaintext = MakeCompressible(1024);
+
+        var orderADir = Path.Combine(_directory, "compress-inner-encrypt-outer");
+        using (
+            var backendA = new EncryptedSaveBackend(new CompressedSaveBackend(new SlotSaveBackend(orderADir, 1)), _key)
+        )
+        {
+            await backendA.WriteAsync(new SaveBundle(2, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+            var loaded = await backendA.ReadAsync();
+            Assert.That(loaded, Is.Not.Null);
+            Assert.That(loaded!.FormatVersion, Is.EqualTo(2));
+            Assert.That(loaded.Documents["doc"], Is.EqualTo(plaintext));
+        }
+
+        CopyDirectory(Path.Combine(orderADir, "slot_1"), Path.Combine(orderADir, "slot_2"));
+        using (
+            var wrongSlotA = new EncryptedSaveBackend(
+                new CompressedSaveBackend(new SlotSaveBackend(orderADir, 2)),
+                _key
+            )
+        )
+            Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await wrongSlotA.ReadAsync());
+
+        var orderBDir = Path.Combine(_directory, "encrypt-inner-compress-outer");
+        using (
+            var backendB = new CompressedSaveBackend(new EncryptedSaveBackend(new SlotSaveBackend(orderBDir, 1), _key))
+        )
+        {
+            await backendB.WriteAsync(new SaveBundle(3, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+            var loaded = await backendB.ReadAsync();
+            Assert.That(loaded, Is.Not.Null);
+            Assert.That(loaded!.FormatVersion, Is.EqualTo(3));
+            Assert.That(loaded.Documents["doc"], Is.EqualTo(plaintext));
+        }
+
+        CopyDirectory(Path.Combine(orderBDir, "slot_1"), Path.Combine(orderBDir, "slot_2"));
+        using (
+            var wrongSlotB = new CompressedSaveBackend(
+                new EncryptedSaveBackend(new SlotSaveBackend(orderBDir, 2), _key)
+            )
+        )
+            Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await wrongSlotB.ReadAsync());
+
+        using (var memOrderA = new EncryptedSaveBackend(new CompressedSaveBackend(new InMemorySaveBackend()), _key))
+        {
+            await memOrderA.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+            Assert.That((await memOrderA.ReadAsync())!.Documents["doc"], Is.EqualTo(plaintext));
+        }
+
+        using (var memOrderB = new CompressedSaveBackend(new EncryptedSaveBackend(new InMemorySaveBackend(), _key)))
+        {
+            await memOrderB.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]> { ["doc"] = plaintext }));
+            Assert.That((await memOrderB.ReadAsync())!.Documents["doc"], Is.EqualTo(plaintext));
+        }
+    }
+
+    [Test]
+    public async Task Dispose_ZeroForwardsAfterDispose_AndDefersInnerDisposeUntilInFlightCompletes()
+    {
+        var probe = new BlockingProbeBackend();
+        var backend = new CompressedSaveBackend(probe);
+
+        var inFlight = backend.ReadAsync().AsTask();
+        await probe.ReadEntered.Task;
+
+        var disposeTask = backend.DisposeAsync().AsTask();
+        Assert.That(probe.DisposeCount, Is.EqualTo(0));
+        Assert.That(disposeTask.IsCompleted, Is.False);
+
+        var callsBeforeRejected = probe.TotalCalls;
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await backend.ReadAsync());
+        Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await backend.WriteAsync(new SaveBundle(1, new Dictionary<string, byte[]>()))
+        );
+        Assert.ThrowsAsync<ObjectDisposedException>(async () => await backend.ReadVerifiedAsync((_, b) => b));
+        Assert.ThrowsAsync<ObjectDisposedException>(async () =>
+            await backend.WritePreparedAsync(
+                false,
+                _ => new SaveBundle(1, new Dictionary<string, byte[]>()),
+                (_, b) => b
+            )
+        );
+        Assert.That(probe.TotalCalls, Is.EqualTo(callsBeforeRejected));
+
+        probe.ReleaseRead.TrySetResult(null);
+        var result = await inFlight;
+        Assert.That(result, Is.Null);
+
+        await disposeTask;
+        Assert.That(probe.DisposeCount, Is.EqualTo(1));
+
+        backend.Dispose();
+        await backend.DisposeAsync();
+        Assert.That(probe.DisposeCount, Is.EqualTo(1));
+    }
+
+    [Test]
+    public async Task WithCompressionAndEncryption_TamperedCiphertext_AuthenticatesBeforeDecompressing()
+    {
+        var plaintext = MakeCompressible(512);
+        using (var writer = SaveBackend.Directory(_directory).WithCompressionAndEncryption(_key))
+        {
+            await writer.WriteAsync(
+                new SaveBundle(1, new Dictionary<string, byte[]>(StringComparer.Ordinal) { ["doc"] = plaintext })
+            );
+        }
+
+        var path = DirectorySaveBackend.DocumentFilePath(_directory, "doc");
+        var bytes = await File.ReadAllBytesAsync(path);
+        bytes[bytes.Length - 1] ^= 0xFF;
+        await File.WriteAllBytesAsync(path, bytes);
+
+        using var reader = SaveBackend.Directory(_directory).WithCompressionAndEncryption(_key);
+        Assert.ThrowsAsync<SaveTamperDetectedException>(async () => await reader.ReadAsync());
+    }
+
+    [Test]
+    public async Task DisposeAsync_InnerDisposeFailure_SharedAcrossAllWaiters()
+    {
+        var timeout = TimeSpan.FromSeconds(5);
+        var probe = new FailingDisposeProbeBackend();
+        var backend = new CompressedSaveBackend(probe);
+
+        var inFlight = backend.ReadAsync().AsTask();
+        await probe.ReadEntered.Task.WaitAsync(timeout);
+
+        var waiter1 = backend.DisposeAsync().AsTask();
+        var waiter2 = backend.DisposeAsync().AsTask();
+
+        probe.ReleaseRead.TrySetResult(null);
+        await inFlight.WaitAsync(timeout);
+
+        var ex1 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter1.WaitAsync(timeout));
+        var ex2 = Assert.ThrowsAsync<InvalidOperationException>(async () => await waiter2.WaitAsync(timeout));
+        var ex3 = Assert.ThrowsAsync<InvalidOperationException>(async () =>
+            await backend.DisposeAsync().AsTask().WaitAsync(timeout)
+        );
+
+        Assert.That(ex1!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex2!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(ex3!.Message, Is.EqualTo("inner dispose failed"));
+        Assert.That(probe.DisposeCount, Is.EqualTo(1));
+    }
+
+    private sealed class FailingDisposeProbeBackend : ISaveBackend, IAsyncDisposable
+    {
+        private int _disposeCount;
+
+        public TaskCompletionSource<bool> ReadEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<SaveBundle?> ReleaseRead { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int DisposeCount => Volatile.Read(ref _disposeCount);
+
+        public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            ReadEntered.TrySetResult(true);
+            return await ReleaseRead.Task.ConfigureAwait(false);
+        }
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default) => default;
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposeCount);
+            return ValueTask.FromException(new InvalidOperationException("inner dispose failed"));
+        }
+    }
+
+    private static void CopyDirectory(string sourceDir, string destinationDir)
+    {
+        Directory.CreateDirectory(destinationDir);
+        foreach (var file in Directory.GetFiles(sourceDir))
+            File.Copy(file, Path.Combine(destinationDir, Path.GetFileName(file)), overwrite: true);
+        foreach (var subDir in Directory.GetDirectories(sourceDir))
+            CopyDirectory(subDir, Path.Combine(destinationDir, Path.GetFileName(subDir)));
+    }
+
+    private sealed class BlockingProbeBackend : ISaveBackend, IDisposable, IAsyncDisposable
+    {
+        private int _totalCalls;
+        private int _disposeCount;
+
+        public TaskCompletionSource<bool> ReadEntered { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public TaskCompletionSource<SaveBundle?> ReleaseRead { get; } =
+            new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+        public int TotalCalls => Volatile.Read(ref _totalCalls);
+
+        public int DisposeCount => Volatile.Read(ref _disposeCount);
+
+        public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _totalCalls);
+            ReadEntered.TrySetResult(true);
+            return await ReleaseRead.Task.ConfigureAwait(false);
+        }
+
+        public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+        {
+            Interlocked.Increment(ref _totalCalls);
+            return default;
+        }
+
+        public void Dispose() => Interlocked.Increment(ref _disposeCount);
+
+        public ValueTask DisposeAsync()
+        {
+            Interlocked.Increment(ref _disposeCount);
+            return default;
+        }
     }
 }

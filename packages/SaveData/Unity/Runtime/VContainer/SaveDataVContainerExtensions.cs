@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO.Compression;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using System.Threading.Tasks;
 using Microsoft.Extensions.Logging;
@@ -12,6 +14,15 @@ using UnityKits.SaveData.Validation;
 using VContainer;
 
 namespace UnityKits.SaveData.VContainer;
+
+public interface ISaveDataSessionScope : IAsyncDisposable, IDisposable
+{
+    ISaveSession Session { get; }
+
+    bool IsDisposed { get; }
+
+    Task? DisposeTask { get; }
+}
 
 public sealed class SaveDataRegistrationBuilder<TSession>
     where TSession : class, ISaveSession
@@ -145,13 +156,18 @@ internal sealed class SaveDataRegistrationConfig
     public readonly List<Action<ISaveSession>> Validators = new();
 }
 
-internal sealed class SaveDataSessionScope<TSession> : IDisposable
+public sealed class SaveDataSessionScope<TSession> : ISaveDataSessionScope
     where TSession : class, ISaveSession
 {
     private readonly ISaveBackend _backend;
-    private int _disposed;
+    private readonly object _disposeLock = new();
+    private Task? _disposeTask;
+    private int _isDisposed;
+    private int _syncDisposeCalled;
+    private int _asyncDisposeObserved;
+    private int _unobservedObserverAttached;
 
-    public SaveDataSessionScope(TSession session, ISaveBackend backend)
+    internal SaveDataSessionScope(TSession session, ISaveBackend backend)
     {
         Session = session;
         _backend = backend;
@@ -159,26 +175,111 @@ internal sealed class SaveDataSessionScope<TSession> : IDisposable
 
     public TSession Session { get; }
 
+    ISaveSession ISaveDataSessionScope.Session => Session;
+
+    public bool IsDisposed => Volatile.Read(ref _isDisposed) != 0;
+
+    public Task? DisposeTask => Volatile.Read(ref _disposeTask);
+
+    internal Task? PendingDispose => Volatile.Read(ref _disposeTask);
+
+    public ValueTask DisposeAsync()
+    {
+        Volatile.Write(ref _asyncDisposeObserved, 1);
+        var task = GetOrStartDisposeTask();
+        return new ValueTask(task);
+    }
+
     public void Dispose()
     {
-        if (Interlocked.Exchange(ref _disposed, 1) != 0)
+        if (Interlocked.Exchange(ref _syncDisposeCalled, 1) != 0)
             return;
+
+        var task = GetOrStartDisposeTask();
+        if (task.IsCompleted)
+        {
+            if (Volatile.Read(ref _asyncDisposeObserved) == 0)
+                task.GetAwaiter().GetResult();
+            return;
+        }
+
+        // Avoid blocking the Unity main thread while still surfacing unobserved faults to diagnostics.
+        if (Interlocked.Exchange(ref _unobservedObserverAttached, 1) == 0)
+            _ = ObserveSyncDisposeFaultAsync(task);
+    }
+
+    private Task GetOrStartDisposeTask()
+    {
+        var existing = Volatile.Read(ref _disposeTask);
+        if (existing is not null)
+            return existing;
+
+        lock (_disposeLock)
+        {
+            if (_disposeTask is not null)
+                return _disposeTask;
+
+            _disposeTask = DisposeCoreAsync();
+            return _disposeTask;
+        }
+    }
+
+    private async Task DisposeCoreAsync()
+    {
+        List<Exception>? failures = null;
+        try
+        {
+            await Session.DisposeAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            failures ??= new List<Exception>();
+            failures.Add(ex);
+        }
 
         try
         {
-            var disposeTask = Session.DisposeAsync();
-            if (disposeTask.IsCompletedSuccessfully)
-            {
-                disposeTask.GetAwaiter().GetResult();
-            }
-            else
-            {
-                Task.Run(async () => await disposeTask.ConfigureAwait(false)).GetAwaiter().GetResult();
-            }
+            await DisposeBackendAsync().ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            failures ??= new List<Exception>();
+            failures.Add(ex);
         }
         finally
         {
-            (_backend as IDisposable)?.Dispose();
+            Volatile.Write(ref _isDisposed, 1);
+        }
+
+        if (failures is not null)
+        {
+            if (failures.Count == 1)
+                ExceptionDispatchInfo.Capture(failures[0]).Throw();
+            throw new AggregateException(failures);
+        }
+    }
+
+    private async ValueTask DisposeBackendAsync()
+    {
+        if (_backend is IAsyncDisposable asyncBackend)
+        {
+            await asyncBackend.DisposeAsync().ConfigureAwait(false);
+            return;
+        }
+
+        if (_backend is IDisposable syncBackend)
+            syncBackend.Dispose();
+    }
+
+    private static async Task ObserveSyncDisposeFaultAsync(Task disposeTask)
+    {
+        try
+        {
+            await disposeTask.ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            Trace.TraceError($"[SaveData] Async session scope dispose failed: {ex}");
         }
     }
 }
@@ -196,20 +297,23 @@ public static class SaveDataVContainerExtensions
 
         var config = new SaveDataRegistrationConfig();
 
-        builder.Register(
-            resolver =>
-            {
-                var backend = CreateBackend(resolver, config);
-                IEnumerable<ISaveMigration>? migrations = config.Migrations.Count > 0 ? config.Migrations : null;
-                var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
+        builder
+            .Register(
+                resolver =>
+                {
+                    var backend = CreateBackend(resolver, config);
+                    IEnumerable<ISaveMigration>? migrations = config.Migrations.Count > 0 ? config.Migrations : null;
+                    var session = (TSession)Activator.CreateInstance(typeof(TSession), backend, migrations)!;
 
-                for (var i = 0; i < config.Validators.Count; i++)
-                    config.Validators[i](session);
+                    for (var i = 0; i < config.Validators.Count; i++)
+                        config.Validators[i](session);
 
-                return new SaveDataSessionScope<TSession>(session, backend);
-            },
-            lifetime
-        );
+                    return new SaveDataSessionScope<TSession>(session, backend);
+                },
+                lifetime
+            )
+            .AsSelf()
+            .As<ISaveDataSessionScope>();
 
         builder
             .Register(resolver => resolver.Resolve<SaveDataSessionScope<TSession>>().Session, lifetime)

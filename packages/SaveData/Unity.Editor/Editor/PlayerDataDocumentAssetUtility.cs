@@ -190,7 +190,9 @@ namespace UnityKits.SaveData.Editor
                     directory,
                     NullLogger<DirectorySaveBackend>.Instance
                 );
-                SaveBundle? existing = backend.ReadAsync().AsTask().GetAwaiter().GetResult();
+                SaveReadResult readResult = backend.ReadDetailedAsync().AsTask().GetAwaiter().GetResult();
+                SaveBundle? existing = readResult.Bundle;
+                long expectedGeneration = readResult.Metadata is not null ? readResult.Metadata.Generation : 0L;
 
                 Dictionary<string, byte[]> documents = new Dictionary<string, byte[]>(StringComparer.Ordinal);
                 int formatVersion = SaveSession.CurrentFormatVersion;
@@ -229,7 +231,11 @@ namespace UnityKits.SaveData.Editor
                 }
 
                 documents[descriptor.StorageKey] = bytes;
-                backend.WriteAsync(new SaveBundle(formatVersion, documents)).AsTask().GetAwaiter().GetResult();
+                backend
+                    .WriteConditionalAsync(new SaveBundle(formatVersion, documents), expectedGeneration)
+                    .AsTask()
+                    .GetAwaiter()
+                    .GetResult();
                 error = null;
                 return true;
             }

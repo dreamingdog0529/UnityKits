@@ -402,4 +402,163 @@ public sealed class DebugHttpInProcessTests
         Assert.ThrowsAsync<ObjectDisposedException>(() => owningClient.GetHealthAsync());
         Assert.ThrowsAsync<ObjectDisposedException>(() => ownedHttpClient.GetAsync("/v1/health"));
     }
+
+    [Test]
+    public void ValidateEndpoint_EnforcesLoopbackHttpAndExplicitRemoteHttps()
+    {
+        var ipv4 = DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:8080/"), allowRemote: false);
+        Assert.That(ipv4.AbsoluteUri, Is.EqualTo("http://127.0.0.1:8080/"));
+
+        var localhostHttp = DebugHttpClient.ValidateEndpoint(new Uri("http://localhost:8080/"), allowRemote: false);
+        Assert.That(localhostHttp.AbsoluteUri, Is.EqualTo("http://127.0.0.1:8080/"));
+
+        var ipv6 = DebugHttpClient.ValidateEndpoint(new Uri("http://[::1]:8080/"), allowRemote: false);
+        Assert.That(ipv6.AbsoluteUri, Is.EqualTo("http://[::1]:8080/"));
+
+        var localHttps = DebugHttpClient.ValidateEndpoint(new Uri("https://127.0.0.1:8443/"), allowRemote: false);
+        Assert.That(localHttps.AbsoluteUri, Is.EqualTo("https://127.0.0.1:8443/"));
+
+        var remoteHttps = DebugHttpClient.ValidateEndpoint(
+            new Uri("https://debug.example.com:8443/"),
+            allowRemote: true
+        );
+        Assert.That(remoteHttps.AbsoluteUri, Is.EqualTo("https://debug.example.com:8443/"));
+
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://debug.example.com:8080/"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://debug.example.com:8080/"), allowRemote: true)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("https://debug.example.com:8443/"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://user:pass@127.0.0.1:8080/"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:8080/v1"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:8080/?a=1"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:8080/#frag"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:0/"), allowRemote: false)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("http://0.0.0.0:8080/"), allowRemote: true)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("https://0.0.0.0:8443/"), allowRemote: true)
+        );
+        Assert.Throws<ArgumentException>(() =>
+            DebugHttpClient.ValidateEndpoint(new Uri("https://[::]:8443/"), allowRemote: true)
+        );
+    }
+
+    [Test]
+    public void SendAsync_RejectsAbsoluteUriBackslashAuthorityOverrideAndMutatedBaseAddress_WithZeroOutboundRequests()
+    {
+        using var host = SignalHost.Create().Build();
+        using var handler = new InProcessDebugHttpHandler(host, TestToken);
+        var routedCount = 0;
+        handler.OnRouting = _ => Interlocked.Increment(ref routedCount);
+
+        using var httpClient = handler.CreateHttpClient(disposeHandler: false);
+        using var client = new DebugHttpClient(httpClient, TestToken, ownsHttpClient: false);
+
+        string[] invalidPaths =
+        {
+            "https://evil.example/v1/health",
+            "http://127.0.0.1:19999/v1/health",
+            "//evil.example/v1/health",
+            "/\\evil.example/v1/health",
+            "/v1\\health",
+            "v1/health",
+        };
+
+        foreach (var badPath in invalidPaths)
+        {
+            var ex = Assert.ThrowsAsync<ArgumentException>(() => client.SendAsync(HttpMethod.Get, badPath));
+            Assert.That(ex!.Message, Does.Not.Contain(TestToken));
+        }
+
+        Assert.That(routedCount, Is.EqualTo(0));
+
+        // Mutating injected HttpClient.BaseAddress after construction must also be rejected before sending.
+        httpClient.BaseAddress = new Uri("http://127.0.0.1:19999/", UriKind.Absolute);
+        var mutatedEx = Assert.ThrowsAsync<InvalidOperationException>(() => client.GetHealthAsync());
+        Assert.That(mutatedEx!.Message, Does.Not.Contain(TestToken));
+        Assert.That(routedCount, Is.EqualTo(0));
+    }
+
+    [Test]
+    public async Task RedirectResponse_DoesNotAutoFollowOrLeakToken()
+    {
+        using var originListener = new HttpListener();
+        using var targetListener = new HttpListener();
+
+        var originPort = AllocateLoopbackPort();
+        var targetPort = AllocateLoopbackPort();
+        var originPrefix = $"http://127.0.0.1:{originPort}/";
+        var targetPrefix = $"http://127.0.0.1:{targetPort}/";
+        originListener.Prefixes.Add(originPrefix);
+        targetListener.Prefixes.Add(targetPrefix);
+        originListener.Start();
+        targetListener.Start();
+
+        var targetHits = 0;
+        var originTask = Task.Run(async () =>
+        {
+            var ctx = await originListener.GetContextAsync().ConfigureAwait(false);
+            ctx.Response.StatusCode = (int)HttpStatusCode.Found;
+            ctx.Response.Headers["Location"] = $"{targetPrefix}steal";
+            ctx.Response.Close();
+        });
+
+        var targetTask = Task.Run(async () =>
+        {
+            try
+            {
+                var ctx = await targetListener.GetContextAsync().ConfigureAwait(false);
+                Interlocked.Increment(ref targetHits);
+                ctx.Response.StatusCode = (int)HttpStatusCode.OK;
+                ctx.Response.Close();
+            }
+            catch (HttpListenerException) { }
+            catch (ObjectDisposedException) { }
+        });
+
+        try
+        {
+            using var client = new DebugHttpClient(new Uri(originPrefix, UriKind.Absolute), TestToken);
+            var response = await client.GetHealthAsync();
+            Assert.That(response.StatusCode, Is.EqualTo(HttpStatusCode.Found));
+            await originTask.WaitAsync(TimeSpan.FromSeconds(5));
+            Assert.That(Volatile.Read(ref targetHits), Is.EqualTo(0));
+        }
+        finally
+        {
+            originListener.Stop();
+            targetListener.Stop();
+            await Task.WhenAny(targetTask, Task.Delay(TimeSpan.FromSeconds(1)));
+        }
+    }
+
+    private static int AllocateLoopbackPort()
+    {
+        var tcp = new System.Net.Sockets.TcpListener(IPAddress.Loopback, 0);
+        tcp.Start();
+        try
+        {
+            return ((IPEndPoint)tcp.LocalEndpoint).Port;
+        }
+        finally
+        {
+            tcp.Stop();
+        }
+    }
 }

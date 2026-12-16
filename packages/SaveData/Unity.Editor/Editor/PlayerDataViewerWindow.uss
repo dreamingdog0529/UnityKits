@@ -1,6 +1,7 @@
 :root {
     --savedata-font-size-title: 13px;
     --savedata-font-size-meta: 11px;
+    --savedata-font-size-body: 12px;
     --savedata-font-size-badge: 10px;
 }
 
@@ -85,6 +86,83 @@
 /* A small gap so the values don't sit flush against the Fields/JSON + Apply/Revert bar. */
 .savedata-viewer__edit-surface {
     margin-top: 4px;
+}
+
+#conflict-section {
+    margin-top: 4px;
+    margin-bottom: 4px;
+    padding: 4px 6px;
+    border-left-width: 4px;
+    flex-shrink: 0;
+    max-height: 50%;
+}
+
+#conflict-summary {
+    white-space: normal;
+    font-size: var(--savedata-font-size-title);
+    -unity-font-style: bold;
+    margin-bottom: 4px;
+    flex-shrink: 0;
+}
+
+#conflict-entries {
+    flex-basis: auto;
+    flex-grow: 0;
+    flex-shrink: 1;
+    min-height: 0;
+}
+
+#conflict-reload-button {
+    margin-top: 4px;
+    align-self: flex-start;
+    flex-shrink: 0;
+}
+
+.savedata-viewer__conflict-row {
+    flex-direction: row;
+    align-items: center;
+    flex-shrink: 0;
+    padding-top: 2px;
+    padding-bottom: 2px;
+    border-top-width: 1px;
+}
+
+.savedata-viewer__conflict-heading {
+    padding-top: 3px;
+    padding-bottom: 3px;
+}
+
+.savedata-viewer__conflict-cell {
+    font-size: var(--savedata-font-size-body);
+    white-space: normal;
+    min-width: 0;
+    margin-top: 0;
+    margin-bottom: 0;
+    flex-basis: 0;
+    flex-grow: 1;
+}
+
+.savedata-viewer__conflict-item {
+    width: 114px;
+    flex-shrink: 0;
+}
+
+.savedata-viewer__conflict-key,
+.savedata-viewer__conflict-kind {
+    width: 112px;
+    flex-basis: auto;
+    flex-grow: 0;
+    flex-shrink: 0;
+}
+
+.savedata-viewer__conflict-kind {
+    font-size: var(--savedata-font-size-meta);
+}
+
+.savedata-viewer__conflict-heading > .savedata-viewer__conflict-cell,
+.savedata-viewer__conflict-key,
+.savedata-viewer__conflict-draft {
+    -unity-font-style: bold;
 }
 
 /* ---- Fields ---- */

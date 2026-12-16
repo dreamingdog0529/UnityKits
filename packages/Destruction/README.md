@@ -60,39 +60,135 @@ UPM で導入する。
 
 ### ランタイム生成と破壊力場の投入
 
+`RuntimeClusterHandle` が所有するグラフ Blob と共有コライダーは、`World` の後続ステップで `DestructionFieldSystem` や `ChunkDetachmentSystem` が参照し続けます。ローカル変数の `using` で初期化関数終了時に破棄せず、所有 World と借用 World（`World.DefaultGameObjectInjectionWorld` 等）を明確に区別して管理してください。
+
+- **所有 World（`ownsWorld: true`）**: 呼び出し側が生成した `World` の終了時に `CompleteAllTrackedJobs()`、`World.Dispose()`、`RuntimeClusterHandle.Dispose()` の順で解放します。途中例外で `World.Dispose()` が未完了のまま失敗した場合は、参照中 Blob を早期解放せず所有を保持したまま `Dispose()` を再試行できるようにします。
+- **借用 World（`ownsWorld: false` / 既定 World など）**: 呼び出し側は **`World.Dispose()` を呼ばないでください**。クラスタを即時撤去する場合は `handle.DestroyEntitiesAndDispose()` を呼ぶか、関連 Entity を破棄した後に `handle.Dispose()` を呼びます。参照中 Entity が残存した状態で `handle.Dispose()` を呼んだ場合でも Blob は早期解放されず単一の保留回収レジストリへ引き継がれ、Entity 破棄または World 破棄を確認できた時点で `DestructionFactory.ReclaimPendingBlobs()`（および Unity ライフサイクルフック）により安全に回収されます。
+
 ```csharp
+using System;
+using System.Collections.Generic;
 using Unity.Entities;
 using Unity.Mathematics;
 using UnityKits.Destruction;
 
-// 3x3x3 の静的クラスタ（最下段を Anchor 固定、同一形状 BoxCollider を全破片で共有）をランタイム生成
-var settings = ClusterCreationSettings.Default;
-settings.WorldPosition = new float3(0f, 1.5f, 0f);
-settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
+public sealed class DestructibleSceneOwner : IDisposable
+{
+    private readonly World _world;
+    private readonly bool _ownsWorld;
+    private readonly List<RuntimeClusterHandle> _handles = new List<RuntimeClusterHandle>();
+    private bool _disposed;
 
-using var handle = DestructionFactory.CreateGridCluster(
-    entityManager,
-    dimensions: new int3(3, 3, 3),
-    chunkSize: new float3(1f, 1f, 1f),
-    settings: settings,
-    anchorBottomLayer: true
-);
+    public DestructibleSceneOwner(World world, bool ownsWorld)
+    {
+        _world = world ?? throw new ArgumentNullException(nameof(world));
+        _ownsWorld = ownsWorld;
+    }
 
-// 球状の破壊力場リクエストを発行（次ステップで自動消費・破棄される）
-var fieldEntity = entityManager.CreateEntity();
-entityManager.AddComponentData(
-    fieldEntity,
-    DestructionFieldRequest.CreateSphere(
-        center: new float3(0f, 1.5f, 0f),
-        radius: 1.8f,
-        strainAmount: 25f,
-        impulseStrength: 8f,
-        falloffExponent: 1f
-    )
-);
+    public void SpawnWallAndBlast()
+    {
+        var entityManager = _world.EntityManager;
+
+        var settings = ClusterCreationSettings.Default;
+        settings.WorldPosition = new float3(0f, 1.5f, 0f);
+        settings.DebrisRestBehavior = DebrisRestBehavior.MakeStatic;
+
+        var handle = DestructionFactory.CreateGridCluster(
+            entityManager,
+            dimensions: new int3(3, 3, 3),
+            chunkSize: new float3(1f, 1f, 1f),
+            settings: settings,
+            anchorBottomLayer: true
+        );
+        _handles.Add(handle);
+
+        var fieldEntity = entityManager.CreateEntity();
+        entityManager.AddComponentData(
+            fieldEntity,
+            DestructionFieldRequest.CreateSphere(
+                center: new float3(0f, 1.5f, 0f),
+                radius: 1.8f,
+                strainAmount: 25f,
+                impulseStrength: 8f,
+                falloffExponent: 1f
+            )
+        );
+    }
+
+    public void Dispose()
+    {
+        if (_disposed)
+        {
+            return;
+        }
+
+        if (_ownsWorld && _world.IsCreated)
+        {
+            _world.EntityManager.CompleteAllTrackedJobs();
+            _world.Dispose();
+        }
+
+        if (_ownsWorld && _world.IsCreated)
+        {
+            // Do not dispose cluster blobs until owned World teardown is confirmed.
+            return;
+        }
+
+        List<Exception> errors = null;
+
+        for (var i = _handles.Count - 1; i >= 0; i--)
+        {
+            var handle = _handles[i];
+            if (handle == null || handle.IsDisposed)
+            {
+                _handles.RemoveAt(i);
+                continue;
+            }
+
+            try
+            {
+                if (_ownsWorld)
+                {
+                    handle.Dispose();
+                }
+                else
+                {
+                    handle.DestroyEntitiesAndDispose();
+                }
+
+                if (handle.IsDisposed)
+                {
+                    _handles.RemoveAt(i);
+                }
+            }
+            catch (Exception ex)
+            {
+                if (handle.IsDisposed)
+                {
+                    _handles.RemoveAt(i);
+                }
+
+                errors ??= new List<Exception>();
+                errors.Add(ex);
+            }
+        }
+
+        if (_handles.Count == 0 && (!_ownsWorld || !_world.IsCreated))
+        {
+            _disposed = true;
+        }
+
+        if (errors != null && errors.Count > 0)
+        {
+            throw errors.Count == 1
+                ? errors[0]
+                : new AggregateException("One or more cluster handles failed to dispose.", errors);
+        }
+    }
+}
 ```
 
-`DestructionFactory.CreateCluster` では `ChunkBuildInput.CustomCollider` に外部所有の `ConvexCollider` 等を指定できる（外部所有とみなされるため `RuntimeClusterHandle.Dispose()` では破棄されない）。`DestructionFactory.CreateGridCluster` は同一形状の `BoxCollider` 1 つを全破片で共有し、`RuntimeClusterHandle` が共有 `BoxCollider` と初期 `CompoundCollider` の計 2 個およびグラフ Blob を所有する。クラスタ破棄時（World 破棄後）に `Dispose()` を呼び出して解放する。
+`DestructionFactory.CreateCluster` では `ChunkBuildInput.CustomCollider` に外部所有の `ConvexCollider` 等を指定できます。外部所有とみなされるため `RuntimeClusterHandle.Dispose()` では破棄されません。`DestructionFactory.CreateGridCluster` は同一形状の `BoxCollider` 1 つを全破片で共有し、`RuntimeClusterHandle` が共有 `BoxCollider` と初期 `CompoundCollider` の計 2 個およびグラフ Blob を所有します。所有 World の解放は `CompleteAllTrackedJobs` と `World.Dispose()` の後に、借用 World（既定 World 等）の解放は `World.Dispose()` を呼ばず `DestroyEntitiesAndDispose()` または Entity 破棄後の `Dispose()` / `DestructionFactory.ReclaimPendingBlobs()` で行ってください。
 
 ## テストの実行
 

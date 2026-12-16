@@ -9,6 +9,7 @@ using NUnit.Framework;
 using UnityKits.SaveData.Documents;
 using UnityKits.SaveData.Persistence;
 using UnityKits.SaveData.Sessions;
+using UnityKits.SaveData.Unity;
 using UnityKits.SaveData.Validation;
 
 namespace UnityKits.SaveData.Editor.Tests
@@ -86,8 +87,9 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             DocChange<SampleStats>? observed = null;
             _session.Stats.Changed += change => observed = change;
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ \"Hp\": 42 }", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 42 }", out string? error);
 
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Stats.Value.Hp, Is.EqualTo(42));
@@ -99,8 +101,9 @@ namespace UnityKits.SaveData.Editor.Tests
         public void ApplyJson_MalformedJson_ErrorsWithoutMutation()
         {
             _session.Stats.Replace(new SampleStats { Hp = 7 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ not valid json", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ not valid json", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -111,8 +114,9 @@ namespace UnityKits.SaveData.Editor.Tests
         public void ApplyJson_UnknownPropertyName_ErrorsWithoutMutation()
         {
             _session.Stats.Replace(new SampleStats { Hp = 7 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ \"Hpp\": 5 }", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ \"Hpp\": 5 }", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -227,7 +231,8 @@ namespace UnityKits.SaveData.Editor.Tests
                 Assert.That(view.GetJson("Plain"), Does.Contain("Value"));
 
                 SamplePlainDoc before = gate.Plain.Value;
-                bool applied = view.ApplyJson("Plain", "{ \"Value\": 1 }", out string? error);
+                _ = view.GetJsonWithVersion("Plain", out long capturedVersion);
+                bool applied = view.ApplyJson("Plain", capturedVersion, "{ \"Value\": 1 }", out string? error);
 
                 Assert.That(applied, Is.False);
                 Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -266,6 +271,98 @@ namespace UnityKits.SaveData.Editor.Tests
             _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 1 });
 
             Assert.That(_view.ConsumeChangeFlag(), Is.False);
+        }
+
+        [Test]
+        public void ApplyJsonWithExpectedVersion_SucceedsWhenCurrentAndRejectsStaleVersion()
+        {
+            _session.Stats.Replace(new SampleStats { Hp = 10 });
+            string _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
+
+            Assert.That(
+                _view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 20 }", out string? okError),
+                Is.True,
+                okError
+            );
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(20));
+
+            // 古い版の再適用は競合として拒否され、値が保持されること
+            Assert.That(_view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 99 }", out string? staleError), Is.False);
+            Assert.That(staleError, Is.Not.Null.And.Not.Empty);
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(20));
+        }
+
+        [Test]
+        public void ApplyJson_DuplicateCollectionKeys_RejectsWithoutMutation()
+        {
+            _session.Items.Upsert(new SampleItem { ItemId = "potion", Count = 3 });
+            string _ = _view.GetJsonWithVersion("Items", out long capturedVersion);
+
+            bool applied = _view.ApplyJson(
+                "Items",
+                capturedVersion,
+                "{ \"potion\": { \"ItemId\": \"potion\", \"Count\": 5 }, \"potion\": { \"ItemId\": \"potion\", \"Count\": 9 } }",
+                out string? error
+            );
+
+            Assert.That(applied, Is.False);
+            Assert.That(error, Is.Not.Null.And.Not.Empty);
+            Assert.That(_session.Items.Snapshot["potion"].Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void ApplyJsonDetailed_RegistrationExpired_ReturnsRegistrationExpiredWithoutMutation()
+        {
+            LiveSessionRegistry.ClearForTests();
+            _session.Stats.Replace(new SampleStats { Hp = 12 });
+
+            IDisposable registration = LiveSessionRegistry.Register("expiry-test", _session);
+            long registrationId = LiveSessionRegistry.Entries[0].Id;
+
+            using LiveSessionView boundView = new LiveSessionView(_session, registrationId);
+            _ = boundView.GetJsonWithVersion("Stats", out long capturedVersion);
+
+            registration.Dispose();
+
+            LiveApplyResult result = boundView.ApplyJsonDetailed("Stats", capturedVersion, "{ \"Hp\": 99 }");
+
+            Assert.That(result.Status, Is.EqualTo(LiveApplyStatus.RegistrationExpired));
+            Assert.That(result.WasApplied, Is.False);
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(12));
+        }
+
+        [Test]
+        public void ApplyJsonDetailed_VersionConflictAfterVersionCheck_ReturnsConflictWithCurrentState()
+        {
+            _session.Stats.Replace(new SampleStats { Hp = 10 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
+
+            // Mutate right after version capture to prove atomic version check boundary.
+            _session.Stats.Replace(new SampleStats { Hp = 55 });
+
+            LiveApplyResult result = _view.ApplyJsonDetailed("Stats", capturedVersion, "{ \"Hp\": 99 }");
+
+            Assert.That(result.Status, Is.EqualTo(LiveApplyStatus.VersionConflict));
+            Assert.That(result.WasApplied, Is.False);
+            Assert.That(result.CurrentVersion, Is.GreaterThan(capturedVersion));
+            Assert.That(result.CurrentJson, Is.Not.Null);
+            Assert.That(result.CurrentJson, Does.Contain("\"Hp\": 55"));
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(55));
+        }
+
+        [Test]
+        public void ApplyJsonDetailed_SubscriberThrows_ReturnsAppliedWithNotificationErrorAndKeepsAppliedValue()
+        {
+            _session.Stats.Replace(new SampleStats { Hp = 10 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
+            _session.Stats.Changed += _ => throw new InvalidOperationException("subscriber boom");
+
+            LiveApplyResult result = _view.ApplyJsonDetailed("Stats", capturedVersion, "{ \"Hp\": 88 }");
+
+            Assert.That(result.Status, Is.EqualTo(LiveApplyStatus.AppliedWithNotificationError));
+            Assert.That(result.WasApplied, Is.True);
+            Assert.That(result.Error, Does.Contain("subscriber boom"));
+            Assert.That(_session.Stats.Value.Hp, Is.EqualTo(88));
         }
 
         private sealed class GateSession : SaveSession

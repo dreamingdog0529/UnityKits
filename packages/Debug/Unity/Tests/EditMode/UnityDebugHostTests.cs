@@ -83,10 +83,11 @@ namespace UnityKits.Debug.Tests
         [Test]
         public void WithHttpServer_ProcessesHttpRequestsAndDeletesConnectionFileOnDispose()
         {
-            var connectionFilePath = Path.Combine(
+            var connectionDir = Path.Combine(
                 Path.GetTempPath(),
-                "unitykits-debug-test-" + Guid.NewGuid().ToString("N") + ".json"
+                "unitykits-debug-test-" + Guid.NewGuid().ToString("N")
             );
+            var connectionFilePath = Path.Combine(connectionDir, DebugConnectionFile.DefaultFileName);
 
             try
             {
@@ -134,7 +135,46 @@ namespace UnityKits.Debug.Tests
             finally
             {
                 DebugConnectionFile.Delete(connectionFilePath);
+                if (Directory.Exists(connectionDir))
+                {
+                    Directory.Delete(connectionDir, recursive: true);
+                }
             }
+        }
+
+        [Test]
+        public void WithHttpServer_UnsafeRemoteOrWeakConfig_FailsBeforeStartWithoutExposingServer()
+        {
+            const string strongHexToken = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+
+            using var plainLanHost = UnityDebugHost
+                .Create()
+                .WithHttpServer(http =>
+                    http.WithBindAddress("http://192.168.1.10:8080/")
+                        .WithAllowNonLoopback(true)
+                        .WithBearerToken(strongHexToken)
+                        .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                )
+                .Build();
+
+            Assert.Throws<ArgumentException>(() => plainLanHost.Start());
+            Assert.That(plainLanHost.IsStarted, Is.False);
+            Assert.That(plainLanHost.HttpServer, Is.Null);
+
+            using var weakSecretHost = UnityDebugHost
+                .Create()
+                .WithHttpServer(http =>
+                    http.WithBindAddress("https://192.168.1.10:8443/")
+                        .WithAllowNonLoopback(true)
+                        .WithBearerToken("weak-token")
+                        .WithAuthFailureLimit(5, TimeSpan.FromSeconds(30))
+                )
+                .Build();
+
+            var ex = Assert.Throws<ArgumentException>(() => weakSecretHost.Start());
+            Assert.That(ex!.Message, Does.Not.Contain("weak-token"));
+            Assert.That(weakSecretHost.IsStarted, Is.False);
+            Assert.That(weakSecretHost.HttpServer, Is.Null);
         }
 
         [Test]

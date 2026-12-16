@@ -21,28 +21,10 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
     private const string SessionAttributeMetadataName = "UnityKits.SaveData.Schema.PlayerDataSessionAttribute";
     private const string KeyAttributeMetadataName = "UnityKits.SaveData.Schema.PlayerDataKeyAttribute";
     private const string MemoryPackableAttributeMetadataName = "MemoryPack.MemoryPackableAttribute";
+    private const string SessionBaseMetadataName = "UnityKits.SaveData.Sessions.SaveSession";
 
-    private static readonly HashSet<string> _reservedPropertyNames = new(StringComparer.Ordinal)
-    {
-        "IsDirty",
-        "IsLoaded",
-        "LastLoadedFormatVersion",
-        "DocumentKeys",
-        "GetDirtyDocumentKeys",
-        "ResetToDefaults",
-        "Loaded",
-        "Committed",
-        "DirtyChanged",
-        "LoadAsync",
-        "CommitAsync",
-        "SuppressNotifications",
-        "AddValidator",
-        "DisposeAsync",
-        "OpenAsync",
-        "AddDocument",
-        "AddCollection",
-        "CurrentFormatVersion",
-    };
+    // 生成クラス自身が足すメンバーだけを置く。基底のメンバーをここへ写すと、基底へ足すたびに人手の追随が要るため。
+    private static readonly HashSet<string> _generatedMemberNames = new(StringComparer.Ordinal) { "OpenAsync" };
 
     private static readonly HashSet<string> _shortNames = new(StringComparer.Ordinal)
     {
@@ -105,6 +87,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             return SessionModel.Invalid(new EquatableArray<DiagnosticData>(diagnostics.ToArray()));
         }
 
+        var reservedPropertyNames = GetReservedPropertyNames(compilation, sessionType);
         var autoCommit = GetAutoCommitOnDispose(sessionCtx.Attributes);
         var documents = new List<DocumentModel>();
         var seenPropertyNames = new HashSet<string>(StringComparer.Ordinal);
@@ -172,7 +155,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             }
 
             if (
-                _reservedPropertyNames.Contains(propertyName)
+                reservedPropertyNames.Contains(propertyName)
                 || string.Equals(propertyName, sessionType.Name, StringComparison.Ordinal)
                 || _shortNames.Contains(propertyName)
                 || !seenFieldNames.Add(ToFieldName(propertyName))
@@ -445,18 +428,7 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
                 $"{indent}    /// 破棄時に未保存の変更があればコミットする。PlayerDataSession 属性の AutoCommitOnDispose で宣言された動作"
             );
             sb.AppendLine($"{indent}    /// </summary>");
-            sb.AppendLine($"{indent}    public override async {valueTaskName} DisposeAsync()");
-            sb.AppendLine($"{indent}    {{");
-            sb.AppendLine($"{indent}        try");
-            sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            if (IsDirty)");
-            sb.AppendLine($"{indent}                await CommitAsync().ConfigureAwait(false);");
-            sb.AppendLine($"{indent}        }}");
-            sb.AppendLine($"{indent}        finally");
-            sb.AppendLine($"{indent}        {{");
-            sb.AppendLine($"{indent}            await base.DisposeAsync().ConfigureAwait(false);");
-            sb.AppendLine($"{indent}        }}");
-            sb.AppendLine($"{indent}    }}");
+            sb.AppendLine($"{indent}    protected override bool AutoCommitOnDispose => true;");
         }
 
         sb.AppendLine($"{indent}}}");
@@ -465,6 +437,33 @@ public sealed class PlayerDataGenerator : IIncrementalGenerator
             sb.AppendLine("}");
 
         return sb.ToString();
+    }
+
+    private static HashSet<string> GetReservedPropertyNames(Compilation compilation, INamedTypeSymbol sessionType)
+    {
+        var names = new HashSet<string>(_generatedMemberNames, StringComparer.Ordinal);
+        var baseType = compilation.GetTypeByMetadataName(SessionBaseMetadataName);
+        if (baseType is null)
+            return names;
+
+        var sameAssembly = SymbolEqualityComparer.Default.Equals(
+            baseType.ContainingAssembly,
+            sessionType.ContainingAssembly
+        );
+        foreach (var member in baseType.GetMembers())
+        {
+            if (member is IMethodSymbol { MethodKind: not MethodKind.Ordinary })
+                continue;
+            var accessible = member.DeclaredAccessibility switch
+            {
+                Accessibility.Public or Accessibility.Protected or Accessibility.ProtectedOrInternal => true,
+                Accessibility.Internal or Accessibility.ProtectedAndInternal => sameAssembly,
+                _ => false,
+            };
+            if (accessible)
+                names.Add(member.Name);
+        }
+        return names;
     }
 
     private static string GetHintName(string? sessionNamespace, string sessionName) =>
