@@ -85,6 +85,9 @@ jobs:
         with:
           python-version: "3.x"
 
+      - name: Python依存導入
+        run: python3 -m pip install Pillow
+
       - name: ローカルフィード・証跡ディレクトリ準備
         run: mkdir -p .local-feed .ci-artifacts/trx .ci-artifacts/evidence
 
