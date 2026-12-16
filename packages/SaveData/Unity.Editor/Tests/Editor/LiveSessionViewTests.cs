@@ -86,8 +86,9 @@ namespace UnityKits.SaveData.Editor.Tests
         {
             DocChange<SampleStats>? observed = null;
             _session.Stats.Changed += change => observed = change;
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ \"Hp\": 42 }", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ \"Hp\": 42 }", out string? error);
 
             Assert.That(applied, Is.True, error);
             Assert.That(_session.Stats.Value.Hp, Is.EqualTo(42));
@@ -99,8 +100,9 @@ namespace UnityKits.SaveData.Editor.Tests
         public void ApplyJson_MalformedJson_ErrorsWithoutMutation()
         {
             _session.Stats.Replace(new SampleStats { Hp = 7 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ not valid json", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ not valid json", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -111,8 +113,9 @@ namespace UnityKits.SaveData.Editor.Tests
         public void ApplyJson_UnknownPropertyName_ErrorsWithoutMutation()
         {
             _session.Stats.Replace(new SampleStats { Hp = 7 });
+            _ = _view.GetJsonWithVersion("Stats", out long capturedVersion);
 
-            bool applied = _view.ApplyJson("Stats", "{ \"Hpp\": 5 }", out string? error);
+            bool applied = _view.ApplyJson("Stats", capturedVersion, "{ \"Hpp\": 5 }", out string? error);
 
             Assert.That(applied, Is.False);
             Assert.That(error, Is.Not.Null.And.Not.Empty);
@@ -227,7 +230,8 @@ namespace UnityKits.SaveData.Editor.Tests
                 Assert.That(view.GetJson("Plain"), Does.Contain("Value"));
 
                 SamplePlainDoc before = gate.Plain.Value;
-                bool applied = view.ApplyJson("Plain", "{ \"Value\": 1 }", out string? error);
+                _ = view.GetJsonWithVersion("Plain", out long capturedVersion);
+                bool applied = view.ApplyJson("Plain", capturedVersion, "{ \"Value\": 1 }", out string? error);
 
                 Assert.That(applied, Is.False);
                 Assert.That(error, Is.Not.Null.And.Not.Empty);

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using UnityKits.SaveData.Persistence;
 
 namespace UnityKits.SaveData.Editor
 {
@@ -24,7 +25,8 @@ namespace UnityKits.SaveData.Editor
             string? sessionName,
             string? propertyName,
             DocumentState? state = null,
-            long? registrationId = null
+            long? registrationId = null,
+            SaveStamp? stamp = null
         )
         {
             Id = id;
@@ -37,6 +39,7 @@ namespace UnityKits.SaveData.Editor
             PropertyName = propertyName;
             State = state;
             RegistrationId = registrationId;
+            Stamp = stamp;
         }
 
         public int Id { get; }
@@ -59,16 +62,21 @@ namespace UnityKits.SaveData.Editor
 
         public long? RegistrationId { get; }
 
+        public SaveStamp? Stamp { get; }
+
         public bool IsSelectableForDetail => Kind is SaveTreeNodeKind.Document or SaveTreeNodeKind.LiveDocument;
     }
 
     public sealed class SaveTreeLiveSession
     {
-        public SaveTreeLiveSession(string name, IReadOnlyList<LiveDocumentDescriptor> documents)
-            : this(0, name, documents) { }
-
         public SaveTreeLiveSession(long registrationId, string name, IReadOnlyList<LiveDocumentDescriptor> documents)
         {
+            if (registrationId <= 0)
+                throw new ArgumentOutOfRangeException(
+                    nameof(registrationId),
+                    registrationId,
+                    "Registration id must be positive."
+                );
             RegistrationId = registrationId;
             Name = name ?? throw new ArgumentNullException(nameof(name));
             Documents = documents ?? throw new ArgumentNullException(nameof(documents));
@@ -160,7 +168,9 @@ namespace UnityKits.SaveData.Editor
                         entry.StorageKey,
                         sessionName: null,
                         propertyName: null,
-                        entry.State
+                        entry.State,
+                        registrationId: null,
+                        stamp: save.Stamp
                     )
                 );
             }
@@ -173,7 +183,10 @@ namespace UnityKits.SaveData.Editor
                 save.Location,
                 storageKey: null,
                 sessionName: null,
-                propertyName: null
+                propertyName: null,
+                state: null,
+                registrationId: null,
+                stamp: save.Stamp
             );
         }
 

@@ -15,11 +15,15 @@ public readonly struct LiveSessionEntry
     public string Name { get; }
     public ISaveSession Session { get; }
 
-    public LiveSessionEntry(string name, ISaveSession session)
-        : this(0, name, session) { }
-
     public LiveSessionEntry(long id, string name, ISaveSession session)
     {
+        if (id <= 0)
+            throw new ArgumentOutOfRangeException(nameof(id), id, "Registration id must be positive.");
+        if (string.IsNullOrWhiteSpace(name))
+            throw new ArgumentException("Name must be a non-empty, non-whitespace string.", nameof(name));
+        if (session is null)
+            throw new ArgumentNullException(nameof(session));
+
         Id = id;
         Name = name;
         Session = session;
@@ -56,7 +60,7 @@ public static partial class LiveSessionRegistry
         {
             _registrations.Add(registration);
         }
-        Changed?.Invoke();
+        InvokeChanged();
         return registration;
 #else
         return NoOpToken.Instance;
@@ -86,6 +90,60 @@ public static partial class LiveSessionRegistry
     }
 
 #if UNITY_EDITOR
+    internal static bool IsRegistered(long registrationId, ISaveSession session)
+    {
+        if (registrationId <= 0 || session is null)
+            return false;
+
+        lock (_gate)
+        {
+            for (int i = 0; i < _registrations.Count; i++)
+            {
+                Registration r = _registrations[i];
+                if (r.Id == registrationId && ReferenceEquals(r.Session, session))
+                    return true;
+            }
+
+            return false;
+        }
+    }
+
+    internal static bool TryExecuteWhileRegistered(
+        long registrationId,
+        ISaveSession session,
+        Func<bool> action,
+        out bool actionResult
+    )
+    {
+        if (action is null)
+            throw new ArgumentNullException(nameof(action));
+
+        actionResult = false;
+        if (registrationId <= 0 || session is null)
+            return false;
+
+        lock (_gate)
+        {
+            bool found = false;
+            for (int i = 0; i < _registrations.Count; i++)
+            {
+                Registration r = _registrations[i];
+                if (r.Id == registrationId && ReferenceEquals(r.Session, session))
+                {
+                    found = true;
+                    break;
+                }
+            }
+
+            if (!found)
+                return false;
+
+            // 登録ロックを保持したままストア側の条件付き置換を確定させ、失効との競合を防ぐ。
+            actionResult = action();
+            return true;
+        }
+    }
+
     internal static void ClearForTests() => Clear();
 
     [OnExitingPlayMode]
@@ -114,7 +172,28 @@ public static partial class LiveSessionRegistry
             _registrations.Clear();
         }
         if (removedAny)
-            Changed?.Invoke();
+            InvokeChanged();
+    }
+
+    private static void InvokeChanged()
+    {
+        Action? handlers = Changed;
+        if (handlers is null)
+            return;
+
+        // 購読者の例外が解除ハンドルの返却や後続購読者への通知を阻害しないよう個別に隔離する。
+        Delegate[] list = handlers.GetInvocationList();
+        for (int i = 0; i < list.Length; i++)
+        {
+            try
+            {
+                ((Action)list[i]).Invoke();
+            }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+            }
+        }
     }
 
     private sealed class Registration : IDisposable
@@ -138,7 +217,7 @@ public static partial class LiveSessionRegistry
                 removed = _registrations.Remove(this);
             }
             if (removed)
-                Changed?.Invoke();
+                InvokeChanged();
         }
     }
 #else

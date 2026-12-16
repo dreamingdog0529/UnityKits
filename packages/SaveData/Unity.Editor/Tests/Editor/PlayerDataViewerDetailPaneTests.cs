@@ -354,18 +354,17 @@ namespace UnityKits.SaveData.Editor.Tests
         }
 
         [Test]
-        public void SwitchingDocumentSelection_DiscardsUnappliedEdits_ByDesign()
+        public void SwitchingDocumentSelection_PreservesUnappliedEdits()
         {
             ShowSampleSaves();
             SelectProfileInFieldsView();
             _panel.FieldsViewForTests!.SetTextForTests("Name", "lost-on-switch");
 
             _panel.SelectTreeNodeForTests(FindDocument("Items"));
-            SelectProfileInFieldsView();
 
             string json = _panel.FieldsModelForTests!.ToJson();
-            Assert.That(json, Does.Contain("hero"));
-            Assert.That(json, Does.Not.Contain("lost-on-switch"));
+            Assert.That(json, Does.Contain("lost-on-switch"));
+            Assert.That(json, Does.Not.Contain("\"hero\""));
         }
 
         [Test]

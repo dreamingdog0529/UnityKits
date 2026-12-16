@@ -90,6 +90,7 @@ namespace UnityKits.SaveData.Editor.Tests
             new List<SaveTreeLiveSession>
             {
                 new SaveTreeLiveSession(
+                    1,
                     "Main",
                     new List<LiveDocumentDescriptor>
                     {

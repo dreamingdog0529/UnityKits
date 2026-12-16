@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using System.Reflection;
 using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
@@ -99,14 +98,7 @@ namespace UnityKits.SaveData.Editor
             if (documentType is null)
                 throw new ArgumentNullException(nameof(documentType));
 
-            JObject root;
-            using (
-                JsonTextReader reader = new JsonTextReader(new StringReader(json))
-                {
-                    DateParseHandling = DateParseHandling.None,
-                }
-            )
-                root = JObject.Load(reader, LiveSessionView.StrictJsonLoadSettings);
+            JObject root = MemoryPackJsonConverter.ParseStrictObject(json);
             return new FieldEditorModel(root, documentType);
         }
 
@@ -118,15 +110,19 @@ namespace UnityKits.SaveData.Editor
 
         public void SetBool(string memberName, bool value)
         {
-            RequireRow(memberName, FieldEditorKind.Toggle);
+            FieldRow row = RequireRow(memberName, FieldEditorKind.Toggle);
             _root[memberName] = value;
+            row.IsValid = true;
+            _invalidMembers.Remove(memberName);
             _dirty = true;
         }
 
         public void SetString(string memberName, string value)
         {
-            RequireRow(memberName, FieldEditorKind.Text);
+            FieldRow row = RequireRow(memberName, FieldEditorKind.Text);
             _root[memberName] = value ?? string.Empty;
+            row.IsValid = true;
+            _invalidMembers.Remove(memberName);
             _dirty = true;
         }
 
@@ -153,6 +149,8 @@ namespace UnityKits.SaveData.Editor
             FieldRow row = RequireRow(memberName, FieldEditorKind.Enum);
             object value = Enum.Parse(row.MemberType, valueName);
             _root[memberName] = JToken.FromObject(value);
+            row.IsValid = true;
+            _invalidMembers.Remove(memberName);
             _dirty = true;
         }
 
@@ -171,8 +169,9 @@ namespace UnityKits.SaveData.Editor
             {
                 case FieldEditorKind.Toggle:
                 {
+                    bool valid = token is null || token.Type == JTokenType.Boolean;
                     bool current = token is JValue boolValue && boolValue.Type == JTokenType.Boolean && (bool)boolValue;
-                    return new FieldRow(
+                    FieldRow row = new FieldRow(
                         name,
                         type,
                         kind,
@@ -182,10 +181,17 @@ namespace UnityKits.SaveData.Editor
                         string.Empty,
                         hint: null
                     );
+                    if (!valid)
+                    {
+                        row.IsValid = false;
+                        _invalidMembers.Add(name);
+                    }
+                    return row;
                 }
                 case FieldEditorKind.Text:
-                case FieldEditorKind.Number:
-                    return new FieldRow(
+                {
+                    bool valid = token is null || token.Type is JTokenType.String or JTokenType.Null;
+                    FieldRow row = new FieldRow(
                         name,
                         type,
                         kind,
@@ -195,13 +201,59 @@ namespace UnityKits.SaveData.Editor
                         string.Empty,
                         hint: null
                     );
+                    if (!valid)
+                    {
+                        row.IsValid = false;
+                        _invalidMembers.Add(name);
+                    }
+                    return row;
+                }
+                case FieldEditorKind.Number:
+                {
+                    string text = TokenToText(token);
+                    bool valid =
+                        token is null
+                        || (token.Type is JTokenType.Integer or JTokenType.Float && TryParseNumber(type, text, out _));
+                    FieldRow row = new FieldRow(
+                        name,
+                        type,
+                        kind,
+                        text,
+                        initialBool: false,
+                        Array.Empty<string>(),
+                        string.Empty,
+                        hint: null
+                    );
+                    if (!valid)
+                    {
+                        row.IsValid = false;
+                        _invalidMembers.Add(name);
+                    }
+                    return row;
+                }
                 case FieldEditorKind.Enum:
                 {
                     string current = EnumNameFromToken(type, token);
+                    bool valid = IsValidEnumToken(type, token);
                     List<string> choices = new List<string>(Enum.GetNames(type));
                     if (!choices.Contains(current))
                         choices.Insert(0, current); // 保存されていた値が未定義でも、構築で例外にならないよう選べるままにしておく
-                    return new FieldRow(name, type, kind, current, initialBool: false, choices, current, hint: null);
+                    FieldRow row = new FieldRow(
+                        name,
+                        type,
+                        kind,
+                        current,
+                        initialBool: false,
+                        choices,
+                        current,
+                        hint: null
+                    );
+                    if (!valid)
+                    {
+                        row.IsValid = false;
+                        _invalidMembers.Add(name);
+                    }
+                    return row;
                 }
                 default:
                     return new FieldRow(
@@ -327,6 +379,33 @@ namespace UnityKits.SaveData.Editor
             if (token is not JValue value || value.Type == JTokenType.Null || value.Value is null)
                 return string.Empty;
             return Convert.ToString(value.Value, CultureInfo.InvariantCulture) ?? string.Empty;
+        }
+
+        private static bool IsValidEnumToken(Type enumType, JToken? token)
+        {
+            if (token is null)
+                return true;
+            if (token is not JValue value || value.Value is null)
+                return false;
+            if (value.Type == JTokenType.Integer)
+                return true;
+            if (value.Type == JTokenType.String)
+            {
+                string raw = (string)value.Value;
+                if (Enum.IsDefined(enumType, raw))
+                    return true;
+                try
+                {
+                    _ = Enum.Parse(enumType, raw, ignoreCase: false);
+                    return true;
+                }
+                catch (ArgumentException)
+                {
+                    return false;
+                }
+            }
+
+            return false;
         }
 
         private static string EnumNameFromToken(Type enumType, JToken? token)
@@ -481,6 +560,11 @@ namespace UnityKits.SaveData.Editor
                 {
                     TextField number = new TextField(member) { value = row.DisplayValue };
                     number.name = FieldName(member);
+                    if (!row.IsValid)
+                    {
+                        number.EnableInClassList(InvalidClassName, true);
+                        SetInvalidStyle(number, true);
+                    }
                     number.RegisterValueChangedCallback(e => ApplyNumber(number, member, e.newValue));
                     _textSetters[member] = value =>
                     {
@@ -618,14 +702,8 @@ namespace UnityKits.SaveData.Editor
             _keyIsNumeric = keyType is not null && IsNumericKey(keyType);
             _defaultEntityJson = TryBuildDefaultEntityJson(entityType);
 
-            JObject dictionary;
-            using (
-                JsonTextReader reader = new JsonTextReader(new StringReader(json))
-                {
-                    DateParseHandling = DateParseHandling.None,
-                }
-            )
-                dictionary = JObject.Load(reader, LiveSessionView.StrictJsonLoadSettings);
+            JObject dictionary = MemoryPackJsonConverter.ParseStrictObject(json);
+            ValidateInitialCollectionEntries(dictionary);
 
             Root = new VisualElement();
             _entriesContainer = new VisualElement();
@@ -703,9 +781,11 @@ namespace UnityKits.SaveData.Editor
             }
 
             JObject root = new JObject();
+            HashSet<object> seenLogicalKeys = new HashSet<object>(EqualityComparer<object>.Default);
             foreach (Entry entry in _entries)
             {
-                if (root.ContainsKey(entry.DerivedKey))
+                object logicalKey = ResolveLogicalKey(entry.DerivedKey);
+                if (root.ContainsKey(entry.DerivedKey) || !seenLogicalKeys.Add(logicalKey))
                 {
                     json = string.Empty;
                     error = $"Duplicate collection key '{entry.DerivedKey}' is not allowed.";
@@ -865,22 +945,117 @@ namespace UnityKits.SaveData.Editor
 
         private void RecomputeKeys()
         {
-            Dictionary<string, int> counts = new Dictionary<string, int>(StringComparer.Ordinal);
-            foreach (Entry entry in _entries)
+            Dictionary<object, int> counts = new Dictionary<object, int>(EqualityComparer<object>.Default);
+            object[] logicalKeys = new object[_entries.Count];
+            for (int i = 0; i < _entries.Count; i++)
             {
+                Entry entry = _entries[i];
                 entry.DerivedKey = entry.Model is not null ? DeriveKey(entry.Model) : entry.OriginalKey;
-                counts[entry.DerivedKey] = counts.TryGetValue(entry.DerivedKey, out int count) ? count + 1 : 1;
+                object logicalKey = ResolveLogicalKey(entry.DerivedKey);
+                logicalKeys[i] = logicalKey;
+                counts[logicalKey] = counts.TryGetValue(logicalKey, out int count) ? count + 1 : 1;
             }
 
             _hasDuplicate = false;
-            foreach (Entry entry in _entries)
+            for (int i = 0; i < _entries.Count; i++)
             {
-                bool duplicate = counts[entry.DerivedKey] > 1;
+                Entry entry = _entries[i];
+                bool duplicate = counts[logicalKeys[i]] > 1;
                 _hasDuplicate |= duplicate;
                 entry.RefreshHeader(duplicate);
             }
 
             _emptyLabel.style.display = _entries.Count == 0 ? DisplayStyle.Flex : DisplayStyle.None;
+        }
+
+        private void ValidateInitialCollectionEntries(JObject dictionary)
+        {
+            HashSet<object> seenLogicalKeys = new HashSet<object>(EqualityComparer<object>.Default);
+            foreach (JProperty property in dictionary.Properties())
+            {
+                if (property.Value.Type == JTokenType.Null)
+                    throw new JsonSerializationException($"Collection entry '{property.Name}' must not be null.");
+
+                object outerLogicalKey;
+                if (_keyType is not null)
+                {
+                    if (
+                        !MemoryPackJsonConverter.TryConvertDictionaryKey(
+                            property.Name,
+                            _keyType,
+                            out object? convertedOuter,
+                            out string? keyError
+                        )
+                    )
+                    {
+                        throw new JsonSerializationException(
+                            keyError ?? $"Collection key '{property.Name}' is invalid for '{_keyType.Name}'."
+                        );
+                    }
+
+                    outerLogicalKey = convertedOuter!;
+                }
+                else
+                {
+                    outerLogicalKey = property.Name;
+                }
+
+                if (!seenLogicalKeys.Add(outerLogicalKey))
+                {
+                    throw new JsonSerializationException(
+                        $"Duplicate logical collection key '{outerLogicalKey}' (from JSON key '{property.Name}')."
+                    );
+                }
+
+                if (_keyMemberName is not null && property.Value is JObject entityObj)
+                {
+                    string innerKeyText = DeriveKey(entityObj);
+                    if (_keyType is not null)
+                    {
+                        if (
+                            !MemoryPackJsonConverter.TryConvertDictionaryKey(
+                                innerKeyText,
+                                _keyType,
+                                out object? convertedInner,
+                                out string? innerError
+                            )
+                        )
+                        {
+                            throw new JsonSerializationException(
+                                innerError
+                                    ?? $"Entity key '{innerKeyText}' in entry '{property.Name}' is invalid for '{_keyType.Name}'."
+                            );
+                        }
+
+                        if (!EqualityComparer<object>.Default.Equals(outerLogicalKey, convertedInner!))
+                        {
+                            throw new JsonSerializationException(
+                                $"Entity key '{convertedInner}' does not match dictionary key '{property.Name}'."
+                            );
+                        }
+                    }
+                    else if (!string.Equals(property.Name, innerKeyText, StringComparison.Ordinal))
+                    {
+                        throw new JsonSerializationException(
+                            $"Entity key '{innerKeyText}' does not match dictionary key '{property.Name}'."
+                        );
+                    }
+                }
+            }
+        }
+
+        private object ResolveLogicalKey(string rawKey)
+        {
+            if (
+                _keyType is not null
+                && MemoryPackJsonConverter.TryConvertDictionaryKey(rawKey, _keyType, out object? typedKey, out _)
+                && typedKey is not null
+            )
+            {
+                return typedKey;
+            }
+
+            return rawKey;
         }
 
         private string DeriveKey(FieldEditorModel model) =>
