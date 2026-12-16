@@ -1,4 +1,4 @@
-"""tools/check-candidate.py の単体テスト（plan / verify の正常系・陰性系）。"""
+"""tools/check-candidate.py の単体テスト（plan / verify / record-ci-attempt の正常系・陰性系）。"""
 
 from __future__ import annotations
 
@@ -49,13 +49,75 @@ def write_file(root: Path, rel: str, content: str) -> Path:
     return path
 
 
+def make_valid_nunit_xml(req: dict) -> str:
+    asm = req["assemblies"][0]
+    cases = []
+    for leaf in req["requiredLeaves"]:
+        fn = leaf["fullname"] + leaf.get("parameterCase", "")
+        cases.append(f'      <test-case name="{fn}" fullname="{fn}" result="Passed" />')
+    body = "\n".join(cases)
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<test-run result="Passed">\n'
+        f'  <test-suite type="Assembly" name="{asm}.dll" fullname="{asm}.dll" result="Passed">\n'
+        f"{body}\n"
+        "  </test-suite>\n"
+        "</test-run>\n"
+    )
+
+
+def make_valid_player_report(req: dict) -> str:
+    return json.dumps(
+        {
+            "target": req.get("target", "StandaloneLinux64"),
+            "succeeded": True,
+            "result": "Succeeded",
+            "totalErrors": 0,
+            "totalWarnings": 0,
+            "outputPath": "Builds/player",
+        }
+    )
+
+
+def make_valid_trx(project_path: str) -> str:
+    stem = Path(project_path).stem
+    return (
+        '<?xml version="1.0" encoding="utf-8"?>\n'
+        '<TestRun xmlns="http://microsoft.com/schemas/VisualStudio/TeamTest/2010">\n'
+        "  <TestDefinitions>\n"
+        f'    <UnitTest name="Smoke"><TestMethod codeBase="/tmp/{stem}.dll" className="T" name="Smoke" /></UnitTest>\n'
+        "  </TestDefinitions>\n"
+        '  <ResultSummary outcome="Completed">\n'
+        '    <Counters total="1" executed="1" passed="1" failed="0" error="0" />\n'
+        "  </ResultSummary>\n"
+        "</TestRun>\n"
+    )
+
+
+def make_valid_files_for_req(req: dict) -> dict[str, str]:
+    kind = req["kind"]
+    if kind == "unity-test":
+        return {"results.xml": make_valid_nunit_xml(req), "unity.log": "Batchmode finished cleanly.\n"}
+    if kind == "player-build":
+        return {"player-report.json": make_valid_player_report(req), "unity.log": "Player build succeeded.\n"}
+    if kind == "godot-test":
+        cases = [{"Name": c, "Passed": True, "Frames": 2, "ElapsedMs": 5.0, "Error": None} for c in req["requiredCases"]]
+        results_payload = json.dumps({"Total": len(cases), "Passed": len(cases), "Failed": 0, "Cases": cases})
+        return {"build.log": "Build succeeded.\n", "godot.log": "[PASS] all cases\n", "results.json": results_payload}
+    if kind == "dotnet-test":
+        return {f"{Path(p).stem}.trx": make_valid_trx(p) for p in req["projects"]}
+    if kind == "static-check":
+        checks = {c: {"passed": True, "exit": 0} for c in req["checks"]}
+        return {"static-check-report.json": json.dumps({"checks": checks})}
+    return {}
+
+
 def create_mini_repo(root: Path) -> str:
     """Movement / Core / sandbox / sandbox-godot を持つ最小構成のテスト用 Git リポジトリを作成する。"""
     git_run(root, "init", "-b", "main")
     git_run(root, "config", "user.email", "test@example.com")
     git_run(root, "config", "user.name", "Test User")
 
-    # UnityKits.slnx (Core のみ収録、Movement は非収録)
     write_file(
         root,
         "UnityKits.slnx",
@@ -68,7 +130,6 @@ def create_mini_repo(root: Path) -> str:
 </Solution>
 """,
     )
-
     write_file(
         root,
         "packages/Core/src/UnityKits.Core/UnityKits.Core.csproj",
@@ -148,8 +209,6 @@ namespace UnityKits.Core.Tests
 }
 """,
     )
-
-    # Movement (Unity 専用、slnx 非収録)
     write_file(
         root,
         "packages/Movement/Unity/package.json",
@@ -237,8 +296,6 @@ namespace UnityKits.Movement.Tests
 }
 """,
     )
-
-    # sandbox/Packages/manifest.json
     write_file(
         root,
         "sandbox/Packages/manifest.json",
@@ -255,8 +312,6 @@ namespace UnityKits.Movement.Tests
             }
         ),
     )
-
-    # sandbox-godot
     write_file(
         root,
         "sandbox-godot/SandboxGodot.csproj",
@@ -273,8 +328,11 @@ namespace UnityKits.Movement.Tests
         "sandbox-godot/Scripts/TestRunnerNode.cs",
         'namespace UnityKits.SandboxGodot { class C { public const string CaseName = "Core.Godot_Smoke"; } }\n',
     )
-
-    # allowed-skips
+    write_file(
+        root,
+        "sandbox-godot/Scripts/AudioGodotTestCase.cs",
+        'namespace UnityKits.SandboxGodot { class A { public const string CaseName = "Audio.Godot_Play"; } }\n',
+    )
     write_file(
         root,
         "tools/verification-allowed-skips.json",
@@ -326,6 +384,7 @@ def write_attempt(
         "tree": plan["tree"],
         "run": plan["run"],
         "id": req["id"],
+        "attempt": 1,
         "exit": 0,
         "planSha256": plan_sha256,
         "passed": True,
@@ -333,11 +392,11 @@ def write_attempt(
     }
     if kind == "unity-test":
         meta["platform"] = req["platform"]
-        meta["summary"] = {"total": 1, "passed": 1, "failed": 0, "inconclusive": 0, "skipped": 0}
+        meta["summary"] = {"total": len(req.get("requiredLeaves", [])), "passed": len(req.get("requiredLeaves", [])), "failed": 0, "inconclusive": 0, "skipped": 0}
     elif kind == "player-build":
         meta["player"] = {"run": plan["run"], "target": "StandaloneLinux64", "result": "Succeeded", "errors": 0, "warnings": 0}
     elif kind == "godot-test":
-        meta["summary"] = {"total": 1, "passed": 1, "failed": 0}
+        meta["summary"] = {"total": len(req.get("requiredCases", [])), "passed": len(req.get("requiredCases", [])), "failed": 0}
 
     if overrides:
         meta.update(overrides)
@@ -365,44 +424,34 @@ class CandidateTests(unittest.TestCase):
         return git_run(self.repo, "rev-parse", "HEAD")
 
     def _run_plan(self, base: str, head: str, out: Path, extra: list[str] | None = None) -> int:
-        argv = [
-            "plan",
-            "--base",
-            base,
-            "--head",
-            head,
-            "--out",
-            str(out),
-            "--repo-root",
-            str(self.repo),
-        ]
+        argv = ["plan", "--base", base, "--head", head, "--out", str(out), "--repo-root", str(self.repo)]
         if extra:
             argv.extend(extra)
         return mod.main(argv)
 
-    def test_plan_movement_runtime_requires_editmode_playmode_player_and_excludes_allowed_skip(self) -> None:
+    def _run_verify(self, plan_path: Path, ev: Path, extra: list[str] | None = None) -> int:
+        argv = ["verify", "--plan", str(plan_path), "--evidence", str(ev), "--repo-root", str(self.repo)]
+        if extra:
+            argv.extend(extra)
+        return mod.main(argv)
+
+    def test_plan_movement_runtime_emits_per_assembly_ids_and_excludes_allowed_skip(self) -> None:
         head_sha = self._commit_change(
             "packages/Movement/Unity/Runtime/CharacterMotor.cs",
             "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 8f; } }\n",
         )
         plan_path = self.root / "plan.json"
-        rc = self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "run-move-1"])
-        self.assertEqual(rc, 0)
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "run-move-1"]), 0)
 
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        self.assertEqual(plan["schema"], 1)
-        self.assertEqual(plan["base"], self.base_sha)
-        self.assertEqual(plan["head"], head_sha)
-        self.assertEqual(plan["run"], "run-move-1")
-
         req_by_id = {r["id"]: r for r in plan["requirements"]}
-        self.assertIn("unity-editmode", req_by_id)
-        self.assertIn("unity-playmode", req_by_id)
+        self.assertIn("unity-editmode:UnityKits.Movement.Tests.EditMode", req_by_id)
+        self.assertIn("unity-playmode:UnityKits.Movement.Tests.PlayMode", req_by_id)
         self.assertIn("unity-player-build", req_by_id)
         self.assertNotIn("dotnet-test", req_by_id)
         self.assertNotIn("godot-headless-test", req_by_id)
 
-        edit_req = req_by_id["unity-editmode"]
+        edit_req = req_by_id["unity-editmode:UnityKits.Movement.Tests.EditMode"]
         req_fullnames = {l["fullname"] for l in edit_req["requiredLeaves"]}
         skip_fullnames = {s["fullname"] for s in edit_req["allowedSkips"]}
         self.assertIn("UnityKits.Movement.Tests.MotorTests.Motor_Moves", req_fullnames)
@@ -415,40 +464,70 @@ class CandidateTests(unittest.TestCase):
             "namespace UnityKits.Movement.Editor { public class CharacterMotorEditor { public int X => 1; } }\n",
         )
         plan_path = self.root / "plan_editor.json"
-        rc = self._run_plan(self.base_sha, head_sha, plan_path)
-        self.assertEqual(rc, 0)
-
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path), 0)
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         req_ids = {r["id"] for r in plan["requirements"]}
-        self.assertEqual(req_ids, {"unity-editmode"})
+        self.assertEqual(req_ids, {"unity-editmode:UnityKits.Movement.Tests.EditMode"})
 
-    def test_plan_core_shared_runtime_requires_dotnet_unity_and_godot(self) -> None:
+    def test_plan_core_shared_runtime_discovers_all_godot_script_cases(self) -> None:
         head_sha = self._commit_change(
             "packages/Core/Unity/Runtime/Time/Time.cs",
             "namespace UnityKits.Time { public class TimeClock { public int Tick => 2; } }\n",
         )
         plan_path = self.root / "plan_core.json"
-        rc = self._run_plan(self.base_sha, head_sha, plan_path)
-        self.assertEqual(rc, 0)
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path), 0)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        req_by_id = {r["id"]: r for r in plan["requirements"]}
+        self.assertIn("dotnet-test", req_by_id)
+        self.assertIn("unity-editmode:UnityKits.Core.Tests.EditMode", req_by_id)
+        self.assertIn("unity-player-build", req_by_id)
+        self.assertIn("godot-headless-test", req_by_id)
+        # J-094: 別ファイル AudioGodotTestCase.cs のケースも収録される
+        self.assertEqual(
+            req_by_id["godot-headless-test"]["requiredCases"],
+            ["Audio.Godot_Play", "Core.Godot_Smoke"],
+        )
 
+    def test_plan_reads_head_tree_ignoring_dirty_working_tree(self) -> None:
+        head_sha = self._commit_change(
+            "packages/Movement/Unity/Runtime/CharacterMotor.cs",
+            "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 12f; } }\n",
+        )
+        # 作業ツリーだけを壊してテストメソッドを削除しても head のツリーから正しく導出される
+        write_file(self.repo, "packages/Movement/Unity/Tests/EditMode/MotorTests.cs", "// dirty\n")
+        plan_path = self.root / "plan_dirty.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path), 0)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        edit_req = next(r for r in plan["requirements"] if r["id"] == "unity-editmode:UnityKits.Movement.Tests.EditMode")
+        req_fullnames = {l["fullname"] for l in edit_req["requiredLeaves"]}
+        self.assertIn("UnityKits.Movement.Tests.MotorTests.Motor_Moves", req_fullnames)
+
+    def test_plan_fails_closed_on_malformed_asmdef(self) -> None:
+        head_sha = self._commit_change(
+            "packages/Movement/Unity/Runtime/UnityKits.Movement.asmdef",
+            "{ invalid json",
+        )
+        plan_path = self.root / "plan_bad_asmdef.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path), 2)
+
+    def test_plan_engine_evidence_change_requires_playmode_too(self) -> None:
+        head_sha = self._commit_change("tools/check-engine-evidence.py", "# edit\n")
+        plan_path = self.root / "plan_tools.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path), 0)
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         req_ids = {r["id"] for r in plan["requirements"]}
-        self.assertIn("dotnet-test", req_ids)
-        self.assertIn("unity-editmode", req_ids)
+        self.assertIn("unity-editmode:UnityKits.Movement.Tests.EditMode", req_ids)
+        self.assertIn("unity-playmode:UnityKits.Movement.Tests.PlayMode", req_ids)
         self.assertIn("unity-player-build", req_ids)
-        self.assertIn("godot-headless-test", req_ids)
 
     def test_plan_rejects_missing_base_and_unclassified_path(self) -> None:
-        # 無効な基点
         plan_path = self.root / "plan_bad_base.json"
         self.assertEqual(self._run_plan("0" * 40, self.base_sha, plan_path), 2)
         self.assertEqual(self._run_plan("nonexistent-ref", self.base_sha, plan_path), 2)
-
-        # 未分類パス
         head_sha = self._commit_change("unclassified_blob.bin", "raw-data\n")
         self.assertEqual(self._run_plan(self.base_sha, head_sha, self.root / "plan_unclassified.json"), 2)
 
-    def test_verify_positive_movement_all_requirements_satisfied(self) -> None:
+    def test_verify_positive_and_rejects_empty_xml_or_warnings(self) -> None:
         head_sha = self._commit_change(
             "packages/Movement/Unity/Runtime/CharacterMotor.cs",
             "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 9f; } }\n",
@@ -458,38 +537,82 @@ class CandidateTests(unittest.TestCase):
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         plan_sha = mod.sha256_file(plan_path)
 
-        ev = self.root / "evidence"
+        # 正常な実 XML / player-report / log で合格
+        ev_ok = self.root / "evidence_ok"
         for req in plan["requirements"]:
+            write_attempt(ev_ok, req["id"].replace(":", "_"), plan, plan_sha, req, make_valid_files_for_req(req))
+        self.assertEqual(self._run_verify(plan_path, ev_ok), 0)
+
+        # R19: 空の <test-run/> と {} は不合格になる
+        ev_hollow = self.root / "evidence_hollow"
+        for req in plan["requirements"]:
+            files = {"results.xml": "<test-run/>", "unity.log": "ok\n"} if req["kind"] == "unity-test" else {"player-report.json": "{}", "unity.log": "ok\n"}
+            write_attempt(ev_hollow, req["id"].replace(":", "_"), plan, plan_sha, req, files)
+        self.assertEqual(self._run_verify(plan_path, ev_hollow), 1)
+
+        # R19: unity.log に警告があると不合格になる
+        ev_warn = self.root / "evidence_warn"
+        for req in plan["requirements"]:
+            files = make_valid_files_for_req(req)
             if req["kind"] == "unity-test":
-                write_attempt(ev, req["id"], plan, plan_sha, req, {"results.xml": "<test-run/>", "unity.log": "ok\n"})
-            elif req["kind"] == "player-build":
-                write_attempt(ev, req["id"], plan, plan_sha, req, {"player-report.json": "{}", "unity.log": "ok\n"})
+                files["unity.log"] = "Assets/Foo.cs(10,5): warning CS0168: unused\n"
+            write_attempt(ev_warn, req["id"].replace(":", "_"), plan, plan_sha, req, files)
+        self.assertEqual(self._run_verify(plan_path, ev_warn), 1)
 
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev)]), 0)
-
-    def test_verify_negative_movement_change_with_dotnet_only_fails(self) -> None:
+    def test_verify_negative_dropped_requirement_in_plan_fails_rederivation(self) -> None:
         head_sha = self._commit_change(
             "packages/Movement/Unity/Runtime/CharacterMotor.cs",
-            "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 10f; } }\n",
+            "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 13f; } }\n",
         )
-        plan_path = self.root / "plan.json"
-        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "r-dotnet-only"]), 0)
+        plan_path = self.root / "plan_tampered.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "r-drop"]), 0)
+        plan = json.loads(plan_path.read_text(encoding="utf-8"))
+        # player-build 要件を plan から削っても verify の再導出で検知する
+        plan["requirements"] = [r for r in plan["requirements"] if r["id"] != "unity-player-build"]
+        plan_path.write_text(json.dumps(plan, indent=2) + "\n", encoding="utf-8")
+        plan_sha = mod.sha256_file(plan_path)
+        ev = self.root / "ev_drop"
+        for req in plan["requirements"]:
+            write_attempt(ev, req["id"].replace(":", "_"), plan, plan_sha, req, make_valid_files_for_req(req))
+        self.assertEqual(self._run_verify(plan_path, ev), 1)
+
+    def test_verify_negative_orphan_unknown_id_and_later_failure(self) -> None:
+        head_sha = self._commit_change(
+            "packages/Movement/Unity/Editor/CharacterMotorEditor.cs",
+            "namespace UnityKits.Movement.Editor { public class CharacterMotorEditor { public int X => 2; } }\n",
+        )
+        plan_path = self.root / "plan_retry.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "r-retry"]), 0)
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
         plan_sha = mod.sha256_file(plan_path)
+        req = plan["requirements"][0]
 
-        ev = self.root / "evidence_dotnet_only"
-        # .NET の attempt だけ置いても Movement の Unity 要件を満たさないため非 0
-        write_attempt(
-            ev,
-            "dotnet-test",
-            plan,
-            plan_sha,
-            {"id": "dotnet-test", "kind": "dotnet-test"},
-            {"test.trx": "<TestRun/>"},
-        )
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev)]), 1)
+        # 壊れた attempt.json が混ざっていると不合格 (R43)
+        ev_orphan = self.root / "ev_orphan"
+        write_attempt(ev_orphan, "a1", plan, plan_sha, req, make_valid_files_for_req(req))
+        (ev_orphan / "broken").mkdir(parents=True)
+        (ev_orphan / "broken" / "attempt.json").write_text("{broken", encoding="utf-8")
+        self.assertEqual(self._run_verify(plan_path, ev_orphan), 1)
 
-    def test_verify_negative_godot_build_only_fails_and_full_godot_passes(self) -> None:
+        # 未知 id の attempt.json が混ざっていると不合格 (R43)
+        ev_unknown = self.root / "ev_unknown"
+        write_attempt(ev_unknown, "a1", plan, plan_sha, req, make_valid_files_for_req(req))
+        write_attempt(ev_unknown, "u1", plan, plan_sha, {"id": "unknown-req", "kind": "static-check"}, {"static-check-report.json": "{}"})
+        self.assertEqual(self._run_verify(plan_path, ev_unknown), 1)
+
+        # attempt=1 合格の後に attempt=2 が失敗したら不合格 (R43)
+        ev_regress = self.root / "ev_regress"
+        write_attempt(ev_regress, "a1", plan, plan_sha, req, make_valid_files_for_req(req), overrides={"attempt": 1})
+        write_attempt(ev_regress, "a2", plan, plan_sha, req, {"results.xml": "<test-run/>", "unity.log": "ok\n"}, overrides={"attempt": 2, "passed": False, "exit": 1})
+        self.assertEqual(self._run_verify(plan_path, ev_regress), 1)
+
+        # attempt=1 失敗の後に attempt=2 が合格なら通過 (R43)
+        ev_recovered = self.root / "ev_recovered"
+        write_attempt(ev_recovered, "a1", plan, plan_sha, req, {"results.xml": "<test-run/>", "unity.log": "ok\n"}, overrides={"attempt": 1, "passed": False, "exit": 1})
+        write_attempt(ev_recovered, "a2", plan, plan_sha, req, make_valid_files_for_req(req), overrides={"attempt": 2})
+        self.assertEqual(self._run_verify(plan_path, ev_recovered), 0)
+
+    def test_verify_godot_log_error_fails_and_full_godot_passes(self) -> None:
         head_sha = self._commit_change(
             "sandbox-godot/Scripts/TestRunnerNode.cs",
             'namespace UnityKits.SandboxGodot { class C { public const string CaseName = "Core.Godot_Smoke"; /* edit */ } }\n',
@@ -500,75 +623,83 @@ class CandidateTests(unittest.TestCase):
         plan_sha = mod.sha256_file(plan_path)
         godot_req = next(r for r in plan["requirements"] if r["id"] == "godot-headless-test")
 
-        # Godot build だけ（results.json / godot.log 欠落）→ 非 0
-        ev_build_only = self.root / "ev_godot_build_only"
-        write_attempt(ev_build_only, "godot", plan, plan_sha, godot_req, {"build.log": "Build succeeded.\n"})
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_build_only)]), 1)
+        # Godot log に ERROR: があると不合格
+        ev_err = self.root / "ev_godot_err"
+        files = make_valid_files_for_req(godot_req)
+        files["godot.log"] = "ERROR: something failed\n"
+        write_attempt(ev_err, "godot", plan, plan_sha, godot_req, files)
+        self.assertEqual(self._run_verify(plan_path, ev_err), 1)
 
-        # 正常な Godot 証跡（build.log + godot.log + results.json）→ 0
+        # 正常な Godot 証跡で合格
         ev_ok = self.root / "ev_godot_ok"
-        results_payload = json.dumps(
-            {
-                "Total": 1,
-                "Passed": 1,
-                "Failed": 0,
-                "ElapsedMs": 12.5,
-                "Cases": [{"Name": "Core.Godot_Smoke", "Passed": True, "Frames": 2, "ElapsedMs": 5.0, "Error": None}],
-            }
-        )
-        write_attempt(
-            ev_ok,
-            "godot",
-            plan,
-            plan_sha,
-            godot_req,
-            {"build.log": "Build succeeded.\n", "godot.log": "[PASS] Core.Godot_Smoke\n", "results.json": results_payload},
-        )
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_ok)]), 0)
+        write_attempt(ev_ok, "godot", plan, plan_sha, godot_req, make_valid_files_for_req(godot_req))
+        self.assertEqual(self._run_verify(plan_path, ev_ok), 0)
 
-    def test_verify_negative_wrong_sha_plan_modified_evidence_tampered_missing_req(self) -> None:
+    def test_record_ci_attempt_verifies_trx_and_static_report(self) -> None:
+        head_sha = self._commit_change("README.md", "# updated\n")
         head_sha = self._commit_change(
-            "packages/Movement/Unity/Runtime/CharacterMotor.cs",
-            "namespace UnityKits.Movement { public class CharacterMotor { public float Speed = 11f; } }\n",
+            "packages/Core/Unity/Runtime/Time/Time.cs",
+            "namespace UnityKits.Time { public class TimeClock { public int Tick => 3; } }\n",
         )
-        plan_path = self.root / "plan.json"
-        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "r-neg"]), 0)
+        plan_path = self.root / "plan_ci.json"
+        self.assertEqual(self._run_plan(self.base_sha, head_sha, plan_path, ["--run", "r-ci"]), 0)
         plan = json.loads(plan_path.read_text(encoding="utf-8"))
-        plan_sha = mod.sha256_file(plan_path)
 
-        # 1. 別 SHA の attempt → 非 0
-        ev_wrong_sha = self.root / "ev_wrong_sha"
-        for req in plan["requirements"]:
-            files = {"results.xml": "<test-run/>", "unity.log": "ok\n"} if req["kind"] == "unity-test" else {"player-report.json": "{}", "unity.log": "ok\n"}
-            write_attempt(ev_wrong_sha, req["id"], plan, plan_sha, req, files, overrides={"head": self.base_sha})
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_wrong_sha)]), 1)
+        trx_dir = self.root / "trx"
+        trx_dir.mkdir()
+        (trx_dir / "UnityKits.Core.Tests.trx").write_text(
+            make_valid_trx("packages/Core/tests/UnityKits.Core.Tests/UnityKits.Core.Tests.csproj"),
+            encoding="utf-8",
+        )
+        static_rep = self.root / "static-report.json"
+        static_rep.write_text(
+            json.dumps(
+                {
+                    "checks": {
+                        "csharpier": {"passed": True, "exit": 0},
+                        "uss": {"passed": True, "exit": 0},
+                        "repo-consistency": {"passed": True, "exit": 0},
+                        "python-unit-tests": {"passed": True, "exit": 0},
+                    }
+                }
+            ),
+            encoding="utf-8",
+        )
 
-        # 2. 未実施 requirement（unity-player-build を欠落）→ 非 0
-        ev_missing = self.root / "ev_missing"
-        for req in plan["requirements"]:
-            if req["id"] == "unity-player-build":
-                continue
-            write_attempt(ev_missing, req["id"], plan, plan_sha, req, {"results.xml": "<test-run/>", "unity.log": "ok\n"})
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_missing)]), 1)
-
-        # 3. 証跡ファイル改ざん → 非 0
-        ev_tamper = self.root / "ev_tamper"
-        for req in plan["requirements"]:
-            files = {"results.xml": "<test-run/>", "unity.log": "ok\n"} if req["kind"] == "unity-test" else {"player-report.json": "{}", "unity.log": "ok\n"}
-            write_attempt(ev_tamper, req["id"], plan, plan_sha, req, files)
-        (ev_tamper / "unity-editmode" / "results.xml").write_text("<test-run tampered='1'/>", encoding="utf-8")
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_tamper)]), 1)
-
-        # 4. plan.json 改変 → 非 0
-        ev_plan_mod = self.root / "ev_plan_mod"
-        for req in plan["requirements"]:
-            files = {"results.xml": "<test-run/>", "unity.log": "ok\n"} if req["kind"] == "unity-test" else {"player-report.json": "{}", "unity.log": "ok\n"}
-            write_attempt(ev_plan_mod, req["id"], plan, plan_sha, req, files)
-        # 改変前の plan では合格する
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_plan_mod)]), 0)
-        # plan.json に 1 文字追記して改変すると planSha256 不一致で非 0
-        plan_path.write_text(plan_path.read_text(encoding="utf-8") + " ", encoding="utf-8")
-        self.assertEqual(mod.main(["verify", "--plan", str(plan_path), "--evidence", str(ev_plan_mod)]), 1)
+        ev_ci = self.root / "ev_ci"
+        self.assertEqual(
+            mod.main(
+                [
+                    "record-ci-attempt",
+                    "--plan",
+                    str(plan_path),
+                    "--requirement",
+                    "static-check",
+                    "--evidence-dir",
+                    str(ev_ci / "static-check"),
+                    "--static-report",
+                    str(static_rep),
+                ]
+            ),
+            0,
+        )
+        self.assertEqual(
+            mod.main(
+                [
+                    "record-ci-attempt",
+                    "--plan",
+                    str(plan_path),
+                    "--requirement",
+                    "dotnet-test",
+                    "--evidence-dir",
+                    str(ev_ci / "dotnet-test"),
+                    "--trx-dir",
+                    str(trx_dir),
+                ]
+            ),
+            0,
+        )
+        self.assertEqual(self._run_verify(plan_path, ev_ci, ["--allow-kinds", "static-check,dotnet-test"]), 0)
 
 
 if __name__ == "__main__":

@@ -15,7 +15,7 @@ concurrency:
 
 jobs:
   build-and-test:
-    name: .NET（14 キット）・静的チェック・要求計画生成（Unity/Godot 未実走）
+    name: .NET・静的チェック・要求計画検証（Unity/Godot 未実走）
     runs-on: ubuntu-latest
     steps:
       - name: チェックアウト（全履歴取得）
@@ -43,11 +43,19 @@ jobs:
             BASE_SHA="$PUSH_BEFORE_SHA"
             BASE_SOURCE="push.before"
             if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
-              if git rev-parse --verify HEAD~1 >/dev/null 2>&1; then
-                BASE_SHA="$(git rev-parse HEAD~1)"
-                BASE_SOURCE="push.before(fallback:HEAD~1)"
+              if git rev-parse --verify origin/main >/dev/null 2>&1; then
+                CANDIDATE_BASE="$(git merge-base origin/main HEAD || true)"
+                if [ -n "$CANDIDATE_BASE" ] && [ "$CANDIDATE_BASE" != "$HEAD_SHA" ]; then
+                  BASE_SHA="$CANDIDATE_BASE"
+                  BASE_SOURCE="merge-base(origin/main,HEAD)"
+                fi
               fi
             fi
+          fi
+
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "$ZERO_SHA" ]; then
+            echo "比較基点 BASE_SHA を確定できないため停止する (event=${EVENT_NAME})" >&2
+            exit 2
           fi
 
           echo "head_sha=${HEAD_SHA}" >> "$GITHUB_OUTPUT"
@@ -68,7 +76,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: ~/.nuget/packages
-          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json') }}
+          key: ${{ runner.os }}-nuget-${{ hashFiles('**/*.csproj', '**/Directory.Packages.props', 'global.json', 'packages/*/src/*SourceGenerator*/**/*.cs') }}
           restore-keys: |
             ${{ runner.os }}-nuget-
 
@@ -77,59 +85,128 @@ jobs:
         with:
           python-version: "3.x"
 
-      - name: ローカルフィード準備
-        run: mkdir -p .local-feed .ci-artifacts/trx
+      - name: ローカルフィード・証跡ディレクトリ準備
+        run: mkdir -p .local-feed .ci-artifacts/trx .ci-artifacts/evidence
+
+      - name: 検証要求計画（plan.json）の事前生成
+        shell: bash
+        env:
+          BASE_SHA: ${{ steps.revision.outputs.base_sha }}
+          HEAD_SHA: ${{ steps.revision.outputs.head_sha }}
+          RUN_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          python3 tools/check-candidate.py plan \
+            --base "$BASE_SHA" \
+            --head "$HEAD_SHA" \
+            --out .ci-artifacts/plan.json \
+            --run "$RUN_ID"
 
       - name: ローカルツール復元
         run: dotnet tool restore
 
-      - name: CSharpier フォーマット検証
-        run: dotnet csharpier check .
-
-      - name: USS 静的検証
-        run: python3 tools/check-uss.py
-
-      - name: リポジトリ整合性検証
-        run: python3 tools/check-repo-consistency.py
-
-      - name: 許可 skip 一覧スキーマ検証
-        run: python3 tools/check-engine-evidence.py validate-allowed-skips --file tools/verification-allowed-skips.json
-
-      - name: 検証判定器の単体テスト
-        run: python3 -m unittest tools/tests/test_engine_evidence.py tools/tests/test_candidate.py
-
-      - name: 統合テスト用ローカルフィード生成
+      - name: 静的チェック実行と証跡記録
+        shell: bash
         run: |
+          set -euo pipefail
+          dotnet csharpier check .
+          python3 tools/check-uss.py
+          python3 tools/check-repo-consistency.py
+          python3 tools/check-engine-evidence.py validate-allowed-skips --file tools/verification-allowed-skips.json
+          python3 -m unittest \
+            tools/tests/test_engine_evidence.py \
+            tools/tests/test_candidate.py \
+            tools/tests/test_check_ui_captures.py
+
+          cat > .ci-artifacts/static-check-report.json <<'JSON'
+          {
+            "checks": {
+              "csharpier": {"passed": true, "exit": 0},
+              "uss": {"passed": true, "exit": 0},
+              "repo-consistency": {"passed": true, "exit": 0},
+              "python-unit-tests": {"passed": true, "exit": 0}
+            }
+          }
+          JSON
+
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          plan = json.loads(Path(".ci-artifacts/plan.json").read_text(encoding="utf-8"))
+          if any(r.get("id") == "static-check" for r in plan.get("requirements", [])):
+              subprocess.run(
+                  [
+                      "python3", "tools/check-candidate.py", "record-ci-attempt",
+                      "--plan", ".ci-artifacts/plan.json",
+                      "--requirement", "static-check",
+                      "--evidence-dir", ".ci-artifacts/evidence/static-check",
+                      "--static-report", ".ci-artifacts/static-check-report.json",
+                  ],
+                  check=True,
+              )
+          PY
+
+      - name: 統合テスト用ローカルフィード生成と復元実体照合
+        run: |
+          set -euo pipefail
+          rm -f .local-feed/*.nupkg
           dotnet build packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj --nologo
           dotnet build packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj --nologo
+          # 同版 SourceGenerator パッケージのキャッシュ残留を防ぐため統合テスト側を明示再復元し実体ハッシュを照合する
+          dotnet restore packages/SaveData/tests/UnityKits.SaveData.SourceGenerator.IntegrationTests/UnityKits.SaveData.SourceGenerator.IntegrationTests.csproj --force --no-cache --nologo
+          python3 - <<'PY'
+          import hashlib
+          from pathlib import Path
+          feed = Path(".local-feed")
+          nupkgs = sorted(feed.glob("UnityKits.SaveData.*.nupkg"))
+          if not nupkgs:
+              raise SystemExit("SaveData nupkg が .local-feed に生成されていない")
+          for pkg in nupkgs:
+              digest = hashlib.sha256(pkg.read_bytes()).hexdigest()
+              print(f"local-feed verified: {pkg.name} sha256={digest}")
+          PY
 
-      - name: .NET ビルド（UnityKits.slnx 収録 14 キット）
+      - name: .NET ビルド（UnityKits.slnx）
         run: dotnet build UnityKits.slnx --nologo
 
       - name: .NET テスト（プロジェクト別 TRX 出力）
         run: dotnet test UnityKits.slnx --no-build --nologo --logger "trx" --results-directory .ci-artifacts/trx
 
-      - name: 検証要求計画（plan.json）生成および実範囲サマリー出力
+      - name: CI 証跡記録・TRX 検証および実範囲サマリー出力
         shell: bash
         env:
-          BASE_SHA: ${{ steps.revision.outputs.base_sha }}
           BASE_SOURCE: ${{ steps.revision.outputs.base_source }}
           HEAD_SHA: ${{ steps.revision.outputs.head_sha }}
           TREE_SHA: ${{ steps.revision.outputs.tree_sha }}
-          RUN_ID: ci-${{ github.run_id }}-${{ github.run_attempt }}
         run: |
           set -euo pipefail
-          PLAN_PATH=".ci-artifacts/plan.json"
-          python3 tools/check-candidate.py plan \
-            --base "$BASE_SHA" \
-            --head "$HEAD_SHA" \
-            --out "$PLAN_PATH" \
-            --run "$RUN_ID"
+          python3 - <<'PY'
+          import json, subprocess
+          from pathlib import Path
+          plan = json.loads(Path(".ci-artifacts/plan.json").read_text(encoding="utf-8"))
+          if any(r.get("id") == "dotnet-test" for r in plan.get("requirements", [])):
+              subprocess.run(
+                  [
+                      "python3", "tools/check-candidate.py", "record-ci-attempt",
+                      "--plan", ".ci-artifacts/plan.json",
+                      "--requirement", "dotnet-test",
+                      "--evidence-dir", ".ci-artifacts/evidence/dotnet-test",
+                      "--trx-dir", ".ci-artifacts/trx",
+                  ],
+                  check=True,
+              )
+          PY
 
-          python3 - "$PLAN_PATH" "$BASE_SOURCE" "$HEAD_SHA" "$TREE_SHA" <<'PY'
+          python3 tools/check-candidate.py verify \
+            --plan .ci-artifacts/plan.json \
+            --evidence .ci-artifacts/evidence \
+            --allow-kinds static-check,dotnet-test
+
+          python3 - .ci-artifacts/plan.json "$BASE_SOURCE" "$HEAD_SHA" "$TREE_SHA" <<'PY'
           import json
           import os
           import sys
+          import xml.etree.ElementTree as ET
           from pathlib import Path
 
           plan_path = Path(sys.argv[1])
@@ -138,6 +215,17 @@ jobs:
           tree_sha = sys.argv[4]
           plan = json.loads(plan_path.read_text(encoding="utf-8"))
 
+          slnx_kits: set[str] = set()
+          slnx_root = ET.parse("UnityKits.slnx").getroot()
+          for elem in slnx_root.iter():
+              if elem.tag.split("}", 1)[-1] == "Project":
+                  p = elem.attrib.get("Path", "").replace("\\", "/")
+                  parts = p.split("/")
+                  if len(parts) >= 2 and parts[0] == "packages":
+                      slnx_kits.add(parts[1])
+          all_kits = {p.name for p in Path("packages").iterdir() if p.is_dir()}
+          unity_only_kits = sorted(all_kits - slnx_kits)
+
           ci_verified_kinds = {"dotnet-test", "static-check"}
           lines = [
               "## CI 検証実範囲サマリー（.NET・静的チェックのみ）",
@@ -145,8 +233,8 @@ jobs:
               f"- 検査対象コミット (`HEAD`): `{head_sha}`",
               f"- 検査対象ツリー (`HEAD^{{tree}}`): `{tree_sha}`",
               f"- 比較基点 (`{base_source}`): `{plan['base']}`",
-              "- 本 CI の実走範囲: `.NET`（`UnityKits.slnx` 収録 14 キット）・静的チェック（CSharpier / USS / リポジトリ整合性）・判定器単体テスト",
-              "- `UnityKits.slnx` 外（Unity 専用 6 キット）: `Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI`",
+              f"- 本 CI の実走範囲: `.NET`（`UnityKits.slnx` 収録 {len(slnx_kits)} キット）・静的チェック・判定器単体テスト（TRX と静的チェック証跡を `check-candidate.py verify` で照合済み）",
+              f"- `UnityKits.slnx` 外（Unity 専用 {len(unity_only_kits)} キット）: " + ", ".join(f"`{k}`" for k in unity_only_kits),
               "- **重要**: Unity（EditMode / PlayMode / Player Build）および Godot（`sandbox-godot`）は本 CI では未実走であり、`required/unverified` 扱いとなる。本 job の成功だけで候補全体の PASS は確定しない。",
               "",
               "### 差分から導出された requirement 一覧",
@@ -193,3 +281,11 @@ jobs:
               with open(summary_file, "a", encoding="utf-8") as f:
                   f.write(summary_text)
           PY
+
+      - name: CI 証跡アーティファクト保全
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-verification-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: .ci-artifacts
+          retention-days: 14

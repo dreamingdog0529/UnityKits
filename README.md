@@ -48,15 +48,15 @@ UnityKits/
 
 ### CI とローカル検証の実範囲
 
-GitHub Actions CI（`build-and-test`）が実走する範囲は **.NET（`UnityKits.slnx` 収録 14 キット）・静的チェック・検証判定器の単体テスト・要求一覧（`plan.json`）生成のみ** に限定される。`UnityKits.slnx` に含まれない 6 キット（`Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI`）は Unity 専用キットであり、CI の `.NET` ビルド・テスト対象外となる。
+GitHub Actions CI（`build-and-test`）が実走する範囲は **.NET（`UnityKits.slnx` 収録キット）・静的チェック・検証判定器の単体テスト・要求一覧（`plan.json`）生成と CI 証跡照合のみ** に限定される。`UnityKits.slnx` に含まれない Unity 専用キットは CI の `.NET` ビルド・テスト対象外となる（収録構成と対象一覧は `UnityKits.slnx` と `packages/` から動的に導出する）。
 
 | 検証領域 | 対象範囲 | GitHub Actions CI (`build-and-test`) | ローカル実行コマンド |
 | --- | --- | --- | --- |
-| 静的チェック・判定器試験 | CSharpier / USS / リポジトリ整合性 / `test_engine_evidence.py` / `test_candidate.py` | 実走（`verified`） | `bash tools/lint.sh`, `python3 -m unittest tools/tests/test_engine_evidence.py tools/tests/test_candidate.py` |
-| .NET ビルド・テスト | `UnityKits.slnx` 収録 14 キット（プロジェクト別 TRX 出力） | 実走（`verified`） | `dotnet build UnityKits.slnx && dotnet test UnityKits.slnx` |
-| Unity EditMode / PlayMode | `sandbox` 経由の全 20 キット（`Destruction`, `Health`, `Inspector`, `Movement`, `Projectiles`, `UI` を含む） | 未実走（`required/unverified`） | `tools/check-unity-tests.sh [--platform <EditMode\|PlayMode>] [--assembly <name>]` |
+| 静的チェック・判定器試験 | CSharpier / USS / リポジトリ整合性 / `test_engine_evidence.py` / `test_candidate.py` / `test_check_ui_captures.py` | 実走（証跡照合済み `verified`） | `bash tools/lint.sh`, `python3 -m unittest tools/tests/test_engine_evidence.py tools/tests/test_candidate.py tools/tests/test_check_ui_captures.py` |
+| .NET ビルド・テスト | `UnityKits.slnx` 収録キット（プロジェクト別 TRX 出力・再解析照合） | 実走（TRX 照合済み `verified`） | `dotnet build UnityKits.slnx && dotnet test UnityKits.slnx` |
+| Unity EditMode / PlayMode | `sandbox` 経由の全 Unity テストアセンブリ | 未実走（`required/unverified`） | `tools/check-unity-tests.sh [--platform <EditMode\|PlayMode>] [--assembly <name>]` |
 | Unity プレイヤービルド | `sandbox` 全 UPM パッケージのプレイヤー向けコンパイル | 未実走（`required/unverified`） | `bash tools/check-player-build.sh` |
-| Godot ヘッドレステスト | `sandbox-godot`（Godot アダプタ対応 7 キット） | 未実走（`required/unverified`） | `bash tools/check-godot-tests.sh` |
+| Godot ヘッドレステスト | `sandbox-godot`（Godot アダプタ対応キット） | 未実走（`required/unverified`） | `bash tools/check-godot-tests.sh` |
 
 Unity / Godot の未実走要件は `required/unverified` 扱いとなり、CI の job 成功だけで候補全体の PASS とはみなさない。最終検証では `tools/check-candidate.py plan` で変更差分から要求一覧（`plan.json`）を生成し、各エンジン検証スクリプトに `UK_PLAN` / `UK_REQUIREMENT` / `UK_EVIDENCE` を渡して証跡を保全したうえで、`tools/check-candidate.py verify` で全要件の合格を確認する。
 
