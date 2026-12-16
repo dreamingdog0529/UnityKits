@@ -47,11 +47,12 @@ entityManager.SetComponentData(npc, new MotorInput { DesiredDirection = new floa
 
 ### MotorColliderCache の寿命管理
 
-`MotorColliderCache.GetOrCreateSet` と `MotorColliderCache.GetOrCreateCollider` は先頭引数に借用元の `World` を受け取り、正規化済みキーごとの共有 `BlobAssetReference<Collider>` に借用中 `World` を登録する。`MotorEntityFactory` は `entityManager.World` を自動登録するため、複数 `World` 間でも同一形状のコライダーを共有再利用できる。
+`MotorColliderCache.GetOrCreateSet` と `MotorColliderCache.GetOrCreateCollider` は先頭引数に借用元の `World` を受け取り、正規化済みキーごとの共有 `BlobAssetReference<Collider>` に借用中 `World` を登録する。`MotorEntityFactory` は `entityManager.World` を自動登録するため、複数 `World` 間でも同一形状のコライダーを共有再利用できる。暖機後に同一 `World` が既存キーを再取得する命中経路は、生存変化がない限り全エントリ走査を行わず O(1) で完了する。
 
-- 生存中の `World` が借用を保持している間に `MotorColliderCache.Clear()` を呼ぶと、部分解放を行わず `InvalidOperationException` で拒否される。
-- PlayMode 終了やアプリケーション終了などのライフサイクルフックは、破棄が確認された `World` の借用だけを除き、生存中 `World` のコライダーを解放しない。
-- 最後の借用 `World` が破棄された後に `MotorColliderCache.Clear()` を呼ぶことで、すべての共有キャッシュを安全に回収できる。
+- **受付停止と破棄確認後の回収**: 初回借用時に各 `World` へ終了監視システムを接続し、`World.Dispose()` 開始時は該当 `World` からの新規借用を `ObjectDisposedException` で停止する。PlayMode 終了・アプリケーション終了・コードアンロード遷移中も新規借用を `InvalidOperationException` で停止し、生存中 `World` の Blob は強制解放せず安全側を維持したまま、`World` の破棄完了（`!world.IsCreated`）確認後に未参照エントリのみを回収する。Domain Reload 無効での PlayMode 再入時は受付を再開する。
+- **生存中の `Clear()` 拒否**: 生存中の `World` が借用を保持している間に `MotorColliderCache.Clear()` を呼ぶと、部分解放を行わず `InvalidOperationException` で拒否される。
+- **外部 Job の依存完了と回収責任（利用契約）**: `MotorColliderCache` は借用 `World` の生存状態のみを追跡し、キャッシュから取得した `BlobAssetReference<Collider>` を参照する外部 Job（ECS・物理・カスタム Job）の完了状態は自動検知しない。利用側は `World.Dispose()` や `MotorColliderCache.Clear()` を呼ぶ前に、借用コライダーを参照するすべての外部 Job の依存を必ず完了させる責任を持つ。すべての借用 `World` が破棄され外部 Job も完了した後に、`MotorColliderCache.Clear()` または破棄確認後の自動回収によって共有キャッシュを安全に回収できる。
+- **コードアンロード時の契約**: `[OnCodeUnloading]` では新規借用とライフサイクルフック再登録を遮断し、破棄済み `World` 分を回収する。アンロード時点で生存中 `World` が借用を保持している場合、解放後使用を防ぐため Blob は強制解放せず警告ログを出力する。独自に生成した `World` を保持する利用側は、コードアンロード前に該当 `World` を破棄して回収を完了させる必要がある。
 
 ### シーン構成（Unity Physics 前提）
 

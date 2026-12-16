@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
@@ -7,8 +8,47 @@ using Unity.Scripting.LifecycleManagement;
 
 namespace UnityKits.Movement
 {
+    [DisableAutoCreation]
+    internal sealed partial class MotorColliderCacheWorldShutdownSystem : SystemBase
+    {
+        protected override void OnCreate()
+        {
+            Enabled = false;
+        }
+
+        protected override void OnUpdate() { }
+
+        protected override void OnDestroy()
+        {
+            MotorColliderCache.NotifyWorldShuttingDown(World);
+        }
+    }
+
     public static partial class MotorColliderCache
     {
+        private enum CacheLifecycleState
+        {
+            Accepting,
+            ExitingPlayMode,
+            ApplicationQuitting,
+            CodeUnloading,
+        }
+
+        private sealed class ReferenceWorldComparer : IEqualityComparer<World>
+        {
+            public static readonly ReferenceWorldComparer Instance = new ReferenceWorldComparer();
+
+            public bool Equals(World x, World y)
+            {
+                return ReferenceEquals(x, y);
+            }
+
+            public int GetHashCode(World obj)
+            {
+                return RuntimeHelpers.GetHashCode(obj);
+            }
+        }
+
         private readonly struct CacheKey : IEquatable<CacheKey>
         {
             public readonly MotorShapeType Type;
@@ -69,108 +109,222 @@ namespace UnityKits.Movement
         private sealed class CacheEntry
         {
             public BlobAssetReference<Collider> Blob;
-            public readonly List<World> Borrowers = new List<World>(2);
+            public readonly HashSet<World> Borrowers = new HashSet<World>(ReferenceWorldComparer.Instance);
+        }
 
-            public void AddBorrower(World world)
-            {
-                for (var i = 0; i < Borrowers.Count; i++)
-                {
-                    if (ReferenceEquals(Borrowers[i], world))
-                    {
-                        return;
-                    }
-                }
-
-                Borrowers.Add(world);
-            }
-
-            public void PruneDisposedBorrowers()
-            {
-                for (var i = Borrowers.Count - 1; i >= 0; i--)
-                {
-                    var borrower = Borrowers[i];
-                    if (borrower == null || !borrower.IsCreated)
-                    {
-                        Borrowers.RemoveAt(i);
-                    }
-                }
-            }
-
-            public bool HasLiveBorrower()
-            {
-                for (var i = 0; i < Borrowers.Count; i++)
-                {
-                    var borrower = Borrowers[i];
-                    if (borrower != null && borrower.IsCreated)
-                    {
-                        return true;
-                    }
-                }
-
-                return false;
-            }
+        private sealed class WorldLeaseState
+        {
+            public readonly HashSet<CacheKey> Keys = new HashSet<CacheKey>();
+            public bool IsShuttingDown;
+            public bool ShutdownMonitorRequested;
         }
 
         private static readonly Dictionary<CacheKey, CacheEntry> _cache = new Dictionary<CacheKey, CacheEntry>();
-        private static readonly List<CacheKey> _reclaimKeys = new List<CacheKey>();
+        private static readonly Dictionary<World, WorldLeaseState> _worlds = new Dictionary<World, WorldLeaseState>(
+            ReferenceWorldComparer.Instance
+        );
+        private static readonly List<World> _reclaimWorlds = new List<World>();
         private static readonly object _lock = new object();
+        private static CacheLifecycleState _lifecycleState = CacheLifecycleState.Accepting;
         private static bool _quittingHookRegistered;
+        private static bool _hasPendingReclaim;
+#if UNITY_EDITOR
+        private static bool _editorPlayModeHookRegistered;
+        private static bool _editorDeferredReclaimRegistered;
+#endif
 
         [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void InitializeOnSubsystemRegistration()
         {
-            ReclaimUnused();
-            EnsureQuittingHookRegistered();
+            ResumeAcceptingAndReclaim();
         }
 
         [UnityEngine.OnEnteringPlayMode]
         private static void ResetOnEnteringPlayMode()
         {
-            ReclaimUnused();
-            EnsureQuittingHookRegistered();
+            ResumeAcceptingAndReclaim();
         }
 
         [UnityEngine.OnExitingPlayMode]
         private static void CleanupOnExitingPlayMode()
         {
-            ReclaimUnused();
+            BeginExitingPlayMode();
         }
 
         [OnCodeUnloading]
         private static void CleanupOnCodeUnloading()
         {
-            ReclaimUnused();
+            int remainingEntries;
+            var remainingLiveWorlds = 0;
+
             lock (_lock)
             {
-                if (_quittingHookRegistered)
+                _lifecycleState = CacheLifecycleState.CodeUnloading;
+                ReclaimDisposedWorldsLocked();
+                UnregisterLifecycleHooksLocked();
+
+                remainingEntries = _cache.Count;
+                foreach (var kv in _worlds)
                 {
-                    UnityEngine.Application.quitting -= HandleApplicationQuitting;
-                    _quittingHookRegistered = false;
+                    if (kv.Key != null && kv.Key.IsCreated)
+                    {
+                        remainingLiveWorlds++;
+                    }
                 }
+            }
+
+            // Do not force-dispose blobs borrowed by live Worlds during unload to avoid use-after-free.
+            if (remainingEntries > 0)
+            {
+                UnityEngine.Debug.LogWarning(
+                    $"MotorColliderCache: {remainingEntries} cached collider blob(s) remain borrowed by {remainingLiveWorlds} live World(s) during code unloading. "
+                        + "Blobs are not force-disposed to avoid use-after-free; dispose borrowing Worlds before unloading to reclaim them."
+                );
             }
         }
 
         private static void HandleApplicationQuitting()
         {
-            ReclaimUnused();
-        }
-
-        private static void EnsureQuittingHookRegistered()
-        {
             lock (_lock)
             {
-                EnsureQuittingHookRegisteredLocked();
+                if (_lifecycleState != CacheLifecycleState.CodeUnloading)
+                {
+                    _lifecycleState = CacheLifecycleState.ApplicationQuitting;
+                }
+
+                ReclaimDisposedWorldsLocked();
             }
         }
 
-        private static void EnsureQuittingHookRegisteredLocked()
+        private static void ResumeAcceptingAndReclaim()
         {
+            lock (_lock)
+            {
+                _lifecycleState = CacheLifecycleState.Accepting;
+                ReclaimDisposedWorldsLocked();
+                EnsureLifecycleHooksRegisteredLocked();
+            }
+        }
+
+        private static void BeginExitingPlayMode()
+        {
+            lock (_lock)
+            {
+                if (_lifecycleState != CacheLifecycleState.CodeUnloading)
+                {
+                    _lifecycleState = CacheLifecycleState.ExitingPlayMode;
+                }
+
+                ReclaimDisposedWorldsLocked();
+#if UNITY_EDITOR
+                if (_cache.Count > 0 || _hasPendingReclaim)
+                {
+                    ScheduleEditorDeferredReclaimLocked();
+                }
+#endif
+            }
+        }
+
+        private static void EnsureLifecycleHooksRegisteredLocked()
+        {
+            if (_lifecycleState == CacheLifecycleState.CodeUnloading)
+            {
+                return;
+            }
+
             if (!_quittingHookRegistered)
             {
                 _quittingHookRegistered = true;
                 UnityEngine.Application.quitting += HandleApplicationQuitting;
             }
+
+#if UNITY_EDITOR
+            if (!_editorPlayModeHookRegistered)
+            {
+                _editorPlayModeHookRegistered = true;
+                UnityEditor.EditorApplication.playModeStateChanged += HandleEditorPlayModeStateChanged;
+            }
+#endif
         }
+
+        private static void UnregisterLifecycleHooksLocked()
+        {
+            if (_quittingHookRegistered)
+            {
+                UnityEngine.Application.quitting -= HandleApplicationQuitting;
+                _quittingHookRegistered = false;
+            }
+
+#if UNITY_EDITOR
+            if (_editorPlayModeHookRegistered)
+            {
+                UnityEditor.EditorApplication.playModeStateChanged -= HandleEditorPlayModeStateChanged;
+                _editorPlayModeHookRegistered = false;
+            }
+
+            if (_editorDeferredReclaimRegistered)
+            {
+                UnityEditor.EditorApplication.update -= HandleEditorDeferredReclaim;
+                _editorDeferredReclaimRegistered = false;
+            }
+#endif
+        }
+
+#if UNITY_EDITOR
+        private static void HandleEditorPlayModeStateChanged(UnityEditor.PlayModeStateChange state)
+        {
+            if (state == UnityEditor.PlayModeStateChange.ExitingPlayMode)
+            {
+                BeginExitingPlayMode();
+                return;
+            }
+
+            if (state == UnityEditor.PlayModeStateChange.EnteredEditMode)
+            {
+                lock (_lock)
+                {
+                    ReclaimDisposedWorldsLocked();
+                    if (_lifecycleState == CacheLifecycleState.ExitingPlayMode)
+                    {
+                        _lifecycleState = CacheLifecycleState.Accepting;
+                    }
+
+                    if (!_hasPendingReclaim && _editorDeferredReclaimRegistered)
+                    {
+                        UnityEditor.EditorApplication.update -= HandleEditorDeferredReclaim;
+                        _editorDeferredReclaimRegistered = false;
+                    }
+                }
+            }
+        }
+
+        private static void ScheduleEditorDeferredReclaimLocked()
+        {
+            if (_lifecycleState == CacheLifecycleState.CodeUnloading || _editorDeferredReclaimRegistered)
+            {
+                return;
+            }
+
+            _editorDeferredReclaimRegistered = true;
+            UnityEditor.EditorApplication.update += HandleEditorDeferredReclaim;
+        }
+
+        private static void HandleEditorDeferredReclaim()
+        {
+            lock (_lock)
+            {
+                ReclaimDisposedWorldsLocked();
+                if (!_hasPendingReclaim && _lifecycleState != CacheLifecycleState.ExitingPlayMode)
+                {
+                    if (_editorDeferredReclaimRegistered)
+                    {
+                        UnityEditor.EditorApplication.update -= HandleEditorDeferredReclaim;
+                        _editorDeferredReclaimRegistered = false;
+                    }
+                }
+            }
+        }
+#endif
 
         public static int CachedCount
         {
@@ -190,21 +344,66 @@ namespace UnityKits.Movement
                 lock (_lock)
                 {
                     var count = 0;
-                    foreach (var kv in _cache)
+                    foreach (var kv in _worlds)
                     {
-                        var borrowers = kv.Value.Borrowers;
-                        for (var i = 0; i < borrowers.Count; i++)
+                        if (kv.Key != null && kv.Key.IsCreated)
                         {
-                            var borrower = borrowers[i];
-                            if (borrower != null && borrower.IsCreated)
-                            {
-                                count++;
-                            }
+                            count += kv.Value.Keys.Count;
                         }
                     }
 
                     return count;
                 }
+            }
+        }
+
+        internal static bool IsAcceptingLeases
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _lifecycleState == CacheLifecycleState.Accepting;
+                }
+            }
+        }
+
+        internal static bool IsWorldShuttingDown(World world)
+        {
+            if (world == null)
+            {
+                return false;
+            }
+
+            lock (_lock)
+            {
+                return _worlds.TryGetValue(world, out var state) && state.IsShuttingDown;
+            }
+        }
+
+        internal static void NotifyWorldShuttingDown(World world)
+        {
+            if (world == null)
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                if (_worlds.TryGetValue(world, out var state))
+                {
+                    state.IsShuttingDown = true;
+                    _hasPendingReclaim = true;
+                }
+
+                // Reclaim any already-disposed Worlds while keeping this still-created World's blobs intact.
+                ReclaimDisposedWorldsLocked();
+#if UNITY_EDITOR
+                if (_hasPendingReclaim)
+                {
+                    ScheduleEditorDeferredReclaimLocked();
+                }
+#endif
             }
         }
 
@@ -258,23 +457,48 @@ namespace UnityKits.Movement
             );
 
             var key = new CacheKey(type, clampedDims, clampedBevel, filter);
+            BlobAssetReference<Collider> result;
+            var needShutdownMonitor = false;
+
             lock (_lock)
             {
-                EnsureQuittingHookRegisteredLocked();
-                ReclaimDisposedEntriesLocked();
+                EnsureAcceptingForWorldLocked(world, out var worldState);
+                EnsureLifecycleHooksRegisteredLocked();
+
+                if (_hasPendingReclaim)
+                {
+                    ReclaimDisposedWorldsLocked();
+                    _worlds.TryGetValue(world, out worldState);
+                }
 
                 if (_cache.TryGetValue(key, out var existing) && existing.Blob.IsCreated)
                 {
-                    existing.AddBorrower(world);
-                    return existing.Blob;
-                }
+                    if (worldState != null && existing.Borrowers.Contains(world))
+                    {
+                        return existing.Blob;
+                    }
 
-                var created = CreateColliderBlobFromNormalized(type, clampedDims, clampedBevel, filter);
-                var entry = new CacheEntry { Blob = created };
-                entry.AddBorrower(world);
-                _cache[key] = entry;
-                return created;
+                    AttachBorrowerLocked(world, key, existing, worldState, out needShutdownMonitor);
+                    result = existing.Blob;
+                }
+                else
+                {
+                    var created = CreateColliderBlobFromNormalized(type, clampedDims, clampedBevel, filter);
+                    var entry = existing ?? new CacheEntry();
+                    entry.Blob = created;
+                    AttachBorrowerLocked(world, key, entry, worldState, out needShutdownMonitor);
+                    _cache[key] = entry;
+                    result = created;
+                }
             }
+
+            // Attach outside _lock to avoid lock-ordering conflicts with World system creation.
+            if (needShutdownMonitor)
+            {
+                AttachWorldShutdownMonitor(world);
+            }
+
+            return result;
         }
 
         public static void Clear()
@@ -297,6 +521,15 @@ namespace UnityKits.Movement
                 }
 
                 _cache.Clear();
+                _worlds.Clear();
+                _hasPendingReclaim = false;
+#if UNITY_EDITOR
+                if (_editorDeferredReclaimRegistered && _lifecycleState != CacheLifecycleState.ExitingPlayMode)
+                {
+                    UnityEditor.EditorApplication.update -= HandleEditorDeferredReclaim;
+                    _editorDeferredReclaimRegistered = false;
+                }
+#endif
             }
         }
 
@@ -304,7 +537,7 @@ namespace UnityKits.Movement
         {
             lock (_lock)
             {
-                return ReclaimDisposedEntriesLocked();
+                return ReclaimDisposedWorldsLocked();
             }
         }
 
@@ -324,11 +557,86 @@ namespace UnityKits.Movement
             }
         }
 
+        private static void EnsureAcceptingForWorldLocked(World world, out WorldLeaseState worldState)
+        {
+            if (_lifecycleState != CacheLifecycleState.Accepting)
+            {
+                throw new InvalidOperationException(
+                    $"Cannot borrow a cached collider while MotorColliderCache is in {_lifecycleState} state."
+                );
+            }
+
+            if (_worlds.TryGetValue(world, out worldState) && worldState.IsShuttingDown)
+            {
+                throw new ObjectDisposedException(
+                    nameof(World),
+                    "Cannot borrow a cached collider for a World that is shutting down."
+                );
+            }
+        }
+
+        private static void AttachBorrowerLocked(
+            World world,
+            CacheKey key,
+            CacheEntry entry,
+            WorldLeaseState worldState,
+            out bool needShutdownMonitor
+        )
+        {
+            if (worldState == null)
+            {
+                worldState = new WorldLeaseState();
+                _worlds[world] = worldState;
+            }
+
+            entry.Borrowers.Add(world);
+            worldState.Keys.Add(key);
+
+            if (!worldState.ShutdownMonitorRequested)
+            {
+                worldState.ShutdownMonitorRequested = true;
+                needShutdownMonitor = true;
+            }
+            else
+            {
+                needShutdownMonitor = false;
+            }
+        }
+
+        private static void AttachWorldShutdownMonitor(World world)
+        {
+            if (world == null || !world.IsCreated)
+            {
+                MarkPendingReclaim();
+                return;
+            }
+
+            try
+            {
+                world.GetOrCreateSystemManaged<MotorColliderCacheWorldShutdownSystem>();
+            }
+            catch (ObjectDisposedException)
+            {
+                MarkPendingReclaim();
+            }
+        }
+
+        private static void MarkPendingReclaim()
+        {
+            lock (_lock)
+            {
+                _hasPendingReclaim = true;
+#if UNITY_EDITOR
+                ScheduleEditorDeferredReclaimLocked();
+#endif
+            }
+        }
+
         private static bool HasAnyLiveBorrowerLocked()
         {
-            foreach (var kv in _cache)
+            foreach (var kv in _worlds)
             {
-                if (kv.Value.HasLiveBorrower())
+                if (kv.Key != null && kv.Key.IsCreated)
                 {
                     return true;
                 }
@@ -337,35 +645,62 @@ namespace UnityKits.Movement
             return false;
         }
 
-        private static int ReclaimDisposedEntriesLocked()
+        private static int ReclaimDisposedWorldsLocked()
         {
-            _reclaimKeys.Clear();
-            foreach (var kv in _cache)
+            if (_worlds.Count == 0)
             {
-                var entry = kv.Value;
-                entry.PruneDisposedBorrowers();
-                if (entry.Borrowers.Count == 0)
+                _hasPendingReclaim = false;
+                return 0;
+            }
+
+            _reclaimWorlds.Clear();
+            var hasShuttingDownLiveWorld = false;
+            foreach (var kv in _worlds)
+            {
+                var world = kv.Key;
+                if (world == null || !world.IsCreated)
                 {
-                    _reclaimKeys.Add(kv.Key);
+                    _reclaimWorlds.Add(world);
+                }
+                else if (kv.Value.IsShuttingDown)
+                {
+                    hasShuttingDownLiveWorld = true;
                 }
             }
 
-            var reclaimed = _reclaimKeys.Count;
-            for (var i = 0; i < reclaimed; i++)
+            var reclaimed = 0;
+            for (var i = 0; i < _reclaimWorlds.Count; i++)
             {
-                var key = _reclaimKeys[i];
-                if (_cache.TryGetValue(key, out var entry))
+                var disposedWorld = _reclaimWorlds[i];
+                if (!_worlds.TryGetValue(disposedWorld, out var worldState))
                 {
-                    if (entry.Blob.IsCreated)
+                    continue;
+                }
+
+                _worlds.Remove(disposedWorld);
+                foreach (var key in worldState.Keys)
+                {
+                    if (!_cache.TryGetValue(key, out var entry))
                     {
-                        entry.Blob.Dispose();
+                        continue;
                     }
 
-                    _cache.Remove(key);
+                    entry.Borrowers.Remove(disposedWorld);
+                    if (entry.Borrowers.Count == 0)
+                    {
+                        if (entry.Blob.IsCreated)
+                        {
+                            entry.Blob.Dispose();
+                        }
+
+                        _cache.Remove(key);
+                        reclaimed++;
+                    }
                 }
             }
 
-            _reclaimKeys.Clear();
+            _reclaimWorlds.Clear();
+            _hasPendingReclaim = hasShuttingDownLiveWorld;
             return reclaimed;
         }
 
