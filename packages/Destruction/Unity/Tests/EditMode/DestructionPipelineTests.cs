@@ -1496,6 +1496,111 @@ namespace UnityKits.Destruction.Tests
             Assert.That(existingCollider.IsCreated, Is.True);
         }
 
+        [Test]
+        public void DestructionFactory_SingleOwnershipAndDeferredReclamation_BalancesOwnedBlobsWithoutPrematureFree()
+        {
+            DestructionFactory.ReclaimPendingBlobs();
+            var baselinePendingRecords = DestructionFactory.PendingReclamationCount;
+            var baselinePendingBlobs = DestructionFactory.PendingBlobCount;
+
+            var em = _testWorld.EntityManager;
+            var inputs = new NativeArray<ChunkBuildInput>(2, Allocator.Temp);
+            try
+            {
+                inputs[0] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(-0.5f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+                inputs[1] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0.5f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+
+                var handle = DestructionFactory.CreateCluster(em, inputs, ClusterCreationSettings.Default);
+                Assert.That(handle.OwnedColliderCount, Is.GreaterThan(0));
+                Assert.That(handle.IsDisposed, Is.False);
+                Assert.That(handle.IsPendingReclamation, Is.False);
+
+                // Disposing the handle while entities still reference owned blobs must defer reclamation rather than freeing early.
+                Assert.That(handle.TryDispose(), Is.False);
+                handle.Dispose();
+                Assert.That(handle.IsDisposed, Is.False);
+                Assert.That(handle.IsPendingReclamation, Is.True);
+                Assert.That(DestructionFactory.PendingReclamationCount, Is.EqualTo(baselinePendingRecords + 1));
+                Assert.That(DestructionFactory.PendingBlobCount, Is.GreaterThan(baselinePendingBlobs));
+
+                Assert.That(handle.DestroyEntitiesAndDispose(), Is.True);
+                Assert.That(handle.IsDisposed, Is.True);
+                Assert.That(handle.IsPendingReclamation, Is.False);
+                Assert.That(DestructionFactory.PendingReclamationCount, Is.EqualTo(baselinePendingRecords));
+                Assert.That(DestructionFactory.PendingBlobCount, Is.EqualTo(baselinePendingBlobs));
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+        }
+
+        [Test]
+        public void DestructionFactory_CreationFaultAfterPhysicsColliderAdded_LeavesZeroPendingBlobLeaks()
+        {
+            DestructionFactory.ReclaimPendingBlobs();
+            var baselinePendingRecords = DestructionFactory.PendingReclamationCount;
+            var baselinePendingBlobs = DestructionFactory.PendingBlobCount;
+
+            var em = _testWorld.EntityManager;
+            var inputs = new NativeArray<ChunkBuildInput>(2, Allocator.Temp);
+            try
+            {
+                inputs[0] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(-0.5f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+                inputs[1] = new ChunkBuildInput
+                {
+                    LocalPosition = new float3(0.5f, 0f, 0f),
+                    LocalRotation = quaternion.identity,
+                    HalfExtents = new float3(0.5f),
+                    Mass = 1f,
+                    StrainThreshold = 10f,
+                };
+
+                Assert.Throws<InvalidOperationException>(() =>
+                    DestructionFactory.CreateCluster(
+                        em,
+                        inputs,
+                        ClusterCreationSettings.Default,
+                        faultInjector: point =>
+                        {
+                            if (point == ClusterCreationFaultPoint.AfterPhysicsColliderAdded)
+                            {
+                                throw new InvalidOperationException("Simulated secondary creation failure.");
+                            }
+                        }
+                    )
+                );
+
+                Assert.That(DestructionFactory.PendingReclamationCount, Is.EqualTo(baselinePendingRecords));
+                Assert.That(DestructionFactory.PendingBlobCount, Is.EqualTo(baselinePendingBlobs));
+            }
+            finally
+            {
+                inputs.Dispose();
+            }
+        }
+
         private static Entity FindSingleSubCluster(EntityManager em, Entity parentClusterEntity)
         {
             using var query = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());

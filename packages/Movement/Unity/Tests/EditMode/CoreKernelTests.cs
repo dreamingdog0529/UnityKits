@@ -478,5 +478,74 @@ namespace UnityKits.Movement.Tests
             Assert.That(jump.TryTakeJumpImpulse(in settings, out var bufferedImpulse), Is.True);
             Assert.That(bufferedImpulse, Is.EqualTo(settings.Impulse).Within(1e-4f));
         }
+
+        [Test]
+        public void MotorColliderCache_BlobOwnershipBalance_ProtectsWarmHitAndReclaimsAfterWorldDisposeAndRejectsDuringShutdown()
+        {
+            MotorColliderCache.ReclaimUnused();
+            var baselineCached = MotorColliderCache.CachedCount;
+            var baselineLeases = MotorColliderCache.ActiveLeaseCount;
+
+            var worldA = new World("MotorColliderCacheBalanceWorldA");
+            var worldB = new World("MotorColliderCacheBalanceWorldB");
+            try
+            {
+                var shape = MotorShapeMeta.CreateCapsule(0.41f, 1.87f, 1.13f);
+                var setA = MotorColliderCache.GetOrCreateSet(worldA, in shape, CollisionFilter.Default);
+                Assert.That(setA.StandingCollider.IsCreated, Is.True);
+                Assert.That(setA.CrouchingCollider.IsCreated, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 2));
+
+                // Warm cache hit from a second World must share the blobs without increasing CachedCount.
+                var setB = MotorColliderCache.GetOrCreateSet(worldB, in shape, CollisionFilter.Default);
+                Assert.That(setB.StandingCollider == setA.StandingCollider, Is.True);
+                Assert.That(setB.CrouchingCollider == setA.CrouchingCollider, Is.True);
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 4));
+
+                Assert.Throws<InvalidOperationException>(() => MotorColliderCache.Clear());
+
+                // A shutting-down World must reject new borrows while keeping warm-hit blobs alive for live borrowers.
+                MotorColliderCache.NotifyWorldShuttingDown(worldA);
+                Assert.That(MotorColliderCache.IsWorldShuttingDown(worldA), Is.True);
+                Assert.Throws<ObjectDisposedException>(() =>
+                    MotorColliderCache.GetOrCreateSet(worldA, in shape, CollisionFilter.Default)
+                );
+                Assert.That(setB.StandingCollider.IsCreated, Is.True);
+                Assert.That(setB.CrouchingCollider.IsCreated, Is.True);
+
+                worldA.Dispose();
+                worldA = null;
+                MotorColliderCache.ReclaimUnused();
+
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached + 2));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases + 2));
+                Assert.That(setB.StandingCollider.IsCreated, Is.True);
+                Assert.That(setB.CrouchingCollider.IsCreated, Is.True);
+
+                worldB.Dispose();
+                worldB = null;
+                var reclaimed = MotorColliderCache.ReclaimUnused();
+
+                Assert.That(reclaimed, Is.GreaterThanOrEqualTo(2));
+                Assert.That(MotorColliderCache.CachedCount, Is.EqualTo(baselineCached));
+                Assert.That(MotorColliderCache.ActiveLeaseCount, Is.EqualTo(baselineLeases));
+            }
+            finally
+            {
+                if (worldA != null && worldA.IsCreated)
+                {
+                    worldA.Dispose();
+                }
+
+                if (worldB != null && worldB.IsCreated)
+                {
+                    worldB.Dispose();
+                }
+
+                MotorColliderCache.ReclaimUnused();
+            }
+        }
     }
 }

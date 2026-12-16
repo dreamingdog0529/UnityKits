@@ -904,11 +904,16 @@ namespace UnityKits.Debug.Http.Tests
         }
 
         [Test]
+        [System.Diagnostics.CodeAnalysis.SuppressMessage(
+            "Interoperability",
+            "CA1416",
+            Justification = "The test explicitly ignores non-Unix platforms before invoking Unix file mode APIs."
+        )]
         public void ConnectionFile_UnsafeParentDirectoryAndSymlink_FailClosed()
         {
             if (OperatingSystem.IsWindows())
             {
-                return;
+                Assert.Ignore("Unix directory permission and symlink checks apply only on Unix platforms.");
             }
 
             var info = new DebugConnectionInfo
@@ -921,39 +926,54 @@ namespace UnityKits.Debug.Http.Tests
                 StartedAtUtc = DateTimeOffset.UtcNow,
             };
 
-            // Writing directly into shared /tmp (world-writable) must fail.
-            var unsafeTempFile = Path.Combine(Path.GetTempPath(), $"unitykits-unsafe-{Guid.NewGuid():N}.json");
-            Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(unsafeTempFile, info));
-            Assert.That(File.Exists(unsafeTempFile), Is.False);
-
-            // Writing/reading in a 0777 directory owned by current user must also fail.
-            var openDir = Path.Combine(Path.GetTempPath(), $"unitykits-open-dir-{Guid.NewGuid():N}");
-            Directory.CreateDirectory(openDir);
-            File.SetUnixFileMode(
-                openDir,
-                UnixFileMode.UserRead
-                    | UnixFileMode.UserWrite
-                    | UnixFileMode.UserExecute
-                    | UnixFileMode.GroupRead
-                    | UnixFileMode.GroupExecute
-                    | UnixFileMode.OtherRead
-                    | UnixFileMode.OtherExecute
-            );
-
+            // Explicitly create world-writable and group-readable directories rather than assuming /tmp permissions.
+            var worldWritableDir = Path.Combine(Path.GetTempPath(), $"unitykits-open-dir-{Guid.NewGuid():N}");
+            var groupReadableDir = Path.Combine(Path.GetTempPath(), $"unitykits-group-dir-{Guid.NewGuid():N}");
             var privateDir = Path.Combine(Path.GetTempPath(), $"unitykits-private-dir-{Guid.NewGuid():N}");
             try
             {
-                var openFile = Path.Combine(openDir, DebugConnectionFile.DefaultFileName);
-                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(openFile, info));
-                Assert.That(File.Exists(openFile), Is.False);
+                Directory.CreateDirectory(worldWritableDir);
+                File.SetUnixFileMode(
+                    worldWritableDir,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupWrite
+                        | UnixFileMode.GroupExecute
+                        | UnixFileMode.OtherRead
+                        | UnixFileMode.OtherWrite
+                        | UnixFileMode.OtherExecute
+                );
 
-                // Symlink target inside a private directory must be rejected on both Write and Read.
+                var worldWritableFile = Path.Combine(worldWritableDir, DebugConnectionFile.DefaultFileName);
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(worldWritableFile, info));
+                Assert.That(File.Exists(worldWritableFile), Is.False);
+
+                Directory.CreateDirectory(groupReadableDir);
+                File.SetUnixFileMode(
+                    groupReadableDir,
+                    UnixFileMode.UserRead
+                        | UnixFileMode.UserWrite
+                        | UnixFileMode.UserExecute
+                        | UnixFileMode.GroupRead
+                        | UnixFileMode.GroupExecute
+                );
+
+                var groupReadableFile = Path.Combine(groupReadableDir, DebugConnectionFile.DefaultFileName);
+                Assert.Throws<UnauthorizedAccessException>(() => DebugConnectionFile.Write(groupReadableFile, info));
+                Assert.That(File.Exists(groupReadableFile), Is.False);
+
+                // A private 0700 directory must succeed for regular files while rejecting symlinks.
                 Directory.CreateDirectory(
                     privateDir,
                     UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute
                 );
                 var realFile = Path.Combine(privateDir, "real.json");
                 DebugConnectionFile.Write(realFile, info);
+                var loaded = DebugConnectionFile.Read(realFile);
+                Assert.That(loaded.Token, Is.EqualTo(info.Token));
+
                 var linkFile = Path.Combine(privateDir, "link.json");
                 File.CreateSymbolicLink(linkFile, realFile);
 
@@ -962,9 +982,14 @@ namespace UnityKits.Debug.Http.Tests
             }
             finally
             {
-                if (Directory.Exists(openDir))
+                if (Directory.Exists(worldWritableDir))
                 {
-                    Directory.Delete(openDir, recursive: true);
+                    Directory.Delete(worldWritableDir, recursive: true);
+                }
+
+                if (Directory.Exists(groupReadableDir))
+                {
+                    Directory.Delete(groupReadableDir, recursive: true);
                 }
 
                 if (Directory.Exists(privateDir))
@@ -1094,6 +1119,82 @@ namespace UnityKits.Debug.Http.Tests
             using var goodClient = CreateAuthorizedClient(server);
             var recovered = await goodClient.GetAsync("/v1/health");
             Assert.That(recovered.StatusCode, Is.EqualTo(HttpStatusCode.OK));
+        }
+
+        [Test]
+        public async Task AuthFailureLimit_ConcurrentBurstAtBoundary_ReturnsExact401And429Counts()
+        {
+            var timeout = TimeSpan.FromSeconds(5);
+            using var host = SignalHost.Create().Build();
+            using var server = DebugHttpServer
+                .Create(host)
+                .WithAutoDispatch()
+                .WithAuthFailureLimit(2, TimeSpan.FromSeconds(30))
+                .Build()
+                .Start();
+
+            using var badClient = new HttpClient { BaseAddress = server.Endpoint };
+            badClient.DefaultRequestHeaders.Authorization = new AuthenticationHeaderValue("Bearer", "wrong-token");
+
+            var startGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var requests = new Task<HttpResponseMessage>[5];
+            for (var i = 0; i < requests.Length; i++)
+            {
+                requests[i] = Task.Run(async () =>
+                {
+                    await startGate.Task.WaitAsync(timeout).ConfigureAwait(false);
+                    return await badClient.GetAsync("/v1/health").ConfigureAwait(false);
+                });
+            }
+
+            startGate.TrySetResult(true);
+            var responses = await Task.WhenAll(requests).WaitAsync(timeout);
+
+            var unauthorizedCount = 0;
+            var throttledCount = 0;
+            foreach (var response in responses)
+            {
+                if (response.StatusCode == HttpStatusCode.Unauthorized)
+                {
+                    unauthorizedCount++;
+                }
+                else if ((int)response.StatusCode == 429)
+                {
+                    throttledCount++;
+                }
+
+                response.Dispose();
+            }
+
+            Assert.That(unauthorizedCount, Is.EqualTo(2));
+            Assert.That(throttledCount, Is.EqualTo(3));
+
+            using var goodClient = CreateAuthorizedClient(server);
+            using var blockedGood = await goodClient.GetAsync("/v1/health").WaitAsync(timeout);
+            Assert.That((int)blockedGood.StatusCode, Is.EqualTo(429));
+        }
+
+        [Test]
+        public void RemoteClientEndpointValidation_RequiresAllowRemoteAndHttpsForNonLoopback()
+        {
+            var loopbackHttp = DebugHttpClient.ValidateEndpoint(new Uri("http://127.0.0.1:18080/"), allowRemote: false);
+            Assert.That(loopbackHttp.Host, Is.EqualTo("127.0.0.1"));
+
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("http://192.168.1.10:8080/"), allowRemote: false)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("http://192.168.1.10:8080/"), allowRemote: true)
+            );
+            Assert.Throws<ArgumentException>(() =>
+                DebugHttpClient.ValidateEndpoint(new Uri("https://192.168.1.10:8443/"), allowRemote: false)
+            );
+
+            var allowedRemoteHttps = DebugHttpClient.ValidateEndpoint(
+                new Uri("https://192.168.1.10:8443/"),
+                allowRemote: true
+            );
+            Assert.That(allowedRemoteHttps.Scheme, Is.EqualTo(Uri.UriSchemeHttps));
         }
     }
 }

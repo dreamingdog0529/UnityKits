@@ -297,11 +297,63 @@ namespace UnityKits.UI.Tests
             Assert.That(refused.Result.Message, Does.Not.Contain(currentSecret));
             Assert.That(refused.Result.Message, Does.Not.Contain(nextSecret));
             Assert.That(logger.WarningCount, Is.EqualTo(1));
+            Assert.That(logger.Messages, Has.Count.EqualTo(1));
+            Assert.That(logger.Messages[0], Does.Not.Contain(currentSecret));
+            Assert.That(logger.Messages[0], Does.Not.Contain(nextSecret));
+        }
+
+        [Test]
+        public void BindTextField_WhenMaskedAfterBind_RedrawAndValueMutationHideSyntheticValuesAcrossSnapshotJsonAndLogs()
+        {
+            const string initialSynthetic = "synthetic-mask-initial-001";
+            const string updatedSynthetic = "synthetic-mask-updated-002";
+            const string attemptedSynthetic = "synthetic-mask-attempt-003";
+            var field = new TextField("Secret") { value = initialSynthetic };
+            _root!.Add(field);
+
+            using var router = SignalHost.Create().WithImmediateExecution().Build();
+            var logger = new RecordingLogger<UiToolkitSignalBinder>();
+            using var binder = new UiToolkitSignalBinder(router, logger);
+            using var reg = binder.BindTextField("ui.secret", field, "Secret");
+
+            field.isPasswordField = true;
+            field.value = updatedSynthetic;
+            field.MarkDirtyRepaint();
+
+            Assert.That(router.TryGetNode("ui.secret", out var maskedNode), Is.True);
+            Assert.That(maskedNode!.IsEnabled, Is.False);
+            Assert.That(maskedNode.Value, Is.EqualTo(SignalValue.None));
+
+            var snapshot = router.CaptureSnapshot();
+            Assert.That(snapshot.TryGetNode("ui.secret", out var capturedNode), Is.True);
+            Assert.That(capturedNode!.Value, Is.EqualTo(SignalValue.None));
+
+            var json = router.CaptureJson();
+            Assert.That(json, Does.Not.Contain(initialSynthetic));
+            Assert.That(json, Does.Not.Contain(updatedSynthetic));
+
+            var refused = router
+                .SetValueAsync("ui.secret", SignalValue.From(attemptedSynthetic))
+                .GetAwaiter()
+                .GetResult();
+            Assert.That(refused.Status, Is.EqualTo(SignalCommandStatus.Rejected));
+            Assert.That(field.value, Is.EqualTo(updatedSynthetic));
+            Assert.That(refused.Result.Message, Does.Not.Contain(initialSynthetic));
+            Assert.That(refused.Result.Message, Does.Not.Contain(updatedSynthetic));
+            Assert.That(refused.Result.Message, Does.Not.Contain(attemptedSynthetic));
+            Assert.That(logger.WarningCount, Is.EqualTo(1));
+            foreach (var message in logger.Messages)
+            {
+                Assert.That(message, Does.Not.Contain(initialSynthetic));
+                Assert.That(message, Does.Not.Contain(updatedSynthetic));
+                Assert.That(message, Does.Not.Contain(attemptedSynthetic));
+            }
         }
 
         private sealed class RecordingLogger<T> : ILogger<T>
         {
             public int WarningCount { get; private set; }
+            public System.Collections.Generic.List<string> Messages { get; } = new();
 
             public IDisposable? BeginScope<TState>(TState state)
                 where TState : notnull => null;
@@ -318,6 +370,7 @@ namespace UnityKits.UI.Tests
             {
                 if (logLevel == LogLevel.Warning)
                     WarningCount++;
+                Messages.Add(formatter(state, exception));
             }
         }
     }
