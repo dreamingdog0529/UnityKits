@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using UnityEditor;
@@ -13,9 +14,13 @@ namespace UnityKits.Sandbox.Editor
     {
         private const int ExitCodeSuccess = 0;
         private const int ExitCodeFailure = 1;
+        private const int MinAndroidVersionCode = 1;
+        private const int MaxAndroidVersionCode = 2_100_000_000;
         private const string DefaultApplicationId = "dev.wanwanland.unitykits.demo";
         private const string OutputPathEnvVar = "UNITYKITS_APK_OUTPUT_PATH";
         private const string ApplicationIdEnvVar = "UNITYKITS_ANDROID_APP_ID";
+        private const string VersionNameEnvVar = "UNITYKITS_ANDROID_VERSION_NAME";
+        private const string VersionCodeEnvVar = "UNITYKITS_ANDROID_VERSION_CODE";
         private const string KeystorePathEnvVar = "UNITYKITS_ANDROID_KEYSTORE_PATH";
         private const string KeystorePassEnvVar = "UNITYKITS_ANDROID_KEYSTORE_PASS";
         private const string KeyaliasNameEnvVar = "UNITYKITS_ANDROID_KEYALIAS_NAME";
@@ -24,6 +29,8 @@ namespace UnityKits.Sandbox.Editor
         public static void Build()
         {
             var previousAppId = PlayerSettings.GetApplicationIdentifier(NamedBuildTarget.Android);
+            var previousBundleVersion = PlayerSettings.bundleVersion;
+            var previousBundleVersionCode = PlayerSettings.Android.bundleVersionCode;
             var previousScriptingBackend = PlayerSettings.GetScriptingBackend(NamedBuildTarget.Android);
             var previousTargetArchitectures = PlayerSettings.Android.targetArchitectures;
             var previousBuildAppBundle = EditorUserBuildSettings.buildAppBundle;
@@ -41,6 +48,8 @@ namespace UnityKits.Sandbox.Editor
             {
                 RestorePlayerSettings(
                     previousAppId,
+                    previousBundleVersion,
+                    previousBundleVersionCode,
                     previousScriptingBackend,
                     previousTargetArchitectures,
                     previousBuildAppBundle
@@ -108,6 +117,45 @@ namespace UnityKits.Sandbox.Editor
                 appId = DefaultApplicationId;
             }
 
+            var versionNameEnv = Environment.GetEnvironmentVariable(VersionNameEnvVar);
+            var versionCodeEnv = Environment.GetEnvironmentVariable(VersionCodeEnvVar);
+            var hasVersionName = !string.IsNullOrWhiteSpace(versionNameEnv);
+            var hasVersionCode = !string.IsNullOrWhiteSpace(versionCodeEnv);
+            if (hasVersionName != hasVersionCode)
+            {
+                UnityEngine.Debug.LogError(
+                    $"[AndroidApkBuilder] バージョン環境変数が片方のみ指定されている: {VersionNameEnvVar} と {VersionCodeEnvVar} は両方指定するか両方未指定にすること"
+                );
+                return ExitCodeFailure;
+            }
+
+            var resolvedVersionName = PlayerSettings.bundleVersion;
+            var resolvedVersionCode = PlayerSettings.Android.bundleVersionCode;
+            if (hasVersionName && hasVersionCode)
+            {
+                var trimmedVersionName = versionNameEnv.Trim();
+                var trimmedVersionCode = versionCodeEnv.Trim();
+                if (
+                    !int.TryParse(
+                        trimmedVersionCode,
+                        NumberStyles.None,
+                        CultureInfo.InvariantCulture,
+                        out var parsedVersionCode
+                    )
+                    || parsedVersionCode < MinAndroidVersionCode
+                    || parsedVersionCode > MaxAndroidVersionCode
+                )
+                {
+                    UnityEngine.Debug.LogError(
+                        $"[AndroidApkBuilder] {VersionCodeEnvVar} は {MinAndroidVersionCode}..{MaxAndroidVersionCode} の整数で指定すること: {versionCodeEnv}"
+                    );
+                    return ExitCodeFailure;
+                }
+
+                resolvedVersionName = trimmedVersionName;
+                resolvedVersionCode = parsedVersionCode;
+            }
+
             var scenes = DemoSceneCatalog.BuildScenePaths.ToArray();
             foreach (var scenePath in scenes)
             {
@@ -120,6 +168,12 @@ namespace UnityKits.Sandbox.Editor
             }
 
             PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, appId);
+            if (hasVersionName && hasVersionCode)
+            {
+                PlayerSettings.bundleVersion = resolvedVersionName;
+                PlayerSettings.Android.bundleVersionCode = resolvedVersionCode;
+            }
+
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, ScriptingImplementation.IL2CPP);
             PlayerSettings.Android.targetArchitectures = AndroidArchitecture.ARM64;
             EditorUserBuildSettings.buildAppBundle = false;
@@ -139,7 +193,7 @@ namespace UnityKits.Sandbox.Editor
             };
 
             UnityEngine.Debug.Log(
-                $"[AndroidApkBuilder] Android APK ビルド開始: appId={appId} output={outputPath} scenes={scenes.Length}"
+                $"[AndroidApkBuilder] Android APK ビルド開始: appId={appId} versionName={resolvedVersionName} versionCode={resolvedVersionCode} output={outputPath} scenes={scenes.Length}"
             );
 
             BuildReport report = BuildPipeline.BuildPlayer(options);
@@ -159,6 +213,8 @@ namespace UnityKits.Sandbox.Editor
 
         private static void RestorePlayerSettings(
             string previousAppId,
+            string previousBundleVersion,
+            int previousBundleVersionCode,
             ScriptingImplementation previousScriptingBackend,
             AndroidArchitecture previousTargetArchitectures,
             bool previousBuildAppBundle
@@ -170,6 +226,12 @@ namespace UnityKits.Sandbox.Editor
                 PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, previousAppId);
             }
 
+            if (previousBundleVersion != null)
+            {
+                PlayerSettings.bundleVersion = previousBundleVersion;
+            }
+
+            PlayerSettings.Android.bundleVersionCode = previousBundleVersionCode;
             PlayerSettings.SetScriptingBackend(NamedBuildTarget.Android, previousScriptingBackend);
             PlayerSettings.Android.targetArchitectures = previousTargetArchitectures;
             EditorUserBuildSettings.buildAppBundle = previousBuildAppBundle;
