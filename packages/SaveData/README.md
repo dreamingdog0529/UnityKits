@@ -141,6 +141,17 @@ session.BindDebug(signalHost).AddTo(disposables);
 
 なお、同一スロットのディレクトリ全体を過去の正当な世代へ丸ごと巻き戻すリプレイ攻撃は、ローカルの MAC 検証単独では検知できない。巻戻し対策が必要な場合は、サーバー側の世代管理や外部の単調増加カウンタと併用する。
 
+## 利用者契約
+
+- 未保存の変更があるセッションへの `LoadAsync` は例外で拒否する。受付時点で存在した未保存の変更を捨てて読み直す場合だけ `ReloadDiscardingChangesAsync` を使う。受付後の新規変更は破棄せず、競合として中断する。
+- `ISaveSession` には `ReloadDiscardingChangesAsync` があるため、自前実装はこのメソッドも実装する。
+- `IDoc<T>.Value` から得た可変オブジェクトを直接書き換えても未保存として検知しない。変更は `Replace` や `Update` など文書と集合の更新入口から行う。
+- `SaveSession.DisposeAsync` は共通の終了制御を持つ。派生クラス固有の終了処理は `DisposeAsyncCore` へ置く。未保存の変更を破棄時に保存するのは `AutoCommitOnDispose` を有効にした場合だけである。
+- `PlayerDataAutoSave.FlushAsync` は、セッションが束縛されていない場合や破棄済みの場合に成功を返さず例外を返す。
+- `PlayerDataAutoSave.IntervalSeconds` が0のとき止まるのは周期保存とAndroidの前面チェックポイントだけである。一時停止と終了の保存は `CommitOnPause` と `CommitOnQuit` が別々に決め、どちらも既定で有効である。
+- 正の保存間隔は保存頻度の下限ではない。Androidの前面チェックポイントは未保存の変更を契機に間隔より早く保存し得るため、同期書込の頻度は上がる。
+- 旧世代と旧マニフェストは既存セーブの移行のために読み取る。新しい保存は現行形式で書く。旧形式の読み取りを捨てる時期は、次に保存形式を変えるときに決める。
+
 ## テスト実行
 
 ```bash
