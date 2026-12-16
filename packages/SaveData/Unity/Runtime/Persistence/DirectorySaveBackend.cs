@@ -17,7 +17,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 namespace UnityKits.SaveData.Persistence;
 
-public sealed class DirectorySaveBackend : IGenerationBackend
+public sealed class DirectorySaveBackend : IVersionedGenerationBackend
 {
     private const string PointerFileName = "current.bin";
     private const string LockFileName = ".lock";
@@ -27,11 +27,15 @@ public sealed class DirectorySaveBackend : IGenerationBackend
     private const string StagingPrefix = ".staging-";
     private const int PhysicalHeaderMagic = unchecked((int)0x80534456);
     private const int PhysicalLayoutVersion = 2;
+    private const int PhysicalLayoutVersionWithIntegrity = 3;
     private const int PhysicalHeaderSize = sizeof(int) + sizeof(int) + sizeof(byte);
+    private const int Sha256Size = 32;
     private const byte FlagSealed = 1;
     private const long MaxManifestBytes = 16L * 1024 * 1024;
     private const long MaxDocumentBytes = 512L * 1024 * 1024;
     private const int MaxStackKeys = 64;
+    internal const int MaxGenerationsToScan = 64;
+    private const int UnlockedReadRetryLimit = 2;
 
     private static readonly TimeSpan _defaultLockTimeout = TimeSpan.FromSeconds(5);
     private static readonly UTF8Encoding _strictUtf8 = new(
@@ -39,11 +43,11 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         throwOnInvalidBytes: true
     );
 
-    private readonly string _root;
     private readonly string _fullRoot;
     private readonly SemaphoreSlim _gate;
     private readonly ILogger<DirectorySaveBackend> _logger;
     private readonly TimeSpan _lockTimeout;
+    private readonly AsyncLocal<bool> _inCallback = new();
 
     private static readonly Action<ILogger, long, Exception?> _generationReadFailed = LoggerMessage.Define<long>(
         LogLevel.Warning,
@@ -65,6 +69,10 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         new EventId(4, "PointerUpdateFailed"),
         "Failed to update the save pointer hint after publishing a new generation."
     );
+    private static readonly Action<ILogger, string, int, Exception?> _directorySyncFailed = LoggerMessage.Define<
+        string,
+        int
+    >(LogLevel.Debug, new EventId(5, "DirectorySyncFailed"), "Failed to fsync directory '{Path}' (errno={Errno}).");
 
     private static readonly ConcurrentDictionary<string, SemaphoreSlim> _rootGates = new(
         RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX)
@@ -77,21 +85,71 @@ public sealed class DirectorySaveBackend : IGenerationBackend
 
     internal DirectorySaveBackend(string rootDirectory, ILogger<DirectorySaveBackend>? logger, TimeSpan lockTimeout)
     {
-        _root = rootDirectory ?? throw new ArgumentNullException(nameof(rootDirectory));
+        if (rootDirectory is null)
+            throw new ArgumentNullException(nameof(rootDirectory));
         _logger = logger ?? NullLogger<DirectorySaveBackend>.Instance;
-        _fullRoot = NormalizeRootPath(Path.GetFullPath(_root));
+        _fullRoot = NormalizeRootPath(Path.GetFullPath(rootDirectory));
         _gate = _rootGates.GetOrAdd(_fullRoot, static _ => new SemaphoreSlim(1, 1));
         _lockTimeout = lockTimeout < TimeSpan.Zero ? TimeSpan.Zero : lockTimeout;
     }
 
-    public string RootDirectory => _root;
+    public string RootDirectory => _fullRoot;
 
     internal ILogger<DirectorySaveBackend> Logger => _logger;
 
-    public ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default) =>
+    public SaveRootSealState GetRootSealState()
+    {
+        EnsureRootIsNotRegularFile(_fullRoot);
+        if (!Directory.Exists(_fullRoot))
+            return SaveRootSealState.Unsealed;
+
+        var v2Generations = ScanV2GenerationsDescendingAt(_fullRoot);
+        return InspectRootSealState(v2Generations);
+    }
+
+    public static bool HasSavedData(string rootDirectory)
+    {
+        if (rootDirectory is null)
+            throw new ArgumentNullException(nameof(rootDirectory));
+
+        var fullRoot = NormalizeRootPath(Path.GetFullPath(rootDirectory));
+        if (!Directory.Exists(fullRoot))
+            return false;
+
+        if (File.Exists(Path.Combine(fullRoot, "manifest.bin")))
+            return true;
+
+        if (TryReadPointerAt(fullRoot).HasValue)
+            return true;
+
+        if (ScanV2GenerationsDescendingAt(fullRoot).Count > 0)
+            return true;
+
+        return ScanLegacyGenerationsDescendingAt(fullRoot).Count > 0;
+    }
+
+    public async ValueTask<SaveBundle?> ReadAsync(CancellationToken cancellationToken = default)
+    {
+        var result = await ReadWithLockAsync(verify: null, cancellationToken).ConfigureAwait(false);
+        return result.Bundle;
+    }
+
+    public ValueTask<SaveReadResult> ReadDetailedAsync(CancellationToken cancellationToken = default) =>
         ReadWithLockAsync(verify: null, cancellationToken);
 
-    public ValueTask<SaveBundle?> ReadVerifiedAsync(
+    public async ValueTask<SaveBundle?> ReadVerifiedAsync(
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        var result = await ReadWithLockAsync(verify, cancellationToken).ConfigureAwait(false);
+        return result.Bundle;
+    }
+
+    public ValueTask<SaveReadResult> ReadVerifiedDetailedAsync(
         Func<SaveStamp, SaveBundle, SaveBundle> verify,
         CancellationToken cancellationToken = default
     )
@@ -102,15 +160,40 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return ReadWithLockAsync(verify, cancellationToken);
     }
 
-    public ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
+    public async ValueTask WriteAsync(SaveBundle bundle, CancellationToken cancellationToken = default)
     {
         if (bundle is null)
             throw new ArgumentNullException(nameof(bundle));
 
-        return WriteWithLockAsync(seal: false, prepare: _ => bundle, verify: null, cancellationToken);
+        await WriteWithLockAsync(
+                seal: false,
+                expectedGeneration: null,
+                prepare: _ => bundle,
+                verify: null,
+                cancellationToken
+            )
+            .ConfigureAwait(false);
     }
 
-    public ValueTask WritePreparedAsync(
+    public ValueTask<SaveWriteResult> WriteConditionalAsync(
+        SaveBundle bundle,
+        long? expectedGeneration,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (bundle is null)
+            throw new ArgumentNullException(nameof(bundle));
+
+        return WriteWithLockAsync(
+            seal: false,
+            expectedGeneration: expectedGeneration,
+            prepare: _ => bundle,
+            verify: null,
+            cancellationToken
+        );
+    }
+
+    public async ValueTask WritePreparedAsync(
         bool seal,
         Func<SaveStamp, SaveBundle> prepare,
         Func<SaveStamp, SaveBundle, SaveBundle> verify,
@@ -122,22 +205,89 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         if (verify is null)
             throw new ArgumentNullException(nameof(verify));
 
-        return WriteWithLockAsync(seal, prepare, verify, cancellationToken);
+        await WriteWithLockAsync(seal, expectedGeneration: null, prepare, verify, cancellationToken)
+            .ConfigureAwait(false);
     }
 
-    private async ValueTask<SaveBundle?> ReadWithLockAsync(
+    public ValueTask<SaveWriteResult> WritePreparedConditionalAsync(
+        bool seal,
+        long? expectedGeneration,
+        Func<SaveStamp, SaveBundle> prepare,
+        Func<SaveStamp, SaveBundle, SaveBundle> verify,
+        CancellationToken cancellationToken = default
+    )
+    {
+        if (prepare is null)
+            throw new ArgumentNullException(nameof(prepare));
+        if (verify is null)
+            throw new ArgumentNullException(nameof(verify));
+
+        return WriteWithLockAsync(seal, expectedGeneration, prepare, verify, cancellationToken);
+    }
+
+    private void ThrowIfReentrant()
+    {
+        if (_inCallback.Value)
+            throw new InvalidOperationException(
+                "Re-entrant backend calls are forbidden inside prepare or verify callbacks."
+            );
+    }
+
+    private SaveBundle InvokePrepare(Func<SaveStamp, SaveBundle> prepare, SaveStamp stamp)
+    {
+        _inCallback.Value = true;
+        try
+        {
+            return prepare(stamp) ?? throw new InvalidOperationException("Prepare callback returned null.");
+        }
+        finally
+        {
+            _inCallback.Value = false;
+        }
+    }
+
+    private SaveBundle InvokeVerify(Func<SaveStamp, SaveBundle, SaveBundle> verify, SaveStamp stamp, SaveBundle bundle)
+    {
+        _inCallback.Value = true;
+        try
+        {
+            return verify(stamp, bundle) ?? throw new InvalidOperationException("Verify callback returned null.");
+        }
+        finally
+        {
+            _inCallback.Value = false;
+        }
+    }
+
+    private async ValueTask<SaveReadResult> ReadWithLockAsync(
         Func<SaveStamp, SaveBundle, SaveBundle>? verify,
         CancellationToken cancellationToken
     )
     {
+        ThrowIfReentrant();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            EnsureRootIsNotRegularFile(_fullRoot);
             if (!Directory.Exists(_fullRoot))
-                return null;
+                return SaveReadResult.NotFound;
 
-            using var lockStream = await AcquireLockFileAsync(cancellationToken).ConfigureAwait(false);
-            return await ReadCoreAsync(verify, cancellationToken).ConfigureAwait(false);
+            using var lockStream = await TryAcquireReadLockFileAsync(cancellationToken).ConfigureAwait(false);
+            if (lockStream is not null)
+                return await ReadCoreAsync(verify, cancellationToken).ConfigureAwait(false);
+
+            // 別プロセスの長い書込で排他取得が時間切れになっても、公開済み不変世代の読取を優先する。
+            for (var attempt = 0; ; attempt++)
+            {
+                try
+                {
+                    return await ReadCoreAsync(verify, cancellationToken).ConfigureAwait(false);
+                }
+                catch (IOException) when (attempt < UnlockedReadRetryLimit)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                }
+            }
         }
         finally
         {
@@ -145,19 +295,23 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         }
     }
 
-    private async ValueTask WriteWithLockAsync(
+    private async ValueTask<SaveWriteResult> WriteWithLockAsync(
         bool seal,
+        long? expectedGeneration,
         Func<SaveStamp, SaveBundle> prepare,
         Func<SaveStamp, SaveBundle, SaveBundle>? verify,
         CancellationToken cancellationToken
     )
     {
+        ThrowIfReentrant();
         await _gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
+            EnsureRootIsNotRegularFile(_fullRoot);
             Directory.CreateDirectory(_fullRoot);
             using var lockStream = await AcquireLockFileAsync(cancellationToken).ConfigureAwait(false);
-            await WriteCoreAsync(seal, prepare, verify, cancellationToken).ConfigureAwait(false);
+            return await WriteCoreAsync(seal, expectedGeneration, prepare, verify, cancellationToken)
+                .ConfigureAwait(false);
         }
         finally
         {
@@ -196,6 +350,51 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         }
     }
 
+    private async ValueTask<FileStream?> TryAcquireReadLockFileAsync(CancellationToken cancellationToken)
+    {
+        var lockPath = Path.Combine(_fullRoot, LockFileName);
+        if (!File.Exists(lockPath))
+            return null;
+
+        var stopwatch = Stopwatch.StartNew();
+        var delayMs = 5;
+
+        while (true)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            try
+            {
+                return new FileStream(lockPath, FileMode.Open, FileAccess.Read, FileShare.Read, bufferSize: 1);
+            }
+            catch (FileNotFoundException)
+            {
+                return null;
+            }
+            catch (IOException ex) when (ex is not DirectoryNotFoundException && ex is not PathTooLongException)
+            {
+                if (stopwatch.Elapsed >= _lockTimeout)
+                    return null;
+            }
+
+            await Task.Delay(delayMs, cancellationToken).ConfigureAwait(false);
+            if (delayMs < 50)
+                delayMs = Math.Min(delayMs * 2, 50);
+        }
+    }
+
+    private static void EnsureRootIsNotRegularFile(string fullRoot)
+    {
+        if (File.Exists(fullRoot))
+            throw new IOException($"Save root path '{fullRoot}' is a file, not a directory.");
+    }
+
+    private static void EnsureGenerationsDirIsNotRegularFile(string fullRoot)
+    {
+        var generationsDir = Path.Combine(fullRoot, GenerationsDirectoryName);
+        if (File.Exists(generationsDir))
+            throw new IOException($"Generations path '{generationsDir}' is a file, not a directory.");
+    }
+
     private static string NormalizeRootPath(string fullPath)
     {
         var root = Path.GetPathRoot(fullPath);
@@ -204,41 +403,77 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return fullPath.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
     }
 
+    public string DocumentFilePath(string key, SaveStamp stamp) => DocumentFilePath(_fullRoot, key, stamp);
+
+    public static string DocumentFilePath(string rootDirectory, string key, SaveStamp stamp)
+    {
+        if (rootDirectory is null)
+            throw new ArgumentNullException(nameof(rootDirectory));
+
+        var fullRoot = NormalizeRootPath(Path.GetFullPath(rootDirectory));
+        if (!stamp.Legacy)
+        {
+            var v2Name = V2Prefix + stamp.Generation.ToString(CultureInfo.InvariantCulture);
+            return Path.Combine(fullRoot, GenerationsDirectoryName, v2Name, "docs", ToHashedFileName(key));
+        }
+
+        if (stamp.Generation >= 1)
+        {
+            var legacyName = LegacyPrefix + stamp.Generation.ToString(CultureInfo.InvariantCulture);
+            return Path.Combine(fullRoot, GenerationsDirectoryName, legacyName, "docs", ToFileName(key));
+        }
+
+        return Path.Combine(fullRoot, "docs", ToFileName(key));
+    }
+
     public static string DocumentFilePath(string rootDirectory, string key)
     {
         if (rootDirectory is null)
             throw new ArgumentNullException(nameof(rootDirectory));
 
         var fullRoot = NormalizeRootPath(Path.GetFullPath(rootDirectory));
-        var pointer = TryReadPointerAt(fullRoot);
-        var generationsDir = Path.Combine(fullRoot, GenerationsDirectoryName);
-
-        if (pointer is { } current)
-        {
-            var v2Name = V2Prefix + current.ToString(CultureInfo.InvariantCulture);
-            if (Directory.Exists(Path.Combine(generationsDir, v2Name)))
-                return Path.Combine(rootDirectory, GenerationsDirectoryName, v2Name, "docs", ToHashedFileName(key));
-        }
 
         var latestV2 = ScanV2GenerationsDescendingAt(fullRoot);
         if (latestV2.Count > 0)
         {
             var v2Name = V2Prefix + latestV2[0].ToString(CultureInfo.InvariantCulture);
-            return Path.Combine(rootDirectory, GenerationsDirectoryName, v2Name, "docs", ToHashedFileName(key));
+            return Path.Combine(fullRoot, GenerationsDirectoryName, v2Name, "docs", ToHashedFileName(key));
         }
 
-        if (pointer is { } legacyCurrent)
+        var pointer = TryReadPointerAt(fullRoot);
+        var legacyGens = ScanLegacyGenerationsDescendingAt(fullRoot);
+        if (legacyGens.Count > 0)
         {
-            return Path.Combine(
-                rootDirectory,
-                GenerationsDirectoryName,
-                LegacyPrefix + legacyCurrent.ToString(CultureInfo.InvariantCulture),
-                "docs",
-                ToFileName(key)
-            );
+            long? selectedLegacy = null;
+            if (pointer is { } current)
+            {
+                foreach (var g in legacyGens)
+                {
+                    if (g <= current)
+                    {
+                        selectedLegacy = g;
+                        break;
+                    }
+                }
+            }
+            else
+            {
+                selectedLegacy = legacyGens[0];
+            }
+
+            if (selectedLegacy is { } legacyGen)
+            {
+                return Path.Combine(
+                    fullRoot,
+                    GenerationsDirectoryName,
+                    LegacyPrefix + legacyGen.ToString(CultureInfo.InvariantCulture),
+                    "docs",
+                    ToFileName(key)
+                );
+            }
         }
 
-        return Path.Combine(rootDirectory, "docs", ToFileName(key));
+        return Path.Combine(fullRoot, "docs", ToFileName(key));
     }
 
     internal static void CheckLengths(long manifestBytes, long documentBytes)
@@ -279,18 +514,14 @@ public sealed class DirectorySaveBackend : IGenerationBackend
 
     private static string ToHashedFileName(ReadOnlySpan<byte> utf8Key)
     {
-        Span<byte> hash = stackalloc byte[32];
-        using (var sha256 = SHA256.Create())
-        {
-            if (!sha256.TryComputeHash(utf8Key, hash, out var written) || written != 32)
-                throw new InvalidOperationException("Failed to compute SHA-256 hash.");
-        }
+        Span<byte> hash = stackalloc byte[Sha256Size];
+        ComputeSha256(utf8Key, hash);
 
         Span<char> chars = stackalloc char[70];
         chars[0] = 'd';
         chars[1] = '-';
         const string hex = "0123456789abcdef";
-        for (var i = 0; i < 32; i++)
+        for (var i = 0; i < Sha256Size; i++)
         {
             var b = hash[i];
             chars[2 + (i * 2)] = hex[b >> 4];
@@ -302,6 +533,13 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         chars[68] = 'i';
         chars[69] = 'n';
         return new string(chars);
+    }
+
+    private static void ComputeSha256(ReadOnlySpan<byte> input, Span<byte> destination)
+    {
+        using var sha256 = SHA256.Create();
+        if (!sha256.TryComputeHash(input, destination, out var written) || written != Sha256Size)
+            throw new InvalidOperationException("Failed to compute SHA-256 hash.");
     }
 
     internal static string ToFileName(string key)
@@ -449,7 +687,86 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return result;
     }
 
+    internal static byte[] BuildV2ManifestWithIntegrity(
+        int formatVersion,
+        string[] keys,
+        byte[][] payloads,
+        bool isSealed
+    )
+    {
+        int[]? rentedByteCounts = null;
+        try
+        {
+            Span<int> byteCounts =
+                keys.Length <= MaxStackKeys
+                    ? stackalloc int[keys.Length]
+                    : (rentedByteCounts = ArrayPool<int>.Shared.Rent(keys.Length));
+
+            long bodySize = (long)PhysicalHeaderSize + sizeof(int) + sizeof(int);
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var byteCount = _strictUtf8.GetByteCount(keys[i]);
+                byteCounts[i] = byteCount;
+                bodySize = checked(bodySize + sizeof(int) + byteCount + sizeof(long) + Sha256Size);
+            }
+
+            var totalSize = checked(bodySize + Sha256Size);
+            CheckLengths(totalSize, 0);
+
+            var result = new byte[(int)totalSize];
+            var span = result.AsSpan();
+            var offset = 0;
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, sizeof(int)), PhysicalHeaderMagic);
+            offset += sizeof(int);
+            BinaryPrimitives.WriteInt32LittleEndian(
+                span.Slice(offset, sizeof(int)),
+                PhysicalLayoutVersionWithIntegrity
+            );
+            offset += sizeof(int);
+            span[offset] = isSealed ? FlagSealed : (byte)0;
+            offset += sizeof(byte);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, sizeof(int)), formatVersion);
+            offset += sizeof(int);
+            BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, sizeof(int)), keys.Length);
+            offset += sizeof(int);
+
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var byteCount = byteCounts[i];
+                BinaryPrimitives.WriteInt32LittleEndian(span.Slice(offset, sizeof(int)), byteCount);
+                offset += sizeof(int);
+                var written = _strictUtf8.GetBytes(keys[i].AsSpan(), span.Slice(offset, byteCount));
+                if ((uint)written > (uint)byteCount)
+                    throw new InvalidOperationException("Encoding produced an invalid byte count.");
+                offset += written;
+                BinaryPrimitives.WriteInt64LittleEndian(span.Slice(offset, sizeof(long)), payloads[i].LongLength);
+                offset += sizeof(long);
+                ComputeSha256(payloads[i], span.Slice(offset, Sha256Size));
+                offset += Sha256Size;
+            }
+
+            ComputeSha256(span.Slice(0, offset), span.Slice(offset, Sha256Size));
+            return result;
+        }
+        finally
+        {
+            if (rentedByteCounts is not null)
+                ArrayPool<int>.Shared.Return(rentedByteCounts);
+        }
+    }
+
     internal static (int FormatVersion, string[] Keys, bool IsSealed) ParseV2Manifest(ReadOnlySpan<byte> data)
+    {
+        var parsed = ParseV2ManifestWithIntegrity(data);
+        return (parsed.FormatVersion, parsed.Keys, parsed.IsSealed);
+    }
+
+    private static (
+        int FormatVersion,
+        string[] Keys,
+        bool IsSealed,
+        (long Length, byte[] Hash)[]? Integrity
+    ) ParseV2ManifestWithIntegrity(ReadOnlySpan<byte> data)
     {
         if (data.Length < PhysicalHeaderSize)
             throw new EndOfStreamException("Manifest ended unexpectedly in physical header.");
@@ -459,7 +776,7 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             throw new InvalidDataException("Manifest physical header magic is invalid.");
 
         var layoutVersion = BinaryPrimitives.ReadInt32LittleEndian(data.Slice(sizeof(int), sizeof(int)));
-        if (layoutVersion != PhysicalLayoutVersion)
+        if (layoutVersion != PhysicalLayoutVersion && layoutVersion != PhysicalLayoutVersionWithIntegrity)
         {
             throw new InvalidDataException(
                 string.Format(
@@ -479,8 +796,77 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         }
 
         var isSealed = (flags & FlagSealed) != 0;
-        var (formatVersion, keys) = ParseManifest(data.Slice(PhysicalHeaderSize));
-        return (formatVersion, keys, isSealed);
+        if (layoutVersion == PhysicalLayoutVersion)
+        {
+            var (formatVersion, keys) = ParseManifest(data.Slice(PhysicalHeaderSize));
+            return (formatVersion, keys, isSealed, null);
+        }
+
+        if (data.Length < PhysicalHeaderSize + sizeof(int) + sizeof(int) + Sha256Size)
+            throw new EndOfStreamException("Manifest v3 ended unexpectedly before integrity footer.");
+
+        var bodyLength = data.Length - Sha256Size;
+        Span<byte> expectedHash = stackalloc byte[Sha256Size];
+        ComputeSha256(data.Slice(0, bodyLength), expectedHash);
+        if (!CryptographicOperations.FixedTimeEquals(expectedHash, data.Slice(bodyLength, Sha256Size)))
+            throw new InvalidDataException("Manifest v3 integrity hash mismatch.");
+
+        var body = data.Slice(PhysicalHeaderSize, bodyLength - PhysicalHeaderSize);
+        var offset = 0;
+        var v3FormatVersion = ReadInt32(body, ref offset);
+        if (v3FormatVersion < 0)
+            throw new InvalidDataException("Manifest format version is negative.");
+        var count = ReadInt32(body, ref offset);
+        if (count < 0)
+            throw new InvalidDataException("Manifest key count is negative.");
+        var minEntryBytes = (long)sizeof(int) + sizeof(long) + Sha256Size;
+        if ((long)count * minEntryBytes > body.Length - offset)
+            throw new InvalidDataException("Manifest key count exceeds remaining manifest bytes.");
+
+        var v3Keys = count == 0 ? Array.Empty<string>() : new string[count];
+        var integrity = count == 0 ? Array.Empty<(long Length, byte[] Hash)>() : new (long Length, byte[] Hash)[count];
+        var seenKeys = count > 1 ? new HashSet<string>(count, StringComparer.Ordinal) : null;
+        for (var i = 0; i < count; i++)
+        {
+            var byteCount = ReadInt32(body, ref offset);
+            if (byteCount <= 0)
+                throw new InvalidDataException("Manifest key length must be positive.");
+            if (byteCount > body.Length - offset)
+                throw new EndOfStreamException("Manifest is truncated in the middle of a key.");
+
+            string key;
+            try
+            {
+                key = _strictUtf8.GetString(body.Slice(offset, byteCount));
+            }
+            catch (DecoderFallbackException ex)
+            {
+                throw new InvalidDataException("Manifest contains invalid UTF-8 key bytes.", ex);
+            }
+
+            if (seenKeys is not null && !seenKeys.Add(key))
+                throw new InvalidDataException($"Manifest contains duplicate key '{key}'.");
+
+            offset += byteCount;
+            if (body.Length - offset < sizeof(long) + Sha256Size)
+                throw new EndOfStreamException("Manifest is truncated in document integrity entry.");
+
+            var docLength = BinaryPrimitives.ReadInt64LittleEndian(body.Slice(offset, sizeof(long)));
+            if (docLength < 0 || docLength > MaxDocumentBytes)
+                throw new InvalidDataException("Manifest document length is out of range.");
+            offset += sizeof(long);
+
+            var docHash = body.Slice(offset, Sha256Size).ToArray();
+            offset += Sha256Size;
+
+            v3Keys[i] = key;
+            integrity[i] = (docLength, docHash);
+        }
+
+        if (offset != body.Length)
+            throw new InvalidDataException($"Manifest contains {body.Length - offset} trailing bytes.");
+
+        return (v3FormatVersion, v3Keys, isSealed, integrity);
     }
 
     internal static bool IsCanonicalV2GenerationName(string name, out long generation) =>
@@ -503,20 +889,72 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return true;
     }
 
-    private async ValueTask<SaveBundle?> ReadCoreAsync(
+    private async ValueTask<SaveReadResult> ReadCoreAsync(
         Func<SaveStamp, SaveBundle, SaveBundle>? verify,
         CancellationToken cancellationToken
     )
     {
+        EnsureRootIsNotRegularFile(_fullRoot);
+        if (!Directory.Exists(_fullRoot))
+            return SaveReadResult.NotFound;
+
+        EnsureGenerationsDirIsNotRegularFile(_fullRoot);
+
         Exception? firstFailure = null;
         Exception? firstVerifyFailure = null;
-        var sawSealed = false;
+        List<long>? skippedGenerations = null;
 
         var v2Generations = ScanV2GenerationsDescendingAt(_fullRoot);
-        foreach (var generation in v2Generations)
+        var rootSealState = InspectRootSealState(v2Generations);
+
+        if (rootSealState == SaveRootSealState.Sealed && verify is null)
+            throw new InvalidOperationException("Cannot read a sealed save root without verification.");
+
+        var v2Limit = Math.Min(v2Generations.Count, MaxGenerationsToScan);
+        for (var i = 0; i < v2Limit; i++)
         {
+            var generation = v2Generations[i];
             cancellationToken.ThrowIfCancellationRequested();
             var dir = V2GenerationDirectory(generation);
+            var genSealState = PeekV2SealState(dir);
+
+            if (rootSealState == SaveRootSealState.Sealed)
+            {
+                if (genSealState == SaveRootSealState.Unsealed)
+                {
+                    throw new SaveTamperDetectedException(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Unsealed generation v2-{0} detected in a sealed save root.",
+                            generation
+                        )
+                    );
+                }
+
+                if (genSealState == SaveRootSealState.Indeterminate)
+                {
+                    throw new SaveTamperDetectedException(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Corrupted or unreadable manifest header in sealed save root at generation v2-{0}.",
+                            generation
+                        )
+                    );
+                }
+            }
+            else if (genSealState == SaveRootSealState.Indeterminate)
+            {
+                // 封印フラグを判定できない破損ヘッダは平文への降格や旧形式へのフォールバックを許さない。
+                var message = string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Manifest header for generation v2-{0} is unreadable or corrupted; sealing state cannot be determined.",
+                    generation
+                );
+                if (verify is not null)
+                    throw new SaveTamperDetectedException(message);
+                throw new InvalidDataException(message);
+            }
+
             SaveBundle bundle;
             bool isSealed;
             try
@@ -525,29 +963,38 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             }
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
-                if (TryPeekV2Sealed(dir))
-                    sawSealed = true;
+                if (rootSealState == SaveRootSealState.Sealed)
+                {
+                    throw new SaveTamperDetectedException(
+                        string.Format(
+                            CultureInfo.InvariantCulture,
+                            "Sealed save generation v2-{0} failed integrity verification.",
+                            generation
+                        ),
+                        ex
+                    );
+                }
+
                 _generationReadFailed(_logger, generation, ex);
+                (skippedGenerations ??= new List<long>()).Add(generation);
                 firstFailure ??= ex;
                 continue;
             }
 
-            if (isSealed)
-                sawSealed = true;
-
-            if (sawSealed && !isSealed)
-                continue;
-
-            if (verify is null)
-                return bundle;
-
             var stamp = new SaveStamp(slot: null, generation: generation, legacy: false, isSealed: isSealed);
+            if (verify is null)
+            {
+                return skippedGenerations is { Count: > 0 }
+                    ? SaveReadResult.Fallback(bundle, stamp, skippedGenerations)
+                    : SaveReadResult.Loaded(bundle, stamp);
+            }
+
             try
             {
-                var verified = verify(stamp, bundle);
-                if (verified is null)
-                    throw new InvalidOperationException("Verify callback returned null.");
-                return verified;
+                var verified = InvokeVerify(verify, stamp, bundle);
+                return skippedGenerations is { Count: > 0 }
+                    ? SaveReadResult.Fallback(verified, stamp, skippedGenerations)
+                    : SaveReadResult.Loaded(verified, stamp);
             }
             catch (OperationCanceledException)
             {
@@ -559,7 +1006,11 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             }
             catch (Exception ex)
             {
+                if (isSealed || rootSealState == SaveRootSealState.Sealed)
+                    ExceptionDispatchInfo.Capture(ex).Throw();
+
                 _generationReadFailed(_logger, generation, ex);
+                (skippedGenerations ??= new List<long>()).Add(generation);
                 firstVerifyFailure ??= ex;
                 firstFailure ??= ex;
             }
@@ -568,24 +1019,32 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         if (firstVerifyFailure is not null)
             ExceptionDispatchInfo.Capture(firstVerifyFailure).Throw();
 
-        if (sawSealed && firstFailure is not null)
+        if (rootSealState != SaveRootSealState.Unsealed && firstFailure is not null)
+            ExceptionDispatchInfo.Capture(firstFailure).Throw();
+
+        if (v2Generations.Count > MaxGenerationsToScan && firstFailure is not null)
             ExceptionDispatchInfo.Capture(firstFailure).Throw();
 
         var pointer = TryReadPointerAt(_fullRoot);
+        var allLegacy = ScanLegacyGenerationsDescendingAt(_fullRoot);
         var legacyCandidates = new List<long>();
         if (pointer is { } current)
         {
-            legacyCandidates.Add(current);
-            if (current > 1)
-                legacyCandidates.Add(current - 1);
+            foreach (var g in allLegacy)
+            {
+                if (g <= current)
+                    legacyCandidates.Add(g);
+            }
         }
         else
         {
-            legacyCandidates.AddRange(ScanLegacyGenerationsDescendingAt(_fullRoot));
+            legacyCandidates.AddRange(allLegacy);
         }
 
-        foreach (var generation in legacyCandidates)
+        var legacyLimit = Math.Min(legacyCandidates.Count, MaxGenerationsToScan);
+        for (var i = 0; i < legacyLimit; i++)
         {
+            var generation = legacyCandidates[i];
             cancellationToken.ThrowIfCancellationRequested();
             SaveBundle bundle;
             try
@@ -599,18 +1058,23 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             catch (Exception ex) when (ex is IOException or InvalidDataException)
             {
                 _generationReadFailed(_logger, generation, ex);
+                (skippedGenerations ??= new List<long>()).Add(generation);
                 firstFailure ??= ex;
                 continue;
             }
 
-            if (verify is null)
-                return bundle;
-
             var stamp = new SaveStamp(slot: null, generation: generation, legacy: true, isSealed: false);
-            var verified = verify(stamp, bundle);
-            if (verified is null)
-                throw new InvalidOperationException("Verify callback returned null.");
-            return verified;
+            if (verify is null)
+            {
+                return skippedGenerations is { Count: > 0 }
+                    ? SaveReadResult.Fallback(bundle, stamp, skippedGenerations)
+                    : SaveReadResult.Loaded(bundle, stamp);
+            }
+
+            var verified = InvokeVerify(verify, stamp, bundle);
+            return skippedGenerations is { Count: > 0 }
+                ? SaveReadResult.Fallback(verified, stamp, skippedGenerations)
+                : SaveReadResult.Loaded(verified, stamp);
         }
 
         var legacyManifest = Path.Combine(_fullRoot, "manifest.bin");
@@ -631,49 +1095,77 @@ public sealed class DirectorySaveBackend : IGenerationBackend
 
             if (legacyBundle is not null)
             {
-                if (verify is null)
-                    return legacyBundle;
-
                 var stamp = new SaveStamp(slot: null, generation: 0, legacy: true, isSealed: false);
-                var verified = verify(stamp, legacyBundle);
-                if (verified is null)
-                    throw new InvalidOperationException("Verify callback returned null.");
-                return verified;
+                if (verify is null)
+                {
+                    return skippedGenerations is { Count: > 0 }
+                        ? SaveReadResult.Fallback(legacyBundle, stamp, skippedGenerations)
+                        : SaveReadResult.Loaded(legacyBundle, stamp);
+                }
+
+                var verified = InvokeVerify(verify, stamp, legacyBundle);
+                return skippedGenerations is { Count: > 0 }
+                    ? SaveReadResult.Fallback(verified, stamp, skippedGenerations)
+                    : SaveReadResult.Loaded(verified, stamp);
             }
         }
 
         if (firstFailure is not null)
             ExceptionDispatchInfo.Capture(firstFailure).Throw();
 
-        return null;
+        return SaveReadResult.NotFound;
     }
 
-    private async ValueTask WriteCoreAsync(
+    private async ValueTask<SaveWriteResult> WriteCoreAsync(
         bool seal,
+        long? expectedGeneration,
         Func<SaveStamp, SaveBundle> prepare,
         Func<SaveStamp, SaveBundle, SaveBundle>? verify,
         CancellationToken cancellationToken
     )
     {
         cancellationToken.ThrowIfCancellationRequested();
-
-        if (!seal && IsRootSealed())
-        {
-            throw new InvalidOperationException("Cannot overwrite a sealed save root with an unsealed write.");
-        }
+        EnsureGenerationsDirIsNotRegularFile(_fullRoot);
 
         var maxExisting = ScanMaxCanonicalGeneration();
-        if (maxExisting == long.MaxValue)
+        var pointer = TryReadPointerAt(_fullRoot);
+        if (maxExisting == long.MaxValue || pointer == long.MaxValue)
             throw new OverflowException("Save generation number has reached long.MaxValue.");
-        var next = checked(maxExisting + 1);
 
         var existingV2 = ScanV2GenerationsDescendingAt(_fullRoot);
+        var rootSealState = InspectRootSealState(existingV2);
+
+        if (!seal && rootSealState == SaveRootSealState.Sealed)
+            throw new InvalidOperationException("Cannot overwrite a sealed save root with an unsealed write.");
+
+        if (rootSealState == SaveRootSealState.Indeterminate)
+        {
+            throw new SaveHistoryUnverifiableException(
+                "Existing v2 save history has an unreadable or corrupted manifest header; refusing to publish."
+            );
+        }
+
+        if (expectedGeneration.HasValue)
+        {
+            var actualGen = ResolveCurrentEffectiveGeneration(existingV2, pointer);
+            if (expectedGeneration.Value != actualGen)
+                throw new SaveGenerationConflictException(expectedGeneration.Value, actualGen);
+        }
+
+        var next = checked(maxExisting + 1);
         var hadExistingV2 = existingV2.Count > 0;
         var verifiedBackupGen = await FindVerifiedBackupGenerationAsync(existingV2, verify, cancellationToken)
             .ConfigureAwait(false);
 
+        if (hadExistingV2 && !verifiedBackupGen.HasValue)
+        {
+            throw new SaveHistoryUnverifiableException(
+                "Existing v2 save generations could not be verified as a backup; refusing to publish to preserve existing history."
+            );
+        }
+
         var stamp = new SaveStamp(slot: null, generation: next, legacy: false, isSealed: seal);
-        var bundle = prepare(stamp) ?? throw new InvalidOperationException("Prepare callback returned null.");
+        var bundle = InvokePrepare(prepare, stamp);
 
         if (bundle.FormatVersion < 0)
             throw new InvalidDataException("Bundle format version is negative.");
@@ -685,7 +1177,7 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         var seenKeys = count > 1 ? new HashSet<string>(count, StringComparer.Ordinal) : null;
         var seenFiles = count > 1 ? new HashSet<string>(count, StringComparer.OrdinalIgnoreCase) : null;
 
-        long manifestLength = checked((long)PhysicalHeaderSize + sizeof(int) + sizeof(int));
+        long manifestLength = checked((long)PhysicalHeaderSize + sizeof(int) + sizeof(int) + Sha256Size);
         var index = 0;
         foreach (var pair in bundle.Documents)
         {
@@ -697,7 +1189,7 @@ public sealed class DirectorySaveBackend : IGenerationBackend
                 throw new InvalidDataException($"Bundle contains duplicate key '{pair.Key}'.");
 
             var keyUtf8 = _strictUtf8.GetBytes(pair.Key);
-            manifestLength = checked(manifestLength + sizeof(int) + keyUtf8.Length);
+            manifestLength = checked(manifestLength + sizeof(int) + keyUtf8.Length + sizeof(long) + Sha256Size);
             CheckLengths(manifestLength, pair.Value.LongLength);
 
             var fileName = ToHashedFileName(keyUtf8);
@@ -713,18 +1205,23 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         if (count == 0)
             CheckLengths(manifestLength, 0);
 
-        var manifestBytes = BuildV2Manifest(bundle.FormatVersion, keys, seal);
+        var manifestBytes = BuildV2ManifestWithIntegrity(bundle.FormatVersion, keys, payloads, seal);
         cancellationToken.ThrowIfCancellationRequested();
 
+        // 電源断等で残留した未公開作業領域を公開前に回収して容量枯渇を防ぐ。
+        CleanupStaleStagingAndTempFiles();
+
         var generationsDir = Path.Combine(_fullRoot, GenerationsDirectoryName);
-        Directory.CreateDirectory(generationsDir);
         var stagingDir = Path.Combine(generationsDir, StagingPrefix + Guid.NewGuid().ToString("N"));
         var stagingDocs = Path.Combine(stagingDir, "docs");
-        Directory.CreateDirectory(stagingDocs);
 
         var published = false;
         try
         {
+            Directory.CreateDirectory(generationsDir);
+            Directory.CreateDirectory(stagingDir);
+            Directory.CreateDirectory(stagingDocs);
+
             var writeTasks = new Task[count];
             var started = 0;
             try
@@ -763,6 +1260,9 @@ public sealed class DirectorySaveBackend : IGenerationBackend
                 )
                 .ConfigureAwait(false);
 
+            TryFsyncDirectory(stagingDocs);
+            TryFsyncDirectory(stagingDir);
+
             var (readBackBundle, readBackSealed) = await ReadV2BundleFromDirectoryAsync(stagingDir, cancellationToken)
                 .ConfigureAwait(false);
             if (
@@ -786,11 +1286,7 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             }
 
             if (verify is not null)
-            {
-                var verified = verify(stamp, readBackBundle);
-                if (verified is null)
-                    throw new InvalidOperationException("Verify callback returned null.");
-            }
+                InvokeVerify(verify, stamp, readBackBundle);
 
             cancellationToken.ThrowIfCancellationRequested();
 
@@ -800,37 +1296,55 @@ public sealed class DirectorySaveBackend : IGenerationBackend
 
             Directory.Move(stagingDir, targetDir);
             published = true;
+            TryFsyncDirectory(generationsDir);
         }
         catch
         {
             if (!published)
-            {
-                try
-                {
-                    if (Directory.Exists(stagingDir))
-                        Directory.Delete(stagingDir, recursive: true);
-                }
-                catch (IOException ex)
-                {
-                    _cleanupFailed(_logger, ex);
-                }
-                catch (UnauthorizedAccessException ex)
-                {
-                    _cleanupFailed(_logger, ex);
-                }
-            }
+                TryDeleteDirectory(stagingDir);
 
             throw;
         }
 
-        TrySwitchPointer(next);
-
         if (!hadExistingV2 || verifiedBackupGen.HasValue)
+        {
             CleanupOldGenerations(
                 keepNew: next,
                 keepBackup: verifiedBackupGen,
                 canDeleteLegacy: verifiedBackupGen.HasValue
             );
+        }
+
+        // 旧世代が残っている移行期間中は旧公開境界を保つため pointer を v2 番号で上書きしない。
+        if (!HasLegacyGenerationsAt(_fullRoot))
+            TrySwitchPointer(next);
+
+        return new SaveWriteResult(stamp);
+    }
+
+    private long ResolveCurrentEffectiveGeneration(List<long> existingV2, long? pointer)
+    {
+        if (existingV2.Count > 0)
+            return existingV2[0];
+
+        var legacyGens = ScanLegacyGenerationsDescendingAt(_fullRoot);
+        if (legacyGens.Count > 0)
+        {
+            if (pointer is { } current)
+            {
+                foreach (var g in legacyGens)
+                {
+                    if (g <= current)
+                        return g;
+                }
+            }
+            else
+            {
+                return legacyGens[0];
+            }
+        }
+
+        return 0;
     }
 
     private async ValueTask<long?> FindVerifiedBackupGenerationAsync(
@@ -839,8 +1353,10 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         CancellationToken cancellationToken
     )
     {
-        foreach (var generation in existingV2)
+        var limit = Math.Min(existingV2.Count, MaxGenerationsToScan);
+        for (var i = 0; i < limit; i++)
         {
+            var generation = existingV2[i];
             cancellationToken.ThrowIfCancellationRequested();
             try
             {
@@ -852,9 +1368,7 @@ public sealed class DirectorySaveBackend : IGenerationBackend
                 if (verify is not null)
                 {
                     var stamp = new SaveStamp(slot: null, generation: generation, legacy: false, isSealed: isSealed);
-                    var verified = verify(stamp, bundle);
-                    if (verified is null)
-                        continue;
+                    InvokeVerify(verify, stamp, bundle);
                 }
 
                 return generation;
@@ -873,56 +1387,99 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return null;
     }
 
-    private bool IsRootSealed()
+    private SaveRootSealState InspectRootSealState(List<long> v2Generations)
     {
-        var v2Generations = ScanV2GenerationsDescendingAt(_fullRoot);
-        foreach (var generation in v2Generations)
+        var sawIndeterminate = false;
+        var limit = Math.Min(v2Generations.Count, MaxGenerationsToScan);
+        for (var i = 0; i < limit; i++)
         {
-            if (TryPeekV2Sealed(V2GenerationDirectory(generation)))
-                return true;
+            var state = PeekV2SealState(V2GenerationDirectory(v2Generations[i]));
+            if (state == SaveRootSealState.Sealed)
+                return SaveRootSealState.Sealed;
+            if (state == SaveRootSealState.Indeterminate)
+                sawIndeterminate = true;
         }
 
-        return false;
+        return sawIndeterminate ? SaveRootSealState.Indeterminate : SaveRootSealState.Unsealed;
     }
 
-    private static bool TryPeekV2Sealed(string directory)
+    private static SaveRootSealState PeekV2SealState(string directory)
     {
         var manifestPath = Path.Combine(directory, "manifest.bin");
         if (!File.Exists(manifestPath))
-            return false;
+            return SaveRootSealState.Indeterminate;
 
         try
         {
-            Span<byte> header = stackalloc byte[PhysicalHeaderSize];
             using var stream = new FileStream(
                 manifestPath,
                 FileMode.Open,
                 FileAccess.Read,
                 FileShare.Read,
-                bufferSize: PhysicalHeaderSize
+                bufferSize: 4096
             );
+            var fileLength = stream.Length;
+            if (fileLength < PhysicalHeaderSize || fileLength > MaxManifestBytes)
+                return SaveRootSealState.Indeterminate;
+
+            Span<byte> header = stackalloc byte[PhysicalHeaderSize];
             var totalRead = 0;
             while (totalRead < PhysicalHeaderSize)
             {
                 var read = stream.Read(header.Slice(totalRead));
                 if (read == 0)
-                    return false;
+                    return SaveRootSealState.Indeterminate;
                 totalRead += read;
             }
 
             var magic = BinaryPrimitives.ReadInt32LittleEndian(header.Slice(0, sizeof(int)));
             if (magic != PhysicalHeaderMagic)
-                return false;
+                return SaveRootSealState.Indeterminate;
 
             var layoutVersion = BinaryPrimitives.ReadInt32LittleEndian(header.Slice(sizeof(int), sizeof(int)));
-            if (layoutVersion != PhysicalLayoutVersion)
-                return false;
+            if (layoutVersion != PhysicalLayoutVersion && layoutVersion != PhysicalLayoutVersionWithIntegrity)
+                return SaveRootSealState.Indeterminate;
 
-            return (header[sizeof(int) + sizeof(int)] & FlagSealed) != 0;
+            var flags = header[sizeof(int) + sizeof(int)];
+            if ((flags & ~FlagSealed) != 0)
+                return SaveRootSealState.Indeterminate;
+
+            if (layoutVersion == PhysicalLayoutVersionWithIntegrity)
+            {
+                var length = (int)fileLength;
+                if (length < PhysicalHeaderSize + sizeof(int) + sizeof(int) + Sha256Size)
+                    return SaveRootSealState.Indeterminate;
+
+                var buffer = ArrayPool<byte>.Shared.Rent(length);
+                try
+                {
+                    header.CopyTo(buffer);
+                    var offset = PhysicalHeaderSize;
+                    while (offset < length)
+                    {
+                        var read = stream.Read(buffer, offset, length - offset);
+                        if (read == 0)
+                            return SaveRootSealState.Indeterminate;
+                        offset += read;
+                    }
+
+                    var bodyLength = length - Sha256Size;
+                    Span<byte> expectedHash = stackalloc byte[Sha256Size];
+                    ComputeSha256(buffer.AsSpan(0, bodyLength), expectedHash);
+                    if (!CryptographicOperations.FixedTimeEquals(expectedHash, buffer.AsSpan(bodyLength, Sha256Size)))
+                        return SaveRootSealState.Indeterminate;
+                }
+                finally
+                {
+                    ArrayPool<byte>.Shared.Return(buffer);
+                }
+            }
+
+            return (flags & FlagSealed) != 0 ? SaveRootSealState.Sealed : SaveRootSealState.Unsealed;
         }
         catch (IOException)
         {
-            return false;
+            return SaveRootSealState.Indeterminate;
         }
     }
 
@@ -953,23 +1510,13 @@ public sealed class DirectorySaveBackend : IGenerationBackend
                 File.Replace(tempPath, pointerPath, destinationBackupFileName: null);
             else
                 File.Move(tempPath, pointerPath);
+
+            TryFsyncDirectory(_fullRoot);
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
         {
             _pointerUpdateFailed(_logger, ex);
-            try
-            {
-                if (File.Exists(tempPath))
-                    File.Delete(tempPath);
-            }
-            catch (IOException cleanupEx)
-            {
-                _cleanupFailed(_logger, cleanupEx);
-            }
-            catch (UnauthorizedAccessException cleanupEx)
-            {
-                _cleanupFailed(_logger, cleanupEx);
-            }
+            TryDeleteFile(tempPath);
         }
     }
 
@@ -981,9 +1528,25 @@ public sealed class DirectorySaveBackend : IGenerationBackend
 
         try
         {
-            var bytes = File.ReadAllBytes(pointerPath);
-            if (bytes.Length != sizeof(long))
+            using var stream = new FileStream(
+                pointerPath,
+                FileMode.Open,
+                FileAccess.Read,
+                FileShare.Read,
+                bufferSize: sizeof(long)
+            );
+            if (stream.Length != sizeof(long))
                 return null;
+
+            Span<byte> bytes = stackalloc byte[sizeof(long)];
+            var totalRead = 0;
+            while (totalRead < sizeof(long))
+            {
+                var read = stream.Read(bytes.Slice(totalRead));
+                if (read == 0)
+                    return null;
+                totalRead += read;
+            }
 
             var generation = BinaryPrimitives.ReadInt64LittleEndian(bytes);
             return generation >= 1 ? generation : null;
@@ -1063,16 +1626,11 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         return result;
     }
 
-    private void CleanupOldGenerations(long keepNew, long? keepBackup, bool canDeleteLegacy)
+    private static bool HasLegacyGenerationsAt(string fullRoot) =>
+        ScanLegacyGenerationsDescendingAt(fullRoot).Count > 0;
+
+    private void CleanupStaleStagingAndTempFiles()
     {
-        foreach (var generation in ScanV2GenerationsDescendingAt(_fullRoot))
-        {
-            if (generation == keepNew || generation == keepBackup)
-                continue;
-
-            TryDeleteDirectory(V2GenerationDirectory(generation));
-        }
-
         var generationsDir = Path.Combine(_fullRoot, GenerationsDirectoryName);
         if (Directory.Exists(generationsDir))
         {
@@ -1106,14 +1664,39 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         {
             _cleanupFailed(_logger, ex);
         }
+    }
 
-        if (canDeleteLegacy)
+    private void CleanupOldGenerations(long keepNew, long? keepBackup, bool canDeleteLegacy)
+    {
+        // 公開後の掃除失敗で書込結果を失敗扱いしないよう列挙を含めて捕まえる。
+        try
         {
-            foreach (var generation in ScanLegacyGenerationsDescendingAt(_fullRoot))
-                TryDeleteDirectory(LegacyGenerationDirectory(generation));
+            foreach (var generation in ScanV2GenerationsDescendingAt(_fullRoot))
+            {
+                if (generation == keepNew || generation == keepBackup)
+                    continue;
 
-            TryDeleteFile(Path.Combine(_fullRoot, "manifest.bin"));
-            TryDeleteDirectory(Path.Combine(_fullRoot, "docs"));
+                TryDeleteDirectory(V2GenerationDirectory(generation));
+            }
+
+            CleanupStaleStagingAndTempFiles();
+
+            if (canDeleteLegacy)
+            {
+                foreach (var generation in ScanLegacyGenerationsDescendingAt(_fullRoot))
+                    TryDeleteDirectory(LegacyGenerationDirectory(generation));
+
+                TryDeleteFile(Path.Combine(_fullRoot, "manifest.bin"));
+                TryDeleteDirectory(Path.Combine(_fullRoot, "docs"));
+            }
+
+            var generationsDir = Path.Combine(_fullRoot, GenerationsDirectoryName);
+            if (Directory.Exists(generationsDir))
+                TryFsyncDirectory(generationsDir);
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            _cleanupFailed(_logger, ex);
         }
     }
 
@@ -1163,35 +1746,88 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         int formatVersion;
         string[] keys;
         bool isSealed;
+        (long Length, byte[] Hash)[]? integrity;
 
         var (manifestBuffer, manifestLength) = await ReadPooledAsync(manifestPath, cancellationToken)
             .ConfigureAwait(false);
         try
         {
-            (formatVersion, keys, isSealed) = ParseV2Manifest(manifestBuffer.AsSpan(0, manifestLength));
+            (formatVersion, keys, isSealed, integrity) = ParseV2ManifestWithIntegrity(
+                manifestBuffer.AsSpan(0, manifestLength)
+            );
         }
         finally
         {
             ArrayPool<byte>.Shared.Return(manifestBuffer);
         }
 
-        var readTasks = new Task<byte[]>[keys.Length];
+        var paths = keys.Length == 0 ? Array.Empty<string>() : new string[keys.Length];
         for (var i = 0; i < keys.Length; i++)
         {
             var path = Path.Combine(directory, "docs", ToHashedFileName(keys[i]));
             if (!File.Exists(path))
                 throw new InvalidDataException($"Manifest lists document '{keys[i]}' but file '{path}' is missing.");
-
-            readTasks[i] = ReadAllBytesAsync(path, cancellationToken).AsTask();
+            paths[i] = path;
         }
 
-        await Task.WhenAll(readTasks).ConfigureAwait(false);
+        var readTasks = new Task<byte[]>[keys.Length];
+        var started = 0;
+        try
+        {
+            for (var i = 0; i < keys.Length; i++)
+            {
+                readTasks[i] = ReadAllBytesAsync(paths[i], cancellationToken).AsTask();
+                started++;
+            }
+
+            await Task.WhenAll(readTasks).ConfigureAwait(false);
+        }
+        catch
+        {
+            for (var i = 0; i < started; i++)
+            {
+                try
+                {
+                    await readTasks[i].ConfigureAwait(false);
+                }
+                catch { }
+            }
+
+            throw;
+        }
 
         var documents = new Dictionary<string, byte[]>(keys.Length, StringComparer.Ordinal);
         for (var i = 0; i < keys.Length; i++)
-            documents[keys[i]] = readTasks[i].Result;
+        {
+            var payload = readTasks[i].Result;
+            if (integrity is not null)
+                VerifyDocumentIntegrity(keys[i], payload, integrity[i].Length, integrity[i].Hash);
+
+            documents[keys[i]] = payload;
+        }
 
         return (new SaveBundle(formatVersion, documents), isSealed);
+    }
+
+    private static void VerifyDocumentIntegrity(string key, byte[] payload, long expectedLength, byte[] expectedHash)
+    {
+        if (payload.LongLength != expectedLength)
+        {
+            throw new InvalidDataException(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Document '{0}' length {1} does not match manifest length {2}.",
+                    key,
+                    payload.LongLength,
+                    expectedLength
+                )
+            );
+        }
+
+        Span<byte> actualHash = stackalloc byte[Sha256Size];
+        ComputeSha256(payload, actualHash);
+        if (!CryptographicOperations.FixedTimeEquals(actualHash, expectedHash))
+            throw new InvalidDataException($"Document '{key}' SHA-256 hash does not match manifest.");
     }
 
     private static async ValueTask<SaveBundle> ReadLegacyBundleFromDirectoryAsync(
@@ -1217,17 +1853,87 @@ public sealed class DirectorySaveBackend : IGenerationBackend
             ArrayPool<byte>.Shared.Return(manifestBuffer);
         }
 
-        var readTasks = new Task<byte[]>[keys.Length];
-        for (var i = 0; i < keys.Length; i++)
+        var docsDir = Path.Combine(directory, "docs");
+        var paths = keys.Length == 0 ? Array.Empty<string>() : new string[keys.Length];
+        var fileNames = keys.Length == 0 ? Array.Empty<string>() : new string[keys.Length];
+        var hasCaseInsensitiveCollision = false;
+        if (keys.Length > 1)
         {
-            var path = Path.Combine(directory, "docs", ToFileName(keys[i]));
-            if (!File.Exists(path))
-                throw new InvalidDataException($"Manifest lists document '{keys[i]}' but file '{path}' is missing.");
-
-            readTasks[i] = ReadAllBytesAsync(path, cancellationToken).AsTask();
+            var seenIgnoreCase = new HashSet<string>(keys.Length, StringComparer.OrdinalIgnoreCase);
+            for (var i = 0; i < keys.Length; i++)
+            {
+                var fileName = ToFileName(keys[i]);
+                fileNames[i] = fileName;
+                if (!seenIgnoreCase.Add(fileName))
+                    hasCaseInsensitiveCollision = true;
+            }
+        }
+        else if (keys.Length == 1)
+        {
+            fileNames[0] = ToFileName(keys[0]);
         }
 
-        await Task.WhenAll(readTasks).ConfigureAwait(false);
+        if (hasCaseInsensitiveCollision)
+        {
+            if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows) || RuntimeInformation.IsOSPlatform(OSPlatform.OSX))
+            {
+                throw new InvalidDataException(
+                    "Legacy manifest contains keys that collide on a case-insensitive file system."
+                );
+            }
+
+            // Linux 上でも大小同一視マウントでは実ファイル名が一方しか列挙されないため実体独立性を確認する。
+            var actualEntries = new HashSet<string>(StringComparer.Ordinal);
+            if (Directory.Exists(docsDir))
+            {
+                foreach (var entry in Directory.EnumerateFiles(docsDir))
+                    actualEntries.Add(Path.GetFileName(entry));
+            }
+
+            for (var i = 0; i < fileNames.Length; i++)
+            {
+                if (!actualEntries.Contains(fileNames[i]))
+                {
+                    throw new InvalidDataException(
+                        $"Legacy document '{keys[i]}' cannot be verified as a distinct physical file."
+                    );
+                }
+            }
+        }
+
+        for (var i = 0; i < keys.Length; i++)
+        {
+            var path = Path.Combine(docsDir, fileNames[i]);
+            if (!File.Exists(path))
+                throw new InvalidDataException($"Manifest lists document '{keys[i]}' but file '{path}' is missing.");
+            paths[i] = path;
+        }
+
+        var readTasks = new Task<byte[]>[keys.Length];
+        var started = 0;
+        try
+        {
+            for (var i = 0; i < keys.Length; i++)
+            {
+                readTasks[i] = ReadAllBytesAsync(paths[i], cancellationToken).AsTask();
+                started++;
+            }
+
+            await Task.WhenAll(readTasks).ConfigureAwait(false);
+        }
+        catch
+        {
+            for (var i = 0; i < started; i++)
+            {
+                try
+                {
+                    await readTasks[i].ConfigureAwait(false);
+                }
+                catch { }
+            }
+
+            throw;
+        }
 
         var documents = new Dictionary<string, byte[]>(keys.Length, StringComparer.Ordinal);
         for (var i = 0; i < keys.Length; i++)
@@ -1280,6 +1986,20 @@ public sealed class DirectorySaveBackend : IGenerationBackend
                     break;
                 totalRead += read;
             }
+
+            if (totalRead != length)
+            {
+                throw new EndOfStreamException(
+                    string.Format(
+                        CultureInfo.InvariantCulture,
+                        "Manifest file '{0}' ended after {1} bytes; expected {2} bytes.",
+                        path,
+                        totalRead,
+                        length
+                    )
+                );
+            }
+
             return (buffer, totalRead);
         }
         catch
@@ -1316,7 +2036,18 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         }
 
         if (totalRead != length)
-            Array.Resize(ref buffer, totalRead);
+        {
+            throw new EndOfStreamException(
+                string.Format(
+                    CultureInfo.InvariantCulture,
+                    "Document file '{0}' ended after {1} bytes; expected {2} bytes.",
+                    path,
+                    totalRead,
+                    length
+                )
+            );
+        }
+
         return buffer;
     }
 
@@ -1337,5 +2068,48 @@ public sealed class DirectorySaveBackend : IGenerationBackend
         await stream.WriteAsync(bytes.AsMemory(), cancellationToken).ConfigureAwait(false);
         await stream.FlushAsync(cancellationToken).ConfigureAwait(false);
         stream.Flush(flushToDisk: true);
+    }
+
+    private void TryFsyncDirectory(string directoryPath)
+    {
+        // Windows の通常ハンドルはディレクトリに対する FlushFileBuffers を提供しないため POSIX のみ同期する。
+        if (RuntimeInformation.IsOSPlatform(OSPlatform.Windows))
+            return;
+
+        var utf8Length = _strictUtf8.GetByteCount(directoryPath);
+        var pathBytes = new byte[utf8Length + 1];
+        _strictUtf8.GetBytes(directoryPath, 0, directoryPath.Length, pathBytes, 0);
+
+        var fd = PosixNative.Open(pathBytes, flags: 0);
+        if (fd < 0)
+        {
+            _directorySyncFailed(_logger, directoryPath, Marshal.GetLastWin32Error(), null);
+            return;
+        }
+
+        try
+        {
+            if (PosixNative.Fsync(fd) != 0)
+                _directorySyncFailed(_logger, directoryPath, Marshal.GetLastWin32Error(), null);
+        }
+        finally
+        {
+            _ = PosixNative.Close(fd);
+        }
+    }
+
+    private static class PosixNative
+    {
+        [DllImport("libc", EntryPoint = "open", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern int Open(byte[] pathname, int flags);
+
+        [DllImport("libc", EntryPoint = "fsync", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern int Fsync(int fd);
+
+        [DllImport("libc", EntryPoint = "close", SetLastError = true)]
+        [DefaultDllImportSearchPaths(DllImportSearchPath.SafeDirectories)]
+        internal static extern int Close(int fd);
     }
 }
