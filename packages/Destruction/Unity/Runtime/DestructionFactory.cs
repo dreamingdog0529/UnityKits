@@ -4,6 +4,7 @@ using Unity.Collections;
 using Unity.Entities;
 using Unity.Mathematics;
 using Unity.Physics;
+using Unity.Scripting.LifecycleManagement;
 using Unity.Transforms;
 
 namespace UnityKits.Destruction
@@ -41,49 +42,667 @@ namespace UnityKits.Destruction
             };
     }
 
-    public sealed class RuntimeClusterHandle : IDisposable
+    internal sealed class ClusterBlobOwnershipRecord
     {
-        private readonly List<BlobAssetReference<Collider>> _ownedColliders = new List<BlobAssetReference<Collider>>();
+        private readonly object _sync = new object();
+        private readonly World _world;
+        private readonly List<BlobAssetReference<Collider>> _ownedColliders;
+        private Entity[] _trackedEntities;
         private BlobAssetReference<DestructibleGraphBlob> _graphBlob;
-        private bool _disposed;
 
-        public Entity ClusterEntity { get; }
-        internal int OwnedColliderCount => _ownedColliders.Count;
+        internal World World => _world;
 
-        internal RuntimeClusterHandle(
-            Entity clusterEntity,
+        internal int OwnedColliderCount
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    return _ownedColliders.Count;
+                }
+            }
+        }
+
+        internal int RemainingBlobCount
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    var count = _graphBlob.IsCreated ? 1 : 0;
+                    for (var i = 0; i < _ownedColliders.Count; i++)
+                    {
+                        if (_ownedColliders[i].IsCreated)
+                        {
+                            count++;
+                        }
+                    }
+
+                    return count;
+                }
+            }
+        }
+
+        internal bool IsReleased
+        {
+            get
+            {
+                lock (_sync)
+                {
+                    if (_graphBlob.IsCreated)
+                    {
+                        return false;
+                    }
+
+                    for (var i = 0; i < _ownedColliders.Count; i++)
+                    {
+                        if (_ownedColliders[i].IsCreated)
+                        {
+                            return false;
+                        }
+                    }
+
+                    return true;
+                }
+            }
+        }
+
+        internal ClusterBlobOwnershipRecord(
+            World world,
+            Entity[] trackedEntities,
             BlobAssetReference<DestructibleGraphBlob> graphBlob,
             List<BlobAssetReference<Collider>> ownedColliders
         )
         {
-            ClusterEntity = clusterEntity;
+            _world = world;
+            _trackedEntities = trackedEntities ?? Array.Empty<Entity>();
             _graphBlob = graphBlob;
-            _ownedColliders.AddRange(ownedColliders);
+            _ownedColliders = new List<BlobAssetReference<Collider>>();
+            if (ownedColliders != null)
+            {
+                for (var i = 0; i < ownedColliders.Count; i++)
+                {
+                    if (ownedColliders[i].IsCreated)
+                    {
+                        _ownedColliders.Add(ownedColliders[i]);
+                    }
+                }
+            }
         }
 
-        public void Dispose()
+        internal void ClearTrackedEntities()
         {
-            if (_disposed)
+            lock (_sync)
             {
-                return;
+                _trackedEntities = Array.Empty<Entity>();
             }
+        }
 
-            _disposed = true;
+        internal void DestroyReferencingEntities()
+        {
+            lock (_sync)
+            {
+                if (_world == null || !_world.IsCreated)
+                {
+                    _trackedEntities = Array.Empty<Entity>();
+                    return;
+                }
+
+                var em = _world.EntityManager;
+                em.CompleteAllTrackedJobs();
+
+                if (_graphBlob.IsCreated)
+                {
+                    using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+                    if (!clusterQuery.IsEmpty)
+                    {
+                        using var clusterEntities = clusterQuery.ToEntityArray(Allocator.Temp);
+                        using var clusterData = clusterQuery.ToComponentDataArray<DestructibleCluster>(Allocator.Temp);
+                        for (var i = 0; i < clusterEntities.Length; i++)
+                        {
+                            if (clusterData[i].Graph == _graphBlob)
+                            {
+                                DestroyEntityComponentsAndEntity(em, clusterEntities[i]);
+                            }
+                        }
+                    }
+                }
+
+                for (var i = _trackedEntities.Length - 1; i >= 0; i--)
+                {
+                    var entity = _trackedEntities[i];
+                    if (entity != Entity.Null && em.Exists(entity))
+                    {
+                        DestroyEntityComponentsAndEntity(em, entity);
+                    }
+                }
+
+                if (HasLiveReferencingEntitiesLocked(em))
+                {
+                    throw new InvalidOperationException(
+                        "Failed to destroy one or more cluster entities referencing owned blobs."
+                    );
+                }
+
+                _trackedEntities = Array.Empty<Entity>();
+            }
+        }
+
+        internal bool TryDisposeIfSafe(out List<Exception> errors)
+        {
+            errors = null;
+
+            lock (_sync)
+            {
+                if (IsReleasedLocked())
+                {
+                    _ownedColliders.Clear();
+                    return true;
+                }
+
+                if (_world != null && _world.IsCreated)
+                {
+                    var em = _world.EntityManager;
+                    em.CompleteAllTrackedJobs();
+                    if (HasLiveReferencingEntitiesLocked(em))
+                    {
+                        return false;
+                    }
+                }
+
+                DisposeAllBlobsLocked(out errors);
+                return true;
+            }
+        }
+
+        private bool IsReleasedLocked()
+        {
             if (_graphBlob.IsCreated)
             {
-                _graphBlob.Dispose();
-                _graphBlob = default;
+                return false;
             }
 
             for (var i = 0; i < _ownedColliders.Count; i++)
             {
                 if (_ownedColliders[i].IsCreated)
                 {
-                    _ownedColliders[i].Dispose();
+                    return false;
                 }
             }
 
-            _ownedColliders.Clear();
+            return true;
+        }
+
+        private bool HasLiveReferencingEntitiesLocked(EntityManager em)
+        {
+            for (var i = 0; i < _trackedEntities.Length; i++)
+            {
+                if (IsEntityReferencingClusterBlobs(em, _trackedEntities[i]))
+                {
+                    return true;
+                }
+            }
+
+            if (_graphBlob.IsCreated)
+            {
+                using var clusterQuery = em.CreateEntityQuery(ComponentType.ReadOnly<DestructibleCluster>());
+                if (!clusterQuery.IsEmpty)
+                {
+                    using var clusterData = clusterQuery.ToComponentDataArray<DestructibleCluster>(Allocator.Temp);
+                    for (var i = 0; i < clusterData.Length; i++)
+                    {
+                        if (clusterData[i].Graph == _graphBlob)
+                        {
+                            return true;
+                        }
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        private void DisposeAllBlobsLocked(out List<Exception> errors)
+        {
+            errors = null;
+
+            if (_graphBlob.IsCreated)
+            {
+                try
+                {
+                    _graphBlob.Dispose();
+                    _graphBlob = default;
+                }
+                catch (Exception ex)
+                {
+                    if (!_graphBlob.IsCreated)
+                    {
+                        _graphBlob = default;
+                    }
+
+                    errors ??= new List<Exception>();
+                    errors.Add(ex);
+                }
+            }
+
+            for (var i = _ownedColliders.Count - 1; i >= 0; i--)
+            {
+                var collider = _ownedColliders[i];
+                if (!collider.IsCreated)
+                {
+                    _ownedColliders.RemoveAt(i);
+                    continue;
+                }
+
+                try
+                {
+                    collider.Dispose();
+                    _ownedColliders.RemoveAt(i);
+                }
+                catch (Exception ex)
+                {
+                    if (!collider.IsCreated)
+                    {
+                        _ownedColliders.RemoveAt(i);
+                    }
+
+                    errors ??= new List<Exception>();
+                    errors.Add(ex);
+                }
+            }
+        }
+
+        internal static void DestroyEntityComponentsAndEntity(EntityManager em, Entity entity)
+        {
+            if (entity == Entity.Null || !em.Exists(entity))
+            {
+                return;
+            }
+
+            if (em.HasComponent<PhysicsCollider>(entity))
+            {
+                em.RemoveComponent<PhysicsCollider>(entity);
+            }
+
+            if (em.HasComponent<Parent>(entity))
+            {
+                em.RemoveComponent<Parent>(entity);
+            }
+
+            if (em.HasComponent<DestructibleCluster>(entity))
+            {
+                em.RemoveComponent<DestructibleCluster>(entity);
+            }
+
+            if (em.HasComponent<ClusterChunkElement>(entity))
+            {
+                em.RemoveComponent<ClusterChunkElement>(entity);
+            }
+
+            em.DestroyEntity(entity);
+        }
+
+        private static bool IsEntityReferencingClusterBlobs(EntityManager em, Entity entity)
+        {
+            if (entity == Entity.Null || !em.Exists(entity))
+            {
+                return false;
+            }
+
+            // Cleanup-only stubs left by RuntimeColliderCleanup do not reference factory-owned blobs.
+            return em.HasComponent<PhysicsCollider>(entity)
+                || em.HasComponent<DestructibleCluster>(entity)
+                || em.HasComponent<ClusterChunkElement>(entity)
+                || em.HasComponent<ChunkTag>(entity);
+        }
+    }
+
+    internal static partial class ClusterOwnershipRegistry
+    {
+        private static readonly object _lock = new object();
+        private static readonly List<ClusterBlobOwnershipRecord> _pendingRecords =
+            new List<ClusterBlobOwnershipRecord>();
+        private static bool _quittingHookRegistered;
+
+        internal static int PendingRecordCount
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    return _pendingRecords.Count;
+                }
+            }
+        }
+
+        internal static int PendingBlobCount
+        {
+            get
+            {
+                lock (_lock)
+                {
+                    var total = 0;
+                    for (var i = 0; i < _pendingRecords.Count; i++)
+                    {
+                        total += _pendingRecords[i].RemainingBlobCount;
+                    }
+
+                    return total;
+                }
+            }
+        }
+
+        [UnityEngine.RuntimeInitializeOnLoadMethod(UnityEngine.RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void InitializeOnSubsystemRegistration()
+        {
+            ReclaimPending(suppressErrors: true);
+            EnsureQuittingHookRegistered();
+        }
+
+        [UnityEngine.OnEnteringPlayMode]
+        private static void ResetOnEnteringPlayMode()
+        {
+            ReclaimPending(suppressErrors: true);
+            EnsureQuittingHookRegistered();
+        }
+
+        [UnityEngine.OnExitingPlayMode]
+        private static void CleanupOnExitingPlayMode()
+        {
+            ReclaimPending(suppressErrors: true);
+        }
+
+        [OnCodeUnloading]
+        private static void CleanupOnCodeUnloading()
+        {
+            ReclaimPending(suppressErrors: true);
+            lock (_lock)
+            {
+                if (_quittingHookRegistered)
+                {
+                    UnityEngine.Application.quitting -= HandleApplicationQuitting;
+                    _quittingHookRegistered = false;
+                }
+            }
+        }
+
+        private static void HandleApplicationQuitting()
+        {
+            ReclaimPending(suppressErrors: true);
+        }
+
+        private static void EnsureQuittingHookRegistered()
+        {
+            lock (_lock)
+            {
+                EnsureQuittingHookRegisteredLocked();
+            }
+        }
+
+        private static void EnsureQuittingHookRegisteredLocked()
+        {
+            if (!_quittingHookRegistered)
+            {
+                _quittingHookRegistered = true;
+                UnityEngine.Application.quitting += HandleApplicationQuitting;
+            }
+        }
+
+        internal static void RegisterPending(ClusterBlobOwnershipRecord record)
+        {
+            if (record == null || record.IsReleased)
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                EnsureQuittingHookRegisteredLocked();
+                for (var i = 0; i < _pendingRecords.Count; i++)
+                {
+                    if (ReferenceEquals(_pendingRecords[i], record))
+                    {
+                        return;
+                    }
+                }
+
+                _pendingRecords.Add(record);
+            }
+        }
+
+        internal static bool Contains(ClusterBlobOwnershipRecord record)
+        {
+            if (record == null)
+            {
+                return false;
+            }
+
+            lock (_lock)
+            {
+                for (var i = 0; i < _pendingRecords.Count; i++)
+                {
+                    if (ReferenceEquals(_pendingRecords[i], record))
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
+        internal static void RemoveIfReleased(ClusterBlobOwnershipRecord record)
+        {
+            if (record == null || !record.IsReleased)
+            {
+                return;
+            }
+
+            lock (_lock)
+            {
+                for (var i = _pendingRecords.Count - 1; i >= 0; i--)
+                {
+                    if (ReferenceEquals(_pendingRecords[i], record))
+                    {
+                        _pendingRecords.RemoveAt(i);
+                        return;
+                    }
+                }
+            }
+        }
+
+        internal static int ReclaimPending(bool suppressErrors)
+        {
+            ClusterBlobOwnershipRecord[] snapshot;
+            lock (_lock)
+            {
+                if (_pendingRecords.Count == 0)
+                {
+                    return 0;
+                }
+
+                snapshot = _pendingRecords.ToArray();
+            }
+
+            var reclaimedCount = 0;
+            List<Exception> allErrors = null;
+
+            for (var i = 0; i < snapshot.Length; i++)
+            {
+                var record = snapshot[i];
+                try
+                {
+                    if (record.TryDisposeIfSafe(out var recordErrors))
+                    {
+                        if (record.IsReleased)
+                        {
+                            RemoveIfReleased(record);
+                            reclaimedCount++;
+                        }
+
+                        if (recordErrors != null && recordErrors.Count > 0)
+                        {
+                            allErrors ??= new List<Exception>();
+                            allErrors.AddRange(recordErrors);
+                        }
+                    }
+                }
+                catch (Exception ex)
+                {
+                    if (record.IsReleased)
+                    {
+                        RemoveIfReleased(record);
+                    }
+
+                    allErrors ??= new List<Exception>();
+                    allErrors.Add(ex);
+                }
+            }
+
+            if (!suppressErrors && allErrors != null && allErrors.Count > 0)
+            {
+                ThrowDisposalErrors(allErrors);
+            }
+
+            return reclaimedCount;
+        }
+
+        internal static void ThrowDisposalErrors(List<Exception> errors)
+        {
+            if (errors == null || errors.Count == 0)
+            {
+                return;
+            }
+
+            if (errors.Count == 1)
+            {
+                throw errors[0];
+            }
+
+            throw new AggregateException(
+                "One or more errors occurred while disposing owned destruction cluster blobs.",
+                errors
+            );
+        }
+    }
+
+    public sealed class RuntimeClusterHandle : IDisposable
+    {
+        private readonly ClusterBlobOwnershipRecord _record;
+
+        public Entity ClusterEntity { get; }
+        public World World => _record.World;
+        public bool IsDefaultWorld => World != null && ReferenceEquals(World, World.DefaultGameObjectInjectionWorld);
+        public bool IsDisposed => _record.IsReleased;
+        public bool IsPendingReclamation => !_record.IsReleased && ClusterOwnershipRegistry.Contains(_record);
+        internal int OwnedColliderCount => _record.OwnedColliderCount;
+
+        internal RuntimeClusterHandle(Entity clusterEntity, ClusterBlobOwnershipRecord record)
+        {
+            ClusterEntity = clusterEntity;
+            _record = record;
+        }
+
+        public bool TryDispose()
+        {
+            if (_record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RemoveIfReleased(_record);
+                return true;
+            }
+
+            if (!_record.TryDisposeIfSafe(out var errors))
+            {
+                return false;
+            }
+
+            if (_record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RemoveIfReleased(_record);
+            }
+            else
+            {
+                ClusterOwnershipRegistry.RegisterPending(_record);
+            }
+
+            if (errors != null && errors.Count > 0)
+            {
+                ClusterOwnershipRegistry.ThrowDisposalErrors(errors);
+            }
+
+            return _record.IsReleased;
+        }
+
+        public bool DestroyEntitiesAndDispose()
+        {
+            if (_record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RemoveIfReleased(_record);
+                return true;
+            }
+
+            try
+            {
+                _record.DestroyReferencingEntities();
+            }
+            catch
+            {
+                ClusterOwnershipRegistry.RegisterPending(_record);
+                throw;
+            }
+
+            if (!_record.TryDisposeIfSafe(out var errors))
+            {
+                ClusterOwnershipRegistry.RegisterPending(_record);
+                return false;
+            }
+
+            if (_record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RemoveIfReleased(_record);
+            }
+            else
+            {
+                ClusterOwnershipRegistry.RegisterPending(_record);
+            }
+
+            if (errors != null && errors.Count > 0)
+            {
+                ClusterOwnershipRegistry.ThrowDisposalErrors(errors);
+            }
+
+            return _record.IsReleased;
+        }
+
+        public void Dispose()
+        {
+            if (_record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RemoveIfReleased(_record);
+                return;
+            }
+
+            if (_record.TryDisposeIfSafe(out var errors))
+            {
+                if (_record.IsReleased)
+                {
+                    ClusterOwnershipRegistry.RemoveIfReleased(_record);
+                }
+                else
+                {
+                    ClusterOwnershipRegistry.RegisterPending(_record);
+                }
+
+                if (errors != null && errors.Count > 0)
+                {
+                    ClusterOwnershipRegistry.ThrowDisposalErrors(errors);
+                }
+
+                return;
+            }
+
+            // Retain ownership in the single pending registry rather than freeing blobs still referenced by live entities.
+            ClusterOwnershipRegistry.RegisterPending(_record);
         }
     }
 
@@ -96,6 +715,14 @@ namespace UnityKits.Destruction
 
     public static class DestructionFactory
     {
+        public static int PendingReclamationCount => ClusterOwnershipRegistry.PendingRecordCount;
+        internal static int PendingBlobCount => ClusterOwnershipRegistry.PendingBlobCount;
+
+        public static int ReclaimPendingBlobs()
+        {
+            return ClusterOwnershipRegistry.ReclaimPending(suppressErrors: false);
+        }
+
         public static RuntimeClusterHandle CreateCluster(
             EntityManager entityManager,
             NativeArray<ChunkBuildInput> chunks,
@@ -163,9 +790,26 @@ namespace UnityKits.Destruction
         )
         {
             var dim = math.max(new int3(1), dimensions);
+            int total;
+            try
+            {
+                checked
+                {
+                    total = dim.x * dim.y * dim.z;
+                    _ = total + 1;
+                }
+            }
+            catch (OverflowException)
+            {
+                throw new ArgumentOutOfRangeException(
+                    nameof(dimensions),
+                    dimensions,
+                    "Grid cluster chunk count exceeds the representable allocation range."
+                );
+            }
+
             var size = math.max(new float3(DestructionConstants.MinColliderExtent * 2f), chunkSize);
             var halfExtents = size * 0.5f;
-            var total = dim.x * dim.y * dim.z;
             var offset = new float3(dim.x - 1, dim.y - 1, dim.z - 1) * size * 0.5f;
 
             var inputs = default(NativeArray<ChunkBuildInput>);
@@ -249,6 +893,25 @@ namespace UnityKits.Destruction
                 throw new ArgumentException("At least one chunk is required.", nameof(chunks));
             }
 
+            int trackedEntityCapacity;
+            try
+            {
+                trackedEntityCapacity = checked(count + 1);
+            }
+            catch (OverflowException)
+            {
+                if (ownsSharedCollider && sharedChunkCollider.IsCreated)
+                {
+                    sharedChunkCollider.Dispose();
+                }
+
+                throw new ArgumentOutOfRangeException(
+                    nameof(chunks),
+                    count,
+                    "Chunk count exceeds the representable entity tracking capacity."
+                );
+            }
+
             Entity[] createdEntities = null;
             var createdEntityCount = 0;
             List<BlobAssetReference<Collider>> ownedColliders = null;
@@ -260,8 +923,8 @@ namespace UnityKits.Destruction
 
             try
             {
-                createdEntities = new Entity[count + 1];
-                ownedColliders = new List<BlobAssetReference<Collider>>(ownsSharedCollider ? 2 : count + 1);
+                createdEntities = new Entity[trackedEntityCapacity];
+                ownedColliders = new List<BlobAssetReference<Collider>>(ownsSharedCollider ? 2 : trackedEntityCapacity);
                 if (ownsSharedCollider && sharedChunkCollider.IsCreated)
                 {
                     ownedColliders.Add(sharedChunkCollider);
@@ -423,7 +1086,13 @@ namespace UnityKits.Destruction
                     entityManager.AddComponentData(clusterEntity, new PhysicsVelocity());
                 }
 
-                var handle = new RuntimeClusterHandle(clusterEntity, graphBlob, ownedColliders);
+                var record = new ClusterBlobOwnershipRecord(
+                    entityManager.World,
+                    createdEntities,
+                    graphBlob,
+                    ownedColliders
+                );
+                var handle = new RuntimeClusterHandle(clusterEntity, record);
                 ownershipTransferred = true;
                 return handle;
             }
@@ -470,46 +1139,33 @@ namespace UnityKits.Destruction
             Exception originalException
         )
         {
-            if (createdEntities != null && createdEntityCount > 0)
+            var trackedEntities = SliceTrackedEntities(createdEntities, createdEntityCount);
+            var combinedColliders = CollectOwnedColliders(
+                ownedColliders,
+                untrackedSharedCollider,
+                ownsUntrackedSharedCollider
+            );
+            var record = new ClusterBlobOwnershipRecord(
+                entityManager.World,
+                trackedEntities,
+                graphBlob,
+                combinedColliders
+            );
+
+            if (trackedEntities.Length > 0)
             {
                 try
                 {
                     entityManager.CompleteAllTrackedJobs();
 
-                    for (var i = createdEntityCount - 1; i >= 0; i--)
+                    for (var i = trackedEntities.Length - 1; i >= 0; i--)
                     {
-                        var entity = createdEntities[i];
-                        if (entity == Entity.Null || !entityManager.Exists(entity))
-                        {
-                            continue;
-                        }
-
-                        if (entityManager.HasComponent<PhysicsCollider>(entity))
-                        {
-                            entityManager.RemoveComponent<PhysicsCollider>(entity);
-                        }
-
-                        if (entityManager.HasComponent<Parent>(entity))
-                        {
-                            entityManager.RemoveComponent<Parent>(entity);
-                        }
-
-                        if (entityManager.HasComponent<DestructibleCluster>(entity))
-                        {
-                            entityManager.RemoveComponent<DestructibleCluster>(entity);
-                        }
-
-                        if (entityManager.HasComponent<ClusterChunkElement>(entity))
-                        {
-                            entityManager.RemoveComponent<ClusterChunkElement>(entity);
-                        }
-
-                        entityManager.DestroyEntity(entity);
+                        ClusterBlobOwnershipRecord.DestroyEntityComponentsAndEntity(entityManager, trackedEntities[i]);
                     }
 
-                    for (var i = 0; i < createdEntityCount; i++)
+                    for (var i = 0; i < trackedEntities.Length; i++)
                     {
-                        var entity = createdEntities[i];
+                        var entity = trackedEntities[i];
                         if (entity != Entity.Null && entityManager.Exists(entity))
                         {
                             throw new InvalidOperationException(
@@ -520,47 +1176,87 @@ namespace UnityKits.Destruction
                 }
                 catch (Exception rollbackException)
                 {
+                    if (!record.IsReleased)
+                    {
+                        ClusterOwnershipRegistry.RegisterPending(record);
+                    }
+
                     throw new AggregateException(
-                        "Cluster creation failed and entity rollback did not complete; owned blobs were retained to prevent dangling references.",
+                        "Cluster creation failed and entity rollback did not complete; owned blobs were retained for deferred reclamation.",
                         originalException,
                         rollbackException
                     );
                 }
             }
 
-            try
+            record.ClearTrackedEntities();
+
+            record.TryDisposeIfSafe(out var disposeErrors);
+            if (disposeErrors != null && disposeErrors.Count > 0)
             {
-                if (ownedColliders != null)
+                if (!record.IsReleased)
                 {
-                    for (var i = ownedColliders.Count - 1; i >= 0; i--)
-                    {
-                        if (ownedColliders[i].IsCreated)
-                        {
-                            ownedColliders[i].Dispose();
-                        }
-                    }
-
-                    ownedColliders.Clear();
+                    ClusterOwnershipRegistry.RegisterPending(record);
                 }
 
-                if (ownsUntrackedSharedCollider && untrackedSharedCollider.IsCreated)
-                {
-                    untrackedSharedCollider.Dispose();
-                }
-
-                if (graphBlob.IsCreated)
-                {
-                    graphBlob.Dispose();
-                }
-            }
-            catch (Exception disposeException)
-            {
+                var allExceptions = new List<Exception>(disposeErrors.Count + 1) { originalException };
+                allExceptions.AddRange(disposeErrors);
                 throw new AggregateException(
                     "Cluster creation failed and owned blob disposal threw an exception during rollback.",
-                    originalException,
-                    disposeException
+                    allExceptions
                 );
             }
+
+            if (!record.IsReleased)
+            {
+                ClusterOwnershipRegistry.RegisterPending(record);
+            }
+        }
+
+        private static Entity[] SliceTrackedEntities(Entity[] createdEntities, int createdEntityCount)
+        {
+            if (createdEntities == null || createdEntityCount <= 0)
+            {
+                return Array.Empty<Entity>();
+            }
+
+            if (createdEntityCount == createdEntities.Length)
+            {
+                return createdEntities;
+            }
+
+            var sliced = new Entity[createdEntityCount];
+            Array.Copy(createdEntities, sliced, createdEntityCount);
+            return sliced;
+        }
+
+        private static List<BlobAssetReference<Collider>> CollectOwnedColliders(
+            List<BlobAssetReference<Collider>> ownedColliders,
+            BlobAssetReference<Collider> untrackedSharedCollider,
+            bool ownsUntrackedSharedCollider
+        )
+        {
+            var result = new List<BlobAssetReference<Collider>>(
+                (ownedColliders != null ? ownedColliders.Count : 0) + (ownsUntrackedSharedCollider ? 1 : 0)
+            );
+
+            if (ownedColliders != null)
+            {
+                for (var i = 0; i < ownedColliders.Count; i++)
+                {
+                    if (ownedColliders[i].IsCreated)
+                    {
+                        result.Add(ownedColliders[i]);
+                    }
+                }
+            }
+
+            if (ownsUntrackedSharedCollider && untrackedSharedCollider.IsCreated)
+            {
+                result.Add(untrackedSharedCollider);
+            }
+
+            return result;
         }
     }
 }
