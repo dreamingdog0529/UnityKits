@@ -6,6 +6,15 @@
 #
 # 描画にはグラフィックスデバイスが要るため -nographics は付けない。その代わり、サーバーの
 # デスクトップセッション（DISPLAY=:0 等）と XAUTHORITY を自動検出して利用する。
+#
+# 公開・検証契約:
+# - --verify-baseline 指定時の出力公開は、隔離ステージから出力先へ各 PNG を
+#   ファイル単位で原子置換（os.replace）する方式であり、ディレクトリ全体の一括世代交代ではない。
+#   途中の入出力失敗時は置換済みファイルが残り得る。
+# - --verify / --verify-baseline 実行時に基準画像が欠落している項目は、第 1 段決定論的検査では
+#   FAIL とせず初回撮影扱い（vlm_handoff.needs_vlm=true, trigger="initial_capture"）で PASS する。
+#   呼び出し側は終了コード 0 のみで基準一致とみなさず、必ず --verify-report の needs_vlm を
+#   消費して後段 VLM 検査または初回基準承認を実施すること。
 if [ -z "${BASH_VERSION:-}" ]; then exec bash "$0" "$@"; fi
 set -u
 INVOKED_PWD="$(pwd)"
@@ -44,10 +53,15 @@ usage() {
       PNG の保存先ルートディレクトリを指定する（既定: 環境変数 UI_CAPTURE_DIR または ../ui-captures）。
   --verify
       撮影成功後に tools/check-ui-captures.py で第 1 段（決定論的）検査を実行する。
+      基準画像欠落時は FAIL にせず初回撮影扱い（needs_vlm=true, trigger=initial_capture）で
+      通過するため、呼び出し側は必ず --verify-report の vlm_handoff.needs_vlm を消費すること。
   --verify-baseline <ディレクトリ>
       --verify 時の基準画像ルートディレクトリを指定する（指定時は --verify を自動有効化、既定: 環境変数 UI_CAPTURE_BASELINE_DIR）。
+      隔離ステージで撮影後、各 PNG をファイル単位の原子的置換（os.replace）で出力先へ配置する
+      （ディレクトリ全体の一括世代交代ではない）。
   --verify-report <ファイル>
       --verify 時の後段 VLM 検査向け JSON レポート出力先を指定する（指定時は --verify を自動有効化）。
+      呼び出し側は各結果の vlm_handoff.needs_vlm を必ず消費し、初回撮影・差分あり項目を後段 VLM 検査へ回すこと。
   --list
       利用可能な対象と既定解像度の一覧を表示して終了する。
   -h, --help
@@ -514,7 +528,7 @@ if [ -n "$verify_baseline_dir" ] && [ -n "$stage_dir" ]; then
   "${publish_cmd[@]}"
   publish_status=$?
   if [ "$publish_status" -ne 0 ]; then
-    echo "run-ui-captures: 隔離出力の原子的公開または基準不変性検証に失敗した（終了コード $publish_status）" >&2
+    echo "run-ui-captures: 隔離出力のファイル単位原子的置換または基準不変性検証に失敗した（終了コード $publish_status）" >&2
     if [ "$publish_status" -eq 2 ] || [ "$publish_status" -eq 3 ]; then
       exit "$publish_status"
     fi

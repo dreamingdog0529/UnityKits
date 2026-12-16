@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import hashlib
+import importlib.util
 import json
 import os
 import stat
@@ -12,12 +13,24 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from typing import Any
+from unittest import mock
 
 from PIL import Image, ImageDraw
 
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 CHECK_SCRIPT = REPO_ROOT / "tools" / "check-ui-captures.py"
 RUN_SCRIPT = REPO_ROOT / "tools" / "run-ui-captures.sh"
+
+
+def load_check_module() -> Any:
+    """tools/check-ui-captures.py をモジュールとして読み込む。"""
+    spec = importlib.util.spec_from_file_location("check_ui_captures_mod", CHECK_SCRIPT)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = module
+    spec.loader.exec_module(module)
+    return module
 
 
 def create_ui_sample_image(
@@ -982,6 +995,495 @@ class EntitySeparationAndPreflightTest(unittest.TestCase):
                     *bad_args,
                 )
                 self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+
+
+class ReviewFixesB03Test(unittest.TestCase):
+    """修正束 B03（R18, R24, N40, N41, N42, N43, needs_vlm 契約）の正常系・陰性テスト。"""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        self.tmp_dir = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def test_r18_help_documents_per_file_atomic_replace_contract(self) -> None:
+        py_help = run_check("--help")
+        self.assertEqual(py_help.returncode, 0, msg=py_help.stderr)
+        self.assertIn("ファイル単位の原子的置換", py_help.stdout)
+        self.assertIn("一括世代交代ではない", py_help.stdout)
+
+        sh_help = subprocess.run(
+            ["bash", str(RUN_SCRIPT), "--help"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(sh_help.returncode, 0, msg=sh_help.stderr)
+        self.assertIn("ファイル単位の原子的置換", sh_help.stdout)
+        self.assertIn("一括世代交代ではない", sh_help.stdout)
+
+    def test_r24_rejects_uncreated_output_under_bind_mount_ancestor_dev_ino(self) -> None:
+        mod = load_check_module()
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        fake_bind = self.tmp_dir / "fake-bind"
+        fake_bind.mkdir()
+        fake_parent_bind = self.tmp_dir / "fake-parent-bind"
+        fake_parent_bind.mkdir()
+
+        real_stat = os.stat
+        base_stat = real_stat(base)
+        parent_stat = real_stat(self.tmp_dir)
+        fake_bind_str = str(fake_bind.resolve())
+        fake_parent_bind_str = str(fake_parent_bind.resolve())
+
+        def simulated_bind_stat(path: Any, *args: Any, **kwargs: Any) -> os.stat_result:
+            if not args and not kwargs and isinstance(path, (str, os.PathLike)):
+                p_str = os.fspath(path)
+                if p_str == fake_bind_str:
+                    return base_stat
+                if p_str == fake_parent_bind_str:
+                    return parent_stat
+            return real_stat(path, *args, **kwargs)
+
+        with mock.patch("os.stat", side_effect=simulated_bind_stat):
+            # 未作成出力先の既存祖先が bind mount で基準実体と一致するケースを拒否
+            err, code = mod.validate_entity_separation(
+                capture_dir=str(fake_bind / "uncreated" / "nested"),
+                positional_paths=[],
+                targets_filter=["DebugPanel"],
+                parsed_resolutions=[("320x180", (320, 180))],
+                baseline_dir=str(base),
+                json_out=None,
+            )
+            self.assertEqual(code, mod.EXIT_ARG_ERROR)
+            self.assertIsNotNone(err)
+
+            # 未作成レポート親の既存祖先が bind mount で基準実体と一致するケースも拒否
+            err_rep, code_rep = mod.validate_entity_separation(
+                capture_dir=str(self.tmp_dir / "clean-cap"),
+                positional_paths=[],
+                targets_filter=["DebugPanel"],
+                parsed_resolutions=[("320x180", (320, 180))],
+                baseline_dir=str(base),
+                json_out=str(fake_bind / "uncreated" / "report.json"),
+            )
+            self.assertEqual(code_rep, mod.EXIT_ARG_ERROR)
+            self.assertIsNotNone(err_rep)
+
+            # 出力先ディレクトリが bind mount で基準の祖先実体と一致するケースも拒否
+            err_anc, code_anc = mod.validate_entity_separation(
+                capture_dir=str(fake_parent_bind),
+                positional_paths=[],
+                targets_filter=["DebugPanel"],
+                parsed_resolutions=[("320x180", (320, 180))],
+                baseline_dir=str(base),
+                json_out=None,
+            )
+            self.assertEqual(code_anc, mod.EXIT_ARG_ERROR)
+            self.assertIsNotNone(err_anc)
+
+            # 正常系: 基準と無関係な未作成出力先は通過
+            err_ok, code_ok = mod.validate_entity_separation(
+                capture_dir=str(self.tmp_dir / "clean-uncreated" / "nested"),
+                positional_paths=[],
+                targets_filter=["DebugPanel"],
+                parsed_resolutions=[("320x180", (320, 180))],
+                baseline_dir=str(base),
+                json_out=str(self.tmp_dir / "clean-report" / "report.json"),
+            )
+            self.assertIsNone(err_ok)
+            self.assertEqual(code_ok, mod.EXIT_OK)
+
+    def test_n40_walk_onerror_fails_instead_of_silently_skipping(self) -> None:
+        mod = load_check_module()
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+
+        def failing_walk(top: Any, *args: Any, **kwargs: Any) -> Any:
+            onerror = kwargs.get("onerror")
+            self.assertIsNotNone(onerror, msg="os.walk には onerror を必ず指定すること")
+            if onerror is not None:
+                onerror(PermissionError(13, "Permission denied", str(top)))
+            return iter(())
+
+        with mock.patch("os.walk", side_effect=failing_walk):
+            with self.assertRaises(PermissionError):
+                mod.collect_baseline_inventory(base)
+            with self.assertRaises(PermissionError):
+                mod.capture_baseline_snapshot(base)
+            with self.assertRaises(PermissionError):
+                mod._collect_existing_png_infos(base, "--capture-dir")
+            with self.assertRaises(PermissionError):
+                mod._iter_png_files(base)
+
+        # 非 root 環境では実ディレクトリ chmod 000 でも CLI が失敗することを確認
+        if hasattr(os, "geteuid") and os.geteuid() != 0:
+            locked = base / "LockedSubdir"
+            locked.mkdir()
+            locked.chmod(0o000)
+            try:
+                proc = run_check(
+                    "--preflight-only",
+                    "--capture-dir",
+                    str(self.tmp_dir / "cap"),
+                    "--baseline-dir",
+                    str(base),
+                    "--target",
+                    "DebugPanel",
+                    "--resolution",
+                    "320x180",
+                )
+                self.assertNotEqual(proc.returncode, 0, msg="読取不能ディレクトリを黙殺してはならない")
+            finally:
+                locked.chmod(0o700)
+
+    def test_n40_baseline_symlink_directory_is_recorded_in_ledger_and_detects_tampering(self) -> None:
+        external = self.tmp_dir / "external-target"
+        ext_png = external / "320x180.png"
+        create_ui_sample_image(ext_png, (320, 180), accent_shift=0)
+
+        base = self.tmp_dir / "base"
+        base.mkdir()
+        os.symlink(external, base / "DebugPanel")
+
+        cap = self.tmp_dir / "cap"
+        create_ui_sample_image(cap / "DebugPanel" / "320x180.png", (320, 180), accent_shift=0)
+        manifest = self.tmp_dir / "baseline-manifest.json"
+
+        pre = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--write-baseline-manifest",
+            str(manifest),
+        )
+        self.assertEqual(pre.returncode, 0, msg=pre.stderr)
+        data = json.loads(manifest.read_text(encoding="utf-8"))
+        rels = {entry["rel_path"]: entry for entry in data["entries"]}
+        self.assertIn("DebugPanel", rels)
+        self.assertTrue(rels["DebugPanel"]["is_symlink"])
+        self.assertIn("DebugPanel/320x180.png", rels)
+        self.assertEqual(rels["DebugPanel/320x180.png"]["kind"], "file")
+
+        # symlink 先の基準 PNG を改ざんすると比較前検証で検出されること
+        create_ui_sample_image(ext_png, (320, 180), accent_shift=25)
+        post = run_check(
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--baseline-manifest",
+            str(manifest),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(post.returncode, 1, msg=post.stdout + post.stderr)
+
+    def test_n40_baseline_symlink_cycle_is_rejected(self) -> None:
+        base = self.tmp_dir / "base"
+        base.mkdir()
+        os.symlink(base, base / "loop")
+
+        proc = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(self.tmp_dir / "cap"),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc.returncode, 2, msg=proc.stderr)
+
+    def test_n41_rejects_output_collisions_without_baseline(self) -> None:
+        cap = self.tmp_dir / "cap"
+        png_path = cap / "DebugPanel" / "320x180.png"
+        create_ui_sample_image(png_path, (320, 180))
+
+        # 基準なしでも --json-out と出力 PNG の同一パス衝突を拒否
+        proc_same = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(png_path),
+        )
+        self.assertEqual(proc_same.returncode, 2, msg=proc_same.stderr)
+
+        # 基準なしでも --json-out と出力 PNG の hardlink 衝突を拒否
+        hardlink_report = self.tmp_dir / "report-hardlink.json"
+        os.link(png_path, hardlink_report)
+        proc_hl = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(hardlink_report),
+        )
+        self.assertEqual(proc_hl.returncode, 2, msg=proc_hl.stderr)
+
+        # 基準なしでもターゲット同士が symlink で同一ディレクトリを指す衝突を拒否
+        os.symlink(cap / "DebugPanel", cap / "LogViewer")
+        proc_targets = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--target",
+            "DebugPanel,LogViewer",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc_targets.returncode, 2, msg=proc_targets.stderr)
+
+    def test_n41_rejects_report_and_manifest_collision_with_baseline(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        cap = self.tmp_dir / "cap"
+        shared = self.tmp_dir / "shared.json"
+
+        proc_same = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(shared),
+            "--write-baseline-manifest",
+            str(self.tmp_dir / "SHARED.JSON"),
+        )
+        self.assertEqual(proc_same.returncode, 2, msg=proc_same.stderr)
+
+        # 正常系: すべて分離されていれば通過
+        proc_ok = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(self.tmp_dir / "report.json"),
+            "--write-baseline-manifest",
+            str(self.tmp_dir / "manifest.json"),
+        )
+        self.assertEqual(proc_ok.returncode, 0, msg=proc_ok.stderr)
+
+    def test_n42_publish_aborts_when_target_parent_inode_is_swapped(self) -> None:
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        cap = self.tmp_dir / "cap"
+        (cap / "DebugPanel").mkdir(parents=True)
+        stage = self.tmp_dir / "stage"
+        create_ui_sample_image(stage / "DebugPanel" / "320x180.png", (320, 180))
+        manifest = self.tmp_dir / "manifest.json"
+
+        pre = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--write-baseline-manifest",
+            str(manifest),
+        )
+        self.assertEqual(pre.returncode, 0, msg=pre.stderr)
+
+        # 事前検査後に出力先ターゲットディレクトリを別ディレクトリへの symlink へ差し替える
+        decoy = self.tmp_dir / "decoy-target"
+        decoy.mkdir()
+        (cap / "DebugPanel").rmdir()
+        os.symlink(decoy, cap / "DebugPanel")
+
+        pub = run_check(
+            "--publish-from",
+            str(stage),
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--baseline-manifest",
+            str(manifest),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(pub.returncode, 1, msg=pub.stdout + pub.stderr)
+        self.assertFalse((decoy / "320x180.png").exists())
+
+    def test_n42_write_json_atomic_and_report_parent_anchor_abort_on_swap(self) -> None:
+        mod = load_check_module()
+        report_dir = self.tmp_dir / "reports"
+        report_dir.mkdir()
+        anchor = mod.capture_dir_anchor(report_dir, label="JSON レポート親ディレクトリ")
+
+        # 親ディレクトリを別実体（symlink）へ差し替える
+        decoy = self.tmp_dir / "decoy-reports"
+        decoy.mkdir()
+        report_dir.rmdir()
+        os.symlink(decoy, report_dir)
+
+        with self.assertRaises(ValueError):
+            mod.write_json_atomic(
+                report_dir / "report.json",
+                {"overall_status": "PASS"},
+                parent_anchor=anchor,
+                label="JSON レポート親ディレクトリ",
+            )
+        self.assertFalse((decoy / "report.json").exists())
+
+        # --preflight-only で記録された report_parent アンカーも差し替えを拒否すること
+        base = self.tmp_dir / "base"
+        create_ui_sample_image(base / "DebugPanel" / "320x180.png", (320, 180))
+        cap = self.tmp_dir / "cap"
+        create_ui_sample_image(cap / "DebugPanel" / "320x180.png", (320, 180))
+        report_dir2 = self.tmp_dir / "reports2"
+        report_dir2.mkdir()
+        manifest = self.tmp_dir / "manifest2.json"
+
+        pre = run_check(
+            "--preflight-only",
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(report_dir2 / "report.json"),
+            "--write-baseline-manifest",
+            str(manifest),
+        )
+        self.assertEqual(pre.returncode, 0, msg=pre.stderr)
+        manifest_data = json.loads(manifest.read_text(encoding="utf-8"))
+        self.assertIn("report_parent", manifest_data["capture_anchor"])
+
+        decoy2 = self.tmp_dir / "decoy-reports2"
+        decoy2.mkdir()
+        report_dir2.rmdir()
+        os.symlink(decoy2, report_dir2)
+
+        post = run_check(
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--baseline-manifest",
+            str(manifest),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+            "--json-out",
+            str(report_dir2 / "report.json"),
+        )
+        self.assertEqual(post.returncode, 1, msg=post.stdout + post.stderr)
+        self.assertFalse((decoy2 / "report.json").exists())
+
+    def test_n43_final_baseline_tamper_prevents_writing_pass_report_and_manifest(self) -> None:
+        mod = load_check_module()
+        base = self.tmp_dir / "base"
+        base_png = base / "DebugPanel" / "320x180.png"
+        create_ui_sample_image(base_png, (320, 180), accent_shift=0)
+
+        cap = self.tmp_dir / "cap"
+        create_ui_sample_image(cap / "DebugPanel" / "320x180.png", (320, 180), accent_shift=0)
+        report_path = self.tmp_dir / "pass-report.json"
+        manifest_path = self.tmp_dir / "post-manifest.json"
+
+        orig_eval = mod.evaluate_capture
+
+        def tamper_during_eval(*args: Any, **kwargs: Any) -> dict[str, Any]:
+            result = orig_eval(*args, **kwargs)
+            # 比較評価直後（最終照合前）に基準画像を改ざんする
+            create_ui_sample_image(base_png, (320, 180), accent_shift=30)
+            return result
+
+        with mock.patch.object(mod, "evaluate_capture", side_effect=tamper_during_eval):
+            rc = mod.main(
+                [
+                    "--capture-dir",
+                    str(cap),
+                    "--baseline-dir",
+                    str(base),
+                    "--target",
+                    "DebugPanel",
+                    "--resolution",
+                    "320x180",
+                    "--json-out",
+                    str(report_path),
+                    "--write-baseline-manifest",
+                    str(manifest_path),
+                ]
+            )
+
+        self.assertEqual(rc, mod.EXIT_FAIL)
+        self.assertFalse(
+            report_path.exists(),
+            msg="最終基準不変性照合に失敗した場合、保存済み PASS レポートを残してはならない",
+        )
+        self.assertFalse(
+            manifest_path.exists(),
+            msg="最終基準不変性照合に失敗した場合、マニフェストを書き出してはならない",
+        )
+
+    def test_needs_vlm_initial_capture_contract_in_output_and_help(self) -> None:
+        base = self.tmp_dir / "empty-baseline"
+        base.mkdir()
+        cap = self.tmp_dir / "cap"
+        create_ui_sample_image(cap / "DebugPanel" / "320x180.png", (320, 180))
+
+        proc = run_check(
+            "--capture-dir",
+            str(cap),
+            "--baseline-dir",
+            str(base),
+            "--target",
+            "DebugPanel",
+            "--resolution",
+            "320x180",
+        )
+        self.assertEqual(proc.returncode, 0, msg=proc.stderr)
+        self.assertIn("vlm=PENDING(initial_capture)", proc.stdout)
+        self.assertIn("vlm_handoff.needs_vlm", proc.stdout)
+
+        py_help = run_check("--help")
+        self.assertEqual(py_help.returncode, 0)
+        self.assertIn("needs_vlm", py_help.stdout)
 
 
 if __name__ == "__main__":

@@ -4,6 +4,15 @@
 UnityKits の UI キャプチャ出力（<output_dir>/<Target>/<WxH>.png）を対象に、
 破損・空ファイル・解像度不一致・完全透明・真っ黒・真っ白・単色・基準画像との
 ピクセル差分率を決定論的に検査し、後段の VLM 検査へ引き渡すための構造化 JSON 境界を出力する。
+
+契約メモ:
+- 公開（--publish-from）はディレクトリ全体の一括世代交代ではなく、各 PNG の
+  ファイル単位の原子的置換（同一親 dir_fd 内での一時ファイル作成・fsync・os.replace）である。
+  途中の入出力失敗時は配置済みファイルが残り得る。
+- 基準画像欠落（baseline_status="missing"）は第 1 段決定論的検査では FAIL とせず
+  vlm_handoff.needs_vlm=true / trigger="initial_capture"（初回撮影扱い）として PASS する。
+  呼び出し側は必ず JSON レポートの vlm_handoff.needs_vlm（および summary.vlm_candidates）を
+  消費して後段 VLM 検査または初回基準承認を実施する契約である。
 """
 
 from __future__ import annotations
@@ -14,12 +23,23 @@ import json
 import math
 import os
 import re
+import secrets
 import shutil
+import stat as stat_mod
 import sys
-import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+
+_SUPPORTS_DIR_FD = (
+    hasattr(os, "O_DIRECTORY")
+    and hasattr(os, "O_NOFOLLOW")
+    and os.open in os.supports_dir_fd
+    and os.rename in os.supports_dir_fd
+    and os.unlink in os.supports_dir_fd
+    and os.mkdir in os.supports_dir_fd
+    and os.stat in os.supports_dir_fd
+)
 
 SCHEMA_VERSION = 1
 STAGE_NAME = "deterministic"
@@ -178,6 +198,7 @@ class ResolvedPathInfo:
     is_dir: bool
     is_symlink: bool
     dev_ino: tuple[int, int] | None
+    ancestor_dev_ino: tuple[int, int]
     parts_folded: tuple[str, ...]
 
 
@@ -247,6 +268,12 @@ def resolve_path_strict(raw_path: Path, label: str = "パス") -> ResolvedPathIn
             raise ValueError(f"{label} に {kind} が含まれている: {candidate} ({exc})") from exc
 
     if tail:
+        try:
+            anc_st = os.stat(current)
+        except OSError as exc:
+            raise ValueError(
+                f"{label} の既存祖先の実体情報を取得できない: {current} ({exc})"
+            ) from exc
         canonical = current.joinpath(*tail)
         return ResolvedPathInfo(
             label=label,
@@ -258,6 +285,7 @@ def resolve_path_strict(raw_path: Path, label: str = "パス") -> ResolvedPathIn
             is_dir=False,
             is_symlink=has_symlink,
             dev_ino=None,
+            ancestor_dev_ino=(anc_st.st_dev, anc_st.st_ino),
             parts_folded=tuple(p.casefold() for p in canonical.parts),
         )
 
@@ -276,8 +304,101 @@ def resolve_path_strict(raw_path: Path, label: str = "パス") -> ResolvedPathIn
         is_dir=os.path.isdir(current),
         is_symlink=has_symlink or os.path.islink(abs_input),
         dev_ino=(st.st_dev, st.st_ino),
+        ancestor_dev_ino=(st.st_dev, st.st_ino),
         parts_folded=tuple(p.casefold() for p in current.parts),
     )
+
+
+def collect_ancestor_dev_inos(path: Path) -> set[tuple[int, int]]:
+    """既存パスおよびその全祖先ディレクトリの (st_dev, st_ino) 集合を返す。"""
+    result: set[tuple[int, int]] = set()
+    current = path
+    while True:
+        st = os.stat(current)
+        dev_ino = (st.st_dev, st.st_ino)
+        if dev_ino in result:
+            break
+        result.add(dev_ino)
+        parent = current.parent
+        if parent == current:
+            break
+        current = parent
+    return result
+
+
+def _raise_walk_error(exc: OSError) -> None:
+    raise exc
+
+
+def _iter_tree_with_symlinks(
+    root_path: Path,
+    root_dev_ino: tuple[int, int],
+    label_dir: str,
+    label_file: str,
+) -> list[tuple[Path, str, str, bool, ResolvedPathInfo]]:
+    """os.walk(onerror=_raise_walk_error) でディレクトリ木を走査する。
+
+    ディレクトリ symlink も循環検出付きで再帰走査し、resolve_baseline_path が到達し得る
+    配下の全ディレクトリ・ファイルを漏れなく返す。
+    """
+    results: list[tuple[Path, str, str, bool, ResolvedPathInfo]] = []
+
+    def _walk_subtree(
+        walk_root: Path,
+        rel_prefix: str,
+        active_ancestors: set[tuple[int, int]],
+    ) -> None:
+        for dirpath, dirnames, filenames in os.walk(
+            walk_root, followlinks=False, onerror=_raise_walk_error
+        ):
+            dirnames.sort()
+            filenames.sort()
+            current_dir = Path(dirpath)
+            cur_rel = current_dir.relative_to(walk_root)
+            if cur_rel == Path("."):
+                cur_prefix = rel_prefix
+            else:
+                cur_rel_posix = cur_rel.as_posix()
+                cur_prefix = f"{rel_prefix}/{cur_rel_posix}" if rel_prefix else cur_rel_posix
+
+            branch_ancestors = set(active_ancestors)
+            if cur_rel != Path("."):
+                probe = walk_root
+                for part in cur_rel.parts:
+                    probe = probe / part
+                    st = os.stat(probe)
+                    branch_ancestors.add((st.st_dev, st.st_ino))
+
+            for name in dirnames:
+                full = current_dir / name
+                is_link = os.path.islink(full)
+                info = resolve_path_strict(full, label=label_dir)
+                if info.dev_ino is None:
+                    raise ValueError(f"{label_dir}の実体 ID を取得できない: {full}")
+                rel = f"{cur_prefix}/{name}" if cur_prefix else name
+                results.append((full, rel, "dir", is_link, info))
+                if is_link:
+                    if info.dev_ino in branch_ancestors:
+                        raise ValueError(
+                            f"{label_dir}に循環 symlink が含まれている: {full} -> {info.canonical_path}"
+                        )
+                    _walk_subtree(
+                        info.canonical_path,
+                        rel,
+                        branch_ancestors | {info.dev_ino},
+                    )
+
+            for name in filenames:
+                full = current_dir / name
+                is_link = os.path.islink(full)
+                info = resolve_path_strict(full, label=label_file)
+                if info.dev_ino is None:
+                    raise ValueError(f"{label_file}の実体 ID を取得できない: {full}")
+                rel = f"{cur_prefix}/{name}" if cur_prefix else name
+                results.append((full, rel, "file", is_link, info))
+
+    _walk_subtree(root_path, "", {root_dev_ino})
+    return results
 
 
 def is_same_or_descendant_folded(
@@ -306,70 +427,49 @@ def collect_baseline_inventory(
     baseline_dir: Path,
 ) -> tuple[ResolvedPathInfo, list[ResolvedPathInfo]]:
     root_info = resolve_path_strict(baseline_dir, label="--baseline-dir")
-    if not root_info.exists or not root_info.is_dir:
+    if not root_info.exists or not root_info.is_dir or root_info.dev_ino is None:
         raise ValueError(f"--baseline-dir が存在しないかディレクトリではない: {baseline_dir}")
 
     entries: list[ResolvedPathInfo] = [root_info]
-    for dirpath, dirnames, filenames in os.walk(root_info.canonical_path, followlinks=False):
-        dirnames.sort()
-        filenames.sort()
-        current_dir = Path(dirpath)
-        for name in dirnames:
-            entries.append(
-                resolve_path_strict(current_dir / name, label="基準ディレクトリ配下")
-            )
-        for name in filenames:
-            entries.append(
-                resolve_path_strict(current_dir / name, label="基準ファイル")
-            )
+    for _, _, _, _, info in _iter_tree_with_symlinks(
+        root_info.canonical_path,
+        root_info.dev_ino,
+        label_dir="基準ディレクトリ配下",
+        label_file="基準ファイル",
+    ):
+        entries.append(info)
     return root_info, entries
 
 
-def capture_output_anchor(
-    capture_dir: Path, targets: list[str]
-) -> dict[str, Any]:
-    root_info = resolve_path_strict(capture_dir, label="--capture-dir")
-    ancestor_stat = os.stat(root_info.existing_ancestor)
-    target_anchors: dict[str, dict[str, Any]] = {}
-    for target in targets:
-        target_path = capture_dir / target
-        t_info = resolve_path_strict(target_path, label=f"出力先ターゲット({target})")
-        t_anc_stat = os.stat(t_info.existing_ancestor)
-        target_anchors[target] = {
-            "canonical_path": str(t_info.canonical_path),
-            "existing_ancestor": str(t_info.existing_ancestor),
-            "ancestor_dev": t_anc_stat.st_dev,
-            "ancestor_ino": t_anc_stat.st_ino,
-            "exists": t_info.exists,
-            "is_symlink": t_info.is_symlink,
-            "dev": t_info.dev_ino[0] if t_info.dev_ino else None,
-            "ino": t_info.dev_ino[1] if t_info.dev_ino else None,
-        }
+def capture_dir_anchor(dir_path: Path, label: str) -> dict[str, Any]:
+    info = resolve_path_strict(dir_path, label=label)
+    if info.exists and not info.is_dir:
+        raise ValueError(f"{label} がディレクトリではない: {dir_path}")
     return {
-        "canonical_path": str(root_info.canonical_path),
-        "existing_ancestor": str(root_info.existing_ancestor),
-        "ancestor_dev": ancestor_stat.st_dev,
-        "ancestor_ino": ancestor_stat.st_ino,
-        "exists": root_info.exists,
-        "is_symlink": root_info.is_symlink,
-        "dev": root_info.dev_ino[0] if root_info.dev_ino else None,
-        "ino": root_info.dev_ino[1] if root_info.dev_ino else None,
-        "targets": target_anchors,
+        "canonical_path": str(info.canonical_path),
+        "existing_ancestor": str(info.existing_ancestor),
+        "ancestor_dev": info.ancestor_dev_ino[0],
+        "ancestor_ino": info.ancestor_dev_ino[1],
+        "tail_parts": list(info.tail_parts),
+        "exists": info.exists,
+        "is_symlink": info.is_symlink,
+        "dev": info.dev_ino[0] if info.dev_ino else None,
+        "ino": info.dev_ino[1] if info.dev_ino else None,
     }
 
 
-def verify_output_anchor(
-    expected_anchor: dict[str, Any], capture_dir: Path, targets: list[str]
+def _verify_dir_anchor(
+    expected_anchor: dict[str, Any], dir_path: Path, label: str
 ) -> list[str]:
     errors: list[str] = []
     try:
-        current = capture_output_anchor(capture_dir, targets)
-    except ValueError as exc:
-        return [f"出力先の再解決に失敗: {exc}"]
+        current = capture_dir_anchor(dir_path, label=label)
+    except (ValueError, OSError) as exc:
+        return [f"{label}の再解決に失敗: {exc}"]
 
     if current["canonical_path"] != expected_anchor.get("canonical_path"):
         errors.append(
-            f"出力先の実体パスが事前検査から変化した: "
+            f"{label}の実体パスが事前検査から変化した: "
             f"expected={expected_anchor.get('canonical_path')} actual={current['canonical_path']}"
         )
     if expected_anchor.get("exists"):
@@ -377,37 +477,97 @@ def verify_output_anchor(
             expected_anchor.get("dev"),
             expected_anchor.get("ino"),
         ):
-            errors.append("出力先ディレクトリの inode が事前検査から差し替わった")
+            errors.append(f"{label}の inode が事前検査から差し替わった")
         if current["is_symlink"] != expected_anchor.get("is_symlink"):
-            errors.append("出力先ディレクトリの symlink 状態が事前検査から変化した")
+            errors.append(f"{label}の symlink 状態が事前検査から変化した")
     else:
         if current["existing_ancestor"] == expected_anchor.get("existing_ancestor"):
             if (current["ancestor_dev"], current["ancestor_ino"]) != (
                 expected_anchor.get("ancestor_dev"),
                 expected_anchor.get("ancestor_ino"),
             ):
-                errors.append("出力先親ディレクトリの inode が事前検査から差し替わった")
-        elif current["is_symlink"]:
-            errors.append("出力先ディレクトリが symlink に差し替わった")
+                errors.append(f"{label}の親ディレクトリの inode が事前検査から差し替わった")
+        else:
+            # 未作成だった階層が作成済みになった場合も、元の既存祖先 inode と symlink 状態を確認する
+            try:
+                anc_st = os.stat(expected_anchor["existing_ancestor"])
+                if (anc_st.st_dev, anc_st.st_ino) != (
+                    expected_anchor.get("ancestor_dev"),
+                    expected_anchor.get("ancestor_ino"),
+                ):
+                    errors.append(f"{label}の既存祖先ディレクトリの inode が事前検査から差し替わった")
+            except OSError as exc:
+                errors.append(f"{label}の既存祖先ディレクトリの確認に失敗: {exc}")
+        if current["is_symlink"] and not expected_anchor.get("is_symlink"):
+            errors.append(f"{label}が symlink に差し替わった")
+    return errors
+
+
+def capture_output_anchor(
+    capture_dir: Path,
+    targets: list[str],
+    json_out: Path | None = None,
+    write_baseline_manifest: Path | None = None,
+) -> dict[str, Any]:
+    root_anchor = capture_dir_anchor(capture_dir, label="--capture-dir")
+    target_anchors: dict[str, dict[str, Any]] = {}
+    for target in targets:
+        target_anchors[target] = capture_dir_anchor(
+            capture_dir / target, label=f"出力先ターゲット({target})"
+        )
+    result: dict[str, Any] = {
+        **root_anchor,
+        "targets": target_anchors,
+    }
+    if json_out is not None:
+        result["report_parent"] = capture_dir_anchor(
+            json_out.parent, label="JSON レポート親ディレクトリ"
+        )
+    if write_baseline_manifest is not None:
+        result["manifest_parent"] = capture_dir_anchor(
+            write_baseline_manifest.parent, label="基準マニフェスト親ディレクトリ"
+        )
+    return result
+
+
+def verify_output_anchor(
+    expected_anchor: dict[str, Any],
+    capture_dir: Path,
+    targets: list[str],
+    json_out: Path | None = None,
+    write_baseline_manifest: Path | None = None,
+) -> list[str]:
+    errors = _verify_dir_anchor(expected_anchor, capture_dir, label="出力先ディレクトリ")
 
     expected_targets = expected_anchor.get("targets", {})
     for target in targets:
         exp_t = expected_targets.get(target)
-        cur_t = current["targets"].get(target)
-        if exp_t is None or cur_t is None:
+        if exp_t is None:
             continue
-        if cur_t["canonical_path"] != exp_t.get("canonical_path"):
-            errors.append(
-                f"出力先ターゲット({target})の実体パスが事前検査から変化した: "
-                f"expected={exp_t.get('canonical_path')} actual={cur_t['canonical_path']}"
+        errors.extend(
+            _verify_dir_anchor(
+                exp_t, capture_dir / target, label=f"出力先ターゲット({target})"
             )
-        if cur_t["is_symlink"] and not exp_t.get("is_symlink"):
-            errors.append(f"出力先ターゲット({target})が symlink に差し替わった")
-        if exp_t.get("exists") and (cur_t["dev"], cur_t["ino"]) != (
-            exp_t.get("dev"),
-            exp_t.get("ino"),
-        ):
-            errors.append(f"出力先ターゲット({target})の inode が事前検査から差し替わった")
+        )
+
+    if json_out is not None and "report_parent" in expected_anchor:
+        errors.extend(
+            _verify_dir_anchor(
+                expected_anchor["report_parent"],
+                json_out.parent,
+                label="JSON レポート親ディレクトリ",
+            )
+        )
+
+    if write_baseline_manifest is not None and "manifest_parent" in expected_anchor:
+        errors.extend(
+            _verify_dir_anchor(
+                expected_anchor["manifest_parent"],
+                write_baseline_manifest.parent,
+                label="基準マニフェスト親ディレクトリ",
+            )
+        )
+
     return errors
 
 
@@ -421,39 +581,32 @@ def capture_baseline_snapshot(
 
     root_path = root_info.canonical_path
     entries: list[dict[str, Any]] = []
-    for dirpath, dirnames, filenames in os.walk(root_path, followlinks=False):
-        dirnames.sort()
-        filenames.sort()
-        current_dir = Path(dirpath)
-        for name in dirnames:
-            full = current_dir / name
-            info = resolve_path_strict(full, label="基準ディレクトリ配下")
-            if info.dev_ino is None:
-                raise ValueError(f"基準ディレクトリ配下の実体 ID を取得できない: {full}")
-            rel = full.relative_to(root_path).as_posix()
+    for _, rel, kind, is_link, info in _iter_tree_with_symlinks(
+        root_path,
+        root_info.dev_ino,
+        label_dir="基準ディレクトリ配下",
+        label_file="基準ファイル",
+    ):
+        assert info.dev_ino is not None
+        if kind == "dir":
             entries.append(
                 {
                     "rel_path": rel,
                     "kind": "dir",
                     "exists": True,
-                    "is_symlink": os.path.islink(full),
+                    "is_symlink": is_link,
                     "dev": info.dev_ino[0],
                     "ino": info.dev_ino[1],
                 }
             )
-        for name in filenames:
-            full = current_dir / name
-            info = resolve_path_strict(full, label="基準ファイル")
-            if info.dev_ino is None:
-                raise ValueError(f"基準ファイルの実体 ID を取得できない: {full}")
+        else:
             st = os.stat(info.canonical_path)
-            rel = full.relative_to(root_path).as_posix()
             entries.append(
                 {
                     "rel_path": rel,
                     "kind": "file",
                     "exists": True,
-                    "is_symlink": os.path.islink(full),
+                    "is_symlink": is_link,
                     "dev": info.dev_ino[0],
                     "ino": info.dev_ino[1],
                     "size": st.st_size,
@@ -492,7 +645,7 @@ def verify_baseline_snapshot(
 ) -> list[str]:
     try:
         actual = capture_baseline_snapshot(baseline_dir)
-    except ValueError as exc:
+    except (ValueError, OSError) as exc:
         return [f"基準ディレクトリの再検証に失敗: {exc}"]
 
     diffs: list[str] = []
@@ -536,7 +689,9 @@ def _collect_existing_png_infos(root: Path, label_prefix: str) -> list[ResolvedP
     root_info = resolve_path_strict(root, label=label_prefix)
     if not root_info.exists or not root_info.is_dir:
         return found
-    for dirpath, dirnames, filenames in os.walk(root_info.canonical_path, followlinks=False):
+    for dirpath, dirnames, filenames in os.walk(
+        root_info.canonical_path, followlinks=False, onerror=_raise_walk_error
+    ):
         dirnames.sort()
         filenames.sort()
         current_dir = Path(dirpath)
@@ -552,6 +707,21 @@ def _collect_existing_png_infos(root: Path, label_prefix: str) -> list[ResolvedP
     return found
 
 
+def _same_entity_or_target(a: ResolvedPathInfo, b: ResolvedPathInfo) -> bool:
+    """2 つの出力先が同一ファイル実体または同一作成先を指しているかを判定する。"""
+    if a.parts_folded == b.parts_folded:
+        return True
+    if a.dev_ino is not None and b.dev_ino is not None and a.dev_ino == b.dev_ino:
+        return True
+    if (
+        a.ancestor_dev_ino == b.ancestor_dev_ino
+        and tuple(p.casefold() for p in a.tail_parts)
+        == tuple(p.casefold() for p in b.tail_parts)
+    ):
+        return True
+    return False
+
+
 def validate_entity_separation(
     capture_dir: str | None,
     positional_paths: list[str],
@@ -562,6 +732,9 @@ def validate_entity_separation(
     write_baseline_manifest: str | None = None,
 ) -> tuple[str | None, int]:
     output_entries: list[ResolvedPathInfo] = []
+    planned_png_entries: list[ResolvedPathInfo] = []
+    capture_file_entries: list[ResolvedPathInfo] = []
+    capture_dir_entries: list[ResolvedPathInfo] = []
 
     try:
         if capture_dir is not None:
@@ -570,6 +743,7 @@ def validate_entity_separation(
             if cap_info.exists and not cap_info.is_dir:
                 return f"--capture-dir がディレクトリではない: {capture_dir}", EXIT_ARG_ERROR
             output_entries.append(cap_info)
+            capture_dir_entries.append(cap_info)
 
             for target_name in targets_filter:
                 t_dir = cap_path / target_name
@@ -577,6 +751,7 @@ def validate_entity_separation(
                 if t_info.exists and not t_info.is_dir:
                     return f"出力先ターゲットがディレクトリではない: {t_dir}", EXIT_ARG_ERROR
                 output_entries.append(t_info)
+                capture_dir_entries.append(t_info)
                 for res_str, _ in parsed_resolutions:
                     png_path = t_dir / f"{res_str}.png"
                     png_info = resolve_path_strict(
@@ -585,15 +760,29 @@ def validate_entity_separation(
                     if png_info.exists and png_info.is_dir:
                         return f"出力予定 PNG パスがディレクトリである: {png_path}", EXIT_ARG_ERROR
                     output_entries.append(png_info)
+                    planned_png_entries.append(png_info)
+                    capture_file_entries.append(png_info)
 
-            output_entries.extend(_collect_existing_png_infos(cap_path, "--capture-dir"))
+            existing_cap_infos = _collect_existing_png_infos(cap_path, "--capture-dir")
+            output_entries.extend(existing_cap_infos)
+            for info in existing_cap_infos:
+                if not info.is_dir:
+                    capture_file_entries.append(info)
 
         for raw_pos in positional_paths:
             pos_path = Path(raw_pos)
             pos_info = resolve_path_strict(pos_path, label=f"指定パス({raw_pos})")
             output_entries.append(pos_info)
             if pos_info.exists and pos_info.is_dir:
-                output_entries.extend(_collect_existing_png_infos(pos_path, f"指定ディレクトリ({raw_pos})"))
+                pos_existing = _collect_existing_png_infos(
+                    pos_path, f"指定ディレクトリ({raw_pos})"
+                )
+                output_entries.extend(pos_existing)
+                for info in pos_existing:
+                    if not info.is_dir:
+                        capture_file_entries.append(info)
+            else:
+                capture_file_entries.append(pos_info)
 
         report_info: ResolvedPathInfo | None = None
         report_parent_info: ResolvedPathInfo | None = None
@@ -605,6 +794,11 @@ def validate_entity_separation(
             report_parent_info = resolve_path_strict(
                 report_path.parent, label="JSON レポート親ディレクトリ"
             )
+            if report_parent_info.exists and not report_parent_info.is_dir:
+                return (
+                    f"JSON レポート親ディレクトリがディレクトリではない: {report_path.parent}",
+                    EXIT_ARG_ERROR,
+                )
             output_entries.append(report_info)
 
         manifest_out_info: ResolvedPathInfo | None = None
@@ -622,62 +816,293 @@ def validate_entity_separation(
             manifest_parent_info = resolve_path_strict(
                 manifest_path.parent, label="基準マニフェスト親ディレクトリ"
             )
+            if manifest_parent_info.exists and not manifest_parent_info.is_dir:
+                return (
+                    f"基準マニフェスト親ディレクトリがディレクトリではない: {manifest_path.parent}",
+                    EXIT_ARG_ERROR,
+                )
             output_entries.append(manifest_out_info)
+
+        # 基準の有無にかかわらず出力同士（撮影 PNG・JSON レポート・マニフェスト）の同一実体衝突を検査する
+        for idx, left in enumerate(planned_png_entries):
+            for right in planned_png_entries[idx + 1 :]:
+                if _same_entity_or_target(left, right):
+                    return (
+                        f"出力予定 PNG 同士が同一実体を指している: "
+                        f"{left.label}={left.raw_path} <-> {right.label}={right.raw_path}",
+                        EXIT_ARG_ERROR,
+                    )
+
+        if report_info is not None and manifest_out_info is not None:
+            if _same_entity_or_target(report_info, manifest_out_info):
+                return (
+                    f"JSON レポート出力先と基準マニフェスト出力先が衝突している: "
+                    f"{report_info.raw_path} <-> {manifest_out_info.raw_path}",
+                    EXIT_ARG_ERROR,
+                )
+
+        for aux_info in (report_info, manifest_out_info):
+            if aux_info is None:
+                continue
+            for cap_file in capture_file_entries:
+                if _same_entity_or_target(aux_info, cap_file):
+                    return (
+                        f"{aux_info.label}と撮影出力が同一実体を指している: "
+                        f"{aux_info.raw_path} <-> {cap_file.label}={cap_file.raw_path}",
+                        EXIT_ARG_ERROR,
+                    )
+            for cap_dir_info in capture_dir_entries:
+                if _same_entity_or_target(aux_info, cap_dir_info):
+                    return (
+                        f"{aux_info.label}が出力ディレクトリと衝突している: "
+                        f"{aux_info.raw_path} <-> {cap_dir_info.label}={cap_dir_info.raw_path}",
+                        EXIT_ARG_ERROR,
+                    )
 
         if baseline_dir is None:
             return None, EXIT_OK
 
         base_root_info, baseline_entries = collect_baseline_inventory(Path(baseline_dir))
+        baseline_dev_inos: dict[tuple[int, int], ResolvedPathInfo] = {}
+        for base_info in baseline_entries:
+            if base_info.dev_ino is not None and base_info.dev_ino not in baseline_dev_inos:
+                baseline_dev_inos[base_info.dev_ino] = base_info
+        base_root_ancestor_dev_inos = collect_ancestor_dev_inos(base_root_info.canonical_path)
     except ValueError as exc:
         return str(exc), EXIT_ARG_ERROR
     except OSError as exc:
         return f"実体分離検査のファイル参照に失敗: {exc}", EXIT_ENV_ERROR
 
     # 出力先群 × 基準ディレクトリ・基準全件 の直積で衝突を検査する
-    for out_info in output_entries:
-        for base_info in baseline_entries:
-            if paths_overlap_folded(out_info, base_info):
+    try:
+        for out_info in output_entries:
+            for base_info in baseline_entries:
+                if paths_overlap_folded(out_info, base_info):
+                    return (
+                        f"出力先と基準が衝突している（同一/包含/大小同一視）: "
+                        f"{out_info.label}={out_info.canonical_path} <-> "
+                        f"{base_info.label}={base_info.canonical_path}",
+                        EXIT_ARG_ERROR,
+                    )
+                if (
+                    out_info.dev_ino is not None
+                    and base_info.dev_ino is not None
+                    and out_info.dev_ino == base_info.dev_ino
+                ):
+                    return (
+                        f"出力先と基準が同一実体（inode/hardlink/symlink）を指している: "
+                        f"{out_info.label}={out_info.raw_path} <-> "
+                        f"{base_info.label}={base_info.raw_path}",
+                        EXIT_ARG_ERROR,
+                    )
+
+            # 未作成出力先を含む全出力先の既存祖先実体（dev/ino）を検査し、bind mount / firmlink 迂回を防ぐ
+            out_ancestors = collect_ancestor_dev_inos(out_info.existing_ancestor)
+            for anc_dev_ino in out_ancestors:
+                matched_base = baseline_dev_inos.get(anc_dev_ino)
+                if matched_base is not None:
+                    return (
+                        f"出力先の既存祖先が基準実体（bind mount/firmlink 含む）と衝突している: "
+                        f"{out_info.label}={out_info.raw_path} (ancestor={out_info.existing_ancestor}) <-> "
+                        f"{matched_base.label}={matched_base.canonical_path}",
+                        EXIT_ARG_ERROR,
+                    )
+
+            if (
+                out_info.exists
+                and out_info.is_dir
+                and out_info.dev_ino is not None
+                and out_info.dev_ino in base_root_ancestor_dev_inos
+            ):
                 return (
-                    f"出力先と基準が衝突している（同一/包含/大小同一視）: "
-                    f"{out_info.label}={out_info.canonical_path} <-> "
-                    f"{base_info.label}={base_info.canonical_path}",
+                    f"出力先ディレクトリが基準ディレクトリの祖先実体（bind mount/firmlink 含む）と衝突している: "
+                    f"{out_info.label}={out_info.raw_path} <-> "
+                    f"{base_root_info.label}={base_root_info.canonical_path}",
+                    EXIT_ARG_ERROR,
+                )
+
+        for parent_info in (report_parent_info, manifest_parent_info):
+            if parent_info is None:
+                continue
+            if is_same_or_descendant_folded(
+                parent_info.parts_folded, base_root_info.parts_folded
+            ):
+                return (
+                    f"{parent_info.label} が基準ディレクトリ配下に位置している: "
+                    f"{parent_info.canonical_path} <-> {base_root_info.canonical_path}",
                     EXIT_ARG_ERROR,
                 )
             if (
-                out_info.dev_ino is not None
-                and base_info.dev_ino is not None
-                and out_info.dev_ino == base_info.dev_ino
+                parent_info.dev_ino is not None
+                and base_root_info.dev_ino is not None
+                and parent_info.dev_ino == base_root_info.dev_ino
             ):
                 return (
-                    f"出力先と基準が同一実体（inode/hardlink/symlink）を指している: "
-                    f"{out_info.label}={out_info.raw_path} <-> "
-                    f"{base_info.label}={base_info.raw_path}",
+                    f"{parent_info.label} が基準ディレクトリと同一実体を指している: "
+                    f"{parent_info.raw_path}",
                     EXIT_ARG_ERROR,
                 )
-
-    for parent_info in (report_parent_info, manifest_parent_info):
-        if parent_info is None:
-            continue
-        if is_same_or_descendant_folded(
-            parent_info.parts_folded, base_root_info.parts_folded
-        ):
-            return (
-                f"{parent_info.label} が基準ディレクトリ配下に位置している: "
-                f"{parent_info.canonical_path} <-> {base_root_info.canonical_path}",
-                EXIT_ARG_ERROR,
-            )
-        if (
-            parent_info.dev_ino is not None
-            and base_root_info.dev_ino is not None
-            and parent_info.dev_ino == base_root_info.dev_ino
-        ):
-            return (
-                f"{parent_info.label} が基準ディレクトリと同一実体を指している: "
-                f"{parent_info.raw_path}",
-                EXIT_ARG_ERROR,
-            )
+            parent_ancestors = collect_ancestor_dev_inos(parent_info.existing_ancestor)
+            for anc_dev_ino in parent_ancestors:
+                matched_base = baseline_dev_inos.get(anc_dev_ino)
+                if matched_base is not None:
+                    return (
+                        f"{parent_info.label} の既存祖先が基準実体（bind mount/firmlink 含む）と衝突している: "
+                        f"{parent_info.raw_path} (ancestor={parent_info.existing_ancestor}) <-> "
+                        f"{matched_base.label}={matched_base.canonical_path}",
+                        EXIT_ARG_ERROR,
+                    )
+    except OSError as exc:
+        return f"実体分離検査のファイル参照に失敗: {exc}", EXIT_ENV_ERROR
 
     return None, EXIT_OK
+
+
+def _open_anchored_dir_fd(
+    target_dir: Path,
+    expected_anchor: dict[str, Any] | None,
+    baseline_dev_inos: set[tuple[int, int]] | None,
+    label: str,
+) -> tuple[int, tuple[int, int]]:
+    """出力先親ディレクトリを事前確認した実体（anchor の dev/ino）へ dir_fd で固定して開く。
+
+    dir_fd による固定（O_DIRECTORY / O_NOFOLLOW / dir_fd 付き open・mkdir・replace）が
+    利用できない環境では、安全境界を黙って弱めず書込前に中止する。
+    """
+    if not _SUPPORTS_DIR_FD:
+        raise OSError(
+            f"この実行環境では dir_fd による{label}の実体固定をサポートしていないため書込を中止する"
+        )
+
+    anchor = (
+        expected_anchor
+        if expected_anchor is not None
+        else capture_dir_anchor(target_dir, label=label)
+    )
+    live_info = resolve_path_strict(target_dir, label=label)
+    if str(live_info.canonical_path) != anchor["canonical_path"]:
+        raise ValueError(
+            f"{label}の実体パスが事前検査から変化した: "
+            f"expected={anchor['canonical_path']} actual={live_info.canonical_path}"
+        )
+    if live_info.is_symlink != anchor.get("is_symlink", False):
+        raise ValueError(f"{label}の symlink 状態が事前検査から変化した: {target_dir}")
+
+    existing_ancestor = Path(anchor["existing_ancestor"])
+    expected_anc_dev_ino = (anchor["ancestor_dev"], anchor["ancestor_ino"])
+    tail_parts = list(anchor.get("tail_parts", ()))
+
+    anc_flags = os.O_RDONLY | os.O_DIRECTORY | getattr(os, "O_CLOEXEC", 0)
+    try:
+        cur_fd = os.open(str(existing_ancestor), anc_flags)
+    except OSError as exc:
+        raise ValueError(f"{label}の既存祖先を開けない: {existing_ancestor} ({exc})") from exc
+
+    try:
+        anc_st = os.fstat(cur_fd)
+        actual_anc_dev_ino = (anc_st.st_dev, anc_st.st_ino)
+        if actual_anc_dev_ino != expected_anc_dev_ino:
+            raise ValueError(
+                f"{label}の既存祖先ディレクトリが事前検査から差し替わった: "
+                f"expected={expected_anc_dev_ino} actual={actual_anc_dev_ino}"
+            )
+        if baseline_dev_inos and actual_anc_dev_ino in baseline_dev_inos:
+            raise ValueError(f"{label}の既存祖先ディレクトリが基準と衝突した: {existing_ancestor}")
+
+        if anchor.get("exists"):
+            expected_dev_ino = (anchor.get("dev"), anchor.get("ino"))
+            if actual_anc_dev_ino != expected_dev_ino:
+                raise ValueError(
+                    f"{label}の実体 ID が事前検査から差し替わった: "
+                    f"expected={expected_dev_ino} actual={actual_anc_dev_ino}"
+                )
+            if live_info.dev_ino != expected_dev_ino:
+                raise ValueError(
+                    f"{label}のパス解決先が事前検査から差し替わった: {target_dir}"
+                )
+            return cur_fd, actual_anc_dev_ino
+
+        child_flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | getattr(os, "O_CLOEXEC", 0)
+        for part in tail_parts:
+            if not part or part in (".", "..") or "/" in part or "\\" in part:
+                raise ValueError(f"{label}の末尾パス要素が不正: {part!r}")
+            try:
+                os.mkdir(part, dir_fd=cur_fd)
+            except FileExistsError:
+                pass
+            except OSError as exc:
+                raise ValueError(f"{label}の作成に失敗 ({part}): {exc}") from exc
+            try:
+                next_fd = os.open(part, child_flags, dir_fd=cur_fd)
+            except OSError as exc:
+                raise ValueError(
+                    f"{label}の固定オープンに失敗（symlink 差替えまたは非ディレクトリ） ({part}): {exc}"
+                ) from exc
+            os.close(cur_fd)
+            cur_fd = next_fd
+            child_st = os.fstat(cur_fd)
+            child_dev_ino = (child_st.st_dev, child_st.st_ino)
+            if baseline_dev_inos and child_dev_ino in baseline_dev_inos:
+                raise ValueError(f"{label}が基準ディレクトリと衝突した: {target_dir}")
+
+        final_st = os.fstat(cur_fd)
+        return cur_fd, (final_st.st_dev, final_st.st_ino)
+    except BaseException:
+        os.close(cur_fd)
+        raise
+
+
+def _write_and_replace_in_dir_fd(
+    dir_fd: int,
+    dst_name: str,
+    write_fn: Any,
+    prefix: str,
+    baseline_dev_inos: set[tuple[int, int]] | None = None,
+) -> None:
+    """固定済み dir_fd 内で一時ファイルを作成・fsync し、dst_name へファイル単位で原子置換する。"""
+    if not dst_name or dst_name in (".", "..") or "/" in dst_name or "\\" in dst_name:
+        raise ValueError(f"出力ファイル名が不正: {dst_name!r}")
+
+    try:
+        dst_lstat = os.lstat(dst_name, dir_fd=dir_fd)
+    except FileNotFoundError:
+        dst_lstat = None
+    if dst_lstat is not None:
+        if stat_mod.S_ISDIR(dst_lstat.st_mode):
+            raise ValueError(f"出力先がディレクトリである: {dst_name}")
+        if baseline_dev_inos and (dst_lstat.st_dev, dst_lstat.st_ino) in baseline_dev_inos:
+            raise ValueError(f"出力先が基準実体と衝突した: {dst_name}")
+
+    tmp_name: str | None = None
+    tmp_flags = (
+        os.O_WRONLY
+        | os.O_CREAT
+        | os.O_EXCL
+        | os.O_NOFOLLOW
+        | getattr(os, "O_CLOEXEC", 0)
+    )
+    file_fd: int | None = None
+    for _ in range(32):
+        candidate = f"{prefix}{os.getpid()}-{secrets.token_hex(8)}.tmp"
+        try:
+            file_fd = os.open(candidate, tmp_flags, 0o600, dir_fd=dir_fd)
+            tmp_name = candidate
+            break
+        except FileExistsError:
+            continue
+    if file_fd is None or tmp_name is None:
+        raise OSError(f"一時ファイルの作成に失敗: {dst_name}")
+
+    try:
+        write_fn(file_fd)
+        os.replace(tmp_name, dst_name, src_dir_fd=dir_fd, dst_dir_fd=dir_fd)
+        tmp_name = None
+    finally:
+        if tmp_name is not None:
+            try:
+                os.unlink(tmp_name, dir_fd=dir_fd)
+            except OSError:
+                pass
 
 
 def publish_from_stage(
@@ -711,15 +1136,32 @@ def publish_from_stage(
     if sep_err is not None:
         return sep_err, sep_code
 
+    baseline_dev_inos: set[tuple[int, int]] | None = None
+    if baseline_dir is not None:
+        try:
+            _, baseline_entries = collect_baseline_inventory(baseline_dir)
+            baseline_dev_inos = {
+                entry.dev_ino for entry in baseline_entries if entry.dev_ino is not None
+            }
+        except ValueError as exc:
+            return str(exc), EXIT_ARG_ERROR
+        except OSError as exc:
+            return f"基準実体の参照に失敗: {exc}", EXIT_ENV_ERROR
+
     expected_manifest: dict[str, Any] | None = None
+    expected_anchor: dict[str, Any] | None = None
     if baseline_manifest_path is not None:
         try:
             expected_manifest = load_baseline_manifest(baseline_manifest_path)
         except ValueError as exc:
             return str(exc), EXIT_ARG_ERROR
         if "capture_anchor" in expected_manifest:
+            expected_anchor = expected_manifest["capture_anchor"]
             anchor_errs = verify_output_anchor(
-                expected_manifest["capture_anchor"], capture_dir, targets
+                expected_anchor,
+                capture_dir,
+                targets,
+                json_out=Path(json_out) if json_out is not None else None,
             )
             if anchor_errs:
                 return "; ".join(anchor_errs), EXIT_FAIL
@@ -730,60 +1172,78 @@ def publish_from_stage(
     elif baseline_dir is not None:
         try:
             expected_manifest = capture_baseline_snapshot(baseline_dir)
-        except ValueError as exc:
+        except (ValueError, OSError) as exc:
             return str(exc), EXIT_ARG_ERROR
 
-    # ステージ側 PNG の存在確認
-    publish_pairs: list[tuple[Path, Path]] = []
+    if expected_anchor is None:
+        try:
+            expected_anchor = capture_output_anchor(
+                capture_dir,
+                targets,
+                json_out=Path(json_out) if json_out is not None else None,
+            )
+        except (ValueError, OSError) as exc:
+            return f"公開先アンカーの取得に失敗: {exc}", EXIT_FAIL
+
+    # ステージ側 PNG の存在確認（ターゲット単位にまとめる）
+    publish_by_target: list[tuple[str, list[tuple[Path, str]]]] = []
     for target_name in targets:
+        res_files: list[tuple[Path, str]] = []
         for res_str, _ in parsed_resolutions:
             src_png = stage_info.canonical_path / target_name / f"{res_str}.png"
             if not src_png.is_file() or src_png.stat().st_size <= 0:
                 return f"ステージ出力 PNG が存在しないか空: {src_png}", EXIT_FAIL
-            dst_png = capture_dir / target_name / f"{res_str}.png"
-            publish_pairs.append((src_png, dst_png))
+            res_files.append((src_png, f"{res_str}.png"))
+        publish_by_target.append((target_name, res_files))
 
-    # 2. 同一親の新規一時ファイルから os.replace（rename）で原子的に公開する
-    for src_png, dst_png in publish_pairs:
-        dst_parent = dst_png.parent
+    # 2. 各ターゲットの親ディレクトリを anchor の dev/ino 照合付き dir_fd に固定し、
+    #    各出力 PNG を同一親内の一時ファイルから os.replace（rename）でファイル単位に原子置換する。
+    #    （ディレクトリ全体の一括世代交代ではなくファイル単位の原子的置換であり、途中失敗時は配置済みファイルが残り得る）
+    target_anchors = expected_anchor.get("targets", {})
+    for target_name, res_files in publish_by_target:
+        dst_parent = capture_dir / target_name
+        t_anchor = target_anchors.get(target_name)
         try:
-            dst_parent.mkdir(parents=True, exist_ok=True)
-            # 作成直後にも親リンク差替えや基準衝突がないことを再確認
-            parent_info = resolve_path_strict(dst_parent, label="公開先親ディレクトリ")
-            if not parent_info.is_dir:
-                return f"公開先親がディレクトリではない: {dst_parent}", EXIT_FAIL
-            if baseline_dir is not None:
-                base_root_info = resolve_path_strict(baseline_dir, label="--baseline-dir")
-                if paths_overlap_folded(parent_info, base_root_info):
+            dir_fd, _ = _open_anchored_dir_fd(
+                dst_parent,
+                expected_anchor=t_anchor,
+                baseline_dev_inos=baseline_dev_inos,
+                label=f"公開先親ディレクトリ({target_name})",
+            )
+        except ValueError as exc:
+            return f"公開先親ディレクトリの固定検証に失敗: {dst_parent} ({exc})", EXIT_FAIL
+        except OSError as exc:
+            return f"公開先親ディレクトリの固定に失敗: {dst_parent} ({exc})", EXIT_ENV_ERROR
+
+        try:
+            for src_png, dst_name in res_files:
+                def _copy_png(file_fd: int, _src: Path = src_png) -> None:
+                    with os.fdopen(file_fd, "wb") as out_handle:
+                        with _src.open("rb") as in_handle:
+                            shutil.copyfileobj(in_handle, out_handle)
+                        out_handle.flush()
+                        os.fsync(out_handle.fileno())
+
+                try:
+                    _write_and_replace_in_dir_fd(
+                        dir_fd,
+                        dst_name,
+                        _copy_png,
+                        prefix=".ui-capture-publish-",
+                        baseline_dev_inos=baseline_dev_inos,
+                    )
+                except ValueError as exc:
                     return (
-                        f"公開先親ディレクトリが基準と衝突した: {parent_info.canonical_path}",
+                        f"公開先 PNG のファイル単位原子的置換に失敗: {dst_parent / dst_name} ({exc})",
                         EXIT_FAIL,
                     )
-        except (ValueError, OSError) as exc:
-            return f"公開先親ディレクトリの検証に失敗: {dst_parent} ({exc})", EXIT_FAIL
-
-        tmp_name: str | None = None
-        try:
-            fd, tmp_name = tempfile.mkstemp(
-                prefix=".ui-capture-publish-",
-                suffix=".tmp",
-                dir=str(parent_info.canonical_path),
-            )
-            with os.fdopen(fd, "wb") as out_handle:
-                with src_png.open("rb") as in_handle:
-                    shutil.copyfileobj(in_handle, out_handle)
-                out_handle.flush()
-                os.fsync(out_handle.fileno())
-            os.replace(tmp_name, parent_info.canonical_path / dst_png.name)
-            tmp_name = None
-        except OSError as exc:
-            return f"公開先 PNG の原子的配置に失敗: {dst_png} ({exc})", EXIT_ENV_ERROR
+                except OSError as exc:
+                    return (
+                        f"公開先 PNG のファイル単位原子的置換に失敗: {dst_parent / dst_name} ({exc})",
+                        EXIT_ENV_ERROR,
+                    )
         finally:
-            if tmp_name is not None and os.path.exists(tmp_name):
-                try:
-                    os.unlink(tmp_name)
-                except OSError:
-                    pass
+            os.close(dir_fd)
 
     # 3. 公開後の基準不変性照合
     if baseline_dir is not None and expected_manifest is not None:
@@ -822,9 +1282,17 @@ def infer_capture_target(
 
 def _iter_png_files(root: Path) -> list[Path]:
     found: list[Path] = []
-    for path in root.rglob("*"):
-        if path.is_file() and path.suffix.lower() == ".png":
-            found.append(path)
+    for dirpath, dirnames, filenames in os.walk(
+        root, followlinks=False, onerror=_raise_walk_error
+    ):
+        dirnames.sort()
+        filenames.sort()
+        current_dir = Path(dirpath)
+        for name in filenames:
+            if name.lower().endswith(".png"):
+                full = current_dir / name
+                if full.is_file():
+                    found.append(full)
     return sorted(found)
 
 
@@ -936,11 +1404,23 @@ def collect_targets(
 
 
 def resolve_baseline_path(baseline_dir: Path | None, item: CaptureTarget) -> Path | None:
+    """基準画像のパスを解決する。
+
+    baseline_dir 配下のディレクトリ/ファイル symlink は _iter_tree_with_symlinks により
+    循環検出付きで不変性台帳へ全収録されるため、resolve 後の比較対象と台帳範囲が整合する。
+    """
     if baseline_dir is None:
         return None
-    if item.resolution is not None:
-        return (baseline_dir / item.target / f"{item.resolution}.png").resolve()
-    return (baseline_dir / item.target / item.image_path.name).resolve()
+    if not validate_target_name(item.target):
+        return None
+    filename = f"{item.resolution}.png" if item.resolution is not None else item.image_path.name
+    if not validate_target_name(filename):
+        return None
+    target_dir = baseline_dir / item.target
+    if os.path.lexists(target_dir) and not os.path.isdir(target_dir):
+        return None
+    candidate = target_dir / filename
+    return resolve_path_strict(candidate, label="基準画像").canonical_path
 
 
 def compute_dominant_color_ratio(
@@ -980,6 +1460,13 @@ def build_vlm_handoff(
     diff_ratio: float | None,
     thresholds: Thresholds,
 ) -> dict[str, Any]:
+    """後段 VLM 検査への引き渡し判定を構築する。
+
+    契約: 基準画像が欠落している場合（baseline_status == "missing"）は決定論的検査を
+    FAIL とせず needs_vlm=True / trigger="initial_capture"（初回撮影扱い）で返す。
+    呼び出し側は終了コード 0 のみで基準一致とみなさず、必ず needs_vlm を消費して
+    初回撮影の VLM 検査・基準承認へ回すこと。
+    """
     if deterministic_status != "PASS":
         return {
             "needs_vlm": False,
@@ -1319,20 +1806,37 @@ def _finalize_result(
     }
 
 
-def write_json_atomic(output_path: Path, payload: dict[str, Any]) -> None:
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-    serialized = json.dumps(payload, ensure_ascii=False, indent=2) + "\n"
-    fd, tmp_name = tempfile.mkstemp(
-        prefix=".check-ui-captures-", suffix=".tmp", dir=str(output_path.parent)
+def write_json_atomic(
+    output_path: Path,
+    payload: dict[str, Any],
+    parent_anchor: dict[str, Any] | None = None,
+    baseline_dev_inos: set[tuple[int, int]] | None = None,
+    label: str = "出力親ディレクトリ",
+) -> None:
+    """出力親ディレクトリを anchor 照合付き dir_fd に固定したうえで JSON をファイル単位で原子置換する。"""
+    serialized = (json.dumps(payload, ensure_ascii=False, indent=2) + "\n").encode("utf-8")
+    dir_fd, _ = _open_anchored_dir_fd(
+        output_path.parent,
+        expected_anchor=parent_anchor,
+        baseline_dev_inos=baseline_dev_inos,
+        label=label,
     )
     try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            handle.write(serialized)
-        os.replace(tmp_name, output_path)
-    except BaseException:
-        if os.path.exists(tmp_name):
-            os.unlink(tmp_name)
-        raise
+        def _write_json(file_fd: int) -> None:
+            with os.fdopen(file_fd, "wb") as handle:
+                handle.write(serialized)
+                handle.flush()
+                os.fsync(handle.fileno())
+
+        _write_and_replace_in_dir_fd(
+            dir_fd,
+            output_path.name,
+            _write_json,
+            prefix=".check-ui-captures-",
+            baseline_dev_inos=baseline_dev_inos,
+        )
+    finally:
+        os.close(dir_fd)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -1341,6 +1845,8 @@ def build_parser() -> argparse.ArgumentParser:
         description=(
             "UI キャプチャ画像の第 1 段決定論的検査を実行し、後段 VLM 検査向けの JSON 境界を出力する。"
             "--capture-dir と --target と --resolution をすべて指定した場合は期待マトリクスとして欠落も FAIL 扱いとする。"
+            "基準画像が欠落している項目は FAIL にせず needs_vlm=true (initial_capture) として初回撮影扱いで通過させるため、"
+            "呼び出し側は必ず JSON レポートの vlm_handoff.needs_vlm を消費して後段 VLM 検査へ引き渡すこと。"
         ),
     )
     parser.add_argument(
@@ -1370,7 +1876,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--baseline-dir",
-        help="基準画像ルートディレクトリ（<dir>/<Target>/<WxH>.png）",
+        help=(
+            "基準画像ルートディレクトリ（<dir>/<Target>/<WxH>.png）。"
+            "対象基準画像が欠落している場合は初回撮影扱い（needs_vlm=true, trigger=initial_capture）となり、"
+            "呼び出し側が needs_vlm を必ず消費する契約"
+        ),
     )
     parser.add_argument(
         "--format",
@@ -1382,7 +1892,10 @@ def build_parser() -> argparse.ArgumentParser:
         "--json-out",
         "--report",
         dest="json_out",
-        help="後段 VLM 検査向けの構造化 JSON レポート出力先パス",
+        help=(
+            "後段 VLM 検査向けの構造化 JSON レポート出力先パス"
+            "（呼び出し側は vlm_handoff.needs_vlm を必ず消費すること）"
+        ),
     )
     parser.add_argument(
         "--preflight-only",
@@ -1399,7 +1912,10 @@ def build_parser() -> argparse.ArgumentParser:
     )
     parser.add_argument(
         "--publish-from",
-        help="隔離ステージディレクトリから出力先へ再検査・原子的 rename 公開・基準不変性照合を実行する",
+        help=(
+            "隔離ステージディレクトリから出力先へ再検査・ファイル単位の原子的置換（os.replace）・"
+            "基準不変性照合を実行する（ディレクトリ全体の一括世代交代ではない）"
+        ),
     )
     parser.add_argument(
         "--black-max-luma",
@@ -1486,6 +2002,7 @@ def format_text_report(report: dict[str, Any]) -> tuple[str, str]:
     stdout_lines: list[str] = []
     stderr_lines: list[str] = []
     summary = report["summary"]
+    has_initial_capture = False
 
     for entry in report["results"]:
         label = (
@@ -1500,6 +2017,8 @@ def format_text_report(report: dict[str, Any]) -> tuple[str, str]:
             vlm_state = "PENDING" if handoff["needs_vlm"] else "SKIPPED"
             vlm_note = f" vlm={vlm_state}({handoff['trigger']})"
             stdout_lines.append(f"PASS: {label}{diff_note}{vlm_note}")
+            if handoff["needs_vlm"] and handoff["trigger"] == VLM_TRIGGER_INITIAL_CAPTURE:
+                has_initial_capture = True
         else:
             for reason in entry["deterministic"]["reasons"]:
                 stderr_lines.append(
@@ -1510,6 +2029,11 @@ def format_text_report(report: dict[str, Any]) -> tuple[str, str]:
         stdout_lines.append(
             f"check-ui-captures: OK ({summary['passed']}/{summary['total']} 件通過, VLM 候補 {summary['vlm_candidates']} 件)"
         )
+        if has_initial_capture:
+            stdout_lines.append(
+                "NOTE: 基準画像欠落により初回撮影扱い (initial_capture) となった項目あり。"
+                "呼び出し側は JSON レポートの vlm_handoff.needs_vlm を必ず消費して後段 VLM 検査を実施すること。"
+            )
     else:
         stderr_lines.append(
             f"check-ui-captures: FAIL ({summary['failed']}/{summary['total']} 件失敗, VLM 候補 {summary['vlm_candidates']} 件)"
@@ -1601,6 +2125,32 @@ def main(argv: list[str]) -> int:
         print(f"check-ui-captures: {sep_err}", file=sys.stderr)
         return sep_code
 
+    # レポート・マニフェストの親ディレクトリ実体を検査時点で固定するためのアンカーを取得する
+    report_parent_anchor: dict[str, Any] | None = None
+    manifest_parent_anchor: dict[str, Any] | None = None
+    baseline_dev_inos: set[tuple[int, int]] | None = None
+    try:
+        if args.json_out is not None:
+            report_parent_anchor = capture_dir_anchor(
+                Path(args.json_out).parent, label="JSON レポート親ディレクトリ"
+            )
+        if args.write_baseline_manifest is not None:
+            manifest_parent_anchor = capture_dir_anchor(
+                Path(args.write_baseline_manifest).parent,
+                label="基準マニフェスト親ディレクトリ",
+            )
+        if baseline_dir is not None:
+            _, baseline_entries = collect_baseline_inventory(baseline_dir)
+            baseline_dev_inos = {
+                entry.dev_ino for entry in baseline_entries if entry.dev_ino is not None
+            }
+    except ValueError as exc:
+        print(f"check-ui-captures: {exc}", file=sys.stderr)
+        return EXIT_ARG_ERROR
+    except OSError as exc:
+        print(f"check-ui-captures: 出力親ディレクトリの確認に失敗: {exc}", file=sys.stderr)
+        return EXIT_ENV_ERROR
+
     if args.preflight_only:
         if baseline_dir is not None and args.baseline_manifest is not None:
             try:
@@ -1619,13 +2169,30 @@ def main(argv: list[str]) -> int:
         if args.write_baseline_manifest is not None and baseline_dir is not None:
             try:
                 anchor = (
-                    capture_output_anchor(Path(args.capture_dir), targets_filter)
+                    capture_output_anchor(
+                        Path(args.capture_dir),
+                        targets_filter,
+                        json_out=Path(args.json_out) if args.json_out is not None else None,
+                        write_baseline_manifest=Path(args.write_baseline_manifest),
+                    )
                     if args.capture_dir is not None
                     else None
                 )
                 snapshot = capture_baseline_snapshot(baseline_dir, capture_anchor=anchor)
-                write_json_atomic(Path(args.write_baseline_manifest).resolve(), snapshot)
-            except (ValueError, OSError) as exc:
+                write_json_atomic(
+                    Path(args.write_baseline_manifest),
+                    snapshot,
+                    parent_anchor=manifest_parent_anchor,
+                    baseline_dev_inos=baseline_dev_inos,
+                    label="基準マニフェスト親ディレクトリ",
+                )
+            except ValueError as exc:
+                print(
+                    f"check-ui-captures: 基準マニフェストの保存検証に失敗: {exc}",
+                    file=sys.stderr,
+                )
+                return EXIT_FAIL
+            except OSError as exc:
                 print(
                     f"check-ui-captures: 基準マニフェストの保存に失敗: {exc}",
                     file=sys.stderr,
@@ -1681,6 +2248,24 @@ def main(argv: list[str]) -> int:
             except ValueError as exc:
                 print(f"check-ui-captures: {exc}", file=sys.stderr)
                 return EXIT_ARG_ERROR
+            if (
+                args.json_out is not None
+                and isinstance(baseline_snapshot.get("capture_anchor"), dict)
+                and "report_parent" in baseline_snapshot["capture_anchor"]
+            ):
+                preflight_report_anchor = baseline_snapshot["capture_anchor"]["report_parent"]
+                anchor_errs = _verify_dir_anchor(
+                    preflight_report_anchor,
+                    Path(args.json_out).parent,
+                    label="JSON レポート親ディレクトリ",
+                )
+                if anchor_errs:
+                    print(
+                        f"check-ui-captures: {'; '.join(anchor_errs)}",
+                        file=sys.stderr,
+                    )
+                    return EXIT_FAIL
+                report_parent_anchor = preflight_report_anchor
             pre_diffs = verify_baseline_snapshot(baseline_snapshot, baseline_dir)
             if pre_diffs:
                 print(
@@ -1694,6 +2279,9 @@ def main(argv: list[str]) -> int:
             except ValueError as exc:
                 print(f"check-ui-captures: {exc}", file=sys.stderr)
                 return EXIT_ARG_ERROR
+            except OSError as exc:
+                print(f"check-ui-captures: 基準スナップショットの取得に失敗: {exc}", file=sys.stderr)
+                return EXIT_ENV_ERROR
 
     resolutions_filter = [r for r, _ in parsed_resolutions]
     capture_targets, collect_err, collect_code = collect_targets(
@@ -1737,27 +2325,8 @@ def main(argv: list[str]) -> int:
         "results": results,
     }
 
-    if args.json_out is not None:
-        try:
-            write_json_atomic(Path(args.json_out).resolve(), report)
-        except OSError as exc:
-            print(
-                f"check-ui-captures: JSON レポートの書き込みに失敗: {exc}",
-                file=sys.stderr,
-            )
-            return EXIT_ENV_ERROR
-
-    if args.write_baseline_manifest is not None and baseline_dir is not None and baseline_snapshot is not None:
-        try:
-            write_json_atomic(Path(args.write_baseline_manifest).resolve(), baseline_snapshot)
-        except OSError as exc:
-            print(
-                f"check-ui-captures: 基準マニフェストの保存に失敗: {exc}",
-                file=sys.stderr,
-            )
-            return EXIT_ENV_ERROR
-
-    # 比較・レポート出力後の基準不変性検証
+    # 最終基準不変性検証は PASS レポートおよびマニフェストの公開より前に完了させる。
+    # 照合失敗時に保存済み PASS レポートが残ることを防ぐ。
     if baseline_dir is not None and baseline_snapshot is not None:
         post_diffs = verify_baseline_snapshot(baseline_snapshot, baseline_dir)
         if post_diffs:
@@ -1766,6 +2335,50 @@ def main(argv: list[str]) -> int:
                 file=sys.stderr,
             )
             return EXIT_FAIL
+
+    if args.write_baseline_manifest is not None and baseline_dir is not None and baseline_snapshot is not None:
+        try:
+            write_json_atomic(
+                Path(args.write_baseline_manifest),
+                baseline_snapshot,
+                parent_anchor=manifest_parent_anchor,
+                baseline_dev_inos=baseline_dev_inos,
+                label="基準マニフェスト親ディレクトリ",
+            )
+        except ValueError as exc:
+            print(
+                f"check-ui-captures: 基準マニフェストの保存検証に失敗: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_FAIL
+        except OSError as exc:
+            print(
+                f"check-ui-captures: 基準マニフェストの保存に失敗: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_ENV_ERROR
+
+    if args.json_out is not None:
+        try:
+            write_json_atomic(
+                Path(args.json_out),
+                report,
+                parent_anchor=report_parent_anchor,
+                baseline_dev_inos=baseline_dev_inos,
+                label="JSON レポート親ディレクトリ",
+            )
+        except ValueError as exc:
+            print(
+                f"check-ui-captures: JSON レポートの書き込み検証に失敗: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_FAIL
+        except OSError as exc:
+            print(
+                f"check-ui-captures: JSON レポートの書き込みに失敗: {exc}",
+                file=sys.stderr,
+            )
+            return EXIT_ENV_ERROR
 
     if args.format == "json":
         print(json.dumps(report, ensure_ascii=False, indent=2))
