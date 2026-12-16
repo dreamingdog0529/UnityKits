@@ -153,6 +153,7 @@ jobs:
         run: |
           set -euo pipefail
           rm -f .local-feed/*.nupkg
+          rm -rf ~/.nuget/packages/unitykits.savedata ~/.nuget/packages/unitykits.masterserializer
           dotnet build packages/MasterSerializer/src/UnityKits.MasterSerializer/UnityKits.MasterSerializer.csproj --nologo
           dotnet build packages/SaveData/src/UnityKits.SaveData/UnityKits.SaveData.csproj --nologo
           # 同版 SourceGenerator パッケージのキャッシュ残留を防ぐため統合テスト側を明示再復元し実体ハッシュを照合する
