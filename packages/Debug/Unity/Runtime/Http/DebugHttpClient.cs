@@ -38,10 +38,27 @@ namespace UnityKits.Debug.Http
         private readonly bool _allowRemote;
         private int _disposed;
 
+        /// <summary>
+        /// 指定したベースアドレスに対する <see cref="DebugHttpClient"/> を作成する。
+        /// 内部で生成する <see cref="HttpClientHandler"/> ではプロキシおよび自動リダイレクトを無効化する。
+        /// </summary>
+        /// <param name="baseAddress">接続先のベース URI</param>
+        /// <param name="token">認証に使用する Bearer トークン</param>
+        /// <param name="allowRemote">非ループバック HTTPS 接続を明示許可する場合は <see langword="true"/></param>
         public DebugHttpClient(Uri baseAddress, string token, bool allowRemote = false)
             : this(CreateHttpClient(baseAddress, allowRemote), token, ownsHttpClient: true, allowRemote: allowRemote)
         { }
 
+        /// <summary>
+        /// 既存の <see cref="HttpClient"/> を注入して <see cref="DebugHttpClient"/> を作成する。
+        /// 注入された <see cref="HttpClient"/> は呼び出し側が構成した信頼済みトランスポートとして扱うため、
+        /// Bearer トークン保護のためのプロキシ無効化（<c>UseProxy = false</c>）と自動リダイレクト無効化
+        /// （<c>AllowAutoRedirect = false</c>）は呼び出し側の責任で構成すること。
+        /// </summary>
+        /// <param name="httpClient">ベースアドレスが設定済みの信頼済み <see cref="HttpClient"/></param>
+        /// <param name="token">認証に使用する Bearer トークン</param>
+        /// <param name="ownsHttpClient">破棄時に <paramref name="httpClient"/> を一緒に破棄する場合は <see langword="true"/></param>
+        /// <param name="allowRemote">非ループバック HTTPS 接続を明示許可する場合は <see langword="true"/></param>
         public DebugHttpClient(
             HttpClient httpClient,
             string token,

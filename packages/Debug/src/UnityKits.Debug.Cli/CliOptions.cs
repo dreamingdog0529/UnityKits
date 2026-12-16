@@ -21,6 +21,8 @@ internal sealed class CliOptions
 
     public string? Token { get; init; }
 
+    public bool TokenFromStdin { get; init; }
+
     public string? ConnectionFile { get; init; }
 
     public string[] CommandArgs { get; init; } = Array.Empty<string>();
@@ -32,6 +34,7 @@ internal sealed class CliOptions
         var noWait = false;
         var pretty = false;
         var allowRemote = false;
+        var tokenFromStdin = false;
         string? url = null;
         string? token = null;
         string? connectionFile = null;
@@ -60,6 +63,16 @@ internal sealed class CliOptions
                     case "--allow-remote":
                         allowRemote = true;
                         continue;
+                    case "--token-stdin":
+                        if (token is not null)
+                        {
+                            options = new CliOptions();
+                            error = "Options '--token' and '--token-stdin' cannot be specified together.";
+                            return false;
+                        }
+
+                        tokenFromStdin = true;
+                        continue;
                     case "--url":
                         if (!TryReadOptionValue(args, ref i, arg, out var nextUrl, out error))
                         {
@@ -80,6 +93,13 @@ internal sealed class CliOptions
                         if (!TryReadOptionValue(args, ref i, arg, out var nextToken, out error))
                         {
                             options = new CliOptions();
+                            return false;
+                        }
+
+                        if (tokenFromStdin)
+                        {
+                            options = new CliOptions();
+                            error = "Options '--token' and '--token-stdin' cannot be specified together.";
                             return false;
                         }
 
@@ -127,6 +147,7 @@ internal sealed class CliOptions
             AllowRemote = allowRemote,
             Url = url,
             Token = token,
+            TokenFromStdin = tokenFromStdin,
             ConnectionFile = connectionFile,
             CommandArgs = remaining.ToArray(),
         };
@@ -135,31 +156,58 @@ internal sealed class CliOptions
     }
 
     public bool TryResolveConnection(out Uri baseUri, out string token, out string? error) =>
-        TryResolveConnection(out baseUri, out token, out error, Environment.GetEnvironmentVariable);
+        TryResolveConnection(out baseUri, out token, out _, out error, Environment.GetEnvironmentVariable, Console.In);
 
     internal bool TryResolveConnection(
         out Uri baseUri,
         out string token,
         out string? error,
         Func<string, string?> getEnvironmentVariable
+    ) => TryResolveConnection(out baseUri, out token, out _, out error, getEnvironmentVariable, stdin: null);
+
+    internal bool TryResolveConnection(
+        out Uri baseUri,
+        out string token,
+        out bool allowRemoteEffective,
+        out string? error,
+        Func<string, string?> getEnvironmentVariable,
+        TextReader? stdin
     )
     {
         var hasCliUrl = Url is not null;
-        var hasCliToken = Token is not null;
+        var hasCliToken = Token is not null || TokenFromStdin;
         if (hasCliUrl || hasCliToken)
         {
             if (!hasCliUrl || !hasCliToken)
             {
                 baseUri = null!;
                 token = string.Empty;
+                allowRemoteEffective = false;
                 error =
-                    "Both --url and --token must be specified together; partial credentials cannot fall back to another source.";
+                    "Both --url and --token (or --token-stdin) must be specified together; partial credentials cannot fall back to another source.";
                 return false;
             }
 
+            var resolvedCliToken = Token;
+            if (TokenFromStdin)
+            {
+                var line = stdin?.ReadLine();
+                if (string.IsNullOrWhiteSpace(line))
+                {
+                    baseUri = null!;
+                    token = string.Empty;
+                    allowRemoteEffective = false;
+                    error = "Bearer token from standard input is empty.";
+                    return false;
+                }
+
+                resolvedCliToken = line.TrimEnd('\r', '\n');
+            }
+
+            allowRemoteEffective = AllowRemote;
             return TryFinalizeConnection(
                 Url,
-                Token,
+                resolvedCliToken,
                 allowRemote: AllowRemote,
                 fromConnectionFile: false,
                 out baseUri,
@@ -170,6 +218,7 @@ internal sealed class CliOptions
 
         if (ConnectionFile is not null)
         {
+            allowRemoteEffective = false;
             if (string.IsNullOrWhiteSpace(ConnectionFile))
             {
                 baseUri = null!;
@@ -191,11 +240,13 @@ internal sealed class CliOptions
             {
                 baseUri = null!;
                 token = string.Empty;
+                allowRemoteEffective = false;
                 error =
                     "Both UNITYKITS_DEBUG_URL and UNITYKITS_DEBUG_TOKEN must be set together; partial credentials cannot fall back to a connection file.";
                 return false;
             }
 
+            allowRemoteEffective = AllowRemote;
             return TryFinalizeConnection(
                 envUrl,
                 envToken,
@@ -207,6 +258,7 @@ internal sealed class CliOptions
             );
         }
 
+        allowRemoteEffective = false;
         var envFile = getEnvironmentVariable("UNITYKITS_DEBUG_CONNECTION_FILE");
         if (!string.IsNullOrEmpty(envFile))
         {
@@ -221,7 +273,7 @@ internal sealed class CliOptions
             return TryResolveFromFile(envFile, out baseUri, out token, out error);
         }
 
-        return TryResolveFromFile(DebugConnectionFile.DefaultFileName, out baseUri, out token, out error);
+        return TryResolveFromFile(DebugConnectionFile.GetDefaultFilePath(), out baseUri, out token, out error);
     }
 
     public static SignalValue ParseScalar(string raw)
