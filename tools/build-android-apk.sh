@@ -36,6 +36,8 @@ Environment variable overrides (take precedence over properties file):
   UNITYKITS_ANDROID_KEYSTORE_PASS
   UNITYKITS_ANDROID_KEYALIAS_NAME
   UNITYKITS_ANDROID_KEYALIAS_PASS
+  UNITYKITS_ANDROID_VERSION_NAME
+  UNITYKITS_ANDROID_VERSION_CODE
 EOF
 }
 
@@ -174,6 +176,21 @@ cleanup() {
 }
 trap cleanup EXIT
 
+if [ -n "${UNITYKITS_ANDROID_VERSION_NAME:-}" ] && [ -n "${UNITYKITS_ANDROID_VERSION_CODE:-}" ]; then
+    :
+elif [ -n "${UNITYKITS_ANDROID_VERSION_NAME:-}" ] || [ -n "${UNITYKITS_ANDROID_VERSION_CODE:-}" ]; then
+    echo "build-android-apk: UNITYKITS_ANDROID_VERSION_NAME と UNITYKITS_ANDROID_VERSION_CODE は両方指定するか両方未指定にすること" >&2
+    exit 1
+else
+    version_exports="$(python3 "$script_dir/resolve-sandbox-version.py" \
+        --repo "$repo_root" \
+        --project-settings "$project_settings_file" \
+        --format shell)"
+    eval "$version_exports"
+fi
+export UNITYKITS_ANDROID_VERSION_NAME
+export UNITYKITS_ANDROID_VERSION_CODE
+
 mkdir -p "$(dirname -- "$output_path")"
 
 export UNITYKITS_APK_OUTPUT_PATH="$output_path"
@@ -188,6 +205,7 @@ export UNITYKITS_ANDROID_KEYALIAS_PASS
 echo "build-android-apk: Unity=$unity_bin"
 echo "build-android-apk: Project=$sandbox_dir"
 echo "build-android-apk: Output=$output_path"
+echo "build-android-apk: Version=${UNITYKITS_ANDROID_VERSION_NAME} (code=${UNITYKITS_ANDROID_VERSION_CODE})"
 
 set +e
 "$unity_bin" \
@@ -221,9 +239,10 @@ fi
 apk_size="$(stat -c '%s' "$output_path")"
 echo "build-android-apk: APK 生成完了: $output_path (${apk_size} bytes)"
 
-resolve_apksigner() {
-    if command -v apksigner >/dev/null 2>&1; then
-        command -v apksigner
+resolve_android_build_tool() {
+    local tool_name="$1"
+    if command -v "$tool_name" >/dev/null 2>&1; then
+        command -v "$tool_name"
         return 0
     fi
 
@@ -238,7 +257,7 @@ resolve_apksigner() {
     local bt_dir found
     for bt_dir in "${candidates[@]}"; do
         if [ -n "$bt_dir" ] && [ -d "$bt_dir" ]; then
-            found="$(find "$bt_dir" -maxdepth 2 -type f -name apksigner 2>/dev/null | sort -V | tail -n 1 || true)"
+            found="$(find "$bt_dir" -maxdepth 2 -type f -name "$tool_name" 2>/dev/null | sort -V | tail -n 1 || true)"
             if [ -n "$found" ]; then
                 printf '%s\n' "$found"
                 return 0
@@ -247,6 +266,14 @@ resolve_apksigner() {
     done
 
     return 1
+}
+
+resolve_apksigner() {
+    resolve_android_build_tool apksigner
+}
+
+resolve_aapt2() {
+    resolve_android_build_tool aapt2
 }
 
 resolve_java_bin_dir() {
@@ -287,5 +314,42 @@ if [ "$skip_verify" -eq 0 ]; then
         "$apksigner_bin" verify --print-certs "$output_path"
     fi
 fi
+
+aapt2_bin="$(resolve_aapt2 || true)"
+if [ -z "$aapt2_bin" ]; then
+    echo "build-android-apk: バージョン検証用の aapt2 が見つからない" >&2
+    exit 1
+fi
+echo "build-android-apk: APK バージョン検証を実行: $aapt2_bin"
+badging_file="$tmp_dir/aapt2-badging.txt"
+"$aapt2_bin" dump badging "$output_path" > "$badging_file"
+python3 - "$badging_file" "$UNITYKITS_ANDROID_VERSION_NAME" "$UNITYKITS_ANDROID_VERSION_CODE" <<'PY'
+import pathlib
+import re
+import sys
+
+badging_path, expected_name, expected_code = sys.argv[1:4]
+text = pathlib.Path(badging_path).read_text(encoding="utf-8", errors="replace")
+package_line = next((line for line in text.splitlines() if line.startswith("package:")), "")
+if not package_line:
+    print("build-android-apk: aapt2 dump badging の出力に package 行が見つからない", file=sys.stderr)
+    sys.exit(1)
+
+code_match = re.search(r"\bversionCode='([^']*)'", package_line)
+name_match = re.search(r"\bversionName='([^']*)'", package_line)
+actual_code = code_match.group(1) if code_match else ""
+actual_name = name_match.group(1) if name_match else ""
+
+if actual_name != expected_name or actual_code != expected_code:
+    print(
+        f"build-android-apk: APK 埋め込みバージョンが不一致: "
+        f"expected=versionName={expected_name} versionCode={expected_code} "
+        f"actual=versionName={actual_name} versionCode={actual_code}",
+        file=sys.stderr,
+    )
+    sys.exit(1)
+
+print(f"build-android-apk: APK バージョン一致確認: versionName={actual_name} versionCode={actual_code}")
+PY
 
 echo "build-android-apk: OK ($output_path)"
