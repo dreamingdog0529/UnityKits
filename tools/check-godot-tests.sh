@@ -180,6 +180,12 @@ if matched[0].get("kind") != "godot-test":
 PY
 fi
 
+attempt_no="${UK_ATTEMPT:-1}"
+if [[ ! "$attempt_no" =~ ^[1-9][0-9]*$ ]]; then
+  echo "${LOG_PREFIX}: UK_ATTEMPT には正の整数を指定すること（指定値: $attempt_no）" >&2
+  exit 2
+fi
+
 setup_toolchain_env
 
 if ! godot_resolve_bin "$VERSION_FILE" "$LOG_PREFIX"; then
@@ -200,8 +206,12 @@ build_log="${tmpdir}/build.log"
 run_log="${tmpdir}/godot.log"
 results_json="${tmpdir}/results.json"
 child_pid=""
+finalized=0
+interrupted_code=0
 started_at="$(date -u +"%Y-%m-%dT%H:%M:%SZ")"
 run_id="godot-test-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+argv_json="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${raw_argv[@]+"${raw_argv[@]}"}")"
+tool_version="${GODOT_RESOLVED_VERSION_RAW:-${GODOT_VERSION:-}}"
 
 evidence_dir=""
 if [ -n "${UK_EVIDENCE:-}" ]; then
@@ -210,25 +220,62 @@ if [ -n "${UK_EVIDENCE:-}" ]; then
   req_label="${req_label//[^A-Za-z0-9._-]/_}"
   evidence_dir="$(mktemp -d "${UK_EVIDENCE%/}/${req_label}-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX")" || exit 1
   chmod 700 "$evidence_dir"
+
+  declare -a init_args=(
+    "tools/check-engine-evidence.py"
+    "init-attempt"
+    "--kind" "godot-test"
+    "--evidence-dir" "$evidence_dir"
+    "--argv-json" "$argv_json"
+    "--tool-version" "$tool_version"
+    "--run-id" "$run_id"
+    "--attempt" "$attempt_no"
+    "--started-at" "$started_at"
+  )
+  for f in "${filters[@]+"${filters[@]}"}"; do
+    init_args+=("--filter" "$f")
+  done
+  if [ -n "${UK_PLAN:-}" ]; then
+    init_args+=("--plan" "$UK_PLAN" "--requirement" "$UK_REQUIREMENT")
+  fi
+  python3 "${init_args[@]}" || exit $?
 fi
 
 cleanup() {
+  local exit_st=$?
   if [ -n "$child_pid" ] && kill -0 "$child_pid" 2>/dev/null; then
     kill -TERM "$child_pid" 2>/dev/null || true
     wait "$child_pid" 2>/dev/null || true
   fi
+  if [ "$finalized" -eq 0 ] && [ -n "$evidence_dir" ]; then
+    local rec_exit="${interrupted_code:-0}"
+    if [ "$rec_exit" -eq 0 ]; then
+      rec_exit="$exit_st"
+    fi
+    if [ "$rec_exit" -eq 0 ]; then
+      rec_exit=1
+    fi
+    python3 tools/check-engine-evidence.py finalize-interrupted \
+      --evidence-dir "$evidence_dir" \
+      --kind godot-test \
+      --exit-code "$rec_exit" \
+      --file "build.log=$build_log" \
+      --file "godot.log=$run_log" \
+      --file "results.json=$results_json" 2>/dev/null || true
+  fi
   rm -rf "$tmpdir"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'interrupted_code=130; exit 130' INT
+trap 'interrupted_code=143; exit 143' TERM
 
-# 1. C# ビルド（警告ゼロ検証）
+# 1. C# ビルド（警告ゼロ検証; N54: 否定構文で $? が 0 に反転しないよう直接終了値を受け取る）
 build_status=0
 build_start="$(date +%s%3N)"
-if ! dotnet build "$CSPROJ_PATH" -c Debug -warnaserror --nologo --disable-build-servers >"$build_log" 2>&1; then
-  build_status=$?
-  echo "${LOG_PREFIX}: sandbox-godot のビルドに失敗" >&2
+dotnet build "$CSPROJ_PATH" -c Debug -warnaserror --nologo --disable-build-servers >"$build_log" 2>&1
+build_status=$?
+if [ "$build_status" -ne 0 ]; then
+  echo "${LOG_PREFIX}: sandbox-godot のビルドに失敗 (exit=${build_status})" >&2
   tail -n 40 "$build_log" >&2
 fi
 build_end="$(date +%s%3N)"
@@ -276,326 +323,38 @@ if [ "$build_status" -eq 0 ]; then
 fi
 
 # 3. 結果 JSON 再集計・フィルタ一致・ランタイムエラー検証および trap 前の証跡保全
-argv_json="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${raw_argv[@]+"${raw_argv[@]}"}")"
-filters_json="$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${filters[@]+"${filters[@]}"}")"
-tool_version="${GODOT_RESOLVED_VERSION_RAW:-${GODOT_VERSION:-}}"
-
-python3 - \
-  "$build_log" \
-  "$run_log" \
-  "$results_json" \
-  "$build_status" \
-  "$godot_status" \
-  "$timed_out" \
-  "$build_ms" \
-  "$run_ms" \
-  "$quit_after" \
-  "$timeout_sec" \
-  "$started_at" \
-  "$run_id" \
-  "$tool_version" \
-  "$argv_json" \
-  "$filters_json" \
-  "${UK_PLAN:-}" \
-  "${UK_REQUIREMENT:-}" \
-  "$evidence_dir" <<'PY'
-import hashlib
-import json
-import re
-import shutil
-import subprocess
-import sys
-from datetime import datetime, timezone
-from pathlib import Path
-
-(
-    build_log_s,
-    run_log_s,
-    results_json_s,
-    build_status_s,
-    godot_status_s,
-    timed_out_s,
-    build_ms_s,
-    run_ms_s,
-    quit_after_s,
-    timeout_sec_s,
-    started_at,
-    fallback_run_id,
-    tool_version,
-    argv_json,
-    filters_json,
-    plan_s,
-    req_id,
-    evidence_dir_s,
-) = sys.argv[1:19]
-
-build_log = Path(build_log_s)
-run_log = Path(run_log_s)
-results_json = Path(results_json_s)
-build_status = int(build_status_s)
-godot_status = int(godot_status_s)
-timed_out = int(timed_out_s) != 0
-build_ms = int(build_ms_s)
-run_ms = int(run_ms_s)
-argv_list = json.loads(argv_json)
-actual_filters = [str(x) for x in json.loads(filters_json)]
-
-
-def sha256_file(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-
-def git_head_and_tree() -> tuple[str, str]:
-    try:
-        head = subprocess.check_output(
-            ["git", "rev-parse", "HEAD"], stderr=subprocess.DEVNULL, text=True
-        ).strip()
-        tree = subprocess.check_output(
-            ["git", "rev-parse", "HEAD^{tree}"], stderr=subprocess.DEVNULL, text=True
-        ).strip()
-        return head, tree
-    except Exception:
-        return "", ""
-
-
-def is_strict_int(val: object) -> bool:
-    return isinstance(val, int) and not isinstance(val, bool)
-
-
-scope = "local"
-plan_sha256 = ""
-plan_run = ""
-plan_filters: list[str] = []
-required_cases: list[str] = []
-failures: list[str] = []
-
-if plan_s:
-    scope = "plan"
-    plan_path = Path(plan_s)
-    plan_data = json.loads(plan_path.read_text(encoding="utf-8"))
-    plan_sha256 = sha256_file(plan_path)
-    plan_run = str(plan_data.get("run") or "")
-    matched = [r for r in plan_data.get("requirements", []) if isinstance(r, dict) and r.get("id") == req_id]
-    req_data = matched[0]
-    if isinstance(req_data.get("filters"), list):
-        plan_filters = [str(x) for x in req_data["filters"]]
-    if isinstance(req_data.get("requiredCases"), list):
-        required_cases = [str(x) for x in req_data["requiredCases"]]
-    if plan_filters and sorted(set(plan_filters)) != sorted(set(actual_filters)):
-        failures.append(
-            f"filter 引数不一致: plan={sorted(set(plan_filters))} actual={sorted(set(actual_filters))}"
-        )
-
-effective_exit = build_status if build_status != 0 else godot_status
-summary: dict[str, object] = {
-    "total": 0,
-    "passed": 0,
-    "failed": 0,
-    "elapsedMs": 0.0,
-    "buildMs": build_ms,
-    "headlessMs": run_ms,
-    "caseNames": [],
-}
-
-if build_status != 0:
-    failures.append(f"sandbox-godot のビルドに失敗 (exit={build_status})")
-else:
-    if timed_out:
-        failures.append(f"Godot ヘッドレス実行がタイムアウト ({timeout_sec_s}s, exit={godot_status})")
-
-    if run_log.exists():
-        run_text = run_log.read_text(encoding="utf-8", errors="replace")
-        err_lines = [
-            f"{idx}:{line}"
-            for idx, line in enumerate(run_text.splitlines(), 1)
-            if re.search(r"(SCRIPT ERROR:|ObjectDB instances leaked)", line)
-        ]
-        if err_lines:
-            failures.append(f"Godot 実行ログにランタイムエラーまたはリークを検出 ({len(err_lines)} 件)")
-            for line in err_lines[:20]:
-                print(line, file=sys.stderr)
-
-    if not results_json.exists() or results_json.stat().st_size == 0:
-        if godot_status == 0:
-            failures.append(
-                f"結果 JSON が生成されなかった（--quit-after {quit_after_s} 到達による途中終了の可能性）"
-            )
-        else:
-            failures.append(f"結果 JSON が生成されなかった (exit={godot_status})")
-        if run_log.exists():
-            tail_lines = run_log.read_text(encoding="utf-8", errors="replace").splitlines()[-40:]
-            for line in tail_lines:
-                print(line, file=sys.stderr)
-    else:
-        try:
-            data = json.loads(results_json.read_text(encoding="utf-8"))
-        except Exception as ex:
-            failures.append(f"結果 JSON の解析に失敗: {ex}")
-            data = None
-
-        if data is not None:
-            if not isinstance(data, dict):
-                failures.append("結果 JSON のルートがオブジェクトでない")
-            else:
-                reported_total = data.get("Total")
-                reported_passed = data.get("Passed")
-                reported_failed = data.get("Failed")
-                elapsed_raw = data.get("ElapsedMs", 0.0)
-                cases = data.get("Cases")
-
-                if not (
-                    is_strict_int(reported_total)
-                    and is_strict_int(reported_passed)
-                    and is_strict_int(reported_failed)
-                ):
-                    failures.append(
-                        f"Total/Passed/Failed が整数でない: Total={reported_total!r}, Passed={reported_passed!r}, Failed={reported_failed!r}"
-                    )
-
-                if not isinstance(cases, list):
-                    failures.append("Cases が配列でない")
-                    cases = []
-
-                recalc_passed = 0
-                recalc_failed = 0
-                seen_names: set[str] = set()
-                case_map: dict[str, bool] = {}
-
-                for idx, item in enumerate(cases):
-                    if not isinstance(item, dict):
-                        failures.append(f"Cases[{idx}] がオブジェクトでない")
-                        continue
-                    name = item.get("Name")
-                    passed_flag = item.get("Passed")
-                    if not isinstance(name, str) or not name.strip():
-                        failures.append(f"Cases[{idx}].Name が空または文字列でない")
-                        continue
-                    if not isinstance(passed_flag, bool):
-                        failures.append(f"Cases[{idx}].Passed ({name}) が真偽値でない: {passed_flag!r}")
-                        continue
-                    if name in seen_names:
-                        failures.append(f"Cases に重複ケース名がある: {name}")
-                        continue
-                    seen_names.add(name)
-                    case_map[name] = passed_flag
-                    if passed_flag:
-                        recalc_passed += 1
-                    else:
-                        recalc_failed += 1
-                        err_msg = item.get("Error") or ""
-                        print(f"FAIL {name}: {err_msg}", file=sys.stderr)
-
-                recalc_total = recalc_passed + recalc_failed
-                try:
-                    elapsed_ms = float(elapsed_raw)
-                except Exception:
-                    elapsed_ms = 0.0
-
-                summary["total"] = recalc_total
-                summary["passed"] = recalc_passed
-                summary["failed"] = recalc_failed
-                summary["elapsedMs"] = round(elapsed_ms, 1)
-                summary["caseNames"] = sorted(seen_names)
-
-                if is_strict_int(reported_total) and is_strict_int(reported_passed) and is_strict_int(reported_failed):
-                    if reported_total != reported_passed + reported_failed:
-                        failures.append(
-                            f"集計不整合: Total({reported_total}) != Passed({reported_passed}) + Failed({reported_failed})"
-                        )
-                    if (reported_total, reported_passed, reported_failed) != (
-                        recalc_total,
-                        recalc_passed,
-                        recalc_failed,
-                    ):
-                        failures.append(
-                            f"Cases 再集計とヘッダ集計の不整合: reported=({reported_total},{reported_passed},{reported_failed}) "
-                            f"recalc=({recalc_total},{recalc_passed},{recalc_failed})"
-                        )
-
-                if recalc_total == 0:
-                    failures.append("実行されたテストが 0 件のため失敗扱いとする（--filter を確認）")
-
-                if recalc_failed > 0:
-                    failures.append(
-                        f"テスト失敗 (total={recalc_total}, passed={recalc_passed}, failed={recalc_failed})"
-                    )
-
-                if actual_filters and seen_names:
-                    for name in sorted(seen_names):
-                        low_name = name.lower()
-                        if not any(f.lower() in low_name for f in actual_filters):
-                            failures.append(f"フィルタ不一致のケースが実行された: {name}")
-                    for flt in actual_filters:
-                        low_f = flt.lower()
-                        if not any(low_f in name.lower() for name in seen_names):
-                            failures.append(f"指定フィルタに一致するケースが 0 件: {flt}")
-
-                for req_case in required_cases:
-                    if req_case not in case_map:
-                        failures.append(f"必須ケースが欠落している: {req_case}")
-                    elif not case_map[req_case]:
-                        failures.append(f"必須ケースが失敗している: {req_case}")
-
-    if godot_status != 0 and not timed_out:
-        failures.append(f"Godot 終了コードが非 0 ({godot_status})")
-
-verdict_ok = len(failures) == 0
-head_sha, tree_sha = git_head_and_tree()
-
-attempt_meta: dict[str, object] = {
-    "schema": 1,
-    "kind": "godot-test",
-    "scope": scope,
-    "head": head_sha,
-    "tree": tree_sha,
-    "run": plan_run or fallback_run_id,
-    "id": req_id or "local",
-    "attempt": 1,
-    "filters": actual_filters,
-    "toolVersion": tool_version,
-    "argv": argv_list,
-    "exit": effective_exit,
-    "planSha256": plan_sha256,
-    "startedAt": started_at,
-    "finishedAt": datetime.now(timezone.utc).isoformat(),
-    "passed": verdict_ok,
-    "failures": failures,
-    "evidence": [],
-    "summary": summary,
-}
-
-if evidence_dir_s:
-    ev_dir = Path(evidence_dir_s)
-    ev_dir.mkdir(parents=True, exist_ok=True)
-    evidence_entries: list[dict[str, str]] = []
-    for dest_name, src_path in (
-        ("build.log", build_log),
-        ("godot.log", run_log),
-        ("results.json", results_json),
-    ):
-        if src_path.exists():
-            dest_path = ev_dir / dest_name
-            shutil.copy2(src_path, dest_path)
-            evidence_entries.append({"path": dest_name, "sha256": sha256_file(dest_path)})
-    attempt_meta["evidence"] = evidence_entries
-    (ev_dir / "attempt.json").write_text(
-        json.dumps(attempt_meta, ensure_ascii=False, indent=2) + "\n",
-        encoding="utf-8",
-    )
-
-if not verdict_ok:
-    for msg in failures[:20]:
-        print(f"check-godot-tests: FAIL: {msg}", file=sys.stderr)
-    sys.exit(1)
-
-print(
-    f"check-godot-tests: OK (total={summary['total']}, passed={summary['passed']}, "
-    f"failed={summary['failed']}, build={build_ms}ms, headless={run_ms}ms, test={summary['elapsedMs']:.1f}ms)"
+declare -a verify_args=(
+  "tools/check-engine-evidence.py"
+  "verify-godot-test"
+  "--build-log" "$build_log"
+  "--run-log" "$run_log"
+  "--results-json" "$results_json"
+  "--build-status" "$build_status"
+  "--godot-status" "$godot_status"
+  "--timed-out" "$timed_out"
+  "--build-ms" "$build_ms"
+  "--run-ms" "$run_ms"
+  "--quit-after" "$quit_after"
+  "--timeout-sec" "$timeout_sec"
+  "--project" "sandbox-godot/SandboxGodot.csproj"
+  "--argv-json" "$argv_json"
+  "--tool-version" "$tool_version"
+  "--run-id" "$run_id"
+  "--attempt" "$attempt_no"
+  "--started-at" "$started_at"
 )
-sys.exit(0)
-PY
-exit $?
+
+for f in "${filters[@]+"${filters[@]}"}"; do
+  verify_args+=("--filter" "$f")
+done
+if [ -n "${UK_PLAN:-}" ]; then
+  verify_args+=("--plan" "$UK_PLAN" "--requirement" "$UK_REQUIREMENT")
+fi
+if [ -n "$evidence_dir" ]; then
+  verify_args+=("--evidence-dir" "$evidence_dir")
+fi
+
+python3 "${verify_args[@]}"
+verify_status=$?
+finalized=1
+exit "$verify_status"

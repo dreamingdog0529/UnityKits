@@ -131,6 +131,12 @@ if [ "${#filters[@]}" -gt 0 ]; then
   extra_args+=("-testFilter" "$joined_filters")
 fi
 
+attempt_no="${UK_ATTEMPT:-1}"
+if [[ ! "$attempt_no" =~ ^[1-9][0-9]*$ ]]; then
+  echo "check-unity-tests: UK_ATTEMPT には正の整数を指定すること（指定値: $attempt_no）" >&2
+  exit 2
+fi
+
 unity_check_lockfile "sandbox" "check-unity-tests" || exit 3
 unity_resolve_bin "sandbox" "check-unity-tests" || exit 3
 
@@ -139,8 +145,12 @@ chmod 700 "$tmpdir"
 log="$tmpdir/unity.log"
 results="$tmpdir/results.xml"
 unity_pid=""
+finalized=0
+interrupted_code=0
 started_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")
 run_id="unity-test-$(date -u +%Y%m%dT%H%M%SZ)-$$"
+argv_json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${raw_argv[@]+"${raw_argv[@]}"}")
+tool_version="${UNITY_ACTUAL_VERSION}${UNITY_ACTUAL_REVISION:+ ($UNITY_ACTUAL_REVISION)}"
 
 evidence_dir=""
 if [ -n "${UK_EVIDENCE:-}" ]; then
@@ -149,27 +159,63 @@ if [ -n "${UK_EVIDENCE:-}" ]; then
   req_label="${req_label//[^A-Za-z0-9._-]/_}"
   evidence_dir=$(mktemp -d "${UK_EVIDENCE%/}/${req_label}-$(date -u +%Y%m%dT%H%M%SZ)-XXXXXX") || exit 1
   chmod 700 "$evidence_dir"
+
+  declare -a init_args=(
+    "tools/check-engine-evidence.py"
+    "init-attempt"
+    "--kind" "unity-test"
+    "--evidence-dir" "$evidence_dir"
+    "--platform" "$platform"
+    "--argv-json" "$argv_json"
+    "--tool-version" "$tool_version"
+    "--run-id" "$run_id"
+    "--attempt" "$attempt_no"
+    "--started-at" "$started_at"
+  )
+  for asm in "${assemblies[@]+"${assemblies[@]}"}"; do
+    init_args+=("--assembly" "$asm")
+  done
+  for flt in "${filters[@]+"${filters[@]}"}"; do
+    init_args+=("--filter" "$flt")
+  done
+  if [ -n "${UK_PLAN:-}" ]; then
+    init_args+=("--plan" "$UK_PLAN" "--requirement" "$UK_REQUIREMENT")
+  fi
+  python3 "${init_args[@]}" || exit $?
 fi
 
 cleanup() {
+  local exit_st=$?
   if [ -n "$unity_pid" ] && kill -0 "$unity_pid" 2> /dev/null; then
     kill "$unity_pid" 2> /dev/null || true
     wait "$unity_pid" 2> /dev/null || true
   fi
+  if [ "$finalized" -eq 0 ] && [ -n "$evidence_dir" ]; then
+    local rec_exit="${interrupted_code:-0}"
+    if [ "$rec_exit" -eq 0 ]; then
+      rec_exit="$exit_st"
+    fi
+    if [ "$rec_exit" -eq 0 ]; then
+      rec_exit=1
+    fi
+    python3 tools/check-engine-evidence.py finalize-interrupted \
+      --evidence-dir "$evidence_dir" \
+      --kind unity-test \
+      --exit-code "$rec_exit" \
+      --file "unity.log=$log" \
+      --file "results.xml=$results" 2> /dev/null || true
+  fi
   rm -rf "$tmpdir"
 }
 trap cleanup EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'interrupted_code=130; exit 130' INT
+trap 'interrupted_code=143; exit 143' TERM
 
 "$UNITY_RESOLVED_BIN" -batchmode -nographics -projectPath sandbox -runTests -testPlatform "$platform" -testResults "$results" -logFile "$log" ${extra_args[@]+"${extra_args[@]}"} &
 unity_pid=$!
 wait "$unity_pid"
 status=$?
 unity_pid=""
-
-argv_json=$(python3 -c 'import json, sys; print(json.dumps(sys.argv[1:]))' "${raw_argv[@]+"${raw_argv[@]}"}")
-tool_version="${UNITY_ACTUAL_VERSION}${UNITY_ACTUAL_REVISION:+ ($UNITY_ACTUAL_REVISION)}"
 
 declare -a verify_args=(
   "tools/check-engine-evidence.py"
@@ -181,6 +227,7 @@ declare -a verify_args=(
   "--argv-json" "$argv_json"
   "--tool-version" "$tool_version"
   "--run-id" "$run_id"
+  "--attempt" "$attempt_no"
   "--started-at" "$started_at"
 )
 
@@ -203,6 +250,7 @@ fi
 
 python3 "${verify_args[@]}"
 verify_status=$?
+finalized=1
 if [ "$verify_status" -ne 0 ]; then
   exit "$verify_status"
 fi

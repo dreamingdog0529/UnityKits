@@ -6,7 +6,7 @@
       "assembly": "UnityKits.Input.Tests.EditMode",
       "fullname": "UnityKits.Input.Tests.InputAdjustmentsTests.GlobalDeadzoneConflict_LogsWarningWhenDefaultDeadzoneIsNarrower",
       "parameterCase": "",
-      "reason": "InputAdjustmentsTests.cs:310 で InputSystem.settings 未初期化環境のみ意図的に Assert.Ignore する"
+      "reason": "InputSystem.settings が利用できません。"
     }
   ]
 }
