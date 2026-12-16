@@ -265,7 +265,7 @@ public sealed class PlayerDataAutoSave : MonoBehaviour
     {
         if (session is null)
             throw new ArgumentNullException(nameof(session));
-        if (Volatile.Read(ref _destroyed) != 0)
+        if (Volatile.Read(ref _destroyed) != 0 || this == null)
             throw new ObjectDisposedException(nameof(PlayerDataAutoSave));
 
         _isAndroidPlatform = Application.platform == RuntimePlatform.Android;
@@ -323,7 +323,7 @@ public sealed class PlayerDataAutoSave : MonoBehaviour
 
         lock (_stateLock)
         {
-            if (Volatile.Read(ref _destroyed) != 0)
+            if (Volatile.Read(ref _destroyed) != 0 || this == null)
                 return Task.FromException(new ObjectDisposedException(nameof(PlayerDataAutoSave)));
 
             var binding = _activeBinding;
