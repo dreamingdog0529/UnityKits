@@ -288,5 +288,264 @@ namespace UnityKits.Pathfinding.Tests
             surface.CopySampleFlowVectorsForOverlay(1, overlay, stride: 4);
             Assert.That(overlay.Count, Is.GreaterThan(0));
         }
+
+        [Test]
+        public void SurfaceSparseFlowField_StL01_FullLruEvictsOldestNeighborBeforeSeedCapture_LeavesNoDanglingSeedPointers()
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(3, 0, 0));
+            // 4 contiguous identical-size floor chunks: G=(0,0,0) -> N=(1,0,0) -> A=(2,0,0) -> B=(3,0,0)
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(63, 0, 15), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var chunkG = new int3(0, 0, 0);
+            var chunkN = new int3(1, 0, 0);
+            var chunkA = new int3(2, 0, 0);
+            var chunkB = new int3(3, 0, 0);
+            var goalPos = new float3(8.5f, 1.05f, 8.5f);
+
+            using var scratch = new CrowdScratchPool();
+            var oneChunkBytes = MeasureSingleChunkDynamicBytes(vol, scratch, chunkG, goalPos);
+            var caps = CreateCapsWithSurfaceLruBytes(oneChunkBytes * 3L);
+
+            using var goals = new CrowdGoalSlotManager(16);
+            goals.SetGoals(
+                new[] { CrowdGoalDescriptor.Create(1, new NavVec3(goalPos.x, goalPos.y, goalPos.z)).WithPriority(200) }
+            );
+
+            using var surface = new SurfaceSparseFlowField(
+                vol,
+                AgentProfile.Surface(),
+                scratch,
+                caps,
+                enablePhysicsRaycast: false,
+                physicsLayerMask: 0
+            );
+            surface.BuildInitialAllStaticChunks();
+
+            // Fill the 3-chunk LRU with G, N, A integrated (frameCounter = 1).
+            surface.BeginFrame();
+            surface.RequestChunkActive(chunkG);
+            surface.RequestChunkActive(chunkN);
+            surface.RequestChunkActive(chunkA);
+            surface.UpdateFields(goals, chunkRebuildBudget: 4);
+            Assert.That(surface.ActiveDynamicChunkCount, Is.EqualTo(3));
+            Assert.That(surface.IsDynamicChunkActive(chunkG), Is.True);
+            Assert.That(surface.IsDynamicChunkActive(chunkN), Is.True);
+            Assert.That(surface.IsDynamicChunkActive(chunkA), Is.True);
+            Assert.That(surface.PinnedDynamicChunkCount, Is.EqualTo(0));
+
+            // Advance frame counter to 8 so amortized density refresh triggers on A without touching N.
+            for (var f = 0; f < 7; f++)
+            {
+                surface.BeginFrame();
+            }
+
+            surface.StampAgentDensity(new float3(40.5f, 1.05f, 8.5f), new float3(0f, 1f, 0f));
+
+            // Request only A (existing, dirty for rebuild) and B (new); N is outside the request set and oldest after G/A touch.
+            surface.RequestChunkActive(chunkA);
+            surface.RequestChunkActive(chunkB);
+
+            var handle = surface.ScheduleUpdateFields(goals, chunkRebuildBudget: 2, allowAmortizedDensityRefresh: true);
+            try
+            {
+                Assert.That(surface.LastUpdatedChunkCount, Is.EqualTo(2));
+                Assert.That(
+                    surface.AreLastScheduledSeedsValid(),
+                    Is.True,
+                    "Scheduled seeds must never reference an evicted dynamic chunk pointer"
+                );
+                Assert.That(surface.IsDynamicChunkActive(chunkA), Is.True);
+                Assert.That(surface.IsDynamicChunkPinned(chunkA), Is.True);
+                Assert.That(surface.IsDynamicChunkActive(chunkB), Is.True);
+                Assert.That(surface.IsDynamicChunkPinned(chunkB), Is.True);
+                Assert.That(
+                    surface.IsDynamicChunkActive(chunkN),
+                    Is.False,
+                    "Oldest unrequested neighbor N should be evicted in Pass 1 before Pass 2 seed capture"
+                );
+                Assert.That(surface.IsDynamicChunkPinned(chunkN), Is.False);
+            }
+            finally
+            {
+                handle.Complete();
+                surface.CompletePendingFieldJobs();
+            }
+
+            Assert.That(surface.PinnedDynamicChunkCount, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void SurfaceSparseFlowField_StL01_UpstreamNeighborSeedIsPinnedUntilComplete()
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(2, 0, 0));
+            // 3 contiguous identical-size floor chunks: G=(0,0,0) -> N=(1,0,0) -> A=(2,0,0)
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 15), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var chunkG = new int3(0, 0, 0);
+            var chunkN = new int3(1, 0, 0);
+            var chunkA = new int3(2, 0, 0);
+            var goalPos = new float3(8.5f, 1.05f, 8.5f);
+
+            using var scratch = new CrowdScratchPool();
+            var oneChunkBytes = MeasureSingleChunkDynamicBytes(vol, scratch, chunkG, goalPos);
+            var caps = CreateCapsWithSurfaceLruBytes(oneChunkBytes * 3L);
+
+            using var goals = new CrowdGoalSlotManager(16);
+            goals.SetGoals(
+                new[] { CrowdGoalDescriptor.Create(1, new NavVec3(goalPos.x, goalPos.y, goalPos.z)).WithPriority(200) }
+            );
+
+            using var surface = new SurfaceSparseFlowField(
+                vol,
+                AgentProfile.Surface(),
+                scratch,
+                caps,
+                enablePhysicsRaycast: false,
+                physicsLayerMask: 0
+            );
+            surface.BuildInitialAllStaticChunks();
+
+            // Integrate G and N first.
+            surface.BeginFrame();
+            surface.RequestChunkActive(chunkG);
+            surface.RequestChunkActive(chunkN);
+            surface.UpdateFields(goals, chunkRebuildBudget: 4);
+            Assert.That(surface.ActiveDynamicChunkCount, Is.EqualTo(2));
+
+            // Request only A so N stays unrequested and oldest, yet survives as A's upstream border seed source.
+            surface.BeginFrame();
+            surface.RequestChunkActive(chunkA);
+            var handle = surface.ScheduleUpdateFields(goals, chunkRebuildBudget: 1);
+            try
+            {
+                Assert.That(surface.LastUpdatedChunkCount, Is.EqualTo(1));
+                Assert.That(surface.IsDynamicChunkActive(chunkN), Is.True);
+                Assert.That(
+                    surface.IsDynamicChunkPinned(chunkN),
+                    Is.True,
+                    "Upstream neighbor N referenced by NeighborDistPtr must be pinned until wave completion"
+                );
+                Assert.That(surface.IsDynamicChunkActive(chunkA), Is.True);
+                Assert.That(surface.IsDynamicChunkPinned(chunkA), Is.True);
+                Assert.That(surface.AreLastScheduledSeedsValid(), Is.True);
+            }
+            finally
+            {
+                handle.Complete();
+                surface.CompletePendingFieldJobs();
+            }
+
+            Assert.That(surface.PinnedDynamicChunkCount, Is.EqualTo(0));
+            Assert.That(surface.IsDynamicChunkPinned(chunkN), Is.False);
+        }
+
+        [Test]
+        public void SurfaceSparseFlowField_StL01_PinnedWaveCapacityOverflow_DoesNotEvictEarlierWaveTargets()
+        {
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(2, 0, 0));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 15), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var c0 = new int3(0, 0, 0);
+            var c1 = new int3(1, 0, 0);
+            var c2 = new int3(2, 0, 0);
+            var goalPos = new float3(8.5f, 1.05f, 8.5f);
+
+            using var scratch = new CrowdScratchPool();
+            var oneChunkBytes = MeasureSingleChunkDynamicBytes(vol, scratch, c0, goalPos);
+            var caps = CreateCapsWithSurfaceLruBytes(oneChunkBytes * 2L);
+
+            using var goals = new CrowdGoalSlotManager(16);
+            goals.SetGoals(
+                new[] { CrowdGoalDescriptor.Create(1, new NavVec3(goalPos.x, goalPos.y, goalPos.z)).WithPriority(200) }
+            );
+
+            using var surface = new SurfaceSparseFlowField(
+                vol,
+                AgentProfile.Surface(),
+                scratch,
+                caps,
+                enablePhysicsRaycast: false,
+                physicsLayerMask: 0
+            );
+            surface.BuildInitialAllStaticChunks();
+
+            // Request 3 chunks with budget=3 under a 2-chunk cap: first 2 targets stay pinned and must not be evicted.
+            surface.BeginFrame();
+            surface.RequestChunkActive(c0);
+            surface.RequestChunkActive(c1);
+            surface.RequestChunkActive(c2);
+            var handle = surface.ScheduleUpdateFields(goals, chunkRebuildBudget: 3);
+            try
+            {
+                Assert.That(surface.ActiveDynamicChunkCount, Is.EqualTo(2));
+                Assert.That(surface.IsDynamicChunkActive(c0), Is.True);
+                Assert.That(surface.IsDynamicChunkActive(c1), Is.True);
+                Assert.That(surface.IsDynamicChunkPinned(c0), Is.True);
+                Assert.That(surface.IsDynamicChunkPinned(c1), Is.True);
+                Assert.That(surface.IsDynamicChunkActive(c2), Is.False);
+                Assert.That(surface.LruEvictionsThisFrame, Is.EqualTo(0));
+                Assert.That(surface.AreLastScheduledSeedsValid(), Is.True);
+            }
+            finally
+            {
+                handle.Complete();
+                surface.CompletePendingFieldJobs();
+            }
+
+            Assert.That(surface.PinnedDynamicChunkCount, Is.EqualTo(0));
+        }
+
+        private static long MeasureSingleChunkDynamicBytes(
+            VoxelVolumeData vol,
+            CrowdScratchPool scratch,
+            int3 chunkCoord,
+            float3 goalPos
+        )
+        {
+            using var goals = new CrowdGoalSlotManager(16);
+            goals.SetGoals(
+                new[] { CrowdGoalDescriptor.Create(1, new NavVec3(goalPos.x, goalPos.y, goalPos.z)).WithPriority(200) }
+            );
+            using var probe = new SurfaceSparseFlowField(
+                vol,
+                AgentProfile.Surface(),
+                scratch,
+                CrowdMemoryTracker.ResolveCaps(CrowdMemoryTier.Tier1Budget64MiB, useGround32x32Fallback: false),
+                enablePhysicsRaycast: false,
+                physicsLayerMask: 0
+            );
+            probe.BuildInitialAllStaticChunks();
+            probe.BeginFrame();
+            probe.RequestChunkActive(chunkCoord);
+            probe.UpdateFields(goals, chunkRebuildBudget: 1);
+            Assert.That(probe.ActiveDynamicChunkCount, Is.EqualTo(1));
+            Assert.That(probe.DynamicMemoryBytes, Is.GreaterThan(0L));
+            return probe.DynamicMemoryBytes;
+        }
+
+        private static CrowdTierCaps CreateCapsWithSurfaceLruBytes(long surfaceLruMaxBytes)
+        {
+            var baseCaps = CrowdMemoryTracker.ResolveCaps(
+                CrowdMemoryTier.Tier1Budget64MiB,
+                useGround32x32Fallback: false
+            );
+            return new CrowdTierCaps(
+                totalBudgetBytes: baseCaps.TotalBudgetBytes,
+                sharedMaxBytes: baseCaps.SharedMaxBytes,
+                sharedMaxIsExclusive: baseCaps.SharedMaxIsExclusive,
+                sharedOtherMaxBytes: baseCaps.SharedOtherMaxBytes,
+                groundMaxLruTiles: baseCaps.GroundMaxLruTiles,
+                groundLruMaxBytes: baseCaps.GroundLruMaxBytes,
+                groundStaticMaxBytes: baseCaps.GroundStaticMaxBytes,
+                groundTotalMaxBytes: baseCaps.GroundTotalMaxBytes,
+                surfaceStaticMaxBytes: baseCaps.SurfaceStaticMaxBytes,
+                surfaceLruMaxBytes: surfaceLruMaxBytes,
+                surfaceTotalStrictCapBytes: baseCaps.SurfaceTotalStrictCapBytes,
+                airMaxBytes: baseCaps.AirMaxBytes
+            );
+        }
     }
 }

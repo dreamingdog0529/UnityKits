@@ -239,6 +239,11 @@ namespace UnityKits.Pathfinding.Crowd.Surface
         private readonly uint[] _slotInterChunkVersions = new uint[SlotCount];
         private readonly Dictionary<int3, byte> _requestedChunkSlotMasks = new(512);
         private readonly List<int3> _rebuildCandidates = new(512);
+        private readonly List<(
+            int3 Coord,
+            StaticSurfaceChunk Static,
+            DynamicSurfaceChunk Dynamic
+        )> _waveTargetsScratch = new(64);
         private readonly List<(int3 Chunk, ushort Dist)> _chunkDijkstraPqScratch = new(512);
         private readonly List<(StaticSurfaceChunk Chunk, int Slot)> _pendingInvalidateScratch;
         private bool _newChunkSeenThisFrame;
@@ -271,6 +276,124 @@ namespace UnityKits.Pathfinding.Crowd.Surface
 
         public int StaticChunkCount => _staticChunks.Count;
         public int ActiveDynamicChunkCount => _lruPool.ActiveCount;
+
+        internal bool IsDynamicChunkActive(int3 chunkCoord) => _dynamicChunks.ContainsKey(chunkCoord);
+
+        internal bool IsDynamicChunkPinned(int3 chunkCoord) => _lruPool.IsPinned(chunkCoord);
+
+        internal int PinnedDynamicChunkCount => _lruPool.PinnedCount;
+
+        internal unsafe bool AreLastScheduledSeedsValid()
+        {
+            if (!_batchTasksScratch.IsCreated || !_seedScratch.IsCreated)
+            {
+                return false;
+            }
+
+            for (var i = 0; i < _batchTasksScratch.Length; i++)
+            {
+                var task = _batchTasksScratch[i];
+                if (task.SeedStart < 0 || task.SeedCount < 0 || task.SeedStart + task.SeedCount > _seedScratch.Length)
+                {
+                    return false;
+                }
+
+                var view = task.ChunkView;
+                if (view.SlotDistances == null)
+                {
+                    return false;
+                }
+
+                var foundTaskChunk = false;
+                foreach (var kvp in _dynamicChunks)
+                {
+                    var dyn = kvp.Value;
+                    if (!dyn.SlotDistances.IsCreated || dyn.SlotDistances.Length <= 0)
+                    {
+                        continue;
+                    }
+
+                    var baseDistPtr = (ushort*)dyn.SlotDistances.GetUnsafeReadOnlyPtr();
+                    if (view.SlotDistances != baseDistPtr)
+                    {
+                        continue;
+                    }
+
+                    if (!_lruPool.IsPinned(kvp.Key))
+                    {
+                        return false;
+                    }
+
+                    if (view.Density != null)
+                    {
+                        if (
+                            !dyn.Density.IsCreated
+                            || dyn.Density.Length <= 0
+                            || view.Density != (byte*)dyn.Density.GetUnsafeReadOnlyPtr()
+                        )
+                        {
+                            return false;
+                        }
+                    }
+
+                    foundTaskChunk = true;
+                    break;
+                }
+
+                if (!foundTaskChunk)
+                {
+                    return false;
+                }
+            }
+
+            for (var i = 0; i < _seedScratch.Length; i++)
+            {
+                var seed = _seedScratch[i];
+                if (seed.HasDynamicNeighbor == 0)
+                {
+                    if (seed.NeighborDistPtr != null)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (seed.NeighborDistPtr == null)
+                {
+                    return false;
+                }
+
+                var foundNeighbor = false;
+                foreach (var kvp in _dynamicChunks)
+                {
+                    var dyn = kvp.Value;
+                    if (!dyn.SlotDistances.IsCreated || dyn.SlotDistances.Length <= 0)
+                    {
+                        continue;
+                    }
+
+                    var basePtr = (ushort*)dyn.SlotDistances.GetUnsafeReadOnlyPtr();
+                    var endPtr = basePtr + dyn.SlotDistances.Length;
+                    if (seed.NeighborDistPtr >= basePtr && seed.NeighborDistPtr < endPtr)
+                    {
+                        if (_lruPool.IsPinned(kvp.Key))
+                        {
+                            foundNeighbor = true;
+                        }
+
+                        break;
+                    }
+                }
+
+                if (!foundNeighbor)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         internal bool TryGetDynamicChunkSlotState(
             int3 chunkCoord,
@@ -404,6 +527,8 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             {
                 return;
             }
+
+            CompletePendingFieldJobs();
 
             _extractTargetsScratch.Clear();
             for (var i = 0; i < oneRingChunks.Length; i++)
@@ -694,7 +819,9 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             _pendingCoarseTargetsScratch.Clear();
             _seedScratch.Clear();
             _pendingInvalidateScratch.Clear();
+            _waveTargetsScratch.Clear();
 
+            // Pass 1: pre-allocate and pin all wave targets up front so no LRU eviction can occur during Pass 2 seed capture.
             for (var i = 0; i < budget; i++)
             {
                 var coord = _rebuildCandidates[i];
@@ -703,7 +830,16 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                     continue;
                 }
 
-                var dyn = EnsureDynamicChunk(coord, st);
+                if (TryEnsureDynamicChunk(coord, st, pin: true, out var dyn) && dyn != null)
+                {
+                    _waveTargetsScratch.Add((coord, st, dyn));
+                }
+            }
+
+            // Pass 2: build seeds (pinning any live upstream neighbor references) and enqueue integration tasks.
+            for (var i = 0; i < _waveTargetsScratch.Count; i++)
+            {
+                var (coord, st, dyn) = _waveTargetsScratch[i];
                 if (!_burstChunkViews.TryGetValue(coord, out var view))
                 {
                     continue;
@@ -763,6 +899,10 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             if (_batchTasksScratch.Length > 0)
             {
                 resultHandle = ScheduleSurfaceIntegrateSequence(dependency);
+            }
+            else
+            {
+                _lruPool.UnpinAll();
             }
 
             return resultHandle;
@@ -855,6 +995,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _pendingInvalidateScratch.Clear();
+            _lruPool.UnpinAll();
         }
 
         private void ApplyPendingCoarseSeedResults()
@@ -2102,34 +2243,34 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
         }
 
-        private unsafe DynamicSurfaceChunk EnsureDynamicChunk(int3 chunkCoord, StaticSurfaceChunk st)
+        private unsafe bool TryEnsureDynamicChunk(
+            int3 chunkCoord,
+            StaticSurfaceChunk st,
+            bool pin,
+            out DynamicSurfaceChunk? dyn
+        )
         {
             if (_dynamicChunks.TryGetValue(chunkCoord, out var existing))
             {
                 _lruPool.TryGetAndTouch(chunkCoord, out _);
-                return existing;
+                if (pin)
+                {
+                    _lruPool.Pin(chunkCoord);
+                }
+
+                dyn = existing;
+                return true;
             }
 
             var faceCount = st.Nodes.Length;
-            var dyn = _freeDynamicChunks.Count > 0 ? _freeDynamicChunks.Pop() : new DynamicSurfaceChunk();
-            dyn.ChunkCoord = chunkCoord;
-            dyn.FaceCount = faceCount;
-            dyn.SlotDistances = new NativeArray<ushort>(faceCount * SlotCount, Allocator.Persistent);
-            dyn.Density = new NativeArray<byte>(faceCount, Allocator.Persistent);
-            dyn.HasNonZeroDensity = 0;
-            dyn.UsedCoarseSeedMask = 0;
-            Array.Clear(dyn.IntegratedSlotVersions, 0, SlotCount);
-            if (dyn.SlotDistances.Length > 0)
+            var expectedBytes = (long)faceCount * SlotCount * 2L + faceCount;
+            _evictedScratch.Clear();
+            if (!_lruPool.TryTouchOrInsert(chunkCoord, payloadIndex: 0, expectedBytes, pin, _evictedScratch))
             {
-                UnsafeUtility.MemSet(
-                    dyn.SlotDistances.GetUnsafePtr(),
-                    0xFF,
-                    (long)dyn.SlotDistances.Length * sizeof(ushort)
-                );
+                dyn = null;
+                return false;
             }
 
-            _evictedScratch.Clear();
-            _lruPool.TouchOrInsert(chunkCoord, payloadIndex: 0, dyn.DynamicBytes, _evictedScratch);
             for (var i = 0; i < _evictedScratch.Count; i++)
             {
                 var evKey = _evictedScratch[i].Key;
@@ -2145,9 +2286,27 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                 }
             }
 
-            _dynamicChunks[chunkCoord] = dyn;
-            UpdateBurstChunkView(chunkCoord, st, dyn);
-            return dyn;
+            var created = _freeDynamicChunks.Count > 0 ? _freeDynamicChunks.Pop() : new DynamicSurfaceChunk();
+            created.ChunkCoord = chunkCoord;
+            created.FaceCount = faceCount;
+            created.SlotDistances = new NativeArray<ushort>(faceCount * SlotCount, Allocator.Persistent);
+            created.Density = new NativeArray<byte>(faceCount, Allocator.Persistent);
+            created.HasNonZeroDensity = 0;
+            created.UsedCoarseSeedMask = 0;
+            Array.Clear(created.IntegratedSlotVersions, 0, SlotCount);
+            if (created.SlotDistances.Length > 0)
+            {
+                UnsafeUtility.MemSet(
+                    created.SlotDistances.GetUnsafePtr(),
+                    0xFF,
+                    (long)created.SlotDistances.Length * sizeof(ushort)
+                );
+            }
+
+            _dynamicChunks[chunkCoord] = created;
+            UpdateBurstChunkView(chunkCoord, st, created);
+            dyn = created;
+            return true;
         }
 
         private void BuildSeedsForChunkSlot(
@@ -2199,6 +2358,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
                         && link.TargetLocalFace < nbSt.Nodes.Length
                     )
                     {
+                        _lruPool.Pin(link.TargetChunk);
                         unsafe
                         {
                             var nbDistPtr =
@@ -2572,7 +2732,7 @@ namespace UnityKits.Pathfinding.Crowd.Surface
             }
 
             _disposed = true;
-            _lastIntegrateHandle.Complete();
+            CompletePendingFieldJobs();
             if (_pendingRaycastCount > 0)
             {
                 _pendingRaycastHandle.Complete();

@@ -706,5 +706,251 @@ namespace UnityKits.Pathfinding.Tests
                 "Resolved isolated tile (0,0) must have reachable surrogate integration cost"
             );
         }
+
+        private static CrowdTierCaps CreateCustomGroundLruCaps(int groundMaxLruTiles)
+        {
+            var baseCaps = CrowdMemoryTracker.ResolveCaps(
+                CrowdMemoryTier.Tier1Budget64MiB,
+                useGround32x32Fallback: false
+            );
+            return new CrowdTierCaps(
+                totalBudgetBytes: baseCaps.TotalBudgetBytes,
+                sharedMaxBytes: baseCaps.SharedMaxBytes,
+                sharedMaxIsExclusive: baseCaps.SharedMaxIsExclusive,
+                sharedOtherMaxBytes: baseCaps.SharedOtherMaxBytes,
+                groundMaxLruTiles: groundMaxLruTiles,
+                groundLruMaxBytes: baseCaps.GroundLruMaxBytes,
+                groundStaticMaxBytes: baseCaps.GroundStaticMaxBytes,
+                groundTotalMaxBytes: baseCaps.GroundTotalMaxBytes,
+                surfaceStaticMaxBytes: baseCaps.SurfaceStaticMaxBytes,
+                surfaceLruMaxBytes: baseCaps.SurfaceLruMaxBytes,
+                surfaceTotalStrictCapBytes: baseCaps.SurfaceTotalStrictCapBytes,
+                airMaxBytes: baseCaps.AirMaxBytes
+            );
+        }
+
+        [Test]
+        public void GroundSparseFlowField_FullLruWavePreAllocatesBeforeSeeding_PreventsEvictedNeighborPointer()
+        {
+            // 3 contiguous flat tiles along +X: N=(0,0) [goal], A=(1,0) [existing/recomputed], B=(2,0) [new]
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(2, 0, 0));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 15), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            using var scratch = new CrowdScratchPool();
+            using var goals = new CrowdGoalSlotManager(16);
+            using var field = new GroundSparseFlowField(
+                vol,
+                AgentProfile.Ground(),
+                scratch,
+                CreateCustomGroundLruCaps(groundMaxLruTiles: 2),
+                use32x32Fallback: false
+            );
+            field.BuildInitialAllStaticTiles();
+
+            var tileN = new int2(0, 0);
+            var tileA = new int2(1, 0);
+            var tileB = new int2(2, 0);
+            const byte slot1Mask = 1 << 1;
+
+            goals.SetGoals(new[] { CrowdGoalDescriptor.Create(1, new NavVec3(4.5f, 1.0f, 8.5f)).WithPriority(200) });
+
+            // Fill LRU (cap=2) with N and A integrated; touch A so N is the oldest entry.
+            field.BeginFrame();
+            field.RequestTileActive(tileN, slot1Mask);
+            field.RequestTileActive(tileA, slot1Mask);
+            field.UpdateFields(
+                goals,
+                tileRebuildBudget: 4,
+                allowAmortizedDensityRefresh: false,
+                activeSlotMask: slot1Mask
+            );
+
+            Assert.That(field.ActiveDynamicTileCount, Is.EqualTo(2));
+            Assert.That(field.IsDynamicTileActive(tileN), Is.True);
+            Assert.That(field.IsDynamicTileActive(tileA), Is.True);
+            Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(0));
+
+            // Make A a recompute candidate and request only A (existing) and B (new).
+            field.StampAgentDensity(new float3(20.5f, 1.0f, 8.5f));
+            field.StampAgentDensity(new float3(20.5f, 1.0f, 8.5f));
+
+            field.BeginFrame();
+            field.RequestTileActive(tileA, slot1Mask);
+            field.RequestTileActive(tileB, slot1Mask);
+            var handle = field.ScheduleUpdateFields(
+                goals,
+                tileRebuildBudget: 2,
+                allowAmortizedDensityRefresh: true,
+                activeSlotMask: slot1Mask
+            );
+
+            try
+            {
+                // Before job completion: N is evicted before Pass 2 seeding and all scheduled pointers are valid and pinned.
+                Assert.That(field.AreLastScheduledSeedsValid(), Is.True);
+                Assert.That(field.IsDynamicTileActive(tileA), Is.True);
+                Assert.That(field.IsDynamicTilePinned(tileA), Is.True);
+                Assert.That(field.IsDynamicTileActive(tileB), Is.True);
+                Assert.That(field.IsDynamicTilePinned(tileB), Is.True);
+                Assert.That(field.IsDynamicTileActive(tileN), Is.False);
+            }
+            finally
+            {
+                handle.Complete();
+                field.CompletePendingFieldJobs();
+            }
+
+            Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(0));
+            Assert.That(
+                field.TryGetSpanIntegrationCell(new float3(20.5f, 1.0f, 8.5f), 1, out var costA, out _, out _),
+                Is.True
+            );
+            Assert.That(costA, Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost));
+            Assert.That(
+                field.TryGetSpanIntegrationCell(new float3(36.5f, 1.0f, 8.5f), 1, out var costB, out _, out _),
+                Is.True
+            );
+            Assert.That(costB, Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost));
+        }
+
+        [Test]
+        public void GroundSparseFlowField_PinsUpstreamNeighborUntilCompletion_AndNeverEvictsPinnedTargetsOnCapOverflow()
+        {
+            // Part 1: cap=3 with N=(0,0) [goal/upstream], A=(1,0) [existing/recomputed], B=(2,0) [new], O=(2,2) [non-adjacent]
+            using var vol = new VoxelVolumeData(1.0f, float3.zero, int3.zero, new int3(2, 0, 2));
+            vol.SetStaticBox(new int3(0, 0, 0), new int3(47, 0, 47), VoxelOccupancy.SolidStatic);
+            vol.RebuildAllDerivedFields();
+
+            var tileN = new int2(0, 0);
+            var tileA = new int2(1, 0);
+            var tileB = new int2(2, 0);
+            var tileO = new int2(2, 2);
+            const byte slot1Mask = 1 << 1;
+
+            using (var scratch = new CrowdScratchPool())
+            using (var goals = new CrowdGoalSlotManager(16))
+            using (
+                var field = new GroundSparseFlowField(
+                    vol,
+                    AgentProfile.Ground(),
+                    scratch,
+                    CreateCustomGroundLruCaps(groundMaxLruTiles: 3),
+                    use32x32Fallback: false
+                )
+            )
+            {
+                field.BuildInitialAllStaticTiles();
+                goals.SetGoals(
+                    new[] { CrowdGoalDescriptor.Create(1, new NavVec3(4.5f, 1.0f, 8.5f)).WithPriority(200) }
+                );
+
+                // Populate LRU (cap=3) with N, A, and non-adjacent O.
+                field.BeginFrame();
+                field.RequestTileActive(tileN, slot1Mask);
+                field.RequestTileActive(tileA, slot1Mask);
+                field.RequestTileActive(tileO, slot1Mask);
+                field.UpdateFields(
+                    goals,
+                    tileRebuildBudget: 4,
+                    allowAmortizedDensityRefresh: false,
+                    activeSlotMask: slot1Mask
+                );
+
+                Assert.That(field.ActiveDynamicTileCount, Is.EqualTo(3));
+                Assert.That(field.IsDynamicTileActive(tileN), Is.True);
+                Assert.That(field.IsDynamicTileActive(tileA), Is.True);
+                Assert.That(field.IsDynamicTileActive(tileO), Is.True);
+
+                // Make A a recompute candidate and request A (existing) + B (new); O is evicted while N survives and is referenced by A.
+                field.StampAgentDensity(new float3(20.5f, 1.0f, 8.5f));
+                field.StampAgentDensity(new float3(20.5f, 1.0f, 8.5f));
+
+                field.BeginFrame();
+                field.RequestTileActive(tileA, slot1Mask);
+                field.RequestTileActive(tileB, slot1Mask);
+                var handle = field.ScheduleUpdateFields(
+                    goals,
+                    tileRebuildBudget: 2,
+                    allowAmortizedDensityRefresh: true,
+                    activeSlotMask: slot1Mask
+                );
+
+                try
+                {
+                    Assert.That(field.AreLastScheduledSeedsValid(), Is.True);
+                    Assert.That(field.IsDynamicTileActive(tileO), Is.False);
+                    Assert.That(field.IsDynamicTileActive(tileN), Is.True);
+                    Assert.That(field.IsDynamicTilePinned(tileN), Is.True);
+                    Assert.That(field.IsDynamicTileActive(tileA), Is.True);
+                    Assert.That(field.IsDynamicTilePinned(tileA), Is.True);
+                    Assert.That(field.IsDynamicTileActive(tileB), Is.True);
+                    Assert.That(field.IsDynamicTilePinned(tileB), Is.True);
+                    Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(3));
+                }
+                finally
+                {
+                    handle.Complete();
+                    field.CompletePendingFieldJobs();
+                }
+
+                Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(0));
+                Assert.That(field.IsDynamicTilePinned(tileN), Is.False);
+                Assert.That(
+                    field.TryGetSpanIntegrationCell(new float3(20.5f, 1.0f, 8.5f), 1, out var costA, out _, out _),
+                    Is.True
+                );
+                Assert.That(costA, Is.LessThan(BurstGroundTileIntegrateJob.UnreachableCost));
+            }
+
+            // Part 2: cap=2 with 3 candidate tiles requested (budget=3); first 2 pinned targets must not be evicted.
+            using (var scratch = new CrowdScratchPool())
+            using (var goals = new CrowdGoalSlotManager(16))
+            using (
+                var field = new GroundSparseFlowField(
+                    vol,
+                    AgentProfile.Ground(),
+                    scratch,
+                    CreateCustomGroundLruCaps(groundMaxLruTiles: 2),
+                    use32x32Fallback: false
+                )
+            )
+            {
+                field.BuildInitialAllStaticTiles();
+                goals.SetGoals(
+                    new[] { CrowdGoalDescriptor.Create(1, new NavVec3(4.5f, 1.0f, 8.5f)).WithPriority(200) }
+                );
+
+                field.BeginFrame();
+                field.RequestTileActive(tileN, slot1Mask);
+                field.RequestTileActive(tileA, slot1Mask);
+                field.RequestTileActive(tileB, slot1Mask);
+                var handle = field.ScheduleUpdateFields(
+                    goals,
+                    tileRebuildBudget: 3,
+                    allowAmortizedDensityRefresh: false,
+                    activeSlotMask: slot1Mask
+                );
+
+                try
+                {
+                    Assert.That(field.AreLastScheduledSeedsValid(), Is.True);
+                    Assert.That(field.ActiveDynamicTileCount, Is.EqualTo(2));
+                    Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(2));
+                    Assert.That(field.IsDynamicTileActive(tileN), Is.True);
+                    Assert.That(field.IsDynamicTilePinned(tileN), Is.True);
+                    Assert.That(field.IsDynamicTileActive(tileA), Is.True);
+                    Assert.That(field.IsDynamicTilePinned(tileA), Is.True);
+                    Assert.That(field.IsDynamicTileActive(tileB), Is.False);
+                }
+                finally
+                {
+                    handle.Complete();
+                    field.CompletePendingFieldJobs();
+                }
+
+                Assert.That(field.PinnedDynamicTileCount, Is.EqualTo(0));
+            }
+        }
     }
 }

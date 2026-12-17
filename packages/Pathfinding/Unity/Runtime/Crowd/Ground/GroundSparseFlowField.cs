@@ -452,6 +452,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         private readonly Stack<DynamicTileEntry> _freeDynamicTileEntries = new(512);
         private readonly CrowdLruPool<int2> _lruPool;
         private readonly List<(int2 Key, int PayloadIndex)> _evictedScratch = new(16);
+        private readonly List<(int2 Coord, StaticTileEntry Static, DynamicTileEntry Dynamic)> _waveTargetsScratch = new(
+            64
+        );
         private NativeList<GroundPortal> _portals;
         private readonly Dictionary<(int2 Tile, byte LocalIsland), List<int>> _islandToPortals = new();
         private readonly uint[] _slotInterDijkstraVersions = new uint[SlotCount];
@@ -562,6 +565,116 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public int MaxDropVoxels => _maxDropVoxels;
         public int StaticTileCount => _staticTiles.Count;
         public int ActiveDynamicTileCount => _lruPool.ActiveCount;
+
+        internal bool IsDynamicTileActive(int2 tileCoord) => _dynamicTiles.ContainsKey(tileCoord);
+
+        internal bool IsDynamicTilePinned(int2 tileCoord) => _lruPool.IsPinned(tileCoord);
+
+        internal int PinnedDynamicTileCount => _lruPool.PinnedCount;
+
+        internal unsafe bool AreLastScheduledSeedsValid()
+        {
+            for (var i = 0; i < _batchTasksScratch.Length; i++)
+            {
+                var view = _batchTasksScratch[i].TileView;
+                if (view.SlotCells == null)
+                {
+                    return false;
+                }
+
+                var matchedTaskTile = false;
+                foreach (var kvp in _dynamicTiles)
+                {
+                    var dyn = kvp.Value;
+                    if (!dyn.SlotCells.IsCreated || dyn.SlotCells.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var slotBasePtr = (GroundFlowSlotCell*)dyn.SlotCells.GetUnsafeReadOnlyPtr();
+                    if (view.SlotCells != slotBasePtr)
+                    {
+                        continue;
+                    }
+
+                    if (!_lruPool.IsPinned(kvp.Key))
+                    {
+                        return false;
+                    }
+
+                    if (view.Density != null)
+                    {
+                        if (!dyn.Density.IsCreated || dyn.Density.Length == 0)
+                        {
+                            return false;
+                        }
+
+                        var densityPtr = (byte*)dyn.Density.GetUnsafeReadOnlyPtr();
+                        if (view.Density != densityPtr)
+                        {
+                            return false;
+                        }
+                    }
+
+                    matchedTaskTile = true;
+                    break;
+                }
+
+                if (!matchedTaskTile)
+                {
+                    return false;
+                }
+            }
+
+            for (var i = 0; i < _seedScratch.Length; i++)
+            {
+                var seed = _seedScratch[i];
+                if (seed.HasDynamicNeighbor == 0)
+                {
+                    if (seed.NeighborCellPtr != null)
+                    {
+                        return false;
+                    }
+
+                    continue;
+                }
+
+                if (seed.NeighborCellPtr == null)
+                {
+                    return false;
+                }
+
+                var matchedNeighbor = false;
+                foreach (var kvp in _dynamicTiles)
+                {
+                    var dyn = kvp.Value;
+                    if (!dyn.SlotCells.IsCreated || dyn.SlotCells.Length == 0)
+                    {
+                        continue;
+                    }
+
+                    var basePtr = (GroundFlowSlotCell*)dyn.SlotCells.GetUnsafeReadOnlyPtr();
+                    var endPtr = basePtr + dyn.SlotCells.Length;
+                    if (seed.NeighborCellPtr >= basePtr && seed.NeighborCellPtr < endPtr)
+                    {
+                        if (!_lruPool.IsPinned(kvp.Key))
+                        {
+                            return false;
+                        }
+
+                        matchedNeighbor = true;
+                        break;
+                    }
+                }
+
+                if (!matchedNeighbor)
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
 
         internal bool TryGetSpanIntegrationCell(
             float3 worldPos,
@@ -721,6 +834,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
         public void RebuildForChunks(NativeArray<int3> dirtyChunks)
         {
+            CompletePendingFieldJobs();
             if (dirtyChunks.Length == 0)
             {
                 return;
@@ -1048,6 +1162,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     synchronousWaveFlush: true
                 )
                 .Complete();
+            CompletePendingFieldJobs();
         }
 
         public JobHandle ScheduleUpdateFields(
@@ -1059,7 +1174,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             bool synchronousWaveFlush = false
         )
         {
-            _lastIntegrateHandle.Complete();
+            CompletePendingFieldJobs();
             if (_portalsDirty)
             {
                 RebuildPortalGraph();
@@ -1239,7 +1354,9 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
             _batchTasksScratch.Clear();
             _seedScratch.Clear();
+            _waveTargetsScratch.Clear();
 
+            // Pass 1: Pre-allocate and pin all wave destination tiles before any seed pointers are captured.
             for (var i = 0; i < selectedCount; i++)
             {
                 var tileCoord = _rebuildCandidates[i];
@@ -1248,7 +1365,16 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     continue;
                 }
 
-                var dyn = EnsureDynamicTile(tileCoord, st);
+                if (TryEnsureDynamicTile(tileCoord, st, pin: true, out var dyn) && dyn != null)
+                {
+                    _waveTargetsScratch.Add((tileCoord, st, dyn));
+                }
+            }
+
+            // Pass 2: Build seeds, pin upstream neighbor sources, and enqueue integration tasks (no further LRU evictions).
+            for (var i = 0; i < _waveTargetsScratch.Count; i++)
+            {
+                var (tileCoord, st, dyn) = _waveTargetsScratch[i];
                 if (!_burstTileViews.TryGetValue(tileCoord, out var view))
                 {
                     continue;
@@ -1300,6 +1426,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 return ScheduleGroundIntegrateSequence(dependency);
             }
 
+            _lruPool.UnpinAll();
             return dependency;
         }
 
@@ -1388,6 +1515,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
         public void CompletePendingFieldJobs()
         {
             _lastIntegrateHandle.Complete();
+            _lruPool.UnpinAll();
         }
 
         internal void PrewarmBurst()
@@ -2991,36 +3119,29 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             return null;
         }
 
-        private DynamicTileEntry EnsureDynamicTile(int2 tileCoord, StaticTileEntry st)
+        private bool TryEnsureDynamicTile(int2 tileCoord, StaticTileEntry st, bool pin, out DynamicTileEntry? dyn)
         {
             if (_dynamicTiles.TryGetValue(tileCoord, out var existing))
             {
                 _lruPool.TryGetAndTouch(tileCoord, out _);
-                return existing;
+                if (pin)
+                {
+                    _lruPool.Pin(tileCoord);
+                }
+
+                dyn = existing;
+                return true;
             }
 
             var spanCount = st.Spans.Length;
-            var dyn = _freeDynamicTileEntries.Count > 0 ? _freeDynamicTileEntries.Pop() : new DynamicTileEntry();
-            dyn.TileCoord = tileCoord;
-            dyn.SpanCount = spanCount;
-            dyn.SlotCells = new NativeArray<GroundFlowSlotCell>(spanCount * SlotCount, Allocator.Persistent);
-            dyn.Density = new NativeArray<byte>(spanCount, Allocator.Persistent);
-            dyn.HasNonZeroDensity = 0;
-            dyn.MaxDensity = 0;
-            Array.Clear(dyn.IntegratedSlotVersions, 0, SlotCount);
-            var initUnreachable = new GroundFlowSlotCell
+            var expectedBytes = (long)spanCount * SlotCount * 4L + spanCount;
+            _evictedScratch.Clear();
+            if (!_lruPool.TryTouchOrInsert(tileCoord, payloadIndex: 0, expectedBytes, pin, _evictedScratch))
             {
-                IntegrationCost = BurstGroundTileIntegrateJob.UnreachableCost,
-                FlowX = 0,
-                FlowZ = 0,
-            };
-            for (var k = 0; k < dyn.SlotCells.Length; k++)
-            {
-                dyn.SlotCells[k] = initUnreachable;
+                dyn = null;
+                return false;
             }
 
-            _evictedScratch.Clear();
-            _lruPool.TouchOrInsert(tileCoord, payloadIndex: 0, dyn.DynamicBytes, _evictedScratch);
             for (var i = 0; i < _evictedScratch.Count; i++)
             {
                 var evKey = _evictedScratch[i].Key;
@@ -3036,9 +3157,29 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                 }
             }
 
-            _dynamicTiles[tileCoord] = dyn;
-            UpdateBurstTileView(tileCoord, st, dyn);
-            return dyn;
+            var created = _freeDynamicTileEntries.Count > 0 ? _freeDynamicTileEntries.Pop() : new DynamicTileEntry();
+            created.TileCoord = tileCoord;
+            created.SpanCount = spanCount;
+            created.SlotCells = new NativeArray<GroundFlowSlotCell>(spanCount * SlotCount, Allocator.Persistent);
+            created.Density = new NativeArray<byte>(spanCount, Allocator.Persistent);
+            created.HasNonZeroDensity = 0;
+            created.MaxDensity = 0;
+            Array.Clear(created.IntegratedSlotVersions, 0, SlotCount);
+            var initUnreachable = new GroundFlowSlotCell
+            {
+                IntegrationCost = BurstGroundTileIntegrateJob.UnreachableCost,
+                FlowX = 0,
+                FlowZ = 0,
+            };
+            for (var k = 0; k < created.SlotCells.Length; k++)
+            {
+                created.SlotCells[k] = initUnreachable;
+            }
+
+            _dynamicTiles[tileCoord] = created;
+            UpdateBurstTileView(tileCoord, st, created);
+            dyn = created;
+            return true;
         }
 
         private void BuildSeedsForTileSlot(
@@ -3222,6 +3363,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
 
             var hasIntegratedNb =
                 _dynamicTiles.TryGetValue(nbTile, out var nbDyn) && nbDyn.IntegratedSlotVersions[slot] != 0u;
+            var pinnedNb = false;
             var nbSlotBase = slot * nbSt.Spans.Length;
             for (var k = 0; k < _tileDim; k++)
             {
@@ -3309,6 +3451,12 @@ namespace UnityKits.Pathfinding.Crowd.Ground
                     );
                     if (hasIntegratedNb)
                     {
+                        if (!pinnedNb)
+                        {
+                            _lruPool.Pin(nbTile);
+                            pinnedNb = true;
+                        }
+
                         unsafe
                         {
                             var nbCellPtr =
@@ -3806,7 +3954,7 @@ namespace UnityKits.Pathfinding.Crowd.Ground
             }
 
             _disposed = true;
-            _lastIntegrateHandle.Complete();
+            CompletePendingFieldJobs();
             foreach (var kvp in _staticTiles)
             {
                 kvp.Value.Dispose();
